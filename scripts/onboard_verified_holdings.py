@@ -1,11 +1,12 @@
 """One-time, digest-bound import of source-reconciled held DCFs."""
-import base64
-import gzip
 import hashlib
 import json
 import os
 import secrets
-from portfolio_api import model_input_migration as migration
+from datetime import UTC, datetime
+from pathlib import Path
+from portfolio_api import model_outputs as outputs
+from portfolio_api.legacy_import import Workbook
 from decimal import Decimal
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
 from portfolio_api.database import create_database_engine
-from portfolio_api.domain import models as m
+from portfolio_api.domain import models as m, schemas as s, services
 from portfolio_api.settings import Settings
 
 packet_hash = "2607d21f3d047355710766483551e1e86fd59ef396ed057d84b97a6feb581ff5"
@@ -37,67 +38,67 @@ def engine_for(target, read_only=False):
                         database_production_writes_authorized=live, database_rehearsal_writes_authorized=not live)
     return create_database_engine(settings, write_operation="held_dcf_onboarding", write_operation_kind="import", read_only=read_only)
 
-assessment_digest = "c66c4de57ae81efabffdc2670ffb2231b0eac50f4923825207e9218afd1dee82"
+original_hash = "07904de37ab58af41cee00775fea1ea7cbaff88b10e93adcd2ec21d1a5e67915"
+published_hash = "7f104fc0fb0c0662e5eb983ea978693904fc6497aa38f1aaa15917a24eb90d26"
 
-def apply(db, reports, accepted_inputs):
-    for key, source_report in sorted(reports.items()):
-        report = dict(source_report)
-        packet = accepted_inputs[key]
-        issuer_id = UUID(packet["company_id"])
-        listing_id = UUID(packet["listing_id"])
-        model = db.scalars(select(m.FinancialModel).where(
-            m.FinancialModel.company_id == issuer_id,
-            m.FinancialModel.valuation_listing_id == listing_id,
-            m.FinancialModel.source_model_key == key
-        ).with_for_update()).one()
-        current = db.get_one(m.FinancialModelRevision, model.current_revision_id)
-        assert current.revision_number == 1
-        assert current.source_revision_id == packet["revision"]["source_revision_id"] == report["source_revision_id"]
-        assert report["source"]["range_sha256"] == current.source_revision_id.split(":")[-1]
-        assert report["return_methodology_code"] == packet["method"]
-        assert report["status"] == "PARITY_PASS"
-        for field, expected in (("projection_reconciliation", 30), ("output_reconciliation", 22)):
-            checks = report[field]["comparisons"]
-            assert len(checks) == expected and all(c["status"] == "PASS" for c in checks)
-        output = db.scalars(select(m.FinancialModelOutput).where(m.FinancialModelOutput.revision_id == current.id)).one()
-        assert abs(output.weighted_fv - Decimal(packet["expected_fv"])) <= Decimal("1e-7")
-        assert output.return_methodology.code == packet["method"]
-        report["accepted_model"] = dict(model_id=str(model.id), revision_id=str(current.id),
-            revision_number=current.revision_number, source_revision_id=current.source_revision_id,
-            effective_at=migration._json_safe(current.effective_at), recorded_at=migration._json_safe(current.recorded_at))
-        report["current_application_recalculation"] = migration._current_application_state(db, model)
-        existing = db.scalars(select(m.FinancialModelMigrationAssessment).where(
-            m.FinancialModelMigrationAssessment.revision_id == current.id)).one_or_none()
-        if existing is None:
-            existing = m.FinancialModelMigrationAssessment(model_id=model.id, revision_id=current.id,
-                source_model_key=key, source_workbook_sha256=report["source"]["workbook_sha256"],
-                mapping_version=report["mapping_version"], status=report["status"],
-                input_digest=report["input_mapping"]["input_digest"], report=report)
-            db.add(existing)
-            db.flush()
-        assert existing.model_id == model.id and existing.report == report
-
-def payload(conn, digest):
-    body = conn.execute(text("select payload from held_model_rehearsal_packet where digest=:digest"), dict(digest=digest)).scalar_one()
-    assert hashlib.sha256(body.encode()).hexdigest() == digest
-    return body
+def apply_sources(db, rows):
+    observed = datetime.fromisoformat("2026-11-28T22:47:47+00:00")
+    workbook = Workbook(Path("held-sheet-contracts.json"), published_hash, {})
+    batch = outputs._stable_id("batch:" + published_hash)
+    plan = outputs.ImportPlan(workbook, observed, published_hash, batch)
+    snap = db.scalar(select(m.HoldingSnapshot.id).where(m.HoldingSnapshot.portfolio_id==portfolio,
+         m.HoldingSnapshot.completeness=="COMPLETE").order_by(m.HoldingSnapshot.effective_at.desc(),m.HoldingSnapshot.id.desc()).limit(1))
+    held=set(db.scalars(select(m.HoldingPosition.listing_id).where(m.HoldingPosition.snapshot_id==snap,m.HoldingPosition.quantity>0)))
+    for key, row in rows.items():
+        lid=UUID(row["listing_id"])
+        listing=db.get_one(m.Listing,lid)
+        security=db.get_one(m.Security,listing.security_id)
+        assert lid in held and listing.ticker==row["ticker"] and str(security.company_id)==row["company_id"]
+        assert set(row["outputs"]) == set(outputs.NUMERIC_FIELDS)
+        fp=outputs._fingerprint(row)
+        values={k:Decimal(v) if v is not None else None for k,v in row["outputs"].items()}
+        original = db.scalars(select(m.ModelOutputSnapshot).where(
+            m.ModelOutputSnapshot.company_id == security.company_id,
+            m.ModelOutputSnapshot.model_key == key,
+            m.ModelOutputSnapshot.batch_id == outputs._stable_id("batch:" + original_hash)
+        )).one()
+        assert all(getattr(original, k) == v for k, v in values.items() if k != "forward_fundamental_cagr")
+        assert original.forward_fundamental_cagr != values["forward_fundamental_cagr"]
+        issues = row["field_issues"]
+        assert all(issue["field"] == "forward_fundamental_cagr" and issue["source"] == key+"!BA17" for issue in issues)
+        assert (values["forward_fundamental_cagr"] is None) == bool(issues)
+        plan.snapshots.append(dict(id=outputs._stable_id(key+fp),company_id=security.company_id,batch_id=batch,
+            model_key=key,snapshot_key="CONTRACT:"+fp,source_fingerprint=fp,snapshot_kind="CURRENT_CONTRACT",
+            contract_version="v1",contract_status="PASS",output_quality=outputs._quality(values,issues,available=True),
+            model_currency=row["currency"],currency_status="DOCUMENTED",currency_source_ref=row["currency_ref"],
+            model_status=row["status"],recorded_at=observed,effective_at=None,actor="IMPORT",source=row["source"],
+            notes=row["notes"]+" "+row["revision_note"],field_issues=issues,**values))
+    result=outputs.apply_import(db,plan)
+    assert result["status"] in ("APPLIED","ALREADY_APPLIED")
+    for record in plan.snapshots:
+        item=db.get_one(m.ModelOutputSnapshot,record["id"])
+        assert item.source_fingerprint==record["source_fingerprint"] and item.batch_id==batch
+        assert all(getattr(item,k)==record[k] for k in outputs.NUMERIC_FIELDS)
+    return len(rows)
 
 def main():
-    with engine_for(rehearsal, True).connect() as conn:
-        reports = json.loads(gzip.decompress(base64.b64decode(payload(conn, assessment_digest), validate=True)))
-        accepted = json.loads(payload(conn, packet_hash))
-    assert set(reports) == set(accepted) and len(reports) == 9
-    for target in (rehearsal, primary):
+    with engine_for(rehearsal,True).connect() as conn:
+        payload=conn.execute(text("select payload from held_model_rehearsal_packet where digest=:digest"),dict(digest=published_hash)).scalar_one()
+    assert hashlib.sha256(payload.encode()).hexdigest()==published_hash
+    rows=json.loads(payload)
+    assert len(rows)==7
+    for target in (rehearsal,primary):
         with Session(engine_for(target)) as db:
-            assert db.scalar(text("select version_num from alembic_version")) == "29c47aaa5d71"
-            apply(db, reports, accepted)
+            assert db.scalar(text("select version_num from alembic_version"))=="29c47aaa5d71"
+            n=apply_sources(db,rows)
             db.rollback()
-            print("Assessment preview passed", target[0], flush=True)
-            apply(db, reports, accepted)
+            print("Transactional preview passed",target[0],n,flush=True)
+            apply_sources(db,rows)
             db.commit()
-            apply(db, reports, accepted)
+            apply_sources(db,rows)
             db.rollback()
-            print("Assessment receipts replay-verified", target[0], flush=True)
+            print("Committed and replay-verified",target[0],n,flush=True)
+
 if __name__=="__main__":
     try:
         main()
