@@ -1,0 +1,28 @@
+name: Verified held-model onboarding
+on:
+  push:
+    branches: [ops/held-models-20261128]
+    paths: ['scripts/onboard_verified_holdings.py', '.github/workflows/onboard-verified-holdings.yml']
+permissions:
+  contents: read
+concurrency: held-model-onboarding-20261128
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: |
+          python -m pip install uv==0.12.23
+          uv sync --locked --no-dev --project apps/api
+      - name: Preview, rehearse and verify the reviewed batch
+        env:
+          MODEL_DB_LOGIN: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+        run: apps/api/.venv/bin/python scripts/onboard_verified_holdings.py
