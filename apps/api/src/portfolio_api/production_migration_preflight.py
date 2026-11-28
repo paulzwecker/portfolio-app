@@ -41,8 +41,8 @@ PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
 # Reviewed schema step for portfolio earnings reviews; reject unreviewed heads.
-PRODUCTION_BASE_REVISION = "7d390bce2851"
-RELEASE_HEAD = "63ad18f0e52b"
+PRODUCTION_BASE_REVISION = "63ad18f0e52b"
+RELEASE_HEAD = "29c47aaa5d71"
 CORE_READ_TABLES = ("companies",)
 MIGRATION_CONFIRMATION_PREFIX = "MIGRATE"
 INITIAL_BOOTSTRAP_CONFIRMATION_PREFIX = "INITIALIZE"
