@@ -1,0 +1,33 @@
+name: Isolated Booking Q3 replay
+on:
+  push:
+    branches: [verify/booking-q3-replay]
+    paths: ['scripts/booking_q3_replay.py', '.github/workflows/booking-q3-replay.yml']
+permissions:
+  contents: read
+concurrency: booking-q3-replay
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: |
+          python -m pip install uv==0.12.23
+          uv sync --locked --no-dev --project apps/api
+      - name: Replay Booking on the verified rehearsal branch
+        env:
+          PORTFOLIO_ID: ${{ vars.HOLDINGS_PORTFOLIO_ID }}
+          EARNINGS_DB_LOGIN: ${{ secrets.EARNINGS_DRAFT_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.EARNINGS_NEON_API_KEY }}
+          EARNINGS_AGENT_API_KEY: ${{ secrets.EARNINGS_AGENT_API_KEY }}
+          EARNINGS_AGENT_MODEL: ${{ vars.EARNINGS_AGENT_MODEL }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          CLOUD_INGESTION_ENABLED: 'true'
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+        run: apps/api/.venv/bin/python scripts/booking_q3_replay.py
