@@ -138,7 +138,9 @@ def test_model_proposal_roles_are_enforced_in_development_without_database() -> 
         assert reviewer_cannot_submit.status_code == 401
 
 
-def test_production_review_engine_requires_matching_proposal_and_reviewer() -> None:
+def test_production_review_engine_requires_matching_proposal_and_reviewer(
+    postgres_engine: Engine,
+) -> None:
     allowed, other = uuid4(), uuid4()
     settings = _settings().model_copy(
         update={
@@ -148,6 +150,7 @@ def test_production_review_engine_requires_matching_proposal_and_reviewer() -> N
         }
     )
     with (
+        patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
         patch("portfolio_api.domain.routes.create_database_engine", return_value=None) as scoped,
         TestClient(create_app(settings)) as client,
     ):
