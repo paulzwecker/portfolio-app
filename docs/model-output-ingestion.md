@@ -19,7 +19,7 @@ The importer takes only these numeric output fields:
 - Bear, Base and Bull fair values and scenario probabilities
 - Weighted Fair Value and Weighted Upside
 - Expected Cash-Flow IRR, Hurdle and Expected Excess
-- Forward Fundamental CAGR
+- Forward Fundamental CAGR (BA17 in the v1 contract)
 
 It records model status, the exact model-tab key, explicit model currency where a
 currency label and ISO code are present, workbook hash and source cells. It does
