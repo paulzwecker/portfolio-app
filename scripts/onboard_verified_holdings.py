@@ -3,6 +3,10 @@ import hashlib
 import json
 import os
 import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from portfolio_api import model_outputs as outputs
+from portfolio_api.legacy_import import Workbook
 from decimal import Decimal
 from uuid import UUID
 
@@ -58,21 +62,53 @@ def apply(db, rows):
         assert output.return_methodology.code==p["method"]
     return len(rows)
 
+published_hash = "07904de37ab58af41cee00775fea1ea7cbaff88b10e93adcd2ec21d1a5e67915"
+
+def apply_sources(db, rows):
+    observed = datetime.fromisoformat("2026-11-28T22:37:00+00:00")
+    workbook = Workbook(Path("held-sheet-contracts.json"), published_hash, {})
+    batch = outputs._stable_id("batch:" + published_hash)
+    plan = outputs.ImportPlan(workbook, observed, published_hash, batch)
+    snap = db.scalar(select(m.HoldingSnapshot.id).where(m.HoldingSnapshot.portfolio_id==portfolio,
+         m.HoldingSnapshot.completeness=="COMPLETE").order_by(m.HoldingSnapshot.effective_at.desc(),m.HoldingSnapshot.id.desc()).limit(1))
+    held=set(db.scalars(select(m.HoldingPosition.listing_id).where(m.HoldingPosition.snapshot_id==snap,m.HoldingPosition.quantity>0)))
+    for key, row in rows.items():
+        lid=UUID(row["listing_id"])
+        listing=db.get_one(m.Listing,lid)
+        security=db.get_one(m.Security,listing.security_id)
+        assert lid in held and listing.ticker==row["ticker"] and str(security.company_id)==row["company_id"]
+        assert set(row["outputs"]) == set(outputs.NUMERIC_FIELDS)
+        fp=outputs._fingerprint(row)
+        values={k:Decimal(v) if v is not None else None for k,v in row["outputs"].items()}
+        plan.snapshots.append(dict(id=outputs._stable_id(key+fp),company_id=security.company_id,batch_id=batch,
+            model_key=key,snapshot_key="CONTRACT:"+fp,source_fingerprint=fp,snapshot_kind="CURRENT_CONTRACT",
+            contract_version="v1",contract_status="PASS",output_quality=outputs._quality(values,[],available=True),
+            model_currency=row["currency"],currency_status="DOCUMENTED",currency_source_ref=row["currency_ref"],
+            model_status=row["status"],recorded_at=observed,effective_at=None,actor="IMPORT",source=row["source"],
+            notes=row["notes"],field_issues=[],**values))
+    result=outputs.apply_import(db,plan)
+    assert result["status"] in ("APPLIED","ALREADY_APPLIED")
+    for record in plan.snapshots:
+        item=db.get_one(m.ModelOutputSnapshot,record["id"])
+        assert item.source_fingerprint==record["source_fingerprint"] and item.batch_id==batch
+        assert all(getattr(item,k)==record[k] for k in outputs.NUMERIC_FIELDS)
+    return len(rows)
+
 def main():
     with engine_for(rehearsal,True).connect() as conn:
-        payload=conn.execute(text("select payload from held_model_rehearsal_packet where digest=:digest"),dict(digest=packet_hash)).scalar_one()
-    assert hashlib.sha256(payload.encode()).hexdigest()==packet_hash
+        payload=conn.execute(text("select payload from held_model_rehearsal_packet where digest=:digest"),dict(digest=published_hash)).scalar_one()
+    assert hashlib.sha256(payload.encode()).hexdigest()==published_hash
     rows=json.loads(payload)
-    assert len(rows)==9
+    assert len(rows)==7
     for target in (rehearsal,primary):
         with Session(engine_for(target)) as db:
             assert db.scalar(text("select version_num from alembic_version"))=="29c47aaa5d71"
-            n=apply(db,rows)
+            n=apply_sources(db,rows)
             db.rollback()
             print("Transactional preview passed",target[0],n,flush=True)
-            apply(db,rows)
+            apply_sources(db,rows)
             db.commit()
-            apply(db,rows)
+            apply_sources(db,rows)
             db.rollback()
             print("Committed and replay-verified",target[0],n,flush=True)
 
