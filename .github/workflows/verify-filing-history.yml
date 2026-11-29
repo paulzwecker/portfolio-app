@@ -28,3 +28,15 @@ jobs:
           mkdir -p /tmp/filing-inputs
           tar xzf ops/filing-review/sec-inputs.tar.gz -C /tmp/filing-inputs
           apps/api/.venv/bin/python ops/filing-review/verify.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npx playwright install chromium --with-deps
+      - name: Check desktop and mobile filing inspection
+        run: |
+          npm run dev --workspace @portfolio/web > "$RUNNER_TEMP/filing-next.log" 2>&1 &
+          for i in {1..60}; do
+            if curl --silent --fail http://127.0.0.1:3000/verify-filing-history -o /dev/null; then break; fi
+            sleep 2
+          done
+          node ops/filing-review/browser.mjs

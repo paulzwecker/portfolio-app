@@ -50,3 +50,4 @@ with Session(engine) as s:
     assert s.scalar(select(func.count()).select_from(ReportedFundamentalObservation))==count
     assert len(s.scalars(select(FilingInspection)).all()) == 3
     print("verified canonical facts",count,"; three filings; six passages; unchanged replay")
+    Path("/tmp/verified-filing-history.json").write_text(json.dumps([f.model_dump(mode="json") for f in history]))
