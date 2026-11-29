@@ -51,6 +51,7 @@ from portfolio_api.domain import services as operations
 from portfolio_api.domain.models import (
     Company,
     EarningsReleaseDraft,
+    FilingInspection,
     ForecastAccuracyMetric,
     ForecastAccuracySourceType,
     FundamentalPeriodType,
@@ -62,6 +63,7 @@ from portfolio_api.domain.models import (
     ResearchTriggerType,
     ReturnMethodologyDefinition,
     ScoreDimension,
+    SourceDocument,
     SourceDocumentType,
 )
 from portfolio_api.execution_pace import create_execution_pace_run
@@ -1673,6 +1675,35 @@ def get_company_reported_fundamentals(
 ) -> s.CompanyReportedFundamentalsRead:
     _validate_market_cutoffs(as_of, known_at)
     return q.company_reported_fundamentals(db, company_id, period_type, as_of, known_at)
+
+
+@router.get("/companies/{company_id}/filing-history")
+def get_filing_history(company_id: UUID, db: Db) -> list[s.FilingInspectionRead]:
+    rows = db.execute(
+        select(
+            SourceDocument,
+            FilingInspection.facts,
+            FilingInspection.statements,
+            FilingInspection.source_url,
+        )
+        .join(FilingInspection, FilingInspection.source_document_id == SourceDocument.id)
+        .where(SourceDocument.company_id == company_id)
+        .order_by(SourceDocument.period_end.desc(), SourceDocument.filed_at.desc())
+        .limit(12)
+    )
+    return [
+        s.FilingInspectionRead.model_validate(
+            {
+                "accession": doc.external_identifier,
+                "period": doc.period_end,
+                "filed": doc.filed_at,
+                "source": url,
+                "facts": facts,
+                "statements": statements,
+            }
+        )
+        for doc, facts, statements, url in rows
+    ]
 
 
 @router.get("/companies/{company_id}/sec-coverage", response_model=s.CompanySecCoverageRead)

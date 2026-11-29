@@ -6,6 +6,12 @@ independently. The v1 milestone adds a separate daily ECB job scoped to the same
 portfolio's held currencies and cash. See [market data](docs/market-data.md).
 
 
+The v1 branch adds Booking's March, June and September 2026 10-Q inspections.
+The verified public filings contain 2,143 numeric occurrences over 185 concepts
+and six cited management observations. The new database import and Financials
+view are staged for the combined release. The next build step is to propose
+stable Booking and Uber operating KPIs with explicit period, unit and source.
+
 Updated 2026-11-20. [Product vision](docs/PRODUCT_VISION.md) owns the North Star.
 [Architecture](docs/architecture/personal-universe.md) owns shared-platform boundaries.
 [Documentation index](docs/README.md) routes contracts and runbooks.

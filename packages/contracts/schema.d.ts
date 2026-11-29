@@ -492,6 +492,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/filing-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Filing History */
+        get: operations["get_filing_history_v1_companies__company_id__filing_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/financial-models": {
         parameters: {
             query?: never;
@@ -6086,6 +6103,69 @@ export interface components {
             /** Source Model Key */
             source_model_key: string | null;
             valuation_listing: components["schemas"]["ListingRead"];
+        };
+        /** FilingInspectionRead */
+        FilingInspectionRead: {
+            /** Accession */
+            accession: string;
+            /** Facts */
+            facts: components["schemas"]["FilingNumericOccurrence"][];
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
+            /** Statements */
+            statements: components["schemas"]["FilingStatement"][];
+        };
+        /** FilingNumericOccurrence */
+        FilingNumericOccurrence: {
+            /** Accession */
+            accession: string;
+            /** Concept */
+            concept: string;
+            /** Context Id */
+            context_id: string;
+            /** Decimals */
+            decimals: string;
+            /** Dimensions */
+            dimensions: string;
+            /** Displayed */
+            displayed: string;
+            /** End */
+            end: string;
+            /** Filing Period */
+            filing_period: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
+            /** Start */
+            start: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
+        /** FilingStatement */
+        FilingStatement: {
+            /** Excerpt */
+            excerpt: string;
+            /** Summary */
+            summary: string;
+            /** Topic */
+            topic: string;
         };
         /** FinancialModelCalculationOutputsRead */
         FinancialModelCalculationOutputsRead: {
@@ -16238,6 +16318,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyExpectedReturnHistoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_filing_history_v1_companies__company_id__filing_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingInspectionRead"][];
                 };
             };
             /** @description Validation Error */

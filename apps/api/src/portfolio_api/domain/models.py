@@ -4580,3 +4580,18 @@ class EarningsReleaseDraft(Base):
     proposal_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("agent_model_revision_proposals.id")
     )
+
+
+class FilingInspection(Base):
+    """Reviewed numeric contexts and management passages from an exact primary filing."""
+
+    __tablename__ = "filing_inspections"
+    source_document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("source_documents.id", ondelete="RESTRICT"), primary_key=True
+    )
+    source_url: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    primary_html_gzip: Mapped[bytes] = mapped_column(LargeBinary)
+    facts: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    statements: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

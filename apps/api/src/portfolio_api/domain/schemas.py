@@ -5220,3 +5220,33 @@ class GoogleSheetsSyncReviewRequest(Contract):
 class GoogleSheetsSyncRejectRequest(Contract):
     reviewer: Annotated[str, Field(min_length=1, max_length=160)]
     decision_note: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class FilingNumericOccurrence(Contract):
+    accession: str
+    filing_period: str
+    concept: str
+    start: str
+    end: str
+    dimensions: str
+    context_id: str
+    unit: str
+    value: str
+    displayed: str
+    decimals: str
+    source: AnyHttpUrl
+
+
+class FilingStatement(Contract):
+    topic: str
+    summary: str
+    excerpt: str
+
+
+class FilingInspectionRead(Contract):
+    accession: str
+    period: date
+    filed: date
+    source: AnyHttpUrl
+    facts: list[FilingNumericOccurrence]
+    statements: list[FilingStatement]

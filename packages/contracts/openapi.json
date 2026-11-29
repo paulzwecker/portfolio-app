@@ -11370,6 +11370,150 @@
         "title": "ExtendedFinancialModelRead",
         "type": "object"
       },
+      "FilingInspectionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNumericOccurrence"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "filed": {
+            "format": "date",
+            "title": "Filed",
+            "type": "string"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "source": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/FilingStatement"
+            },
+            "title": "Statements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accession",
+          "period",
+          "filed",
+          "source",
+          "facts",
+          "statements"
+        ],
+        "title": "FilingInspectionRead",
+        "type": "object"
+      },
+      "FilingNumericOccurrence": {
+        "additionalProperties": false,
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "context_id": {
+            "title": "Context Id",
+            "type": "string"
+          },
+          "decimals": {
+            "title": "Decimals",
+            "type": "string"
+          },
+          "dimensions": {
+            "title": "Dimensions",
+            "type": "string"
+          },
+          "displayed": {
+            "title": "Displayed",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "filing_period": {
+            "title": "Filing Period",
+            "type": "string"
+          },
+          "source": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "filing_period",
+          "concept",
+          "start",
+          "end",
+          "dimensions",
+          "context_id",
+          "unit",
+          "value",
+          "displayed",
+          "decimals",
+          "source"
+        ],
+        "title": "FilingNumericOccurrence",
+        "type": "object"
+      },
+      "FilingStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "summary",
+          "excerpt"
+        ],
+        "title": "FilingStatement",
+        "type": "object"
+      },
       "FinancialModelCalculationOutputsRead": {
         "additionalProperties": false,
         "properties": {
@@ -42123,6 +42267,53 @@
           }
         },
         "summary": "Get Company Expected Return History",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/filing-history": {
+      "get": {
+        "operationId": "get_filing_history_v1_companies__company_id__filing_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FilingInspectionRead"
+                  },
+                  "title": "Response Get Filing History V1 Companies  Company Id  Filing History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Filing History",
         "tags": [
           "Portfolio research"
         ]

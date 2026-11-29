@@ -346,3 +346,27 @@ The related source-document replay reused 5,721 existing filing records for thos
 unlinked amendments and document quality checks. It is `PARTIAL` because 18,721
 SEC submission forms are outside the supported document contract, not because
 the 5,721 supported filings failed.
+
+### Inspect a primary filing over time
+
+Company → Financials → Inspect quarterly filing history loads the last twelve imported
+inspections. Each source occurrence retains its start/end or instant, unit, dimensions,
+printed value and link. The same concept can occur several times within a filing.
+Management outlook and risk summaries cite short passages separately from financial facts.
+
+The initial reviewed manifest is `scripts/filings/booking-2026.json`. Download the
+primary documents named there from the SEC Archives, using a contact-bearing SEC user
+agent. Save the original bytes alongside the issuer's SEC submissions and Company Facts
+JSON snapshots. From the repository root, with the API environment active:
+
+```sh
+python scripts/filings/preview.py scripts/filings/booking-2026.json "$sources" "$sources/facts.csv"
+python scripts/filings/import_history.py "$company_id" scripts/filings/booking-2026.json "$sources" "$submissions" "$companyfacts"
+```
+
+The import needs migration `34d73bf611a8` and a reviewed SEC issuer mapping. The default
+executes the full import and rolls back. With authorized target and inputs, add
+`--apply` to commit all filings together. The standard SEC writers also retain the
+supplied issuer index and historical Company Facts snapshot. An unchanged replay
+reuses each inspection. A changed filing or changed review under the same accession
+requires explicit reconciliation. Primary HTML is archived for untagged disclosures.
