@@ -146,11 +146,13 @@ class ExhibitText(HTMLParser):
             self.parts.append(" ")
 
 
-def release_text(filing: Filing, user_agent: str) -> tuple[str, str]:
+def release_url(filing: Filing, user_agent: str) -> str:
     index = ExhibitIndex()
     index.feed(fetch(f"{filing.folder}{filing.accession}-index.htm", user_agent).decode("utf-8"))
     candidates = [
-        item for item in index.files if re.search(r"earnings|press.release|results", item[0], re.I)
+        item
+        for item in index.files
+        if re.search(r"earnings|press[ ._-]?release|results|withguidance", item[0], re.I)
     ]
     if not candidates and len(index.files) == 1:
         candidates = index.files
@@ -161,7 +163,11 @@ def release_text(filing: Filing, user_agent: str) -> tuple[str, str]:
     filename = href.removeprefix(prefix)
     if not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.html?", filename, re.I):
         raise ValueError("Unexpected earnings exhibit path")
-    url = filing.folder + filename
+    return filing.folder + filename
+
+
+def release_text(filing: Filing, user_agent: str) -> tuple[str, str]:
+    url = release_url(filing, user_agent)
     parser = ExhibitText()
     parser.feed(fetch(url, user_agent).decode("utf-8"))
     body = " ".join("".join(parser.parts).split())

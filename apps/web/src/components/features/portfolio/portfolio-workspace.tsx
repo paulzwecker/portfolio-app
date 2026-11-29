@@ -243,6 +243,12 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         aria-label="Portfolio sections"
         className="-mt-3 flex flex-wrap gap-2 border-b pb-3 text-sm"
       >
+        <Link
+          className="rounded-md px-3 py-2 font-medium hover:bg-accent"
+          href={`/portfolio/${id}/decisions`}
+        >
+          Decision view
+        </Link>
         <a
           className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           href="#portfolio-overview"

@@ -1,0 +1,52 @@
+{
+  "ticker": "ISRG",
+  "cik": "0001035267",
+  "filings": [
+    {
+      "accession": "0001035267-26-000032",
+      "period": "2026-03-31",
+      "filed": "2026-04-22",
+      "form": "10-Q",
+      "document": "isrg-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000032/isrg-20260331.htm",
+      "file": "0001035267-26-000032-isrg-20260331.htm",
+      "sha256": "251a4b8c0014ac3e918ed986447069f22b10f87c4633dbbb8213fc535e5bfc66",
+      "kind": "xbrl",
+      "outlook": "Procedure growth and system placements",
+      "outlook_excerpt": "The increase in system placements reflects continued demand for additional capacity by our customers as a result of procedure growth as well as increased demand for our da Vinci 5 system, including the impact from customers trading in fourth-generation da Vinci systems.",
+      "risk": "Tariff exposure",
+      "risk_excerpt": "These imports into the U.S. and China are subject to tariffs, which we expect to continue to have an adverse impact on the product cost of our da Vinci Xi surgical system in China."
+    },
+    {
+      "accession": "0001035267-26-000058",
+      "period": "2026-06-30",
+      "filed": "2026-07-21",
+      "form": "10-Q",
+      "document": "isrg-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000058/isrg-20260630.htm",
+      "file": "0001035267-26-000058-isrg-20260630.htm",
+      "sha256": "053e5a9f2ef275ba9c67e9b69fca7798b9c5070cfcd57f96a96b977d2ec63bde",
+      "kind": "xbrl",
+      "outlook": "Procedure growth and system placements",
+      "outlook_excerpt": "The increase in system placements reflects continued demand for additional capacity by our customers as a result of procedure growth as well as increased demand for our da Vinci 5 system, 34 including the impact from customers trading in fourth-generation da Vinci systems.",
+      "risk": "Tariff exposure",
+      "risk_excerpt": "These imports into the U.S. and China are subject to tariffs, which we expect to continue to have an adverse impact on the product cost of our da Vinci Xi surgical system in China."
+    },
+    {
+      "accession": "0001035267-26-000071",
+      "period": "2026-09-30",
+      "filed": "2026-10-21",
+      "form": "10-Q",
+      "document": "isrg-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000071/isrg-20260930.htm",
+      "file": "0001035267-26-000071-isrg-20260930.htm",
+      "sha256": "4ab2cbfc285adaf5aef5afaf79773b553aa852afefe450480dda36f01331120e",
+      "kind": "xbrl",
+      "outlook": "Procedure growth and system placements",
+      "outlook_excerpt": "The increase in system placements reflects continued customer demand for additional capacity driven by procedure growth, as well as increased demand for our full portfolio of surgical systems, including da Vinci 5 and Xi systems, inclusive of customers trading in fourth-generation da Vinci systems.",
+      "risk": "Tariff exposure",
+      "risk_excerpt": "These imports into the U.S. and China are subject to tariffs, which we expect to continue to have an adverse impact on the product cost of our da Vinci Xi surgical system in China."
+    }
+  ],
+  "venue": "NASDAQ"
+}

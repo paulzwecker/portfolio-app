@@ -1267,7 +1267,13 @@ def test_ranking_api_exposes_metadata_runs_current_and_complete_history(
         return_methods = client.get("/v1/return-methodologies")
         assert return_methods.status_code == 200
         method_body = return_methods.json()
-        assert len(method_body["definitions"]) == 4
+        assert {item["code"] for item in method_body["definitions"]} == {
+            "OWNER_CASH_FLOW_EQUITY_IRR",
+            "RESIDUAL_INCOME_EQUITY_IRR",
+            "REVIEWED_EQUITY_RETURN",
+            "UFCF_ENTERPRISE_HMODEL_IRR",
+            "UFCF_ENTERPRISE_IRR",
+        }
         assert method_body["currency_policy"].find("FX_EXCLUDED") >= 0
         method_rules = {
             (item["left_methodology"], item["right_methodology"]): item["status"]

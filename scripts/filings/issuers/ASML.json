@@ -1,0 +1,82 @@
+{
+  "ticker": "ASML",
+  "cik": "0000937966",
+  "filings": [
+    {
+      "accession": "0001628280-26-025147",
+      "period": "2026-03-31",
+      "filed": "2026-04-15",
+      "form": "6-K",
+      "document": "pressreleasefinancialresul.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/pressreleasefinancialresul.htm",
+      "file": "0001628280-26-025147-pressreleasefinancialresul.htm",
+      "sha256": "7dbb465c3ad8616bbc75708503979aa64fe409137a2623039134f17249c8835b",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/financialstatementsusgaa.htm",
+          "file": "2026-03-31-statements.htm",
+          "sha256": "2f7f38afda808cb112b646eb701b66992850ef453678cd2e0c9a28a9ac5b115a",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-04-15"
+        }
+      ],
+      "outlook": "Customer demand and capacity plans",
+      "outlook_excerpt": "\"The semiconductor industry's growth outlook continues to solidify, driven by ongoing AI-related infrastructure investments.",
+      "risk": "Shipment and order uncertainty",
+      "risk_excerpt": "potential outcomes of ongoing discussions around export controls"
+    },
+    {
+      "accession": "0001628280-26-048235",
+      "period": "2026-06-30",
+      "filed": "2026-07-15",
+      "form": "6-K",
+      "document": "pressreleasefinancialresul.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/pressreleasefinancialresul.htm",
+      "file": "0001628280-26-048235-pressreleasefinancialresul.htm",
+      "sha256": "708b34dfd957dfdf90e1822d5183ce29a52a93036d21188c8f68a6e6baf2bddf",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/financialstatementsusgaa.htm",
+          "file": "2026-06-30-statements.htm",
+          "sha256": "081e0436fe2477878d079816e5578d118ef083af400bbea9f8911815e4940b5e",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-07-15"
+        }
+      ],
+      "outlook": "Customer demand and capacity plans",
+      "outlook_excerpt": "Base d on this momentum, we are planning to add 30% to our 2026 low NA EUV capacity of around 65 for 2027, and we are investigating to increase capacity with another 30% for 2028.",
+      "risk": "Shipment and order uncertainty",
+      "risk_excerpt": "the risk of order cancellations, delays or push outs"
+    },
+    {
+      "accession": "0001628280-26-065813",
+      "period": "2026-09-30",
+      "filed": "2026-10-14",
+      "form": "6-K",
+      "document": "pressreleasefinancialresul.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+      "file": "0001628280-26-065813-pressreleasefinancialresul.htm",
+      "sha256": "cc4f6261ada59eec3391038e6d0e5d369fd6c083c126fa3d4430dbb3481984ec",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/financial_statementsxusx.htm",
+          "file": "2026-09-30-statements.htm",
+          "sha256": "64d061eeb9366c1c591ee5a69c9f5cf5c63e3f14f9655c5dcd818f0d508f18bd",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-10-14"
+        }
+      ],
+      "outlook": "Customer demand and capacity plans",
+      "outlook_excerpt": "\"Our customers continue to increase their short- and medium-term equipment demand forecasts with us, driven primarily by their views on the size and duration of AI-related investments.",
+      "risk": "Shipment and order uncertainty",
+      "risk_excerpt": "the risk of order cancellations, delays or push outs"
+    }
+  ],
+  "venue": "AMS"
+}

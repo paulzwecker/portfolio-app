@@ -1,0 +1,52 @@
+{
+  "ticker": "MA",
+  "cik": "0001141391",
+  "filings": [
+    {
+      "accession": "0001141391-26-000031",
+      "period": "2026-03-31",
+      "filed": "2026-04-30",
+      "form": "10-Q",
+      "document": "ma-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000031/ma-20260331.htm",
+      "file": "0001141391-26-000031-ma-20260331.htm",
+      "sha256": "7cd2dae30ef3d7cac7b24eebbd252d2d78a13192a69b87cc1e78ed812e7bff93",
+      "kind": "xbrl",
+      "outlook": "Domestic and cross-border payment volumes",
+      "outlook_excerpt": "The increase was primarily driven by growth in domestic and cross-border dollar volumes and an increase in the number of switched transactions, reflecting growth trends across all of our key drivers.",
+      "risk": "Interchange regulation",
+      "risk_excerpt": "When taken as a whole, the resulting decisions, regulations and legislation with respect to interchange fees and acceptance practices may have a material adverse effect on the Company’s prospects for future growth and its overall results of operations and financial condition."
+    },
+    {
+      "accession": "0001141391-26-000083",
+      "period": "2026-06-30",
+      "filed": "2026-07-30",
+      "form": "10-Q",
+      "document": "ma-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000083/ma-20260630.htm",
+      "file": "0001141391-26-000083-ma-20260630.htm",
+      "sha256": "ac6b6a3ee257c37f141513569726c1380ed1b9cded27da31f472ab85d64004e9",
+      "kind": "xbrl",
+      "outlook": "Domestic and cross-border payment volumes",
+      "outlook_excerpt": "The increase was primarily driven by growth in domestic and cross-border dollar volumes and an increase in the number of switched transactions, reflecting growth trends across all of our key drivers.",
+      "risk": "Interchange regulation",
+      "risk_excerpt": "When taken as a whole, the resulting decisions, regulations and legislation with respect to interchange fees and acceptance practices may have a material adverse effect on the Company’s prospects for future growth and its overall results of operations and financial condition."
+    },
+    {
+      "accession": "0001141391-26-000124",
+      "period": "2026-09-30",
+      "filed": "2026-10-29",
+      "form": "10-Q",
+      "document": "ma-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000124/ma-20260930.htm",
+      "file": "0001141391-26-000124-ma-20260930.htm",
+      "sha256": "d0eff9fcc0eaec70a0362d029b811e56e8ecf2b4f2a488a9e83da505e393648d",
+      "kind": "xbrl",
+      "outlook": "Domestic and cross-border payment volumes",
+      "outlook_excerpt": "The increase was primarily driven by growth in domestic and cross-border dollar volumes and an increase in the number of switched transactions (reflecting growth trends across all of our key drivers), as well as pricing.",
+      "risk": "Interchange regulation",
+      "risk_excerpt": "When taken as a whole, the resulting decisions, regulations and legislation with respect to interchange fees and acceptance practices may have a material adverse effect on the Company’s prospects for future growth and its overall results of operations and financial condition."
+    }
+  ],
+  "venue": "NYSE"
+}

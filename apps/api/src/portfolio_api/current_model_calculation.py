@@ -18,6 +18,7 @@ from portfolio_api.domain.models import (
     FinancialModelType,
     Listing,
     Security,
+    SourceScenarioAssumptions,
 )
 from portfolio_api.financial_model_archetypes import (
     ArchetypeCalculation,
@@ -25,6 +26,12 @@ from portfolio_api.financial_model_archetypes import (
     calculate_residual_income,
 )
 from portfolio_api.financial_models import DcfCalculation, MarketPriceInput, calculate_ufcf_dcf
+from portfolio_api.source_scenario import (
+    MODEL_TYPE,
+    PROFILES,
+    SourceScenarioInput,
+    calculate_source_scenario,
+)
 
 
 @dataclass(frozen=True)
@@ -116,7 +123,10 @@ def calculate_native_revision_at_quote(
     model_currency: str,
     valuation_listing_id: UUID,
     quote_listing_id: UUID | None,
-    revision_inputs: s.DcfCalculationInput | s.OwnerCashFlowInput | s.ResidualIncomeInput,
+    revision_inputs: s.DcfCalculationInput
+    | s.OwnerCashFlowInput
+    | s.ResidualIncomeInput
+    | SourceScenarioInput,
     return_methodology: s.ReturnMethodologyRead,
     forward_fundamental_cagr: Decimal | None,
     accepted_output_id: UUID,
@@ -164,6 +174,12 @@ def calculate_native_revision_at_quote(
         if return_methodology.code != "RESIDUAL_INCOME_EQUITY_IRR":
             raise ValueError("Residual-income methodology metadata is inconsistent")
         calculation = calculate_residual_income(
+            revision_inputs, model_currency=model_currency, market_price=market_price
+        )
+    elif model_type == MODEL_TYPE and isinstance(revision_inputs, SourceScenarioInput):
+        if return_methodology.code != PROFILES[revision_inputs.profile][1]:
+            raise ValueError("Source scenario return basis differs from the accepted profile")
+        calculation = calculate_source_scenario(
             revision_inputs, model_currency=model_currency, market_price=market_price
         )
     else:
@@ -299,8 +315,18 @@ def current_native_model_calculation(
 
     try:
         if model.model_type == FinancialModelType.UFCF_DCF_10Y_FADE:
-            revision_inputs: s.DcfCalculationInput | s.OwnerCashFlowInput | s.ResidualIncomeInput
+            revision_inputs: (
+                s.DcfCalculationInput
+                | s.OwnerCashFlowInput
+                | s.ResidualIncomeInput
+                | SourceScenarioInput
+            )
             revision_inputs = dcf_inputs_for_revision(session, revision)
+        elif model.model_type == MODEL_TYPE:
+            row = session.get(SourceScenarioAssumptions, revision.id)
+            if row is None:
+                return None
+            revision_inputs = SourceScenarioInput.model_validate(row.inputs)
         else:
             revision_read = queries._extended_financial_model_revision_read(session, revision)
             if isinstance(revision_read, s.OwnerCashFlowRevisionRead):

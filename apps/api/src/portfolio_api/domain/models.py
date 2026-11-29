@@ -3550,7 +3550,9 @@ class FinancialModelRevision(Base):
         CheckConstraint("revision_number > 0", name="revision_number"),
         CheckConstraint("actor IN ('LOCAL_USER','SYSTEM','IMPORT')", name="actor"),
         CheckConstraint(
-            "model_type IN ('UFCF_DCF_10Y_FADE','OWNER_CASH_FLOW_10Y','RESIDUAL_INCOME_10Y_FADE')",
+            "model_type IN ('UFCF_DCF_10Y_FADE','OWNER_CASH_FLOW_10Y',"
+            "'RESIDUAL_INCOME_10Y_FADE',"
+            "'SOURCE_SCENARIO_V1')",
             name="model_type",
         ),
     )
@@ -3574,6 +3576,14 @@ class FinancialModelRevision(Base):
     rationale: Mapped[str] = mapped_column(Text)
     effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SourceScenarioAssumptions(Base):
+    __tablename__ = "source_scenario_assumptions"
+    revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("financial_model_revisions.id", ondelete="RESTRICT"), primary_key=True
+    )
+    inputs: Mapped[dict[str, object]] = mapped_column(JSON)
 
 
 class FinancialModelRevisionEvidence(Base):
@@ -3952,6 +3962,7 @@ class OwnerCashFlowYearAssumption(Base):
     forecast_year: Mapped[int] = mapped_column(Integer)
     revenue_growth: Mapped[Decimal] = mapped_column(Numeric(38, 18))
     owner_cash_flow_margin: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    diluted_shares: Mapped[Decimal | None] = mapped_column(Numeric(38, 18))
 
 
 class OwnerCashFlowProjection(Base):
@@ -4211,6 +4222,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         RiskAssessmentEvidence,
         ModelOutputImportBatch,
         ModelOutputSnapshot,
+        SourceScenarioAssumptions,
         FinancialModelRevision,
         FinancialModelRevisionEvidence,
         DcfModelAssumptions,
@@ -4580,3 +4592,30 @@ class EarningsReleaseDraft(Base):
     proposal_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("agent_model_revision_proposals.id")
     )
+
+
+class QuarterlyKpiRegistration(Base):
+    """An immutable verified analyst registration reused across candidate and review retries."""
+
+    __tablename__ = "quarterly_kpi_registrations"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    source_url: Mapped[str] = mapped_column(String(1500), primary_key=True)
+    registration: Mapped[dict[str, object]] = mapped_column(JSON)
+    authored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FilingInspection(Base):
+    """Reviewed numeric contexts and management passages from an exact primary filing."""
+
+    __tablename__ = "filing_inspections"
+    source_document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("source_documents.id", ondelete="RESTRICT"), primary_key=True
+    )
+    source_url: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    primary_html_gzip: Mapped[bytes] = mapped_column(LargeBinary)
+    facts: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    statements: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    reporting_end: Mapped[date | None] = mapped_column(Date)
+    report_materials: Mapped[list[dict[str, object]] | None] = mapped_column(JSON)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -1,0 +1,52 @@
+{
+  "ticker": "GOOGL",
+  "cik": "0001652044",
+  "filings": [
+    {
+      "accession": "0001652044-26-000048",
+      "period": "2026-03-31",
+      "filed": "2026-04-30",
+      "form": "10-Q",
+      "document": "goog-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000048/goog-20260331.htm",
+      "file": "0001652044-26-000048-goog-20260331.htm",
+      "sha256": "fe8befe93c3ff812f70072769e308bd6211b334d488d46377e37e4057a8e0afa",
+      "kind": "xbrl",
+      "outlook": "Technical infrastructure investment",
+      "outlook_excerpt": "In 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment and data centers.",
+      "risk": "Regulatory and counterparty exposures",
+      "risk_excerpt": "Further, in September 2025, the EC announced its decision that Google had infringed European competition laws through \"self-preferencing\" practices on the buy-side and the sell-side relating to Google's advertising technology business."
+    },
+    {
+      "accession": "0001652044-26-000071",
+      "period": "2026-06-30",
+      "filed": "2026-07-23",
+      "form": "10-Q",
+      "document": "goog-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000071/goog-20260630.htm",
+      "file": "0001652044-26-000071-goog-20260630.htm",
+      "sha256": "eb713835e8f74f449e92fc4d3d01b378d85427642502f2dc63643f68ca8378e3",
+      "kind": "xbrl",
+      "outlook": "Technical infrastructure investment",
+      "outlook_excerpt": "In 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment and data centers.",
+      "risk": "Regulatory and counterparty exposures",
+      "risk_excerpt": "Further, in September 2025, the EC announced its decision that Google had infringed European competition laws through \"self-preferencing\" practices on the buy-side and the sell-side relating to Google's advertising technology business."
+    },
+    {
+      "accession": "0001652044-26-000084",
+      "period": "2026-09-30",
+      "filed": "2026-10-29",
+      "form": "10-Q",
+      "document": "goog-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
+      "file": "0001652044-26-000084-goog-20260930.htm",
+      "sha256": "98631f8127d1ba56df2b413c87afcfcabfeb59938e31dd9b7b2b83892a00461e",
+      "kind": "xbrl",
+      "outlook": "Technical infrastructure investment",
+      "outlook_excerpt": "In 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment and data centers.",
+      "risk": "Regulatory and counterparty exposures",
+      "risk_excerpt": "Credit derivatives with data center VIEs carry a maximum exposure which is limited to the financial risk over the period of the arrangements, as reflected by the credit derivative notional value."
+    }
+  ],
+  "venue": "NASDAQ"
+}

@@ -30,6 +30,15 @@ def _summary(report: dict[str, object]) -> dict[str, object]:
         value = report.get(field)
         if isinstance(value, str) and value.isidentifier() and len(value) <= 80:
             result[field] = value
+    domains = report.get("domains")
+    if isinstance(domains, list):
+        result["domains"] = {
+            row["domain"]: row["status"]
+            for row in domains
+            if isinstance(row, dict)
+            and row.get("domain") in {"MARKET_DATA", "CORPORATE_ACTIONS", "FX"}
+            and row.get("status") in KNOWN_STATUSES
+        }
     jobs = report.get("jobs")
     if "jobs" in report:
         summaries: list[dict[str, object]] = []
@@ -99,8 +108,15 @@ def main(argv: list[str] | None = None) -> int:
         "--company-id", type=UUID, help="Limit a market-data cycle to one tracked company."
     )
     parser.add_argument("--refresh-slot", help="Stable identity for an intraday market cycle.")
+    parser.add_argument(
+        "--holdings-fx-only",
+        action="store_true",
+        help="Refresh ECB rates for the selected holdings snapshot.",
+    )
     parser.add_argument("--history-start", type=date.fromisoformat)
     args = parser.parse_args(argv)
+    if args.holdings_fx_only and (args.portfolio_id is None or args.scope != "market-data"):
+        parser.error("--holdings-fx-only requires --portfolio-id and --scope market-data")
     if args.history_start and (args.company_id is None or args.scope != "market-data"):
         parser.error("--history-start requires a single company in the market-data scope")
     if (
@@ -124,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
                 cloud_incremental=True,
                 company_id=args.company_id,
                 portfolio_id=args.portfolio_id,
+                holdings_fx_only=args.holdings_fx_only,
                 refresh_slot=args.refresh_slot,
                 history_start=args.history_start,
             )

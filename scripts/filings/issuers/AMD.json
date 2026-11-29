@@ -1,0 +1,52 @@
+{
+  "ticker": "AMD",
+  "cik": "0000002488",
+  "filings": [
+    {
+      "accession": "0000002488-26-000076",
+      "period": "2026-03-28",
+      "filed": "2026-05-06",
+      "form": "10-Q",
+      "document": "amd-20260328.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000076/amd-20260328.htm",
+      "file": "0000002488-26-000076-amd-20260328.htm",
+      "sha256": "e8d47d05dfaaf9fd3b630c734d8a22b01754dcf696887d31819b518a750b1e11",
+      "kind": "xbrl",
+      "outlook": "Demand for AI accelerators",
+      "outlook_excerpt": "In our Data Center segment, we offer products that are optimized for generative AI applications and we have experienced significant demand for our AI accelerators.",
+      "risk": "Sales and delivery risks",
+      "risk_excerpt": "We also face risks of product diversion into restricted markets, including reexports or sales to prohibited end users/end uses."
+    },
+    {
+      "accession": "0000002488-26-000123",
+      "period": "2026-06-27",
+      "filed": "2026-08-05",
+      "form": "10-Q",
+      "document": "amd-20260627.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000123/amd-20260627.htm",
+      "file": "0000002488-26-000123-amd-20260627.htm",
+      "sha256": "635c928920684e5260b6d0195ed859e0f16b5766a985d58c5f24be03a0ca7a9a",
+      "kind": "xbrl",
+      "outlook": "Demand for AI accelerators",
+      "outlook_excerpt": "In our Data Center segment, we offer products that are optimized for generative AI applications and we have experienced significant demand for our AI accelerators.",
+      "risk": "Sales and delivery risks",
+      "risk_excerpt": "As a result, any MI325 shipped under the licenses will be subject to a 25% tariff upon importation into the United States for the inspection."
+    },
+    {
+      "accession": "0000002488-26-000191",
+      "period": "2026-09-26",
+      "filed": "2026-11-04",
+      "form": "10-Q",
+      "document": "amd-20260926.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+      "file": "0000002488-26-000191-amd-20260926.htm",
+      "sha256": "df8ca1c55c894b316f3a497beaf5b899bc16877940f110d0f4c7fccdd1ee59c9",
+      "kind": "xbrl",
+      "outlook": "Demand for AI accelerators",
+      "outlook_excerpt": "In our Data Center segment, we offer products that are designed to be optimized for generative AI applications and we have experienced significant demand for our accelerators.",
+      "risk": "Sales and delivery risks",
+      "risk_excerpt": "In addition, Helios rack-scale solutions, which we develop and license for implementation by customers and their manufacturing partners heighten the challenges of managing our supply and demand and could adversely affect our revenue and inventory management."
+    }
+  ],
+  "venue": "NASDAQ"
+}

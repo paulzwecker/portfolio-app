@@ -631,6 +631,16 @@
             "title": "Revision History Href",
             "type": "string"
           },
+          "source_scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceScenarioInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valuation_listing_id": {
             "format": "uuid",
             "title": "Valuation Listing Id",
@@ -5605,7 +5615,8 @@
             "enum": [
               "UFCF_DCF_10Y_FADE",
               "OWNER_CASH_FLOW_10Y",
-              "RESIDUAL_INCOME_10Y_FADE"
+              "RESIDUAL_INCOME_10Y_FADE",
+              "SOURCE_SCENARIO_V1"
             ],
             "title": "Model Type",
             "type": "string"
@@ -7594,6 +7605,122 @@
         "title": "DecisionEvaluationSummaryRead",
         "type": "object"
       },
+      "DecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "fair_value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Fair Value",
+            "type": "string"
+          },
+          "hurdle_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hurdle Met"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing": {
+            "title": "Listing",
+            "type": "string"
+          },
+          "modeled_return": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modeled Return"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_status": {
+            "title": "Price Status",
+            "type": "string"
+          },
+          "return_label": {
+            "title": "Return Label",
+            "type": "string"
+          },
+          "review_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Date"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "name",
+          "listing",
+          "currency",
+          "price",
+          "price_date",
+          "price_status",
+          "fair_value",
+          "return_label",
+          "modeled_return",
+          "hurdle_met",
+          "review_date"
+        ],
+        "title": "DecisionModel",
+        "type": "object"
+      },
       "DecisionOutcomeRead": {
         "additionalProperties": false,
         "properties": {
@@ -7747,6 +7874,43 @@
           "reason"
         ],
         "title": "DecisionOutcomeRead",
+        "type": "object"
+      },
+      "DecisionReason": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "priority",
+          "title",
+          "evidence",
+          "date"
+        ],
+        "title": "DecisionReason",
         "type": "object"
       },
       "DecisionSignalEvaluationRead": {
@@ -10120,7 +10284,8 @@
                 "enum": [
                   "UFCF_DCF_10Y_FADE",
                   "OWNER_CASH_FLOW_10Y",
-                  "RESIDUAL_INCOME_10Y_FADE"
+                  "RESIDUAL_INCOME_10Y_FADE",
+                  "SOURCE_SCENARIO_V1"
                 ],
                 "type": "string"
               },
@@ -10756,7 +10921,8 @@
                 "enum": [
                   "UFCF_DCF_10Y_FADE",
                   "OWNER_CASH_FLOW_10Y",
-                  "RESIDUAL_INCOME_10Y_FADE"
+                  "RESIDUAL_INCOME_10Y_FADE",
+                  "SOURCE_SCENARIO_V1"
                 ],
                 "type": "string"
               },
@@ -11368,6 +11534,215 @@
           "history"
         ],
         "title": "ExtendedFinancialModelRead",
+        "type": "object"
+      },
+      "FilingInspectionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNumericOccurrence"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "filed": {
+            "format": "date",
+            "title": "Filed",
+            "type": "string"
+          },
+          "form": {
+            "default": "10-Q",
+            "title": "Form",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/FilingMaterial"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "source": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/FilingStatement"
+            },
+            "title": "Statements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accession",
+          "period",
+          "filed",
+          "source",
+          "facts",
+          "statements"
+        ],
+        "title": "FilingInspectionRead",
+        "type": "object"
+      },
+      "FilingMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "published": {
+            "format": "date",
+            "title": "Published",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "source": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "source",
+          "published",
+          "sha256",
+          "sections"
+        ],
+        "title": "FilingMaterial",
+        "type": "object"
+      },
+      "FilingNumericOccurrence": {
+        "additionalProperties": false,
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "context_id": {
+            "title": "Context Id",
+            "type": "string"
+          },
+          "decimals": {
+            "title": "Decimals",
+            "type": "string"
+          },
+          "dimensions": {
+            "title": "Dimensions",
+            "type": "string"
+          },
+          "displayed": {
+            "title": "Displayed",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "filing_period": {
+            "title": "Filing Period",
+            "type": "string"
+          },
+          "source": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "filing_period",
+          "concept",
+          "start",
+          "end",
+          "dimensions",
+          "context_id",
+          "unit",
+          "value",
+          "displayed",
+          "decimals",
+          "source"
+        ],
+        "title": "FilingNumericOccurrence",
+        "type": "object"
+      },
+      "FilingStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "summary",
+          "excerpt"
+        ],
+        "title": "FilingStatement",
         "type": "object"
       },
       "FinancialModelCalculationOutputsRead": {
@@ -15241,9 +15616,14 @@
                 "$ref": "#/components/schemas/FinancialModelType"
               },
               {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Model Type"
           },
           "observed_at": {
             "anyOf": [
@@ -19300,6 +19680,89 @@
           "base_market_value"
         ],
         "title": "HoldingContext",
+        "type": "object"
+      },
+      "HoldingDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_weight": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Weight"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/HoldingContext"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
+          }
+        },
+        "required": [
+          "company_id",
+          "name",
+          "actual_weight",
+          "target_weight",
+          "gap",
+          "reasons",
+          "models",
+          "positions"
+        ],
+        "title": "HoldingDecision",
         "type": "object"
       },
       "HoldingReturn": {
@@ -27967,6 +28430,28 @@
       "OwnerCashFlowYearInput-Input": {
         "additionalProperties": false,
         "properties": {
+          "diluted_shares": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "gt": 0,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diluted Shares"
+          },
           "forecast_year": {
             "maximum": 10.0,
             "minimum": 1.0,
@@ -28017,6 +28502,20 @@
       "OwnerCashFlowYearInput-Output": {
         "additionalProperties": false,
         "properties": {
+          "diluted_shares": {
+            "anyOf": [
+              {
+                "decimal_places": 18,
+                "gt": 0,
+                "max_digits": 38,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diluted Shares"
+          },
           "forecast_year": {
             "maximum": 10.0,
             "minimum": 1.0,
@@ -36899,7 +37398,16 @@
             "type": "string"
           },
           "model_type": {
-            "$ref": "#/components/schemas/FinancialModelType"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinancialModelType"
+              },
+              {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              }
+            ],
+            "title": "Model Type"
           },
           "period_end": {
             "anyOf": [
@@ -38621,6 +39129,78 @@
         "title": "SourceDocumentType",
         "type": "string"
       },
+      "SourceScenarioInput": {
+        "properties": {
+          "cells": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "object"
+          },
+          "component_cells": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Component Cells",
+            "type": "object"
+          },
+          "conversion_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Date"
+          },
+          "conversion_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Source"
+          },
+          "ordinary_per_receipt": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Ordinary Per Receipt",
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "P-AMD",
+              "P-SPGI",
+              "P-MELI",
+              "W-TSM",
+              "P-MORN"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "source_currency_per_usd": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Source Currency Per Usd",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "cells",
+          "component_cells",
+          "ordinary_per_receipt",
+          "source_currency_per_usd"
+        ],
+        "title": "SourceScenarioInput",
+        "type": "object"
+      },
       "TargetCreate": {
         "additionalProperties": false,
         "properties": {
@@ -39020,7 +39600,16 @@
             "type": "string"
           },
           "model_type": {
-            "$ref": "#/components/schemas/FinancialModelType"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinancialModelType"
+              },
+              {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              }
+            ],
+            "title": "Model Type"
           },
           "price_at_forecast": {
             "$ref": "#/components/schemas/TemporalPriceRead"
@@ -42123,6 +42712,70 @@
           }
         },
         "summary": "Get Company Expected Return History",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/filing-history": {
+      "get": {
+        "operationId": "get_filing_history_v1_companies__company_id__filing_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "accession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FilingInspectionRead"
+                  },
+                  "title": "Response Get Filing History V1 Companies  Company Id  Filing History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Filing History",
         "tags": [
           "Portfolio research"
         ]
@@ -47548,6 +48201,63 @@
           }
         },
         "summary": "Post Portfolio",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/decisions": {
+      "get": {
+        "operationId": "get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HoldingDecision"
+                  },
+                  "title": "Response Get Portfolio Decisions V1 Portfolios  Portfolio Id  Decisions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Portfolio Decisions",
         "tags": [
           "Portfolio research"
         ]

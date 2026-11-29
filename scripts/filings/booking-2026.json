@@ -1,0 +1,38 @@
+{
+  "cik": "0001075531",
+  "filings": [
+    {
+      "accession": "0001075531-26-000025",
+      "period": "2026-03-31",
+      "filed": "2026-04-28",
+      "document": "bkng-20260331.htm",
+      "sha256": "dc8044f48c962d631a623dad7e0d06888786c2c626575c3e6383f6a4bcf9fb28",
+      "outlook": "Management expected the $550 million annual savings run rate enabled in 2025 to be realized by the end of 2026.",
+      "outlook_excerpt": "We expect to realize these run-rate savings by the end of 2026.",
+      "risk": "Management expected organic search traffic to decline over the short to medium term, potentially increasing paid marketing spend.",
+      "risk_excerpt": "we expect SEO traffic to decline in the short to medium term"
+    },
+    {
+      "accession": "0001075531-26-000037",
+      "period": "2026-06-30",
+      "filed": "2026-08-04",
+      "document": "bkng-20260630.htm",
+      "sha256": "1bf98798c674580bf31ad5fbacfa95d50cefd5c2bd07b27e4100ae68aa66162d",
+      "outlook": "Management raised expected annual run-rate savings to roughly $650 million and expected most of the incremental savings in 2027.",
+      "outlook_excerpt": "increasing our expected annual run-rate savings to approximately $650 million",
+      "risk": "Management expected organic search traffic to decline over the short to medium term, potentially increasing paid marketing spend.",
+      "risk_excerpt": "we expect SEO traffic to decline in the short to medium term"
+    },
+    {
+      "accession": "0001075531-26-000045",
+      "period": "2026-09-30",
+      "filed": "2026-11-03",
+      "document": "bkng-20260930.htm",
+      "sha256": "85449f1a35a412e60d42bb3ec29d9a4dcebd4c75e63bfb3afc54ec529d1ddeaf",
+      "outlook": "Management reiterated the $650 million run rate and attributed the increase to the second quarter.",
+      "outlook_excerpt": "increased our expected annual run-rate savings to approximately $650 million",
+      "risk": "Management expected organic search traffic to decline over the short to medium term, potentially increasing paid marketing spend.",
+      "risk_excerpt": "we expect SEO traffic to decline in the short to medium term"
+    }
+  ]
+}

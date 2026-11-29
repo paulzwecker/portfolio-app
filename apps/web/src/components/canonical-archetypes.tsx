@@ -296,7 +296,10 @@ export function CanonicalArchetypeExplorer({
         if (year === undefined) Object.assign(item, { [field]: value });
         else {
           const years = [...item.years];
-          years[year] = { ...years[year], [field]: value };
+          years[year] = {
+            ...years[year],
+            [field]: field === "diluted_shares" && !value ? null : value,
+          };
           item.years = years;
         }
         items[i] = item;
@@ -981,6 +984,13 @@ export function CanonicalArchetypeExplorer({
                               value={year.revenue_growth}
                               onChange={(v) =>
                                 scenario(i, "revenue_growth", v, y)
+                              }
+                            />
+                            <InputField
+                              label="Diluted shares (billions, defaults to base)"
+                              value={year.diluted_shares ?? ""}
+                              onChange={(v) =>
+                                scenario(i, "diluted_shares", v, y)
                               }
                             />
                             <InputField

@@ -55,7 +55,7 @@ class ReturnMethodology:
     limitation: str
 
 
-DEFINITIONS = (
+DEFINITIONS: tuple[ReturnMethodology, ...] = (
     ReturnMethodology(
         code=UFCF_ENTERPRISE_IRR,
         title="Probability-weighted enterprise UFCF IRR",
@@ -136,8 +136,25 @@ DEFINITIONS = (
     ),
 )
 
+REVIEWED_EQUITY_RETURN = "REVIEWED_EQUITY_RETURN"
+DEFINITIONS += (
+    ReturnMethodology(
+        code=REVIEWED_EQUITY_RETURN,
+        title="Source-reviewed equity return",
+        version=1,
+        cash_flow_basis="Analyst-reviewed scenario marks and separately published dated return.",
+        perspective="EQUITY",
+        entry_value_basis="Price basis of the original review.",
+        share_price_basis="Historical review basis.",
+        comparability_group="REVIEWED_EQUITY",
+        cross_method_policy="SAME_METHOD_ONLY",
+        limitation="A new quote does not determine a new reviewed return.",
+    ),
+)
+
 DEFINITION_BY_CODE = {item.code: item for item in DEFINITIONS}
 DEFINITION_ID_BY_CODE = {
+    REVIEWED_EQUITY_RETURN: UUID("7b0f0000-0000-4000-8000-000000000004"),
     UFCF_ENTERPRISE_IRR: UUID("7b0f0000-0000-4000-8000-000000000001"),
     UFCF_ENTERPRISE_HMODEL_IRR: UUID("9f170000-0000-4000-8000-000000000001"),
     OWNER_CASH_FLOW_EQUITY_IRR: UUID("7b0f0000-0000-4000-8000-000000000002"),
@@ -183,7 +200,10 @@ def classify_comparability(left: ReturnBasis, right: ReturnBasis) -> str:
         return "NOT_COMPARABLE_VERSION"
 
     same_method = left.methodology_code == right.methodology_code
-    if not same_method and left_method.perspective != "EQUITY":
+    if not same_method and (
+        left_method.cross_method_policy == "SAME_METHOD_ONLY"
+        or right_method.cross_method_policy == "SAME_METHOD_ONLY"
+    ):
         return "NOT_COMPARABLE_METHOD"
     if left.currency is None or right.currency is None:
         return "COMPARABLE_CURRENCY_UNKNOWN"

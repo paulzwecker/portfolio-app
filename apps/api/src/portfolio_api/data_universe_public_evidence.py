@@ -88,6 +88,17 @@ class _ReleaseHTML(HTMLParser):
                 self._cell.append(data)
 
 
+def filing_html_text(raw: bytes) -> tuple[str, list[str]]:
+    """Preserve issuer table rows, notes and visible text in source order."""
+    parser = _ReleaseHTML()
+    parser.feed(raw.decode("utf-8-sig"))
+    visible = " ".join(" ".join(parser.visible).split())
+    tables = ["\n".join(" | ".join(row) for row in table) for table in parser.tables if table]
+    # The text layer also contains headings, units, notes and image-backed slide text.
+    sections = [*tables, "\n".join(s.strip() for s in parser.visible if s.strip())]
+    return visible, sections
+
+
 def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", value.replace("\xa0", " ")).strip()
 
@@ -416,6 +427,10 @@ def verify_booking_q3_2026_pack(pack: EvidencePackV1, html: bytes) -> dict[str, 
 
 def verify_source_html(pack: EvidencePackV1, html: bytes) -> dict[str, Any]:
     """Single fixed issuer registry; never accept an arbitrary document URL."""
+    from portfolio_api.operating_kpi_pilot import uses_pilot, verify_pack
+
+    if uses_pilot(pack):
+        return verify_pack(pack, html)
     if pack.issuer_ticker == "UBER":
         return verify_uber_q3_2026_pack(pack, html)
     if pack.issuer_ticker == "BKNG":
@@ -425,6 +440,10 @@ def verify_source_html(pack: EvidencePackV1, html: bytes) -> dict[str, Any]:
 
 def verify_official_source(pack: EvidencePackV1) -> dict[str, Any]:
     """Fetch only the public issuer URL in the approved profile."""
+    from portfolio_api.operating_kpi_pilot import fetch, uses_pilot, verify_pack
+
+    if uses_pilot(pack):
+        return verify_pack(pack, fetch(pack.issuer_ticker, pack.source_reference))
     if pack.issuer_ticker == "UBER":
         return verify_official_uber_release(pack)
     if pack.issuer_ticker != "BKNG" or pack.source_reference != BKNG_Q3_2026_URL:

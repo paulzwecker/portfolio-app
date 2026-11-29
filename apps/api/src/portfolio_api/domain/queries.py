@@ -2871,6 +2871,7 @@ def _extended_financial_model_revision_read(
                             forecast_year=year.forecast_year,
                             revenue_growth=year.revenue_growth,
                             owner_cash_flow_margin=year.owner_cash_flow_margin,
+                            diluted_shares=year.diluted_shares,
                         )
                         for year in years
                     ],

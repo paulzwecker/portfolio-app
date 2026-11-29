@@ -86,6 +86,26 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == "scheduled_quarterly_kpi":
+        if operation_kind != "ingestion":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
+        return {
+            **{
+                name: frozenset({"SELECT"})
+                for name in (
+                    "holding_snapshots",
+                    "holding_positions",
+                    "companies",
+                    "securities",
+                    "listings",
+                    "source_documents",
+                    "earnings_release_drafts",
+                    "company_observation_proposals",
+                    "company_provider_identifiers",
+                )
+            },
+            "quarterly_kpi_registrations": frozenset({"SELECT", "INSERT"}),
+        }
     if operation == "scheduled_earnings_drafts":
         if operation_kind != "ingestion":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
@@ -717,9 +737,16 @@ def validate_database_write_target(
         )
         scheduled_drafts = (
             settings.app_env == "production"
-            and operation == "scheduled_earnings_drafts"
+            and (
+                (
+                    operation == "scheduled_earnings_drafts"
+                    and settings.earnings_release_checks_enabled
+                )
+                or (
+                    operation == "scheduled_quarterly_kpi" and settings.quarterly_kpi_checks_enabled
+                )
+            )
             and operation_kind == "ingestion"
-            and settings.earnings_release_checks_enabled
             and settings.recurring_operations_enabled
         )
         if not (
