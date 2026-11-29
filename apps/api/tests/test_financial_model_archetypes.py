@@ -98,3 +98,19 @@ def test_owner_cash_flow_requires_all_ten_method_specific_margin_and_growth_year
     raw["scenarios"][0]["years"].pop()
     with pytest.raises(ValidationError):
         OwnerCashFlowInput.model_validate(raw)
+
+
+def test_owner_share_paths_distinguish_fair_value_and_annual_return():
+    inputs = OwnerCashFlowInput.model_validate(load_case("owner_cash_flow")["input"])
+    market = MarketPriceInput(None, Decimal("25"), "USD", None, "FRESH")
+    baseline = calculate_owner_cash_flow(inputs, model_currency="USD", market_price=market)
+    for case in inputs.scenarios:
+        # Only year one dilutes. Year-ten shares and the value of the business stay fixed.
+        case.years[0].diluted_shares = 2 * inputs.base.diluted_shares
+    diluted = calculate_owner_cash_flow(inputs, model_currency="USD", market_price=market)
+    assert diluted.weighted_fv == baseline.weighted_fv
+    assert diluted.expected_cash_flow_irr < baseline.expected_cash_flow_irr
+    for case in inputs.scenarios:
+        case.years[-1].diluted_shares = 2 * inputs.base.diluted_shares
+    terminal = calculate_owner_cash_flow(inputs, model_currency="USD", market_price=market)
+    assert abs(2 * terminal.weighted_fv - baseline.weighted_fv) < TOLERANCE

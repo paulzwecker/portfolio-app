@@ -491,3 +491,16 @@ Portfolio owner-cash variants and the exact-identity `P-SPGI` SOTP before bulk
 Watchlist work. Financial, acquisition-reinvestment and other bespoke methods need
 their own representative designs. Resolve exact component identity for
 `P-MELI-SOTP` and `P-SPGI-CIQ`; do not migrate the remaining universe in bulk.
+
+
+### Annual diluted shares for owner cash flow
+
+The owner-cash-flow editor accepts a diluted share count in billions for each scenario year. An omitted count uses the base share count. The annual shareholder-return stream divides owner cash flow by that year's shares. Fair value allocates the discounted operating flows, terminal value and net cash across final-year shares. Terminal proceeds in the IRR stream also use final-year shares.
+
+The dLocal and Reddit migrations read the frozen November 28 onboarding archive. They retain each workbook's forecast revenue and owner cash flow through implied annual growth and margin assumptions, plus the original annual share counts. The source-price parity check covers the three scenario valuations and probabilities, weighted fair value, upside, hurdle, shareholder IRR, excess return, ten annual return flows and thirty scenario-year projections per company. The database check compares accepted outputs with the analyst context and calculates the return at the selected listing price. An identical replay reuses the same revision.
+
+From the repository root, run the following with the private source archive. Append `--database` to rehearse both models against the configured database after migration. The database run rolls back by default. At the combined release, append `--database --apply` to commit both revisions in one transaction.
+
+```sh
+uv run --locked --project apps/api python scripts/models/import_owner_share_paths.py "$onboarding_archive"
+```

@@ -3417,6 +3417,7 @@ class OwnerCashFlowBase(Contract):
 
 
 class OwnerCashFlowYearInput(Contract):
+    diluted_shares: PositiveModelNumber | None = Field(default=None, exclude_if=lambda v: v is None)
     forecast_year: Annotated[int, Field(ge=1, le=10)]
     revenue_growth: Annotated[ModelNumber, Field(ge=-0.99, le=10)]
     owner_cash_flow_margin: Annotated[ModelNumber, Field(ge=-1, le=5)]

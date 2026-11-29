@@ -28176,6 +28176,28 @@
       "OwnerCashFlowYearInput-Input": {
         "additionalProperties": false,
         "properties": {
+          "diluted_shares": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "gt": 0,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diluted Shares"
+          },
           "forecast_year": {
             "maximum": 10.0,
             "minimum": 1.0,
@@ -28226,6 +28248,20 @@
       "OwnerCashFlowYearInput-Output": {
         "additionalProperties": false,
         "properties": {
+          "diluted_shares": {
+            "anyOf": [
+              {
+                "decimal_places": 18,
+                "gt": 0,
+                "max_digits": 38,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diluted Shares"
+          },
           "forecast_year": {
             "maximum": 10.0,
             "minimum": 1.0,

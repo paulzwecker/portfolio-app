@@ -11635,6 +11635,8 @@ export interface components {
         };
         /** OwnerCashFlowYearInput */
         "OwnerCashFlowYearInput-Input": {
+            /** Diluted Shares */
+            diluted_shares?: (number | string) | null;
             /** Forecast Year */
             forecast_year: number;
             /** Owner Cash Flow Margin */
@@ -11644,6 +11646,8 @@ export interface components {
         };
         /** OwnerCashFlowYearInput */
         "OwnerCashFlowYearInput-Output": {
+            /** Diluted Shares */
+            diluted_shares?: string | null;
             /** Forecast Year */
             forecast_year: number;
             /** Owner Cash Flow Margin */

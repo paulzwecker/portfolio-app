@@ -4304,6 +4304,7 @@ function isOwnerCashFlowYear(v: unknown): boolean {
     isRecord(v) &&
     Number.isInteger(v.forecast_year) &&
     signedDecimal(v.revenue_growth) &&
+    (v.diluted_shares == null || signedDecimal(v.diluted_shares)) &&
     signedDecimal(v.owner_cash_flow_margin)
   );
 }

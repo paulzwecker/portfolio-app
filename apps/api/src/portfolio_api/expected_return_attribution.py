@@ -463,6 +463,7 @@ def _owner_cash_flow_input(
                             "forecast_year": year.forecast_year,
                             "revenue_growth": year.revenue_growth,
                             "owner_cash_flow_margin": year.owner_cash_flow_margin,
+                            "diluted_shares": year.diluted_shares,
                         }
                         for year in item.years
                     ],

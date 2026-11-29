@@ -3952,6 +3952,7 @@ class OwnerCashFlowYearAssumption(Base):
     forecast_year: Mapped[int] = mapped_column(Integer)
     revenue_growth: Mapped[Decimal] = mapped_column(Numeric(38, 18))
     owner_cash_flow_margin: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    diluted_shares: Mapped[Decimal | None] = mapped_column(Numeric(38, 18))
 
 
 class OwnerCashFlowProjection(Base):

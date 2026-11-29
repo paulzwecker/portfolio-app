@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+The v1 branch adds native owner-cash-flow revisions for dLocal and Reddit, verified against their workbook scenarios and shareholder returns. Both passed Company Explorer and analyst-context readback in isolated PostgreSQL. Production activation follows the combined release. Next native-model gap: AMD’s distinct entry and valuation share counts. [Method and import](docs/financial-models.md#annual-diluted-shares-for-owner-cash-flow).
+
 The weekday held close schedule is enabled. The first manual price refresh on
 November 29 accepted all 22 listing responses. Corporate-action review is tracked
 independently. The v1 milestone adds a separate daily ECB job scoped to the same
