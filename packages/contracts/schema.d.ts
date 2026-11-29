@@ -3103,6 +3103,7 @@ export interface components {
             model_type: string;
             /** Revision History Href */
             revision_history_href: string;
+            source_scenario?: components["schemas"]["SourceScenarioInput"] | null;
             /**
              * Valuation Listing Id
              * Format: uuid
@@ -4677,7 +4678,7 @@ export interface components {
              * Model Type
              * @enum {string}
              */
-            model_type: "UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE";
+            model_type: "UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1";
             outputs: components["schemas"]["FinancialModelCalculationOutputsRead"];
             /**
              * Recorded At
@@ -5786,7 +5787,7 @@ export interface components {
             /** Model Id */
             model_id: string | null;
             /** Model Type */
-            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE") | null;
+            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1") | null;
             /** Point Id */
             point_id: string;
             /** Rationale */
@@ -5959,7 +5960,7 @@ export interface components {
             /** Model Label */
             model_label: string;
             /** Model Type */
-            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE") | null;
+            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1") | null;
             /** Output Quality */
             output_quality: string | null;
             /** Output Status */
@@ -7390,7 +7391,8 @@ export interface components {
             /** Methodology Version */
             methodology_version: string | null;
             metric: components["schemas"]["ForecastAccuracyMetric"];
-            model_type: components["schemas"]["FinancialModelType"] | null;
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1" | null;
             /** Observed At */
             observed_at: string | null;
             /** Period End */
@@ -14400,7 +14402,8 @@ export interface components {
             metric: components["schemas"]["ForecastAccuracyMetric"];
             /** Model Name */
             model_name: string;
-            model_type: components["schemas"]["FinancialModelType"];
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1";
             /** Period End */
             period_end: string | null;
             /** Probability Calibration Status */
@@ -14938,6 +14941,30 @@ export interface components {
          * @enum {string}
          */
         SourceDocumentType: "10-K" | "10-Q" | "8-K" | "20-F" | "6-K" | "ANNUAL_REPORT" | "EARNINGS_RELEASE" | "OTHER";
+        /** SourceScenarioInput */
+        SourceScenarioInput: {
+            /** Cells */
+            cells: {
+                [key: string]: string;
+            };
+            /** Component Cells */
+            component_cells: {
+                [key: string]: string;
+            };
+            /** Conversion Date */
+            conversion_date?: string | null;
+            /** Conversion Source */
+            conversion_source?: string | null;
+            /** Ordinary Per Receipt */
+            ordinary_per_receipt: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "P-AMD" | "P-SPGI" | "P-MELI" | "W-TSM" | "P-MORN";
+            /** Source Currency Per Usd */
+            source_currency_per_usd: string;
+        };
         /** TargetCreate */
         TargetCreate: {
             actor: components["schemas"]["Actor"];
@@ -15048,7 +15075,8 @@ export interface components {
             model_id: string;
             /** Model Name */
             model_name: string;
-            model_type: components["schemas"]["FinancialModelType"];
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1";
             price_at_forecast: components["schemas"]["TemporalPriceRead"];
             /** Rationale */
             rationale: string | null;

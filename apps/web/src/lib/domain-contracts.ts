@@ -3672,7 +3672,9 @@ function isFinancialModelRevisionSummary(
     Number.isInteger(v.revision_number) &&
     Number(v.revision_number) > 0 &&
     nullableUuid(v.base_revision_id) &&
-    v.methodology_version === "ufcf-dcf-fade-v1" &&
+    ["ufcf-dcf-fade-v1", "ufcf-dcf-explicit-tail-v1"].includes(
+      v.methodology_version as string,
+    ) &&
     nullableString(v.source_revision_id) &&
     ["LOCAL_USER", "SYSTEM", "IMPORT"].includes(v.actor as string) &&
     nullableString(v.source) &&
@@ -5812,6 +5814,7 @@ function isExpectedReturnHistoryPoint(
         "UFCF_DCF_10Y_FADE",
         "OWNER_CASH_FLOW_10Y",
         "RESIDUAL_INCOME_10Y_FADE",
+        "SOURCE_SCENARIO_V1",
       ].includes(value.model_type as string)) &&
     nullableString(value.methodology_version) &&
     string(value.model_label) &&
@@ -5877,6 +5880,7 @@ function isCurrentNativeModelCalculation(
       "UFCF_DCF_10Y_FADE",
       "OWNER_CASH_FLOW_10Y",
       "RESIDUAL_INCOME_10Y_FADE",
+      "SOURCE_SCENARIO_V1",
     ].includes(value.model_type as string) &&
     uuid(value.revision_id) &&
     Number.isInteger(value.revision_number) &&
@@ -5967,6 +5971,7 @@ function isExpectedReturnAttributionState(
         "UFCF_DCF_10Y_FADE",
         "OWNER_CASH_FLOW_10Y",
         "RESIDUAL_INCOME_10Y_FADE",
+        "SOURCE_SCENARIO_V1",
       ].includes(value.model_type as string)) &&
     nullableString(value.methodology_version) &&
     ["NATIVE_METHOD_OUTPUT", "LEGACY_NORMALIZED_FIELD"].includes(
@@ -6171,6 +6176,7 @@ function isTemporalModelForecast(
       "UFCF_DCF_10Y_FADE",
       "OWNER_CASH_FLOW_10Y",
       "RESIDUAL_INCOME_10Y_FADE",
+      "SOURCE_SCENARIO_V1",
     ].includes(value.model_type as string) &&
     string(value.model_currency) &&
     isRecord(value.valuation_listing) &&
@@ -6266,6 +6272,7 @@ function isForecastAccuracyObservation(value: unknown): boolean {
         "UFCF_DCF_10Y_FADE",
         "OWNER_CASH_FLOW_10Y",
         "RESIDUAL_INCOME_10Y_FADE",
+        "SOURCE_SCENARIO_V1",
       ].includes(value.model_type as string)) &&
     nullableString(value.scenario) &&
     nullableSignedDecimal(value.scenario_probability) &&
@@ -6374,6 +6381,7 @@ function isScenarioEvaluation(value: unknown): value is ScenarioEvaluation {
       "UFCF_DCF_10Y_FADE",
       "OWNER_CASH_FLOW_10Y",
       "RESIDUAL_INCOME_10Y_FADE",
+      "SOURCE_SCENARIO_V1",
     ].includes(value.model_type as string) &&
     nullableString(value.methodology_version) &&
     uuid(value.revision_id) &&

@@ -1,6 +1,6 @@
 # Capability roadmap and execution ledger
 
-The v1 branch adds native owner-cash-flow revisions for dLocal and Reddit, verified against their workbook scenarios and shareholder returns. Both passed Company Explorer and analyst-context readback in isolated PostgreSQL. Production activation follows the combined release. Next native-model gap: AMD’s distinct entry and valuation share counts. [Method and import](docs/financial-models.md#annual-diluted-shares-for-owner-cash-flow).
+All 21 operating holdings have a verified native revision in the combined v1 rehearsal. The 14 existing native models were reconstructed from their accepted production inputs. dLocal, Reddit, AMD, S&P Global, MercadoLibre, TSMC and Morningstar are staged for the combined release. Morningstar retains a dated reviewed return and a separate editable operating DCF. The other four newest models recalculate returns at their exact listing quotes. [Methods and release rehearsal](docs/financial-models.md#source-aligned-scenario-revisions).
 
 The weekday held close schedule is enabled. The first manual price refresh on
 November 29 accepted all 22 listing responses. Corporate-action review is tracked

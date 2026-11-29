@@ -546,7 +546,9 @@ class CurrentNativeModelCalculationRead(Contract):
 
     model_id: UUID
     model_name: str
-    model_type: Literal["UFCF_DCF_10Y_FADE", "OWNER_CASH_FLOW_10Y", "RESIDUAL_INCOME_10Y_FADE"]
+    model_type: Literal[
+        "UFCF_DCF_10Y_FADE", "OWNER_CASH_FLOW_10Y", "RESIDUAL_INCOME_10Y_FADE", "SOURCE_SCENARIO_V1"
+    ]
     revision_id: UUID
     revision_number: int
     methodology_version: str
@@ -576,7 +578,13 @@ class ExpectedReturnHistoryPointRead(Contract):
     revision_id: UUID | None
     revision_number: int | None
     model_type: (
-        Literal["UFCF_DCF_10Y_FADE", "OWNER_CASH_FLOW_10Y", "RESIDUAL_INCOME_10Y_FADE"] | None
+        Literal[
+            "UFCF_DCF_10Y_FADE",
+            "OWNER_CASH_FLOW_10Y",
+            "RESIDUAL_INCOME_10Y_FADE",
+            "SOURCE_SCENARIO_V1",
+        ]
+        | None
     )
     methodology_version: str | None
     model_label: str
@@ -641,7 +649,13 @@ class ExpectedReturnAttributionStateRead(Contract):
     revision_id: UUID | None
     revision_number: int | None
     model_type: (
-        Literal["UFCF_DCF_10Y_FADE", "OWNER_CASH_FLOW_10Y", "RESIDUAL_INCOME_10Y_FADE"] | None
+        Literal[
+            "UFCF_DCF_10Y_FADE",
+            "OWNER_CASH_FLOW_10Y",
+            "RESIDUAL_INCOME_10Y_FADE",
+            "SOURCE_SCENARIO_V1",
+        ]
+        | None
     )
     methodology_version: str | None
     return_semantics: Literal["NATIVE_METHOD_OUTPUT", "LEGACY_NORMALIZED_FIELD"]
@@ -1595,7 +1609,7 @@ class TemporalReturnRead(Contract):
 class TemporalModelForecastRead(Contract):
     model_id: UUID
     model_name: str
-    model_type: FinancialModelType
+    model_type: FinancialModelType | Literal["SOURCE_SCENARIO_V1"]
     model_currency: Currency
     valuation_listing: ListingRead
     status: str
@@ -1668,7 +1682,7 @@ class ForecastAccuracyObservationRead(Contract):
     stream_key: str | None
     methodology: str | None
     methodology_version: str | None
-    model_type: FinancialModelType | None
+    model_type: FinancialModelType | Literal["SOURCE_SCENARIO_V1"] | None
     scenario: str | None
     scenario_probability: FixedDecimal | None
     forecast_id: UUID | None
@@ -1740,7 +1754,7 @@ class ScenarioForecastPointRead(Contract):
 
 class ScenarioEvaluationRead(Contract):
     model_name: str
-    model_type: FinancialModelType
+    model_type: FinancialModelType | Literal["SOURCE_SCENARIO_V1"]
     methodology_version: str | None
     revision_id: UUID
     revision_number: int

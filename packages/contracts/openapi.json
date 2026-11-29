@@ -631,6 +631,16 @@
             "title": "Revision History Href",
             "type": "string"
           },
+          "source_scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceScenarioInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valuation_listing_id": {
             "format": "uuid",
             "title": "Valuation Listing Id",
@@ -5605,7 +5615,8 @@
             "enum": [
               "UFCF_DCF_10Y_FADE",
               "OWNER_CASH_FLOW_10Y",
-              "RESIDUAL_INCOME_10Y_FADE"
+              "RESIDUAL_INCOME_10Y_FADE",
+              "SOURCE_SCENARIO_V1"
             ],
             "title": "Model Type",
             "type": "string"
@@ -10120,7 +10131,8 @@
                 "enum": [
                   "UFCF_DCF_10Y_FADE",
                   "OWNER_CASH_FLOW_10Y",
-                  "RESIDUAL_INCOME_10Y_FADE"
+                  "RESIDUAL_INCOME_10Y_FADE",
+                  "SOURCE_SCENARIO_V1"
                 ],
                 "type": "string"
               },
@@ -10756,7 +10768,8 @@
                 "enum": [
                   "UFCF_DCF_10Y_FADE",
                   "OWNER_CASH_FLOW_10Y",
-                  "RESIDUAL_INCOME_10Y_FADE"
+                  "RESIDUAL_INCOME_10Y_FADE",
+                  "SOURCE_SCENARIO_V1"
                 ],
                 "type": "string"
               },
@@ -15450,9 +15463,14 @@
                 "$ref": "#/components/schemas/FinancialModelType"
               },
               {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Model Type"
           },
           "observed_at": {
             "anyOf": [
@@ -37144,7 +37162,16 @@
             "type": "string"
           },
           "model_type": {
-            "$ref": "#/components/schemas/FinancialModelType"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinancialModelType"
+              },
+              {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              }
+            ],
+            "title": "Model Type"
           },
           "period_end": {
             "anyOf": [
@@ -38866,6 +38893,78 @@
         "title": "SourceDocumentType",
         "type": "string"
       },
+      "SourceScenarioInput": {
+        "properties": {
+          "cells": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "object"
+          },
+          "component_cells": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Component Cells",
+            "type": "object"
+          },
+          "conversion_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Date"
+          },
+          "conversion_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Source"
+          },
+          "ordinary_per_receipt": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Ordinary Per Receipt",
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "P-AMD",
+              "P-SPGI",
+              "P-MELI",
+              "W-TSM",
+              "P-MORN"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "source_currency_per_usd": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Source Currency Per Usd",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "cells",
+          "component_cells",
+          "ordinary_per_receipt",
+          "source_currency_per_usd"
+        ],
+        "title": "SourceScenarioInput",
+        "type": "object"
+      },
       "TargetCreate": {
         "additionalProperties": false,
         "properties": {
@@ -39265,7 +39364,16 @@
             "type": "string"
           },
           "model_type": {
-            "$ref": "#/components/schemas/FinancialModelType"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinancialModelType"
+              },
+              {
+                "const": "SOURCE_SCENARIO_V1",
+                "type": "string"
+              }
+            ],
+            "title": "Model Type"
           },
           "price_at_forecast": {
             "$ref": "#/components/schemas/TemporalPriceRead"

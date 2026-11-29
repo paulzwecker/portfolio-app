@@ -504,3 +504,17 @@ From the repository root, run the following with the private source archive. App
 ```sh
 uv run --locked --project apps/api python scripts/models/import_owner_share_paths.py "$onboarding_archive"
 ```
+
+### Source-aligned scenario revisions
+
+The five additional profiles store the exact numeric source assumptions and source reference on an immutable canonical revision. Company Explorer and CompanyAgentContextV1 expose the same revision. The expected-return history recalculates against the exact valuation listing with its usual currency, quality and freshness checks.
+
+| Profile | Calculation |
+| --- | --- |
+| AMD | Operating DCF uses anticipated diluted shares for fair value and current diluted shares for the enterprise entry cost. The return stream uses a Gordon terminal. |
+| S&P Global | RemainCo and Capital IQ Pro have independently discounted cash flows and terminal rates. The return stream follows the consolidated source schedule. |
+| MercadoLibre | Owner cash funds operating working capital and the required equity on incremental lending before the terminal fade. The separate segment cross-check has its own source tab. |
+| TSMC | The operating model runs in TWD per ordinary share. The revision fixes the ADR ratio and dated TWD per USD rate. The USD ADR quote supplies the return entry price. |
+| Morningstar | The reviewed scenario marks determine weighted fair value. The dated source return remains available alongside the assumptions. The separate operating DCF retains its own scenarios, projections, editable inputs and current-price enterprise IRR. |
+
+Extract the private five-company source archive. Run `python scripts/models/reconcile_held_models.py DIRECTORY` from the repository with the API environment loaded. Add `--database` for the rollback rehearsal. The guarded `--database --apply` mode writes the six initial revisions for five companies in one transaction after release authorization. Replay checks the existing revision digest and captured inputs. A conflicting accepted revision stops the batch. The new profiles support inspection and quote recalculation. The standard interactive assumption editor supports the original three archetypes.

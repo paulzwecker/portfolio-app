@@ -22,11 +22,13 @@ from portfolio_api.domain.models import (
     Portfolio,
     ResearchRevision,
     Security,
+    SourceScenarioAssumptions,
     now,
 )
 from portfolio_api.investment_thesis import thesis_revision_read
 from portfolio_api.research_forecasts import research_revision_read
 from portfolio_api.sec_identity import SEC_PROVIDER_ID, reviewed_cik
+from portfolio_api.source_scenario import MODEL_TYPE, SourceScenarioInput
 
 # The response is a working context, not an exhaustive historical export.
 MAX_OBSERVATIONS = 80
@@ -64,6 +66,7 @@ class AgentContextNativeModel(s.Contract):
     driver_projections: list[observations.FinancialModelDriverProjectionRead]
     drivers_truncated: bool
     revision_history_href: str
+    source_scenario: SourceScenarioInput | None = None
 
 
 class CompanyAgentContextV1(s.Contract):
@@ -404,6 +407,11 @@ def company_agent_context(
         ]
         if len(drivers) > MAX_DRIVERS:
             models_truncated = True
+        scenario_inputs = (
+            session.get(SourceScenarioAssumptions, revision.id)
+            if model.model_type == MODEL_TYPE
+            else None
+        )
         models.append(
             AgentContextNativeModel(
                 model_id=model.id,
@@ -412,6 +420,9 @@ def company_agent_context(
                 valuation_listing_id=model.valuation_listing_id,
                 model_currency=model.model_currency,
                 accepted_revision=summary,
+                source_scenario=SourceScenarioInput.model_validate(scenario_inputs.inputs)
+                if scenario_inputs
+                else None,
                 driver_projections=drivers[:MAX_DRIVERS],
                 drivers_truncated=len(drivers) > MAX_DRIVERS,
                 revision_history_href=f"/v1/financial-models/{model.id}/revisions",

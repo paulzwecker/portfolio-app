@@ -3550,7 +3550,9 @@ class FinancialModelRevision(Base):
         CheckConstraint("revision_number > 0", name="revision_number"),
         CheckConstraint("actor IN ('LOCAL_USER','SYSTEM','IMPORT')", name="actor"),
         CheckConstraint(
-            "model_type IN ('UFCF_DCF_10Y_FADE','OWNER_CASH_FLOW_10Y','RESIDUAL_INCOME_10Y_FADE')",
+            "model_type IN ('UFCF_DCF_10Y_FADE','OWNER_CASH_FLOW_10Y',"
+            "'RESIDUAL_INCOME_10Y_FADE',"
+            "'SOURCE_SCENARIO_V1')",
             name="model_type",
         ),
     )
@@ -3574,6 +3576,14 @@ class FinancialModelRevision(Base):
     rationale: Mapped[str] = mapped_column(Text)
     effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SourceScenarioAssumptions(Base):
+    __tablename__ = "source_scenario_assumptions"
+    revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("financial_model_revisions.id", ondelete="RESTRICT"), primary_key=True
+    )
+    inputs: Mapped[dict[str, object]] = mapped_column(JSON)
 
 
 class FinancialModelRevisionEvidence(Base):
@@ -4212,6 +4222,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         RiskAssessmentEvidence,
         ModelOutputImportBatch,
         ModelOutputSnapshot,
+        SourceScenarioAssumptions,
         FinancialModelRevision,
         FinancialModelRevisionEvidence,
         DcfModelAssumptions,
