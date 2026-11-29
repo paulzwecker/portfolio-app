@@ -69,7 +69,7 @@ CONTRACT_ROWS = {
     "expected_cash_flow_irr": 12,
     "hurdle": 13,
     "expected_excess": 14,
-    "forward_fundamental_cagr": 15,
+    "forward_fundamental_cagr": 17,
 }
 HISTORY_COLUMNS = {
     "forward_fundamental_cagr": "M",
