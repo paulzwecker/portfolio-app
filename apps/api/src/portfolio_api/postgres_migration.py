@@ -109,6 +109,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "company_metric_observations",
         "company_guidance_observations",
         "company_observation_proposals",
+        "quarterly_kpi_registrations",
         "consensus_estimate_provider_mappings",
         "consensus_estimate_batches",
         "consensus_estimate_observations",
@@ -130,6 +131,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "dcf_tail_growth_assumptions",
         "dcf_projections",
         "owner_cash_flow_assumptions",
+        "source_scenario_assumptions",
         "owner_cash_flow_scenarios",
         "owner_cash_flow_year_assumptions",
         "owner_cash_flow_projections",
@@ -142,6 +144,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
     "research_thesis_risk_and_evidence": (
         "source_document_batches",
         "source_documents",
+        "filing_inspections",
         "research_revisions",
         "earnings_release_drafts",
         "research_forecasts",

@@ -19,13 +19,16 @@ export function useResearch<T>(
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort();
-      setState({
-        path,
-        error: "The request timed out. Check the services and retry.",
-      });
-    }, path.endsWith("/decisions") ? 35_000 : 10_000);
+    const timer = setTimeout(
+      () => {
+        controller.abort();
+        setState({
+          path,
+          error: "The request timed out. Check the services and retry.",
+        });
+      },
+      path.endsWith("/decisions") ? 35_000 : 10_000,
+    );
 
     fetch(`/api/research/${path}`, {
       cache: "no-store",
