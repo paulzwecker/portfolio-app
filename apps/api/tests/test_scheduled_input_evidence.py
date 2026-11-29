@@ -1,17 +1,14 @@
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
-from test_financial_model_package import (
-    _add_exact_company,
-    _fixture_package,
-)
+from synthetic_financial_fixtures import dcf_fixture
 
-from portfolio_api.financial_model_package import accept_financial_model_package
+from portfolio_api.domain import schemas as s
+from portfolio_api.domain import services
 
 
 @pytest.mark.integration
@@ -19,15 +16,32 @@ def test_evidence_round_trip_replay_and_wrong_company(postgres_engine: Engine) -
     sql = text(
         (Path(__file__).resolve().parents[3] / "scripts/research/stage-model-input.sql").read_text()
     )
-    package, digest = _fixture_package()
     with Session(postgres_engine) as db, db.begin():
-        company = _add_exact_company(db)
-        revision = accept_financial_model_package(
-            db, package, digest, accepted_at=datetime.now(UTC)
+        company = services.create_company(
+            db, s.CompanyCreate(name="Synthetic", reporting_currency="USD")
+        )
+        security = services.create_security(
+            db, company.id, s.SecurityCreate(name="Synthetic common", security_type="COMMON_STOCK")
+        )
+        listing = services.create_listing(
+            db, security.id, s.ListingCreate(venue="NASDAQ", ticker="SYN", currency="USD")
+        )
+        model = services.create_financial_model(
+            db,
+            company.id,
+            s.FinancialModelCreate.model_validate(
+                {
+                    "model_type": "UFCF_DCF_10Y_FADE",
+                    "model_name": "Synthetic model",
+                    "valuation_listing_id": listing.id,
+                    "model_currency": "USD",
+                    "initial_revision": dcf_fixture()["input"],
+                }
+            ),
         )
         row = dict(
             company_id=str(company.id),
-            revision_id=str(revision["revision_id"]),
+            revision_id=str(model.current_revision_id),
             metric="net_revenue",
             kind="ANALYST_CONSENSUS",
             period_end="2026-12-31",

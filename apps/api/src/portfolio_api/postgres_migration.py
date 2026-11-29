@@ -120,6 +120,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "model_output_snapshots",
         "financial_models",
         "financial_model_revisions",
+        "model_input_evidence",
         "financial_model_revision_evidence",
         "financial_model_outputs",
         "financial_model_migration_assessments",
