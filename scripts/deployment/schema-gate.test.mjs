@@ -154,7 +154,7 @@ test("invalid migration graphs cannot pass planning or production", () => {
     assert.throws(() => migrationGraph(invalid));
 });
 
-test("the repository graph and owner marker identify the pending earnings review migration", () => {
+test("the repository graph and owner marker identify the pending portfolio v1 migrations", () => {
   const directory = new URL(
     "../../apps/api/migrations/versions/",
     import.meta.url,
@@ -172,13 +172,18 @@ test("the repository graph and owner marker identify the pending earnings review
       result.status,
     ),
   );
-  assert.equal(result.repository_head, "29c47aaa5d71");
   const releaseHistory = [
     "c82d7a410f36",
     "7d390bce2851",
     "63ad18f0e52b",
     "29c47aaa5d71",
+    "34d73bf611a8",
+    "b19d372ad8f4",
+    "c68d17e2a9f3",
+    "e1ab374c2d61",
+    "f31b9056e7a4",
   ];
+  assert.equal(result.repository_head, releaseHistory.at(-1));
   const attested = releaseHistory.indexOf(marker.revision);
   assert.ok(attested >= 0);
   assert.deepEqual(
