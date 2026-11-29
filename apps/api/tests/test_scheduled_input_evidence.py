@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from test_financial_model_package import (
     _add_exact_company,
     _fixture_package,
-    accept_financial_model_package,
 )
+
+from portfolio_api.financial_model_package import accept_financial_model_package
 
 
 @pytest.mark.integration

@@ -6,7 +6,9 @@ from datetime import date
 import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
-from test_sec_incremental_refresh import COMPANY_ID, FILINGS, MAIN_SUBMISSIONS, _refresh, _source
+from test_fundamentals_bootstrap import COMPANY_ID, MAIN_SUBMISSIONS
+from test_fundamentals_portfolio_scope import _source
+from test_sec_incremental_refresh import FILINGS, _refresh
 
 from portfolio_api.domain.models import ExternalRawPayload
 from portfolio_api.sec_primary_archive import archive, primary_url
@@ -54,12 +56,13 @@ def test_archive_replays_without_downloading_again(
     )
     _refresh(postgres_engine, domains=[FILINGS], company_ids={COMPANY_ID})
     raw = b"<html>synthetic primary document</html>"
-    monkeypatch.setattr("portfolio_api.sec_primary_archive.fetch", lambda *args: raw)
+    monkeypatch.setattr("portfolio_api.sec_primary_archive.fetch", lambda *args, **kwargs: raw)
     since = date(2024, 1, 1)
     first = archive(postgres_engine, "unit@example.invalid", since)
     assert first["stored"] == 2 and first["failed"] == 0
     monkeypatch.setattr(
-        "portfolio_api.sec_primary_archive.fetch", lambda *args: pytest.fail("duplicate fetch")
+        "portfolio_api.sec_primary_archive.fetch",
+        lambda *args, **kwargs: pytest.fail("duplicate fetch"),
     )
     assert archive(postgres_engine, "unit@example.invalid", since)["stored"] == 0
     with Session(postgres_engine) as db:

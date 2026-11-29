@@ -27,6 +27,14 @@ def primary_url(index: bytes, cik: str, accession: str, form: str, filed: date) 
     if int(data["cik"]) != int(cik) or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession):
         raise ValueError("Invalid issuer or accession")
     recent = data["filings"]["recent"]
+    columns = (
+        recent["accessionNumber"],
+        recent["form"],
+        recent["filingDate"],
+        recent["primaryDocument"],
+    )
+    if not all(isinstance(col, list) for col in columns) or len({len(col) for col in columns}) != 1:
+        raise ValueError("Misaligned SEC submissions columns")
     for acc, kind, day, filename in zip(
         recent["accessionNumber"],
         recent["form"],
@@ -66,7 +74,7 @@ def archive(engine: Engine, user_agent: str, since: date, limit: int = 50) -> di
                 SourceDocument.filed_at >= since,
                 missing,
             )
-            .order_by(SourceDocument.filed_at, SourceDocument.id)
+            .order_by(SourceDocument.filed_at.desc(), SourceDocument.id)
             .limit(limit + 1)
         ).all()
     counts = {
@@ -80,20 +88,25 @@ def archive(engine: Engine, user_agent: str, since: date, limit: int = 50) -> di
         try:
             cik = mappings[doc.company_id]
             with Session(engine) as db:
-                index = db.scalar(
-                    select(ExternalRawPayload.payload_bytes).where(
+                index = db.execute(
+                    select(
+                        ExternalRawPayload.payload_bytes, ExternalRawPayload.payload_sha256
+                    ).where(
                         ExternalRawPayload.source_document_batch_id == doc.batch_id,
                         ExternalRawPayload.source_record_id == f"CIK{cik}",
                         ExternalRawPayload.content_encoding == "gzip",
                     )
-                )
+                ).one_or_none()
             if index is None or doc.filed_at is None or doc.source_form is None:
                 raise ValueError("Filing lacks retained submissions provenance")
+            submissions = gzip.decompress(index.payload_bytes)
+            if hashlib.sha256(submissions).hexdigest() != index.payload_sha256:
+                raise ValueError("Retained SEC submissions checksum mismatch")
             url = primary_url(
-                gzip.decompress(index), cik, doc.external_identifier, doc.source_form, doc.filed_at
+                submissions, cik, doc.external_identifier, doc.source_form, doc.filed_at
             )
             time.sleep(0.2)
-            raw = fetch(url, user_agent)
+            raw = fetch(url, user_agent, max_bytes=48_000_000)
             if not raw or b"<html" not in raw[:16384].lower():
                 raise ValueError("Primary document is not HTML")
             digest = hashlib.sha256(raw).hexdigest()
