@@ -1,5 +1,11 @@
 # Capability roadmap and execution ledger
 
+The weekday held close schedule is enabled. The first manual price refresh on
+November 29 accepted all 22 listing responses. Corporate-action review is tracked
+independently. The v1 milestone adds a separate daily ECB job scoped to the same
+portfolio's held currencies and cash. See [market data](docs/market-data.md).
+
+
 Updated 2026-11-20. [Product vision](docs/PRODUCT_VISION.md) owns the North Star.
 [Architecture](docs/architecture/personal-universe.md) owns shared-platform boundaries.
 [Documentation index](docs/README.md) routes contracts and runbooks.

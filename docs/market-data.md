@@ -416,6 +416,10 @@ target portfolio UUID in the tracked-market environment. It uses the same
 restricted market credentials as the tracked-company pilot. The latest effective
 snapshot must be complete. The worker freezes the positive listing quantities'
 identities and refreshes only those listings, using the existing provider
-correction window and normalized price kinds. FX has its own refresh scope.
+correction window and normalized price kinds. A second job reads positive held listings and nonzero or unknown cash balances from
+the same portfolio as of its run. It requests the required currency pairs from the ECB,
+using its normal three-day correction overlap and a seven-day initial window.
+The jobs run serially and have independent results. Corporate-action review can flag
+a partial price job even when every price observation was accepted.
 Verify the latest DAILY_CLOSE per listing against its exchange session after
 the first run. Disable the repository flag to pause the schedule.

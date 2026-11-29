@@ -28,11 +28,13 @@ from portfolio_api.database import Base
 from portfolio_api.domain import queries, schemas, services
 from portfolio_api.domain.models import (
     Actor,
+    CashPosition,
     Company,
     CurrentLifecycle,
     ExternalIngestionRun,
     FinancialModel,
     FinancialModelRevision,
+    HoldingSnapshot,
     LifecycleEvent,
     Listing,
     Portfolio,
@@ -627,3 +629,39 @@ def test_holdings_close_uses_exact_snapshot_listing_and_excludes_fx(
             session, settings, datetime.now(UTC), portfolio_id=uuid4()
         )
         assert result["failure_code"] == "COMPLETE_SNAPSHOT_REQUIRED"
+
+
+@pytest.mark.integration
+def test_holdings_fx_freezes_listing_and_cash_currencies(
+    postgres_engine: Engine, market_scope: Path
+) -> None:
+    with Session(postgres_engine) as session, session.begin():
+        snapshot = session.scalars(select(HoldingSnapshot)).one()
+        portfolio_id = snapshot.portfolio_id
+        session.info["new_snapshot_ids"] = {snapshot.id}
+        session.add_all(
+            [
+                CashPosition(snapshot_id=snapshot.id, currency="DKK", balance=1),
+                CashPosition(snapshot_id=snapshot.id, currency="JPY", balance=0),
+            ]
+        )
+        session.flush()
+
+    settings = Settings(
+        _env_file=None,
+        database_url=None,
+        database_target_environment="development",
+        fx_provider="ECB_REFERENCE",
+    )
+    with (
+        patch(
+            "portfolio_api.market_data_startup.run_scheduled", return_value={"status": "COMPLETE"}
+        ) as scheduled,
+        Session(postgres_engine) as session,
+    ):
+        result = run_cloud_incremental_refresh(
+            session, settings, datetime.now(UTC), portfolio_id=portfolio_id, holdings_fx_only=True
+        )
+        assert result["status"] == "COMPLETE"
+        assert scheduled.call_args.kwargs["domains"] == [ExternalDataDomain.FX]
+        assert scheduled.call_args.kwargs["fx_pair_filter"] == {("USD", "EUR"), ("DKK", "EUR")}
