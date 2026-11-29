@@ -68,3 +68,5 @@ python -m portfolio_api.data_universe_proposal_handoff \
 The handoff defaults to a read-only comparison. Existing proposal and reviewer
 roles govern submission and acceptance. The pilot uses the existing external
 analyst workflow and has no recurring trigger.
+
+[Additional issuer coverage, sources and quarterly values](quarterly-kpi-coverage.md).

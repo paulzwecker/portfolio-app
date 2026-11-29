@@ -29,6 +29,7 @@ from portfolio_api.company_observation_proposals import (
     MetricDefinitionItem,
 )
 from portfolio_api.domain import schemas as s
+from portfolio_api.sec_identity import sec_evidence_matches_cik
 from portfolio_api.settings import REPOSITORY_PATH
 
 MAX_CONTEXT_BYTES = 2_000_000
@@ -187,6 +188,12 @@ def compare_source_pack(context: CompanyAgentContextV1, pack: EvidencePackV1) ->
             or context.sec_identity.cik != BKNG_Q3_2026_CIK
         ):
             raise ValueError("Booking evidence requires the reviewed matching SEC CIK crosswalk")
+    elif urlsplit(pack.source_reference).hostname == "www.sec.gov" and (
+        context.sec_identity is None
+        or context.sec_identity.status != "MAPPED"
+        or not sec_evidence_matches_cik(context.sec_identity.cik or "", pack.source_reference)
+    ):
+        raise ValueError("SEC evidence requires the reviewed matching issuer CIK crosswalk")
     if (
         any(item.source_reference != pack.source_reference for item in pack.metric_definitions)
         or any(item.source_reference != pack.source_reference for item in pack.kpi_observations)

@@ -21,6 +21,8 @@ review, acceptance, agent-context readback and replay. Production publication
 is pending the combined release. The next quarterly review can reuse the plan
 to compare new disclosures and flag changes that merit a model review.
 
+The [expanded quarterly KPI catalog](docs/quarterly-kpi-coverage.md) brings total coverage to 21 issuers, 44 definitions and 130 observations across 62 disclosures.
+
 Updated 2026-11-20. [Product vision](docs/PRODUCT_VISION.md) owns the North Star.
 [Architecture](docs/architecture/personal-universe.md) owns shared-platform boundaries.
 [Documentation index](docs/README.md) routes contracts and runbooks.

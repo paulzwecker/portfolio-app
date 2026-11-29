@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
+
 from portfolio_api.data_universe_public_evidence import verify_source_html
 from portfolio_api.operating_kpi_pilot import PLAN, build_pack, quarterly_value
 
@@ -45,3 +46,30 @@ def test_booking_uses_quarter_not_half_year_and_rejects_reversed_columns() -> No
     table[0].reverse()
     with pytest.raises(ValueError, match="first duration"):
         quarterly_value([table], "Room nights", end, "BKNG")
+
+
+def test_adyen_requires_standalone_quarter_and_unambiguous_values() -> None:
+    source = PLAN["ADYEN"]["sources"][0]
+    html = (
+        "<h1>Q1 2026 key metrics</h1><p>Processed volume was €382.0 billion. "
+        "Net revenue was €620.8 million.</p>"
+    )
+    pack = build_pack("ADYEN", source["url"], html.encode(), AUTHORED)
+    assert [row.currency for row in pack.kpi_observations] == ["EUR", "EUR"]
+    assert pack.kpi_observations[0].scale == 1_000_000_000
+    for invalid in (html.replace("Q1", "H1"), html + html):
+        with pytest.raises(ValueError):
+            build_pack("ADYEN", source["url"], invalid.encode(), AUTHORED)
+
+
+def test_issuer_accession_and_fiscal_columns() -> None:
+    from portfolio_api.operating_kpi_pilot import reviewed_value
+
+    source = PLAN["MSFT"]["sources"][2]
+    assert (source["fiscal_year"], source["fiscal_quarter"]) == (2027, 1)
+    with pytest.raises(ValueError, match="accession"):
+        build_pack("MSFT", source["url"], b"modified filing", AUTHORED)
+    tables = [[["GMV", "$", "28,000", "$", "20,001", "$", "7,001"]]]
+    assert reviewed_value(tables, "", [0, 0, 3], "GMV") == "7001"
+    with pytest.raises(ValueError, match="row"):
+        reviewed_value(tables, "", [0, 0, 3], "TPV")

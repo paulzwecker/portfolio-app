@@ -1,0 +1,1999 @@
+{
+  "ADYEN": {
+    "metrics": {
+      "adyen.processed_volume": {
+        "label": "Processed volume was €{value} billion",
+        "definition": {
+          "display_name": "Processed volume",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures payments processed across merchants."
+        },
+        "currency": "EUR"
+      },
+      "adyen.net_revenue": {
+        "label": "Net revenue was €{value} million",
+        "definition": {
+          "display_name": "Net revenue from payment services",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Supports comparison of net revenue with processed volume."
+        },
+        "currency": "EUR"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-06",
+        "url": "https://www.adyen.com/press-and-media/adyen-publishes-q1-2026-business-update-4gyhh5",
+        "source_type": "EARNINGS_RELEASE",
+        "heading": "Q1 2026 key metrics",
+        "locators": {
+          "adyen.processed_volume": "Processed volume was €{value} billion",
+          "adyen.net_revenue": "Net revenue was €{value} million"
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-28",
+        "url": "https://www.adyen.com/press-and-media/adyen-publishes-q3-2026-business-update-6r9vz0",
+        "source_type": "EARNINGS_RELEASE",
+        "heading": "Q3 2026 key metrics",
+        "locators": {
+          "adyen.processed_volume": "Processed volume was €{value} billion",
+          "adyen.net_revenue": "Net revenue was €{value} million"
+        }
+      }
+    ]
+  },
+  "AMD": {
+    "metrics": {
+      "amd.dc_revenue": {
+        "label": "Data Center",
+        "definition": {
+          "display_name": "Data Center revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures accelerator and server demand."
+        },
+        "currency": "USD"
+      },
+      "amd.dc_operating_income": {
+        "label": "Data Center",
+        "definition": {
+          "display_name": "Data Center operating income",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tests operating leverage in the Data Center segment."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2025-12-28",
+        "period_end": "2026-03-28",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-06",
+        "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000076/amd-20260328.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "e8d47d05dfaaf9fd3b630c734d8a22b01754dcf696887d31819b518a750b1e11",
+        "locators": {
+          "amd.dc_revenue": [
+            18,
+            5,
+            1
+          ],
+          "amd.dc_operating_income": [
+            18,
+            21,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-03-29",
+        "period_end": "2026-06-27",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-05",
+        "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000123/amd-20260627.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "635c928920684e5260b6d0195ed859e0f16b5766a985d58c5f24be03a0ca7a9a",
+        "locators": {
+          "amd.dc_revenue": [
+            18,
+            5,
+            1
+          ],
+          "amd.dc_operating_income": [
+            18,
+            21,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-06-28",
+        "period_end": "2026-09-26",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-04",
+        "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "df8ca1c55c894b316f3a497beaf5b899bc16877940f110d0f4c7fccdd1ee59c9",
+        "locators": {
+          "amd.dc_revenue": [
+            19,
+            5,
+            1
+          ],
+          "amd.dc_operating_income": [
+            19,
+            21,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "AMZN": {
+    "metrics": {
+      "amzn.aws_sales": {
+        "label": "AWS",
+        "definition": {
+          "display_name": "AWS net sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks the scale of AWS as a growth driver."
+        },
+        "currency": "USD"
+      },
+      "amzn.advertising_sales": {
+        "label": "Advertising services (4)",
+        "definition": {
+          "display_name": "Advertising services net sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks advertising monetization across Amazon services."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000014/amzn-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "f6abc52700f751ce1e9c45aebb89f0a2a3b6fa9a6a5375fef75bb79a5e57d398",
+        "locators": {
+          "amzn.aws_sales": [
+            31,
+            9,
+            2
+          ],
+          "amzn.advertising_sales": [
+            31,
+            7,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-31",
+        "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000026/amzn-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "0e04cb4bbb636849cebe0ee3e007992b96f5ed44680e77047287f143741a0620",
+        "locators": {
+          "amzn.aws_sales": [
+            31,
+            9,
+            2
+          ],
+          "amzn.advertising_sales": [
+            31,
+            7,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "610e3fc7ec2efdd15ea581d61843b5d72b69ca7083ccf41624cc5745ea73566a",
+        "locators": {
+          "amzn.aws_sales": [
+            31,
+            9,
+            2
+          ],
+          "amzn.advertising_sales": [
+            31,
+            7,
+            2
+          ]
+        }
+      }
+    ]
+  },
+  "ASML": {
+    "metrics": {
+      "asml.new_systems": {
+        "label": "New lithography systems sold (units)",
+        "definition": {
+          "display_name": "New lithography systems sold",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "systems",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks new lithography systems sold during the quarter."
+        },
+        "currency": null
+      },
+      "asml.installed_base_sales": {
+        "label": "...of which Installed Base Management sales1",
+        "definition": {
+          "display_name": "Installed Base Management sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks service and field option sales from the installed base."
+        },
+        "currency": "EUR"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-15",
+        "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/pressreleasefinancialresul.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "7dbb465c3ad8616bbc75708503979aa64fe409137a2623039134f17249c8835b",
+        "locators": {
+          "asml.new_systems": [
+            0,
+            5,
+            2
+          ],
+          "asml.installed_base_sales": [
+            0,
+            3,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-15",
+        "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/pressreleasefinancialresul.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "708b34dfd957dfdf90e1822d5183ce29a52a93036d21188c8f68a6e6baf2bddf",
+        "locators": {
+          "asml.new_systems": [
+            0,
+            5,
+            2
+          ],
+          "asml.installed_base_sales": [
+            0,
+            3,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-14",
+        "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "cc4f6261ada59eec3391038e6d0e5d369fd6c083c126fa3d4430dbb3481984ec",
+        "locators": {
+          "asml.new_systems": [
+            0,
+            5,
+            2
+          ],
+          "asml.installed_base_sales": [
+            0,
+            3,
+            2
+          ]
+        }
+      }
+    ]
+  },
+  "CELH": {
+    "metrics": {
+      "celh.north_america_revenue": {
+        "label": "North America",
+        "definition": {
+          "display_name": "North America revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks the core distribution region including acquired brands."
+        },
+        "currency": "USD"
+      },
+      "celh.europe_revenue": {
+        "label": "Europe",
+        "definition": {
+          "display_name": "Europe revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tests expansion beyond the core North American market."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-07",
+        "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000039/celh-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "8b6198d83e351bdb2def116b6442ea6caec01a5478df0a396d53d4883a09336e",
+        "locators": {
+          "celh.north_america_revenue": [
+            17,
+            3,
+            1
+          ],
+          "celh.europe_revenue": [
+            17,
+            4,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-06",
+        "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000050/celh-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "d67dd306d7c2a954827d3d1f8d5bd47f5531326498d1bd954b443d66083daf3b",
+        "locators": {
+          "celh.north_america_revenue": [
+            17,
+            3,
+            1
+          ],
+          "celh.europe_revenue": [
+            17,
+            4,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-05",
+        "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000062/celh-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "1bafd1298d82d0ef862d61cfac2fa6d1f10f00d6c4af7d4ea3638ccf9ad72962",
+        "locators": {
+          "celh.north_america_revenue": [
+            17,
+            3,
+            1
+          ],
+          "celh.europe_revenue": [
+            17,
+            4,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "CPRT": {
+    "metrics": {
+      "cprt.service_revenue": {
+        "label": "Service revenues",
+        "definition": {
+          "display_name": "Auction and related service revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Separates fee-driven auction economics from inventory sales."
+        },
+        "currency": "USD"
+      },
+      "cprt.vehicle_sales": {
+        "label": "Vehicle sales",
+        "definition": {
+          "display_name": "Vehicle sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks principal vehicle sales exposure."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2025-11-01",
+        "period_end": "2026-01-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-03-03",
+        "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526088593/cprt-20260131.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "8f970276d4e59e4c13ff639649d0048ff509036d7f0686a32ad7c5ed2cdff6aa",
+        "locators": {
+          "cprt.service_revenue": [
+            7,
+            4,
+            1
+          ],
+          "cprt.vehicle_sales": [
+            7,
+            5,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-02-01",
+        "period_end": "2026-04-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-05-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526245578/cprt-20260430.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "5bd57cc69b1da80a47e8a938fa516988d2c18841270cc9631fcb04ff9d96f06b",
+        "locators": {
+          "cprt.service_revenue": [
+            7,
+            4,
+            1
+          ],
+          "cprt.vehicle_sales": [
+            7,
+            5,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-05-01",
+        "period_end": "2026-07-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 4,
+        "published": "2026-09-10",
+        "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526387902/cprt-ex99_1.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "bee0e2c0c71e69eedb02ad4c2602a09ae52b985ec0ede60e2ef8d14120a3df65",
+        "locators": {
+          "cprt.service_revenue": [
+            1,
+            4,
+            1
+          ],
+          "cprt.vehicle_sales": [
+            1,
+            5,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "DLO": {
+    "metrics": {
+      "dlo.tpv": {
+        "label": "TPV",
+        "definition": {
+          "display_name": "Total payment volume",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures merchant payment throughput."
+        },
+        "currency": "USD"
+      },
+      "dlo.operating_profit_to_gross_profit": {
+        "label": "Operating Profit/Gross Profit",
+        "definition": {
+          "display_name": "Operating profit as a share of gross profit",
+          "category": "OPERATING",
+          "value_kind": "PERCENT",
+          "canonical_unit": "percent",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_RATIO",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tests conversion of gross profit into operating profit."
+        },
+        "currency": null
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-14",
+        "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000019/ex_991-dlocalearningsresul.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "baeaf7fd81fabb0d9d0ad97c529f48f7f0ab07d592258e6599c88b6cbeb02134",
+        "locators": {
+          "dlo.tpv": [
+            0,
+            4,
+            1
+          ],
+          "dlo.operating_profit_to_gross_profit": [
+            0,
+            9,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-13",
+        "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000031/ex_991-dlocalxearningsxres.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "2ff8e9e79ae48ed64efdc91d25fd3a03e999b37f958a993e6febe657c49dc613",
+        "locators": {
+          "dlo.tpv": [
+            0,
+            4,
+            1
+          ],
+          "dlo.operating_profit_to_gross_profit": [
+            0,
+            9,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-12",
+        "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000037/ex_991-dlocalxearningsxres.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "ac2cac3670c46217e485fa2b2f496a856ffb1458fd4ced4bba1895a3e70b8937",
+        "locators": {
+          "dlo.tpv": [
+            0,
+            4,
+            1
+          ],
+          "dlo.operating_profit_to_gross_profit": [
+            0,
+            9,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "GOOGL": {
+    "metrics": {
+      "googl.cloud_revenue": {
+        "label": "Google Cloud",
+        "definition": {
+          "display_name": "Google Cloud revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks cloud and enterprise AI monetization."
+        },
+        "currency": "USD"
+      },
+      "googl.youtube_ads": {
+        "label": "YouTube ads",
+        "definition": {
+          "display_name": "YouTube advertising revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks video advertising monetization separately from Search."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000048/goog-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "fe8befe93c3ff812f70072769e308bd6211b334d488d46377e37e4057a8e0afa",
+        "locators": {
+          "googl.cloud_revenue": [
+            23,
+            10,
+            2
+          ],
+          "googl.youtube_ads": [
+            23,
+            5,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-23",
+        "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000071/goog-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "eb713835e8f74f449e92fc4d3d01b378d85427642502f2dc63643f68ca8378e3",
+        "locators": {
+          "googl.cloud_revenue": [
+            28,
+            10,
+            2
+          ],
+          "googl.youtube_ads": [
+            28,
+            5,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "98631f8127d1ba56df2b413c87afcfcabfeb59938e31dd9b7b2b83892a00461e",
+        "locators": {
+          "googl.cloud_revenue": [
+            28,
+            10,
+            2
+          ],
+          "googl.youtube_ads": [
+            28,
+            5,
+            2
+          ]
+        }
+      }
+    ]
+  },
+  "HIMS": {
+    "metrics": {
+      "hims.subscribers": {
+        "label": "Subscribers (end of period)",
+        "definition": {
+          "display_name": "Ending subscribers",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "subscribers",
+          "canonical_scale": "1000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_END",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures the paying subscriber base at quarter end."
+        },
+        "currency": null
+      },
+      "hims.monthly_revenue_per_subscriber": {
+        "label": "Monthly Revenue per Average Subscriber",
+        "definition": {
+          "display_name": "Monthly revenue per average subscriber",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "MONTHLY_AVERAGE",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures monthly monetization per average subscriber."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-11",
+        "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000076/hims-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "f9e5b36deca396fceef5b7cd5216d64dbe80a6496abb2ba0a024f319c7c4f89f",
+        "locators": {
+          "hims.subscribers": [
+            37,
+            7,
+            1
+          ],
+          "hims.monthly_revenue_per_subscriber": [
+            37,
+            8,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-10",
+        "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000163/hims-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "759902f93c2a17464ea1d5064057df48d6517200eb71b426f9f5a871f9f85bea",
+        "locators": {
+          "hims.subscribers": [
+            40,
+            7,
+            1
+          ],
+          "hims.monthly_revenue_per_subscriber": [
+            40,
+            8,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-09",
+        "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000246/hims-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "1c3b9bafa78d03153783dcdbbced4cb30824accfc5f4ce90320189870fe3abc5",
+        "locators": {
+          "hims.subscribers": [
+            39,
+            7,
+            1
+          ],
+          "hims.monthly_revenue_per_subscriber": [
+            39,
+            8,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "ISRG": {
+    "metrics": {
+      "isrg.procedures": {
+        "label": "Total Procedures",
+        "definition": {
+          "display_name": "Da Vinci procedures",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "procedures",
+          "canonical_scale": "1000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Approximate worldwide da Vinci procedure volume supports recurring instrument demand."
+        },
+        "currency": null,
+        "qualifier": "APPROX"
+      },
+      "isrg.placements": {
+        "label": "Total unit placements (1)",
+        "definition": {
+          "display_name": "Da Vinci system placements",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "systems",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks worldwide placements including trade-ins and leased systems."
+        },
+        "currency": null
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-22",
+        "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000032/isrg-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "251a4b8c0014ac3e918ed986447069f22b10f87c4633dbbb8213fc535e5bfc66",
+        "locators": {
+          "isrg.procedures": [
+            53,
+            16,
+            1
+          ],
+          "isrg.placements": [
+            54,
+            6,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-21",
+        "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000058/isrg-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "053e5a9f2ef275ba9c67e9b69fca7798b9c5070cfcd57f96a96b977d2ec63bde",
+        "locators": {
+          "isrg.procedures": [
+            55,
+            15,
+            1
+          ],
+          "isrg.placements": [
+            56,
+            6,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-21",
+        "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000071/isrg-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "4ab2cbfc285adaf5aef5afaf79773b553aa852afefe450480dda36f01331120e",
+        "locators": {
+          "isrg.procedures": [
+            55,
+            15,
+            1
+          ],
+          "isrg.placements": [
+            56,
+            6,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "MA": {
+    "metrics": {
+      "ma.switched_growth": {
+        "label": "Switched transactions growth",
+        "definition": {
+          "display_name": "Switched transactions growth",
+          "category": "OPERATING",
+          "value_kind": "PERCENT",
+          "canonical_unit": "percent",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "YOY_GROWTH",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED_YOY",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks year-over-year growth in network transaction activity."
+        },
+        "currency": null
+      },
+      "ma.cross_border_growth_local": {
+        "label": "Cross-border volume growth 1",
+        "definition": {
+          "display_name": "Cross-border volume growth in local currency",
+          "category": "OPERATING",
+          "value_kind": "PERCENT",
+          "canonical_unit": "percent",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "YOY_GROWTH",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED_YOY",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks cross-border spending growth excluding currency translation."
+        },
+        "currency": null
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000031/ma-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "7cd2dae30ef3d7cac7b24eebbd252d2d78a13192a69b87cc1e78ed812e7bff93",
+        "locators": {
+          "ma.switched_growth": [
+            59,
+            4,
+            1
+          ],
+          "ma.cross_border_growth_local": [
+            58,
+            9,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000083/ma-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "ac6b6a3ee257c37f141513569726c1380ed1b9cded27da31f472ab85d64004e9",
+        "locators": {
+          "ma.switched_growth": [
+            59,
+            4,
+            1
+          ],
+          "ma.cross_border_growth_local": [
+            58,
+            9,
+            2
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000124/ma-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "d0eff9fcc0eaec70a0362d029b811e56e8ecf2b4f2a488a9e83da505e393648d",
+        "locators": {
+          "ma.switched_growth": [
+            61,
+            4,
+            1
+          ],
+          "ma.cross_border_growth_local": [
+            60,
+            9,
+            2
+          ]
+        }
+      }
+    ]
+  },
+  "MELI": {
+    "metrics": {
+      "meli.gmv": {
+        "label": "Gross merchandise volume (4)",
+        "definition": {
+          "display_name": "Gross merchandise volume",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures marketplace activity supporting commerce revenue."
+        },
+        "currency": "USD"
+      },
+      "meli.tpv": {
+        "label": "Total payment volume (6)",
+        "definition": {
+          "display_name": "Total payment volume",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks Mercado Pago payments activity."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-08",
+        "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000017/meli-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "02fed33c713c91214e8d357924a85212960a95c2b73191ac13f7953c580e41e9",
+        "locators": {
+          "meli.gmv": [
+            111,
+            6,
+            1
+          ],
+          "meli.tpv": [
+            111,
+            8,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-06",
+        "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000023/meli-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "79227ffc72c9e842ddef00d340135708b14becd5c34042d326099f8e5c12f007",
+        "locators": {
+          "meli.gmv": [
+            120,
+            6,
+            3
+          ],
+          "meli.tpv": [
+            120,
+            8,
+            3
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-05",
+        "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000029/meli-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "7ffadfbcbd90c6449f376ffd05196ee4c199f52edc9a359e78b14cdbe89a2f89",
+        "locators": {
+          "meli.gmv": [
+            125,
+            6,
+            3
+          ],
+          "meli.tpv": [
+            125,
+            8,
+            3
+          ]
+        }
+      }
+    ]
+  },
+  "MORN": {
+    "metrics": {
+      "morn.license_revenue": {
+        "label": "License-based",
+        "definition": {
+          "display_name": "License-based revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks consolidated licensed data and research revenue."
+        },
+        "currency": "USD"
+      },
+      "morn.asset_revenue": {
+        "label": "Asset-based",
+        "definition": {
+          "display_name": "Asset-based revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks revenue exposed to client asset balances."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000025/morn-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "808abfaa5e6cc4cc176c6e268f11cc55f86d4e350655b9b5a1913bc335e74f4f",
+        "locators": {
+          "morn.license_revenue": [
+            28,
+            4,
+            1
+          ],
+          "morn.asset_revenue": [
+            28,
+            5,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000041/morn-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "4654deea50e374ee2675077ff74fd4c8f704e57ad7f66decbe3cd4ce525917c6",
+        "locators": {
+          "morn.license_revenue": [
+            28,
+            4,
+            1
+          ],
+          "morn.asset_revenue": [
+            28,
+            5,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-28",
+        "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000054/morn-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "250f554bf23739c7cdbbb7df21435c2575a5977b23b202d95627aa60584c4f25",
+        "locators": {
+          "morn.license_revenue": [
+            28,
+            4,
+            1
+          ],
+          "morn.asset_revenue": [
+            28,
+            5,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "MSCI": {
+    "metrics": {
+      "msci.run_rate": {
+        "label": "Total Run Rate",
+        "definition": {
+          "display_name": "Total run rate",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_END",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Measures the annualized value of recurring revenues at quarter end."
+        },
+        "currency": "USD"
+      },
+      "msci.subscription_run_rate": {
+        "label": "Recurring subscriptions total",
+        "definition": {
+          "display_name": "Recurring subscriptions run rate",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_END",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Separates subscription run rate from market-sensitive asset fees."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-21",
+        "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000034/msci-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "729e3e32f2289b990c190c955ee05b2753cc1a40539d2d7a42175029370676aa",
+        "locators": {
+          "msci.run_rate": [
+            52,
+            15,
+            1
+          ],
+          "msci.subscription_run_rate": [
+            52,
+            18,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-21",
+        "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000046/msci-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "a7621b78f87a7a738ab2fb108899cb9232e0ed32ffdd5ad5a985ed78cfb78c4f",
+        "locators": {
+          "msci.run_rate": [
+            55,
+            15,
+            1
+          ],
+          "msci.subscription_run_rate": [
+            55,
+            18,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-20",
+        "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000056/msci-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "f96dea9958077539a336ff695298161cf4dcdb6d1735d5b1da704089aa9499bc",
+        "locators": {
+          "msci.run_rate": [
+            55,
+            15,
+            1
+          ],
+          "msci.subscription_run_rate": [
+            55,
+            18,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "MSFT": {
+    "metrics": {
+      "msft.commercial_rpo": {
+        "label": "Commercial remaining performance obligation",
+        "definition": {
+          "display_name": "Commercial remaining performance obligation",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_END",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks contracted commercial revenue yet to be recognized."
+        },
+        "currency": "USD",
+        "qualifier": "APPROX"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-04-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526191507/msft-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "42f400a5f00e1f1d6e4355c9eca0eb096a2a26204ce4d3167e1566cb54964dbd",
+        "locators": {
+          "msft.commercial_rpo": "commercial remaining performance obligation increased 99% to ${value} billion"
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 4,
+        "published": "2026-07-29",
+        "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323632/msft-ex99_1.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "2b07ca1baf6d222a790ac962bb9395224e285928a8dd398307c1c4f831667ae6",
+        "locators": {
+          "msft.commercial_rpo": "commercial remaining performance obligation increased 84% to ${value} billion"
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2027,
+        "fiscal_quarter": 1,
+        "published": "2026-10-28",
+        "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "c8b285faa128f04a93069b8d9bf65baad01868ae5884f75cfe4f5735258e4d35",
+        "locators": {
+          "msft.commercial_rpo": "commercial remaining performance obligation increased 73% to ${value} billion"
+        }
+      }
+    ]
+  },
+  "NOVO-B": {
+    "metrics": {
+      "novo_b.wegovy_injection_sales": {
+        "label": "Wegovy® injectable",
+        "definition": {
+          "display_name": "Wegovy injectable adjusted sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "ISSUER_ADJUSTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks adjusted worldwide sales of injectable Wegovy separately from oral adoption."
+        },
+        "currency": "DKK"
+      },
+      "novo_b.wegovy_pill_sales": {
+        "label": "Wegovy® pill",
+        "definition": {
+          "display_name": "Wegovy pill adjusted sales",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "ISSUER_ADJUSTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks adjusted worldwide sales of oral Wegovy."
+        },
+        "currency": "DKK"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-06",
+        "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000018/caq12026.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "2785654e521edb6163e89bc7dbe9c3645cb8e098bdb9698c9412720c6ecf972e",
+        "locators": {
+          "novo_b.wegovy_injection_sales": [
+            6,
+            14,
+            1
+          ],
+          "novo_b.wegovy_pill_sales": [
+            6,
+            15,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-08-04",
+        "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000023/caq22026.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "6f0173364178be136b0cc5936c8d0995d1d9923f2a593e63597e487f47b59f7c",
+        "locators": {
+          "novo_b.wegovy_injection_sales": [
+            6,
+            14,
+            1
+          ],
+          "novo_b.wegovy_pill_sales": [
+            6,
+            15,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-11-04",
+        "url": "https://www.sec.gov/Archives/edgar/data/353278/000162828026069805/caq32026.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "ba64bf94361e7af3ff683b4322f0b8d21e1d1d7e8cce8a36ef8a1ba9eaa56cda",
+        "locators": {
+          "novo_b.wegovy_injection_sales": [
+            7,
+            14,
+            1
+          ],
+          "novo_b.wegovy_pill_sales": [
+            7,
+            15,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "RDDT": {
+    "metrics": {
+      "rddt.dauq": {
+        "label": "Daily Active Uniques",
+        "definition": {
+          "display_name": "Global daily active uniques",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "users",
+          "canonical_scale": "1000000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "DAILY_AVERAGE",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Average daily unique users in the quarter measures audience reach."
+        },
+        "currency": null
+      },
+      "rddt.arpu": {
+        "label": "Average revenue per unique",
+        "definition": {
+          "display_name": "Global average revenue per unique",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_RATIO",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks quarterly revenue per daily active unique globally."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-05-01",
+        "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000069/rddt-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "573ca6a95bfffc1ed9310e5750535ed88231b9a2f066aab2e0c17824baa8b2c7",
+        "locators": {
+          "rddt.dauq": "DAUq”) were {value} million for the three months ended",
+          "rddt.arpu": "ARPU”) was ${value} for the three months ended"
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-31",
+        "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000100/rddt-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "81ef752f5e7418d541f8eeb3e57f1a26a3da9559ca17daf92dfb800ec16606a1",
+        "locators": {
+          "rddt.dauq": "DAUq”) were {value} million for the three months ended",
+          "rddt.arpu": "ARPU”) was ${value} for the three months ended"
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000116/rddt-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "2fdd558018041e1ca4e28aa104e08a7b2005f31c7cb978f09cd2365f3c74da2f",
+        "locators": {
+          "rddt.dauq": "DAUq”) were {value} million for the three months ended",
+          "rddt.arpu": "ARPU”) was ${value} for the three months ended"
+        }
+      }
+    ]
+  },
+  "SPGI": {
+    "metrics": {
+      "spgi.ratings_transaction": {
+        "label": "Transaction revenue",
+        "definition": {
+          "display_name": "Ratings transaction revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks issuance-driven Ratings segment revenue."
+        },
+        "currency": "USD"
+      },
+      "spgi.ratings_nontransaction": {
+        "label": "Non-transaction revenue",
+        "definition": {
+          "display_name": "Ratings non-transaction revenue",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Separates ongoing Ratings revenue from issuance activity."
+        },
+        "currency": "USD"
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-28",
+        "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000024/spgi-20260331.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "0cb59d54887a8a8bf81854ea6e9133b2a9469f1bdeccbb9d77fd48d68c7f3f88",
+        "locators": {
+          "spgi.ratings_transaction": [
+            43,
+            5,
+            1
+          ],
+          "spgi.ratings_nontransaction": [
+            43,
+            6,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-28",
+        "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000045/spgi-20260630.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "4655eb5fb3817531a23a15b06c47339e4cb6c38ab206064697da33c8c3d63af0",
+        "locators": {
+          "spgi.ratings_transaction": [
+            50,
+            5,
+            1
+          ],
+          "spgi.ratings_nontransaction": [
+            50,
+            6,
+            1
+          ]
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-28",
+        "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000058/spgi-20260930.htm",
+        "source_type": "SEC_10Q",
+        "sha256": "924a2646c9d1f1dfd3ae23a6cfc1d96d7155a3df2d3fd9d90995e4ef1e98bf87",
+        "locators": {
+          "spgi.ratings_transaction": [
+            51,
+            5,
+            1
+          ],
+          "spgi.ratings_nontransaction": [
+            51,
+            6,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "TSM": {
+    "metrics": {
+      "tsm.wafer_revenue_3nm": {
+        "label": "3-nanometer accounted for {value}%",
+        "definition": {
+          "display_name": "3nm share of wafer revenue",
+          "category": "OPERATING",
+          "value_kind": "PERCENT",
+          "canonical_unit": "percent",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_RATIO",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks the manufacturing mix attributable to 3nm wafer revenue."
+        },
+        "currency": null
+      },
+      "tsm.wafer_revenue_5nm": {
+        "label": "5-nanometer accounted for {value}%",
+        "definition": {
+          "display_name": "5nm share of wafer revenue",
+          "category": "OPERATING",
+          "value_kind": "PERCENT",
+          "canonical_unit": "percent",
+          "canonical_scale": "1",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_RATIO",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Tracks migration from 5nm into newer process generations."
+        },
+        "currency": null
+      }
+    },
+    "sources": [
+      {
+        "period_start": "2026-01-01",
+        "period_end": "2026-03-31",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "published": "2026-04-16",
+        "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000199/a1q26e_withguidancexfinal.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "ef7319f7c51db3d91fe32aad70595b3d21417a808ee43122cbbf6c78697a6589",
+        "locators": {
+          "tsm.wafer_revenue_3nm": "3-nanometer accounted for {value}%",
+          "tsm.wafer_revenue_5nm": "5-nanometer accounted for {value}%"
+        }
+      },
+      {
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "published": "2026-07-16",
+        "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26e_withguidancexfinal.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "a198caa0f3422568b1ba775cbf1a5f1c7b7f75110261242839bed26fdaaf6e31",
+        "locators": {
+          "tsm.wafer_revenue_3nm": "3-nanometer accounted for {value}%",
+          "tsm.wafer_revenue_5nm": "5-nanometer accounted for {value}%"
+        }
+      },
+      {
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "published": "2026-10-15",
+        "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000726/a3q26e_withguidancexfinal.htm",
+        "source_type": "SEC_EARNINGS_RELEASE",
+        "sha256": "2175417cb6f2c4cf468f1e7b7b35f0f8790d3a4845070bf362c942fef0edc1b9",
+        "locators": {
+          "tsm.wafer_revenue_3nm": "3-nanometer accounted for {value}%",
+          "tsm.wafer_revenue_5nm": "5-nanometer accounted for {value}%"
+        }
+      }
+    ]
+  }
+}
