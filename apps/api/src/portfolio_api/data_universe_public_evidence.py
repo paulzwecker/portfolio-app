@@ -416,6 +416,10 @@ def verify_booking_q3_2026_pack(pack: EvidencePackV1, html: bytes) -> dict[str, 
 
 def verify_source_html(pack: EvidencePackV1, html: bytes) -> dict[str, Any]:
     """Single fixed issuer registry; never accept an arbitrary document URL."""
+    from portfolio_api.operating_kpi_pilot import uses_pilot, verify_pack
+
+    if uses_pilot(pack):
+        return verify_pack(pack, html)
     if pack.issuer_ticker == "UBER":
         return verify_uber_q3_2026_pack(pack, html)
     if pack.issuer_ticker == "BKNG":
@@ -425,6 +429,10 @@ def verify_source_html(pack: EvidencePackV1, html: bytes) -> dict[str, Any]:
 
 def verify_official_source(pack: EvidencePackV1) -> dict[str, Any]:
     """Fetch only the public issuer URL in the approved profile."""
+    from portfolio_api.operating_kpi_pilot import fetch, uses_pilot, verify_pack
+
+    if uses_pilot(pack):
+        return verify_pack(pack, fetch(pack.issuer_ticker, pack.source_reference))
     if pack.issuer_ticker == "UBER":
         return verify_official_uber_release(pack)
     if pack.issuer_ticker != "BKNG" or pack.source_reference != BKNG_Q3_2026_URL:

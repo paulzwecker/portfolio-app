@@ -12,8 +12,14 @@ and six cited management observations. An isolated PostgreSQL 18 rehearsal verif
 1,213 canonical historical observations, rollback, API readback and duplicate-free
 replay ([verification run](https://github.com/paulzwecker/portfolio-app/actions/runs/46258977728)).
 The new database import and Financials
-view are staged for the combined release. The next build step is to propose
-stable Booking and Uber operating KPIs with explicit period, unit and source.
+view are staged for the combined release.
+
+The [quarterly KPI pilot](docs/quarterly-kpi-pilot.md) adds source-verified
+Booking and Uber operating metrics for Q1–Q3 2026. An isolated PostgreSQL
+rehearsal verified seven definitions and 21 observations through proposal,
+review, acceptance, agent-context readback and replay. Production publication
+is pending the combined release. The next quarterly review can reuse the plan
+to compare new disclosures and flag changes that merit a model review.
 
 Updated 2026-11-20. [Product vision](docs/PRODUCT_VISION.md) owns the North Star.
 [Architecture](docs/architecture/personal-universe.md) owns shared-platform boundaries.
