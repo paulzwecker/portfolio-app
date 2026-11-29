@@ -26,8 +26,8 @@ jobs:
       - name: Read current app valuations
         env:
           PORTFOLIO_ID: ${{ vars.HOLDINGS_PORTFOLIO_ID }}
-          DATABASE_URL: ${{ secrets.MARKET_DATABASE_URL }}
-          NEON_API_KEY: ${{ secrets.MARKET_NEON_API_KEY }}
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
           NEON_ENDPOINT_ID: ${{ vars.NEON_ENDPOINT_ID }}
