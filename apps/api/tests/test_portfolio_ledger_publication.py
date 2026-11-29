@@ -454,6 +454,7 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
         before = set(inspect(connection).get_table_names())
         alembic_command.downgrade(config, "a832e94d6f10")
         assert set(inspect(connection).get_table_names()) == before - {
+            "model_input_evidence",
             "filing_inspections",
             "quarterly_kpi_registrations",
             "source_scenario_assumptions",
