@@ -1,0 +1,146 @@
+[
+  {
+    "ticker": "AMD",
+    "venue": "NASDAQ",
+    "name": "AMD",
+    "cik": "0000002488",
+    "sec_name": "ADVANCED MICRO DEVICES INC",
+    "sec_ticker": "AMD"
+  },
+  {
+    "ticker": "AMZN",
+    "venue": "NASDAQ",
+    "name": "Amazon",
+    "cik": "0001018724",
+    "sec_name": "AMAZON COM INC",
+    "sec_ticker": "AMZN"
+  },
+  {
+    "ticker": "ASML",
+    "venue": "AMS",
+    "name": "ASML Holding",
+    "cik": "0000937966",
+    "sec_name": "ASML HOLDING NV",
+    "sec_ticker": "ASML"
+  },
+  {
+    "ticker": "CELH",
+    "venue": "NASDAQ",
+    "name": "Celsius Holdings",
+    "cik": "0001341766",
+    "sec_name": "Celsius Holdings, Inc.",
+    "sec_ticker": "CELH"
+  },
+  {
+    "ticker": "CPRT",
+    "venue": "NASDAQ",
+    "name": "Copart",
+    "cik": "0000900075",
+    "sec_name": "COPART INC",
+    "sec_ticker": "CPRT"
+  },
+  {
+    "ticker": "DLO",
+    "venue": "NASDAQ",
+    "name": "dLocal",
+    "cik": "0001846832",
+    "sec_name": "dLocal Ltd",
+    "sec_ticker": "DLO"
+  },
+  {
+    "ticker": "GOOGL",
+    "venue": "NASDAQ",
+    "name": "Alphabet",
+    "cik": "0001652044",
+    "sec_name": "Alphabet Inc.",
+    "sec_ticker": "GOOGL"
+  },
+  {
+    "ticker": "HIMS",
+    "venue": "NYSE",
+    "name": "Hims & Hers",
+    "cik": "0001773751",
+    "sec_name": "Hims & Hers Health, Inc.",
+    "sec_ticker": "HIMS"
+  },
+  {
+    "ticker": "ISRG",
+    "venue": "NASDAQ",
+    "name": "Intuitive Surgical",
+    "cik": "0001035267",
+    "sec_name": "INTUITIVE SURGICAL INC",
+    "sec_ticker": "ISRG"
+  },
+  {
+    "ticker": "MA",
+    "venue": "NYSE",
+    "name": "Mastercard",
+    "cik": "0001141391",
+    "sec_name": "Mastercard Inc",
+    "sec_ticker": "MA"
+  },
+  {
+    "ticker": "MELI",
+    "venue": "NASDAQ",
+    "name": "MercadoLibre",
+    "cik": "0001099590",
+    "sec_name": "MERCADOLIBRE INC",
+    "sec_ticker": "MELI"
+  },
+  {
+    "ticker": "MORN",
+    "venue": "NASDAQ",
+    "name": "Morningstar",
+    "cik": "0001289419",
+    "sec_name": "Morningstar, Inc.",
+    "sec_ticker": "MORN"
+  },
+  {
+    "ticker": "MSCI",
+    "venue": "NYSE",
+    "name": "MSCI Inc.",
+    "cik": "0001408198",
+    "sec_name": "MSCI Inc.",
+    "sec_ticker": "MSCI"
+  },
+  {
+    "ticker": "MSFT",
+    "venue": "NASDAQ",
+    "name": "Microsoft",
+    "cik": "0000789019",
+    "sec_name": "MICROSOFT CORP",
+    "sec_ticker": "MSFT"
+  },
+  {
+    "ticker": "NOVO-B",
+    "venue": "CPH",
+    "name": "Novo Nordisk",
+    "cik": "0000353278",
+    "sec_name": "NOVO NORDISK A S",
+    "sec_ticker": "NVO"
+  },
+  {
+    "ticker": "RDDT",
+    "venue": "NYSE",
+    "name": "Reddit",
+    "cik": "0001713445",
+    "sec_name": "Reddit, Inc.",
+    "sec_ticker": "RDDT"
+  },
+  {
+    "ticker": "SPGI",
+    "venue": "NYSE",
+    "name": "S&P Global",
+    "cik": "0000064040",
+    "sec_name": "S&P Global Inc.",
+    "sec_ticker": "SPGI"
+  },
+  {
+    "ticker": "TSM",
+    "venue": "NYSE",
+    "name": "Taiwan Semiconductor Manufacturing",
+    "cik": "0001046179",
+    "sec_name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+    "sec_ticker": "TSM"
+  }
+]

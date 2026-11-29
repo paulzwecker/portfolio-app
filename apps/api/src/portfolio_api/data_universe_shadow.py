@@ -125,6 +125,7 @@ def _batch(
     items: list[MetricDefinitionItem] | list[KPIObservationItem] | list[GuidanceObservationItem],
     company_id: UUID,
     pack: EvidencePackV1,
+    review_note: str | None,
 ) -> dict[str, Any]:
     fields = [item.model_dump(mode="json") for item in items]
     identity = _fingerprint(
@@ -132,6 +133,7 @@ def _batch(
             "company_id": str(company_id),
             "contract": contract_type,
             "items": fields,
+            **({"review_note": review_note} if review_note else {}),
             "authored_at": pack.authored_at.isoformat(),
         }
     )
@@ -142,16 +144,17 @@ def _batch(
             "company_id": str(company_id),
             "external_batch_id": f"shadow-{identity}",
             "authored_at": pack.authored_at.isoformat(),
-            "rationale": (
-                f"Source-backed shadow review of {pack.issuer_ticker}; no automatic acceptance."
-            ),
+            "rationale": review_note
+            or (f"Source-backed shadow review of {pack.issuer_ticker}; no automatic acceptance."),
             "items": fields,
         }
     )
     return batch.model_dump(mode="json")
 
 
-def compare_source_pack(context: CompanyAgentContextV1, pack: EvidencePackV1) -> dict[str, Any]:
+def compare_source_pack(
+    context: CompanyAgentContextV1, pack: EvidencePackV1, *, review_note: str | None = None
+) -> dict[str, Any]:
     """Compare a verified source pack with bounded canonical read state.
 
     Absence in a truncated context is not proof that a record is missing.
@@ -319,13 +322,27 @@ def compare_source_pack(context: CompanyAgentContextV1, pack: EvidencePackV1) ->
     proposals: list[dict[str, Any]] = []
     if missing_definitions:
         proposals.append(
-            _batch("MetricDefinitionBatchV1", missing_definitions, context.company.id, pack)
+            _batch(
+                "MetricDefinitionBatchV1",
+                missing_definitions,
+                context.company.id,
+                pack,
+                review_note,
+            )
         )
     if missing_actuals:
-        proposals.append(_batch("KPIObservationBatchV1", missing_actuals, context.company.id, pack))
+        proposals.append(
+            _batch("KPIObservationBatchV1", missing_actuals, context.company.id, pack, review_note)
+        )
     if missing_guidance:
         proposals.append(
-            _batch("GuidanceObservationBatchV1", missing_guidance, context.company.id, pack)
+            _batch(
+                "GuidanceObservationBatchV1",
+                missing_guidance,
+                context.company.id,
+                pack,
+                review_note,
+            )
         )
     has_conflict = any(item["outcome"] in ("CONFLICT", "BLOCKED") for item in findings)
     status = (

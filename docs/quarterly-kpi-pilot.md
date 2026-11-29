@@ -70,3 +70,5 @@ roles govern submission and acceptance. The pilot uses the existing external
 analyst workflow and has no recurring trigger.
 
 [Additional issuer coverage, sources and quarterly values](quarterly-kpi-coverage.md).
+
+For future quarters, the [analyst registration and review workflow](quarterly-analyst-review.md) accepts a new disclosure at runtime and verifies it before submitting an inbox candidate.

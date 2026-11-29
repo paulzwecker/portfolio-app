@@ -37,6 +37,10 @@ def source_for(ticker: str, url: str) -> dict[str, Any]:
 
 def fetch(ticker: str, url: str) -> bytes:
     source_for(ticker, url)
+    return _fetch_issuer_html(ticker, url)
+
+
+def _fetch_issuer_html(ticker: str, url: str) -> bytes:
     agent = "PortfolioResearch/1.0 (quarterly KPI pilot)"
     if urlsplit(url).hostname == "www.sec.gov":
         agent = os.environ.get("SEC_USER_AGENT", "").strip()
@@ -94,20 +98,32 @@ def reviewed_value(
     if isinstance(locator, str):
         before, after = locator.split("{value}")
         matches = list(
-            re.finditer(re.escape(before) + "(" + number + ")" + re.escape(after), visible, re.I)
+            re.finditer(re.escape(before) + "(-?" + number + ")" + re.escape(after), visible, re.I)
         )
         if len(matches) != 1:
             raise ValueError(f"Expected one primary-source value for {label}")
         return matches[0].group(1).replace(",", "")
     table, row, column = locator
-    cells = [c for c in tables[table][row] if c and c not in ("$", "€")]
-    if cells[0] != label or not re.fullmatch(number + r"\s*%?", cells[column]):
+    try:
+        cells = [c for c in tables[table][row] if c and c not in ("$", "€")]
+        token = cells[column].rstrip("%").strip()
+    except IndexError:
+        raise ValueError(f"Missing reviewed table cell for {label}") from None
+    if token.startswith("(") and token.endswith(")"):
+        token = "-" + token[1:-1].strip()
+    if cells[0] != label or not re.fullmatch("-?" + number, token):
         raise ValueError(f"Unexpected reviewed table row for {label}")
-    return cells[column].rstrip("%").strip().replace(",", "")
+    return token.replace(",", "")
 
 
 def build_pack(ticker: str, url: str, html: bytes, authored_at: datetime) -> EvidencePackV1:
-    source = source_for(ticker, url)
+    return _build_source_pack(ticker, source_for(ticker, url), html, authored_at)
+
+
+def _build_source_pack(
+    ticker: str, source: dict[str, Any], html: bytes, authored_at: datetime
+) -> EvidencePackV1:
+    url = source["url"]
     if not html or len(html) > document_limit(ticker):
         raise ValueError("Invalid primary document size")
     if source.get("sha256") and source["sha256"] != hashlib.sha256(html).hexdigest():
@@ -124,7 +140,7 @@ def build_pack(ticker: str, url: str, html: bytes, authored_at: datetime) -> Evi
     visible = " ".join(" ".join(parser.visible).split())
     if source.get("heading") and source["heading"].casefold() not in visible.casefold():
         raise ValueError("Quarter heading differs from the reviewed issuer update")
-    if ticker == "UBER":
+    if ticker == "UBER" and "locators" not in source:
         ordinal = ["First", "Second", "Third", "Fourth"][quarter - 1]
         expected = f"Uber Announces Results for {ordinal} Quarter {end.year}"
         published = date.fromisoformat(source["published"])
@@ -134,6 +150,8 @@ def build_pack(ticker: str, url: str, html: bytes, authored_at: datetime) -> Evi
         raise ValueError("Authoring time precedes publication")
     definitions, actuals = [], []
     for key, selection in PLAN[ticker]["metrics"].items():
+        if key in source.get("omissions", {}):
+            continue
         definition = selection["definition"]
         label = source.get("labels", {}).get(key, selection["label"])
         value = (
