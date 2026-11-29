@@ -85,3 +85,30 @@ jobs:
             *) exit 1 ;;
           esac
           npm run db:production-preflight -- schema-check
+          if [[ "$required" == true ]]; then
+            previous_digest="$(jq -er '.inventory_fingerprint' "$report")"
+            EXPECTED_INVENTORY="$previous_digest" apps/api/.venv/bin/python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from portfolio_api.database import create_database_engine
+          from portfolio_api.production_migration_preflight import _database_inventory
+          from portfolio_api.settings import Settings
+
+          engine = create_database_engine(Settings(_env_file=None), read_only=True)
+          counts, _, _ = _database_inventory(engine)
+          if counts.pop("model_input_evidence") != 0:
+              raise RuntimeError("Expected empty evidence table immediately after migration")
+          raw = json.dumps(counts, sort_keys=True, separators=(",", ":")).encode()
+          if hashlib.sha256(raw).hexdigest() != os.environ["EXPECTED_INVENTORY"]:
+              raise RuntimeError("Existing table counts changed during migration")
+          engine.dispose()
+          PY
+          fi
+          # Reconcile the separately approved issuer catalog after schema and inventory readback.
+          cli=(apps/api/.venv/bin/python -m portfolio_api.quarterly_sec_mappings --target production)
+          "${cli[@]}" > "$report"
+          fingerprint="$(jq -er 'select(.preview_rows | length == 19) | .fingerprint' "$report")"
+          DATABASE_PRODUCTION_WRITES_AUTHORIZED=true "${cli[@]}" --apply-fingerprint "$fingerprint" > "$report"
+          "${cli[@]}" > "$report"
+          jq -e '(.preview_rows | length == 19) and all(.preview_rows[]; .status == "EXISTING")' "$report" >/dev/null
