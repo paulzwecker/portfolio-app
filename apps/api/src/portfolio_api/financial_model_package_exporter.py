@@ -246,8 +246,8 @@ def _expected_input_cell_map(template: DcfModelTemplate) -> dict[str, str]:
 
     def source_address(addresses: tuple[str, ...]) -> str:
         """Render mapped source cells in the same explicit form as the native mapper."""
-        if len(addresses) == 1:
-            return addresses[0]
+        if len(addresses) == 1 or template.mapper == "PORTFOLIO_DCF":
+            return ",".join(addresses)
         coordinates = [_cell_address_parts(address) for address in addresses]
         rows = {row for _column, row in coordinates}
         columns = [column for column, _row in coordinates]

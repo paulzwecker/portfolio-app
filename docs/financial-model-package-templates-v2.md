@@ -26,6 +26,7 @@ metadata; financial values are never stored in the registry.
 | Model     | Template                                       | Reviewed source distinction                                                                          | Return method               |
 | --------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------- |
 | `P-GOOGL` | `p-googl-ufcf-growth-grid`                     | Existing five-year scenario grid with Year 10 UFCF growth represented across the scenario growth row | Enterprise UFCF IRR         |
+| `P-ISRG` | `portfolio-ufcf-repeated-terminal-growth` | Five operating years with the same Year 10 growth target across each scenario’s five columns | Enterprise UFCF IRR |
 | `P-CPRT`  | `portfolio-ufcf-explicit-terminal-growth`      | Five-year operating grid with explicit Bear/Base/Bull Year 10 growth cells                           | Enterprise UFCF IRR         |
 | `P-AMZN`  | `portfolio-ufcf-explicit-year-six-to-ten-tail` | Five-year operating grid plus explicit annual UFCF growth for years 6–10                             | Enterprise UFCF H-model IRR |
 

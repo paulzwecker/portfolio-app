@@ -259,8 +259,8 @@ def _raw_cell(cell: PackageCell) -> dict[str, Any]:
     return raw
 
 
-@pytest.mark.parametrize("model_key", ("P-GOOGL", "P-CPRT", "P-AMZN"))
-def test_three_reviewed_dcf_templates_build_and_replay_identically(model_key: str) -> None:
+@pytest.mark.parametrize("model_key", ("P-GOOGL", "P-CPRT", "P-AMZN", "P-ISRG"))
+def test_reviewed_dcf_templates_build_and_replay_identically(model_key: str) -> None:
     package, payload_hash = _fixture_package(model_key)
     validated = validate_dcf_model_package(
         package, payload_hash, validated_at=datetime(2026, 10, 2, tzinfo=UTC)
@@ -276,6 +276,8 @@ def test_three_reviewed_dcf_templates_build_and_replay_identically(model_key: st
     assert package.input_cell_map["scenarios.BASE.years"] == "J16:N22"
     if model_key == "P-GOOGL":
         assert package.input_cell_map["scenarios.BASE.year10_ufcf_growth"] == "J24:N24"
+    elif model_key == "P-ISRG":
+        assert package.input_cell_map["scenarios.BASE.year10_ufcf_growth"] == "J24,K24,L24,M24,N24"
     elif model_key == "P-CPRT":
         assert package.input_cell_map["scenarios.BASE.year10_ufcf_growth"] == "C210"
     else:
