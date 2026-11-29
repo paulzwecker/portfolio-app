@@ -1,0 +1,52 @@
+{
+  "ticker": "CPRT",
+  "cik": "0000900075",
+  "filings": [
+    {
+      "accession": "0001193125-26-088593",
+      "period": "2026-01-31",
+      "filed": "2026-03-03",
+      "form": "10-Q",
+      "document": "cprt-20260131.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526088593/cprt-20260131.htm",
+      "file": "0001193125-26-088593-cprt-20260131.htm",
+      "sha256": "8f970276d4e59e4c13ff639649d0048ff509036d7f0686a32ad7c5ed2cdff6aa",
+      "kind": "xbrl",
+      "outlook": "Land and capacity expansion",
+      "outlook_excerpt": "seek to increase capacity through the acquisition of additional land and facilities.",
+      "risk": "Changes in total-loss frequency",
+      "risk_excerpt": "Similarly, a reduction in total loss frequency rates, due to among other things, sharp increases in used car prices that make it less economical for insurance company sellers to declare a vehicle involved in an accident a total loss, could also have a material impact on revenue growth."
+    },
+    {
+      "accession": "0001193125-26-245578",
+      "period": "2026-04-30",
+      "filed": "2026-05-29",
+      "form": "10-Q",
+      "document": "cprt-20260430.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526245578/cprt-20260430.htm",
+      "file": "0001193125-26-245578-cprt-20260430.htm",
+      "sha256": "5bd57cc69b1da80a47e8a938fa516988d2c18841270cc9631fcb04ff9d96f06b",
+      "kind": "xbrl",
+      "outlook": "Land and capacity expansion",
+      "outlook_excerpt": "seek to increase capacity through the acquisition of additional land and facilities.",
+      "risk": "Changes in total-loss frequency",
+      "risk_excerpt": "Similarly, a reduction in total loss frequency rates, due to among other things, sharp increases in used car prices that make it less economical for insurance company sellers to declare a vehicle involved in an accident a total loss, could also have a material impact on revenue growth."
+    },
+    {
+      "accession": "0001193125-26-405731",
+      "period": "2026-07-31",
+      "filed": "2026-09-29",
+      "form": "10-K",
+      "document": "cprt-20260731.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526405731/cprt-20260731.htm",
+      "file": "0001193125-26-405731-cprt-20260731.htm",
+      "sha256": "ce15100e838e60a1d76bbf58a7a2d4b58e9be02ea2dfe38a07cdaee3e9153945",
+      "kind": "xbrl",
+      "outlook": "Land and capacity expansion",
+      "outlook_excerpt": "seek to increase capacity through the acquisition of additional land and facilities.",
+      "risk": "Changes in total-loss frequency",
+      "risk_excerpt": "Similarly, a reduction in total loss frequency rates, due to among other things, sharp increases in used car prices that make it less economical for insurance company sellers to declare a vehicle involved in an accident a total loss, could also have a material impact on revenue growth."
+    }
+  ],
+  "venue": "NASDAQ"
+}

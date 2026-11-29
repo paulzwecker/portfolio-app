@@ -16,13 +16,17 @@ from sqlalchemy.orm import Session
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import CLOUD_MARKET_WRITE_OPERATION
 from portfolio_api.domain.models import (
+    CashPosition,
     ExternalIngestionRun,
     FinancialModel,
     FxObservation,
     HoldingPosition,
     HoldingSnapshot,
+    Listing,
+    Portfolio,
     PriceObservation,
 )
+from portfolio_api.ecb_reference import ECB_PAIRS, ECB_PROVIDER_ID
 from portfolio_api.external_data import ExternalDataDomain
 from portfolio_api.external_ingestion import (
     CLOUD_RETRY_COOLDOWN,
@@ -72,6 +76,7 @@ def run_cloud_incremental_refresh(
     *,
     company_id: UUID | None = None,
     portfolio_id: UUID | None = None,
+    holdings_fx_only: bool = False,
     refresh_slot: str | None = None,
     history_start: date | None = None,
     include_fx: bool = True,
@@ -96,7 +101,8 @@ def run_cloud_incremental_refresh(
             "failure_code": "CLEAN_REFRESH_TRANSACTION_REQUIRED",
         }
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-    crosswalk, digest = _load_crosswalk(CROSSWALK_PATH)
+    if holdings_fx_only and (portfolio_id is None or settings.fx_provider != ECB_PROVIDER_ID):
+        raise MarketDataBootstrapError("Portfolio FX requires a portfolio and the ECB provider.")
     end = at.astimezone(UTC).date()
     if history_start is not None and company_id is None:
         raise MarketDataBootstrapError("A historical market refresh requires a single company.")
@@ -139,6 +145,39 @@ def run_cloud_incremental_refresh(
             for listing_id, quantity in positions
             if quantity is not None and quantity > 0
         }
+        if holdings_fx_only:
+            portfolio = session.get_one(Portfolio, portfolio_id)
+            currencies = set(
+                session.scalars(select(Listing.currency).where(Listing.id.in_(listing_ids)))
+            )
+            currencies.update(
+                session.scalars(
+                    select(CashPosition.currency).where(
+                        CashPosition.snapshot_id == snapshot.id,
+                        (CashPosition.balance != 0) | CashPosition.balance.is_(None),
+                    )
+                )
+            )
+            if None in currencies:
+                return {"status": "BLOCKED", "failure_code": "MISSING_HELD_CURRENCY"}
+            pairs = {
+                (currency, portfolio.base_currency)
+                for currency in currencies
+                if currency is not None and currency != portfolio.base_currency
+            }
+            if not pairs:
+                return {"status": "NOT_APPLICABLE"}
+            if not pairs.issubset(ECB_PAIRS):
+                return {"status": "BLOCKED", "failure_code": "UNSUPPORTED_HELD_FX_PAIR"}
+            return run_scheduled(
+                session,
+                settings,
+                domains=[ExternalDataDomain.FX],
+                fx_pair_filter=pairs,
+                end_date=end,
+                run_date=end,
+                lookback_days=7,
+            )
         if not listing_ids:
             return {"status": "NOT_APPLICABLE", "phase": "PREFLIGHT_EMPTY"}
     else:
@@ -148,6 +187,7 @@ def run_cloud_incremental_refresh(
         if company_id is not None:
             models = models.where(FinancialModel.company_id == company_id)
         listing_ids = set(session.scalars(models))
+    crosswalk, digest = _load_crosswalk(CROSSWALK_PATH)
     company_scope = {company_id} if company_id is not None else None
     preview = preview_market_data_bootstrap(
         session,
@@ -378,6 +418,7 @@ def run_startup_refresh(
     cloud_incremental: bool = False,
     company_id: UUID | None = None,
     portfolio_id: UUID | None = None,
+    holdings_fx_only: bool = False,
     refresh_slot: str | None = None,
     history_start: date | None = None,
 ) -> dict[str, object]:
@@ -421,6 +462,7 @@ def run_startup_refresh(
                                 checked_at,
                                 company_id=company_id,
                                 portfolio_id=portfolio_id,
+                                holdings_fx_only=holdings_fx_only,
                                 refresh_slot=refresh_slot,
                                 history_start=history_start,
                             )

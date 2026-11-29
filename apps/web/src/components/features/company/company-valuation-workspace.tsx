@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ import { DcfSensitivityPanel } from "@/components/features/modeling/dcf-sensitiv
 import { ReturnHurdleExplorer } from "@/components/features/modeling/return-hurdle-explorer";
 import { useResearch } from "@/hooks/use-research";
 import {
+  isCompanyAgentContext,
+  type CompanyAgentContext,
   isCompanyExpectedReturnHistory,
   isCompanyModelOutputsCurrent,
   isExtendedFinancialModels,
@@ -308,7 +311,7 @@ function driversFor(
 }
 
 function nativeDescriptor(
-  model: FinancialModel | ExtendedFinancialModel,
+  model: FinancialModel | ExtendedFinancialModel | Record<string, unknown>,
   current: Record<string, unknown> | undefined,
 ): ModelDescriptor {
   const modelRecord = model as unknown as Record<string, unknown>;
@@ -516,8 +519,11 @@ function ValuationSummary({ descriptor }: { descriptor: ModelDescriptor }) {
             <StatusIndicator status={output?.status ?? "UNAVAILABLE"} />
           </div>
           <p className="mt-1 break-words text-sm text-muted-foreground">
-            {descriptor.name} · {methodDisplay(descriptor.method)} ·{" "}
-            {currency ?? "Currency unavailable"}
+            {descriptor.name} ·{" "}
+            {descriptor.native && !descriptor.method
+              ? "Source-aligned native model"
+              : methodDisplay(descriptor.method)}{" "}
+            · {currency ?? "Currency unavailable"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -784,6 +790,7 @@ function modelDescriptors(
   archetypeModels: ExtendedFinancialModel[] | undefined,
   currentCalculations: Record<string, unknown>[],
   imported: CompanyModelOutputsCurrent | undefined,
+  context: CompanyAgentContext | undefined,
 ): ModelDescriptor[] {
   const calculations = new Map(
     currentCalculations
@@ -794,6 +801,25 @@ function modelDescriptors(
       ),
   );
   const native = [
+    ...(context?.native_models ?? [])
+      .filter((m) => m.source_scenario)
+      .map((m) =>
+        nativeDescriptor(
+          {
+            id: m.model_id,
+            model_name: m.model_name,
+            model_type: m.model_type,
+            model_currency: m.model_currency,
+            valuation_listing: context?.listings.find(
+              (l) => l.id === m.valuation_listing_id,
+            ),
+            current_revision: m.accepted_revision,
+            history: [m.accepted_revision],
+          },
+          calculations.get(m.model_id),
+        ),
+      ),
+
     ...(dcfModels ?? []).map((model) =>
       nativeDescriptor(model, calculations.get(model.id)),
     ),
@@ -814,6 +840,10 @@ export function CompanyValuationWorkspace({
   companyId: string;
   listings: Listing[];
 }) {
+  const contextState = useResearch(
+    `companies/${encodeURIComponent(companyId)}/agent-context`,
+    isCompanyAgentContext,
+  );
   const dcfState = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-models`,
     isFinancialModels,
@@ -830,7 +860,10 @@ export function CompanyValuationWorkspace({
     `companies/${encodeURIComponent(companyId)}/expected-return-history`,
     isCompanyExpectedReturnHistory,
   );
-  const [selectedKey, setSelectedKey] = useState("");
+  const requestedModel = useSearchParams()?.get("model");
+  const [choice, setSelectedKey] = useState("");
+  const selectedKey =
+    choice || (requestedModel ? `native:${requestedModel}` : "");
   const [newMethod, setNewMethod] = useState<ModelMethod | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
@@ -845,8 +878,15 @@ export function CompanyValuationWorkspace({
           unknown
         >[],
         outputState.data,
+        contextState.data,
       ),
-    [dcfState.data, archetypeState.data, outputState.data, returnState.data],
+    [
+      dcfState.data,
+      archetypeState.data,
+      outputState.data,
+      returnState.data,
+      contextState.data,
+    ],
   );
 
   const resolvedSelectedKey =
@@ -857,6 +897,9 @@ export function CompanyValuationWorkspace({
   const selectedDescriptor =
     descriptors.find((descriptor) => descriptor.key === resolvedSelectedKey) ??
     null;
+  const sourceModel = contextState.data?.native_models.find(
+    (m) => m.model_id === selectedDescriptor?.modelId,
+  )?.source_scenario;
   const selectedMethod = selectedDescriptor?.method ?? newMethod;
   const nativeSelected = selectedDescriptor?.native ? selectedDescriptor : null;
   const activeDescriptor = selectedDescriptor;
@@ -924,8 +967,11 @@ export function CompanyValuationWorkspace({
               )}
               {descriptors.map((model) => (
                 <option key={model.key} value={model.key}>
-                  {model.name} | {methodDisplay(model.method)} |{" "}
-                  {model.venue ?? "Listing unavailable"}:
+                  {model.name} |{" "}
+                  {model.native && !model.method
+                    ? "Source-aligned native model"
+                    : methodDisplay(model.method)}{" "}
+                  | {model.venue ?? "Listing unavailable"}:
                   {model.ticker ?? "Unavailable"} |{" "}
                   {model.currency ?? "Currency unavailable"}
                 </option>
@@ -953,6 +999,53 @@ export function CompanyValuationWorkspace({
         ) : activeDescriptor ? (
           <div className="space-y-4">
             <ValuationSummary descriptor={activeDescriptor} />
+            {sourceModel?.profile === "P-MORN" && (
+              <p>
+                September 2, 2026 review ·{" "}
+                {formatPercent(String(sourceModel.cells.AA212), 2)} reviewed
+                equity return. A current-price return requires a new review.
+              </p>
+            )}
+            {sourceModel?.profile === "W-TSM" && (
+              <p>
+                USD per NYSE ADR · {sourceModel.ordinary_per_receipt} ordinary
+                shares per ADR · {sourceModel.source_currency_per_usd} TWD per
+                USD on {sourceModel.conversion_date}.
+              </p>
+            )}
+            {sourceModel && (
+              <details>
+                <summary>Source assumptions · {sourceModel.profile}</summary>
+                <div className="max-h-72 overflow-auto">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Source cell</th>
+                        <th>Assumption</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(sourceModel.cells).map(
+                        ([cell, value]) => (
+                          <tr key={cell}>
+                            <td>{cell}</td>
+                            <td>{value}</td>
+                          </tr>
+                        ),
+                      )}
+                      {Object.entries(sourceModel.component_cells).map(
+                        ([cell, value]) => (
+                          <tr key={"part" + cell}>
+                            <td>Capital IQ Pro · {cell}</td>
+                            <td>{value}</td>
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
             <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
               <ScenarioComparison descriptor={activeDescriptor} />
               <Card className="min-w-0 shadow-none">
@@ -1051,6 +1144,7 @@ export function CompanyValuationWorkspace({
       </PageSection>
 
       {activeDescriptor?.native &&
+        activeDescriptor.method &&
         activeDescriptor.modelId &&
         activeDescriptor.revisionId &&
         activeDescriptor.listingId &&

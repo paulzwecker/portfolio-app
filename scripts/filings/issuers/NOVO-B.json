@@ -1,0 +1,53 @@
+{
+  "ticker": "NOVO-B",
+  "cik": "0000353278",
+  "filings": [
+    {
+      "accession": "0000353278-26-000018",
+      "period": "2026-03-31",
+      "filed": "2026-05-06",
+      "form": "6-K",
+      "document": "caq12026.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000018/caq12026.htm",
+      "file": "0000353278-26-000018-caq12026.htm",
+      "sha256": "2785654e521edb6163e89bc7dbe9c3645cb8e098bdb9698c9412720c6ecf972e",
+      "kind": "table",
+      "outlook": "GLP-1 demand and guidance",
+      "outlook_excerpt": "The strong Wegovy ® performance, combined with continued growth in International Operations, has led us to raise our 2026 guidance for both adjusted sales and adjusted operating profit,” said Mike Doustdar, president and CEO of Novo Nordisk.",
+      "risk": "US competition and pricing",
+      "risk_excerpt": "I n US Operations , the outlook is based on current prescription trends for the injectable GLP-1 portfolio, intensifying competition as well as negative impact from reduced obesity medication coverage in Medicaid."
+    },
+    {
+      "accession": "0000353278-26-000023",
+      "period": "2026-06-30",
+      "filed": "2026-08-04",
+      "form": "6-K",
+      "document": "caq22026.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000023/caq22026.htm",
+      "file": "0000353278-26-000023-caq22026.htm",
+      "sha256": "6f0173364178be136b0cc5936c8d0995d1d9923f2a593e63597e487f47b59f7c",
+      "kind": "table",
+      "outlook": "GLP-1 demand and guidance",
+      "outlook_excerpt": "The increased US GLP-1 momentum, combined with continued growth and new launches in International Operations, has led us to further raise our 2026 guidance for both adjusted sales and adjusted operating profit,” said Mike Doustdar, president and CEO of Novo Nordisk.",
+      "risk": "US competition and pricing",
+      "risk_excerpt": "I n US Operations , the outlook is based on current prescription trends for the injectable GLP-1 portfolio, intensifying competition as well as negative impact from reduced obesity medication coverage in Medicaid."
+    },
+    {
+      "accession": "0001628280-26-069805",
+      "period": "2026-09-30",
+      "filed": "2026-11-04",
+      "form": "6-K",
+      "document": "caq32026.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/353278/000162828026069805/caq32026.htm",
+      "file": "0001628280-26-069805-caq32026.htm",
+      "sha256": "ba64bf94361e7af3ff683b4322f0b8d21e1d1d7e8cce8a36ef8a1ba9eaa56cda",
+      "kind": "table",
+      "outlook": "GLP-1 demand and guidance",
+      "outlook_excerpt": "The improved outlook is driven by increased expectations for GLP-1 product sales.",
+      "risk": "US competition and pricing",
+      "risk_excerpt": "I n US Operations , the outlook is based on current prescription trends for the injectable GLP-1 portfolio, intensifying competition as well as negative impact from reduced obesity medication coverage in Medicaid."
+    }
+  ],
+  "venue": "CPH",
+  "sec_ticker": "NVO"
+}

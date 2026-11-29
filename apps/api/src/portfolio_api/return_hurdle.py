@@ -130,9 +130,13 @@ def _streams(
                 for p in owner_rows
                 if isinstance(p, OwnerCashFlowProjectionCalculation)
             )
+            scenario_input = next(
+                s for s in inputs.scenarios if s.scenario == archetype_case.scenario
+            )
+            final_year = max(scenario_input.years, key=lambda y: y.forecast_year)
+            terminal_shares = final_year.diluted_shares or inputs.base.diluted_shares
             terminal = (
-                archetype_case.terminal_value_per_share
-                + inputs.base.net_cash / inputs.base.diluted_shares
+                archetype_case.terminal_value_per_share + inputs.base.net_cash / terminal_shares
             )
         elif isinstance(inputs, s.ResidualIncomeInput):
             residual_rows = archetype_case.projections

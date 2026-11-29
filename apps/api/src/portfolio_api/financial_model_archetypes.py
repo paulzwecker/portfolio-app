@@ -173,11 +173,13 @@ def calculate_owner_cash_flow(
             revenue = base.base_revenue
             projections: list[OwnerCashFlowProjectionCalculation] = []
             discounted = Decimal(0)
-            for year in sorted(scenario.years, key=lambda item: item.forecast_year):
+            years = sorted(scenario.years, key=lambda item: item.forecast_year)
+            valuation_shares = years[-1].diluted_shares or base.diluted_shares
+            for year in years:
                 revenue *= Decimal(1) + year.revenue_growth
                 owner_cf = revenue * year.owner_cash_flow_margin
-                per_share = owner_cf / base.diluted_shares
-                present_value = per_share / (
+                per_share = owner_cf / (year.diluted_shares or base.diluted_shares)
+                present_value = (owner_cf / valuation_shares) / (
                     (Decimal(1) + scenario.required_return) ** year.forecast_year
                 )
                 terminal = None
@@ -203,7 +205,7 @@ def calculate_owner_cash_flow(
                 if year.forecast_year == 10:
                     assert terminal is not None
                     terminal_flows.append(terminal * scenario.probability)
-            net_cash_per_share = base.net_cash / base.diluted_shares
+            net_cash_per_share = base.net_cash / valuation_shares
             terminal_flows[-1] += net_cash_per_share * scenario.probability
             terminal_value = projections[-1].terminal_value_per_share
             assert terminal_value is not None

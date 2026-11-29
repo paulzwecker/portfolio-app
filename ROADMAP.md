@@ -1,5 +1,34 @@
 # Capability roadmap and execution ledger
 
+The read-only Portfolio decision view brings review evidence, exact-listing valuation and actual versus target weight together. The combined release rehearsal verified 21 company rows, 22 model choices and one-click navigation to Morningstar’s selected method. Release review starts with the combined PR, followed by required CI, production migration and live readback.
+
+All 21 operating holdings have a verified native revision in the combined v1 rehearsal. The 14 existing native models were reconstructed from their accepted production inputs. dLocal, Reddit, AMD, S&P Global, MercadoLibre, TSMC and Morningstar are staged for the combined release. Morningstar retains a dated reviewed return and a separate editable operating DCF. The other four newest models recalculate returns at their exact listing quotes. [Methods and release rehearsal](docs/financial-models.md#source-aligned-scenario-revisions).
+
+The weekday held close schedule is enabled. The first manual price refresh on
+November 29 accepted all 22 listing responses. Corporate-action review is tracked
+independently. The v1 milestone adds a separate daily ECB job scoped to the same
+portfolio's held currencies and cash. See [market data](docs/market-data.md).
+
+
+[Portfolio filing history](docs/portfolio-filing-history.md) covers three reporting periods for each of 21 companies. The staged backfill includes 63 reports, 54,521 numeric occurrences and 126 cited management passages. A PostgreSQL rehearsal imported 20,163 canonical SEC historical observations and verified rollback and replay. Production publication is part of the combined v1 release.
+
+The v1 branch adds Booking's March, June and September 2026 10-Q inspections.
+The verified public filings contain 2,143 numeric occurrences over 185 concepts
+and six cited management observations. An isolated PostgreSQL 18 rehearsal verified
+1,213 canonical historical observations, rollback, API readback and duplicate-free
+replay ([verification run](https://github.com/paulzwecker/portfolio-app/actions/runs/46258977728)).
+The new database import and Financials
+view are staged for the combined release.
+
+The [quarterly KPI pilot](docs/quarterly-kpi-pilot.md) adds source-verified
+Booking and Uber operating metrics for Q1–Q3 2026. An isolated PostgreSQL
+rehearsal verified seven definitions and 21 observations through proposal,
+review, acceptance, agent-context readback and replay. Production publication
+is pending the combined release. The next quarterly review can reuse the plan
+to compare new disclosures and flag changes that merit a model review.
+
+The [expanded quarterly KPI catalog](docs/quarterly-kpi-coverage.md) brings total coverage to 21 issuers, 44 definitions and 130 observations across 62 disclosures.
+
 Updated 2026-11-20. [Product vision](docs/PRODUCT_VISION.md) owns the North Star.
 [Architecture](docs/architecture/personal-universe.md) owns shared-platform boundaries.
 [Documentation index](docs/README.md) routes contracts and runbooks.
@@ -764,3 +793,7 @@ PR never grants production, source-edit, acceptance, migration or activation aut
 - 2026-11-19 — PR #42: portable UFCF DCF 1.3.0 explicit driver projections (Bear/Base/Bull), existing model sync/manual review and fair-value parity; same accepted revision model-driver table, no migration. Company Explorer operating KPI comparisons render only exact matched units/periods. Focused integration and client validation pending; no production writes.
 
 - 2026-11-19 — PR #42: close Next.js proxy agent-context access gap, add scoped observation proposal review to Operating KPIs with source/preview/confirmation and server-only reviewer token. No agent self-acceptance. Tests and generated contracts being verified.
+
+The [quarterly analyst workflow](docs/quarterly-analyst-review.md) adds 18 source-verified SEC issuer mappings and supports registering new quarterly disclosures for the existing KPI review inbox. The isolated batch inserted 18 mappings and replayed with zero inserts. Production mapping activation follows the combined v1 migration.
+
+The [quarterly disclosure trigger](docs/quarterly-analyst-review.md#automatic-disclosure-checks) connects the weekday earnings job to the Operating KPIs review queue. A historical discovery replay found the expected primary document for all 21 issuer profiles. Production activation is part of the combined release.

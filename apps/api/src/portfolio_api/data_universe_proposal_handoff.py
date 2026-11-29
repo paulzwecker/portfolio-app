@@ -51,7 +51,7 @@ def prepare_handoff(
     ):
         raise ValueError("A valid matching primary-source verification is required")
 
-    shadow = compare_source_pack(context, pack)
+    shadow = compare_source_pack(context, pack, review_note=verification.get("review_note"))
     batches = shadow["draft_proposals"]
     has_definitions = any(b["contract_type"] == "MetricDefinitionBatchV1" for b in batches)
     eligible = (
@@ -157,6 +157,7 @@ def main() -> None:
     origin = parser.add_mutually_exclusive_group(required=True)
     origin.add_argument("--api-base-url", help="Approved HTTPS API base (loopback HTTP allowed)")
     origin.add_argument("--context-file", type=Path, help="Isolated offline scoped context JSON")
+    parser.add_argument("--registration", type=Path, help="Analyst registration for a new quarter")
     parser.add_argument("--source-pack", type=Path, required=True)
     parser.add_argument("--source-html", type=Path, help="Offline synthetic issuer HTML only")
     parser.add_argument("--company-id", type=UUID, required=True)
@@ -186,7 +187,17 @@ def main() -> None:
         parser.error("Batch ID and source SHA-256 are used only for explicit submission")
 
     pack = EvidencePackV1.model_validate_json(args.source_pack.read_text(encoding="utf-8"))
-    if args.source_html is None:
+    if args.registration:
+        from portfolio_api.quarterly_kpi_registration import load_registration, registered_pack
+
+        replay, verification = registered_pack(
+            load_registration(args.registration),
+            pack.authored_at,
+            args.source_html.read_bytes() if args.source_html else None,
+        )
+        if replay != pack:
+            raise ValueError("Source replay differs from the analyst proposal")
+    elif args.source_html is None:
         verification = verify_official_source(pack)
     else:
         verification = verify_source_html(pack, args.source_html.read_bytes())

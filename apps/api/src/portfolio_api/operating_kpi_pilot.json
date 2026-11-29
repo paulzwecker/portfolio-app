@@ -1,0 +1,190 @@
+{
+  "BKNG": {
+    "metrics": {
+      "bkng.room_nights": {
+        "label": "Room nights",
+        "rationale": "Accommodation volume anchors demand assumptions.",
+        "definition": {
+          "display_name": "Booked room nights",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "room_nights",
+          "canonical_scale": "1000000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Accommodation room nights reserved through Booking Holdings platforms, in millions."
+        }
+      },
+      "bkng.flight_tickets": {
+        "label": "Flight tickets",
+        "rationale": "Flight ticket volume tracks cross-product adoption.",
+        "definition": {
+          "display_name": "Flight tickets",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "flight_tickets",
+          "canonical_scale": "1000000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Flight tickets reserved through Booking Holdings travel services, in millions."
+        }
+      },
+      "bkng.gross_bookings": {
+        "label": "Total gross bookings",
+        "rationale": "Transaction value anchors revenue and take-rate assumptions.",
+        "definition": {
+          "display_name": "Gross bookings",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Total dollar value of travel services booked, distinct from recognized revenue."
+        }
+      },
+      "bkng.merchant_gross_bookings": {
+        "label": "Merchant gross bookings",
+        "rationale": "Merchant volume alongside total bookings tracks the shift in payment mix.",
+        "definition": {
+          "display_name": "Merchant gross bookings",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "model_driver_allowed": false,
+          "description": "Value of reservations under the merchant payment model in USD millions. Track alongside total gross bookings to assess payment mix."
+        }
+      }
+    },
+    "sources": [
+      {
+        "period_end": "2026-03-31",
+        "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000025/bkng-20260331.htm",
+        "published": "2026-04-28",
+        "sha256": "dc8044f48c962d631a623dad7e0d06888786c2c626575c3e6383f6a4bcf9fb28",
+        "labels": {
+          "bkng.flight_tickets": "Airline tickets"
+        }
+      },
+      {
+        "period_end": "2026-06-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000037/bkng-20260630.htm",
+        "published": "2026-08-04",
+        "sha256": "1bf98798c674580bf31ad5fbacfa95d50cefd5c2bd07b27e4100ae68aa66162d"
+      },
+      {
+        "period_end": "2026-09-30",
+        "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/bkng-20260930.htm",
+        "published": "2026-11-03",
+        "sha256": "85449f1a35a412e60d42bb3ec29d9a4dcebd4c75e63bfb3afc54ec529d1ddeaf"
+      }
+    ]
+  },
+  "UBER": {
+    "metrics": {
+      "uber.trips": {
+        "label": "Trips",
+        "rationale": "Completed mobility rides and delivery orders measure total platform activity.",
+        "definition": {
+          "display_name": "Trips",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "trips",
+          "canonical_scale": "1000000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "description": "Completed Mobility rides and Delivery orders during the period."
+        }
+      },
+      "uber.gross_bookings": {
+        "label": "Gross Bookings",
+        "rationale": "Transaction value supports monetization assumptions.",
+        "definition": {
+          "display_name": "Gross Bookings",
+          "category": "OPERATING",
+          "value_kind": "CURRENCY",
+          "canonical_unit": "currency",
+          "canonical_scale": "1000000",
+          "currency_policy": "REQUIRED",
+          "aggregation_semantics": "PERIOD_FLOW",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": true,
+          "description": "Platform Gross Bookings, distinct from recognized GAAP revenue."
+        }
+      },
+      "uber.mapcs": {
+        "label": "Monthly Active Platform Consumers (“MAPCs”)",
+        "rationale": "Monthly active consumers separate audience growth from changes in use per consumer.",
+        "definition": {
+          "display_name": "Monthly active platform consumers",
+          "category": "OPERATING",
+          "value_kind": "COUNT",
+          "canonical_unit": "consumers",
+          "canonical_scale": "1000000",
+          "currency_policy": "NONE",
+          "aggregation_semantics": "MONTHLY_AVERAGE",
+          "default_period_type": "QUARTER",
+          "default_basis": "REPORTED",
+          "scope_dimensions": [],
+          "actuals_allowed": true,
+          "guidance_allowed": false,
+          "description": "Average of the three monthly unique consumer counts. A consumer completing a Mobility ride or receiving a Delivery order counts once per month."
+        }
+      }
+    },
+    "sources": [
+      {
+        "period_end": "2026-03-31",
+        "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-First-Quarter-2026/default.aspx",
+        "published": "2026-05-06"
+      },
+      {
+        "period_end": "2026-06-30",
+        "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Second-Quarter-2026/default.aspx",
+        "published": "2026-08-05"
+      },
+      {
+        "period_end": "2026-09-30",
+        "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx",
+        "published": "2026-11-04"
+      }
+    ],
+    "watch": {
+      "uber.autonomous_mobility_trips": "Track completed autonomous passenger rides on the Uber platform globally in the quarter. Require a comparable issuer-reported count. Keep partner milestones, weekly run rates and availability by city as qualitative evidence."
+    }
+  }
+}

@@ -64,6 +64,7 @@ def test_default_cloud_scope_only_refreshes_market_and_preserves_proxy_routing(
         "cloud_incremental": True,
         "company_id": None,
         "portfolio_id": None,
+        "holdings_fx_only": False,
         "refresh_slot": None,
         "history_start": None,
     }

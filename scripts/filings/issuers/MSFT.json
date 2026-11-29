@@ -1,0 +1,52 @@
+{
+  "ticker": "MSFT",
+  "cik": "0000789019",
+  "filings": [
+    {
+      "accession": "0001193125-26-191507",
+      "period": "2026-03-31",
+      "filed": "2026-04-29",
+      "form": "10-Q",
+      "document": "msft-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526191507/msft-20260331.htm",
+      "file": "0001193125-26-191507-msft-20260331.htm",
+      "sha256": "42f400a5f00e1f1d6e4355c9eca0eb096a2a26204ce4d3167e1566cb54964dbd",
+      "kind": "xbrl",
+      "outlook": "Cloud and AI infrastructure investment",
+      "outlook_excerpt": "We will continue to invest in capital expenditures to support growth in our cloud offerings and our investments in AI infrastructure and training.",
+      "risk": "Infrastructure supply and capacity",
+      "risk_excerpt": "As components are delayed or become unavailable or more expensive, whether because of supplier capacity constraint, industry shortages, legal or regulatory changes that restrict supply sources, or other reasons, we may not obtain timely replacement supplies, resulting in reduced sales, higher costs, or inadequate datacenter capacity to support the delivery and continued development of our products and services."
+    },
+    {
+      "accession": "0001193125-26-323660",
+      "period": "2026-06-30",
+      "filed": "2026-07-29",
+      "form": "10-K",
+      "document": "msft-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+      "file": "0001193125-26-323660-msft-20260630.htm",
+      "sha256": "a6c4b8733f8e4c1d74b61a9040d8c98d76333d7ecd05217b78a81a69dba57207",
+      "kind": "xbrl",
+      "outlook": "Cloud and AI infrastructure investment",
+      "outlook_excerpt": "We will continue to invest in capital expenditures to support growth in our cloud offerings and our investments in AI training and other infrastructure.",
+      "risk": "Infrastructure supply and capacity",
+      "risk_excerpt": "Any delay or inability to obtain necessary equipment, hardware, or components on acceptable terms and timelines could delay infrastructure deployments, result in reduced sales, higher costs, or 22 PART I Item 1A inadequate datacenter capacity to support the delivery and continued development of our products and services."
+    },
+    {
+      "accession": "0001193125-26-436133",
+      "period": "2026-09-30",
+      "filed": "2026-10-28",
+      "form": "10-Q",
+      "document": "msft-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm",
+      "file": "0001193125-26-436133-msft-20260930.htm",
+      "sha256": "c8b285faa128f04a93069b8d9bf65baad01868ae5884f75cfe4f5735258e4d35",
+      "kind": "xbrl",
+      "outlook": "Cloud and AI infrastructure investment",
+      "outlook_excerpt": "We will continue to invest in capital expenditures to support growth in our cloud offerings and our investments in AI training and other infrastructure.",
+      "risk": "Infrastructure supply and capacity",
+      "risk_excerpt": "As we manage infrastructure capacity constraints and evolving customer demand, we may modify capacity allocations, deployment priorities, pricing, or other commercial arrangements."
+    }
+  ],
+  "venue": "NASDAQ"
+}

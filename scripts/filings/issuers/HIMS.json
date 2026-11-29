@@ -1,0 +1,52 @@
+{
+  "ticker": "HIMS",
+  "cik": "0001773751",
+  "filings": [
+    {
+      "accession": "0001773751-26-000076",
+      "period": "2026-03-31",
+      "filed": "2026-05-11",
+      "form": "10-Q",
+      "document": "hims-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000076/hims-20260331.htm",
+      "file": "0001773751-26-000076-hims-20260331.htm",
+      "sha256": "f9e5b36deca396fceef5b7cd5216d64dbe80a6496abb2ba0a024f319c7c4f89f",
+      "kind": "xbrl",
+      "outlook": "Long-term subscriber retention",
+      "outlook_excerpt": "We expect to retain a significant majority of revenue from Subscribers who maintain a Subscription for more than two years",
+      "risk": "Compounding and supply risks",
+      "risk_excerpt": "Our compounded GLP-1 offerings may also be subject to periodic supply chain constraints."
+    },
+    {
+      "accession": "0001773751-26-000163",
+      "period": "2026-06-30",
+      "filed": "2026-08-10",
+      "form": "10-Q",
+      "document": "hims-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000163/hims-20260630.htm",
+      "file": "0001773751-26-000163-hims-20260630.htm",
+      "sha256": "759902f93c2a17464ea1d5064057df48d6517200eb71b426f9f5a871f9f85bea",
+      "kind": "xbrl",
+      "outlook": "Long-term subscriber retention",
+      "outlook_excerpt": "We expect to retain a significant majority of revenue from Subscribers who maintain a Subscription for more than two years",
+      "risk": "Compounding and supply risks",
+      "risk_excerpt": "Our compounded GLP-1 offerings may also be subject to periodic supply chain constraints."
+    },
+    {
+      "accession": "0001773751-26-000246",
+      "period": "2026-09-30",
+      "filed": "2026-11-09",
+      "form": "10-Q",
+      "document": "hims-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000246/hims-20260930.htm",
+      "file": "0001773751-26-000246-hims-20260930.htm",
+      "sha256": "1c3b9bafa78d03153783dcdbbced4cb30824accfc5f4ce90320189870fe3abc5",
+      "kind": "xbrl",
+      "outlook": "Long-term subscriber retention",
+      "outlook_excerpt": "We expect to retain a significant majority of revenue from Subscribers who maintain a Subscription for more than two years",
+      "risk": "Compounding and supply risks",
+      "risk_excerpt": "The regulatory landscape applicable to compounded GLP-1s continues to rapidly evolve, which could result in penalties, changes to our business practices or other adverse consequences."
+    }
+  ],
+  "venue": "NYSE"
+}

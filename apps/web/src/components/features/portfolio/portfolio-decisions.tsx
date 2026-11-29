@@ -1,0 +1,170 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { PageHeader } from "@/components/app/page-header";
+import { PendingOrError } from "@/components/app/empty-state";
+import { useResearch } from "@/hooks/use-research";
+import {
+  isHoldingDecisions,
+  type HoldingDecision,
+} from "@/lib/portfolio-decisions";
+import { formatCurrency, formatPercent } from "@/lib/display";
+
+const pct = (v: string | null) => formatPercent(v, 1, "Unavailable");
+const amount = (v: string | null, c: string | null) =>
+  formatCurrency(v, c, 2, "Unavailable");
+function DecisionRow({ row }: { row: HoldingDecision }) {
+  const [selection, setSelection] = useState("");
+  const model = row.models.find((m) => m.id === selection) ?? row.models[0];
+  const pos = row.positions[0];
+  const reason = row.reasons[0];
+  const href = `/company/${row.company_id}?view=valuation${model ? "&model=" + model.id : ""}#valuation-workspace`;
+  function evidence(item: HoldingDecision["reasons"][number]) {
+    return /^https?:\/\//i.test(item.evidence) ? (
+      <a className="underline underline-offset-2" href={item.evidence}>
+        {item.title}
+      </a>
+    ) : (
+      <span>
+        {item.title} · {item.evidence}
+      </span>
+    );
+  }
+  return (
+    <article
+      aria-label={row.name}
+      className="grid gap-4 border-b py-5 text-sm md:grid-cols-[1.2fr_1.5fr_1fr_1fr]"
+    >
+      <div>
+        <h2 className="text-base font-semibold">
+          <Link href={href}>{row.name}</Link>
+        </h2>
+        <p className="text-muted-foreground">
+          {model?.listing ?? row.positions.map((p) => p.ticker).join(", ")}
+        </p>
+        {row.models.length === 1 && (
+          <p className="mt-1 text-xs text-muted-foreground">{model.name}</p>
+        )}
+        {row.models.length > 1 && (
+          <select
+            className="mt-2 max-w-full rounded border bg-background p-1"
+            aria-label={`Valuation model for ${row.name}`}
+            value={model?.id}
+            onChange={(e) => setSelection(e.target.value)}
+          >
+            {row.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div>
+        {reason ? (
+          <>
+            {evidence(reason)}
+            <p className="text-muted-foreground">{reason.date}</p>
+            {row.reasons.length > 1 && (
+              <details className="mt-1">
+                <summary>{row.reasons.length - 1} more to review</summary>
+                {row.reasons.slice(1).map((r) => (
+                  <p key={r.title + r.evidence}>
+                    {evidence(r)} · {r.date}
+                  </p>
+                ))}
+              </details>
+            )}
+          </>
+        ) : (
+          <span className="text-muted-foreground">No open review signal</span>
+        )}
+      </div>
+      <div className="space-y-1">
+        <p>
+          Price{" "}
+          <strong>
+            {model
+              ? amount(model.price, model.currency)
+              : amount(pos?.latest_price ?? null, pos?.price_currency ?? null)}
+          </strong>
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {(model ? model.price_date : pos?.price_date)?.slice(0, 10) ??
+            "Undated"}{" "}
+          · {model?.price_status ?? pos?.price_freshness}
+        </p>
+        {model ? (
+          <>
+            <Link className="underline" href={href}>
+              Fair value {amount(model.fair_value, model.currency)}
+            </Link>
+            <p>
+              {model.return_label} <strong>{pct(model.modeled_return)}</strong>
+            </p>
+            {model.review_date && (
+              <p className="text-xs">Reviewed {model.review_date}</p>
+            )}
+            {model.hurdle_met !== null && (
+              <p className="text-xs">
+                {model.hurdle_met ? "Meets" : "Below"} 15% equity hurdle
+              </p>
+            )}
+          </>
+        ) : (
+          <p>Native valuation unavailable</p>
+        )}
+      </div>
+      <div className="space-y-1">
+        <p>
+          Actual <strong>{pct(row.actual_weight)}</strong>
+        </p>
+        <p>Target {pct(row.target_weight)}</p>
+        <p className="text-muted-foreground">
+          Target − actual{" "}
+          {row.gap === null
+            ? "unavailable"
+            : (Number(row.gap) * 100).toLocaleString("en", {
+                maximumFractionDigits: 2,
+                signDisplay: "exceptZero",
+              }) + " pp"}
+        </p>
+      </div>
+    </article>
+  );
+}
+export function PortfolioDecisions({ id }: { id: string }) {
+  const state = useResearch(`portfolios/${id}/decisions`, isHoldingDecisions);
+  return (
+    <>
+      <Link className="text-sm underline" href="/portfolio">
+        Portfolio overview
+      </Link>
+      <PageHeader
+        title="Portfolio decision view"
+        description="Held companies in review order. Open the evidence or inspect the selected valuation."
+      />
+      {!state.data ? (
+        <PendingOrError error={state.error} retry={state.retry} />
+      ) : (
+        <section>
+          <p className="mb-3 font-medium">
+            {state.data.length} held companies ·{" "}
+            {state.data.filter((r) => r.reasons.length > 0).length} with
+            evidence to review
+          </p>
+          <div className="hidden border-y py-2 text-xs font-semibold uppercase text-muted-foreground md:grid md:grid-cols-[1.2fr_1.5fr_1fr_1fr] md:gap-4">
+            <span>Company</span>
+            <span>Review reason</span>
+            <span>Valuation</span>
+            <span>Exposure</span>
+          </div>
+          {state.data.map((r) => (
+            <DecisionRow key={r.company_id} row={r} />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}

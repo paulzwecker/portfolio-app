@@ -492,6 +492,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/filing-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Filing History */
+        get: operations["get_filing_history_v1_companies__company_id__filing_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/financial-models": {
         parameters: {
             query?: never;
@@ -2017,6 +2034,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portfolio Decisions */
+        get: operations["get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/earnings-inbox": {
         parameters: {
             query?: never;
@@ -3086,6 +3120,7 @@ export interface components {
             model_type: string;
             /** Revision History Href */
             revision_history_href: string;
+            source_scenario?: components["schemas"]["SourceScenarioInput"] | null;
             /**
              * Valuation Listing Id
              * Format: uuid
@@ -4660,7 +4695,7 @@ export interface components {
              * Model Type
              * @enum {string}
              */
-            model_type: "UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE";
+            model_type: "UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1";
             outputs: components["schemas"]["FinancialModelCalculationOutputsRead"];
             /**
              * Recorded At
@@ -5122,6 +5157,41 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** DecisionModel */
+        DecisionModel: {
+            /** Currency */
+            currency: string;
+            /** Fair Value */
+            fair_value: string;
+            /** Hurdle Met */
+            hurdle_met: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Listing */
+            listing: string;
+            /** Modeled Return */
+            modeled_return: string | null;
+            /** Name */
+            name: string;
+            /** Price */
+            price: string | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Status */
+            price_status: string;
+            /** Return Label */
+            return_label: string;
+            /** Review Date */
+            review_date: string | null;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+        };
         /** DecisionOutcomeRead */
         DecisionOutcomeRead: {
             /** Annualized Return */
@@ -5155,6 +5225,17 @@ export interface components {
             target_date: string;
             /** Total Return */
             total_return: string | null;
+        };
+        /** DecisionReason */
+        DecisionReason: {
+            /** Date */
+            date: string | null;
+            /** Evidence */
+            evidence: string;
+            /** Priority */
+            priority: number;
+            /** Title */
+            title: string;
         };
         /** DecisionSignalEvaluationRead */
         DecisionSignalEvaluationRead: {
@@ -5769,7 +5850,7 @@ export interface components {
             /** Model Id */
             model_id: string | null;
             /** Model Type */
-            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE") | null;
+            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1") | null;
             /** Point Id */
             point_id: string;
             /** Rationale */
@@ -5942,7 +6023,7 @@ export interface components {
             /** Model Label */
             model_label: string;
             /** Model Type */
-            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE") | null;
+            model_type: ("UFCF_DCF_10Y_FADE" | "OWNER_CASH_FLOW_10Y" | "RESIDUAL_INCOME_10Y_FADE" | "SOURCE_SCENARIO_V1") | null;
             /** Output Quality */
             output_quality: string | null;
             /** Output Status */
@@ -6086,6 +6167,97 @@ export interface components {
             /** Source Model Key */
             source_model_key: string | null;
             valuation_listing: components["schemas"]["ListingRead"];
+        };
+        /** FilingInspectionRead */
+        FilingInspectionRead: {
+            /** Accession */
+            accession: string;
+            /** Facts */
+            facts: components["schemas"]["FilingNumericOccurrence"][];
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /**
+             * Form
+             * @default 10-Q
+             */
+            form: string;
+            /** Materials */
+            materials?: components["schemas"]["FilingMaterial"][];
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
+            /** Statements */
+            statements: components["schemas"]["FilingStatement"][];
+        };
+        /** FilingMaterial */
+        FilingMaterial: {
+            /** Label */
+            label: string;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+            /** Sections */
+            sections: string[];
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
+        };
+        /** FilingNumericOccurrence */
+        FilingNumericOccurrence: {
+            /** Accession */
+            accession: string;
+            /** Concept */
+            concept: string;
+            /** Context Id */
+            context_id: string;
+            /** Decimals */
+            decimals: string;
+            /** Dimensions */
+            dimensions: string;
+            /** Displayed */
+            displayed: string;
+            /** End */
+            end: string;
+            /** Filing Period */
+            filing_period: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
+            /** Start */
+            start: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
+        /** FilingStatement */
+        FilingStatement: {
+            /** Excerpt */
+            excerpt: string;
+            /** Source */
+            source?: string | null;
+            /** Summary */
+            summary: string;
+            /** Topic */
+            topic: string;
         };
         /** FinancialModelCalculationOutputsRead */
         FinancialModelCalculationOutputsRead: {
@@ -7282,7 +7454,8 @@ export interface components {
             /** Methodology Version */
             methodology_version: string | null;
             metric: components["schemas"]["ForecastAccuracyMetric"];
-            model_type: components["schemas"]["FinancialModelType"] | null;
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1" | null;
             /** Observed At */
             observed_at: string | null;
             /** Period End */
@@ -8496,6 +8669,28 @@ export interface components {
             valuation_sync_status: "NOT_REQUIRED" | "SYNCHRONOUS" | "NON_SYNCHRONOUS" | "TIMING_UNKNOWN" | "UNAVAILABLE";
             /** Venue */
             venue: string;
+        };
+        /** HoldingDecision */
+        HoldingDecision: {
+            /** Actual Weight */
+            actual_weight: string | null;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Gap */
+            gap: string | null;
+            /** Models */
+            models: components["schemas"]["DecisionModel"][];
+            /** Name */
+            name: string;
+            /** Positions */
+            positions: components["schemas"]["HoldingContext"][];
+            /** Reasons */
+            reasons: components["schemas"]["DecisionReason"][];
+            /** Target Weight */
+            target_weight: string | null;
         };
         /** HoldingReturn */
         HoldingReturn: {
@@ -11527,6 +11722,8 @@ export interface components {
         };
         /** OwnerCashFlowYearInput */
         "OwnerCashFlowYearInput-Input": {
+            /** Diluted Shares */
+            diluted_shares?: (number | string) | null;
             /** Forecast Year */
             forecast_year: number;
             /** Owner Cash Flow Margin */
@@ -11536,6 +11733,8 @@ export interface components {
         };
         /** OwnerCashFlowYearInput */
         "OwnerCashFlowYearInput-Output": {
+            /** Diluted Shares */
+            diluted_shares?: string | null;
             /** Forecast Year */
             forecast_year: number;
             /** Owner Cash Flow Margin */
@@ -14288,7 +14487,8 @@ export interface components {
             metric: components["schemas"]["ForecastAccuracyMetric"];
             /** Model Name */
             model_name: string;
-            model_type: components["schemas"]["FinancialModelType"];
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1";
             /** Period End */
             period_end: string | null;
             /** Probability Calibration Status */
@@ -14826,6 +15026,30 @@ export interface components {
          * @enum {string}
          */
         SourceDocumentType: "10-K" | "10-Q" | "8-K" | "20-F" | "6-K" | "ANNUAL_REPORT" | "EARNINGS_RELEASE" | "OTHER";
+        /** SourceScenarioInput */
+        SourceScenarioInput: {
+            /** Cells */
+            cells: {
+                [key: string]: string;
+            };
+            /** Component Cells */
+            component_cells: {
+                [key: string]: string;
+            };
+            /** Conversion Date */
+            conversion_date?: string | null;
+            /** Conversion Source */
+            conversion_source?: string | null;
+            /** Ordinary Per Receipt */
+            ordinary_per_receipt: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "P-AMD" | "P-SPGI" | "P-MELI" | "W-TSM" | "P-MORN";
+            /** Source Currency Per Usd */
+            source_currency_per_usd: string;
+        };
         /** TargetCreate */
         TargetCreate: {
             actor: components["schemas"]["Actor"];
@@ -14936,7 +15160,8 @@ export interface components {
             model_id: string;
             /** Model Name */
             model_name: string;
-            model_type: components["schemas"]["FinancialModelType"];
+            /** Model Type */
+            model_type: components["schemas"]["FinancialModelType"] | "SOURCE_SCENARIO_V1";
             price_at_forecast: components["schemas"]["TemporalPriceRead"];
             /** Rationale */
             rationale: string | null;
@@ -16238,6 +16463,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyExpectedReturnHistoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_filing_history_v1_companies__company_id__filing_history_get: {
+        parameters: {
+            query?: {
+                accession?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingInspectionRead"][];
                 };
             };
             /** @description Validation Error */
@@ -19335,6 +19593,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingDecision"][];
                 };
             };
             /** @description Validation Error */

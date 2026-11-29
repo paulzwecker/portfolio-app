@@ -1,0 +1,82 @@
+{
+  "ticker": "DLO",
+  "cik": "0001846832",
+  "filings": [
+    {
+      "accession": "0001846832-26-000019",
+      "period": "2026-03-31",
+      "filed": "2026-05-14",
+      "form": "6-K",
+      "document": "ex_991-dlocalearningsresul.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000019/ex_991-dlocalearningsresul.htm",
+      "file": "0001846832-26-000019-ex_991-dlocalearningsresul.htm",
+      "sha256": "baeaf7fd81fabb0d9d0ad97c529f48f7f0ab07d592258e6599c88b6cbeb02134",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000019/ex_992-dloxfinancialxstate.htm",
+          "file": "2026-03-31-statements.htm",
+          "sha256": "80a38237813beef40efdd1724bf7311d78ef303fbd9f89db9b6096ce1845a787",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-05-14"
+        }
+      ],
+      "outlook": "Payment volume growth",
+      "outlook_excerpt": "In constant currency, TPV growth for the period would have been 63% year-over-year. • Revenues amounted to US$335.9 million, up 55% year-over-year compared to US$216.8 million in the first quarter of 2025 and broadly flat compared to US$337.9 million in the fourth quarter of 2025.",
+      "risk": "Operating pressures",
+      "risk_excerpt": "Expected higher OPEX from 2025 carry-over; operating leverage to improve in 2H26."
+    },
+    {
+      "accession": "0001846832-26-000031",
+      "period": "2026-06-30",
+      "filed": "2026-08-13",
+      "form": "6-K",
+      "document": "ex_991-dlocalxearningsxres.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000031/ex_991-dlocalxearningsxres.htm",
+      "file": "0001846832-26-000031-ex_991-dlocalxearningsxres.htm",
+      "sha256": "2ff8e9e79ae48ed64efdc91d25fd3a03e999b37f958a993e6febe657c49dc613",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000031/dlo-20260630.htm",
+          "file": "2026-06-30-statements.htm",
+          "sha256": "4fca4410a9e2966b99f2cadafdac2040c96fe7b585e36e211447bd90dd75af44",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-08-13"
+        }
+      ],
+      "outlook": "Payment volume growth",
+      "outlook_excerpt": "In constant currency, TPV growth for the period would have been 80% year-over-year. ● Revenues amounted to US$399.7 million, up 56% year-over-year compared to US$256.5 million in the second quarter of 2025 and up 19% compared to US$335.9 million in the first quarter of 2026.",
+      "risk": "Operating pressures",
+      "risk_excerpt": "Mexico, with large Tier 0 merchants hitting higher volume pricing tier along with cost pressure."
+    },
+    {
+      "accession": "0001846832-26-000037",
+      "period": "2026-09-30",
+      "filed": "2026-11-12",
+      "form": "6-K",
+      "document": "ex_991-dlocalxearningsxres.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000037/ex_991-dlocalxearningsxres.htm",
+      "file": "0001846832-26-000037-ex_991-dlocalxearningsxres.htm",
+      "sha256": "ac2cac3670c46217e485fa2b2f496a856ffb1458fd4ced4bba1895a3e70b8937",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000037/dlo-20260930.htm",
+          "file": "2026-09-30-statements.htm",
+          "sha256": "ac8cd1617bbf53f33bcf8b9299f73e0827f4048f669a191a3b604d80b4f804c9",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-11-12"
+        }
+      ],
+      "outlook": "Payment volume growth",
+      "outlook_excerpt": "In constant currency, TPV growth for the period would have been 68% year-over-year. 2.",
+      "risk": "Operating pressures",
+      "risk_excerpt": "Emerging markets remain volatile amid an evolving global macroeconomic, currency and trade landscape, which may affect these economies."
+    }
+  ],
+  "venue": "NASDAQ"
+}

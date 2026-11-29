@@ -1,0 +1,52 @@
+{
+  "ticker": "UBER",
+  "cik": "0001543151",
+  "filings": [
+    {
+      "accession": "0001543151-26-000022",
+      "period": "2026-03-31",
+      "filed": "2026-05-06",
+      "form": "10-Q",
+      "document": "uber-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1543151/000154315126000022/uber-20260331.htm",
+      "file": "0001543151-26-000022-uber-20260331.htm",
+      "sha256": "284f1468d89c9a332d2577c8d4a09aee3cb403e69e1eb5a139a0c9d2e207646f",
+      "kind": "xbrl",
+      "outlook": "Investment in autonomous vehicles",
+      "outlook_excerpt": "Further, we are investing in our autonomous vehicle strategy, which may add to Driver dissatisfaction over time, as it may reduce the need for Drivers.",
+      "risk": "Driver supply and incentive costs",
+      "risk_excerpt": "To the extent that we experience Driver supply constraints in a given market, we may need to increase or may not be able to reduce the Driver incentives that we offer without adversely affecting the supply liquidity that we experience in that market."
+    },
+    {
+      "accession": "0001543151-26-000032",
+      "period": "2026-06-30",
+      "filed": "2026-08-05",
+      "form": "10-Q",
+      "document": "uber-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1543151/000154315126000032/uber-20260630.htm",
+      "file": "0001543151-26-000032-uber-20260630.htm",
+      "sha256": "0460e9ae0bdfb9ff91ad650e9e5f9e3c4ee572a019d8c6616d30b7f9227c1536",
+      "kind": "xbrl",
+      "outlook": "Investment in autonomous vehicles",
+      "outlook_excerpt": "Further, we are investing in our autonomous vehicle strategy, which may add to Driver dissatisfaction over time, as it may reduce the need for Drivers.",
+      "risk": "Driver supply and incentive costs",
+      "risk_excerpt": "To the extent that we experience Driver supply constraints in a given market, we may need to increase or may not be able to reduce the Driver incentives that we offer without adversely affecting the supply liquidity that we experience in that market."
+    },
+    {
+      "accession": "0001543151-26-000041",
+      "period": "2026-09-30",
+      "filed": "2026-11-04",
+      "form": "10-Q",
+      "document": "uber-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1543151/000154315126000041/uber-20260930.htm",
+      "file": "0001543151-26-000041-uber-20260930.htm",
+      "sha256": "b387fc3b62163b992ede0bec0a76042b8c3876094a43de6ba9dc32869c705362",
+      "kind": "xbrl",
+      "outlook": "Investment in autonomous vehicles",
+      "outlook_excerpt": "Further, we are investing in our autonomous vehicle strategy, which may add to Driver dissatisfaction over time, as it may reduce the need for Drivers.",
+      "risk": "Driver supply and incentive costs",
+      "risk_excerpt": "To the extent that we experience Driver supply constraints in a given market, we may need to increase or may not be able to reduce the Driver incentives that we offer without adversely affecting the supply liquidity that we experience in that market."
+    }
+  ],
+  "venue": "NYSE"
+}

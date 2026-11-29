@@ -25,7 +25,7 @@ export function useResearch<T>(
         path,
         error: "The request timed out. Check the services and retry.",
       });
-    }, 10_000);
+    }, path.endsWith("/decisions") ? 35_000 : 10_000);
 
     fetch(`/api/research/${path}`, {
       cache: "no-store",

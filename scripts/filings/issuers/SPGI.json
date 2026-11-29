@@ -1,0 +1,52 @@
+{
+  "ticker": "SPGI",
+  "cik": "0000064040",
+  "filings": [
+    {
+      "accession": "0000064040-26-000024",
+      "period": "2026-03-31",
+      "filed": "2026-04-28",
+      "form": "10-Q",
+      "document": "spgi-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000024/spgi-20260331.htm",
+      "file": "0000064040-26-000024-spgi-20260331.htm",
+      "sha256": "0cb59d54887a8a8bf81854ea6e9133b2a9469f1bdeccbb9d77fd48d68c7f3f88",
+      "kind": "xbrl",
+      "outlook": "Corporate debt issuance and ratings revenue",
+      "outlook_excerpt": "Transaction revenue increased due to higher corporate bond ratings revenue primarily driven by strong investment grade issuance, partially offset by lower bank loan ratings revenue.",
+      "risk": "Currency and interest-rate exposure",
+      "risk_excerpt": "Our exposure to market risk includes changes in foreign exchange rates and interest rates."
+    },
+    {
+      "accession": "0000064040-26-000045",
+      "period": "2026-06-30",
+      "filed": "2026-07-28",
+      "form": "10-Q",
+      "document": "spgi-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000045/spgi-20260630.htm",
+      "file": "0000064040-26-000045-spgi-20260630.htm",
+      "sha256": "4655eb5fb3817531a23a15b06c47339e4cb6c38ab206064697da33c8c3d63af0",
+      "kind": "xbrl",
+      "outlook": "Corporate debt issuance and ratings revenue",
+      "outlook_excerpt": "Transaction revenue increased due to higher corporate bond ratings revenue primarily driven by strong investment grade issuance.",
+      "risk": "Currency and interest-rate exposure",
+      "risk_excerpt": "Our exposure to market risk includes changes in foreign exchange rates and interest rates."
+    },
+    {
+      "accession": "0000064040-26-000058",
+      "period": "2026-09-30",
+      "filed": "2026-10-28",
+      "form": "10-Q",
+      "document": "spgi-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000058/spgi-20260930.htm",
+      "file": "0000064040-26-000058-spgi-20260930.htm",
+      "sha256": "924a2646c9d1f1dfd3ae23a6cfc1d96d7155a3df2d3fd9d90995e4ef1e98bf87",
+      "kind": "xbrl",
+      "outlook": "Corporate debt issuance and ratings revenue",
+      "outlook_excerpt": "Transaction revenue increased due to higher corporate bond ratings revenue primarily driven by strong investment grade issuance, partially offset by lower bank loan ratings revenue.",
+      "risk": "Currency and interest-rate exposure",
+      "risk_excerpt": "Our exposure to market risk includes changes in foreign exchange rates and interest rates."
+    }
+  ],
+  "venue": "NYSE"
+}

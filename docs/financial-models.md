@@ -491,3 +491,30 @@ Portfolio owner-cash variants and the exact-identity `P-SPGI` SOTP before bulk
 Watchlist work. Financial, acquisition-reinvestment and other bespoke methods need
 their own representative designs. Resolve exact component identity for
 `P-MELI-SOTP` and `P-SPGI-CIQ`; do not migrate the remaining universe in bulk.
+
+
+### Annual diluted shares for owner cash flow
+
+The owner-cash-flow editor accepts a diluted share count in billions for each scenario year. An omitted count uses the base share count. The annual shareholder-return stream divides owner cash flow by that year's shares. Fair value allocates the discounted operating flows, terminal value and net cash across final-year shares. Terminal proceeds in the IRR stream also use final-year shares.
+
+The dLocal and Reddit migrations read the frozen November 28 onboarding archive. They retain each workbook's forecast revenue and owner cash flow through implied annual growth and margin assumptions, plus the original annual share counts. The source-price parity check covers the three scenario valuations and probabilities, weighted fair value, upside, hurdle, shareholder IRR, excess return, ten annual return flows and thirty scenario-year projections per company. The database check compares accepted outputs with the analyst context and calculates the return at the selected listing price. An identical replay reuses the same revision.
+
+From the repository root, run the following with the private source archive. Append `--database` to rehearse both models against the configured database after migration. The database run rolls back by default. At the combined release, append `--database --apply` to commit both revisions in one transaction.
+
+```sh
+uv run --locked --project apps/api python scripts/models/import_owner_share_paths.py "$onboarding_archive"
+```
+
+### Source-aligned scenario revisions
+
+The five additional profiles store the exact numeric source assumptions and source reference on an immutable canonical revision. Company Explorer and CompanyAgentContextV1 expose the same revision. The expected-return history recalculates against the exact valuation listing with its usual currency, quality and freshness checks.
+
+| Profile | Calculation |
+| --- | --- |
+| AMD | Operating DCF uses anticipated diluted shares for fair value and current diluted shares for the enterprise entry cost. The return stream uses a Gordon terminal. |
+| S&P Global | RemainCo and Capital IQ Pro have independently discounted cash flows and terminal rates. The return stream follows the consolidated source schedule. |
+| MercadoLibre | Owner cash funds operating working capital and the required equity on incremental lending before the terminal fade. The separate segment cross-check has its own source tab. |
+| TSMC | The operating model runs in TWD per ordinary share. The revision fixes the ADR ratio and dated TWD per USD rate. The USD ADR quote supplies the return entry price. |
+| Morningstar | The reviewed scenario marks determine weighted fair value. The dated source return remains available alongside the assumptions. The separate operating DCF retains its own scenarios, projections, editable inputs and current-price enterprise IRR. |
+
+Extract the private five-company source archive. Run `python scripts/models/reconcile_held_models.py DIRECTORY` from the repository with the API environment loaded. Add `--database` for the rollback rehearsal. The guarded `--database --apply` mode writes the six initial revisions for five companies in one transaction after release authorization. Replay checks the existing revision digest and captured inputs. A conflicting accepted revision stops the batch. The new profiles support inspection and quote recalculation. The standard interactive assumption editor supports the original three archetypes.
