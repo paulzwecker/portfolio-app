@@ -106,6 +106,7 @@ from portfolio_api.market_data_bootstrap import (
 )
 from portfolio_api.market_data_ingestion import CROSSWALK_PATH
 from portfolio_api.model_migration_status import company_model_migration_status
+from portfolio_api.portfolio_decisions import HoldingDecision, portfolio_decisions
 from portfolio_api.portfolio_sheet_sync import (
     PortfolioSheetPublishError,
     publish_portfolio_state,
@@ -2508,6 +2509,15 @@ def get_gain_history(portfolio_id: UUID, db: Db) -> s.GainHistory | None:
     if history.portfolio_id != portfolio_id:
         raise ValueError("Published history identity mismatch")
     return history
+
+
+@router.get("/portfolios/{portfolio_id}/decisions", response_model=list[HoldingDecision])
+def get_portfolio_decisions(
+    portfolio_id: UUID,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> list[HoldingDecision]:
+    return portfolio_decisions(db, portfolio_id)
 
 
 @router.get("/portfolios/{portfolio_id}/overview", response_model=s.PortfolioOverview)

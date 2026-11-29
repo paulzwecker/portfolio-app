@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -859,7 +860,10 @@ export function CompanyValuationWorkspace({
     `companies/${encodeURIComponent(companyId)}/expected-return-history`,
     isCompanyExpectedReturnHistory,
   );
-  const [selectedKey, setSelectedKey] = useState("");
+  const requestedModel = useSearchParams()?.get("model");
+  const [choice, setSelectedKey] = useState("");
+  const selectedKey =
+    choice || (requestedModel ? `native:${requestedModel}` : "");
   const [newMethod, setNewMethod] = useState<ModelMethod | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);

@@ -7605,6 +7605,122 @@
         "title": "DecisionEvaluationSummaryRead",
         "type": "object"
       },
+      "DecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "fair_value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Fair Value",
+            "type": "string"
+          },
+          "hurdle_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hurdle Met"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing": {
+            "title": "Listing",
+            "type": "string"
+          },
+          "modeled_return": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modeled Return"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_status": {
+            "title": "Price Status",
+            "type": "string"
+          },
+          "return_label": {
+            "title": "Return Label",
+            "type": "string"
+          },
+          "review_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Date"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "name",
+          "listing",
+          "currency",
+          "price",
+          "price_date",
+          "price_status",
+          "fair_value",
+          "return_label",
+          "modeled_return",
+          "hurdle_met",
+          "review_date"
+        ],
+        "title": "DecisionModel",
+        "type": "object"
+      },
       "DecisionOutcomeRead": {
         "additionalProperties": false,
         "properties": {
@@ -7758,6 +7874,43 @@
           "reason"
         ],
         "title": "DecisionOutcomeRead",
+        "type": "object"
+      },
+      "DecisionReason": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "priority",
+          "title",
+          "evidence",
+          "date"
+        ],
+        "title": "DecisionReason",
         "type": "object"
       },
       "DecisionSignalEvaluationRead": {
@@ -19527,6 +19680,89 @@
           "base_market_value"
         ],
         "title": "HoldingContext",
+        "type": "object"
+      },
+      "HoldingDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_weight": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Weight"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/HoldingContext"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
+          }
+        },
+        "required": [
+          "company_id",
+          "name",
+          "actual_weight",
+          "target_weight",
+          "gap",
+          "reasons",
+          "models",
+          "positions"
+        ],
+        "title": "HoldingDecision",
         "type": "object"
       },
       "HoldingReturn": {
@@ -47965,6 +48201,63 @@
           }
         },
         "summary": "Post Portfolio",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/decisions": {
+      "get": {
+        "operationId": "get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HoldingDecision"
+                  },
+                  "title": "Response Get Portfolio Decisions V1 Portfolios  Portfolio Id  Decisions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Portfolio Decisions",
         "tags": [
           "Portfolio research"
         ]

@@ -2034,6 +2034,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portfolio Decisions */
+        get: operations["get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/earnings-inbox": {
         parameters: {
             query?: never;
@@ -5140,6 +5157,41 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** DecisionModel */
+        DecisionModel: {
+            /** Currency */
+            currency: string;
+            /** Fair Value */
+            fair_value: string;
+            /** Hurdle Met */
+            hurdle_met: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Listing */
+            listing: string;
+            /** Modeled Return */
+            modeled_return: string | null;
+            /** Name */
+            name: string;
+            /** Price */
+            price: string | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Status */
+            price_status: string;
+            /** Return Label */
+            return_label: string;
+            /** Review Date */
+            review_date: string | null;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+        };
         /** DecisionOutcomeRead */
         DecisionOutcomeRead: {
             /** Annualized Return */
@@ -5173,6 +5225,17 @@ export interface components {
             target_date: string;
             /** Total Return */
             total_return: string | null;
+        };
+        /** DecisionReason */
+        DecisionReason: {
+            /** Date */
+            date: string | null;
+            /** Evidence */
+            evidence: string;
+            /** Priority */
+            priority: number;
+            /** Title */
+            title: string;
         };
         /** DecisionSignalEvaluationRead */
         DecisionSignalEvaluationRead: {
@@ -8606,6 +8669,28 @@ export interface components {
             valuation_sync_status: "NOT_REQUIRED" | "SYNCHRONOUS" | "NON_SYNCHRONOUS" | "TIMING_UNKNOWN" | "UNAVAILABLE";
             /** Venue */
             venue: string;
+        };
+        /** HoldingDecision */
+        HoldingDecision: {
+            /** Actual Weight */
+            actual_weight: string | null;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Gap */
+            gap: string | null;
+            /** Models */
+            models: components["schemas"]["DecisionModel"][];
+            /** Name */
+            name: string;
+            /** Positions */
+            positions: components["schemas"]["HoldingContext"][];
+            /** Reasons */
+            reasons: components["schemas"]["DecisionReason"][];
+            /** Target Weight */
+            target_weight: string | null;
         };
         /** HoldingReturn */
         HoldingReturn: {
@@ -19508,6 +19593,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingDecision"][];
                 };
             };
             /** @description Validation Error */
