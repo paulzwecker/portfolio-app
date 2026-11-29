@@ -1,6 +1,9 @@
-name: Reviewed portfolio v1 migration
+name: Reviewed portfolio input evidence migration
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/holding-return-migration.yml"]
   workflow_dispatch:
     inputs:
       recovery_branch:
@@ -22,7 +25,10 @@ concurrency:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.before == 'c486c601c30e290f4a899d035907e25bea25bc8e')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production-migration
@@ -45,8 +51,8 @@ jobs:
         env:
           EXPECTED_CHECKOUT_SHA: ${{ github.sha }}
           RECOVERY_USE_VERIFIED_BRANCH_HOST: "true"
-          RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch }}
-          RECOVERY_ENDPOINT_ID: ${{ inputs.recovery_endpoint }}
+          RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch || 'br-calm-morning-banlrj2j' }}
+          RECOVERY_ENDPOINT_ID: ${{ inputs.recovery_endpoint || 'ep-summer-bread-badw3t37' }}
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
           RECOVERY_DATABASE_URL: ${{ secrets.RECOVERY_DATABASE_URL }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -58,14 +64,14 @@ jobs:
           APP_ENV: development
           DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
-          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/29c47aaa5d71->f31b9056e7a4
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/f31b9056e7a4->4c9adf7e1632
         run: |
           set -euo pipefail
           : "${DATABASE_URL:?Missing direct production migration URL}"
           : "${RECOVERY_DATABASE_URL:?Missing direct recovery URL}"
           : "${NEON_API_KEY:?Missing Neon identity verification key}"
           # Only identical release revisions are retryable. Never advance a later schema.
-          test "$(apps/api/.venv/bin/python -c 'from portfolio_api.migrations import expected_heads; print(expected_heads() == {"f31b9056e7a4"})')" = True
+          test "$(apps/api/.venv/bin/python -c 'from portfolio_api.migrations import expected_heads; print(expected_heads() == {"4c9adf7e1632"})')" = True
           report="$(mktemp)"
           trap 'rm -f "$report"' EXIT
           apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight readonly > "$report"
