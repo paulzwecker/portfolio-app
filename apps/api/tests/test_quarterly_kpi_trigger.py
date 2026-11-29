@@ -12,6 +12,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from portfolio_api import company_observation_proposals as proposals
+from portfolio_api import earnings_release_source as edgar
 from portfolio_api import quarterly_kpi_trigger as worker
 from portfolio_api.company_agent_context import company_agent_context
 from portfolio_api.domain import models as m
@@ -89,16 +90,16 @@ def test_trigger_through_review_and_replay(
         "choices": [{"finish_reason": "stop", "message": {"content": reg.model_dump_json()}}]
     }
     analyst = Mock(side_effect=lambda *args, **kwargs: BytesIO(json.dumps(completion).encode()))
-    monkeypatch.setattr(worker.edgar, "fetch", Mock(return_value=index))
+    monkeypatch.setattr(edgar, "fetch", Mock(return_value=index))
     monkeypatch.setattr(worker, "_fetch_issuer_html", Mock(return_value=raw))
     monkeypatch.setattr(worker, "build_opener", Mock(return_value=Mock(open=analyst)))
 
-    def read_context(*args: object) -> dict:
+    def read_context(*args: object) -> dict[str, object]:
         with Session(postgres_engine) as db:
             return company_agent_context(db, cid, data_universe_only=True).model_dump(mode="json")
 
     def submit_candidate(
-        api: str, batch: dict, **kwargs: object
+        api: str, batch: dict[str, object], **kwargs: object
     ) -> proposals.ObservationProposalSubmissionRead:
         with Session(postgres_engine) as db, db.begin():
             return proposals.submit(
@@ -157,7 +158,7 @@ def test_trigger_through_review_and_replay(
     extra = json.loads(sec_index(other_url, source["published"]))["filings"]["recent"]
     for key, values in extra.items():
         combined["filings"]["recent"][key].extend(values)
-    monkeypatch.setattr(worker.edgar, "fetch", Mock(return_value=json.dumps(combined).encode()))
+    monkeypatch.setattr(edgar, "fetch", Mock(return_value=json.dumps(combined).encode()))
     assert worker.run(postgres_engine, portfolio, "https://example.invalid", settings) == 0
     assert analyst.call_count == 2
     with Session(postgres_engine) as db:
@@ -180,14 +181,12 @@ def test_issuer_release_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
         f"<link>{uber}</link><pubDate>Wed, 04 Nov 2026 06:55:00 -0500</pubDate>"
         "</item></channel></rss>"
     )
-    monkeypatch.setattr(worker.edgar, "fetch", Mock(return_value=data.encode()))
+    monkeypatch.setattr(edgar, "fetch", Mock(return_value=data.encode()))
     [event] = worker.issuer_disclosures("UBER", date(2026, 6, 30))
     assert event.url == uber and event.period_end == date(2026, 9, 30)
     assert not list(worker.issuer_disclosures("UBER", date(2026, 9, 30)))
     adyen = PLAN["ADYEN"]["sources"][-1]["url"]
-    monkeypatch.setattr(
-        worker.edgar, "fetch", Mock(return_value=f'<a href="{adyen}">Q3</a>'.encode())
-    )
+    monkeypatch.setattr(edgar, "fetch", Mock(return_value=f'<a href="{adyen}">Q3</a>'.encode()))
     monkeypatch.setattr(
         worker, "_fetch_issuer_html", Mock(return_value="Amsterdam · October 28th, 2026".encode())
     )

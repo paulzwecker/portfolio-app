@@ -38,7 +38,7 @@ def test_new_quarter_replays_with_explicit_omission(monkeypatch: pytest.MonkeyPa
     assert len(pack.kpi_observations) == 1
     assert pack.kpi_observations[0].value == 8546
     assert evidence["omissions"] == reg.omissions
-    for change in (
+    invalid_changes: tuple[dict[str, object], ...] = (
         {"omissions": {}},
         {"expected_values": {"amd.dc_revenue": 1}},
         {"period_heading": "Q2 2026"},
@@ -46,7 +46,8 @@ def test_new_quarter_replays_with_explicit_omission(monkeypatch: pytest.MonkeyPa
         {"url": reg.url.replace("www.sec.gov", "example.com")},
         {"fiscal_year": 2027},
         {"sha256": "0" * 64},
-    ):
+    )
+    for change in invalid_changes:
         with pytest.raises(ValueError):
             registered_pack(
                 Registration.model_validate({**reg.model_dump(), **change}), AUTHORED, html
@@ -66,7 +67,7 @@ def test_new_quarter_replays_with_explicit_omission(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.integration
 def test_mapping_batch_preview_apply_and_replay(postgres_engine: Engine) -> None:
-    target = {"environment": "rehearsal", "branch": "isolated"}
+    target: dict[str, str | None] = {"environment": "rehearsal", "branch": "isolated"}
     with Session(postgres_engine) as session, session.begin():
         for row in CATALOG:
             company = Company(id=uuid4(), name=row["name"])
