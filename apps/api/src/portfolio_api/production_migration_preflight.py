@@ -41,8 +41,8 @@ PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
 # Reviewed schema range for portfolio v1; reject unreviewed heads.
-PRODUCTION_BASE_REVISION = "29c47aaa5d71"
-RELEASE_HEAD = "f31b9056e7a4"
+PRODUCTION_BASE_REVISION = "f31b9056e7a4"
+RELEASE_HEAD = "4c9adf7e1632"
 CORE_READ_TABLES = ("companies",)
 MIGRATION_CONFIRMATION_PREFIX = "MIGRATE"
 INITIAL_BOOTSTRAP_CONFIRMATION_PREFIX = "INITIALIZE"

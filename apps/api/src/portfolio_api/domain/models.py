@@ -4619,3 +4619,60 @@ class FilingInspection(Base):
     reporting_end: Mapped[date | None] = mapped_column(Date)
     report_materials: Mapped[list[dict[str, object]] | None] = mapped_column(JSON)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ModelInputEvidence(Base):
+    """Source-linked observations staged against an immutable model revision."""
+
+    __tablename__ = "model_input_evidence"
+    __table_args__ = (
+        UniqueConstraint(
+            "revision_id",
+            "metric",
+            "kind",
+            "period_end",
+            "fiscal_period",
+            "as_of",
+            "publisher",
+            "unit",
+            "basis",
+            "value",
+            name="uq_model_input_evidence_observation",
+        ),
+        CheckConstraint(
+            "kind IN ('ANALYST_CONSENSUS','ANALYST_ESTIMATE',"
+            "'REPORTED_ACTUAL','MANAGEMENT_GUIDANCE')",
+            name="kind",
+        ),
+        CheckConstraint("source_url ~ '^https://[^/[:space:]]+/'", name="source_url"),
+        CheckConstraint(
+            "as_of <= (retrieved_at AT TIME ZONE 'UTC')::date AND "
+            "(kind <> 'REPORTED_ACTUAL' OR period_end <= as_of)",
+            name="dates",
+        ),
+        CheckConstraint("value::text NOT IN ('NaN','Infinity','-Infinity')", name="finite_value"),
+        CheckConstraint(
+            "length(trim(metric)) > 0 AND length(trim(fiscal_period)) > 0 AND "
+            "length(trim(unit)) > 0 AND length(trim(basis)) > 0 AND "
+            "length(trim(publisher)) > 0 AND length(trim(locator)) > 0",
+            name="labels",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("financial_model_revisions.id", ondelete="RESTRICT")
+    )
+    metric: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(32))
+    period_end: Mapped[date] = mapped_column(Date())
+    fiscal_period: Mapped[str] = mapped_column(String(40))
+    as_of: Mapped[date] = mapped_column(Date())
+    value: Mapped[Decimal] = mapped_column(Numeric())
+    unit: Mapped[str] = mapped_column(String(80))
+    basis: Mapped[str] = mapped_column(String(250))
+    publisher: Mapped[str] = mapped_column(String(160))
+    source_url: Mapped[str] = mapped_column(String(1000))
+    locator: Mapped[str] = mapped_column(String(350))
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )

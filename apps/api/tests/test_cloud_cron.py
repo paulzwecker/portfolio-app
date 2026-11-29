@@ -102,7 +102,9 @@ def test_explicit_cloud_scope_uses_existing_guarded_engine_and_closes_it(
     ):
         assert main(["--scope", scope]) == 0
     assert factory.call_args.kwargs == {
-        "write_operation": "cloud_cron_ingestion",
+        "write_operation": "scheduled_sec_ingestion"
+        if scope == "sec-data"
+        else "cloud_cron_ingestion",
         "write_operation_kind": "ingestion",
     }
     assert cycle.call_args.kwargs["provider_only"] is provider_only

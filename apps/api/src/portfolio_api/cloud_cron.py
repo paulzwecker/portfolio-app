@@ -155,7 +155,11 @@ def main(argv: list[str] | None = None) -> int:
         try:
             engine = create_database_engine(
                 settings,
-                write_operation="cloud_cron_ingestion",
+                write_operation=(
+                    "scheduled_sec_ingestion"
+                    if args.scope == "sec-data"
+                    else "cloud_cron_ingestion"
+                ),
                 write_operation_kind="ingestion",
             )
             if engine is None:
