@@ -354,14 +354,14 @@ inspections. Each source occurrence retains its start/end or instant, unit, dime
 printed value and link. The same concept can occur several times within a filing.
 Management outlook and risk summaries cite short passages separately from financial facts.
 
-The initial reviewed manifest is `scripts/filings/booking-2026.json`. Download the
-primary documents named there from the SEC Archives, using a contact-bearing SEC user
-agent. Save the original bytes alongside the issuer's SEC submissions and Company Facts
-JSON snapshots. From the repository root, with the API environment active:
+The initial reviewed manifest is `scripts/filings/booking-2026.json`. Use the SEC contact-bearing user agent configured for provider refreshes. From the
+repository root, with the API environment active, fetch a new capture and preview it:
 
 ```sh
-python scripts/filings/preview.py scripts/filings/booking-2026.json "$sources" "$sources/facts.csv"
-python scripts/filings/import_history.py "$company_id" scripts/filings/booking-2026.json "$sources" "$submissions" "$companyfacts"
+manifest=scripts/filings/booking-2026.json
+python scripts/filings/fetch.py "$manifest" "$sources"
+python scripts/filings/preview.py "$manifest" "$sources" "$sources/facts.csv"
+python scripts/filings/import_history.py "$company_id" "$manifest" "$sources" "$sources/submissions.json" "$sources/companyfacts.json"
 ```
 
 The import needs migration `34d73bf611a8` and a reviewed SEC issuer mapping. The default

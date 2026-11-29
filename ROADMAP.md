@@ -8,7 +8,10 @@ portfolio's held currencies and cash. See [market data](docs/market-data.md).
 
 The v1 branch adds Booking's March, June and September 2026 10-Q inspections.
 The verified public filings contain 2,143 numeric occurrences over 185 concepts
-and six cited management observations. The new database import and Financials
+and six cited management observations. An isolated PostgreSQL 18 rehearsal verified
+1,213 canonical historical observations, rollback, API readback and duplicate-free
+replay ([verification run](https://github.com/paulzwecker/portfolio-app/actions/runs/46258977728)).
+The new database import and Financials
 view are staged for the combined release. The next build step is to propose
 stable Booking and Uber operating KPIs with explicit period, unit and source.
 
