@@ -789,3 +789,5 @@ PR never grants production, source-edit, acceptance, migration or activation aut
 - 2026-11-19 — PR #42: close Next.js proxy agent-context access gap, add scoped observation proposal review to Operating KPIs with source/preview/confirmation and server-only reviewer token. No agent self-acceptance. Tests and generated contracts being verified.
 
 The [quarterly analyst workflow](docs/quarterly-analyst-review.md) adds 18 source-verified SEC issuer mappings and supports registering new quarterly disclosures for the existing KPI review inbox. The isolated batch inserted 18 mappings and replayed with zero inserts. Production mapping activation follows the combined v1 migration.
+
+The [quarterly disclosure trigger](docs/quarterly-analyst-review.md#automatic-disclosure-checks) connects the weekday earnings job to the Operating KPIs review queue. A historical discovery replay found the expected primary document for all 21 issuer profiles. Production activation is part of the combined release.

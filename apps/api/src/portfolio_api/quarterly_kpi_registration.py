@@ -46,7 +46,9 @@ def load_registration(path: Path) -> Registration:
     return Registration.model_validate_json(path.read_bytes())
 
 
-def validate_registration(reg: Registration, authored_at: datetime) -> None:
+def validate_registration(
+    reg: Registration, authored_at: datetime, *, allow_empty: bool = False
+) -> None:
     plan = PLAN.get(reg.ticker)
     if not plan:
         raise ValueError("Unknown issuer")
@@ -67,27 +69,33 @@ def validate_registration(reg: Registration, authored_at: datetime) -> None:
         raise ValueError("Invalid quarterly reporting period or publication chronology")
     keys = set(reg.locators)
     if (
-        not keys
+        (not keys and not allow_empty)
         or keys != set(reg.expected_values)
         or not set(reg.labels) <= keys
         or (keys & reg.omissions.keys() or keys | reg.omissions.keys() != plan["metrics"].keys())
     ):
         raise ValueError("Account for each existing metric with a value or a reason for omission")
-    parsed = urlsplit(reg.url)
-    reference = urlsplit(previous["url"])
+    validate_origin(reg.ticker, reg.url, reg.source_type)
+    if reg.url in {s["url"] for s in plan["sources"]}:
+        raise ValueError("Disclosure is already registered")
+
+
+def validate_origin(ticker: str, url: str, source_type: str) -> None:
+    parsed = urlsplit(url)
+    reference = urlsplit(PLAN[ticker]["sources"][0]["url"])
     if (
         parsed.scheme != "https"
         or parsed.netloc != reference.netloc
         or parsed.query
         or parsed.fragment
-        or not reg.url.isascii()
+        or not url.isascii()
         or any(seg in ("", ".", "..") for seg in parsed.path[1:].split("/"))
         or not re.fullmatch(r"/[A-Za-z0-9._/-]+", parsed.path)
     ):
         raise ValueError("Disclosure must use the registered issuer origin and a plain path")
     if parsed.netloc == "www.sec.gov":
         cik = reference.path.lower().split("/edgar/data/")[1].split("/")[0]
-        if not reg.source_type.startswith("SEC_") or not re.fullmatch(
+        if not source_type.startswith("SEC_") or not re.fullmatch(
             rf"/Archives/edgar/data/{cik}/[0-9]{{18}}/[A-Za-z0-9_-]+[.]html?", parsed.path, re.I
         ):
             raise ValueError("Disclosure must identify the same SEC issuer")
@@ -95,15 +103,9 @@ def validate_registration(reg: Registration, authored_at: datetime) -> None:
         prefix = {
             "UBER": "/news-events/news/press-release-details/",
             "ADYEN": "/press-and-media/",
-        }.get(reg.ticker)
-        if (
-            not prefix
-            or not parsed.path.startswith(prefix)
-            or reg.source_type != "EARNINGS_RELEASE"
-        ):
+        }.get(ticker)
+        if not prefix or not parsed.path.startswith(prefix) or source_type != "EARNINGS_RELEASE":
             raise ValueError("Expected the issuer's registered release section")
-    if reg.url in {s["url"] for s in plan["sources"]}:
-        raise ValueError("Disclosure is already registered")
 
 
 def verify_accession(reg: Registration, index: bytes) -> None:
@@ -128,9 +130,13 @@ def verify_accession(reg: Registration, index: bytes) -> None:
 
 
 def registered_pack(
-    reg: Registration, authored_at: datetime, html: bytes | None = None
+    reg: Registration,
+    authored_at: datetime,
+    html: bytes | None = None,
+    *,
+    allow_empty: bool = False,
 ) -> tuple[EvidencePackV1, dict[str, Any]]:
-    validate_registration(reg, authored_at)
+    validate_registration(reg, authored_at, allow_empty=allow_empty)
     if html is None:
         html = _fetch_issuer_html(reg.ticker, reg.url)
         if reg.source_type.startswith("SEC_"):

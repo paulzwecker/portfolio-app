@@ -4582,6 +4582,16 @@ class EarningsReleaseDraft(Base):
     )
 
 
+class QuarterlyKpiRegistration(Base):
+    """An immutable verified analyst registration reused across candidate and review retries."""
+
+    __tablename__ = "quarterly_kpi_registrations"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    source_url: Mapped[str] = mapped_column(String(1500), primary_key=True)
+    registration: Mapped[dict[str, object]] = mapped_column(JSON)
+    authored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class FilingInspection(Base):
     """Reviewed numeric contexts and management passages from an exact primary filing."""
 
