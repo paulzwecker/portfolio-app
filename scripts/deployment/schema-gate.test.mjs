@@ -182,6 +182,7 @@ test("the repository graph and owner marker identify the pending portfolio v1 mi
     "c68d17e2a9f3",
     "e1ab374c2d61",
     "f31b9056e7a4",
+    "4c9adf7e1632",
   ];
   assert.equal(result.repository_head, releaseHistory.at(-1));
   const attested = releaseHistory.indexOf(marker.revision);

@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+The [scheduled input refresh](docs/scheduled-model-input-evidence.md) adds SEC primary filing retention and a review-only store for public model-input evidence. Production release and first scheduled readbacks are pending.
+
 The read-only Portfolio decision view brings review evidence, exact-listing valuation and actual versus target weight together. The combined release rehearsal verified 21 company rows, 22 model choices and one-click navigation to Morningstar’s selected method. Release review starts with the combined PR, followed by required CI, production migration and live readback.
 
 All 21 operating holdings have a verified native revision in the combined v1 rehearsal. The 14 existing native models were reconstructed from their accepted production inputs. dLocal, Reddit, AMD, S&P Global, MercadoLibre, TSMC and Morningstar are staged for the combined release. Morningstar retains a dated reviewed return and a separate editable operating DCF. The other four newest models recalculate returns at their exact listing quotes. [Methods and release rehearsal](docs/financial-models.md#source-aligned-scenario-revisions).

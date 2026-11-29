@@ -372,7 +372,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/29c47aaa5d71->f31b9056e7a4"
+        "ep-floral-cake-bae16liy/neondb/f31b9056e7a4->4c9adf7e1632"
     )
 
 
@@ -646,8 +646,8 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "29c47aaa5d71"
-    assert RELEASE_HEAD == "f31b9056e7a4"
+    assert PRODUCTION_BASE_REVISION == "f31b9056e7a4"
+    assert RELEASE_HEAD == "4c9adf7e1632"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"

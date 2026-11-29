@@ -55,11 +55,11 @@ class Filing:
     folder: str
 
 
-def fetch(url: str, user_agent: str) -> bytes:
+def fetch(url: str, user_agent: str, *, max_bytes: int = 8_000_000) -> bytes:
     request = Request(url, headers={"User-Agent": user_agent, "Accept-Encoding": "identity"})
     with build_opener(_NoSecRedirects()).open(request, timeout=12) as response:
-        result: bytes = response.read(8_000_001)
-    if len(result) > 8_000_000:
+        result: bytes = response.read(max_bytes + 1)
+    if len(result) > max_bytes:
         raise ValueError("SEC response exceeds the release size limit")
     return result
 

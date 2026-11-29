@@ -1,0 +1,60 @@
+name: Tracked SEC filings and financials
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "45 20 * * 1-5"
+      timezone: America/New_York
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-sec-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: scheduled-sec
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/api
+            reference/market-data/providers
+            scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install locked backend
+        run: |
+          python -m pip install uv==0.12.23
+          uv sync --locked --no-dev --project apps/api
+      - name: Ingest SEC filings and reported financials
+        env:
+          APP_ENV: production
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          DATABASE_URL: ${{ secrets.SEC_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
+          NEON_ENDPOINT_ID: ${{ vars.NEON_ENDPOINT_ID }}
+          DATABASE_TARGET_DATABASE: ${{ vars.DATABASE_TARGET_DATABASE }}
+          DATABASE_TARGET_ENVIRONMENT: production
+          DATABASE_PRODUCTION_WRITES_AUTHORIZED: "true"
+          CLOUD_INGESTION_ENABLED: "true"
+          RECURRING_OPERATIONS_ENABLED: "true"
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+        run: |
+          : "${SEC_USER_AGENT:?Configure SEC contact}"
+          : "${DATABASE_URL:?Configure SEC worker connection}"
+          : "${NEON_API_KEY:?Configure target verification}"
+          export API_ACCESS_TOKEN
+          API_ACCESS_TOKEN="$(openssl rand -hex 32)"
+          ingestion_status=0
+          apps/api/.venv/bin/python -m portfolio_api.cloud_cron --scope sec-data || ingestion_status=$?
+          apps/api/.venv/bin/python -m portfolio_api.sec_primary_archive --since 2026-10-01
+          exit "$ingestion_status"

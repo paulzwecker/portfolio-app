@@ -86,6 +86,43 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation in {"scheduled_sec_ingestion", "scheduled_sec_archive"}:
+        if operation_kind != "ingestion":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
+        permissions = {
+            name: frozenset({"SELECT"})
+            for name in (
+                "companies",
+                "company_provider_identifiers",
+                "portfolios",
+                "holding_snapshots",
+                "holding_positions",
+                "securities",
+                "listings",
+                "company_lifecycle_current",
+                "lifecycle_events",
+                "source_documents",
+            )
+        }
+        permissions["external_raw_payloads"] = frozenset({"SELECT", "INSERT"})
+        if operation == "scheduled_sec_ingestion":
+            for name in (
+                "source_documents",
+                "reported_fundamental_observations",
+                "external_ingestion_attempts",
+            ):
+                permissions[name] = frozenset({"SELECT", "INSERT"})
+            for name in (
+                "external_ingestion_runs",
+                "reported_fundamental_batches",
+                "source_document_batches",
+                "recurring_operation_runs",
+                "recurring_operations_worker_state",
+                "operational_job_attempts",
+                "operational_job_requests",
+            ):
+                permissions[name] = frozenset({"SELECT", "INSERT", "UPDATE"})
+        return permissions
     if operation == "scheduled_quarterly_kpi":
         if operation_kind != "ingestion":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
