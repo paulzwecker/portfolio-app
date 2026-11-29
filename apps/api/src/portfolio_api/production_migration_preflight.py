@@ -40,9 +40,9 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# Reviewed schema step for portfolio earnings reviews; reject unreviewed heads.
-PRODUCTION_BASE_REVISION = "63ad18f0e52b"
-RELEASE_HEAD = "29c47aaa5d71"
+# Reviewed schema range for portfolio v1; reject unreviewed heads.
+PRODUCTION_BASE_REVISION = "29c47aaa5d71"
+RELEASE_HEAD = "f31b9056e7a4"
 CORE_READ_TABLES = ("companies",)
 MIGRATION_CONFIRMATION_PREFIX = "MIGRATE"
 INITIAL_BOOTSTRAP_CONFIRMATION_PREFIX = "INITIALIZE"
