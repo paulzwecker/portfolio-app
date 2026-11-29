@@ -1,0 +1,52 @@
+{
+  "ticker": "AMZN",
+  "cik": "0001018724",
+  "filings": [
+    {
+      "accession": "0001018724-26-000014",
+      "period": "2026-03-31",
+      "filed": "2026-04-30",
+      "form": "10-Q",
+      "document": "amzn-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000014/amzn-20260331.htm",
+      "file": "0001018724-26-000014-amzn-20260331.htm",
+      "sha256": "f6abc52700f751ce1e9c45aebb89f0a2a3b6fa9a6a5375fef75bb79a5e57d398",
+      "kind": "xbrl",
+      "outlook": "Capital spending on infrastructure",
+      "outlook_excerpt": "Cash capital expenditures were $24.3 billion and $43.2 billion during Q1 2025 and Q1 2026, which primarily reflect investments in technology infrastructure (the majority of which is to support AWS business growth) and in additional capacity to support our fulfillment network, both of which we expect to increase in 2026.",
+      "risk": "Regulatory uncertainty in China and India",
+      "risk_excerpt": "There are substantial uncertainties regarding the interpretation of PRC and Indian laws and regulations, and it is possible that these governments will 37 Table of Contents ultimately take a view contrary to ours."
+    },
+    {
+      "accession": "0001018724-26-000026",
+      "period": "2026-06-30",
+      "filed": "2026-07-31",
+      "form": "10-Q",
+      "document": "amzn-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000026/amzn-20260630.htm",
+      "file": "0001018724-26-000026-amzn-20260630.htm",
+      "sha256": "0e04cb4bbb636849cebe0ee3e007992b96f5ed44680e77047287f143741a0620",
+      "kind": "xbrl",
+      "outlook": "Capital spending on infrastructure",
+      "outlook_excerpt": "Cash capital expenditures were $31.4 billion and $53.1 billion during Q2 2025 and Q2 2026, and $55.6 billion and $96.3 billion for the six months ended June 30, 2025 and 2026, which primarily reflect investments in technology infrastructure (the majority of which is to support AWS business growth) and in additional capacity to support our fulfillment network, both of which we expect to increase in 2026.",
+      "risk": "Regulatory uncertainty in China and India",
+      "risk_excerpt": "There are substantial uncertainties regarding the interpretation of PRC and Indian laws and regulations, and it is possible that these governments will 39 Table of Contents ultimately take a view contrary to ours."
+    },
+    {
+      "accession": "0001018724-26-000040",
+      "period": "2026-09-30",
+      "filed": "2026-10-30",
+      "form": "10-Q",
+      "document": "amzn-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm",
+      "file": "0001018724-26-000040-amzn-20260930.htm",
+      "sha256": "610e3fc7ec2efdd15ea581d61843b5d72b69ca7083ccf41624cc5745ea73566a",
+      "kind": "xbrl",
+      "outlook": "Capital spending on infrastructure",
+      "outlook_excerpt": "We expect cash capital expenditures to meaningfully increase in 2027, primarily driven by investments in technology infrastructure.",
+      "risk": "Regulatory uncertainty in China and India",
+      "risk_excerpt": "There are substantial uncertainties regarding the interpretation of PRC and Indian laws and regulations, and it is possible that these governments will 40 Table of Contents ultimately take a view contrary to ours."
+    }
+  ],
+  "venue": "NASDAQ"
+}

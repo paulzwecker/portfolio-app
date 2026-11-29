@@ -6,6 +6,8 @@ independently. The v1 milestone adds a separate daily ECB job scoped to the same
 portfolio's held currencies and cash. See [market data](docs/market-data.md).
 
 
+[Portfolio filing history](docs/portfolio-filing-history.md) covers three reporting periods for each of 21 companies. The staged backfill includes 63 reports, 54,521 numeric occurrences and 126 cited management passages. A PostgreSQL rehearsal imported 20,163 canonical SEC historical observations and verified rollback and replay. Production publication is part of the combined v1 release.
+
 The v1 branch adds Booking's March, June and September 2026 10-Q inspections.
 The verified public filings contain 2,143 numeric occurrences over 185 concepts
 and six cited management observations. An isolated PostgreSQL 18 rehearsal verified

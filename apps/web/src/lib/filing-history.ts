@@ -4,9 +4,11 @@ type Filing = components["schemas"]["FilingInspectionRead"];
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-const secLink = (value: unknown) =>
+const filingLink = (value: unknown) =>
   typeof value === "string" &&
-  value.startsWith("https://www.sec.gov/Archives/edgar/data/");
+  (value.startsWith("https://www.sec.gov/Archives/edgar/data/") ||
+    value.startsWith("https://www.adyen.com/press-and-media/") ||
+    value.startsWith("https://brand.adyen.com/api/asset/"));
 
 export function isFilingHistory(value: unknown): value is Filing[] {
   return (
@@ -17,11 +19,27 @@ export function isFilingHistory(value: unknown): value is Filing[] {
         ["accession", "period", "filed"].every(
           (k) => typeof f[k] === "string",
         ) &&
-        secLink(f.source) &&
+        filingLink(f.source) &&
+        (f.form === undefined || typeof f.form === "string") &&
+        (f.materials === undefined ||
+          (Array.isArray(f.materials) &&
+            f.materials.every(
+              (m: unknown) =>
+                record(m) &&
+                filingLink(m.source) &&
+                typeof m.label === "string" &&
+                typeof m.published === "string" &&
+                typeof m.sha256 === "string" &&
+                Array.isArray(m.sections) &&
+                m.sections.every(
+                  (section: unknown) => typeof section === "string",
+                ),
+            ))) &&
         Array.isArray(f.statements) &&
         f.statements.every(
           (s: unknown) =>
             record(s) &&
+            (s.source == null || filingLink(s.source)) &&
             ["topic", "summary", "excerpt"].every(
               (k) => typeof s[k] === "string",
             ),
@@ -30,7 +48,7 @@ export function isFilingHistory(value: unknown): value is Filing[] {
         f.facts.every(
           (r: unknown) =>
             record(r) &&
-            secLink(r.source) &&
+            filingLink(r.source) &&
             [
               "accession",
               "filing_period",

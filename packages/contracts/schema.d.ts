@@ -6116,6 +6116,13 @@ export interface components {
              */
             filed: string;
             /**
+             * Form
+             * @default 10-Q
+             */
+            form: string;
+            /** Materials */
+            materials?: components["schemas"]["FilingMaterial"][];
+            /**
              * Period
              * Format: date
              */
@@ -6127,6 +6134,25 @@ export interface components {
             source: string;
             /** Statements */
             statements: components["schemas"]["FilingStatement"][];
+        };
+        /** FilingMaterial */
+        FilingMaterial: {
+            /** Label */
+            label: string;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+            /** Sections */
+            sections: string[];
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Source
+             * Format: uri
+             */
+            source: string;
         };
         /** FilingNumericOccurrence */
         FilingNumericOccurrence: {
@@ -6162,6 +6188,8 @@ export interface components {
         FilingStatement: {
             /** Excerpt */
             excerpt: string;
+            /** Source */
+            source?: string | null;
             /** Summary */
             summary: string;
             /** Topic */
@@ -16333,7 +16361,9 @@ export interface operations {
     };
     get_filing_history_v1_companies__company_id__filing_history_get: {
         parameters: {
-            query?: never;
+            query?: {
+                accession?: string | null;
+            };
             header?: never;
             path: {
                 company_id: string;

@@ -80,11 +80,11 @@ def test_mapping_batch_preview_apply_and_replay(postgres_engine: Engine) -> None
             session.add(Listing(security_id=security.id, venue=row["venue"], ticker=row["ticker"]))
     with Session(postgres_engine) as session, session.begin():
         preview = reconcile(session, target)
-        assert len(preview["preview_rows"]) == 18 and preview["inserted"] == 0
+        assert len(preview["preview_rows"]) == 19 and preview["inserted"] == 0
         with pytest.raises(ValueError, match="preview changed"):
             reconcile(session, {"branch": "different"}, preview["fingerprint"])
         assert session.scalar(select(func.count()).select_from(CompanyProviderIdentifier)) == 0
-        assert reconcile(session, target, preview["fingerprint"])["inserted"] == 18
+        assert reconcile(session, target, preview["fingerprint"])["inserted"] == 19
     with Session(postgres_engine) as session, session.begin():
         final = reconcile(session, target)
         assert {r["status"] for r in final["preview_rows"]} == {"EXISTING"}

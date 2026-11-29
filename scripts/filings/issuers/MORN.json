@@ -1,0 +1,52 @@
+{
+  "ticker": "MORN",
+  "cik": "0001289419",
+  "filings": [
+    {
+      "accession": "0001289419-26-000025",
+      "period": "2026-03-31",
+      "filed": "2026-04-29",
+      "form": "10-Q",
+      "document": "morn-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000025/morn-20260331.htm",
+      "file": "0001289419-26-000025-morn-20260331.htm",
+      "sha256": "808abfaa5e6cc4cc176c6e268f11cc55f86d4e350655b9b5a1913bc335e74f4f",
+      "kind": "xbrl",
+      "outlook": "License-based revenue growth",
+      "outlook_excerpt": "License-based revenue increased 6.4%, or 2.6% on an organic basis, during the first quarter of 2026 , primarily driven by strong demand for Morningstar Direct Platform and PitchBook products.",
+      "risk": "Operating margin pressure",
+      "risk_excerpt": "The decline in adjusted operating margin was due in part to a shift of additional research and sales resources to support Direct Platform growth priorities"
+    },
+    {
+      "accession": "0001289419-26-000041",
+      "period": "2026-06-30",
+      "filed": "2026-07-29",
+      "form": "10-Q",
+      "document": "morn-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000041/morn-20260630.htm",
+      "file": "0001289419-26-000041-morn-20260630.htm",
+      "sha256": "4654deea50e374ee2675077ff74fd4c8f704e57ad7f66decbe3cd4ce525917c6",
+      "kind": "xbrl",
+      "outlook": "License-based revenue growth",
+      "outlook_excerpt": "License-based revenue increased 6.2%, or 3.1% on an organic basis, during the second quarter of 2026 , primarily driven by demand for Morningstar Direct Platform and PitchBook products.",
+      "risk": "Operating margin pressure",
+      "risk_excerpt": "The decline in adjusted operating margin was driven by the same factors noted above, as well as higher advertising expenses. 35 Table of Contents PitchBook depreciation expense was $8.8 million and $8.1 million for the three months ended June 30, 2026 and 2025, respecti vely, and $16.7 million and $15.9 million for the six months ended June 30, 2026 and 2025, respectively."
+    },
+    {
+      "accession": "0001289419-26-000054",
+      "period": "2026-09-30",
+      "filed": "2026-10-28",
+      "form": "10-Q",
+      "document": "morn-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000054/morn-20260930.htm",
+      "file": "0001289419-26-000054-morn-20260930.htm",
+      "sha256": "250f554bf23739c7cdbbb7df21435c2575a5977b23b202d95627aa60584c4f25",
+      "kind": "xbrl",
+      "outlook": "License-based revenue growth",
+      "outlook_excerpt": "License-based revenue increased 5.5%, or 3.7% on an organic basis, during the third quarter of 2026 , primarily driven by demand for Morningstar Direct Platform and PitchBook products.",
+      "risk": "Operating margin pressure",
+      "risk_excerpt": "The decline in adjusted operating margin was driven by higher compensation and technology infrastructure costs. 36 Table of Contents PitchBook depreciation expense was $8.5 million and $8.7 million for the three months ended September 30, 2026 and 2025, respecti vely, and $25.2 million and $24.6 million for the nine months ended September 30, 2026 and 2025, respectively."
+    }
+  ],
+  "venue": "NASDAQ"
+}

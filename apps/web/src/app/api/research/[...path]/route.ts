@@ -547,6 +547,19 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (joined.endsWith("/filing-history") && search.has("accession")) {
+      const accession = search.get("accession") ?? "";
+      if (
+        !/^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|adyen-[0-9]{4}-[0-9]{2}-[0-9]{2})$/.test(
+          accession,
+        )
+      )
+        return Response.json(
+          { detail: "Invalid filing accession." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("accession", accession);
+    }
     if (joined === "market-data/bootstrap-scope") {
       for (const key of ["start_date", "end_date"]) {
         const values = search.getAll(key);

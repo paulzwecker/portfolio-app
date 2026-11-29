@@ -4604,4 +4604,6 @@ class FilingInspection(Base):
     primary_html_gzip: Mapped[bytes] = mapped_column(LargeBinary)
     facts: Mapped[list[dict[str, str]]] = mapped_column(JSON)
     statements: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    reporting_end: Mapped[date | None] = mapped_column(Date)
+    report_materials: Mapped[list[dict[str, object]] | None] = mapped_column(JSON)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

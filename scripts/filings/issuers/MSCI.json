@@ -1,0 +1,52 @@
+{
+  "ticker": "MSCI",
+  "cik": "0001408198",
+  "filings": [
+    {
+      "accession": "0001408198-26-000034",
+      "period": "2026-03-31",
+      "filed": "2026-04-21",
+      "form": "10-Q",
+      "document": "msci-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000034/msci-20260331.htm",
+      "file": "0001408198-26-000034-msci-20260331.htm",
+      "sha256": "729e3e32f2289b990c190c955ee05b2753cc1a40539d2d7a42175029370676aa",
+      "kind": "xbrl",
+      "outlook": "Index subscription run rate",
+      "outlook_excerpt": "Run Rate from Index recurring subscriptions increased 10.7%, primarily driven by growth from market cap-weighted and custom Index products.",
+      "risk": "Cancellations and future revenue",
+      "risk_excerpt": "Subscription cancellations reduce Run Rate and, over time, lower future operating revenues."
+    },
+    {
+      "accession": "0001408198-26-000046",
+      "period": "2026-06-30",
+      "filed": "2026-07-21",
+      "form": "10-Q",
+      "document": "msci-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000046/msci-20260630.htm",
+      "file": "0001408198-26-000046-msci-20260630.htm",
+      "sha256": "a7621b78f87a7a738ab2fb108899cb9232e0ed32ffdd5ad5a985ed78cfb78c4f",
+      "kind": "xbrl",
+      "outlook": "Index subscription run rate",
+      "outlook_excerpt": "Run Rate from Index recurring subscriptions increased 11.4%, primarily driven by growth from market cap-weighted and custom Index products.",
+      "risk": "Cancellations and future revenue",
+      "risk_excerpt": "Subscription cancellations reduce Run Rate and, over time, lower future operating revenues."
+    },
+    {
+      "accession": "0001408198-26-000056",
+      "period": "2026-09-30",
+      "filed": "2026-10-20",
+      "form": "10-Q",
+      "document": "msci-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000056/msci-20260930.htm",
+      "file": "0001408198-26-000056-msci-20260930.htm",
+      "sha256": "f96dea9958077539a336ff695298161cf4dcdb6d1735d5b1da704089aa9499bc",
+      "kind": "xbrl",
+      "outlook": "Index subscription run rate",
+      "outlook_excerpt": "Run Rate from Index recurring subscriptions increased 12.0%, primarily driven by growth from market cap-weighted and custom Index products.",
+      "risk": "Cancellations and future revenue",
+      "risk_excerpt": "Subscription cancellations reduce Run Rate and, over time, lower future operating revenues."
+    }
+  ],
+  "venue": "NYSE"
+}

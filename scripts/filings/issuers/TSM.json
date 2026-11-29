@@ -1,0 +1,85 @@
+{
+  "ticker": "TSM",
+  "cik": "0001046179",
+  "filings": [
+    {
+      "accession": "0001046179-26-000199",
+      "period": "2026-03-31",
+      "filed": "2026-04-16",
+      "form": "6-K",
+      "document": "a1q26e_withguidancexfinal.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000199/a1q26e_withguidancexfinal.htm",
+      "file": "0001046179-26-000199-a1q26e_withguidancexfinal.htm",
+      "sha256": "ef7319f7c51db3d91fe32aad70595b3d21417a808ee43122cbbf6c78697a6589",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000278/a2026q1consolidatedreport-.htm",
+          "file": "2026-03-31-statements.htm",
+          "sha256": "a114e02822c5cfb5559ab46d84ae2f47aa5380ce050f3b409a206e57a586461e",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-05-15"
+        }
+      ],
+      "outlook": "Demand for leading-edge process technologies",
+      "outlook_excerpt": "“Our business in the first quarter was supported by strong demand for our leading-edge process technologies,” said Wendell Huang, Senior VP and Chief Financial Officer of TSMC.",
+      "risk_source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000278/a2026q1consolidatedreport-.htm",
+      "risk": "Foreign-currency exposure",
+      "risk_excerpt": "sales are denominated in U.S. dollars and over half of its capital expenditures are denominated in currencies other than NT dollars"
+    },
+    {
+      "accession": "0001046179-26-000451",
+      "period": "2026-06-30",
+      "filed": "2026-07-16",
+      "form": "6-K",
+      "document": "a2q26e_withguidancexfinal.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26e_withguidancexfinal.htm",
+      "file": "0001046179-26-000451-a2q26e_withguidancexfinal.htm",
+      "sha256": "a198caa0f3422568b1ba775cbf1a5f1c7b7f75110261242839bed26fdaaf6e31",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000541/a2026q2consolidatedreport-.htm",
+          "file": "2026-06-30-statements.htm",
+          "sha256": "ecc928f785fcd721309223857a7d31471351562ad654a027fd93243dd23f402b",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-08-14"
+        }
+      ],
+      "outlook": "Demand for leading-edge process technologies",
+      "outlook_excerpt": "“Our business in the second quarter was supported by strong demand for our leading-edge process technologies,” said Wendell Huang, Senior VP and Chief Financial Officer of TSMC.",
+      "risk_source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000541/a2026q2consolidatedreport-.htm",
+      "risk": "Foreign-currency exposure",
+      "risk_excerpt": "sales are denominated in U.S. dollars and over half of its capital expenditures are denominated in currencies other than NT dollars"
+    },
+    {
+      "accession": "0001046179-26-000726",
+      "period": "2026-09-30",
+      "filed": "2026-10-15",
+      "form": "6-K",
+      "document": "a3q26e_withguidancexfinal.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000726/a3q26e_withguidancexfinal.htm",
+      "file": "0001046179-26-000726-a3q26e_withguidancexfinal.htm",
+      "sha256": "2175417cb6f2c4cf468f1e7b7b35f0f8790d3a4845070bf362c942fef0edc1b9",
+      "kind": "table",
+      "supplements": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000801/a2026q3consolidatedreport-.htm",
+          "file": "2026-09-30-statements.htm",
+          "sha256": "6a3e2af6ad339d1a978749b72700a5d9be0658d397023f2e0dea79ea67a1473f",
+          "format": "html",
+          "label": "Financial statements",
+          "published": "2026-11-13"
+        }
+      ],
+      "outlook": "Demand for leading-edge process technologies",
+      "outlook_excerpt": "“Our business in the third quarter was supported by strong demand for our leading-edge process technologies,” said Wendell Huang, Senior VP and Chief Financial Officer of TSMC.",
+      "risk_source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000801/a2026q3consolidatedreport-.htm",
+      "risk": "Foreign-currency exposure",
+      "risk_excerpt": "sales are denominated in U.S. dollars and over half of its capital expenditures are denominated in currencies other than NT dollars"
+    }
+  ],
+  "venue": "NYSE"
+}

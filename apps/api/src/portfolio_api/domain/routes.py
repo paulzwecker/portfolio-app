@@ -1,5 +1,6 @@
 """Domain-oriented REST operations; session dependency commits each operation atomically."""
 
+import gzip
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, time
@@ -20,7 +21,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from psycopg import Connection as PsycopgConnection
 from psycopg import Error as PsycopgError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -41,6 +42,7 @@ from portfolio_api import portfolio_ledger_reviews as ledger_reviews
 from portfolio_api.agent_work_sheet_sync import publish_agent_work_feed
 from portfolio_api.attention import attention_feed
 from portfolio_api.company_sec_coverage import company_sec_coverage
+from portfolio_api.data_universe_public_evidence import filing_html_text
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import DatabaseWriteTargetError
 from portfolio_api.dcf_sensitivity import model_dcf_sensitivity
@@ -1678,32 +1680,66 @@ def get_company_reported_fundamentals(
 
 
 @router.get("/companies/{company_id}/filing-history")
-def get_filing_history(company_id: UUID, db: Db) -> list[s.FilingInspectionRead]:
-    rows = db.execute(
+def get_filing_history(
+    company_id: UUID, db: Db, accession: Annotated[str | None, Query(max_length=80)] = None
+) -> list[s.FilingInspectionRead]:
+    query = (
         select(
             SourceDocument,
             FilingInspection.facts,
             FilingInspection.statements,
             FilingInspection.source_url,
+            FilingInspection.sha256,
+            FilingInspection.reporting_end,
+            FilingInspection.report_materials,
         )
         .join(FilingInspection, FilingInspection.source_document_id == SourceDocument.id)
         .where(SourceDocument.company_id == company_id)
-        .order_by(SourceDocument.period_end.desc(), SourceDocument.filed_at.desc())
+        .order_by(
+            func.coalesce(FilingInspection.reporting_end, SourceDocument.period_end).desc(),
+            SourceDocument.filed_at.desc(),
+        )
         .limit(12)
     )
-    return [
-        s.FilingInspectionRead.model_validate(
-            {
-                "accession": doc.external_identifier,
-                "period": doc.period_end,
-                "filed": doc.filed_at,
-                "source": url,
-                "facts": facts,
-                "statements": statements,
-            }
+    if accession is not None:
+        query = query.where(SourceDocument.external_identifier == accession)
+    result = []
+    for doc, facts, statements, url, digest, period, materials in db.execute(query):
+        if not materials:
+            sections: list[str] = []
+            if accession is not None:
+                compressed = db.scalars(
+                    select(FilingInspection.primary_html_gzip).where(
+                        FilingInspection.source_document_id == doc.id
+                    )
+                ).one()
+                _, sections = filing_html_text(gzip.decompress(compressed))
+            materials = [
+                {
+                    "label": "Full filing",
+                    "source": url,
+                    "published": doc.filed_at,
+                    "sha256": digest,
+                    "sections": sections,
+                }
+            ]
+        elif accession is None:
+            materials = [{**m, "sections": []} for m in materials]
+        result.append(
+            s.FilingInspectionRead.model_validate(
+                {
+                    "accession": doc.external_identifier,
+                    "form": doc.source_form or doc.document_type,
+                    "materials": materials,
+                    "period": period or doc.period_end,
+                    "filed": doc.filed_at,
+                    "source": url,
+                    "facts": facts,
+                    "statements": statements,
+                }
+            )
         )
-        for doc, facts, statements, url in rows
-    ]
+    return result
 
 
 @router.get("/companies/{company_id}/sec-coverage", response_model=s.CompanySecCoverageRead)

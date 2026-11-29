@@ -1,0 +1,52 @@
+{
+  "ticker": "MELI",
+  "cik": "0001099590",
+  "filings": [
+    {
+      "accession": "0001099590-26-000017",
+      "period": "2026-03-31",
+      "filed": "2026-05-08",
+      "form": "10-Q",
+      "document": "meli-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000017/meli-20260331.htm",
+      "file": "0001099590-26-000017-meli-20260331.htm",
+      "sha256": "02fed33c713c91214e8d357924a85212960a95c2b73191ac13f7953c580e41e9",
+      "kind": "xbrl",
+      "outlook": "Mercado Pago expansion beyond the marketplace",
+      "outlook_excerpt": "expanded our array of Mercado Pago services to third parties outside Mercado Libre’s Marketplace",
+      "risk": "Expected credit losses",
+      "risk_excerpt": "The Company closely monitors credit quality for all loans receivable on a recurring basis to assess and manage its exposure to credit risk."
+    },
+    {
+      "accession": "0001099590-26-000023",
+      "period": "2026-06-30",
+      "filed": "2026-08-06",
+      "form": "10-Q",
+      "document": "meli-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000023/meli-20260630.htm",
+      "file": "0001099590-26-000023-meli-20260630.htm",
+      "sha256": "79227ffc72c9e842ddef00d340135708b14becd5c34042d326099f8e5c12f007",
+      "kind": "xbrl",
+      "outlook": "Mercado Pago expansion beyond the marketplace",
+      "outlook_excerpt": "expanded our array of Mercado Pago services to third parties outside Mercado Libre’s Marketplace",
+      "risk": "Expected credit losses",
+      "risk_excerpt": "The Company closely monitors credit quality for all loans receivable on a recurring basis to assess and manage its exposure to credit risk."
+    },
+    {
+      "accession": "0001099590-26-000029",
+      "period": "2026-09-30",
+      "filed": "2026-11-05",
+      "form": "10-Q",
+      "document": "meli-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000029/meli-20260930.htm",
+      "file": "0001099590-26-000029-meli-20260930.htm",
+      "sha256": "7ffadfbcbd90c6449f376ffd05196ee4c199f52edc9a359e78b14cdbe89a2f89",
+      "kind": "xbrl",
+      "outlook": "Mercado Pago expansion beyond the marketplace",
+      "outlook_excerpt": "expanded our array of Mercado Pago services to third parties outside Mercado Libre’s Marketplace",
+      "risk": "Expected credit losses",
+      "risk_excerpt": "The Company closely monitors credit quality for all loans receivable on a recurring basis to assess and manage its exposure to credit risk."
+    }
+  ],
+  "venue": "NASDAQ"
+}

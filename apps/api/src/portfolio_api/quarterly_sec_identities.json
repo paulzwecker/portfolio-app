@@ -142,5 +142,13 @@
     "cik": "0001046179",
     "sec_name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
     "sec_ticker": "TSM"
+  },
+  {
+    "ticker": "UBER",
+    "venue": "NYSE",
+    "name": "Uber Technologies",
+    "cik": "0001543151",
+    "sec_name": "Uber Technologies, Inc",
+    "sec_ticker": "UBER"
   }
 ]

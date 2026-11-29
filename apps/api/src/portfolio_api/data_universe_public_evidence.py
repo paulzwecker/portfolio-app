@@ -88,6 +88,17 @@ class _ReleaseHTML(HTMLParser):
                 self._cell.append(data)
 
 
+def filing_html_text(raw: bytes) -> tuple[str, list[str]]:
+    """Preserve issuer table rows, notes and visible text in source order."""
+    parser = _ReleaseHTML()
+    parser.feed(raw.decode("utf-8-sig"))
+    visible = " ".join(" ".join(parser.visible).split())
+    tables = ["\n".join(" | ".join(row) for row in table) for table in parser.tables if table]
+    # The text layer also contains headings, units, notes and image-backed slide text.
+    sections = [*tables, "\n".join(s.strip() for s in parser.visible if s.strip())]
+    return visible, sections
+
+
 def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", value.replace("\xa0", " ")).strip()
 

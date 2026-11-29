@@ -1,7 +1,7 @@
 import hashlib
 
 import pytest
-from preview import inspect_filing
+from preview import inspect_filing, numeric_words
 
 DOC = b"""<html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
  xmlns:x="http://www.xbrl.org/2003/instance" xmlns:d="http://xbrl.org/2006/xbrldi">
@@ -39,3 +39,9 @@ def test_rejects_changed_bytes_or_missing_passage():
         list(inspect_filing("0000000001", FILING, DOC + b" "))
     with pytest.raises(ValueError, match="passage"):
         list(inspect_filing("0000000001", {**FILING, "risk_excerpt": "invented"}, DOC))
+
+
+def test_reported_numeric_words():
+    assert numeric_words("No") == 0
+    assert numeric_words("five million") == 5_000_000
+    assert numeric_words("unavailable") is None

@@ -31,6 +31,27 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 
+def import_companyfacts(session, company, cik, companyfacts, observed):
+    return ingest_sec_company_facts(
+        session,
+        company,
+        cik,
+        RawProviderRecord(
+            domain=ExternalDataDomain.REPORTED_FUNDAMENTALS,
+            provider_id="sec_edgar",
+            provider_schema_version="companyfacts-v1",
+            source_record_id=f"CIK{cik}",
+            source_url=AnyHttpUrl(
+                f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+            ),
+            media_type="application/json",
+            retrieved_at=observed,
+            payload=companyfacts,
+            payload_sha256=hashlib.sha256(companyfacts).hexdigest(),
+        ),
+    )
+
+
 def import_history(session, company, manifest, directory, submissions, companyfacts):
     cik = manifest["cik"]
     lock_sec_mapping_writes(session)
@@ -56,24 +77,7 @@ def import_history(session, company, manifest, directory, submissions, companyfa
         subjects=(CanonicalSubjectRef(kind=CanonicalSubjectKind.COMPANY, id=company),),
     )
     ingest_sec_submissions(session, query, [record], {company: cik})
-    result = ingest_sec_company_facts(
-        session,
-        company,
-        cik,
-        RawProviderRecord(
-            domain=ExternalDataDomain.REPORTED_FUNDAMENTALS,
-            provider_id="sec_edgar",
-            provider_schema_version="companyfacts-v1",
-            source_record_id=f"CIK{cik}",
-            source_url=AnyHttpUrl(
-                f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
-            ),
-            media_type="application/json",
-            retrieved_at=observed,
-            payload=companyfacts,
-            payload_sha256=hashlib.sha256(companyfacts).hexdigest(),
-        ),
-    )
+    result = import_companyfacts(session, company, cik, companyfacts, observed)
     recent = json.loads(submissions)["filings"]["recent"]
     counts = []
     for filing in manifest["filings"]:

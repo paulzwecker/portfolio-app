@@ -1,0 +1,52 @@
+{
+  "ticker": "CELH",
+  "cik": "0001341766",
+  "filings": [
+    {
+      "accession": "0001341766-26-000039",
+      "period": "2026-03-31",
+      "filed": "2026-05-07",
+      "form": "10-Q",
+      "document": "celh-20260331.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000039/celh-20260331.htm",
+      "file": "0001341766-26-000039-celh-20260331.htm",
+      "sha256": "8b6198d83e351bdb2def116b6442ea6caec01a5478df0a396d53d4883a09336e",
+      "kind": "xbrl",
+      "outlook": "Alani Nu integration and demand",
+      "outlook_excerpt": "The Alani Nu Acquisition resulted in the recognition of $ 737.0 million of goodwill, attributable to anticipated revenue synergies, combined distribution capabilities and operational and administrative cost efficiencies.",
+      "risk": "Distribution costs and order timing",
+      "risk_excerpt": "Freight costs also contributed to margin compression, driven by integration-related freight disruptions, increased freeze protection and tariffs."
+    },
+    {
+      "accession": "0001341766-26-000050",
+      "period": "2026-06-30",
+      "filed": "2026-08-06",
+      "form": "10-Q",
+      "document": "celh-20260630.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000050/celh-20260630.htm",
+      "file": "0001341766-26-000050-celh-20260630.htm",
+      "sha256": "d67dd306d7c2a954827d3d1f8d5bd47f5531326498d1bd954b443d66083daf3b",
+      "kind": "xbrl",
+      "outlook": "Alani Nu integration and demand",
+      "outlook_excerpt": "Alani Nu benefited from strong demand and successful innovation as well as distribution expansion, partially offset by discontinued non-core SKUs, and an increase in promotional activity as a percentage of revenue.",
+      "risk": "Distribution costs and order timing",
+      "risk_excerpt": "This decrease was primarily driven by increased trade and promotional investment as a percentage of revenue, shipment timing related to inventory rebalancing, softness in the club channel and a planned moderation in innovation activity, as well as SKU optimization initiatives implemented in conjunction with the integration of our acquisitions and Alani Nu’s distribution transition."
+    },
+    {
+      "accession": "0001341766-26-000062",
+      "period": "2026-09-30",
+      "filed": "2026-11-05",
+      "form": "10-Q",
+      "document": "celh-20260930.htm",
+      "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000062/celh-20260930.htm",
+      "file": "0001341766-26-000062-celh-20260930.htm",
+      "sha256": "1bafd1298d82d0ef862d61cfac2fa6d1f10f00d6c4af7d4ea3638ccf9ad72962",
+      "kind": "xbrl",
+      "outlook": "Alani Nu integration and demand",
+      "outlook_excerpt": "Alani Nu further benefited from strong consumer demand and successful innovation as well as distribution expansion, partially offset by discontinued non-core SKUs and channel mix, including a higher mix of DSD sales.",
+      "risk": "Distribution costs and order timing",
+      "risk_excerpt": "This decrease was primarily driven by SKU optimization initiatives, a decline in order volume from our largest distributor related to inventory rebalancing and softness in the club channel."
+    }
+  ],
+  "venue": "NASDAQ"
+}

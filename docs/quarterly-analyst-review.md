@@ -4,7 +4,7 @@ The quarterly analyst registers one source at a time. The existing Operating KPI
 
 ## Record SEC identities
 
-The [issuer catalog](../apps/api/src/portfolio_api/quarterly_sec_identities.json) records the canonical exchange and ticker, company name, ten-digit SEC CIK, SEC name and SEC ticker. Each entry was checked against SEC submissions and the three disclosures used for quarterly coverage. Novo Nordisk's Copenhagen B shares and the NVO ADR share an issuer. Adyen and Uber use issuer releases for this workflow. Booking already has a reviewed CIK. [Novo Nordisk share information](https://www.novonordisk.com/investors/stock-information.html)
+The [issuer catalog](../apps/api/src/portfolio_api/quarterly_sec_identities.json) records the canonical exchange and ticker, company name, ten-digit SEC CIK, SEC name and SEC ticker. Each entry was checked against SEC submissions and the three disclosures used for quarterly coverage. Novo Nordisk's Copenhagen B shares and the NVO ADR share an issuer. Adyen and Uber use issuer releases for the KPI workflow. Uber’s reviewed EDGAR identity also links its primary financial filings. Booking already has a reviewed CIK. [Novo Nordisk share information](https://www.novonordisk.com/investors/stock-information.html)
 
 Run the read-only preview against the configured target. The report contains private company identifiers and belongs outside Git.
 
@@ -12,7 +12,7 @@ Run the read-only preview against the configured target. The report contains pri
 python -m portfolio_api.quarterly_sec_mappings --target "$target" > "$preview"
 ```
 
-At the authorized release, check the target, all 18 identities, the recovery point and expected inserts. Apply the exact fingerprint from that report. Rerun the preview and check that all 18 rows are existing. The command uses the app's database target, schema and production write guards. A changed target or preview requires a new comparison. Conflicts abort the whole transaction.
+At the authorized release, check the target, all 19 identities, the recovery point and expected inserts. Apply the exact fingerprint from that report. Rerun the preview and check that all 19 rows are existing. The command uses the app's database target, schema and production write guards. A changed target or preview requires a new comparison. Conflicts abort the whole transaction.
 
 ```sh
 python -m portfolio_api.quarterly_sec_mappings --target "$target" \

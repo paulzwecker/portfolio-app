@@ -22,18 +22,34 @@ def measures(node):
     return "*".join(content(m) for m in node.iter(INSTANCE + "measure"))
 
 
-def inspect_filing(cik, filing, payload):
+def numeric_words(display):
+    words = display.casefold().split()
+    values = {
+        word: value
+        for value, word in enumerate(
+            "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+        )
+    }
+    values.update(no=0, none=0)
+    multipliers = {"hundred": 100, "thousand": 1000, "million": 10**6, "billion": 10**9}
+    if len(words) == 1 and words[0] in values:
+        return Decimal(values[words[0]])
+    if len(words) == 2 and words[0] in values and words[1] in multipliers:
+        return Decimal(values[words[0]] * multipliers[words[1]])
+    return None
+
+
+def inspect_filing(cik, filing, payload, *, passages=True):
     if hashlib.sha256(payload).hexdigest() != filing["sha256"]:
         raise ValueError("Primary filing checksum differs from reviewed source")
     root = ET.fromstring(payload)
     identity = {e.get("name"): content(e) for e in root.iter(IX + "nonNumeric")}
-    if (
-        identity.get("dei:EntityCentralIndexKey") != cik
-        or identity.get("dei:DocumentType") != "10-Q"
-    ):
+    if identity.get("dei:EntityCentralIndexKey") != cik or identity.get(
+        "dei:DocumentType"
+    ) != filing.get("form", "10-Q"):
         raise ValueError("Unexpected issuer or form")
     text = " ".join(" ".join(root.itertext()).split())
-    for key in ("outlook_excerpt", "risk_excerpt"):
+    for key in ("outlook_excerpt", "risk_excerpt") if passages else ():
         if filing[key] not in text:
             raise ValueError(f"Missing cited passage: {key}")
     contexts = {e.attrib["id"]: e for e in root.iter(INSTANCE + "context")}
@@ -59,13 +75,15 @@ def inspect_filing(cik, filing, payload):
         fmt = e.get("format", "")
         number = None
         if e.get("{http://www.w3.org/2001/XMLSchema-instance}nil") != "true":
-            if fmt == "ixt:fixed-zero":
+            if fmt.split(":")[-1] in ("fixed-zero", "zerodash", "numdash"):
                 number = Decimal(0)
-            elif fmt == "ixt-sec:numwordsen" and raw == "two":
-                number = Decimal(2)
-            elif fmt in ("", "ixt:num-dot-decimal") and re.fullmatch(
-                r"[+-]?[\d,.]+", raw
-            ):
+            elif fmt == "ixt-sec:numwordsen":
+                number = numeric_words(raw)
+            elif fmt.split(":")[-1] in (
+                "",
+                "num-dot-decimal",
+                "numdotdecimal",
+            ) and re.fullmatch(r"[+-]?[\d,.]+", raw):
                 number = Decimal(raw.replace(",", ""))
         if number is not None:
             number = number.scaleb(int(e.get("scale", 0)))

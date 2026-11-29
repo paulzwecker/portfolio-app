@@ -5241,9 +5241,20 @@ class FilingStatement(Contract):
     topic: str
     summary: str
     excerpt: str
+    source: AnyHttpUrl | None = None
+
+
+class FilingMaterial(Contract):
+    label: str
+    source: AnyHttpUrl
+    published: date
+    sha256: str
+    sections: list[str]
 
 
 class FilingInspectionRead(Contract):
+    form: str = "10-Q"
+    materials: list[FilingMaterial] = Field(default_factory=list)
     accession: str
     period: date
     filed: date
