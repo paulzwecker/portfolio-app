@@ -11,10 +11,10 @@ import {
   type InvestmentThesisStream,
 } from "@/lib/domain-contracts";
 import {
-  claimStatuses, conditionTypes, isModelNarrative, sourceLink, sourceRelationships, yearLabel,
+  assumptionAmount, claimStatuses, conditionTypes, isModelNarrative, sourceLink, sourceRelationships, yearLabel,
   type NarrativeCondition,
 } from "@/lib/model-narrative";
-import { evidenceAmount, textLink, type ModelScope } from "./earnings-expectations/capture-form";
+import { textLink, type ModelScope } from "./earnings-expectations/capture-form";
 import { ModelNarrativeForm } from "./model-narrative-form";
 
 function ConditionCard({row, stream, review, openAssumptions}: {
@@ -36,7 +36,7 @@ function ConditionCard({row, stream, review, openAssumptions}: {
     <h4 className="break-words text-base font-semibold">{claim.statement}</h4>
     <div className="rounded-lg bg-muted/40 p-3">
       <p className="text-sm font-medium">{row.label} · {row.scenario} · {yearLabel(row.forecast_year)}</p>
-      <dl className="mt-2 grid grid-cols-2 gap-3">{figures.map(({label,value})=><div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-semibold tabular-nums">{value===null?"Unavailable":evidenceAmount(value,row.unit)}</dd></div>)}</dl>
+      <dl className="mt-2 grid grid-cols-2 gap-3">{figures.map(({label,value})=><div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-semibold tabular-nums">{value===null?"Unavailable":assumptionAmount(value,row.unit)}</dd></div>)}</dl>
     </div>
     {claim.uncertainty && <p className="break-words text-sm"><strong>Revisit if </strong>{claim.uncertainty}</p>}
     <details className="border-t pt-2 text-sm"><summary className="cursor-pointer font-semibold">Evidence and history</summary>
