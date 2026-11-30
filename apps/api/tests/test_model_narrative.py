@@ -80,7 +80,7 @@ def test_reviewed_source_scenarios_expose_named_inputs_in_their_actual_scope() -
     inputs = SourceScenarioInput.model_validate(
         {
             "profile": "P-SPGI",
-            "cells": {"E16": "0.04", "J16": "0.07", "O16": "0.10"},
+            "cells": {"E16": "0.04", "J16": "0.07", "O16": "0.10", "C205": "0.025"},
             "component_cells": {},
             "ordinary_per_receipt": "1",
             "source_currency_per_usd": "1",
@@ -89,6 +89,8 @@ def test_reviewed_source_scenarios_expose_named_inputs_in_their_actual_scope() -
     values = _source_values(inputs)
     assert values["BASE", 1, "remainco_revenue_growth"] == Decimal("0.07")
     assert ("BASE", 1, "revenue_growth") not in values
+    assert values["BASE", 0, "remainco_terminal_growth"] == Decimal("0.025")
+    assert ("BASE", 0, "terminal_growth") not in values
 
 
 @pytest.mark.integration
