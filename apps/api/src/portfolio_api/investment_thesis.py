@@ -75,6 +75,7 @@ def publish_investment_thesis_revision(
             )
         return duplicate, "ALREADY_PUBLISHED"
 
+    # The company row lock serializes all publishers of this stream, including its first revision.
     previous = session.scalar(
         select(InvestmentThesisRevision)
         .where(
@@ -83,7 +84,6 @@ def publish_investment_thesis_revision(
         )
         .order_by(InvestmentThesisRevision.revision_number.desc())
         .limit(1)
-        .with_for_update()
     )
     expected_base = previous.id if previous is not None else None
     if value.supersedes_revision_id != expected_base:
