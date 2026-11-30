@@ -2345,3 +2345,102 @@ test("uploaded activity-only listing cannot disappear from preview identity evid
     page.getByLabel("Ledger review result", { exact: true }),
   ).toHaveCount(0);
 });
+
+test("approved screenshot enters a reconciled ledger review without retyping the dividend", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  const receipt = {
+    id: "88888888-8888-4888-8888-888888888888",
+    portfolio_id: ledgerPortfolioId,
+    approved_at: "2026-01-30T09:00:00Z",
+    draft: {
+      source_sha256: "d".repeat(64),
+      account_label: "Synthetic custody",
+      broker_reference: "SYN-123",
+      kind: "DIVIDEND",
+      booking_date: "2026-01-15",
+      currency: "EUR",
+      listing_id: ledgerAnchor.listings[0].listing_id,
+      gross_cash: "2.10",
+      fees: "0",
+      taxes: "1",
+    },
+    listing: ledgerAnchor.listings[0],
+    cash_effect: "1.1",
+    quantity_effect: null,
+    review_sha256: "e".repeat(64),
+  };
+  await page.route("**/activity-captures", (route) =>
+    route.fulfill({ json: { items: [receipt], has_more: false } }),
+  );
+  await page.getByLabel(acknowledgement, { exact: true }).check();
+  await page
+    .getByRole("button", { name: "Reconcile opening balances", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add settled activity", exact: true })
+    .click();
+  await page
+    .getByText("Add from approved screenshots", { exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Approved transaction", exact: true })
+    .selectOption(receipt.id);
+  await page
+    .getByRole("button", { name: "Add to review", exact: true })
+    .click();
+  const entry = page.getByRole("group", {
+    name: "Activity record 1",
+    exact: true,
+  });
+  await expect(
+    entry.getByText("Dividend · SYNF", { exact: true }),
+  ).toBeVisible();
+  await expect(entry).toContainText("Gross 2.10 EUR · Fees 0 · Tax 1");
+  await expect(
+    entry.getByRole("combobox", { name: "Account", exact: true }),
+  ).toHaveValue("");
+  await expect(entry.getByLabel("Booking timestamp")).toHaveValue(
+    "2026-01-15T",
+  );
+  await expect(
+    page.getByRole("option", { name: /SYN-123 · In this review/ }),
+  ).toHaveAttribute("disabled", "");
+  await expect(
+    page.getByRole("button", { name: "Add to review", exact: true }),
+  ).toBeDisabled();
+  expect(calls).toHaveLength(1);
+  const accountId = JSON.parse(calls[0].text).accounts[0].account_id;
+  await entry
+    .getByRole("combobox", { name: "Account", exact: true })
+    .selectOption(accountId);
+  await entry.getByLabel("Booking timestamp").fill("2026-01-15T15:40:00+01:00");
+  await page
+    .getByLabel("Review cutoff timestamp")
+    .fill("2026-01-31T23:59:59+01:00");
+  await page
+    .getByRole("button", { name: "Review activity", exact: true })
+    .click();
+  await expect(
+    page.getByText("Opening balances reconciled", { exact: true }),
+  ).toBeVisible();
+  expect(JSON.parse(calls[1].text).activity).toEqual([
+    {
+      id: receipt.id,
+      account_id: accountId,
+      kind: "DIVIDEND",
+      sequence: 1,
+      effective_at: "2026-01-15T15:40:00+01:00",
+      currency: "EUR",
+      listing_id: receipt.listing.listing_id,
+      gross_cash: "2.10",
+      fees: "0",
+      taxes: "1",
+      evidence: {
+        source_sha256: receipt.draft.source_sha256,
+        source_record_id: "booking",
+      },
+    },
+  ]);
+});

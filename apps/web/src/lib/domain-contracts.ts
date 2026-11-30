@@ -3027,7 +3027,9 @@ export function isSnapshotRead(v: unknown): v is HoldingSnapshot {
   return isRecord(v) && isSnapshot(v);
 }
 
-function isLedgerListing(value: unknown): boolean {
+export function isLedgerListing(
+  value: unknown,
+): value is PortfolioLedgerAnchor["listings"][number] {
   return (
     isRecord(value) &&
     uuid(value.listing_id) &&

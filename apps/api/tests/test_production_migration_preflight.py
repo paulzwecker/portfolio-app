@@ -383,7 +383,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/4c9adf7e1632->f8194e6c2ad0"
+        "ep-floral-cake-bae16liy/neondb/f8194e6c2ad0->aa72d8c31e50"
     )
 
 
@@ -675,13 +675,13 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "4c9adf7e1632"
-    assert RELEASE_HEAD == "f8194e6c2ad0"
+    assert PRODUCTION_BASE_REVISION == "f8194e6c2ad0"
+    assert RELEASE_HEAD == "aa72d8c31e50"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
     ):
-        migration_required({"f31b9056e7a4"}, {RELEASE_HEAD})
+        migration_required({"4c9adf7e1632"}, {RELEASE_HEAD})
     # A stale repository checkout and an old target confirmation are not sufficient.
     with pytest.raises(
         ProductionMigrationPreflightError, match="repository_migration_head_unexpected"
@@ -694,17 +694,17 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
 @pytest.mark.parametrize(
     "post_counts,error",
     [
-        ({"companies": 3, "earnings_expectation_captures": 0}, "missing_or_populated"),
+        ({"companies": 3}, "missing_or_populated"),
         (
-            {"companies": 3, "earnings_expectation_captures": 0, "expectation_review_decisions": 1},
+            {"companies": 3, "portfolio_activity_captures": 1},
             "missing_or_populated",
         ),
         (
-            {"companies": 2, "earnings_expectation_captures": 0, "expectation_review_decisions": 0},
+            {"companies": 2, "portfolio_activity_captures": 0},
             "original_table_counts_changed",
         ),
         (
-            {"other": 3, "earnings_expectation_captures": 0, "expectation_review_decisions": 0},
+            {"other": 3, "portfolio_activity_captures": 0},
             "original_table_counts_changed",
         ),
     ],
@@ -731,7 +731,7 @@ def test_release_requires_a_populated_recovery_before_contacting_neon(
 
 
 @pytest.mark.integration
-def test_additive_earnings_transition_preserves_populated_inventory_and_is_retryable(
+def test_additive_activity_transition_preserves_populated_inventory_and_is_retryable(
     postgres_engine: Engine,
 ) -> None:
     config = alembic_config()

@@ -2138,6 +2138,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/activity-captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity Captures */
+        get: operations["get_activity_captures_v1_portfolios__portfolio_id__activity_captures_get"];
+        put?: never;
+        /** Approve Activity Capture */
+        post: operations["approve_activity_capture_v1_portfolios__portfolio_id__activity_captures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/activity-captures/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Activity Capture */
+        post: operations["preview_activity_capture_v1_portfolios__portfolio_id__activity_captures_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/activity-captures/{receipt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity Capture */
+        get: operations["get_activity_capture_v1_portfolios__portfolio_id__activity_captures__receipt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/decisions": {
         parameters: {
             query?: never;
@@ -3669,6 +3721,65 @@ export interface components {
          * @enum {string}
          */
         CandidateResearchStage: "DISCOVERY" | "INITIAL_SCREEN" | "QUALITY_DURABILITY" | "FUNDAMENTAL_COMPOUNDING" | "DEEP_DIVE" | "RESOLUTION";
+        /** CaptureApproval */
+        CaptureApproval: {
+            /** Acknowledged Duplicate Id */
+            acknowledged_duplicate_id?: string | null;
+            /** Draft */
+            draft: components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"];
+            /** Expected Review Sha256 */
+            expected_review_sha256: string;
+        };
+        /** CaptureHistory */
+        CaptureHistory: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["CaptureReceipt"][];
+        };
+        /** CapturePreview */
+        CapturePreview: {
+            /** Cash Effect */
+            cash_effect: string;
+            /** Draft */
+            draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"];
+            /** Existing Id */
+            existing_id: string | null;
+            listing: components["schemas"]["LedgerListingRead"] | null;
+            /** Possible Duplicate Id */
+            possible_duplicate_id: string | null;
+            /** Quantity Effect */
+            quantity_effect: string | null;
+            /** Review Sha256 */
+            review_sha256: string;
+        };
+        /** CaptureReceipt */
+        CaptureReceipt: {
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /** Cash Effect */
+            cash_effect: string;
+            /** Draft */
+            draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            listing: components["schemas"]["LedgerListingRead"] | null;
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Quantity Effect */
+            quantity_effect: string | null;
+            /** Review Sha256 */
+            review_sha256: string;
+        };
         /** CapturedObservation */
         CapturedObservation: {
             /**
@@ -3717,6 +3828,52 @@ export interface components {
             unit: string;
             /** Value */
             value: string;
+        };
+        /** CashBooking */
+        "CashBooking-Input": {
+            /** Account Label */
+            account_label: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "DEPOSIT" | "WITHDRAWAL" | "FEE" | "TAX";
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** CashBooking */
+        "CashBooking-Output": {
+            /** Account Label */
+            account_label: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "DEPOSIT" | "WITHDRAWAL" | "FEE" | "TAX";
+            /** Source Sha256 */
+            source_sha256: string;
         };
         /** CashInput */
         "CashInput-Input": {
@@ -5649,6 +5806,70 @@ export interface components {
             valuation_venue: string | null;
             /** Value */
             value: string | null;
+        };
+        /** DividendBooking */
+        "DividendBooking-Input": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /** Fees */
+            fees: number | string;
+            /** Gross Cash */
+            gross_cash: number | string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "DIVIDEND";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Taxes */
+            taxes: number | string;
+        };
+        /** DividendBooking */
+        "DividendBooking-Output": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /** Fees */
+            fees: string;
+            /** Gross Cash */
+            gross_cash: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "DIVIDEND";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Taxes */
+            taxes: string;
         };
         /** Draft */
         Draft: {
@@ -11742,6 +11963,62 @@ export interface components {
             /** Replayed */
             replayed: boolean;
         };
+        /** NetDividendBooking */
+        "NetDividendBooking-Input": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "DIVIDEND";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Net Cash */
+            net_cash: number | string;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** NetDividendBooking */
+        "NetDividendBooking-Output": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "DIVIDEND";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Net Cash */
+            net_cash: string;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
         /** ObservationProposalChange */
         ObservationProposalChange: {
             /** Metric Key */
@@ -15788,6 +16065,82 @@ export interface components {
          * @enum {string}
          */
         ThesisWatchClassification: "NOISE" | "INCREMENTAL" | "MAJOR-STRUCTURAL";
+        /** TradeBooking */
+        "TradeBooking-Input": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /** Fees */
+            fees: number | string;
+            /** Gross Cash */
+            gross_cash: number | string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BUY" | "SELL";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Quantity */
+            quantity: number | string;
+            /** Settlement Date */
+            settlement_date?: string | null;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Taxes */
+            taxes: number | string;
+            /** Trade Date */
+            trade_date?: string | null;
+        };
+        /** TradeBooking */
+        "TradeBooking-Output": {
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Broker Reference */
+            broker_reference?: string | null;
+            /** Currency */
+            currency: string;
+            /** Fees */
+            fees: string;
+            /** Gross Cash */
+            gross_cash: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BUY" | "SELL";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Quantity */
+            quantity: string;
+            /** Settlement Date */
+            settlement_date?: string | null;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Taxes */
+            taxes: string;
+            /** Trade Date */
+            trade_date?: string | null;
+        };
         /** UniverseEstimateMomentumRead */
         UniverseEstimateMomentumRead: {
             company: components["schemas"]["CompanyRead"];
@@ -20390,6 +20743,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_captures_v1_portfolios__portfolio_id__activity_captures_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_activity_capture_v1_portfolios__portfolio_id__activity_captures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_activity_capture_v1_portfolios__portfolio_id__activity_captures_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapturePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_capture_v1_portfolios__portfolio_id__activity_captures__receipt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureReceipt"];
                 };
             };
             /** @description Validation Error */

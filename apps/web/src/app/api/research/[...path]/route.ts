@@ -146,6 +146,14 @@ import {
   isSourceDocument,
   isReportedFundamentalDefinitions,
 } from "@/lib/domain-contracts";
+import {
+  isActivityApproval,
+  isActivityDraft,
+  isActivityHistory,
+  isActivityPreview,
+  isActivityReceipt,
+  sameActivityDraft,
+} from "@/lib/activity-capture-contracts";
 import { webAccessRejection } from "@/lib/server-access";
 
 export const dynamic = "force-dynamic";
@@ -178,6 +186,18 @@ const comparisonPath = new RegExp(
   "i",
 );
 const exactUuid = new RegExp(`^${expectationUuid}$`, "i");
+const activitiesPath = new RegExp(
+  `^portfolios/${expectationUuid}/activity-captures$`,
+  "i",
+);
+const activityReceiptPath = new RegExp(
+  `^portfolios/${expectationUuid}/activity-captures/${expectationUuid}$`,
+  "i",
+);
+const activityPreviewPath = new RegExp(
+  `^portfolios/${expectationUuid}/activity-captures/preview$`,
+  "i",
+);
 const ledgerPreviewPath = new RegExp(`^portfolios/${id}/ledger/preview$`);
 const ledgerListingPath = new RegExp(`^portfolios/${id}/ledger/listings$`);
 const ledgerCandidatesPath = new RegExp(`^portfolios/${id}/ledger/candidates$`);
@@ -215,6 +235,12 @@ const writable = new RegExp(
 );
 
 function validWrite(path: string, data: unknown): boolean {
+  if (activityPreviewPath.test(path)) return isActivityPreview(data);
+  if (activitiesPath.test(path))
+    return (
+      isActivityReceipt(data) &&
+      data.portfolio_id === path.split("/")[1].toLowerCase()
+    );
   if (capturePath.test(path))
     return (
       isExpectationCapture(data) &&
@@ -346,6 +372,19 @@ function validWrite(path: string, data: unknown): boolean {
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (activityReceiptPath.test(path))
+    return (
+      isActivityReceipt(data) &&
+      data.portfolio_id === path.split("/")[1].toLowerCase() &&
+      data.id === path.split("/")[3].toLowerCase()
+    );
+  if (activitiesPath.test(path))
+    return (
+      isActivityHistory(data) &&
+      data.items.every(
+        (r) => r.portfolio_id === path.split("/")[1].toLowerCase(),
+      )
+    );
   if (decisionPath.test(path))
     return (
       isExpectationDecisions(data) &&
@@ -595,6 +634,9 @@ async function proxy(request: Request, path: string[]) {
   const joined = path.join("/");
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
+    !activitiesPath.test(joined) &&
+    !(request.method === "GET" && activityReceiptPath.test(joined)) &&
+    !(request.method === "POST" && activityPreviewPath.test(joined)) &&
     !capturePath.test(joined) &&
     !decisionPath.test(joined) &&
     !(
@@ -617,6 +659,20 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (activitiesPath.test(joined) && request.method === "GET") {
+      for (const [key, value] of search.entries()) {
+        const bounded =
+          key === "limit"
+            ? /^[1-9]\d?$|^100$/.test(value)
+            : key === "offset" && /^(?:0|[1-9]\d{0,7})$/.test(value);
+        if (!bounded || search.getAll(key).length !== 1)
+          return Response.json(
+            { detail: "Invalid activity page." },
+            { status: 400, headers },
+          );
+        url.searchParams.set(key, value);
+      }
+    }
     if (request.method === "GET" && capturePath.test(joined)) {
       for (const key of ["model_id", "listing_id"]) {
         const entries = search.getAll(key);
@@ -1008,6 +1064,14 @@ async function proxy(request: Request, path: string[]) {
         try {
           submitted = JSON.parse(body);
           if (
+            (activityPreviewPath.test(joined) && !isActivityDraft(submitted)) ||
+            (activitiesPath.test(joined) && !isActivityApproval(submitted))
+          )
+            return Response.json(
+              { detail: "Check the transaction fields and amounts." },
+              { status: 422, headers },
+            );
+          if (
             (capturePath.test(joined) && !isCaptureRequest(submitted)) ||
             (decisionPath.test(joined) && !isDecisionRequest(submitted))
           )
@@ -1118,6 +1182,25 @@ async function proxy(request: Request, path: string[]) {
               : "The evidence, accepted model or previous decision changed. Refresh this review.";
         return Response.json({ detail }, { status: response.status, headers });
       }
+      if (activitiesPath.test(joined) || activityPreviewPath.test(joined)) {
+        const messages: Record<number, string> = {
+          403: "Activity approval requires portfolio owner access.",
+          404: "The portfolio or selected listing is unavailable.",
+          409: "This transaction conflicts with a saved receipt or its preview changed. Check recent activity, then preview again.",
+          422: "Check the booking date, currency, listing, gross amount, fees and taxes against your confirmation.",
+        };
+        return Response.json(
+          {
+            detail:
+              messages[response.status] ||
+              "Activity is temporarily unavailable. Check your recent activity before retrying.",
+          },
+          {
+            status: messages[response.status] ? response.status : 503,
+            headers,
+          },
+        );
+      }
       const message =
         response.status === 403 && ledgerBodyPath.test(joined)
           ? "Ledger writes require separate server-side owner authorization."
@@ -1165,6 +1248,16 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (activityPreviewPath.test(joined) &&
+        (!isActivityDraft(submitted) ||
+          !isActivityPreview(data) ||
+          !sameActivityDraft(submitted, data.draft))) ||
+      (activitiesPath.test(joined) &&
+        request.method === "POST" &&
+        (!isActivityApproval(submitted) ||
+          !isActivityReceipt(data) ||
+          !sameActivityDraft(submitted.draft, data.draft) ||
+          data.review_sha256 !== submitted.expected_review_sha256)) ||
       (request.method === "GET" &&
         capturePath.test(joined) &&
         (!isExpectationCaptures(data) ||

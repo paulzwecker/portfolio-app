@@ -26,6 +26,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from portfolio_api import activity_captures as captures
 from portfolio_api import candidate_pipeline as candidate_research
 from portfolio_api import company_agent_context as agent_context_ops
 from portfolio_api import company_observation_proposals as observation_proposal_ops
@@ -2606,6 +2607,42 @@ def get_snapshots(portfolio_id: UUID, db: Db) -> list[s.SnapshotRead]:
             .order_by(HoldingSnapshot.effective_at.desc())
         )
     ]
+
+
+@router.get("/portfolios/{portfolio_id}/activity-captures", response_model=captures.CaptureHistory)
+def get_activity_captures(
+    portfolio_id: UUID,
+    db: LedgerDb,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=2_147_483_647),
+) -> captures.CaptureHistory:
+    return captures.history(db, portfolio_id, limit, offset)
+
+
+@router.post(
+    "/portfolios/{portfolio_id}/activity-captures/preview", response_model=captures.CapturePreview
+)
+def preview_activity_capture(
+    portfolio_id: UUID, value: captures.ActivityDraft, db: LedgerDb
+) -> captures.CapturePreview:
+    return captures.preview_capture(db, portfolio_id, value)
+
+
+@router.post("/portfolios/{portfolio_id}/activity-captures", response_model=captures.CaptureReceipt)
+def approve_activity_capture(
+    portfolio_id: UUID, value: captures.CaptureApproval, db: LedgerWriteDb
+) -> captures.CaptureReceipt:
+    return captures.approve_capture(db, portfolio_id, value)
+
+
+@router.get(
+    "/portfolios/{portfolio_id}/activity-captures/{receipt_id}",
+    response_model=captures.CaptureReceipt,
+)
+def get_activity_capture(
+    portfolio_id: UUID, receipt_id: UUID, db: LedgerDb
+) -> captures.CaptureReceipt:
+    return captures.get_receipt(db, portfolio_id, receipt_id)
 
 
 @router.get(

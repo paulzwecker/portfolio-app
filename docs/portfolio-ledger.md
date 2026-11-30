@@ -7,6 +7,20 @@ owns cutover/ownership boundaries. Candidate review and publication have separat
 authorization. Immutable snapshots retain read-model history; strategic targets
 have independent ownership.
 
+## Capture a broker transaction
+
+Open **Portfolio → Add activity** and select or paste a PNG or JPEG showing one settled transaction. Crop a transaction list to the individual booking first. The browser reads English and German text on the device. Keep the original confirmation for your records.
+
+Review the extracted fields beside the image. Choose the broker account and, for a trade or dividend, the exact exchange listing. Compare gross cash, fees, withholding and the final signed credit or debit with the confirmation. For a dividend showing only the final credit, choose **Net credit only** and its settlement currency. Its gross amount and deductions stay unknown. Enter an explicit zero only when the evidence supports it. Cash deposits and withdrawals use the amount in the account currency. Internal transfers need the paired records described below.
+
+Preview is read-only. Approval saves the structured transaction, its screenshot fingerprint and a receipt in this portfolio’s activity history. The screenshot and its full extracted text stay on the device. Reusing an identical source returns the saved receipt. A conflicting source or reference needs review, and a similar booking with a different source can be confirmed as a distinct transaction.
+
+To include an approved transaction in portfolio balances, open **Portfolio → Ledger**, build the evidenced opening and select the receipt in **Settled activity**. Complete the account mapping and any statement details still required. For a net-only dividend, supply the itemized statement and a gross, fee and tax breakdown that reconciles to the saved credit. Review the projected balances against the ending statement and use the existing publication flow. Approving a screenshot alone leaves the published snapshot in place.
+
+### Release
+
+Complete the preceding earnings migration and verify its production attestation at `f8194e6c2ad0` before merging the screenshot release. The manually dispatched **Reviewed portfolio activity migration** advances that exact schema to `aa72d8c31e50`. Follow the [guarded release procedure](deployment-and-migrations.md#schema-aware-release-check) with a fresh populated recovery point. Verify the empty `portfolio_activity_captures` table, preserved original inventory and unchanged earnings guards before promoting the attestation. The existing application runtime needs SELECT and INSERT on the new table. Keep its existing authenticated ledger write authorization and account/listing permissions. The capture uses an application-generated UUID. Downgrading a populated receipt table requires reviewed recovery.
+
 ## Contract and scope
 
 `portfolio-ledger-preview-v1` accepts one current complete snapshot, explicit

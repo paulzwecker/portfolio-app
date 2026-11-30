@@ -40,10 +40,11 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# Manually dispatched additive earnings release. Other schema transitions require review.
-PRODUCTION_BASE_REVISION = "4c9adf7e1632"
-RELEASE_HEAD = "f8194e6c2ad0"
-NEW_TABLE_TRIGGERS = {
+# One reviewed additive release at a time. Refuse to skip its earnings-schema prerequisite.
+PRODUCTION_BASE_REVISION = "f8194e6c2ad0"
+RELEASE_HEAD = "aa72d8c31e50"
+ACTIVITY_CAPTURE_TABLE = "portfolio_activity_captures"
+EARNINGS_TABLE_TRIGGERS = {
     "earnings_expectation_captures": "immutable_earnings_expectation_capture",
     "expectation_review_decisions": "immutable_expectation_review_decision",
 }
@@ -186,9 +187,9 @@ def _database_inventory(
 
 
 def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
-    if any(counts.get(table) != 0 for table in NEW_TABLE_TRIGGERS):
-        raise ProductionMigrationPreflightError("new_earnings_tables_missing_or_populated")
-    original = {name: count for name, count in counts.items() if name not in NEW_TABLE_TRIGGERS}
+    if counts.get(ACTIVITY_CAPTURE_TABLE) != 0:
+        raise ProductionMigrationPreflightError("activity_capture_table_missing_or_populated")
+    original = {name: count for name, count in counts.items() if name != ACTIVITY_CAPTURE_TABLE}
     if _inventory_fingerprint(original) != previous_fingerprint:
         raise ProductionMigrationPreflightError("original_table_counts_changed")
 
@@ -208,7 +209,7 @@ def _check_earnings_triggers(connection: Connection) -> None:
                  AND tg.tgqual IS NULL AND tg.tgattr = ''::int2vector"""
         )
     )
-    if set(map(tuple, rows)) != set(NEW_TABLE_TRIGGERS.items()):
+    if set(map(tuple, rows)) != set(EARNINGS_TABLE_TRIGGERS.items()):
         raise ProductionMigrationPreflightError("earnings_immutability_triggers_mismatch")
 
 

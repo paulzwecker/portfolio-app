@@ -577,6 +577,9 @@ def project_ledger(
 def preview_portfolio_ledger(
     session: Session, portfolio_id: UUID, value: c.PortfolioLedgerPreviewCreate
 ) -> c.PortfolioLedgerPreviewRead:
+    from portfolio_api.activity_captures import validate_ledger_sources
+
+    validate_ledger_sources(session, portfolio_id, value)
     anchor = portfolio_ledger_anchor(session, portfolio_id)
     ids = {p.listing_id for a in value.accounts for p in a.positions} | {
         a.listing_id

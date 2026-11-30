@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { AttentionCenter } from "@/components/attention-center";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -255,18 +255,26 @@ export function PortfolioWorkspace({ id }: { id: string }) {
           )
         }
         actions={
-          <a
-            href={
-              view.holdings_authority?.source === "ACCEPTED_LEDGER"
-                ? "/portfolio/ledger"
-                : "#holdings-confirmation"
-            }
-            className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {view.holdings_authority?.source === "ACCEPTED_LEDGER"
-              ? "Review ledger"
-              : "Confirm holdings"}
-          </a>
+          <>
+            <Button asChild>
+              <Link href={`/portfolio/activity?portfolio=${id}`}>
+                <Plus aria-hidden="true" />
+                Add activity
+              </Link>
+            </Button>
+            <a
+              href={
+                view.holdings_authority?.source === "ACCEPTED_LEDGER"
+                  ? `/portfolio/ledger?portfolio=${id}`
+                  : "#holdings-confirmation"
+              }
+              className="inline-flex min-h-10 items-center rounded-lg border px-4 text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {view.holdings_authority?.source === "ACCEPTED_LEDGER"
+                ? "Review ledger"
+                : "Confirm holdings"}
+            </a>
+          </>
         }
       />
       {view.portfolio.is_demo && <DemoNotice />}
@@ -325,7 +333,9 @@ export function PortfolioWorkspace({ id }: { id: string }) {
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/portfolio/ledger">Transaction ledger</Link>
+              <Link href={`/portfolio/ledger?portfolio=${id}`}>
+                Transaction ledger
+              </Link>
             </Button>
           </div>
           <div className="space-y-7">

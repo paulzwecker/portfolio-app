@@ -1,4 +1,5 @@
 import nextEnv from "@next/env";
+import { prepareActivityOcr } from "../../scripts/prepare-activity-ocr.mjs";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -17,4 +18,12 @@ const nextConfig = {
   turbopack: { root: repositoryRoot },
 };
 
-export default nextConfig;
+export default async function config(phase) {
+  if (
+    phase === "phase-development-server" ||
+    phase === "phase-production-build"
+  ) {
+    await prepareActivityOcr();
+  }
+  return nextConfig;
+}

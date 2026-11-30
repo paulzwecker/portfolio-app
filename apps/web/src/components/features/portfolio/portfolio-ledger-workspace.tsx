@@ -243,7 +243,10 @@ export function PortfolioLedgerWorkspace({
 
   return (
     <div className="space-y-7">
-      <Link className="text-sm underline underline-offset-4" href="/portfolio">
+      <Link
+        className="text-sm underline underline-offset-4"
+        href={`/portfolio?portfolio=${portfolioId}`}
+      >
         Back to portfolio
       </Link>
       <PageHeader
@@ -303,6 +306,7 @@ export function PortfolioLedgerWorkspace({
             </div>
           </PageSection>
           <PageSection
+            id="ledger-openings"
             title="Review opening balances"
             description="Enter each account’s opening balances from your statements. The combined balances are checked against your starting holdings."
           >

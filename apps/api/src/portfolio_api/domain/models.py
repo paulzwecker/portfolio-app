@@ -560,6 +560,32 @@ class CashPosition(Base):
     balance: Mapped[Decimal | None] = mapped_column(Numeric(28, 10))
 
 
+class PortfolioActivityCapture(Base):
+    """Owner-approved broker booking evidence, independent of reconciled balances."""
+
+    __tablename__ = "portfolio_activity_captures"
+    __table_args__ = (
+        UniqueConstraint("portfolio_id", "source_sha256", name="uq_activity_capture_source"),
+        UniqueConstraint(
+            "portfolio_id", "reference_sha256", name="uq_activity_capture_broker_reference"
+        ),
+        CheckConstraint("length(source_sha256) = 64", name="source_sha256"),
+        CheckConstraint("length(review_sha256) = 64", name="review_sha256"),
+        Index("ix_activity_capture_history", "portfolio_id", "approved_at", "id"),
+        Index("ix_activity_capture_similar", "portfolio_id", "booking_sha256"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id", ondelete="RESTRICT"))
+    listing_id: Mapped[UUID | None] = mapped_column(ForeignKey("listings.id", ondelete="RESTRICT"))
+    source_sha256: Mapped[str] = mapped_column(String(64))
+    review_sha256: Mapped[str] = mapped_column(String(64))
+    reference_sha256: Mapped[str | None] = mapped_column(String(64))
+    booking_sha256: Mapped[str] = mapped_column(String(64))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    draft: Mapped[dict[str, object]] = mapped_column(JSON)
+    listing: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+
+
 class PortfolioLedgerCandidate(Base):
     """Immutable candidate packet and replay, separate from canonical holdings."""
 
@@ -4180,6 +4206,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         HoldingSnapshot,
         HoldingPosition,
         CashPosition,
+        PortfolioActivityCapture,
         PortfolioLedgerCandidate,
         PortfolioLedgerReview,
         PortfolioLedgerPublication,

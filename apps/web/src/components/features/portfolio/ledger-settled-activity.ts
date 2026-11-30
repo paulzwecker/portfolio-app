@@ -1,3 +1,4 @@
+import type { ActivityReceipt } from "@/lib/activity-capture-contracts";
 import { isRecord, type PortfolioLedgerAnchor } from "@/lib/domain-contracts";
 import {
   inspectLedgerFile,
@@ -42,11 +43,76 @@ export type SettledActivityDraft = {
   destinationListingId?: string;
   destinationQuantity?: string;
   basisUnavailable?: boolean;
+  approvedCapture?: ActivityReceipt["draft"];
 };
+
+export function hasCaptureInReview(
+  entries: readonly SettledActivityDraft[],
+  receipt: ActivityReceipt,
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.id === receipt.id ||
+      entry.sourceSha256 === receipt.draft.source_sha256 ||
+      entry.destinationSourceSha256 === receipt.draft.source_sha256,
+  );
+}
+
+// A receipt binds the financial fields. The account mapping and source-local
+// booking time remain for the reviewer, who can also adjust the tie-break order.
+export function draftFromApprovedCapture(
+  receipt: ActivityReceipt,
+  entries: readonly SettledActivityDraft[],
+): SettledActivityDraft {
+  if (hasCaptureInReview(entries, receipt))
+    throw new Error("This screenshot is already in the review.");
+  const sequences = new Set(entries.map((entry) => entry.sequence));
+  let next = 1;
+  while (sequences.has(String(next))) next += 1;
+  if (entries.length >= 1000)
+    throw new Error("This review already contains 1,000 records.");
+  const source = receipt.draft;
+  const trade = source.kind === "BUY" || source.kind === "SELL";
+  return {
+    id: receipt.id,
+    accountId: "",
+    kind: source.kind,
+    sequence: String(next),
+    effectiveAt: source.booking_date + "T",
+    currency: source.currency,
+    amount: source.amount ?? "",
+    sourceSha256: source.net_cash != null ? "" : source.source_sha256,
+    sourceRecordId:
+      source.net_cash != null
+        ? source.broker_reference || `booking:${receipt.id}`
+        : "booking",
+    ...(trade || source.kind === "DIVIDEND"
+      ? {
+          listingId: source.listing_id ?? "",
+          grossCash: source.gross_cash ?? "",
+          fees: source.fees ?? "",
+          taxes: source.taxes ?? "",
+        }
+      : {}),
+    ...(trade
+      ? {
+          quantity: source.quantity ?? "",
+          tradeDate: source.trade_date ?? "",
+          settlementDate: source.settlement_date ?? "",
+        }
+      : {}),
+    approvedCapture: source,
+  };
+}
 
 const timestamp =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const amount = /^(?:0|[1-9]\d{0,17})(?:\.\d{1,10})?$/;
+// All ledger amounts share ten fractional places. Compare source amounts exactly.
+function scaledAmount(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole + fraction.padEnd(10, "0"));
+}
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export type SettledActivitySession = {
@@ -286,6 +352,13 @@ export function buildSettledActivityReview(
       throw new Error(
         `${label} needs a booking timestamp with seconds and an explicit UTC offset.`,
       );
+    if (
+      entry.approvedCapture &&
+      entry.effectiveAt.slice(0, 10) !== entry.approvedCapture.booking_date
+    )
+      throw new Error(
+        `${label} must use the booking date on the approved screenshot.`,
+      );
     const securityTransfer = entry.kind === "SECURITY_TRANSFER";
     if (!securityTransfer && !/^[A-Z]{3}$/.test(entry.currency))
       throw new Error(`${label} needs a currency.`);
@@ -369,6 +442,21 @@ export function buildSettledActivityReview(
         throw new Error(
           `${label} needs ${trade ? "positive exact quantity and " : ""}positive gross cash, and explicit nonnegative fees and taxes.`,
         );
+      const netCash = entry.approvedCapture?.net_cash;
+      if (netCash != null) {
+        if (!entry.sourceSha256)
+          throw new Error(`${label} needs the itemized dividend statement.`);
+        if (
+          !amount.test(netCash) ||
+          scaledAmount(entry.grossCash) -
+            scaledAmount(entry.fees) -
+            scaledAmount(entry.taxes) !==
+            scaledAmount(netCash)
+        )
+          throw new Error(
+            `${label} gross less fees and withholding must equal the approved net dividend.`,
+          );
+      }
       if (
         trade &&
         (!/^\d{4}-\d{2}-\d{2}$/.test(entry.tradeDate ?? "") ||

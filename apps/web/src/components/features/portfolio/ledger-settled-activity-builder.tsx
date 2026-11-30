@@ -2,13 +2,17 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { type ActivityReceipt } from "@/lib/activity-capture-contracts";
 import type { PortfolioLedgerAnchor } from "@/lib/domain-contracts";
 import type { LedgerReviewFile } from "./portfolio-ledger-data";
 import { restoreOpeningReview } from "./ledger-opening-draft";
+import { LedgerCaptureFields } from "./ledger-capture-fields";
+import { LedgerCapturePicker } from "./ledger-capture-picker";
 import { LedgerListingSearch } from "./ledger-listing-search";
 import { ledgerAvailableListings, type LedgerListing } from "./ledger-listings";
 import {
   buildSettledActivityReview,
+  draftFromApprovedCapture,
   type SettledActivityDraft,
 } from "./ledger-settled-activity";
 
@@ -67,6 +71,24 @@ export function LedgerSettledActivityBuilder({
     );
   };
 
+  const addReceipt = (receipt: ActivityReceipt) => {
+    try {
+      const draft = draftFromApprovedCapture(receipt, entries);
+      const nextListings = receipt.listing
+        ? ledgerAvailableListings(anchor, [...extraListings, receipt.listing])
+        : extraListings;
+      changed();
+      setExtraListings(nextListings);
+      setEntries([...entries, draft]);
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not add screenshot.",
+      );
+    }
+  };
+
   return (
     <div className="space-y-4 rounded-lg border bg-card p-4">
       <p className="text-sm text-muted-foreground">
@@ -94,6 +116,14 @@ export function LedgerSettledActivityBuilder({
           Internal transfers require two evidenced brokerage accounts in the
           opening review.
         </p>
+      )}
+      {accounts.length > 0 && (
+        <LedgerCapturePicker
+          portfolioId={portfolioId}
+          entries={entries}
+          disabled={disabled || entries.length >= 1000}
+          onSelect={addReceipt}
+        />
       )}
       <LedgerListingSearch
         portfolioId={portfolioId}
@@ -197,7 +227,16 @@ export function LedgerSettledActivityBuilder({
               <legend className="px-1 text-sm font-semibold">
                 Activity record {index + 1}
               </legend>
-              {entry.kind === "DIVIDEND" && (
+              {entry.approvedCapture && (
+                <p className="text-sm text-muted-foreground">
+                  Approved screenshot · {entry.approvedCapture.account_label}
+                  {entry.approvedCapture.broker_reference &&
+                    ` · ${entry.approvedCapture.broker_reference}`}
+                  . Match the account and add the booking time with its UTC
+                  offset.
+                </p>
+              )}
+              {entry.kind === "DIVIDEND" && !entry.approvedCapture && (
                 <p className="text-xs text-muted-foreground">
                   Enter the evidenced gross receipt, fees and withholding in the
                   received cash currency. Fees plus withholding cannot exceed
@@ -245,41 +284,43 @@ export function LedgerSettledActivityBuilder({
                     </span>
                   )}
                 </label>
-                <label className="text-sm">
-                  Type
-                  <select
-                    className={field}
-                    disabled={entry.kind !== ""}
-                    value={entry.kind}
-                    onChange={(event) =>
-                      update(entry.id, {
-                        kind: event.target
-                          .value as SettledActivityDraft["kind"],
-                      })
-                    }
-                  >
-                    <option value="">Choose type</option>
-                    <option value="BUY">Purchase</option>
-                    <option value="SELL">Sale</option>
-                    <option value="DIVIDEND">Dividend</option>
-                    <option
-                      value="CASH_TRANSFER"
-                      disabled={accounts.length < 2}
+                {!entry.approvedCapture && (
+                  <label className="text-sm">
+                    Type
+                    <select
+                      className={field}
+                      disabled={entry.kind !== ""}
+                      value={entry.kind}
+                      onChange={(event) =>
+                        update(entry.id, {
+                          kind: event.target
+                            .value as SettledActivityDraft["kind"],
+                        })
+                      }
                     >
-                      Internal cash transfer
-                    </option>
-                    <option
-                      value="SECURITY_TRANSFER"
-                      disabled={accounts.length < 2}
-                    >
-                      Internal security transfer
-                    </option>
-                    <option value="DEPOSIT">Deposit</option>
-                    <option value="WITHDRAWAL">Withdrawal</option>
-                    <option value="FEE">Fee</option>
-                    <option value="TAX">Tax</option>
-                  </select>
-                </label>
+                      <option value="">Choose type</option>
+                      <option value="BUY">Purchase</option>
+                      <option value="SELL">Sale</option>
+                      <option value="DIVIDEND">Dividend</option>
+                      <option
+                        value="CASH_TRANSFER"
+                        disabled={accounts.length < 2}
+                      >
+                        Internal cash transfer
+                      </option>
+                      <option
+                        value="SECURITY_TRANSFER"
+                        disabled={accounts.length < 2}
+                      >
+                        Internal security transfer
+                      </option>
+                      <option value="DEPOSIT">Deposit</option>
+                      <option value="WITHDRAWAL">Withdrawal</option>
+                      <option value="FEE">Fee</option>
+                      <option value="TAX">Tax</option>
+                    </select>
+                  </label>
+                )}
                 <label className="text-sm">
                   Booking timestamp
                   <input
@@ -302,25 +343,38 @@ export function LedgerSettledActivityBuilder({
                     }
                   />
                 </label>
-                {entry.kind && entry.kind !== "SECURITY_TRANSFER" && (
-                  <label className="text-sm">
-                    {entry.kind === "DIVIDEND"
-                      ? "Received cash currency"
-                      : "Currency"}
-                    <input
-                      className={field}
-                      maxLength={3}
-                      value={entry.currency}
-                      onChange={(event) =>
-                        update(entry.id, { currency: event.target.value })
-                      }
-                    />
-                  </label>
-                )}
-                {entry.kind === "BUY" ||
-                entry.kind === "SELL" ||
-                entry.kind === "DIVIDEND" ||
-                entry.kind === "SECURITY_TRANSFER" ? (
+                {!entry.approvedCapture &&
+                  entry.kind &&
+                  entry.kind !== "SECURITY_TRANSFER" && (
+                    <label className="text-sm">
+                      {entry.kind === "DIVIDEND"
+                        ? "Received cash currency"
+                        : "Currency"}
+                      <input
+                        className={field}
+                        maxLength={3}
+                        value={entry.currency}
+                        onChange={(event) =>
+                          update(entry.id, { currency: event.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                {entry.approvedCapture ? (
+                  <LedgerCaptureFields
+                    entry={entry}
+                    source={entry.approvedCapture}
+                    ticker={
+                      listings.find(
+                        (item) => item.listing_id === entry.listingId,
+                      )?.ticker
+                    }
+                    update={(patch) => update(entry.id, patch)}
+                  />
+                ) : entry.kind === "BUY" ||
+                  entry.kind === "SELL" ||
+                  entry.kind === "DIVIDEND" ||
+                  entry.kind === "SECURITY_TRANSFER" ? (
                   <>
                     <label className="text-sm">
                       Listing
@@ -404,28 +458,34 @@ export function LedgerSettledActivityBuilder({
                     />
                   </label>
                 ) : null}
-                <label className="text-sm">
-                  Source document SHA-256
-                  <input
-                    className={`${field} font-mono text-xs`}
-                    maxLength={64}
-                    value={entry.sourceSha256}
-                    onChange={(event) =>
-                      update(entry.id, { sourceSha256: event.target.value })
-                    }
-                  />
-                </label>
-                <label className="text-sm">
-                  Source record reference
-                  <input
-                    className={field}
-                    maxLength={200}
-                    value={entry.sourceRecordId}
-                    onChange={(event) =>
-                      update(entry.id, { sourceRecordId: event.target.value })
-                    }
-                  />
-                </label>
+                {!entry.approvedCapture && (
+                  <>
+                    <label className="text-sm">
+                      Source document SHA-256
+                      <input
+                        className={`${field} font-mono text-xs`}
+                        maxLength={64}
+                        value={entry.sourceSha256}
+                        onChange={(event) =>
+                          update(entry.id, { sourceSha256: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="text-sm">
+                      Source record reference
+                      <input
+                        className={field}
+                        maxLength={200}
+                        value={entry.sourceRecordId}
+                        onChange={(event) =>
+                          update(entry.id, {
+                            sourceRecordId: event.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
                 {(entry.kind === "CASH_TRANSFER" ||
                   entry.kind === "SECURITY_TRANSFER") && (
                   <>
