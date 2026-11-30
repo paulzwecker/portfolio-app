@@ -107,7 +107,8 @@ def _inputs(
             include={"metric_definition_id", "period_type", "period_start", "period_end",
                      "value_qualifier", "unit", "currency", "basis", "scope_json"},
         )
-        metadata["scale"] = format(driver.scale.normalize(), "f")
+        scale = format(driver.scale, "f")
+        metadata["scale"] = scale.rstrip("0").rstrip(".") if "." in scale else scale
         serialized = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
         field = "driver_" + hashlib.sha256(serialized).hexdigest()
         key = (driver.scenario, driver.forecast_year, field)
@@ -230,15 +231,28 @@ def read_narrative(
         .where(thesis.company_id == model.company_id, thesis.status == "PUBLISHED",
                ev.external_identifier.startswith(BINDING_PREFIX)).order_by(thesis.stream_key)
     )
-    cache = {revision_id: current} if revision_id else {}
+    cache: dict[tuple[UUID, datetime | None], dict[Coordinates, NarrativeAssumption]] = {}
     for revision, claim_key, external_id in rows:
         binding = parse_binding(external_id)
         if binding is None:
             continue
         key = (binding.scenario, binding.forecast_year, binding.field)
-        if binding.revision_id not in cache:
-            cache[binding.revision_id] = _inputs(db, model, binding.revision_id, cutoff)
-        original = cache[binding.revision_id].get(key)
+        accepted = db.get(m.FinancialModelRevision, binding.revision_id)
+        if (
+            not accepted or accepted.model_id != model.id
+            or max(accepted.recorded_at, accepted.effective_at) > revision.observed_at
+        ):
+            continue
+        # A driver may be added after this thesis was published. Preserve which
+        # records were actually available when the reviewer bound the condition.
+        original_cutoff = revision.observed_at if binding.field.startswith("driver_") else None
+        cache_key = (binding.revision_id, original_cutoff)
+        if binding.revision_id == revision_id and original_cutoff is None:
+            original = current.get(key)
+        else:
+            if cache_key not in cache:
+                cache[cache_key] = _inputs(db, model, binding.revision_id, original_cutoff)
+            original = cache[cache_key].get(key)
         latest_input = current.get(key)
         status: Literal["UNCHANGED", "CHANGED", "UNAVAILABLE"] = "UNAVAILABLE"
         if original and latest_input:
