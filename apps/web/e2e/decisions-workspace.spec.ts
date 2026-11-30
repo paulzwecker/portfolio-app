@@ -442,6 +442,67 @@ async function mockDecisionData(page: Page) {
   );
 }
 
+test("exit timing stays tied to its recorded portfolio and accepted allocation", async ({
+  page,
+}) => {
+  const overview = overviewFixture();
+  await mockDecisionData(page);
+  let targetRevision = overview.target_revision!.id;
+  let runPortfolio = portfolioId;
+  await page.route(
+    "**/api/research/universe/execution-pace-summary",
+    (route) => {
+      const [record] = executionSummary(overview);
+      return route.fulfill({
+        json: [
+          {
+            ...record,
+            decision: {
+              run: { ...record.decision.run, portfolio_id: runPortfolio },
+              decision: {
+                ...record.decision.decision,
+                decision_status: "AVAILABLE",
+                pace: "PATIENT_EXIT",
+                target_revision_id: targetRevision,
+                reason: "Recorded exit against a zero target.",
+              },
+            },
+          },
+        ],
+      });
+    },
+  );
+  await page.goto("/decisions#decision-execution");
+  const selector = page.getByRole("combobox", {
+    name: "Timing reviews",
+    exact: true,
+  });
+  await selector.selectOption("exit");
+  await expect(
+    page
+      .getByRole("paragraph")
+      .filter({ hasText: "Recorded exit against a zero target." }),
+  ).toBeVisible();
+  targetRevision = uuid(998);
+  await page.reload();
+  await selector.selectOption("exit");
+  await expect(
+    page.getByText("No companies match this timing view."),
+  ).toBeVisible();
+  await selector.selectOption("earlier");
+  await expect(
+    page.getByText(
+      "Recorded against different or unconfirmed holdings or targets.",
+    ),
+  ).toBeVisible();
+  runPortfolio = uuid(997);
+  await page.reload();
+  await selector.selectOption("earlier");
+  await expect(
+    page.getByText("No companies match this timing view."),
+  ).toBeVisible();
+});
+
 test("Decisions keeps target authority, return cohorts, and REVIEW states visible on desktop", async ({
   page,
 }, testInfo) => {

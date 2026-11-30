@@ -1,4 +1,9 @@
 import type { CompanyPortfolioContext } from "@/lib/domain-contracts";
+import {
+  allocationKind,
+  allocationLabels,
+  formatGap,
+} from "../portfolio/allocation-review";
 import { formatNumber, formatPercent } from "@/lib/display";
 
 export function allocationGaps(rows: CompanyPortfolioContext[]) {
@@ -52,13 +57,18 @@ export function AllocationGapChart({
         aria-hidden="true"
         className="grid grid-cols-2 text-xs text-muted-foreground"
       >
-        <span>Above target</span>
-        <span className="text-right">Below target</span>
+        <span>Above target · trim or exit</span>
+        <span className="text-right">Below target · add</span>
       </div>
       <ul className="space-y-3">
         {gaps.map((row) => {
           const gap = Number(row.allocation_gap);
           const width = ((Math.abs(gap) * 100) / extent) * 50;
+          const kind = allocationKind({
+            actual: row.current_weight,
+            target: row.target_weight,
+            gap: row.allocation_gap,
+          });
           return (
             <li key={row.company.id}>
               <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm">
@@ -81,6 +91,9 @@ export function AllocationGapChart({
                   {formatPercent(row.target_weight, 2)} target
                 </span>
               </div>
+              <span className="block text-xs font-medium tabular-nums">
+                {allocationLabels[kind]} · {formatGap(row.allocation_gap)}
+              </span>
               <span className="sr-only">
                 {gapSize(row.allocation_gap)}{" "}
                 {gapDirection(row.allocation_gap).toLowerCase()}

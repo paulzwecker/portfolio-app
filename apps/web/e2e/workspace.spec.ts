@@ -32,6 +32,20 @@ test("overview links dated portfolio figures and exposures to their detail views
   await expect(
     summary.getByRole("link", { name: /Holdings 22/i }),
   ).toHaveAttribute("href", "/portfolio#portfolio-holdings");
+  const gaps = page.getByRole("region", { name: "Investment gaps" });
+  await expect(
+    gaps.getByRole("link", { name: /Review adding.*Fixture issuer 01/ }),
+  ).toHaveAttribute(
+    "href",
+    `/portfolio/${portfolioId}/decisions?company=${snapshot.companies[0].company.id}`,
+  );
+  await expect(gaps.getByRole("link", { name: /Review exiting/ })).toHaveCount(
+    0,
+  );
+  await expect(gaps.getByRole("link", { name: "All gaps" })).toHaveAttribute(
+    "href",
+    "/portfolio#portfolio-allocation",
+  );
   const leaders = page.getByRole("region", { name: "Largest exposures" });
   await expect(leaders.getByRole("listitem")).toHaveCount(5);
   await expect(

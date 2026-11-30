@@ -201,7 +201,10 @@ export function AllocationComparison({
           unavailable.
         </div>
       )}
-      <AllocationGapChart rows={rows} onSelect={onSelect} />
+      {overview.target_revision?.status === "ACCEPTED" &&
+        overview.valuation_status === "VALUED" && (
+          <AllocationGapChart rows={rows} onSelect={onSelect} />
+        )}
       {rows.length > 6 && (
         <label className="block max-w-sm text-xs font-medium">
           Find a company

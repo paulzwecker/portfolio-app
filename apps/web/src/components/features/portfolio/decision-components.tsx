@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -107,18 +106,6 @@ function momentumLabel(signal: EstimateMomentumSummary | undefined) {
   return readable(signal.availability);
 }
 
-export function sortedByGap(rows: CompanyPortfolioContext[]) {
-  return [...rows].sort((left, right) => {
-    if (left.allocation_gap === null)
-      return right.allocation_gap === null ? 0 : 1;
-    if (right.allocation_gap === null) return -1;
-    return (
-      Math.abs(Number(right.allocation_gap)) -
-      Math.abs(Number(left.allocation_gap))
-    );
-  });
-}
-
 export function sortedByWeight(rows: CompanyPortfolioContext[]) {
   return [...rows].sort((left, right) => {
     if (left.current_weight === null)
@@ -126,14 +113,6 @@ export function sortedByWeight(rows: CompanyPortfolioContext[]) {
     if (right.current_weight === null) return -1;
     return Number(right.current_weight) - Number(left.current_weight);
   });
-}
-
-function gapMeaning(value: string | null) {
-  if (value === null) return "Gap unavailable";
-  const amount = Number(value);
-  if (amount > 0) return "Below target";
-  if (amount < 0) return "Above target";
-  return "At target";
 }
 
 export function MetricCard({
@@ -196,50 +175,6 @@ export function RunBadge({ current }: { current: RankingCurrent | undefined }) {
     >
       {readable(current.run.status)} · {date(current.run.as_of)}
     </Badge>
-  );
-}
-
-export function GapRow({ row }: { row: CompanyPortfolioContext }) {
-  const gap = row.allocation_gap;
-  const isUnder = gap !== null && Number(gap) > 0;
-  const Icon =
-    gap === null || Number(gap) === 0
-      ? Minus
-      : isUnder
-        ? ArrowUpRight
-        : ArrowDownRight;
-  return (
-    <div className="min-w-0 space-y-1 rounded-md px-2 py-2.5 hover:bg-secondary/40">
-      <Link
-        href={`/company/${row.company.id}`}
-        className="block break-words text-sm font-medium hover:text-primary"
-      >
-        {row.company.name}
-      </Link>
-      <div
-        className="flex flex-wrap items-center gap-x-3 gap-y-1"
-        title={`Exact current weight ${row.current_weight ?? "unavailable"}. Target ${row.target_weight ?? "unavailable"}. Gap ${gap ?? "unavailable"}.`}
-      >
-        <span className="text-xs tabular-nums text-muted-foreground">
-          Current{" "}
-          {formatPercent(
-            row.current_weight,
-            2,
-            readable(row.allocation_status),
-          )}
-          {" · "}Target {formatPercent(row.target_weight, 2, "No target")}
-        </span>
-        <span
-          className={`flex items-center gap-1 text-sm font-semibold tabular-nums ${isUnder ? "text-warning" : ""}`}
-        >
-          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-          Gap {formatPercent(gap, 2, "Unavailable").replace("%", " pp")}
-        </span>
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {gapMeaning(gap)}
-        </span>
-      </div>
-    </div>
   );
 }
 

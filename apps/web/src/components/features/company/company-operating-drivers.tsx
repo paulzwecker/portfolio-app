@@ -1,6 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { CompanyDisclosure } from "./company-disclosure";
+import { MetricHistoryChart } from "./metric-history-chart";
+import { EvidenceMetricHistory } from "./analyst-evidence-panel";
+import {
+  operatingBasis,
+  operatingEvidence,
+  operatingMetricHistory,
+} from "./operating-metric-history";
 import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -8,6 +16,8 @@ import { useResearch } from "@/hooks/use-research";
 import { ObservationProposalReview } from "@/components/features/company/company-observation-review";
 import {
   isCompanyAgentContext,
+  isModelInputEvidenceList,
+  type ModelInputEvidence,
   type CompanyAgentContext,
 } from "@/lib/domain-contracts";
 
@@ -50,8 +60,14 @@ type PeriodGroup = {
 export function comparableOperatingValues(
   actual: Actual,
   reference: Guidance | Driver,
+  defaultBasis?: string | null,
 ): boolean {
   return (
+    Boolean(actual.metric_definition_id) &&
+    actual.metric_definition_id === reference.metric_definition_id &&
+    actual.metric_id === reference.metric_id &&
+    Boolean(actual.basis) &&
+    actual.basis === operatingBasis(reference, defaultBasis) &&
     actual.is_current &&
     ["VERIFIED", "RESTATED"].includes(actual.quality_status) &&
     actual.value_qualifier === "EQ" &&
@@ -59,7 +75,7 @@ export function comparableOperatingValues(
     actual.period_start === reference.period_start &&
     actual.period_end === reference.period_end &&
     actual.unit === reference.unit &&
-    actual.scale === reference.scale &&
+    compareExactDecimals(actual.scale, reference.scale) === 0 &&
     actual.currency === reference.currency &&
     scopeIdentity(actual.scope_json) === scopeIdentity(reference.scope_json)
   );
@@ -93,9 +109,10 @@ function priorExpectation(actual: Actual, publishedAt: string | null): boolean {
 function uniqueComparableActual(
   actuals: Actual[],
   reference: Guidance | Driver,
+  defaultBasis?: string | null,
 ): Actual | null {
   const matches = actuals.filter((actual) =>
-    comparableOperatingValues(actual, reference),
+    comparableOperatingValues(actual, reference, defaultBasis),
   );
   return matches.length === 1 ? matches[0] : null;
 }
@@ -104,9 +121,10 @@ function uniqueComparableActual(
 export function actualVsGuidance(
   actual: Actual,
   guidance: Guidance,
+  defaultBasis?: string | null,
 ): "ABOVE" | "WITHIN" | "BELOW" | null {
   if (
-    !comparableOperatingValues(actual, guidance) ||
+    !comparableOperatingValues(actual, guidance, defaultBasis) ||
     guidance.value_qualifier !== "RANGE" ||
     guidance.status !== "ACTIVE" ||
     !guidance.is_current ||
@@ -126,9 +144,10 @@ export function actualVsGuidance(
 export function actualVsDriver(
   actual: Actual,
   driver: Driver,
+  defaultBasis?: string | null,
 ): "ABOVE" | "ON" | "BELOW" | null {
   if (
-    !comparableOperatingValues(actual, driver) ||
+    !comparableOperatingValues(actual, driver, defaultBasis) ||
     driver.value_qualifier !== "EQ" ||
     !priorExpectation(actual, driver.recorded_at)
   )
@@ -272,9 +291,13 @@ export function operatingBaseReviewSignals(
     for (const period of operatingMetricPeriods(context, metric.metric_id)) {
       for (const { value, modelName, revisionNumber } of period.drivers) {
         if (value.scenario !== "BASE") continue;
-        const actual = uniqueComparableActual(period.actuals, value);
+        const actual = uniqueComparableActual(
+          period.actuals,
+          value,
+          metric.default_basis,
+        );
         if (!actual) continue;
-        const direction = actualVsDriver(actual, value);
+        const direction = actualVsDriver(actual, value, metric.default_basis);
         if (direction !== "ABOVE" && direction !== "BELOW") continue;
         result.push({
           driverId: value.id,
@@ -339,9 +362,11 @@ function ActualCell({ values }: { values: Actual[] }) {
 function GuidanceCell({
   values,
   actuals,
+  defaultBasis,
 }: {
   values: Guidance[];
   actuals: Actual[];
+  defaultBasis?: string | null;
 }) {
   if (!values.length)
     return (
@@ -350,8 +375,10 @@ function GuidanceCell({
   return (
     <div className="space-y-2">
       {values.map((value) => {
-        const actual = uniqueComparableActual(actuals, value);
-        const alignment = actual ? actualVsGuidance(actual, value) : null;
+        const actual = uniqueComparableActual(actuals, value, defaultBasis);
+        const alignment = actual
+          ? actualVsGuidance(actual, value, defaultBasis)
+          : null;
         return (
           <div key={value.id} className="space-y-1">
             <div className="font-medium">
@@ -387,9 +414,11 @@ function GuidanceCell({
 function DriverCell({
   drivers,
   actuals,
+  defaultBasis,
 }: {
   drivers: PeriodGroup["drivers"];
   actuals: Actual[];
+  defaultBasis?: string | null;
 }) {
   if (!drivers.length)
     return (
@@ -398,8 +427,10 @@ function DriverCell({
   return (
     <div className="space-y-2">
       {drivers.map(({ value, modelName, revisionNumber }) => {
-        const actual = uniqueComparableActual(actuals, value);
-        const alignment = actual ? actualVsDriver(actual, value) : null;
+        const actual = uniqueComparableActual(actuals, value, defaultBasis);
+        const alignment = actual
+          ? actualVsDriver(actual, value, defaultBasis)
+          : null;
         return (
           <div key={value.id} className="space-y-1">
             <div className="font-medium">
@@ -449,8 +480,12 @@ function Coverage({
 
 export function OperatingDriversPanel({
   context,
+  evidence,
+  companyId,
 }: {
   context: CompanyAgentContext;
+  evidence?: ModelInputEvidence[];
+  companyId?: string;
 }) {
   const [metricChoice, setSelectedMetric] = useState("");
   const reviewSignals = useMemo(
@@ -465,6 +500,12 @@ export function OperatingDriversPanel({
       a.display_name.localeCompare(b.display_name),
     );
   }, [context.metric_definitions]);
+  const published = operatingEvidence(
+    metrics,
+    evidence ?? [],
+    context.metrics_status.truncated ||
+      context.metrics_status.status === "PARTIAL",
+  );
   const selectedMetric =
     metricChoice === "ALL" ||
     metrics.some((metric) => metric.metric_id === metricChoice)
@@ -610,81 +651,138 @@ export function OperatingDriversPanel({
       )}
       {displayed.map((metric) => {
         const periods = operatingMetricPeriods(context, metric.metric_id);
+        const { charts, omitted } = operatingMetricHistory(context, metric);
+        const sourced = published.byDefinition.get(metric.id) ?? [];
+        const modeled = context.native_models.some((model) =>
+          model.driver_projections.some(
+            (driver) => driver.metric_id === metric.metric_id,
+          ),
+        );
         return (
           <Card key={metric.id}>
             <CardHeader>
               <CardTitle className="text-base">{metric.display_name}</CardTitle>
               <p className="text-xs text-muted-foreground">
-                {metric.description} · {metric.canonical_unit} ×{" "}
-                {formatDecimal(metric.canonical_scale)}
+                {metric.description} ·{" "}
+                {modeled
+                  ? "Used in an accepted model"
+                  : incompleteDrivers
+                    ? "Model driver coverage is partial"
+                    : "Tracked KPI · no accepted driver recorded"}
               </p>
             </CardHeader>
-            <CardContent>
+            <CardContent className="min-w-0 space-y-3">
+              {charts.map((chart) => (
+                <MetricHistoryChart key={chart.title + chart.unit} {...chart} />
+              ))}
+              {omitted && (
+                <p className="text-xs text-muted-foreground">
+                  Some observations lack a comparable definition, fiscal window
+                  or verified point value. Their source details are listed
+                  below.
+                </p>
+              )}
+              {sourced.length > 0 && (
+                <EvidenceMetricHistory
+                  rows={sourced}
+                  title="Published estimates and reported results"
+                />
+              )}
+              {sourced.length > 0 && charts.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Published observations carry their own fiscal and reporting
+                  basis. The operating series above use the accepted KPI
+                  definition.
+                </p>
+              )}
+              {evidence &&
+                !sourced.some(
+                  (row) =>
+                    row.kind === "ANALYST_CONSENSUS" ||
+                    row.kind === "ANALYST_ESTIMATE",
+                ) && (
+                  <p className="text-xs text-muted-foreground">
+                    No published analyst estimate is linked to this operating
+                    KPI.
+                  </p>
+                )}
               {periods.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   No accepted actual, guidance or model-driver observations for
                   this metric.
                 </p>
               ) : (
-                <div
-                  className="overflow-x-auto rounded-lg border"
-                  role="region"
-                  aria-label={`${metric.display_name} by period`}
-                  tabIndex={0}
+                <CompanyDisclosure
+                  title="Period values and sources"
+                  description={`${periods.length} economic ${periods.length === 1 ? "period" : "periods"}`}
                 >
-                  <table className="w-full min-w-[700px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/50 text-xs text-muted-foreground">
-                        <th
-                          scope="col"
-                          className="sticky left-0 z-10 bg-muted px-3 py-2.5 font-medium"
-                        >
-                          Economic period
-                        </th>
-                        <th className="p-2 font-medium">Accepted actual</th>
-                        <th className="p-2 font-medium">Management guidance</th>
-                        <th className="p-2 font-medium">
-                          Accepted model assumptions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {periods.map((period) => (
-                        <tr key={period.key} className="align-top">
-                          <td className="sticky left-0 border-r bg-card px-3 py-2 tabular-nums">
-                            <div className="font-medium">
-                              {period.periodEnd}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {period.periodType} · {period.periodStart} ·{" "}
-                              {period.scope}
-                            </div>
-                          </td>
-                          <td className="p-2">
-                            <ActualCell values={period.actuals} />
-                          </td>
-                          <td className="p-2">
-                            <GuidanceCell
-                              values={period.guidance}
-                              actuals={period.actuals}
-                            />
-                          </td>
-                          <td className="p-2">
-                            <DriverCell
-                              drivers={period.drivers}
-                              actuals={period.actuals}
-                            />
-                          </td>
+                  <div
+                    className="overflow-x-auto rounded-lg border"
+                    role="region"
+                    aria-label={`${metric.display_name} by period`}
+                    tabIndex={0}
+                  >
+                    <table className="w-full min-w-[700px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/50 text-xs text-muted-foreground">
+                          <th
+                            scope="col"
+                            className="sticky left-0 z-10 bg-muted px-3 py-2.5 font-medium"
+                          >
+                            Economic period
+                          </th>
+                          <th className="p-2 font-medium">Accepted actual</th>
+                          <th className="p-2 font-medium">
+                            Management guidance
+                          </th>
+                          <th className="p-2 font-medium">
+                            Accepted model assumptions
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y">
+                        {periods.map((period) => (
+                          <tr key={period.key} className="align-top">
+                            <td className="sticky left-0 border-r bg-card px-3 py-2 tabular-nums">
+                              <div className="font-medium">
+                                {period.periodEnd}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {period.periodType} · {period.periodStart} ·{" "}
+                                {period.scope}
+                              </div>
+                            </td>
+                            <td className="p-2">
+                              <ActualCell values={period.actuals} />
+                            </td>
+                            <td className="p-2">
+                              <GuidanceCell
+                                values={period.guidance}
+                                defaultBasis={metric.default_basis}
+                                actuals={period.actuals}
+                              />
+                            </td>
+                            <td className="p-2">
+                              <DriverCell
+                                drivers={period.drivers}
+                                defaultBasis={metric.default_basis}
+                                actuals={period.actuals}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CompanyDisclosure>
               )}
             </CardContent>
           </Card>
         );
       })}
+      {companyId && evidence && (
+        <PublishedInputLinks companyId={companyId} rows={published.unmatched} />
+      )}
       <CompanyDisclosure
         title="Analyst estimates for financial metrics"
         description={`${context.consensus_periods.length} forecast periods`}
@@ -743,6 +841,41 @@ export function OperatingDriversPanel({
   );
 }
 
+function PublishedInputLinks({
+  companyId,
+  rows,
+}: {
+  companyId: string;
+  rows: ModelInputEvidence[];
+}) {
+  const metrics = Array.from(new Set(rows.map((row) => row.metric))).sort();
+  if (!metrics.length) return null;
+  return (
+    <section
+      aria-label="Other published model inputs"
+      className="space-y-2 rounded-xl border bg-card p-4"
+    >
+      <h3 className="font-semibold">Other published model inputs</h3>
+      <p className="text-sm text-muted-foreground">
+        These sourced figures have no exact operating KPI match. Open a metric
+        to compare its available estimates and results.
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {metrics.map((metric) => (
+          <li key={metric}>
+            <Link
+              href={`/company/${encodeURIComponent(companyId)}?view=financials&metric=${encodeURIComponent(metric)}#consensus-estimates`}
+              className="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium text-primary hover:bg-muted"
+            >
+              {metric.replaceAll("_", " ")}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function CompanyOperatingDriversWorkspace({
   companyId,
 }: {
@@ -752,10 +885,38 @@ export function CompanyOperatingDriversWorkspace({
     `companies/${encodeURIComponent(companyId)}/agent-context`,
     isCompanyAgentContext,
   );
-  if (!state.data) return <PendingOrError {...state} />;
+  const evidence = useResearch(
+    `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
+    isModelInputEvidenceList,
+  );
+  if (!state.data)
+    return (
+      <div className="space-y-4">
+        <PendingOrError {...state} />
+        {state.error && evidence.data && (
+          <PublishedInputLinks companyId={companyId} rows={evidence.data} />
+        )}
+      </div>
+    );
   return (
     <div className="space-y-8">
-      <OperatingDriversPanel context={state.data} />
+      <OperatingDriversPanel
+        context={state.data}
+        evidence={evidence.data}
+        companyId={companyId}
+      />
+      {evidence.error && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+          <span>Published estimate evidence is unavailable.</span>
+          <button
+            type="button"
+            onClick={evidence.retry}
+            className="font-medium text-primary underline"
+          >
+            Retry estimates
+          </button>
+        </div>
+      )}
       <ObservationProposalReview companyId={companyId} />
     </div>
   );

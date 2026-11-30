@@ -23,15 +23,22 @@ Reviewed against the deployed redesign in #84. The question for each default vie
 | Data updates                                            | Refresh controls and delivery history competed with the state of scheduled data.                                                                 | Show coverage and exceptions first. Open maintenance, workbook or delivery details when investigating an issue.                                                                                                     |
 | Design system                                           | The reference page is a catalogue used to test controls, empty states and interaction patterns.                                                  | Keep its examples and keyboard checks. Use the same compact search field and clear action as investor views.                                                                                                        |
 
+## Connecting the investment decision
+
+- **Position size.** Overview names the largest comparable add, trim and exit review against accepted weights. Allocation ranks company gaps in percentage points. An explicit zero target on a held company can open an exit review. A missing target gets its own state. Individual listings show their own weight alongside the company-wide comparison in the position details.
+- **Timing.** A weight difference and a recorded execution decision answer separate questions. Open the company to inspect the accepted model and timing evidence. The Decisions timing filters use decisions for the selected portfolio and matching holdings and target revisions. Older baselines remain available for inspection.
+- **Results and expectations.** Open a metric in Financials or Operating KPIs to compare reported observations with distinct estimate, guidance or model series where available. Source, fiscal cadence, unit, scope and accounting basis govern the comparison. Two figures for the same period can be compared directly, including a retrospectively published analyst comparator. That publication does not establish an earlier observation date.
+- **Price and valuation.** The company overview combines the listing's close with comparable accepted fair value on the same per-share axis. A model level starts when the revision became knowable, changes at the next qualifying revision, and respects share-basis breaks. When an accepted revision lacks a captured price and its current calculation independently establishes comparability, the chart shows that dated value as a single marker. Selecting a different listing or model changes the comparison.
+
 ## Further opportunities
 
 - **Prioritize new information.** The overview could surface material changes since the investor's last visit. This needs a reliable last-reviewed timestamp and deduplication across filings, prices and review events.
 - **Compare portfolio performance to a benchmark.** A benchmark comparison needs returns with the same time window, cash-flow treatment, base currency and dividend basis. The current security gain series is a currency amount.
-- **Compare analyst expectations with an accepted model.** Show a variance only when fiscal period, accounting basis, unit, currency and revision align. Company coverage and source dates matter as much as the visualization.
+- **Extend comparable estimate coverage.** The charts can show a sourced estimate against a compatible history. More verified estimates, including their accounting basis and source cutoff, are needed for broader portfolio coverage.
 - **Validate with investor tasks.** Time how long it takes to identify the largest exposure, inspect a losing position, find the latest filing and explain a valuation. The browser checks measure layout and interaction. They do not measure a person's time to insight.
 
-## Layout comparison
+## Layout comparison for the first review build
 
-Using the same synthetic 22-position portfolio at a 390 × 844 CSS-pixel viewport, the Portfolio landing page measured 8,706 px tall on #84 and 996 px after this pass. Holdings and Allocation previously selected anchors within that 8,706 px document. Their focused views measured 1,418 px and 1,700 px respectively. The standalone home overview went from 1,550 px to 1,269 px. These are measurements of the default states. Opening evidence or entering a review intentionally increases their height.
+Using the same synthetic 22-position portfolio at a 390 × 844 CSS-pixel viewport, the Portfolio landing page measured 8,706 px tall on #84 and 996 px on the first #85 review build (`fcc0946`), before the combined charts and investment gaps were added. Holdings and Allocation previously selected anchors within that 8,706 px document. Their focused views measured 1,418 px and 1,700 px respectively. The standalone home overview went from 1,550 px to 1,269 px. These are measurements of the default states. Opening evidence or entering a review intentionally increases their height.
 
 For the same sample company on a 390 px phone, Company Overview went from 3,317 px to 1,527 px, Filings from 6,035 px to 1,380 px, and Valuation from 1,891 px to 925 px.

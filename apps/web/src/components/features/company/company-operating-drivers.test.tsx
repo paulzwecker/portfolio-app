@@ -7,7 +7,14 @@ import {
   operatingMetricPeriods,
   operatingBaseReviewSignals,
 } from "@/components/features/company/company-operating-drivers";
-import type { CompanyAgentContext } from "@/lib/domain-contracts";
+import {
+  operatingEvidence,
+  operatingMetricHistory,
+} from "@/components/features/company/operating-metric-history";
+import type {
+  CompanyAgentContext,
+  ModelInputEvidence,
+} from "@/lib/domain-contracts";
 import { companyViewFromLocation } from "@/components/features/company/company-view-tabs";
 
 type Actual = CompanyAgentContext["metric_observations"][number];
@@ -18,6 +25,7 @@ type Driver =
 const actual = {
   id: "actual-1",
   metric_id: "uber.trips",
+  metric_definition_id: "definition-1",
   period_type: "QUARTER",
   period_start: "2026-07-01",
   period_end: "2026-09-30",
@@ -50,6 +58,7 @@ const driver = {
   ...actual,
   id: "model-driver-1",
   scenario: "BASE",
+  revision_id: "revision-3",
   value: "4000",
   value_qualifier: "EQ",
   forecast_year: 1,
@@ -67,6 +76,7 @@ function context(): CompanyAgentContext {
         metric_id: "uber.trips",
         display_name: "Trips",
         description: "Completed platform journeys",
+        default_basis: "REPORTED",
         canonical_unit: "trips",
         canonical_scale: "1000000",
       },
@@ -76,7 +86,7 @@ function context(): CompanyAgentContext {
     native_models: [
       {
         model_name: "10Y UFCF",
-        accepted_revision: { revision_number: 3 },
+        accepted_revision: { id: "revision-3", revision_number: 3 },
         driver_projections: [driver],
       },
     ],
@@ -275,6 +285,161 @@ describe("Operating KPI performance and accepted driver assumptions", () => {
     expect(
       renderToStaticMarkup(<OperatingDriversPanel context={payload} />),
     ).toContain("Partial coverage or missing metric definitions");
+  });
+
+  it("plots verified native points with exact sources and accepted assumptions, retaining range endpoints", () => {
+    const payload = context();
+    const earlier = {
+      ...actual,
+      id: "q2",
+      value: "3701",
+      period_start: "2026-04-01",
+      period_end: "2026-06-30",
+    };
+    payload.metric_observations.push(earlier, {
+      ...actual,
+      id: "qualified",
+      value_qualifier: "GT",
+    });
+    payload.native_models[0].driver_projections = [
+      { ...driver, basis: "MODEL_DRIVER" },
+      { ...driver, id: "obsolete", revision_id: "revision-1", value: "9999" },
+    ];
+    payload.guidance_observations = [
+      { ...guidance, basis: "COMPANY_GUIDANCE" },
+    ];
+    const history = operatingMetricHistory(
+      payload,
+      payload.metric_definitions[0],
+    );
+    expect(history.omitted).toBe(true);
+    expect(history.charts).toHaveLength(1);
+    const [chart] = history.charts;
+    expect(chart.cadence).toBe("quarterly");
+    expect(chart.unit).toBe("million trips");
+    expect(
+      chart.series.map((line) => [
+        line.label,
+        line.points.map((point) => point.value),
+      ]),
+    ).toEqual([
+      ["Reported actual", ["3701", "4061"]],
+      ["Management guidance · low", ["4000"]],
+      ["Management guidance · high", ["4200"]],
+      ["10Y UFCF · base case · rev 3", ["4000"]],
+    ]);
+    expect(chart.series[0].points[1].source).toBe(actual.source_reference);
+    expect(
+      actualVsDriver(actual, { ...driver, basis: "MODEL_DRIVER" }, "ADJUSTED"),
+    ).toBeNull();
+  });
+
+  it("separates basis, currency and scope, suppressing observations with conflicting fiscal windows", () => {
+    const payload = context();
+    payload.native_models = [];
+    payload.guidance_observations = [];
+    payload.metric_observations = [
+      actual,
+      { ...actual, id: "gaap", basis: "ADJUSTED" },
+      { ...actual, id: "scope", scope_json: { region: "EU" } },
+      { ...actual, id: "foreign", currency: "USD" },
+      { ...actual, id: "bad-period", period_start: "2026-06-01" },
+    ];
+    const history = operatingMetricHistory(
+      payload,
+      payload.metric_definitions[0],
+    );
+    expect(history.omitted).toBe(true);
+    expect(
+      history.charts.flatMap((chart) =>
+        chart.series.flatMap((line) => line.points.map((point) => point.id)),
+      ),
+    ).toEqual(["gaap/actual", "scope/actual", "foreign/actual"]);
+  });
+
+  it("links independent source comparisons only by exact, unambiguous metric identifiers", () => {
+    const [metric] = context().metric_definitions;
+    const evidence = (name: string) => ({ metric: name }) as ModelInputEvidence;
+    const ambiguous = {
+      ...metric,
+      id: "competing",
+      metric_id: "other.trips",
+      display_name: "Other trips",
+    };
+    const rows = [
+      evidence("uber.trips"),
+      evidence("trips"),
+      evidence("group revenue"),
+    ];
+    expect(
+      operatingEvidence([metric, ambiguous], rows, false).byDefinition.get(
+        metric.id,
+      ),
+    ).toEqual([rows[0]]);
+    expect(operatingEvidence([metric], rows, true).unmatched).toEqual(
+      rows.slice(1),
+    );
+    expect(
+      operatingEvidence([metric], rows, false).byDefinition.get(metric.id),
+    ).toEqual(rows.slice(0, 2));
+  });
+
+  it("shows source-linked model evidence and opens the same Financials comparison for an unmapped input", () => {
+    const evidence: ModelInputEvidence[] = [
+      {
+        id: "e1",
+        revision_id: "r1",
+        metric: "uber.trips",
+        kind: "ANALYST_CONSENSUS",
+        value: "512",
+        unit: "million trips",
+        basis: "Company-wide",
+        fiscal_period: "Q2 FY2025",
+        period_end: "2025-06-30",
+        as_of: "2025-06-20",
+        publisher: "Example research",
+        source_url: "https://example.org/outlook",
+        locator: "Consensus table",
+      },
+      {
+        id: "e2",
+        revision_id: "r1",
+        metric: "uber.trips",
+        kind: "REPORTED_ACTUAL",
+        value: "518",
+        unit: "million trips",
+        basis: "Company-wide",
+        fiscal_period: "Q2 FY2025",
+        period_end: "2025-06-30",
+        as_of: "2025-07-20",
+        publisher: "Example issuer",
+        source_url: "https://example.org/results",
+        locator: "Quarterly release",
+      },
+    ];
+    const payload = context();
+    const markup = renderToStaticMarkup(
+      <OperatingDriversPanel
+        context={payload}
+        companyId="company-a"
+        evidence={evidence}
+      />,
+    );
+    expect(markup).toContain("https://example.org/outlook");
+    expect(markup).toContain("https://example.org/results");
+    expect(markup).toContain("Published estimates and reported results");
+    payload.metric_definitions = [];
+    const fallback = renderToStaticMarkup(
+      <OperatingDriversPanel
+        context={payload}
+        companyId="company-a"
+        evidence={evidence}
+      />,
+    );
+    expect(fallback).toContain(
+      "/company/company-a?view=financials&amp;metric=uber.trips#consensus-estimates",
+    );
+    expect(fallback).not.toContain("No published analyst estimate");
   });
 
   it("makes incomplete coverage and empty KPIs explicit", () => {

@@ -152,6 +152,9 @@ export function DecisionsWorkspace({ id }: { id: string }) {
   }
 
   const companies = allocationCompanies(overview);
+  const portfolioPace = paceView.data?.filter(
+    (item) => item.decision?.run.portfolio_id === overview.portfolio.id,
+  );
   const largestGap = allocationGaps(companies)[0];
   const largestHolding = companies
     .filter((row) => Number(row.current_weight) > 0)
@@ -162,7 +165,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
       rankingView.data?.find((item) => item.company.id === row.company.id),
       modelView.data?.find((item) => item.company.id === row.company.id),
       scoreView.data?.find((item) => item.company.id === row.company.id),
-      paceView.data?.find((item) => item.company.id === row.company.id),
+      portfolioPace?.find((item) => item.company.id === row.company.id),
       rankingView.data !== undefined,
     ),
   );
@@ -173,7 +176,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         item,
         modelView.data?.find((model) => model.company.id === item.company.id),
         scoreView.data?.find((score) => score.company.id === item.company.id),
-        paceView.data?.find((pace) => pace.company.id === item.company.id),
+        portfolioPace?.find((pace) => pace.company.id === item.company.id),
         rankingView.data !== undefined,
       ),
     );
@@ -342,7 +345,9 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         ) : (
           <ExecutionRationale
             rows={companies}
-            paceRows={paceView.data}
+            paceRows={portfolioPace}
+            snapshotId={overview.snapshot?.id}
+            targetRevisionId={overview.target_revision?.id}
             onSelect={setSelectedCompanyId}
           />
         ))}

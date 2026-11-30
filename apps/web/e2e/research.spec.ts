@@ -1542,6 +1542,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     is_demo: false,
   };
   const quote = {
+    price_kind: "DAILY_CLOSE",
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     listing_id: listingId,
     market_date: observedAt,
@@ -3076,6 +3077,8 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     }
     if (pathname === `companies/${id}/model-migration-status`)
       return route.fulfill({ json: migrationStatus });
+    if (pathname === `listings/${listingId}/corporate-actions`)
+      return route.fulfill({ json: [] });
     if (pathname === `companies/${id}/market-data`) {
       marketDataRequestCount += 1;
       return route.fulfill({
@@ -3339,7 +3342,31 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     if (pathname === `companies/${id}/decision-evaluation`)
       return route.fulfill({ json: decisionEvaluation });
     if (pathname === `companies/${id}/expected-return-history`)
-      return route.fulfill({ json: expectedReturnHistory });
+      return route.fulfill({
+        json: sparseOverview
+          ? {
+              ...expectedReturnHistory,
+              history: expectedReturnHistory.history.map((point) => ({
+                ...point,
+                share_price_basis_status: "UNAVAILABLE",
+                market_price: {
+                  ...point.market_price,
+                  status: "NO_DATA",
+                  observation_id: null,
+                  quote: null,
+                  model_reference_price: null,
+                },
+              })),
+              current_calculations:
+                expectedReturnHistory.current_calculations.map((calc) => ({
+                  ...calc,
+                  accepted_reference_price: null,
+                  accepted_reference_price_observation_id: null,
+                  accepted_reference_price_effective_at: null,
+                })),
+            }
+          : expectedReturnHistory,
+      });
     if (pathname === "return-methodologies")
       return route.fulfill({
         json: {
@@ -3493,6 +3520,15 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByRole("heading", { name: "Investment summary" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Review trimming" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Portfolio decisions", exact: true }),
+    ).toHaveAttribute(
+      "href",
+      `/portfolio/${portfolioId}/decisions?company=${id}`,
+    );
     await expect(page.getByLabel("Select exact listing")).toHaveValue(
       listingId,
     );
@@ -3528,9 +3564,32 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ).toBeVisible();
     await page.getByRole("tab", { name: "Overview", exact: true }).click();
     expect(marketDataRequestCount).toBeGreaterThanOrEqual(1);
+    const comparison = page.getByRole("region", {
+      name: "Market price and model fair value",
+    });
+    const comparisonChart = comparison.getByRole("slider", {
+      name: "Closing price overview for EXPL",
+    });
+    await expect(comparisonChart).toBeVisible();
     await expect(
-      page.getByRole("slider", { name: "Closing price overview for EXPL" }),
+      comparison.getByText("Accepted fair value", { exact: true }),
     ).toBeVisible();
+    await comparisonChart.focus();
+    await comparisonChart.press("Home");
+    await expect(comparisonChart).toHaveAttribute(
+      "aria-valuetext",
+      /Close.+Fair value \$50\.00/,
+    );
+    await comparisonChart.press("End");
+    await expect(comparisonChart).toHaveAttribute(
+      "aria-valuetext",
+      /Fair value \$55\.00/,
+    );
+    await comparisonChart.press("Escape");
+    await comparison.screenshot({
+      path: testInfo.outputPath(`price-and-fair-value-${width}.png`),
+    });
+
     await page.getByText("Data & refresh", { exact: true }).click();
     await expect(
       page.getByText("FRESH", { exact: true }).first(),
@@ -4157,6 +4216,35 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByText("Held · unvalued", { exact: true }),
     ).toBeVisible();
+    const markerRegion = page.getByRole("region", {
+      name: "Market price and model fair value",
+    });
+    await expect(
+      markerRegion.getByText("Current model fair value", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      markerRegion.locator('rect[data-series="current-model-fair-value"]'),
+    ).toHaveCount(1);
+    await expect(
+      markerRegion.locator('line[stroke-dasharray="6 4"]'),
+    ).toHaveCount(0);
+    const markerChart = markerRegion.getByRole("slider", {
+      name: "Closing price overview for EXPL",
+    });
+    await markerChart.focus();
+    await markerChart.press("Home");
+    await expect(markerChart).toHaveAttribute(
+      "aria-valuetext",
+      /Close \$41\.75$/,
+    );
+    await markerChart.press("End");
+    await expect(markerChart).toHaveAttribute(
+      "aria-valuetext",
+      /Current model \$55\.00$/,
+    );
+    await markerChart.press("Escape");
+
+    await page.getByText("Research coverage", { exact: true }).click();
     await expect(
       page.getByText("Quality not assessed", { exact: true }),
     ).toBeVisible();
@@ -4970,7 +5058,11 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   await expect(
     page.getByRole("link", { name: "AMD", exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByText("Above target", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Ranked allocation gaps" })
+      .getByText("Review trimming", { exact: true }),
+  ).toBeVisible();
   await sections.getByRole("link", { name: "Review", exact: true }).click();
   await expect(
     page.getByText("Portfolio No run", { exact: true }).first(),

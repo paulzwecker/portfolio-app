@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { companyResearchHref } from "./company-navigation";
 import { CompanyDisclosure } from "./company-disclosure";
-import { PriceHistoryChart } from "./price-history-chart";
+import { CompanyPriceComparison } from "./company-price-comparison";
 import type { CompanyView } from "./company-view-tabs";
 import { useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { AttentionCenter } from "@/components/attention-center";
 import { EmptyState } from "@/components/app/empty-state";
-import { MetricCard } from "@/components/app/metric-card";
-import { MetricGroup } from "@/components/app/metric-group";
+import { CompanyPositionContext } from "./company-position-context";
 import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
@@ -19,16 +18,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyExecutionPace,
+  isCompanyExpectedReturnHistory,
   isCompanyInvestmentThesis,
   isCompanyModelOutputsCurrent,
-  isCompanyRankings,
   isScoreCurrents,
   lifecycleStates,
   type CompanyDetail,
   type CompanyInvestmentThesis,
   type CompanyModelOutputsCurrent,
   type InvestmentThesisRevision,
-  type CompanyRankings,
   type Lifecycle,
   type ListingMarketData,
   type ScoreCurrent,
@@ -100,30 +98,12 @@ function firstClaim(
   );
 }
 
-function currentRankLabel(rankings: CompanyRankings | undefined, type: string) {
-  const ranking = rankings?.current.find(
-    (item) => item.definition.ranking_type === type,
-  );
-  if (!ranking?.run) return "No run";
-  if (!ranking.entry) return "Unavailable";
-  return ranking.entry.status === "RANKED" && ranking.entry.position
-    ? `#${ranking.entry.position}`
-    : statusLabel(ranking.entry.status);
-}
-
 function modelReturnLabel(model: ReturnType<typeof selectPrimaryModelOutput>) {
   if (model?.snapshot.return_methodology?.perspective === "EQUITY")
     return "Expected shareholder IRR";
   if (model?.snapshot.return_methodology?.perspective === "ENTERPRISE")
     return "Expected enterprise IRR";
   return "Expected return";
-}
-
-function modelReturnNote(model: ReturnType<typeof selectPrimaryModelOutput>) {
-  if (!model) return "No accepted model output";
-  if (model.snapshot.expected_cash_flow_irr === null)
-    return "No expected return recorded";
-  return model.snapshot.return_methodology?.title ?? "Return basis unavailable";
 }
 
 export function CompanyOverview({
@@ -140,15 +120,19 @@ export function CompanyOverview({
   fromPortfolio: boolean;
 }) {
   const useNativeHistory =
-    market?.history.length === 0 && Boolean(market.native_history?.length);
-  const priceHistory = useNativeHistory
-    ? market?.native_history
-    : market?.history;
-  const hasPriceHistory =
-    (priceHistory?.length ?? 0) > 1 &&
-    (useNativeHistory
-      ? !market?.native_history_reason
-      : !market?.analytics.input_issues?.length);
+    market?.history.length === 0 &&
+    (Boolean(market.native_history?.length) ||
+      (market.latest?.split_adjusted_close == null &&
+        market.latest?.native_close != null));
+  const history = useNativeHistory ? market?.native_history : market?.history;
+  const priceHistory = history?.length
+    ? history
+    : market?.latest?.price_kind === "DAILY_CLOSE" &&
+        (market.latest.data_quality === "PASS" ||
+          market.latest.data_quality === "PASS_VERIFIED_FALLBACK")
+      ? [market.latest]
+      : [];
+  const hasPriceHistory = Boolean(market);
   const companyId = detail.company.id;
   const allocation = detail.portfolio_context;
   const researchHref = (view: CompanyView) =>
@@ -161,13 +145,13 @@ export function CompanyOverview({
     `companies/${encodeURIComponent(companyId)}/thesis`,
     isCompanyInvestmentThesis,
   );
+  const expectedState = useResearch(
+    `companies/${encodeURIComponent(companyId)}/expected-return-history`,
+    isCompanyExpectedReturnHistory,
+  );
   const models = useResearch(
     `companies/${encodeURIComponent(companyId)}/model-outputs/current`,
     isCompanyModelOutputsCurrent,
-  );
-  const rankings = useResearch(
-    `companies/${encodeURIComponent(companyId)}/rankings`,
-    isCompanyRankings,
   );
   const execution = useResearch(
     `companies/${encodeURIComponent(companyId)}/execution-pace`,
@@ -188,11 +172,6 @@ export function CompanyOverview({
   const growth = firstClaim(revision, ["GROWTH_DRIVER"]);
   const riskClaim = firstClaim(revision, ["PRINCIPAL_RISK", "THESIS_BREAKER"]);
   const openQuestion = firstClaim(revision, ["UNRESOLVED_QUESTION"]);
-  const pace = execution.data?.current?.decision;
-  const paceStatus = pace?.decision_status ?? "UNAVAILABLE";
-  const portfolioRank = currentRankLabel(rankings.data, "PORTFOLIO");
-  const watchlistRank = currentRankLabel(rankings.data, "WATCHLIST");
-  const researchRank = currentRankLabel(rankings.data, "RESEARCH");
   const thesisCoverageStatus = revision
     ? "AVAILABLE"
     : thesis.error || thesis.data
@@ -215,118 +194,17 @@ export function CompanyOverview({
       <div
         className={
           hasPriceHistory
-            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
+            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
             : ""
         }
       >
-        <PageSection id="company-overview-title" title="Investment summary">
-          <MetricGroup
-            label="Current investment summary"
-            columns={
-              hasPriceHistory ? 2 : model && pace ? 4 : model || pace ? 3 : 2
-            }
-          >
-            <MetricCard
-              label="Portfolio position"
-              value={
-                allocation?.current_weight === null ||
-                allocation?.current_weight === undefined
-                  ? detail.positions.length > 0
-                    ? "Held · unvalued"
-                    : "Not held"
-                  : compactPercent(allocation.current_weight)
-              }
-              note={
-                detail.target_weight === null
-                  ? "No strategic target recorded"
-                  : `Target ${compactPercent(detail.target_weight)} · gap ${compactPercent(allocation?.allocation_gap)}`
-              }
-            />
-            <MetricCard
-              label="Strategic target"
-              value={compactPercent(detail.target_weight, "No target")}
-              note="Long-term portfolio weight"
-            />
-            {model && (
-              <MetricCard
-                label={modelReturnLabel(model)}
-                value={compactPercent(model?.snapshot.expected_cash_flow_irr)}
-                note={
-                  (models.data?.models.length ?? 0) > 1
-                    ? "Select an independent model in Valuation"
-                    : modelReturnNote(model)
-                }
-                tone={model ? "default" : "warning"}
-              />
-            )}
-            {pace && (
-              <MetricCard
-                label="Execution pace"
-                value={pace?.pace ?? paceStatus}
-                note={`Portfolio ${portfolioRank} · Watchlist ${watchlistRank} · Research ${researchRank}`}
-                tone={
-                  pace?.decision_status === "AVAILABLE" ? "positive" : "warning"
-                }
-              />
-            )}
-          </MetricGroup>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Available research</span>
-            <StatusIndicator
-              status={thesisCoverageStatus}
-              label={thesisCoverageLabel}
-            />
-            <StatusIndicator
-              status={
-                models.data?.status ??
-                (models.error ? "UNAVAILABLE" : "REFRESHING")
-              }
-              label={
-                models.data?.status === "NO_MODEL"
-                  ? "No accepted model"
-                  : `Model ${statusLabel(models.data?.status ?? (models.error ? "UNAVAILABLE" : "REFRESHING"))}`
-              }
-            />
-            <StatusIndicator
-              status={
-                hasAssessments
-                  ? "AVAILABLE"
-                  : scores.data
-                    ? "UNAVAILABLE"
-                    : scores.error
-                      ? "UNAVAILABLE"
-                      : "REFRESHING"
-              }
-              label={
-                hasAssessments
-                  ? "Quality assessments"
-                  : scores.data
-                    ? "Quality not assessed"
-                    : scores.error
-                      ? "Scores unavailable"
-                      : "Scores loading"
-              }
-            />
-            <StatusIndicator
-              status={allocation?.allocation_status ?? "UNAVAILABLE"}
-              label={
-                allocation
-                  ? statusLabel(allocation.allocation_status)
-                  : "Portfolio context unavailable"
-              }
-            />
-          </div>
-        </PageSection>
-        {hasPriceHistory && market && priceHistory && (
+        {market && (
           <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-2">
               <div>
-                <CardTitle className="text-base">
-                  {market.listing.ticker} closing prices
-                </CardTitle>
+                <CardTitle className="text-base">Price & fair value</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {market.listing.venue} ·{" "}
+                  {market.listing.ticker} · {market.listing.venue} ·{" "}
                   {useNativeHistory
                     ? "Unadjusted native closes"
                     : "Split-adjusted closes"}
@@ -338,7 +216,10 @@ export function CompanyOverview({
               />
             </CardHeader>
             <CardContent>
-              <PriceHistoryChart
+              <CompanyPriceComparison
+                key={market.listing.id}
+                allowRange
+                valuationState={expectedState}
                 market={market}
                 observations={priceHistory}
                 native={useNativeHistory}
@@ -347,6 +228,59 @@ export function CompanyOverview({
             </CardContent>
           </Card>
         )}
+        <PageSection id="company-overview-title" title="Investment summary">
+          <CompanyPositionContext
+            detail={detail}
+            listingId={listingId}
+            history={expectedState.data}
+            historyError={expectedState.error}
+            execution={execution.data}
+            researchHref={researchHref("research")}
+            valuationHref={researchHref("valuation")}
+          />
+          <details className="mt-3 rounded-lg border px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium">
+              Research coverage
+            </summary>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <StatusIndicator
+                status={thesisCoverageStatus}
+                label={thesisCoverageLabel}
+              />
+              <StatusIndicator
+                status={
+                  models.data?.status ??
+                  (models.error ? "UNAVAILABLE" : "REFRESHING")
+                }
+                label={
+                  models.data?.status === "NO_MODEL"
+                    ? "No accepted model"
+                    : `Model ${statusLabel(models.data?.status ?? (models.error ? "UNAVAILABLE" : "REFRESHING"))}`
+                }
+              />
+              <StatusIndicator
+                status={
+                  hasAssessments
+                    ? "AVAILABLE"
+                    : scores.data
+                      ? "UNAVAILABLE"
+                      : scores.error
+                        ? "UNAVAILABLE"
+                        : "REFRESHING"
+                }
+                label={
+                  hasAssessments
+                    ? "Quality assessments"
+                    : scores.data
+                      ? "Quality not assessed"
+                      : scores.error
+                        ? "Scores unavailable"
+                        : "Scores loading"
+                }
+              />
+            </div>
+          </details>
+        </PageSection>
       </div>
 
       {(showThesis || showModels) && (

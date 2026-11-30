@@ -13,32 +13,72 @@ import { Card, CardContent } from "@/components/ui/card";
 import { date, formatPercent, statusLabel } from "@/lib/display";
 import type {
   CompanyPortfolioContext,
+  ExecutionPace,
+  ExecutionPaceHistoryEntry,
   UniverseExecutionPaceSummary,
 } from "@/lib/domain-contracts";
+
+const timingGroups = {
+  ACCELERATE: "add",
+  BUILD: "add",
+  NORMAL_BUILD: "add",
+  SMALL_LADDER: "add",
+  LADDER: "add",
+  PATIENT_TRIM: "trim",
+  NORMAL_TRIM: "trim",
+  TRIM_FASTER: "trim",
+  PATIENT_EXIT: "exit",
+  NORMAL_EXIT: "exit",
+  HOLD: "wait",
+  WAIT_LIMIT: "wait",
+  SLOW_LIMIT: "wait",
+} satisfies Record<ExecutionPace, string>;
+
+function timingGroup(
+  entry: ExecutionPaceHistoryEntry | null,
+  snapshotId: string | undefined,
+  targetRevisionId: string | undefined,
+) {
+  if (!entry) return "missing";
+  const decision = entry.decision;
+  if (
+    !snapshotId ||
+    !targetRevisionId ||
+    decision.holding_snapshot_id !== snapshotId ||
+    decision.target_revision_id !== targetRevisionId
+  )
+    return "earlier";
+  if (decision.decision_status === "AVAILABLE" && decision.pace)
+    return timingGroups[decision.pace];
+  return decision.decision_status === "REVIEW" ? "review" : "unavailable";
+}
 
 export function ExecutionRationale({
   rows,
   paceRows,
+  snapshotId,
+  targetRevisionId,
   onSelect,
 }: {
   rows: CompanyPortfolioContext[];
   paceRows: UniverseExecutionPaceSummary[] | undefined;
+  snapshotId: string | undefined;
+  targetRevisionId: string | undefined;
   onSelect: (companyId: string) => void;
 }) {
-  const decisions = rows.map((row) => ({
-    row,
-    entry:
+  const decisions = rows.map((row) => {
+    const entry =
       paceRows?.find((item) => item.company.id === row.company.id)?.decision ??
-      null,
-  }));
-
+      null;
+    return {
+      row,
+      entry,
+      group: timingGroup(entry, snapshotId, targetRevisionId),
+    };
+  });
   const [filter, setFilter] = useState("all");
   const groups = decisions.filter(
-    ({ entry }) =>
-      filter === "all" ||
-      (filter === "review"
-        ? entry?.decision?.decision_status === "REVIEW"
-        : !entry),
+    ({ group }) => filter === "all" || group === filter,
   );
   const page = useListPage(groups, filter, 4);
 
@@ -46,7 +86,7 @@ export function ExecutionRationale({
     <PageSection
       id="decision-execution"
       title="Execution Pace"
-      description="Timing context for moving toward accepted strategic targets. Pace states are not trade orders, order sizes, or target changes."
+      description="Recorded timing decisions for your portfolio. Choose a direction to review the decisions tied to your current holdings and target revisions."
     >
       {decisions.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -57,7 +97,15 @@ export function ExecutionRationale({
             onChange={(event) => setFilter(event.target.value)}
           >
             <option value="all">All companies</option>
+            <option value="add">Add in stages</option>
+            <option value="trim">Trim</option>
+            <option value="exit">Exit</option>
+            <option value="wait">Hold, wait or limit</option>
             <option value="review">Review required</option>
+            <option value="earlier">
+              Different or unconfirmed allocation baseline
+            </option>
+            <option value="unavailable">Unavailable or inapplicable</option>
             <option value="missing">No recorded run</option>
           </select>
         </label>
@@ -70,7 +118,7 @@ export function ExecutionRationale({
         </Card>
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
-          {page.items.map(({ row, entry }) => {
+          {page.items.map(({ row, entry, group }) => {
             const decision = entry?.decision;
             const blockers = decision?.input_snapshot.context_notes ?? [];
             return (
@@ -119,6 +167,12 @@ export function ExecutionRationale({
 
                   {decision ? (
                     <>
+                      {group === "earlier" && (
+                        <p className="text-xs font-medium text-warning">
+                          Recorded against different or unconfirmed holdings or
+                          targets.
+                        </p>
+                      )}
                       <p className="text-sm leading-5">{decision.reason}</p>
                       <p className="text-xs text-muted-foreground">
                         Run as of {date(entry.run.as_of)} · recorded{" "}

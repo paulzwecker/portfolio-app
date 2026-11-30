@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyFinancialStatements,
+  isModelInputEvidenceList,
   type FinancialStatementCell,
   type FinancialStatementRow,
 } from "@/lib/domain-contracts";
@@ -52,8 +53,8 @@ export function FinancialStatementsWorkspace({
   companyId: string;
 }) {
   const [chosenSection, setSection] = useState<
-    "statements" | "estimates" | "filings"
-  >("statements");
+    "statements" | "estimates" | "filings" | null
+  >(null);
   useEffect(() => {
     function followAnchor() {
       if (window.location.hash === "#consensus-estimates")
@@ -73,7 +74,16 @@ export function FinancialStatementsWorkspace({
   );
   const [range, setRange] = useState(10);
   const [cutoff, setCutoff] = useState("");
-  const section = cutoff ? "statements" : chosenSection;
+  const evidenceState = useResearch(
+    `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
+    isModelInputEvidenceList,
+    0,
+    !cutoff && chosenSection !== "filings",
+  );
+  const section = cutoff
+    ? "statements"
+    : (chosenSection ??
+      (evidenceState.data?.length ? "estimates" : "statements"));
   const [statement, setStatement] = useState<Statement>("INCOME_STATEMENT");
   const [sources, setSources] = useState<FinancialSourceKind[]>([
     "REPORTED_ACTUAL",
@@ -136,11 +146,35 @@ export function FinancialStatementsWorkspace({
   const fallbackRows = defaultRows.length
     ? defaultRows
     : allRows.filter(chartable);
+  const pairedActual = defaultRows.find((actual) =>
+    allRows.some(
+      (row) =>
+        chartable(row) &&
+        row.source_kind === "CONSENSUS" &&
+        row.metric === actual.metric &&
+        row.unit === actual.unit &&
+        row.currency === actual.currency,
+    ),
+  );
+  const metricPair = pairedActual
+    ? [
+        pairedActual,
+        ...allRows.filter(
+          (row) =>
+            row.source_kind !== "REPORTED_ACTUAL" &&
+            row.metric === pairedActual.metric &&
+            row.unit === pairedActual.unit &&
+            row.currency === pairedActual.currency &&
+            chartable(row),
+        ),
+      ]
+    : [];
   const selected =
     selection ??
-    (preferredRows.length ? preferredRows : fallbackRows)
-      .map((row) => row.id)
-      .slice(0, 2);
+    (metricPair.length
+      ? metricPair.slice(0, 6)
+      : (preferredRows.length ? preferredRows : fallbackRows).slice(0, 2)
+    ).map((row) => row.id);
   const hasAlignedCells = allRows.some((row) =>
     row.cells.some((cell) => periodEnds.has(cell.period_end)),
   );
@@ -423,7 +457,7 @@ export function FinancialStatementsWorkspace({
         )}
         {section === "estimates" && (
           <div id="consensus-estimates" className="scroll-mt-20">
-            <AnalystEvidencePanel companyId={companyId} />
+            <AnalystEvidencePanel companyId={companyId} state={evidenceState} />
           </div>
         )}
         {section === "filings" && (

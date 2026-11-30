@@ -16,6 +16,8 @@ import {
   sortPortfolioRows,
 } from "@/components/features/portfolio/portfolio-data";
 
+import { overviewGapRows } from "./allocation-review";
+
 export function PortfolioHoldingsSection({
   overview,
   rows,
@@ -44,6 +46,10 @@ export function PortfolioHoldingsSection({
       : rows;
     return sortPortfolioRows(filtered, sortKey, direction);
   }, [rows, sortKey, direction, search]);
+  const companyGaps = useMemo(
+    () => new Map(overviewGapRows(overview).map((gap) => [gap.id, gap])),
+    [overview],
+  );
   const withReturns = rows.some((row) => row.reviewedReturn != null);
   const holdingsPage = useListPage(
     sortedRows,
@@ -150,6 +156,9 @@ export function PortfolioHoldingsSection({
               key={row.listingId}
               row={row}
               overview={overview}
+              companyGap={
+                row.companyId ? companyGaps.get(row.companyId) : undefined
+              }
               withReturns={withReturns}
             />
           ))}

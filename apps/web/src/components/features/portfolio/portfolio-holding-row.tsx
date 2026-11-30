@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Overview } from "@/lib/domain-contracts";
 import { dateTime, marketDate, quantity, statusLabel } from "@/lib/display";
+import { formatGap, type AllocationReviewRow } from "./allocation-review";
 import { companyResearchHref } from "../company/company-navigation";
 import {
   currency,
@@ -118,10 +119,12 @@ function EvidenceGroup({
 export function HoldingRow({
   row,
   overview,
+  companyGap,
   withReturns,
 }: {
   row: PortfolioHoldingRow;
   overview: Overview;
+  companyGap?: AllocationReviewRow;
   withReturns: boolean;
 }) {
   const baseCurrency = overview.valuation_currency;
@@ -169,12 +172,19 @@ export function HoldingRow({
     ["Shares", quantity(row.quantity)],
     ["Market value", value],
     ["Listing weight", weight],
-    [
-      "Company target",
-      row.companyId ? percent(row.targetWeight) : "No company target",
-    ],
-    ["Gap to company target", row.companyId ? percent(row.allocationGap) : "—"],
   ];
+  if (row.companyId) {
+    holdingRows.push(
+      ["Company weight", percent(companyGap?.actual ?? null)],
+      [
+        "Company target",
+        companyGap?.target != null
+          ? percent(companyGap.target)
+          : "No accepted target",
+      ],
+      ["Gap to company target", formatGap(companyGap?.gap ?? null)],
+    );
+  }
   return (
     <li className="border-b last:border-0">
       <details className="group">
@@ -336,6 +346,14 @@ export function HoldingRow({
               />
             )}
           </div>
+          {row.companyId && (
+            <Link
+              href={`/portfolio/${overview.portfolio.id}/decisions?company=${encodeURIComponent(row.companyId)}`}
+              className="inline-block text-sm font-semibold text-primary hover:underline"
+            >
+              Review allocation and model evidence
+            </Link>
+          )}
           <PositionReviewLink
             row={row}
             listing={listing}

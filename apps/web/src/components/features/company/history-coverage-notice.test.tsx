@@ -361,6 +361,31 @@ describe("unadjusted native history", () => {
     expect(line?.[1].match(/M/g)).toHaveLength(2);
     expect(line?.[1]).not.toContain("L");
   });
+  it("renders an independently dated current-model reference only as an isolated point", () => {
+    const at = Date.parse("2026-11-16T12:00:00Z");
+    const html = renderToStaticMarkup(
+      <PriceHistoryChart
+        market={market}
+        observations={observations}
+        native
+        fairValue={{
+          currency: "USD",
+          changeTimes: [],
+          referenceTime: at,
+          currentValue: "60",
+          valueAt: () => null,
+          currentMarker: { at, weightedFairValue: "60" },
+        }}
+      />,
+    );
+    expect(html).toContain("Current model fair value");
+    expect(html).toContain(
+      "Use the arrow keys to inspect closing prices and model fair values.",
+    );
+    expect(html).toContain('data-series="current-model-fair-value"');
+    expect(html).not.toContain('stroke-dasharray="6 4"');
+    expect(html).toContain("Nov 16, 2026");
+  });
   it("hides a native chart when its source context conflicts", () => {
     const chart = renderToStaticMarkup(
       <PriceHistoryChart

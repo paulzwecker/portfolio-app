@@ -14,7 +14,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
-import { PriceHistoryChart } from "./price-history-chart";
+import { CompanyPriceComparison } from "./company-price-comparison";
+import {
+  filterByHistoricalRange,
+  parseTime,
+  type HistoricalRange,
+} from "./historical-range";
 import { ChartContainer } from "@/components/app/chart-container";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -63,7 +68,8 @@ type MarketState = {
   retry: () => void;
 };
 
-export type HistoricalRange = "90D" | "1Y" | "3Y" | "ALL";
+export type { HistoricalRange } from "./historical-range";
+export { filterByHistoricalRange } from "./historical-range";
 export type HistoricalEventKind =
   "MODEL" | "RANK" | "EXECUTION" | "ESTIMATE" | "THESIS";
 
@@ -106,36 +112,6 @@ export function expectedReturnLabel(
 
 function readablePercent(value: string | null) {
   return formatPercent(value, 2, "No target");
-}
-
-function parseTime(value: string | null | undefined) {
-  if (!value) return null;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function rangeStart(range: HistoricalRange, end: number) {
-  if (range === "ALL") return null;
-  const days = range === "90D" ? 90 : range === "1Y" ? 365 : 1095;
-  return end - days * 24 * 60 * 60 * 1000;
-}
-
-export function filterByHistoricalRange<T>(
-  values: T[],
-  range: HistoricalRange,
-  getTime: (value: T) => string | null | undefined,
-) {
-  if (range === "ALL" || values.length === 0) return values;
-  const times = values
-    .map((value) => parseTime(getTime(value)))
-    .filter((time): time is number => time !== null);
-  if (times.length === 0) return values;
-  const start = rangeStart(range, Math.max(...times));
-  if (start === null) return values;
-  return values.filter((value) => {
-    const time = parseTime(getTime(value));
-    return time === null || time >= start;
-  });
 }
 
 function pointTime(point: ExpectedReturnHistoryPoint) {
@@ -609,11 +585,13 @@ export function PriceObservationReview({
 
 function MarketHistory({
   marketState,
+  valuationState,
   range,
   listingId,
   onListingChange,
 }: {
   marketState: MarketState;
+  valuationState: ReturnType<typeof useResearch<CompanyExpectedReturnHistory>>;
   range: HistoricalRange;
   listingId: string;
   onListingChange: (id: string) => void;
@@ -701,7 +679,9 @@ function MarketHistory({
           ) : undefined
         }
       >
-        <PriceHistoryChart
+        <CompanyPriceComparison
+          key={selected.listing.id}
+          valuationState={valuationState}
           market={selected}
           observations={observations}
           native={native}
@@ -1608,7 +1588,7 @@ export function CompanyHistoricalAnalysisWorkspace({
     `companies/${encodeURIComponent(companyId)}/expected-return-history`,
     isCompanyExpectedReturnHistory,
     0,
-    section === "valuation" || section === "timeline",
+    section === "prices" || section === "valuation" || section === "timeline",
   );
   const momentumState = useResearch(
     `companies/${encodeURIComponent(companyId)}/estimate-momentum`,
@@ -1829,6 +1809,7 @@ export function CompanyHistoricalAnalysisWorkspace({
       {section === "prices" && (
         <section aria-label="Market history" id="market-history">
           <MarketHistory
+            valuationState={expectedState}
             marketState={marketState}
             range={range}
             listingId={listingId}

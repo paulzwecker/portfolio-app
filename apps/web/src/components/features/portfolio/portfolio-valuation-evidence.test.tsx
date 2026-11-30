@@ -99,6 +99,7 @@ describe("Portfolio valuation evidence", () => {
     const first = overview.companies[0];
     const second = overview.companies[1];
     first.current_weight = "0.10";
+    first.allocation_gap = "-0.05";
     first.positions[0].portfolio_weight = "0.07";
     second.positions[0].portfolio_weight = "0.03";
     first.positions.push(second.positions[0]);
@@ -117,8 +118,11 @@ describe("Portfolio valuation evidence", () => {
     const secondRow = rows.find((row) => row.includes("T02"));
     expect(firstRow).toContain("7%");
     expect(secondRow).toContain("3%");
-    expect(firstRow).not.toContain("10%");
-    expect(secondRow).not.toContain("10%");
+    for (const row of [firstRow, secondRow]) {
+      expect(row?.split("</summary>")[0]).not.toContain("10%");
+      expect(row).toMatch(/Company weight<\/dt><dd[^>]*>10%<\/dd>/);
+      expect(row).toMatch(/Gap to company target<\/dt><dd[^>]*>-5 pp<\/dd>/);
+    }
   });
   it("labels effective and market-session dates without calling them observation times", () => {
     const overview = portfolioFixture();
