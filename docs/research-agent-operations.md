@@ -98,6 +98,20 @@ turning those failures into successful delivery receipts.
   `ResearchRevisionContractV1` 1.0.0 or 1.1.0, `InvestmentThesisContractV1` 1.0.0 or 1.1.0, and
   `RiskAssessmentContractV1` 1.0.0. Their domain validators remain authoritative.
 
+## Reviewing the investment case alongside the model
+
+Each published condition links an investor's statement, review trigger and independent source to one accepted model revision, scenario, year and assumption. The model workspace shows the value at review and the current value. The research queue tests the same link as of the requested cutoff.
+
+| Event | Agent work | Investor decision |
+| --- | --- | --- |
+| A linked input changes or becomes unavailable | The Thesis Sentinel reviews the original condition and current model revision. | Confirm, revise or withdraw the condition with a source. |
+| A new filing, relevant operating report, guidance update or staged estimate arrives | The Sentinel checks whether the disclosure supports or challenges the condition. An unmatched staged metric enters one separate review for the model. | Keep the existing condition, publish a sourced revision or record the unresolved question. |
+| An investor publishes, revises or withdraws a linked condition | The Model Allocation Steward reviews the affected assumption, its prior binding and the valuation listing. | Retain the current number or review a proposed model revision. |
+
+For a driver, the task matches metric identity, fiscal period type and end date. A native first-year assumption needs an explicit sourced fiscal anchor. Review currency, scale, accounting basis, scope and source quality before comparing values. A whole-company filing is a prompt to inspect its relevance. The work feed includes source record IDs and available public links. A role-scoped portfolio request uses the positive listings in its point-in-time holdings overview for condition tasks.
+
+Reuse the thesis or model publication inbox to submit a proposal. Use the existing work fingerprint and check pending candidates before submitting. Read back the candidate status, then publish the agent acknowledgment against the delivery. Keep unresolved evidence in the existing private research report if the approved transport is unavailable. Separate the agent acknowledgment, the analyst's queue completion and an accepted thesis or model revision when reporting outcomes. New evidence or a new linked revision produces a fresh work fingerprint. The existing weekday research collector can follow the same steps without another schedule.
+
 ## Cadence and operation
 
 Data checks follow source publication and the documented ingestion cadence; thesis work is
