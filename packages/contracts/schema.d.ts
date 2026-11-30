@@ -1246,6 +1246,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-models/{model_id}/narrative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Model Narrative */
+        get: operations["get_model_narrative_v1_financial_models__model_id__narrative_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-models/{model_id}/return-hurdle": {
         parameters: {
             query?: never;
@@ -11644,6 +11661,35 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** ModelNarrativeRead */
+        ModelNarrativeRead: {
+            /** Assumptions */
+            assumptions: components["schemas"]["NarrativeAssumption"][];
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Conditions */
+            conditions: components["schemas"]["NarrativeCondition"][];
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Revision Id */
+            revision_id: string | null;
+            /**
+             * Security Id
+             * Format: uuid
+             */
+            security_id: string;
+        };
         /** ModelOutputCurrentModelRead */
         ModelOutputCurrentModelRead: {
             /** Model Key */
@@ -11962,6 +12008,65 @@ export interface components {
             proposal: components["schemas"]["ModelRevisionProposalRead"];
             /** Replayed */
             replayed: boolean;
+        };
+        /** NarrativeAssumption */
+        NarrativeAssumption: {
+            /** Field */
+            field: string;
+            /** Forecast Year */
+            forecast_year: number;
+            /** Label */
+            label: string;
+            /** Metric Id */
+            metric_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
+        /** NarrativeCondition */
+        NarrativeCondition: {
+            /** Bound Value */
+            bound_value: string | null;
+            /** Claim Key */
+            claim_key: string;
+            /** Current Value */
+            current_value: string | null;
+            /** Field */
+            field: string;
+            /** Forecast Year */
+            forecast_year: number;
+            /** Label */
+            label: string;
+            /** Metric Id */
+            metric_id?: string | null;
+            /**
+             * Model Revision Id
+             * Format: uuid
+             */
+            model_revision_id: string;
+            /**
+             * Numeric Status
+             * @enum {string}
+             */
+            numeric_status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
+            /** Period End */
+            period_end?: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Stream Key */
+            stream_key: string;
+            /**
+             * Thesis Revision Id
+             * Format: uuid
+             */
+            thesis_revision_id: string;
+            /** Unit */
+            unit: string;
         };
         /** NetDividendBooking */
         "NetDividendBooking-Input": {
@@ -19022,6 +19127,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_narrative_v1_financial_models__model_id__narrative_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelNarrativeRead"];
                 };
             };
             /** @description Validation Error */

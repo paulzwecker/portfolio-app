@@ -552,6 +552,9 @@ def company_agent_context(
             "research_history": f"{root}/research",
             "thesis_history": f"{root}/thesis",
             "model_outputs": f"{root}/model-outputs/history",
-            **{f"narrative:{item.model_id}": f"/v1/financial-models/{item.model_id}/narrative" for item in models},
+            **{
+                f"narrative:{item.model_id}": f"/v1/financial-models/{item.model_id}/narrative"
+                for item in models
+            },
         },
     )

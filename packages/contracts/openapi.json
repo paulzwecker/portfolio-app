@@ -27305,6 +27305,68 @@
         "title": "ModelInputEvidenceRead",
         "type": "object"
       },
+      "ModelNarrativeRead": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeAssumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeCondition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "security_id": {
+            "format": "uuid",
+            "title": "Security Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "company_id",
+          "listing_id",
+          "security_id",
+          "revision_id",
+          "assumptions",
+          "conditions"
+        ],
+        "title": "ModelNarrativeRead",
+        "type": "object"
+      },
       "ModelOutputCurrentModelRead": {
         "additionalProperties": false,
         "properties": {
@@ -28402,6 +28464,181 @@
           "replayed"
         ],
         "title": "ModelRevisionProposalSubmissionRead",
+        "type": "object"
+      },
+      "NarrativeAssumption": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "forecast_year": {
+            "title": "Forecast Year",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Id"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "forecast_year",
+          "field",
+          "label",
+          "value",
+          "unit"
+        ],
+        "title": "NarrativeAssumption",
+        "type": "object"
+      },
+      "NarrativeCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "bound_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Value"
+          },
+          "claim_key": {
+            "title": "Claim Key",
+            "type": "string"
+          },
+          "current_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Value"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "forecast_year": {
+            "title": "Forecast Year",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Id"
+          },
+          "model_revision_id": {
+            "format": "uuid",
+            "title": "Model Revision Id",
+            "type": "string"
+          },
+          "numeric_status": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED",
+              "UNAVAILABLE"
+            ],
+            "title": "Numeric Status",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "stream_key": {
+            "title": "Stream Key",
+            "type": "string"
+          },
+          "thesis_revision_id": {
+            "format": "uuid",
+            "title": "Thesis Revision Id",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stream_key",
+          "thesis_revision_id",
+          "claim_key",
+          "model_revision_id",
+          "scenario",
+          "forecast_year",
+          "field",
+          "label",
+          "unit",
+          "bound_value",
+          "current_value",
+          "numeric_status"
+        ],
+        "title": "NarrativeCondition",
         "type": "object"
       },
       "NetDividendBooking-Input": {
@@ -47996,6 +48233,49 @@
           }
         },
         "summary": "Releases",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/financial-models/{model_id}/narrative": {
+      "get": {
+        "operationId": "get_model_narrative_v1_financial_models__model_id__narrative_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelNarrativeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Model Narrative",
         "tags": [
           "Portfolio research"
         ]

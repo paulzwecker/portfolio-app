@@ -33,8 +33,16 @@ def _source_values(inputs: SourceScenarioInput) -> Values:
             coordinates[0, "terminal_growth"] = column + "205"
             for year, col in enumerate(("EFGHI", "JKLMN", "OPQRS")[i], 1):
                 for row, field in enumerate(
-                    ("revenue_growth", "ebit_margin", "da_to_revenue", "capex_to_revenue",
-                     "nwc_to_revenue", "tax_rate", "discount_rate"), 16
+                    (
+                        "revenue_growth",
+                        "ebit_margin",
+                        "da_to_revenue",
+                        "capex_to_revenue",
+                        "nwc_to_revenue",
+                        "tax_rate",
+                        "discount_rate",
+                    ),
+                    16,
                 ):
                     key = f"remainco_{field}" if inputs.profile == "P-SPGI" else field
                     coordinates[year, key] = col + str(row)
@@ -60,16 +68,32 @@ def revision_inputs(session: Session, model_type: str, revision_id: UUID) -> Val
     if model_type == "UFCF_DCF_10Y_FADE":
         dc = m.DcfScenarioAssumptions
         for dcf in session.scalars(select(dc).where(dc.revision_id == revision_id)):
-            _collect(values, dcf.scenario, 0, dcf, ("probability", "terminal_growth", "year10_ufcf_growth"))
+            _collect(
+                values,
+                dcf.scenario,
+                0,
+                dcf,
+                ("probability", "terminal_growth", "year10_ufcf_growth"),
+            )
         for case, year in session.execute(
             select(dc.scenario, m.DcfYearAssumption)
             .join_from(dc, m.DcfYearAssumption)
             .where(dc.revision_id == revision_id)
         ):
             _collect(
-                values, case, year.forecast_year, year,
-                ("revenue_growth", "ebit_margin", "tax_rate", "da_to_revenue",
-                 "capex_to_revenue", "nwc_to_revenue", "discount_rate"),
+                values,
+                case,
+                year.forecast_year,
+                year,
+                (
+                    "revenue_growth",
+                    "ebit_margin",
+                    "tax_rate",
+                    "da_to_revenue",
+                    "capex_to_revenue",
+                    "nwc_to_revenue",
+                    "discount_rate",
+                ),
             )
         for case, tail in session.execute(
             select(dc.scenario, m.DcfTailGrowthAssumption)
@@ -80,17 +104,42 @@ def revision_inputs(session: Session, model_type: str, revision_id: UUID) -> Val
     elif model_type == "OWNER_CASH_FLOW_10Y":
         oc = m.OwnerCashFlowScenarioAssumptions
         for owner in session.scalars(select(oc).where(oc.revision_id == revision_id)):
-            _collect(values, owner.scenario, 0, owner, ("probability", "required_return", "terminal_growth"))
+            _collect(
+                values,
+                owner.scenario,
+                0,
+                owner,
+                ("probability", "required_return", "terminal_growth"),
+            )
         for case, annual in session.execute(
             select(oc.scenario, m.OwnerCashFlowYearAssumption)
-            .join_from(oc, m.OwnerCashFlowYearAssumption, oc.id == m.OwnerCashFlowYearAssumption.scenario_id)
-            .where(oc.revision_id == revision_id, m.OwnerCashFlowYearAssumption.revision_id == revision_id)
+            .join_from(
+                oc,
+                m.OwnerCashFlowYearAssumption,
+                oc.id == m.OwnerCashFlowYearAssumption.scenario_id,
+            )
+            .where(
+                oc.revision_id == revision_id,
+                m.OwnerCashFlowYearAssumption.revision_id == revision_id,
+            )
         ):
-            _collect(values, case, annual.forecast_year, annual, ("revenue_growth", "owner_cash_flow_margin", "diluted_shares"))
+            _collect(
+                values,
+                case,
+                annual.forecast_year,
+                annual,
+                ("revenue_growth", "owner_cash_flow_margin", "diluted_shares"),
+            )
     elif model_type == "RESIDUAL_INCOME_10Y_FADE":
         ri = m.ResidualIncomeScenarioAssumptions
         for residual in session.scalars(select(ri).where(ri.revision_id == revision_id)):
-            _collect(values, residual.scenario, 0, residual, ("probability", "starting_roe", "cost_of_equity", "terminal_growth", "mature_roe"))
+            _collect(
+                values,
+                residual.scenario,
+                0,
+                residual,
+                ("probability", "starting_roe", "cost_of_equity", "terminal_growth", "mature_roe"),
+            )
     elif model_type == "SOURCE_SCENARIO_V1":
         stored = session.get(m.SourceScenarioAssumptions, revision_id)
         if stored:
