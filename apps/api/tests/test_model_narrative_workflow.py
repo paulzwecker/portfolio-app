@@ -241,6 +241,8 @@ def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
         assert approved.status_code == 201, approved.text
         revision = approved.json()["revision"]
         assert revision["author_id"] == "fixture-human-reviewer"
+        assert revision["submitted_author_id"] == "fixture-research-agent"
+        assert revision["rationale"] == proposal.rationale
         assert revision["source_id"] == proposal.source_id
         assert revision["external_revision_id"] == proposal.external_revision_id
         assert revision["source_reference"] == proposal.source_reference
