@@ -84,6 +84,7 @@ For database operations use [write targets](database-write-targets.md) and
 - [Execution Pace](execution-pace.md)
 - [Forecast accuracy and consensus benchmarking](forecast-accuracy.md)
 - [Canonical investment thesis and evidence](investment-thesis.md)
+- [Model narratives and linked assumptions](model-narrative.md)
 - [Portfolio experience](portfolio-dashboard.md)
 - [Candidate portfolio ledger](portfolio-ledger.md)
 - [Canonical Portfolio Rank](portfolio-rank.md)
