@@ -7,7 +7,11 @@ const state = vi.hoisted(() => ({
   error: undefined,
   retry: () => {},
 }));
-vi.mock("@/hooks/use-research", () => ({ useResearch: () => state }));
+const staged = vi.hoisted(() => ({ data: [] as unknown[], retry: () => {} }));
+vi.mock("@/hooks/use-research", () => ({
+  useResearch: (path: string) =>
+    path.endsWith("/model-input-evidence") ? staged : state,
+}));
 vi.mock("../company-sec-coverage", () => ({
   CompanySecCoveragePanel: () => <div>SEC coverage remains accessible</div>,
 }));
@@ -58,6 +62,7 @@ const base = {
 };
 
 beforeEach(() => {
+  staged.data = [];
   state.data = { ...base, periods: [], rows: [] };
 });
 
@@ -256,4 +261,50 @@ it("does not advertise a demo feed when the mapped stream has no observations", 
   );
   expect(html).toContain("No aligned financial periods");
   expect(html).not.toContain("EODHD demo · private evaluation");
+});
+
+it("shows sourced estimates and reported actuals when the aligned statement has no data", () => {
+  const observation = {
+    revision_id: base.company_id,
+    metric: "net_revenue",
+    period_end: "2025-09-30",
+    fiscal_period: "Q3 2025",
+    as_of: "2025-10-20",
+    unit: "EUR million",
+    basis: "Group",
+    source_url: "https://example.org/research",
+    locator: "Quarterly table",
+  };
+  staged.data = [
+    {
+      ...observation,
+      id: "one",
+      kind: "ANALYST_CONSENSUS",
+      value: "12.3000",
+      publisher: "Consensus publisher",
+    },
+    {
+      ...observation,
+      id: "two",
+      kind: "REPORTED_ACTUAL",
+      value: "0.0000",
+      publisher: "Issuer",
+    },
+  ];
+  const html = renderToStaticMarkup(
+    <FinancialStatementsWorkspace companyId={base.company_id} />,
+  );
+  for (const label of [
+    "Analyst consensus",
+    "Reported actual",
+    "12.3 EUR million",
+    "0 EUR million",
+    "Q3 2025",
+    "Consensus publisher",
+    "Issuer",
+    "https://example.org/research",
+    "Quarterly table",
+  ]) {
+    expect(html).toContain(label);
+  }
 });

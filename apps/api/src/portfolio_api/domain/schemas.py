@@ -96,6 +96,22 @@ class Contract(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid", str_strip_whitespace=True)
 
 
+class ModelInputEvidenceRead(Contract):
+    id: UUID
+    revision_id: UUID
+    metric: str
+    kind: Literal["ANALYST_CONSENSUS", "ANALYST_ESTIMATE", "REPORTED_ACTUAL", "MANAGEMENT_GUIDANCE"]
+    period_end: date
+    fiscal_period: str
+    as_of: date
+    value: FixedDecimal
+    unit: str
+    basis: str
+    publisher: str
+    source_url: str
+    locator: str
+
+
 class CompanyCreate(Contract):
     name: Name
     reporting_currency: Currency | None = None

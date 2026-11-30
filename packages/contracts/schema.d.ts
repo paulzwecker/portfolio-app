@@ -663,6 +663,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/model-input-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Model Input Evidence */
+        get: operations["get_model_input_evidence_v1_companies__company_id__model_input_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/model-migration-status": {
         parameters: {
             query?: never;
@@ -10923,6 +10940,50 @@ export interface components {
          * @enum {string}
          */
         ModelEvidenceType: "RESEARCH_REVISION" | "RESEARCH_FORECAST" | "THESIS_REVISION" | "THESIS_CLAIM";
+        /** ModelInputEvidenceRead */
+        ModelInputEvidenceRead: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Basis */
+            basis: string;
+            /** Fiscal Period */
+            fiscal_period: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ANALYST_CONSENSUS" | "ANALYST_ESTIMATE" | "REPORTED_ACTUAL" | "MANAGEMENT_GUIDANCE";
+            /** Locator */
+            locator: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Publisher */
+            publisher: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Source Url */
+            source_url: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
         /** ModelOutputCurrentModelRead */
         ModelOutputCurrentModelRead: {
             /** Model Key */
@@ -16848,6 +16909,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyMetricObservationRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_input_evidence_v1_companies__company_id__model_input_evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInputEvidenceRead"][];
                 };
             };
             /** @description Validation Error */

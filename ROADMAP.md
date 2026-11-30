@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+Company Financials now surfaces dated, source-linked estimates and reported actuals for current model revisions. Verify the released view against staged production evidence.
+
 The [scheduled input refresh](docs/scheduled-model-input-evidence.md) adds SEC primary filing retention and a review-only store for public model-input evidence. Production release and first scheduled readbacks are pending.
 
 The read-only Portfolio decision view brings review evidence, exact-listing valuation and actual versus target weight together. The combined release rehearsal verified 21 company rows, 22 model choices and one-click navigation to Morningstar’s selected method. Release review starts with the combined PR, followed by required CI, production migration and live readback.
