@@ -1555,15 +1555,14 @@ def post_investment_thesis_revision(
     db: Db,
     response: Response,
 ) -> s.InvestmentThesisPublicationResult:
-    if value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX):
-        raise HTTPException(403, "Use the authenticated reviewer for model narrative conditions.")
     return _publish_thesis_result(db, value, response)
 
 
 def _publish_thesis_result(
     db: Session, value: s.InvestmentThesisRevisionPublishContract, response: Response,
+    *, narrative_reviewer: str | None = None,
 ) -> s.InvestmentThesisPublicationResult:
-    revision, result = publish_investment_thesis_revision(db, value)
+    revision, result = publish_investment_thesis_revision(db, value, narrative_reviewer=narrative_reviewer)
     if result == "ALREADY_PUBLISHED":
         response.status_code = 200
     return s.InvestmentThesisPublicationResult(
@@ -2427,10 +2426,7 @@ def post_model_narrative(
 ) -> s.InvestmentThesisPublicationResult:
     if not value.stream_key.startswith(f"{model_narrative.STREAM_PREFIX}{model_id}:"):
         raise HTTPException(422, "The condition must belong to this model.")
-    if value.trigger_references:
-        raise HTTPException(422, "Model narrative conditions use direct evidence and review triggers.")
-    reviewed = value.model_copy(update={"author_id": reviewer_id})
-    return _publish_thesis_result(db, reviewed, response)
+    return _publish_thesis_result(db, value, response, narrative_reviewer=reviewer_id)
 
 
 @router.get("/financial-models/{model_id}", response_model=s.FinancialModelRead)
