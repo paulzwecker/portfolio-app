@@ -4,6 +4,7 @@ export type ModelAssumption = {
   scenario: string;
   forecast_year: number;
   field: string;
+  label: string;
   value: string;
   unit: string;
 };
@@ -16,8 +17,10 @@ export type NarrativeCondition = {
   scenario: string;
   forecast_year: number;
   field: string;
+  label: string;
   bound_value: string | null;
   current_value: string | null;
+  unit: string;
   numeric_status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
 };
 
@@ -36,7 +39,7 @@ const uuid = (v: unknown) =>
 const number = (v: unknown) =>
   typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v);
 function hasField(v: Record<string, unknown>) {
-  return typeof v.scenario === "string" && typeof v.field === "string" &&
+  return typeof v.scenario === "string" && typeof v.field === "string" && typeof v.label === "string" && typeof v.unit === "string" &&
     Number.isInteger(v.forecast_year) && Number(v.forecast_year) >= 0;
 }
 export function isModelNarrative(v: unknown): v is ModelNarrative {
