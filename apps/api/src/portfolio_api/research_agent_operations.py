@@ -320,8 +320,12 @@ def _narrative_page(
             for src in task.sources
         ):
             continue
+        model_id = next(
+            src.source_record_id for src in task.sources if src.source_type == "MODEL_NARRATIVE"
+        )
         payload: dict[str, object] = {
             "task": _queue_payload(task),
+            "model_narrative": f"/v1/financial-models/{model_id}/narrative",
             "proposal_domain": "THESIS" if semantic else "MODEL",
             "instructions": (
                 "Open the accepted condition, cited sources and current model revision. "
@@ -329,13 +333,23 @@ def _narrative_page(
                 "stage a sourced proposal for human review, or record what is still unknown."
             ),
             "proposal_interface": (
-                "InvestmentThesisContractV1 via the research publication inbox"
+                "Full InvestmentThesisContractV1 JSON in the private research report for "
+                "the investor to open in Narrative > Review agent proposal"
                 if semantic
                 else "FinancialModelContractV1 via the model publication inbox"
             ),
             "review_key": task.condition_fingerprint,
             "company_context": f"/v1/companies/{task.company.id}/agent-context",
         }
+        if semantic:
+            payload["draft_requirements"] = (
+                "Use the actual author_id, source_id and observed_at. Keep the same "
+                "external_revision_id for identical content. Bind the exact company, security, "
+                "model, current revision and assumption coordinate. For a revision, preserve "
+                "the stream_key/claim_key and name the current supersedes_revision_id. Include "
+                "the independent source, date, evidence locator and the claim's review trigger. "
+                "Leave stale or conflicting evidence unresolved. Only the investor approves."
+            )
         item = _work_item(
             session,
             role=role,
