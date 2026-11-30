@@ -35,6 +35,7 @@ from portfolio_api.domain.models import (
     SourceDocument,
 )
 from portfolio_api.investment_thesis import company_investment_thesis
+from portfolio_api.model_narrative import STREAM_PREFIX
 from portfolio_api.research_forecasts import company_research
 from portfolio_api.research_trigger_links import publications_for_trigger
 from portfolio_api.source_document_provenance import (
@@ -382,6 +383,7 @@ def _thesis_evidence_candidates(
         select(InvestmentThesisRevision)
         .where(
             InvestmentThesisRevision.company_id.in_(active_company_ids),
+            ~InvestmentThesisRevision.stream_key.startswith(STREAM_PREFIX),
             InvestmentThesisRevision.recorded_at <= as_of,
             InvestmentThesisRevision.observed_at <= as_of,
         )
