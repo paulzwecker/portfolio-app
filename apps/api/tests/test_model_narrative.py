@@ -3,6 +3,9 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
+from browser_server import fixture_application, fixture_settings
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -192,3 +195,37 @@ def test_driver_binding_retains_scope_and_review_date_when_later_rows_are_ambigu
         assert changed.numeric_status == "UNAVAILABLE" and changed.bound_value == 31
         assert changed.current_value is None
         assert narrative.read_narrative(db, model.id, cutoff=reviewed).conditions == [original]
+
+
+@pytest.mark.integration
+def test_only_authenticated_model_reviewer_can_publish_a_condition_on_its_own_model(
+    postgres_engine: Engine,
+) -> None:
+    with Session(postgres_engine) as db:
+        model = seed(db)
+        path = f"/v1/financial-models/{model.id}/narrative"
+        body = request(db, model).model_dump(mode="json")
+        db.commit()
+
+    settings = fixture_settings().model_copy(update={
+        "model_proposal_reviewer_id": "verified-owner",
+        "model_proposal_reviewer_token": SecretStr("fixture-narrative-reviewer"),
+        "model_proposal_agent_id": "analyst",
+        "model_proposal_agent_token": SecretStr("fixture-narrative-agent"),
+    })
+    owner = {"X-Model-Proposal-Token": "fixture-narrative-reviewer"}
+    agent = {"X-Model-Proposal-Token": "fixture-narrative-agent"}
+    with TestClient(fixture_application(postgres_engine, settings)) as client:
+        assert client.post(path, json=body).status_code == 401
+        assert client.post(path, json=body, headers=agent).status_code == 401
+        assert client.post("/v1/investment-thesis-revisions", json=body, headers=owner).status_code == 403
+        assert client.post(path, json={**body, "stream_key": "general"}, headers=owner).status_code == 422
+        wrong = f"/v1/financial-models/{uuid4()}/narrative"
+        assert client.post(wrong, json=body, headers=owner).status_code == 422
+        assert client.get(path).json()["conditions"] == []
+        created = client.post(path, json=body, headers=owner)
+        assert created.status_code == 201 and created.json()["revision"]["author_id"] == "verified-owner"
+        replay = client.post(path, json={**body, "author_id": "spoofed"}, headers=owner)
+        assert replay.status_code == 200 and replay.json()["result"] == "ALREADY_PUBLISHED"
+        conditions = client.get(path).json()["conditions"]
+        assert [row["thesis_revision_id"] for row in conditions] == [created.json()["revision"]["id"]]
