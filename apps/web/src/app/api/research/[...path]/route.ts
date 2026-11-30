@@ -137,6 +137,7 @@ import {
   isCompanyCandidatePipeline,
   isCandidatePipelinePublicationResult,
   isResearchPublicationResult,
+  isRecord,
   isCompanyInvestmentThesis,
   isInvestmentThesisPublicationResult,
   isResearchQueue,
@@ -240,6 +241,7 @@ const writable = new RegExp(
 );
 
 function validWrite(path: string, data: unknown): boolean {
+  if (narrativePath.test(path)) return isInvestmentThesisPublicationResult(data);
   if (activityPreviewPath.test(path)) return isActivityPreview(data);
   if (activitiesPath.test(path))
     return (
@@ -641,7 +643,7 @@ async function proxy(request: Request, path: string[]) {
   const joined = path.join("/");
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
-    !(request.method === "GET" && narrativePath.test(joined)) &&
+    !narrativePath.test(joined) &&
     !activitiesPath.test(joined) &&
     !(request.method === "GET" && activityReceiptPath.test(joined)) &&
     !(request.method === "POST" && activityPreviewPath.test(joined)) &&
@@ -1072,6 +1074,9 @@ async function proxy(request: Request, path: string[]) {
       if (body !== undefined) {
         try {
           submitted = JSON.parse(body);
+          if (narrativePath.test(joined) && (!isRecord(submitted) || typeof submitted.stream_key !== "string" ||
+            !submitted.stream_key.startsWith("model-narrative:" + joined.split("/")[1].toLowerCase() + ":")))
+            return Response.json({detail:"Select the condition's own model before saving."}, {status:422,headers});
           if (
             (activityPreviewPath.test(joined) && !isActivityDraft(submitted)) ||
             (activitiesPath.test(joined) && !isActivityApproval(submitted))
@@ -1098,6 +1103,7 @@ async function proxy(request: Request, path: string[]) {
     }
     const apiAccessToken = process.env.API_ACCESS_TOKEN;
     const modelProposalReview =
+      (request.method === "POST" && narrativePath.test(joined)) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
@@ -1158,6 +1164,15 @@ async function proxy(request: Request, path: string[]) {
     });
     const data: unknown = await response.json();
     if (!response.ok) {
+      if (request.method === "POST" && narrativePath.test(joined)) {
+        const messages: Record<number,string> = {
+          401:"Research reviewer sign-in is required.", 403:"Research reviewer access is required.",
+          404:"The selected model or record is unavailable.", 409:"The model or condition changed. Refresh the review.",
+          422:"Check the evidence, review trigger and model assumption."
+        };
+        return Response.json({detail:messages[response.status] ?? "The review could not be saved."},
+          {status:messages[response.status] ? response.status : 503, headers});
+      }
       if (
         modelProposalReview &&
         !earningsBatchPath.test(joined) &&
@@ -1257,6 +1272,10 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (request.method === "POST" && narrativePath.test(joined) &&
+        (!isRecord(submitted) || !isInvestmentThesisPublicationResult(data) ||
+        data.revision.stream_key !== submitted.stream_key || data.revision.company_id !== submitted.company_id ||
+        data.revision.security_id !== submitted.security_id || data.revision.external_revision_id !== submitted.external_revision_id)) ||
       (activityPreviewPath.test(joined) &&
         (!isActivityDraft(submitted) ||
           !isActivityPreview(data) ||
