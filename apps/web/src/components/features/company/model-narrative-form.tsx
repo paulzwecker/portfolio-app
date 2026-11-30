@@ -36,6 +36,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   const [breaker,setBreaker] = useState(prior?.uncertainty ?? "");
   const [name,setName] = useState(original?.source_name ?? "");
   const [url,setUrl] = useState(original?.source_url ?? "");
+  const [published,setPublished] = useState(original?.published_at ?? "");
   const [locator,setLocator] = useState(original?.note ?? original?.excerpt ?? "");
   const [relationship,setRelationship] = useState<keyof typeof sourceRelationships>(original?.relationship ?? "CONTEXT");
   const [error,setError] = useState("");
@@ -68,8 +69,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
         reported_fundamental_observation_id: e.reported_fundamental_observation_id,
         external_identifier: e.external_identifier, source_url: e.source_url, published_at: e.published_at, excerpt:e.excerpt, note:e.note,
       }));
-      if (!sources.some(e => e.relationship === relationship && e.source_name === name.trim() && sourceLink(e.source_url) === source && (e.note ?? e.excerpt) === locator.trim())) {
-        sources.push({relationship, source_name:name.trim(), source_url:source, note:locator.trim(), excerpt:null, reported_fundamental_observation_id:null,source_document_id:null,published_at:null,external_identifier:null});
+      if (!sources.some(e => e.relationship === relationship && e.source_name === name.trim() && sourceLink(e.source_url) === source && e.published_at === (published || null) && (e.note ?? e.excerpt) === locator.trim())) {
+        sources.push({relationship, source_name:name.trim(), source_url:source, note:locator.trim(), excerpt:null, reported_fundamental_observation_id:null,source_document_id:null,published_at:published || null,external_identifier:null});
       }
       const stream = `model-narrative:${model.model_id}:${key.current}`;
       const body = {
@@ -103,6 +104,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
       <label>Source name<input className={control} required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label>Evidence relationship<select className={control} value={relationship} onChange={e=>setRelationship(e.target.value as typeof relationship)}>{Object.entries(sourceRelationships).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
       <label className="sm:col-span-2">Source URL<input className={control} type="url" required maxLength={1000} value={url} onChange={e=>setUrl(e.target.value)}/></label>
+      <label>Published on (if known)<input className={control} type="date" value={published} onChange={e=>setPublished(e.target.value)}/></label>
       <label className="sm:col-span-2">Evidence locator<input className={control} required maxLength={2000} value={locator} placeholder="Page, section or table" onChange={e=>setLocator(e.target.value)}/></label>
     </fieldset>
     {error && <p role="alert" className="text-sm text-warning">{error}</p>}
