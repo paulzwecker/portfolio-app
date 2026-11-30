@@ -36,7 +36,8 @@ def _source_values(inputs: SourceScenarioInput) -> Values:
                     ("revenue_growth", "ebit_margin", "da_to_revenue", "capex_to_revenue",
                      "nwc_to_revenue", "tax_rate", "discount_rate"), 16
                 ):
-                    coordinates[year, field] = col + str(row)
+                    key = f"remainco_{field}" if inputs.profile == "P-SPGI" else field
+                    coordinates[year, key] = col + str(row)
         elif inputs.profile == "P-MELI":
             first = 332 + 30 * i
             coordinates[0, "terminal_growth"] = column + "205"
