@@ -123,6 +123,31 @@ def _write_permission_scope(
             ):
                 permissions[name] = frozenset({"SELECT", "INSERT", "UPDATE"})
         return permissions
+    if operation == "scheduled_earnings_expectations":
+        if operation_kind != "ingestion":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
+        return {
+            **{
+                name: frozenset({"SELECT"})
+                for name in (
+                    "holding_snapshots",
+                    "holding_positions",
+                    "securities",
+                    "listings",
+                    "financial_models",
+                    "financial_model_revisions",
+                    "company_provider_identifiers",
+                    "model_input_evidence",
+                    "earnings_release_drafts",
+                    "dcf_scenario_assumptions",
+                    "dcf_year_assumptions",
+                    "owner_cash_flow_scenarios",
+                    "owner_cash_flow_year_assumptions",
+                )
+            },
+            "earnings_expectation_captures": frozenset({"SELECT", "INSERT"}),
+            "source_documents": frozenset({"SELECT", "INSERT"}),
+        }
     if operation == "scheduled_quarterly_kpi":
         if operation_kind != "ingestion":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
@@ -778,6 +803,10 @@ def validate_database_write_target(
                 (
                     operation == "scheduled_earnings_drafts"
                     and settings.earnings_release_checks_enabled
+                )
+                or (
+                    operation == "scheduled_earnings_expectations"
+                    and settings.earnings_expectation_captures_enabled
                 )
                 or (
                     operation == "scheduled_quarterly_kpi" and settings.quarterly_kpi_checks_enabled

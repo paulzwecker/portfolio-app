@@ -40,9 +40,13 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# Reviewed schema range for portfolio v1; reject unreviewed heads.
-PRODUCTION_BASE_REVISION = "f31b9056e7a4"
-RELEASE_HEAD = "4c9adf7e1632"
+# Manually dispatched additive earnings release. Other schema transitions require review.
+PRODUCTION_BASE_REVISION = "4c9adf7e1632"
+RELEASE_HEAD = "f8194e6c2ad0"
+NEW_TABLE_TRIGGERS = {
+    "earnings_expectation_captures": "immutable_earnings_expectation_capture",
+    "expectation_review_decisions": "immutable_expectation_review_decision",
+}
 CORE_READ_TABLES = ("companies",)
 MIGRATION_CONFIRMATION_PREFIX = "MIGRATE"
 INITIAL_BOOTSTRAP_CONFIRMATION_PREFIX = "INITIALIZE"
@@ -90,6 +94,7 @@ def validate_read_settings(settings: Settings) -> None:
         settings.neon_project_id != PROJECT_ID
         or settings.neon_branch_id != PRIMARY_BRANCH_ID
         or settings.neon_endpoint_id != PRIMARY_ENDPOINT_ID
+        or settings.database_target_database != DATABASE_NAME
     ):
         raise ProductionMigrationPreflightError("verified_neon_production_identity_required")
 
@@ -158,20 +163,59 @@ def _current_heads(engine: Engine) -> set[str]:
         raise ProductionMigrationPreflightError("production_alembic_revision_unavailable") from None
 
 
-def _database_inventory(engine: Engine) -> tuple[dict[str, int], str, int]:
+def _inventory_fingerprint(counts: Mapping[str, int]) -> str:
+    canonical = json.dumps(counts, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _database_inventory(
+    engine: Engine, *, schema: str = "public"
+) -> tuple[dict[str, int], str, int]:
     try:
-        names = inspect(engine).get_table_names(schema="public")
-        counts: dict[str, int] = {}
-        with engine.connect() as connection:
-            for name in sorted(names):
-                table = '"' + name.replace('"', '""') + '"'
-                statement = text(f"SELECT count(*) FROM public.{table}")
+        with engine.connect().execution_options(isolation_level="REPEATABLE READ") as connection:
+            names = inspect(connection).get_table_names(schema=schema)
+            quote = connection.dialect.identifier_preparer.quote_identifier
+            counts: dict[str, int] = {}
+            for name in names:
+                statement = text(f"SELECT count(*) FROM {quote(schema)}.{quote(name)}")
                 counts[name] = int(connection.execute(statement).scalar_one())
             connection.rollback()
-        canonical = json.dumps(counts, sort_keys=True, separators=(",", ":")).encode()
-        return counts, hashlib.sha256(canonical).hexdigest(), sum(counts.values())
+        return counts, _inventory_fingerprint(counts), sum(counts.values())
     except SQLAlchemyError:
         raise ProductionMigrationPreflightError("database_inventory_read_failed") from None
+
+
+def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
+    if any(counts.get(table) != 0 for table in NEW_TABLE_TRIGGERS):
+        raise ProductionMigrationPreflightError("new_earnings_tables_missing_or_populated")
+    original = {name: count for name, count in counts.items() if name not in NEW_TABLE_TRIGGERS}
+    if _inventory_fingerprint(original) != previous_fingerprint:
+        raise ProductionMigrationPreflightError("original_table_counts_changed")
+
+
+def _check_earnings_triggers(connection: Connection) -> None:
+    # PostgreSQL's trigger mask 27 means FOR EACH ROW, BEFORE, UPDATE and DELETE.
+    rows = connection.execute(
+        text(
+            """SELECT tbl.relname, tg.tgname
+               FROM pg_catalog.pg_trigger AS tg
+               JOIN pg_catalog.pg_class AS tbl ON tbl.oid = tg.tgrelid
+               JOIN pg_catalog.pg_namespace AS ns ON ns.oid = tbl.relnamespace
+               JOIN pg_catalog.pg_proc AS fn ON fn.oid = tg.tgfoid
+               WHERE ns.nspname = current_schema() AND fn.pronamespace = ns.oid
+                 AND fn.proname = 'reject_earnings_capture_change'
+                 AND tg.tgtype = 27 AND tg.tgenabled IN ('O', 'A')
+                 AND tg.tgqual IS NULL AND tg.tgattr = ''::int2vector"""
+        )
+    )
+    if set(map(tuple, rows)) != set(NEW_TABLE_TRIGGERS.items()):
+        raise ProductionMigrationPreflightError("earnings_immutability_triggers_mismatch")
+
+
+def _verify_release_read_target(engine: Engine) -> None:
+    verify_database_read_target(engine, required_tables=CORE_READ_TABLES)
+    if _current_schema(engine) != "public":
+        raise ProductionMigrationPreflightError("migration_default_schema_must_be_public")
 
 
 def _user_relations(engine: Engine) -> tuple[str, ...]:
@@ -266,6 +310,12 @@ def _verify_recovery(
     recovery_endpoint = os.environ.get("RECOVERY_ENDPOINT_ID")
     if not all((recovery_url, recovery_branch, recovery_endpoint)):
         raise ProductionMigrationPreflightError("fresh_recovery_point_configuration_required")
+    if not re.fullmatch(r"br-[a-z0-9-]+", str(recovery_branch)) or not re.fullmatch(
+        r"ep-[a-z0-9-]+", str(recovery_endpoint)
+    ):
+        raise ProductionMigrationPreflightError("invalid_recovery_branch_or_endpoint_id")
+    if not all(prod_inventory.get(table, 0) > 0 for table in ("companies", "financial_models")):
+        raise ProductionMigrationPreflightError("populated_primary_and_recovery_required")
     created_at, expires_at = _branch_timestamps(primary, str(recovery_branch))
     now = datetime.now(UTC)
     if created_at is None:
@@ -304,7 +354,7 @@ def _verify_recovery(
     if engine is None:
         raise ProductionMigrationPreflightError("recovery_database_url_missing")
     try:
-        verify_database_read_target(engine, required_tables=CORE_READ_TABLES)
+        _verify_release_read_target(engine)
         recovery_head = _current_heads(engine)
         recovery_inventory, _, _ = _database_inventory(engine)
         if recovery_head != prod_head:
@@ -472,14 +522,11 @@ def run_readonly_preflight() -> dict[str, str]:
     if engine is None:
         raise ProductionMigrationPreflightError("production_readonly_database_url_missing")
     try:
-        verify_database_read_target(engine, required_tables=CORE_READ_TABLES)
+        _verify_release_read_target(engine)
         current = _current_heads(engine)
         required_migration = migration_required(current, expected_heads())
         inventory, fingerprint, total_rows = _database_inventory(engine)
-        # Every schema migration requires a freshly verified pre-migration state,
-        # including the initial migration while only reference rows exist.
-        needs_recovery = required_migration
-        if needs_recovery:
+        if required_migration:
             _verify_recovery(settings, current, inventory)
         if settings.database_url is None:
             raise ProductionMigrationPreflightError("production_readonly_database_url_missing")
@@ -491,12 +538,12 @@ def run_readonly_preflight() -> dict[str, str]:
             "production_head": next(iter(current)),
             "repository_head": RELEASE_HEAD,
             "migration_required": str(required_migration).lower(),
-            "recovery_required": str(needs_recovery).lower(),
+            "recovery_required": str(required_migration).lower(),
             "public_table_count": str(len(inventory)),
             "public_row_count": str(total_rows),
             "inventory_fingerprint": fingerprint,
             "recovery_verified": (
-                "verified" if needs_recovery else ("not_required_schema_current")
+                "verified" if required_migration else "not_required_schema_current"
             ),
         }
     finally:
@@ -504,7 +551,7 @@ def run_readonly_preflight() -> dict[str, str]:
     return result
 
 
-def run_readonly_schema_check() -> dict[str, str]:
+def run_readonly_schema_check(*, prior_inventory: str | None = None) -> dict[str, str]:
     """Compare mapped metadata to the release schema through a read-only engine."""
     checkout_sha = _checkout_sha()
     if os.environ.get("APP_ENV") != "development":
@@ -517,20 +564,26 @@ def run_readonly_schema_check() -> dict[str, str]:
     if engine is None:
         raise ProductionMigrationPreflightError("production_readonly_database_url_missing")
     try:
-        verify_database_read_target(engine, required_tables=CORE_READ_TABLES)
+        _verify_release_read_target(engine)
         current = _current_heads(engine)
-        if current != expected_heads():
+        if current != expected_heads() or current != {RELEASE_HEAD}:
             raise ProductionMigrationPreflightError("production_schema_not_at_release_head")
         with engine.connect() as connection:
             try:
                 _check_mapped_alembic_metadata(connection)
+                _check_earnings_triggers(connection)
             finally:
                 connection.rollback()
+        if prior_inventory is not None:
+            counts, _, _ = _database_inventory(engine)
+            _verify_additive_inventory(counts, prior_inventory)
         result = {
             "checkout_sha": checkout_sha,
             "alembic_head": next(iter(current)),
             "metadata_check": "no_drift",
             "connection": "read_only",
+            "immutability_triggers": "verified",
+            "prior_inventory": "preserved" if prior_inventory is not None else "not_compared",
         }
     finally:
         engine.dispose()
@@ -549,13 +602,12 @@ def run_migration_preflight() -> dict[str, str]:
     if engine is None:
         raise ProductionMigrationPreflightError("production_readonly_database_url_missing")
     try:
-        verify_database_read_target(engine, required_tables=CORE_READ_TABLES)
+        _verify_release_read_target(engine)
         current = _current_heads(engine)
-        if current != {PRODUCTION_BASE_REVISION}:
+        if not migration_required(current, expected_heads()):
             raise ProductionMigrationPreflightError("production_schema_changed_since_review")
-        inventory, _, _ = _database_inventory(engine)
+        inventory, fingerprint, _ = _database_inventory(engine)
         _verify_recovery(settings, current, inventory)
-        recovery_status = "verified"
         expected = migration_confirmation(
             project_id=PROJECT_ID,
             branch_id=PRIMARY_BRANCH_ID,
@@ -574,7 +626,8 @@ def run_migration_preflight() -> dict[str, str]:
             "read_target_guard": "passed",
             "write_authorization": "disabled",
             "recovery_required": "true",
-            "recovery_verified": recovery_status,
+            "recovery_verified": "verified",
+            "inventory_fingerprint": fingerprint,
         }
     finally:
         engine.dispose()
@@ -609,7 +662,15 @@ def main(argv: list[str] | None = None) -> int:
             "fresh-bootstrap-schema-check",
         ),
     )
+    parser.add_argument(
+        "--prior-inventory",
+        help="Verify the additive migration against the preflight SHA-256 immediately after apply",
+    )
     args = parser.parse_args(argv)
+    if args.prior_inventory is not None and (
+        args.mode != "schema-check" or not re.fullmatch(r"[a-f0-9]{64}", args.prior_inventory)
+    ):
+        parser.error("--prior-inventory requires schema-check and a SHA-256 fingerprint")
     try:
         if args.mode == "readonly":
             result = run_readonly_preflight()
@@ -620,7 +681,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode == "fresh-bootstrap-schema-check":
             result = run_fresh_bootstrap_schema_check()
         else:
-            result = run_readonly_schema_check()
+            result = run_readonly_schema_check(prior_inventory=args.prior_inventory)
         print(json.dumps(result, sort_keys=True))
         return 0
     except (
@@ -629,7 +690,12 @@ def main(argv: list[str] | None = None) -> int:
         SQLAlchemyError,
         ValueError,
     ) as error:
-        code = error.code if isinstance(error, DatabaseWriteTargetError) else str(error)
+        if isinstance(error, DatabaseWriteTargetError):
+            code = error.code
+        elif isinstance(error, ProductionMigrationPreflightError):
+            code = str(error)
+        else:
+            code = "invalid_release_configuration_or_database_error"
         safe_code = re.sub(r"[^A-Za-z0-9_:.-]", "_", code)[:160]
         print(f"production_migration_preflight_blocked:{safe_code or 'unknown'}", file=sys.stderr)
         return 2

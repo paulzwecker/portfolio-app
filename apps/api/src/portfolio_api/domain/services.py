@@ -606,7 +606,7 @@ def _archetype_preview(
         status=calculation.status,
         model_currency=model_currency,
         price_observation_id=calculation.price_observation_id,
-        current_price=calculation.current_price,
+        current_price=rounded(calculation.current_price),
         price_effective_at=calculation.price_effective_at,
         price_status=calculation.price_status,
         price_unavailable_reason=calculation.price_unavailable_reason,
@@ -1027,7 +1027,11 @@ def preview_residual_income_initial(
 
 
 def preview_owner_cash_flow_revision(
-    session: Session, model_id: UUID, value: s.OwnerCashFlowRevisionPreviewCreate
+    session: Session,
+    model_id: UUID,
+    value: s.OwnerCashFlowRevisionPreviewCreate,
+    *,
+    market_price: MarketPriceInput | None = None,
 ) -> s.OwnerCashFlowCalculationPreviewRead:
     model = session.get(FinancialModel, model_id)
     if model is None or model.model_type != FinancialModelType.OWNER_CASH_FLOW_10Y:
@@ -1035,7 +1039,8 @@ def preview_owner_cash_flow_revision(
     if model.current_revision_id != value.base_revision_id:
         raise DomainError("The model changed since it was read; reload before previewing", 409)
     current = session.get(FinancialModelRevision, model.current_revision_id)
-    market_price, _ = _latest_model_market_price(session, model)
+    if market_price is None:
+        market_price, _ = _latest_model_market_price(session, model)
     result = _archetype_preview(
         calculate_owner_cash_flow(
             value, model_currency=model.model_currency, market_price=market_price

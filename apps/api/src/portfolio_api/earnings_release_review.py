@@ -42,7 +42,7 @@ class CheckResult(s.Contract):
 
 
 def held_model(db: Session, portfolio: UUID, listing_id: UUID) -> s.FinancialModelRead:
-    inbox = earnings_inbox(db, portfolio)
+    inbox = earnings_inbox(db, portfolio, include_model_decisions=False)
     if not any(
         r.listing_id == listing_id and r.revision_number and r.listing in source.ISSUERS
         for r in inbox.rows
@@ -58,7 +58,7 @@ def held_model(db: Session, portfolio: UUID, listing_id: UUID) -> s.FinancialMod
 
 
 def pending(db: Session, portfolio: UUID) -> list[Draft]:
-    inbox = earnings_inbox(db, portfolio)
+    inbox = earnings_inbox(db, portfolio, include_model_decisions=False)
     ids = {r.listing_id for r in inbox.rows if r.revision_number and r.listing in source.ISSUERS}
     rows = db.scalars(
         select(m.EarningsReleaseDraft)
@@ -145,11 +145,24 @@ def check_release(
         key: str(getattr(year, key))
         for key in ("revenue_growth", "ebit_margin", "capex_to_revenue")
     }
+    # These publications used the verified comparison + reviewer receipt path. The scheduled
+    # worker reuses its existing research read access to avoid drafting the same report again.
+    reviewed_urls = {r.source_reference for r in reviews}
+    reviewed_urls.update(
+        db.scalars(
+            select(m.ResearchRevision.source_reference).where(
+                m.ResearchRevision.company_id == model.company_id,
+                m.ResearchRevision.source_id == "holding-earnings-review",
+                m.ResearchRevision.stream_key.startswith(f"holding-earnings/{model.id}/"),
+                m.ResearchRevision.status == "PUBLISHED",
+            )
+        )
+    )
     for filing in filings:
         if filing.accession in known:
             continue
         url, body = source.release_text(filing, settings.sec_user_agent)
-        if any(r.source_reference == url for r in reviews):
+        if url in reviewed_urls:
             continue
         result = agent.assess(
             settings, listing, body, assumptions, reviews[0].rationale, filing.filed

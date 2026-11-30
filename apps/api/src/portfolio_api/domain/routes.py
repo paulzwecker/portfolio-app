@@ -30,10 +30,15 @@ from portfolio_api import candidate_pipeline as candidate_research
 from portfolio_api import company_agent_context as agent_context_ops
 from portfolio_api import company_observation_proposals as observation_proposal_ops
 from portfolio_api import company_observations as company_observation_ops
+from portfolio_api import earnings_expectations as expectations
 from portfolio_api import earnings_inbox as earnings
 from portfolio_api import earnings_release_review as release_review
 from portfolio_api import holding_earnings_publication as earnings_publication
-from portfolio_api import model_proposal_auth, observation_proposal_auth, observation_sheet_sync
+from portfolio_api import (
+    model_proposal_auth,
+    observation_proposal_auth,
+    observation_sheet_sync,
+)
 from portfolio_api import model_revision_proposals as proposal_operations
 from portfolio_api import portfolio_ledger as ledger
 from portfolio_api import portfolio_ledger_contracts as ledger_contracts
@@ -53,6 +58,7 @@ from portfolio_api.domain import services as operations
 from portfolio_api.domain.models import (
     Company,
     EarningsReleaseDraft,
+    ExpectationReviewDecision,
     FilingInspection,
     FinancialModel,
     ForecastAccuracyMetric,
@@ -302,6 +308,12 @@ def model_review_session_for(
                 )
             )
             if linked is None:
+                linked = reader.scalar(
+                    select(ExpectationReviewDecision.id).where(
+                        ExpectationReviewDecision.proposal_id == proposal_id
+                    )
+                )
+            if linked is None:
                 raise HTTPException(403, "Production review is not enabled for this proposal.")
     engine = create_database_engine(
         settings,
@@ -385,6 +397,11 @@ def preview_earnings_batch(
     db: LedgerDb,
 ) -> earnings_publication.BatchResult:
     return earnings_publication.review_batch(db, portfolio_id, value)
+
+
+def scoped_earnings_reviewer(request: Request) -> bool:
+    settings = cast(Settings, request.app.state.settings)
+    return settings.app_env == "production" and not settings.database_production_writes_authorized
 
 
 def earnings_publish_session(
@@ -1764,6 +1781,25 @@ def get_model_input_evidence(company_id: UUID, db: Db) -> list[s.ModelInputEvide
         )
     )
     return [s.ModelInputEvidenceRead.model_validate(row) for row in rows]
+
+
+@router.get("/companies/{company_id}/earnings-expectations")
+def get_earnings_expectations(
+    company_id: UUID, model_id: UUID, listing_id: UUID, db: Db
+) -> list[expectations.ExpectationCaptureRead]:
+    return expectations.list_captures(db, company_id, model_id, listing_id)
+
+
+@router.post("/companies/{company_id}/earnings-expectations")
+def freeze_earnings_expectations(
+    request: Request,
+    company_id: UUID,
+    value: expectations.ExpectationCaptureCreate,
+    db: Annotated[Session, Depends(earnings_publish_session, scope="function")],
+) -> expectations.ExpectationCaptureRead:
+    return expectations.capture_expectations(
+        db, company_id, value, held_reviewer_only=scoped_earnings_reviewer(request)
+    )
 
 
 @router.get("/companies/{company_id}/sec-coverage", response_model=s.CompanySecCoverageRead)

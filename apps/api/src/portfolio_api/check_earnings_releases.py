@@ -29,7 +29,7 @@ def main() -> None:
         with Session(engine) as db:
             scope = {
                 row.listing_id: row.listing
-                for row in earnings_inbox(db, args.portfolio).rows
+                for row in earnings_inbox(db, args.portfolio, include_model_decisions=False).rows
                 if row.listing in source.ISSUERS and row.revision_number
             }
         for listing_id, listing in scope.items():

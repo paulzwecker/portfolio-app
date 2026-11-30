@@ -186,9 +186,15 @@ def test_issuer_release_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     assert event.url == uber and event.period_end == date(2026, 9, 30)
     assert not list(worker.issuer_disclosures("UBER", date(2026, 9, 30)))
     adyen = PLAN["ADYEN"]["sources"][-1]["url"]
-    monkeypatch.setattr(edgar, "fetch", Mock(return_value=f'<a href="{adyen}">Q3</a>'.encode()))
     monkeypatch.setattr(
-        worker, "_fetch_issuer_html", Mock(return_value="Amsterdam · October 28th, 2026".encode())
+        edgar,
+        "fetch",
+        Mock(
+            side_effect=[
+                f'<a href="{adyen}">Q3</a>'.encode(),
+                "Amsterdam · October 28th, 2026. Adyen publishes Q3 2026 Business Update".encode(),
+            ]
+        ),
     )
     [event] = worker.issuer_disclosures("ADYEN", date(2026, 6, 30))
     assert event.url == adyen and event.published == date(2026, 10, 28)

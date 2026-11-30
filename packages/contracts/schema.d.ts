@@ -424,6 +424,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/earnings-expectations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Earnings Expectations */
+        get: operations["get_earnings_expectations_v1_companies__company_id__earnings_expectations_get"];
+        put?: never;
+        /** Freeze Earnings Expectations */
+        post: operations["freeze_earnings_expectations_v1_companies__company_id__earnings_expectations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/companies/{company_id}/earnings-expectations/{capture_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Expectation Decisions */
+        get: operations["get_expectation_decisions_v1_companies__company_id__earnings_expectations__capture_id__decisions_get"];
+        put?: never;
+        /** Post Expectation Decision */
+        post: operations["post_expectation_decision_v1_companies__company_id__earnings_expectations__capture_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/estimate-momentum": {
         parameters: {
             query?: never;
@@ -1153,6 +1189,57 @@ export interface paths {
         put?: never;
         /** Post Financial Model Contract Preview */
         post: operations["post_financial_model_contract_preview_v1_financial_models__model_id__contract_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparisons */
+        get: operations["comparisons_v1_financial_models__model_id__expectations__capture_id__comparisons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/cross-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cross Checks */
+        get: operations["cross_checks_v1_financial_models__model_id__expectations__capture_id__cross_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Releases */
+        get: operations["releases_v1_financial_models__model_id__expectations__capture_id__releases_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2892,6 +2979,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptedAssumption */
+        AcceptedAssumption: {
+            /** Field */
+            field: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "ratio" | "billion shares";
+            /** Value */
+            value: string;
+        };
         /**
          * Actor
          * @enum {string}
@@ -3570,6 +3669,55 @@ export interface components {
          * @enum {string}
          */
         CandidateResearchStage: "DISCOVERY" | "INITIAL_SCREEN" | "QUALITY_DURABILITY" | "FUNDAMENTAL_COMPOUNDING" | "DEEP_DIVE" | "RESOLUTION";
+        /** CapturedObservation */
+        CapturedObservation: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Basis */
+            basis: string;
+            /** Fiscal Period */
+            fiscal_period: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ANALYST_CONSENSUS" | "ANALYST_ESTIMATE" | "REPORTED_ACTUAL" | "MANAGEMENT_GUIDANCE";
+            /** Locator */
+            locator: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Publisher */
+            publisher: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Source Url */
+            source_url: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
         /** CashInput */
         "CashInput-Input": {
             /** Balance */
@@ -4474,6 +4622,47 @@ export interface components {
              */
             outcome_known_at: string;
         };
+        /** ComparisonRow */
+        ComparisonRow: {
+            actual: components["schemas"]["CapturedObservation"];
+            /** Comparison Digest */
+            comparison_digest: string;
+            /** Decision Key */
+            decision_key: string;
+            /** Delta */
+            delta: string | null;
+            /** Event Key */
+            event_key: string;
+            /** Event Source Url */
+            event_source_url: string;
+            expectation: components["schemas"]["CapturedObservation"] | null;
+            /** Field */
+            field: string | null;
+            /**
+             * Published At
+             * Format: date
+             */
+            published_at: string;
+            /** Reason */
+            reason: string;
+            /** Relative Delta */
+            relative_delta: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "MATCHED" | "CONTEXT_ONLY" | "INCOMPATIBLE" | "NO_EXPECTATION" | "LATE_CAPTURE" | "CONFLICT";
+        };
+        /** ComparisonSelection */
+        ComparisonSelection: {
+            /**
+             * Actual Id
+             * Format: uuid
+             */
+            actual_id: string;
+            /** Expectation Id */
+            expectation_id?: string | null;
+        };
         /** ConsensusEstimateObservationRead */
         ConsensusEstimateObservationRead: {
             /** Analyst Count */
@@ -4666,6 +4855,38 @@ export interface components {
             source_url: string | null;
             /** Verified */
             verified: boolean;
+        };
+        /** CoverageGap */
+        CoverageGap: {
+            /** Checked At */
+            checked_at?: string | null;
+            /** Fiscal Period */
+            fiscal_period: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ANALYST_CONSENSUS" | "ANALYST_ESTIMATE" | "MANAGEMENT_GUIDANCE";
+            /** Metric */
+            metric: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Reason */
+            reason: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** CrossCheck */
+        CrossCheck: {
+            /** Expectation Ids */
+            expectation_ids: string[];
+            /** Reason */
+            reason: string;
+            /** Source Urls */
+            source_urls: string[];
         };
         /**
          * CurrentNativeModelCalculationRead
@@ -5174,6 +5395,29 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** DecisionInput */
+        DecisionInput: {
+            comparison: components["schemas"]["ComparisonSelection"];
+            /** Comparison Digest */
+            comparison_digest: string;
+            /** Missing Evidence */
+            missing_evidence?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "KEEP" | "REVISE" | "WAIT";
+            /** Previous Decision Id */
+            previous_decision_id?: string | null;
+            /** Rationale */
+            rationale: string;
+            /** Reopen On */
+            reopen_on?: string | null;
+            /** Reopen Trigger */
+            reopen_trigger: string;
+            /** Replacement */
+            replacement?: (number | string) | null;
+        };
         /** DecisionModel */
         DecisionModel: {
             /** Currency */
@@ -5253,6 +5497,93 @@ export interface components {
             priority: number;
             /** Title */
             title: string;
+        };
+        /** DecisionReceipt */
+        DecisionReceipt: {
+            /** Accepted Value */
+            accepted_value: string | null;
+            /**
+             * Actual Id
+             * Format: uuid
+             */
+            actual_id: string;
+            /**
+             * Capture Id
+             * Format: uuid
+             */
+            capture_id: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Comparison Digest */
+            comparison_digest: string;
+            /** Decision Key */
+            decision_key: string;
+            /** Event Key */
+            event_key: string;
+            /** Expectation Id */
+            expectation_id: string | null;
+            /** Field */
+            field: string | null;
+            /** Fiscal Period */
+            fiscal_period: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Metric */
+            metric: string;
+            /** Missing Evidence */
+            missing_evidence: string | null;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "KEEP" | "REVISE" | "WAIT";
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Previous Decision Id */
+            previous_decision_id: string | null;
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Reopen On */
+            reopen_on: string | null;
+            /** Reopen Trigger */
+            reopen_trigger: string;
+            /** Replacement */
+            replacement: string | null;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Source Url */
+            source_url: string;
+            /** Unit */
+            unit: string | null;
         };
         /** DecisionSignalEvaluationRead */
         DecisionSignalEvaluationRead: {
@@ -5798,6 +6129,99 @@ export interface components {
          * @enum {string}
          */
         ExecutionPaceRunStatus: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+        /** ExpectationCaptureCreate */
+        ExpectationCaptureCreate: {
+            /** Context Actual Ids */
+            context_actual_ids?: string[];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /**
+             * Expected Release Date
+             * Format: date
+             */
+            expected_release_date: string;
+            /** Gaps */
+            gaps?: components["schemas"]["CoverageGap"][];
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Release Source Url */
+            release_source_url: string;
+            /**
+             * Reporting Period End
+             * Format: date
+             */
+            reporting_period_end: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            year_one_anchor?: components["schemas"]["FiscalAnchor"] | null;
+        };
+        /** ExpectationCaptureRead */
+        ExpectationCaptureRead: {
+            /** Assumptions */
+            assumptions: components["schemas"]["AcceptedAssumption"][];
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Context Actuals */
+            context_actuals?: components["schemas"]["CapturedObservation"][];
+            /**
+             * Expected Release Date
+             * Format: date
+             */
+            expected_release_date: string;
+            /** Gaps */
+            gaps: components["schemas"]["CoverageGap"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Model Type */
+            model_type: string;
+            /** Observations */
+            observations: components["schemas"]["CapturedObservation"][];
+            /** Release Source Url */
+            release_source_url: string | null;
+            /**
+             * Reporting Period End
+             * Format: date
+             */
+            reporting_period_end: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            year_one_anchor: components["schemas"]["FiscalAnchor"] | null;
+        };
         /** ExpectedReturnAttributionContextChangesRead */
         ExpectedReturnAttributionContextChangesRead: {
             /** Base Fv */
@@ -7372,6 +7796,21 @@ export interface components {
             statement: "INCOME_STATEMENT" | "BALANCE_SHEET" | "CASH_FLOW_STATEMENT";
             /** Unit */
             unit: string;
+        };
+        /**
+         * FiscalAnchor
+         * @description An explicitly sourced fiscal end for the selected model's first forecast year.
+         */
+        FiscalAnchor: {
+            /** Locator */
+            locator: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Source Url */
+            source_url: string;
         };
         /** ForecastAccuracyActualRead */
         ForecastAccuracyActualRead: {
@@ -12673,6 +13112,25 @@ export interface components {
              */
             worker_state: "STARTING" | "RUNNING" | "FAILED" | "STALE" | "STOPPED" | "NOT_STARTED" | "DISABLED";
         };
+        /** ReleaseRead */
+        ReleaseRead: {
+            /** Event Key */
+            event_key: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Published At
+             * Format: date
+             */
+            published_at: string;
+            /** Source Url */
+            source_url: string;
+            /** Title */
+            title: string;
+        };
         /** ReportedFundamentalCoverageRead */
         ReportedFundamentalCoverageRead: {
             /** Latest Period End */
@@ -14310,6 +14768,8 @@ export interface components {
              * Format: uuid
              */
             listing_id: string;
+            /** Model Id */
+            model_id?: string | null;
             /**
              * Outcome
              * @default Awaiting assessment
@@ -14332,6 +14792,12 @@ export interface components {
              * @default false
              */
             release_check_available: boolean;
+            /** Reopen On */
+            reopen_on?: string | null;
+            /** Reopen Trigger */
+            reopen_trigger?: string | null;
+            /** Return Label */
+            return_label?: string | null;
             /** Reviewed At */
             reviewed_at?: string | null;
             /** Revision Number */
@@ -16402,6 +16868,149 @@ export interface operations {
             };
         };
     };
+    get_earnings_expectations_v1_companies__company_id__earnings_expectations_get: {
+        parameters: {
+            query: {
+                model_id: string;
+                listing_id: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectationCaptureRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freeze_earnings_expectations_v1_companies__company_id__earnings_expectations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpectationCaptureCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectationCaptureRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_expectation_decisions_v1_companies__company_id__earnings_expectations__capture_id__decisions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                company_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionReceipt"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_expectation_decision_v1_companies__company_id__earnings_expectations__capture_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                company_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_company_estimate_momentum_v1_companies__company_id__estimate_momentum_get: {
         parameters: {
             query?: {
@@ -17964,6 +18573,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialModelContractPreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    comparisons_v1_financial_models__model_id__expectations__capture_id__comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cross_checks_v1_financial_models__model_id__expectations__capture_id__cross_checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossCheck"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    releases_v1_financial_models__model_id__expectations__capture_id__releases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseRead"][];
                 };
             };
             /** @description Validation Error */

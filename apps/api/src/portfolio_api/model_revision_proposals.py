@@ -336,6 +336,21 @@ def _refresh_preview(
                     market_price=market_price,
                 )
             elif isinstance(proposal.method, s.AgentOwnerCashFlowProposalMethod):
+                market_price, _ = services._latest_model_market_price(session, model)
+                owner_baseline = services.preview_owner_cash_flow_revision(
+                    session,
+                    model.id,
+                    s.OwnerCashFlowRevisionPreviewCreate(
+                        **current_inputs.model_dump(), base_revision_id=proposal.base_revision_id
+                    ),
+                    market_price=market_price,
+                )
+                current_outputs = _without_revision_ids(
+                    owner_baseline.outputs.model_dump(mode="json")
+                )
+                current_projections = _canonical_projection_rows(
+                    [row.model_dump(mode="json") for row in owner_baseline.projections]
+                )
                 proposed_calculation = services.preview_owner_cash_flow_revision(
                     session,
                     model.id,
@@ -343,6 +358,7 @@ def _refresh_preview(
                         **proposed_inputs.model_dump(),
                         base_revision_id=proposal.base_revision_id,
                     ),
+                    market_price=market_price,
                 )
             else:
                 proposed_calculation = services.preview_residual_income_revision(
@@ -384,6 +400,19 @@ def _refresh_preview(
                             field=f"{before['scenario']} Year 1 unlevered free cash flow",
                             before=str(before["unlevered_free_cash_flow"]),
                             after=str(after["unlevered_free_cash_flow"]),
+                        )
+                    )
+
+        elif isinstance(proposal.method, s.AgentOwnerCashFlowProposalMethod):
+            for before, after in zip(current_projections, proposed_projections, strict=True):
+                if before["forecast_year"] == 1 and (
+                    before["owner_cash_flow_per_share"] != after["owner_cash_flow_per_share"]
+                ):
+                    output_changes.append(
+                        s.ModelRevisionProposalDiff(
+                            field=f"{before['scenario']} Year 1 owner cash flow per diluted share",
+                            before=str(before["owner_cash_flow_per_share"]),
+                            after=str(after["owner_cash_flow_per_share"]),
                         )
                     )
 
@@ -464,7 +493,7 @@ def _accept_candidate(
         "base_revision_id": proposal.base_revision_id,
         "source_revision_id": _accepted_source_revision(candidate),
         "actor": "IMPORT",
-        "source": f"Agent-authored proposal: {candidate.producer_id}",
+        "source": f"Model proposal by {candidate.producer_id}",
         "rationale": proposal.rationale,
         "effective_at": proposal.effective_at,
     }

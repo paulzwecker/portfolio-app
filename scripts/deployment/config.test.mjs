@@ -119,6 +119,31 @@ test("production migrations stay manual and distinguish empty first activation f
   assert.match(runbook, /fresh populated-state clone/i);
 });
 
+test("earnings migration requires an exact main dispatch and keeps replay read-only", () => {
+  const workflow = read(".github/workflows/holding-return-migration.yml");
+  assert.match(workflow, /on:\s+workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /^  (?:push|schedule|pull_request):/m);
+  assert.match(workflow, /if: github.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /test "\$GITHUB_SHA" = "\$EXPECTED_CHECKOUT_SHA"/);
+  assert.match(
+    workflow,
+    /test "\$\(git rev-parse HEAD\)" = "\$EXPECTED_CHECKOUT_SHA"/,
+  );
+  assert.doesNotMatch(
+    workflow,
+    /quarterly_sec_mappings|br-calm-morning|ep-summer-bread/,
+  );
+  const apply = workflow.split("true)")[1].split("false)")[0];
+  const replay = workflow.split("false)")[1];
+  assert.match(
+    apply,
+    /migration-preflight[\s\S]*db:migrate[\s\S]*schema-check --prior-inventory/,
+  );
+  assert.equal((workflow.match(/db:migrate/g) ?? []).length, 1);
+  assert.match(replay, /schema-check/);
+  assert.doesNotMatch(replay, /WRITES_AUTHORIZED=true|db:migrate/);
+});
+
 test("the bespoke multi-environment release pipeline has been removed", () => {
   assert.equal(
     existsSync(path.join(root, ".github/workflows/production-release.yml")),

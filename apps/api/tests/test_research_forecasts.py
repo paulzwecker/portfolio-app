@@ -94,6 +94,17 @@ def contract(company_id: UUID, **changes: object) -> s.ResearchRevisionPublishCo
     return s.ResearchRevisionPublishContract.model_validate(payload)
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"stream_key": "holding-earnings/unverified"}, {"source_id": "holding-earnings-review"}],
+)
+def test_generic_research_cannot_claim_reviewed_earnings_provenance(
+    changes: dict[str, str],
+) -> None:
+    with Session() as db, pytest.raises(DomainError, match="reviewed comparison"):
+        publish_research_revision(db, contract(uuid4(), **changes))
+
+
 def test_research_contract_validates_period_currency_units_and_missing_values() -> None:
     company_id = uuid4()
     accepted = contract(company_id)

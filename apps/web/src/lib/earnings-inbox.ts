@@ -30,6 +30,9 @@ function row(v: unknown): v is Row {
       "price_status",
     ].every((k) => optional(v[k])) &&
     ["irr_before", "irr_after", "impact_bps"].every((k) => numeric(v[k])) &&
+    ["model_id", "reopen_trigger", "reopen_on", "return_label"].every(
+      (k) => v[k] === undefined || optional(v[k]),
+    ) &&
     (v.comparison_price_date === undefined ||
       optional(v.comparison_price_date)) &&
     optional(v.company_id) &&

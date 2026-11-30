@@ -522,7 +522,7 @@ def test_agent_proposal_review_accept_replay_conflict_and_provenance(
             headers=_headers(AGENT_TOKEN),
         )
         assert agent_preview.status_code == 401
-        if method_path == "dcf":
+        if method_path in {"dcf", "owner"}:
             # The accepted snapshot has no quote. Both review columns must use
             # one later observation even if prices change during the request.
             from decimal import Decimal

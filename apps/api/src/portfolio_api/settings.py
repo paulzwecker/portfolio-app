@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     data_universe_read_company_ids: str | None = None
     cloud_ingestion_enabled: bool = False
     earnings_agent_api_key: SecretStr | None = None
+    earnings_expectation_captures_enabled: bool = False
     quarterly_kpi_checks_enabled: bool = False
     earnings_release_checks_enabled: bool = False
     earnings_agent_model: str | None = None

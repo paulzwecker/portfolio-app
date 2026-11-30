@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { SelectedModelEvidence } from "./selected-model-evidence";
+import { EarningsExpectations } from "./earnings-expectations/workspace";
 import { AcceptedModelProjections } from "@/components/features/modeling/accepted-model-projections";
 import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
@@ -1002,6 +1003,22 @@ export function CompanyValuationWorkspace({
           )}
           {section === "reviews" && (
             <div className="space-y-4">
+              {active?.native &&
+                (active.method === "UFCF_DCF_10Y_FADE" ||
+                  active.method === "OWNER_CASH_FLOW_10Y") &&
+                active.listingId &&
+                active.modelId &&
+                active.revisionId && (
+                  <EarningsExpectations
+                    key={active.key + active.revisionId}
+                    scope={{
+                      companyId,
+                      listingId: active.listingId,
+                      modelId: active.modelId,
+                      revisionId: active.revisionId,
+                    }}
+                  />
+                )}
               {active && (
                 <SelectedModelEvidence
                   key={active.key}
@@ -1011,7 +1028,7 @@ export function CompanyValuationWorkspace({
               )}
               {(active?.native || requestedProposal || !descriptors.length) && (
                 <ModelRevisionProposalReview
-                  key={active?.key ?? requestedProposal}
+                  key={JSON.stringify([active?.key, requestedProposal])}
                   companyId={companyId}
                   modelId={active?.modelId ?? undefined}
                   listingId={

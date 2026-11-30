@@ -3,15 +3,26 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
 from pydantic import SecretStr
+from sqlalchemy import insert, text
+from sqlalchemy.engine import Engine
 
+from portfolio_api.domain.models import Company
+from portfolio_api.migrations import alembic_config, expected_heads
 from portfolio_api.production_migration_preflight import (
     PRODUCTION_BASE_REVISION,
     RELEASE_HEAD,
     ProductionMigrationPreflightError,
+    _check_earnings_triggers,
     _checkout_sha,
+    _current_heads,
+    _database_inventory,
+    _inventory_fingerprint,
+    _verify_additive_inventory,
+    _verify_recovery,
     initial_bootstrap_confirmation,
     migration_confirmation,
     migration_required,
@@ -372,7 +383,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/f31b9056e7a4->4c9adf7e1632"
+        "ep-floral-cake-bae16liy/neondb/4c9adf7e1632->f8194e6c2ad0"
     )
 
 
@@ -422,6 +433,9 @@ def test_migration_preflight_uses_only_readonly_target_guard(
         patch(
             "portfolio_api.production_migration_preflight.verify_database_read_target"
         ) as read_guard,
+        patch(
+            "portfolio_api.production_migration_preflight._current_schema", return_value="public"
+        ),
         patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={PRODUCTION_BASE_REVISION},
@@ -491,6 +505,9 @@ def test_migration_preflight_requires_recovery_when_application_data_exists(
         ),
         patch("portfolio_api.production_migration_preflight.verify_database_read_target"),
         patch(
+            "portfolio_api.production_migration_preflight._current_schema", return_value="public"
+        ),
+        patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={PRODUCTION_BASE_REVISION},
         ),
@@ -523,6 +540,9 @@ def test_migration_preflight_requires_recovery_even_for_empty_baseline(
             return_value=engine,
         ),
         patch("portfolio_api.production_migration_preflight.verify_database_read_target"),
+        patch(
+            "portfolio_api.production_migration_preflight._current_schema", return_value="public"
+        ),
         patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={PRODUCTION_BASE_REVISION},
@@ -565,6 +585,9 @@ def test_schema_metadata_check_uses_verified_readonly_engine(
         ) as create_engine,
         patch("portfolio_api.production_migration_preflight.verify_database_read_target"),
         patch(
+            "portfolio_api.production_migration_preflight._current_schema", return_value="public"
+        ),
+        patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={RELEASE_HEAD},
         ),
@@ -576,11 +599,14 @@ def test_schema_metadata_check_uses_verified_readonly_engine(
             "portfolio_api.production_migration_preflight.alembic_command.check",
             side_effect=capture_connection,
         ) as check,
+        patch("portfolio_api.production_migration_preflight._check_earnings_triggers") as triggers,
     ):
         result = run_readonly_schema_check()
 
     create_engine.assert_called_once_with(settings, read_only=True)
     check.assert_called_once()
+    triggers.assert_called_once_with(connection)
+    assert result["prior_inventory"] == "not_compared"
     assert observed["connection"] is connection
     assert "connection" not in check.call_args.args[0].attributes
     connection.rollback.assert_called_once()
@@ -607,6 +633,9 @@ def test_schema_metadata_drift_error_is_sanitized(
             return_value=engine,
         ),
         patch("portfolio_api.production_migration_preflight.verify_database_read_target"),
+        patch(
+            "portfolio_api.production_migration_preflight._current_schema", return_value="public"
+        ),
         patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={RELEASE_HEAD},
@@ -646,13 +675,13 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "f31b9056e7a4"
-    assert RELEASE_HEAD == "4c9adf7e1632"
+    assert PRODUCTION_BASE_REVISION == "4c9adf7e1632"
+    assert RELEASE_HEAD == "f8194e6c2ad0"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
     ):
-        migration_required({"63ad18f0e52b"}, {RELEASE_HEAD})
+        migration_required({"f31b9056e7a4"}, {RELEASE_HEAD})
     # A stale repository checkout and an old target confirmation are not sufficient.
     with pytest.raises(
         ProductionMigrationPreflightError, match="repository_migration_head_unexpected"
@@ -660,3 +689,77 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         migration_required({PRODUCTION_BASE_REVISION}, {"b59f16c8a203"})
     with pytest.raises(ProductionMigrationPreflightError, match="requires_new_review"):
         migration_required({"6c2eaf0b8147"}, {RELEASE_HEAD})
+
+
+@pytest.mark.parametrize(
+    "post_counts,error",
+    [
+        ({"companies": 3, "earnings_expectation_captures": 0}, "missing_or_populated"),
+        (
+            {"companies": 3, "earnings_expectation_captures": 0, "expectation_review_decisions": 1},
+            "missing_or_populated",
+        ),
+        (
+            {"companies": 2, "earnings_expectation_captures": 0, "expectation_review_decisions": 0},
+            "original_table_counts_changed",
+        ),
+        (
+            {"other": 3, "earnings_expectation_captures": 0, "expectation_review_decisions": 0},
+            "original_table_counts_changed",
+        ),
+    ],
+)
+def test_additive_readback_detects_changed_inventory(
+    post_counts: dict[str, int], error: str
+) -> None:
+    with pytest.raises(ProductionMigrationPreflightError, match=error):
+        _verify_additive_inventory(post_counts, _inventory_fingerprint({"companies": 3}))
+
+
+def test_release_requires_a_populated_recovery_before_contacting_neon(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RECOVERY_DATABASE_URL", "synthetic")
+    monkeypatch.setenv("RECOVERY_BRANCH_ID", "br-recovery")
+    monkeypatch.setenv("RECOVERY_ENDPOINT_ID", "ep-recovery")
+    with (
+        patch("portfolio_api.production_migration_preflight._branch_timestamps") as read_provider,
+        pytest.raises(ProductionMigrationPreflightError, match="populated_primary_and_recovery"),
+    ):
+        _verify_recovery(fresh_settings(), {PRODUCTION_BASE_REVISION}, {"alembic_version": 1})
+    read_provider.assert_not_called()
+
+
+@pytest.mark.integration
+def test_additive_earnings_transition_preserves_populated_inventory_and_is_retryable(
+    postgres_engine: Engine,
+) -> None:
+    config = alembic_config()
+    with postgres_engine.begin() as connection:
+        schema = str(connection.scalar(text("SELECT current_schema()")))
+        config.attributes["connection"] = connection
+        command.downgrade(config, PRODUCTION_BASE_REVISION)
+        connection.execute(insert(Company).values(name="Migration fixture"))
+    before, fingerprint, _ = _database_inventory(postgres_engine, schema=schema)
+    assert before["companies"] == 1
+    assert migration_required(_current_heads(postgres_engine), expected_heads())
+    with postgres_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, RELEASE_HEAD)
+    after, _, _ = _database_inventory(postgres_engine, schema=schema)
+    _verify_additive_inventory(after, fingerprint)
+    assert not migration_required(_current_heads(postgres_engine), expected_heads())
+    with postgres_engine.begin() as connection:
+        _check_earnings_triggers(connection)
+        config.attributes["connection"] = connection
+        command.upgrade(config, RELEASE_HEAD)
+    assert _database_inventory(postgres_engine, schema=schema)[0] == after
+    with postgres_engine.begin() as connection:
+        connection.execute(
+            text(
+                "ALTER TABLE earnings_expectation_captures DISABLE TRIGGER "
+                "immutable_earnings_expectation_capture"
+            )
+        )
+        with pytest.raises(ProductionMigrationPreflightError, match="immutability_triggers"):
+            _check_earnings_triggers(connection)
