@@ -54,7 +54,7 @@ export function PortfolioHoldingsSection({
   const columns = [
     {
       id: "identity",
-      header: "Company / exact listing",
+      header: "Company / listing",
       className: "w-[31%]",
       render: (row: PortfolioHoldingRow) => (
         <div className="min-w-0">
@@ -64,27 +64,33 @@ export function PortfolioHoldingsSection({
                 listingId: row.listingId,
                 fromPortfolio: true,
               })}
-              className="font-medium hover:text-primary"
+              className="font-semibold hover:text-primary hover:underline"
             >
               {row.companyName}
             </Link>
           ) : (
-            <span className="font-medium">{row.companyName}</span>
+            <span className="font-semibold">{row.securityName}</span>
           )}
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {row.securityName}
-          </p>
-          <p className="mt-0.5 break-all text-xs text-muted-foreground">
             {row.ticker && row.venue
               ? `${row.ticker} · ${row.venue} · ${row.listingCurrency ?? "Currency unknown"}`
               : "Listing identity unavailable"}
           </p>
-          <p className="mt-0.5 break-all font-mono text-[10px] text-muted-foreground">
-            Listing {row.listingId}
-          </p>
+          {row.priceFreshness === "STALE" && (
+            <p className="mt-1 text-xs font-medium text-warning">
+              Price needs updating
+            </p>
+          )}
+          {row.priceProvider === "EODHD_DEMO" && (
+            <p className="mt-1 text-xs text-warning">
+              Indicative test-drive data
+            </p>
+          )}
           {row.reviewedReturn && (
             <details className="mt-2 text-xs">
-              <summary className="cursor-pointer font-medium text-primary">
+              <summary
+                className={`cursor-pointer font-medium ${Number(row.reviewedReturn.gain) < 0 ? "text-negative" : Number(row.reviewedReturn.gain) > 0 ? "text-positive" : "text-foreground"}`}
+              >
                 Holding return {percent(row.reviewedReturn.cumulative_return)} ·{" "}
                 {marketDate(row.reviewedReturn.through)}
               </summary>
@@ -144,18 +150,28 @@ export function PortfolioHoldingsSection({
               </dl>
             </details>
           )}
-          {row.priceDate && (
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Price date {marketDate(row.priceDate)} · quote observed{" "}
-              {row.priceObservedAt
-                ? dateTime(row.priceObservedAt)
-                : "time unknown"}{" "}
-              · {statusLabel(row.priceFreshness)}
-              {row.valuationSyncStatus === "NON_SYNCHRONOUS"
-                ? " · FX and quote observation times differ"
-                : ""}
-            </p>
-          )}
+          <details className="mt-1 text-xs text-muted-foreground">
+            <summary className="w-fit cursor-pointer">Listing details</summary>
+            <div className="mt-2 space-y-1 border-l pl-2">
+              <p>{row.securityName}</p>
+              <p className="break-all">Listing {row.listingId}</p>
+              {row.priceDate && (
+                <p>
+                  Price date {marketDate(row.priceDate)} · quote observed{" "}
+                  {row.priceObservedAt
+                    ? dateTime(row.priceObservedAt)
+                    : "time unknown"}{" "}
+                  · {statusLabel(row.priceFreshness)}
+                  {row.valuationSyncStatus === "NON_SYNCHRONOUS" &&
+                    " · FX and quote observation times differ"}
+                </p>
+              )}
+              {row.priceProvider && <p>Price source · {row.priceProvider}</p>}
+              {row.valuationPriceBasis === "UNADJUSTED_NATIVE_CLOSE" && (
+                <p>Unadjusted native close</p>
+              )}
+            </div>
+          </details>
         </div>
       ),
     },
@@ -172,17 +188,10 @@ export function PortfolioHoldingsSection({
       render: (row: PortfolioHoldingRow) => (
         <div>
           {currency(row.latestPrice, row.priceCurrency)}
-          {row.valuationPriceBasis === "UNADJUSTED_NATIVE_CLOSE" && (
+          {row.priceDate && (
             <p className="mt-1 text-xs text-muted-foreground">
-              Unadjusted native close
-              {row.priceProvider === "EODHD_DEMO"
-                ? " · Indicative test-drive data"
-                : ""}
-            </p>
-          )}
-          {row.priceProvider && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {row.priceProvider}
+              {marketDate(row.priceDate)} ·{" "}
+              {statusLabel(row.priceFreshness).toLowerCase()}
             </p>
           )}
         </div>
@@ -194,7 +203,9 @@ export function PortfolioHoldingsSection({
       className: "w-[16%] text-right tabular-nums",
       render: (row: PortfolioHoldingRow) => (
         <div>
-          {currency(row.baseMarketValue, overview.valuation_currency)}
+          <strong className="font-semibold">
+            {currency(row.baseMarketValue, overview.valuation_currency)}
+          </strong>
           {row.valuationStatus !== "VALUED" && (
             <div className="mt-1 space-y-1 text-xs text-muted-foreground">
               <p>{statusLabel(row.valuationStatus)}</p>
@@ -290,7 +301,7 @@ export function PortfolioHoldingsSection({
     <PageSection
       id="portfolio-holdings"
       title="Holdings"
-      description="Accepted quantities remain distinct from current market marks and strategic targets. Values and weights are API-supplied; missing inputs stay explicit."
+      description="Compare position sizes, closing prices and target weights."
       actions={
         <a
           href="#holdings-confirmation"
@@ -305,9 +316,7 @@ export function PortfolioHoldingsSection({
           <div>
             <CardTitle className="text-base">Current positions</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              {countNote(rows.length, "listing position")} · listing identity
-              includes venue, currency and canonical ID. Targets and gaps apply
-              to the company, not an individual listing.
+              {countNote(rows.length, "listing position")}
             </p>
           </div>
           <label className="flex items-center gap-2 text-xs">
@@ -354,6 +363,7 @@ export function PortfolioHoldingsSection({
             caption="Portfolio holdings and current valuation"
             rows={sortedRows}
             columns={columns}
+            mobileSummary={["identity", "value", "weight"]}
             getRowKey={(row) => row.listingId}
           />
         </CardContent>

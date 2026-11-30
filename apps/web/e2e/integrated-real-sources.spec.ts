@@ -315,7 +315,9 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
     });
     await drawer.getByRole("button", { name: "Close details" }).click();
   }
-  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Filings & evidence", exact: true })
+    .click();
   const documents: unknown = await (
     await request.get(
       `${api}/v1/companies/${before.sec.company_id}/source-documents`,

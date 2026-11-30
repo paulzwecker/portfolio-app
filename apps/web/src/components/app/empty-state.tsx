@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { Inbox, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingSkeleton } from "@/components/app/loading-skeleton";
 import { cn } from "@/lib/utils";
@@ -18,15 +18,10 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-dashed bg-muted/30 px-5 py-6",
-        className,
-      )}
-    >
+    <div className={cn("rounded-xl border bg-muted/25 px-5 py-6", className)}>
       <div className="flex items-start gap-3">
         <span className="mt-0.5 text-muted-foreground">
-          {icon ?? <AlertTriangle aria-hidden="true" className="size-4" />}
+          {icon ?? <Inbox aria-hidden="true" className="size-4" />}
         </span>
         <div className="min-w-0">
           <h3 className="text-sm font-semibold">{title}</h3>
@@ -60,9 +55,6 @@ export function PendingOrError({
       </Button>
     </div>
   ) : (
-    <div role="status" aria-live="polite" className="py-6">
-      <span className="sr-only">Loading research data</span>
-      <LoadingSkeleton lines={2} label="Loading research data" />
-    </div>
+    <LoadingSkeleton className="py-6" lines={2} label="Loading research data" />
   );
 }

@@ -14,6 +14,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
+import { PriceHistoryChart } from "./price-history-chart";
 import { ChartContainer } from "@/components/app/chart-container";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -50,7 +52,6 @@ import {
   dateOnly,
   dateTime,
   formatCurrency,
-  formatNumber,
   formatPercent,
   marketDate,
   quantity,
@@ -319,167 +320,7 @@ function executionEvent(
   };
 }
 
-function chartBounds(values: number[]) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const padding =
-    max === min ? Math.max(Math.abs(max) * 0.1, 1) : (max - min) * 0.12;
-  return { low: min - padding, high: max + padding };
-}
-
-export function PriceHistoryChart({
-  market,
-  observations,
-  native = false,
-}: {
-  market: ListingMarketData;
-  observations: ListingMarketData["history"];
-  native?: boolean;
-}) {
-  if (
-    native
-      ? Boolean(market.native_history_reason)
-      : (market.analytics.input_issues?.length ?? 0) > 0
-  )
-    return (
-      <EmptyState
-        title="Price series needs review"
-        description="The analytics window contains incompatible or ambiguous inputs. Inspect returned observations below; other source records may exist."
-      />
-    );
-  const values = observations
-    .map((item) =>
-      native ? (item.native_close ?? null) : item.split_adjusted_close,
-    )
-    .filter((value): value is string => value !== null)
-    .map(Number)
-    .filter(Number.isFinite);
-  if (values.length < 2)
-    return (
-      <EmptyState
-        title="Price history is unavailable"
-        description="At least two exact-listing observations are required for a line chart. Existing observations remain available in the history list."
-      />
-    );
-  return (
-    <PriceHistoryPlot
-      market={market}
-      observations={observations}
-      native={native}
-    />
-  );
-}
-
-function PriceHistoryPlot({
-  market,
-  observations,
-  native,
-}: {
-  market: ListingMarketData;
-  observations: ListingMarketData["history"];
-  native: boolean;
-}) {
-  const { containerRef, width } = useChartWidth();
-  const ordered = [...observations].reverse();
-  const close = (item: ListingMarketData["history"][number]) =>
-    native ? (item.native_close ?? null) : item.split_adjusted_close;
-  const dated = ordered.filter((item) => close(item) !== null);
-  const times = dated.map((item) => parseTime(item.market_date) ?? 0);
-  const numeric = dated.map((item) => Number(close(item)));
-  const bounds = chartBounds(numeric);
-  const height = 230;
-  const left = 54;
-  const right = 16;
-  const top = 18;
-  const bottom = 36;
-  const minTime = Math.min(...times);
-  const maxTime = Math.max(...times);
-  const x = (time: number) =>
-    left +
-    (maxTime === minTime ? 0.5 : (time - minTime) / (maxTime - minTime)) *
-      (width - left - right);
-  const y = (value: number) =>
-    top +
-    ((bounds.high - value) / (bounds.high - bounds.low)) *
-      (height - top - bottom);
-  const path = dated
-    .map(
-      (item, index) =>
-        `${index === 0 ? "M" : "L"}${x(times[index]).toFixed(2)},${y(numeric[index]).toFixed(2)}`,
-    )
-    .join(" ");
-  return (
-    <div ref={containerRef} className="min-w-0">
-      <svg
-        role="img"
-        aria-label={`Exact-listing price history for ${market.listing.ticker}`}
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full overflow-visible"
-      >
-        <line
-          x1={left}
-          y1={top}
-          x2={left}
-          y2={height - bottom}
-          stroke="currentColor"
-          opacity=".2"
-        />
-        <line
-          x1={left}
-          y1={height - bottom}
-          x2={width - right}
-          y2={height - bottom}
-          stroke="currentColor"
-          opacity=".2"
-        />
-        <text
-          x={left - 7}
-          y={top + 4}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {formatNumber(String(bounds.high), 2)}
-        </text>
-        <text
-          x={left - 7}
-          y={height - bottom + 4}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {formatNumber(String(bounds.low), 2)}
-        </text>
-        <text
-          x={left}
-          y={height - 9}
-          textAnchor="start"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {marketDate(dated[0].market_date)}
-        </text>
-        <text
-          x={width - right}
-          y={height - 9}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {marketDate(dated[dated.length - 1].market_date)}
-        </text>
-        <path d={path} fill="none" stroke="var(--chart-1)" strokeWidth="2.4" />
-        {dated.map((item, index) => (
-          <circle
-            key={item.id}
-            cx={x(times[index])}
-            cy={y(numeric[index])}
-            r="3"
-            fill="var(--chart-1)"
-          >
-            <title>{`${marketDate(item.market_date)} · ${formatCurrency(close(item), item.currency)} · observed ${dateTime(item.observed_at)} · recorded ${dateTime(item.recorded_at)}`}</title>
-          </circle>
-        ))}
-      </svg>
-    </div>
-  );
-}
+export { PriceHistoryChart } from "./price-history-chart";
 
 export function HistoryCoverageNotice({
   analytics,
@@ -808,51 +649,46 @@ function MarketHistory({
         description="No market history is recorded for the selected listing. Choose another exact listing above to inspect its own observations."
       />
     );
+  const freshness = native ? selected.native_freshness : selected.freshness;
+  const quoteLabel =
+    freshness === "FRESH"
+      ? "Quote up to date"
+      : freshness === "STALE"
+        ? "Stale quote"
+        : `Quote · ${statusLabel(freshness).toLowerCase()}`;
+  const quoteStatus =
+    selected.availability === "AVAILABLE"
+      ? quoteLabel
+      : `${statusLabel(selected.availability).toLowerCase()} market coverage · ${quoteLabel}`;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">Exact listing and price basis</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {native
-              ? "Unadjusted native daily closes"
-              : "Split-adjusted daily closes"}{" "}
-            are shown for one listing at a time. Listing identity and currency
-            are never substituted.
-          </p>
-        </div>
-        {markets.length > 1 && (
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Listing
-            <select
-              aria-label="Historical listing"
-              value={selected?.listing.id ?? ""}
-              onChange={(event) => onListingChange(event.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
-            >
-              {markets.map((item) => (
-                <option key={item.listing.id} value={item.listing.id}>
-                  {item.listing.ticker} · {item.listing.venue} ·{" "}
-                  {item.listing.currency ?? "Currency unknown"}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+      {markets.length > 1 && (
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Listing
+          <select
+            aria-label="Historical listing"
+            value={selected?.listing.id ?? ""}
+            onChange={(event) => onListingChange(event.target.value)}
+            className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+          >
+            {markets.map((item) => (
+              <option key={item.listing.id} value={item.listing.id}>
+                {item.listing.ticker} · {item.listing.venue} ·{" "}
+                {item.listing.currency ?? "Currency unknown"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {selected && (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,.75fr)]">
           <ChartContainer
             title={`${selected.listing.ticker} price history`}
-            description={`${observations.length} observations in the selected range · exact listing · ${native ? "unadjusted native close" : "split-adjusted close"}`}
+            description={`${selected.listing.venue} · ${native ? "Unadjusted closing price" : "Split-adjusted closing price"} · ${observations.length} ${observations.length === 1 ? "observation" : "observations"} in the selected range`}
             source={
               <StatusIndicator
                 status={selected.availability}
-                label={
-                  native
-                    ? `Native quote: ${statusLabel(selected.native_freshness ?? "NO_DATA")} · Split-adjusted analytics unavailable`
-                    : `Market: ${statusLabel(selected.availability)} · Quote: ${statusLabel(selected.freshness)}`
-                }
+                label={quoteStatus}
               />
             }
           >
@@ -910,7 +746,7 @@ function MarketHistory({
                   Source regime as of {dateTime(selected.price_regime.as_of)}
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2 border-t pt-3">
+              <dl className="grid grid-cols-2 gap-2 border-t pt-3">
                 {[
                   ["20DMA", selected.analytics.dma_20],
                   ["50DMA", selected.analytics.dma_50],
@@ -952,7 +788,7 @@ function MarketHistory({
                       </dd>
                     </div>
                   ))}
-              </div>
+              </dl>
               <p className="border-t pt-3 leading-5 text-muted-foreground">
                 {selected.analytics.status === "AVAILABLE"
                   ? `Analytics as of ${dateTime(selected.analytics.as_of)} · ${selected.analytics.methodology_version}`
@@ -991,34 +827,35 @@ function ExpectationChart({
   points: ExpectedReturnHistoryPoint[];
   percentMode?: boolean;
 }) {
+  const { containerRef, width } = useChartWidth();
   const lines = percentMode
     ? [
         {
           key: "expected_cash_flow_irr" as const,
           label: "Expected IRR",
-          color: "var(--primary)",
+          color: "var(--chart-1)",
         },
         {
           key: "hurdle" as const,
           label: "Hurdle",
-          color: "var(--warning)",
+          color: "var(--chart-3)",
         },
         {
           key: "expected_excess" as const,
           label: "Expected excess",
-          color: "var(--positive)",
+          color: "var(--chart-2)",
         },
       ]
     : [
         {
           key: "weighted_fv" as const,
           label: "Weighted Fair Value",
-          color: "var(--primary)",
+          color: "var(--chart-1)",
         },
         {
           key: "market_price" as const,
           label: "Comparable price",
-          color: "var(--info)",
+          color: "var(--chart-2)",
         },
       ];
   const getValue = (
@@ -1041,11 +878,10 @@ function ExpectationChart({
       />
     );
   const bounds = chartBounds(numeric);
-  const width = 760;
   const height = 230;
   const left = 54;
   const right = 16;
-  const top = 18;
+  const top = 32;
   const bottom = 36;
   const times = dated.map((point) => parseTime(point.effective_at) ?? 0);
   const minTime = Math.min(...times);
@@ -1059,12 +895,12 @@ function ExpectationChart({
     ((bounds.high - value) / (bounds.high - bounds.low)) *
       (height - top - bottom);
   return (
-    <div className="min-w-0">
+    <div ref={containerRef} className="min-w-0">
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
         {lines.map((line) => (
           <span
             key={line.key}
-            className="flex items-center gap-1.5 text-[10px] text-muted-foreground"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground"
           >
             <span
               className="size-2 rounded-full"
@@ -1084,58 +920,24 @@ function ExpectationChart({
         viewBox={`0 0 ${width} ${height}`}
         className="h-auto w-full overflow-visible"
       >
-        <line
-          x1={left}
-          y1={top}
-          x2={left}
-          y2={height - bottom}
-          stroke="currentColor"
-          opacity=".2"
+        <ChartAxes
+          width={width}
+          height={height}
+          left={left}
+          right={right}
+          top={top}
+          bottom={bottom}
+          low={bounds.low}
+          high={bounds.high}
+          start={minTime}
+          end={maxTime}
+          unit={
+            percentMode
+              ? "Return (%)"
+              : `${dated[0].model_currency ?? "Currency unknown"} / share`
+          }
+          percent={percentMode}
         />
-        <line
-          x1={left}
-          y1={height - bottom}
-          x2={width - right}
-          y2={height - bottom}
-          stroke="currentColor"
-          opacity=".2"
-        />
-        <text
-          x={left - 7}
-          y={top + 4}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {percentMode
-            ? `${bounds.high.toFixed(1)}%`
-            : formatNumber(String(bounds.high), 2)}
-        </text>
-        <text
-          x={left - 7}
-          y={height - bottom + 4}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {percentMode
-            ? `${bounds.low.toFixed(1)}%`
-            : formatNumber(String(bounds.low), 2)}
-        </text>
-        <text
-          x={left}
-          y={height - 9}
-          textAnchor="start"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {dateOnly(dated[0].effective_at!)}
-        </text>
-        <text
-          x={width - right}
-          y={height - 9}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {dateOnly(dated[dated.length - 1].effective_at!)}
-        </text>
         {lines.map((line) => {
           let drawing = false;
           const path = dated
@@ -1202,16 +1004,23 @@ function ExpectationsHistory({
   if (!state.data)
     return <PendingOrError error={state.error} retry={state.retry} />;
   const points = state.data.history;
+  const currencySeries = (point: ExpectedReturnHistoryPoint) =>
+    `${point.series_id}::${point.model_currency ?? "UNKNOWN_CURRENCY"}`;
   const seriesOptions = [
-    ...new Map(points.map((point) => [point.series_id, point])).values(),
+    ...new Map(points.map((point) => [currencySeries(point), point])).values(),
   ];
-  const selectedSeries =
-    series ||
-    seriesOptions.find((point) => point.is_current_at_cutoff)?.series_id ||
-    seriesOptions[0]?.series_id ||
-    "";
+  const currentSeries =
+    seriesOptions.find((point) => point.is_current_at_cutoff) ??
+    seriesOptions[0];
+  const selectedSeries = seriesOptions.some(
+    (point) => currencySeries(point) === series,
+  )
+    ? series
+    : currentSeries
+      ? currencySeries(currentSeries)
+      : "";
   const selectedPoints = filterByHistoricalRange(
-    points.filter((point) => point.series_id === selectedSeries),
+    points.filter((point) => currencySeries(point) === selectedSeries),
     range,
     pointTime,
   );
@@ -1237,7 +1046,10 @@ function ExpectationsHistory({
               className="h-9 max-w-full rounded-md border bg-background px-2 text-sm text-foreground"
             >
               {seriesOptions.map((point) => (
-                <option key={point.series_id} value={point.series_id}>
+                <option
+                  key={currencySeries(point)}
+                  value={currencySeries(point)}
+                >
                   {point.model_label} · {point.source_kind.replaceAll("_", " ")}{" "}
                   · {point.model_currency ?? "Currency unknown"}
                 </option>
@@ -1995,7 +1807,7 @@ export function CompanyHistoricalAnalysisWorkspace({
       </div>
       <PageSection
         title="Market history"
-        description="Source-backed daily closes · explicit price basis · original listing currency"
+        description="Daily closing prices in the listing’s trading currency."
         id="market-history"
       >
         <MarketHistory
@@ -2025,14 +1837,14 @@ export function CompanyHistoricalAnalysisWorkspace({
               temporalState,
               thesisState,
             ].some((state) => state.error)
-              ? " · Some sources unavailable — review diagnostics"
-              : " · Coverage & diagnostics"}
+              ? " · Some sources unavailable"
+              : ""}
           </span>
         </summary>
         <div className="mt-6 space-y-8">
           <PageSection
             title="Expectations history"
-            description="How accepted valuation and return expectations changed, while preserving methodology and return-basis differences."
+            description="How fair value and expected returns changed between model revisions."
             id="expectations-history"
           >
             <ExpectationsHistory

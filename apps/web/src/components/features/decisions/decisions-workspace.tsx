@@ -8,6 +8,7 @@ import { MetricCard } from "@/components/app/metric-card";
 import { MetricGroup } from "@/components/app/metric-group";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusIndicator } from "@/components/app/status-indicator";
+import { allocationGaps, gapSize, gapDirection } from "./allocation-gap-chart";
 import { AllocationComparison } from "@/components/features/decisions/allocation-comparison";
 import { DecisionDetailDrawer } from "@/components/features/decisions/decision-detail-drawer";
 import {
@@ -30,7 +31,12 @@ import {
   isUniverseScoreSummary,
   type ReturnComparabilityRule,
 } from "@/lib/domain-contracts";
-import { dateTime, formatCurrency, statusLabel } from "@/lib/display";
+import {
+  dateTime,
+  formatCurrency,
+  formatPercent,
+  statusLabel,
+} from "@/lib/display";
 
 function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
   return (
@@ -39,10 +45,9 @@ function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
         Return methodology and cross-method policy
       </summary>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        Cohorts below come from canonical ranking inputs. A cross-method rule
-        describes the domain policy; it does not make two observed returns
-        comparable when listing, currency, dates or share-price bases are
-        unresolved.
+        Comparable returns use compatible valuation methods, listings,
+        currencies, dates and per-share prices. These rules explain how groups
+        are formed.
       </p>
       {rules.length === 0 ? (
         <p className="mt-3 text-xs text-muted-foreground">
@@ -103,7 +108,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
       <>
         <PageHeader
           title="Decisions"
-          description="Review strategic allocation, comparable opportunity context, and portfolio timing evidence."
+          description="Compare your holdings with their targets, then review expected returns and investment timing."
         />
         <PendingOrError error={overviewView.error} retry={overviewView.retry} />
       </>
@@ -111,6 +116,10 @@ export function DecisionsWorkspace({ id }: { id: string }) {
   }
 
   const companies = allocationCompanies(overview);
+  const largestGap = allocationGaps(companies)[0];
+  const largestHolding = companies
+    .filter((row) => Number(row.current_weight) > 0)
+    .sort((a, b) => Number(b.current_weight) - Number(a.current_weight))[0];
   const portfolioOpportunities = companies.map((row) =>
     portfolioOpportunity(
       row,
@@ -151,7 +160,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
     <div className="space-y-8">
       <PageHeader
         title="Decisions"
-        description="What deserves investigation or investor review? Compare accepted portfolio architecture, method-aware opportunity inputs, and recorded execution timing without turning them into trade instructions."
+        description="Compare your holdings with their targets, then review expected returns and investment timing."
         demo={overview.portfolio.is_demo}
         badge={<StatusIndicator status={overview.valuation_status} />}
         context={
@@ -187,22 +196,25 @@ export function DecisionsWorkspace({ id }: { id: string }) {
           }
         />
         <MetricCard
-          label="Holdings confirmation"
-          value={statusLabel(overview.holdings_freshness)}
-          note={
-            overview.snapshot
-              ? `${overview.snapshot.completeness} snapshot · ${dateTime(overview.snapshot.effective_at)}`
-              : "No accepted holdings baseline"
+          label="Largest company weight"
+          value={
+            largestHolding
+              ? formatPercent(largestHolding.current_weight, 2)
+              : "Unavailable"
           }
-          tone={overview.holdings_freshness === "STALE" ? "warning" : "default"}
+          note={largestHolding?.company.name ?? "No valued company positions"}
         />
         <MetricCard
-          label="Strategic target revision"
-          value={overview.target_revision ? "Accepted" : "Unavailable"}
+          label="Largest allocation gap"
+          value={
+            largestGap?.allocation_gap != null
+              ? gapSize(largestGap.allocation_gap)
+              : "Unavailable"
+          }
           note={
-            overview.target_revision
-              ? `Recorded ${dateTime(overview.target_revision.recorded_at)}`
-              : "No accepted target architecture"
+            largestGap?.allocation_gap != null
+              ? `${largestGap.company.name} · ${gapDirection(largestGap.allocation_gap)}`
+              : "Requires a current weight and target"
           }
         />
       </MetricGroup>
@@ -238,9 +250,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         >
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-warning">
-              Some decision evidence is unavailable: {serviceIssues.join(", ")}.
-              Missing context remains unavailable; it is not treated as zero or
-              neutral.
+              Some evidence could not be loaded ({serviceIssues.join(", ")}).
             </p>
             <Button
               type="button"
@@ -270,10 +280,8 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         <div>
           <h2 className="text-lg font-semibold">Opportunity</h2>
           <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">
-            Returns are shown from the latest immutable rank-input snapshots,
-            with each run date and canonical comparability cohort. Unclassified
-            returns are isolated. Portfolio Rank and Watchlist Rank remain
-            separate concepts.
+            Compare expected returns within the same valuation method and price
+            basis. Each group shows when those estimates were ranked.
           </p>
         </div>
         {returnMethodsView.data && (
@@ -281,13 +289,13 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         )}
         <ReturnComparison
           title="Portfolio Rank"
-          description="Incremental-capital context for current Portfolio companies. Current weights and target gaps are shown separately from the rank-time inputs."
+          description="Where additional capital ranks among your portfolio companies."
           rows={portfolioOpportunities}
           onSelect={setSelectedCompanyId}
         />
         <ReturnComparison
           title="Watchlist Rank"
-          description="Valuation opportunity among explicit Watchlist companies. Watchlist entries have no current portfolio target or weight."
+          description="How potential investments rank among companies on your watchlist."
           rows={watchlistOpportunities}
           onSelect={setSelectedCompanyId}
         />
@@ -307,13 +315,17 @@ export function DecisionsWorkspace({ id }: { id: string }) {
           <div>
             <dt className="text-muted-foreground">Holdings snapshot</dt>
             <dd className="mt-1 break-all">
-              {overview.snapshot?.id ?? "Unavailable"}
+              {overview.snapshot
+                ? `${dateTime(overview.snapshot.effective_at)} · ${statusLabel(overview.snapshot.completeness)} · ${overview.snapshot.id}`
+                : "Unavailable"}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Target revision</dt>
             <dd className="mt-1 break-all">
-              {overview.target_revision?.id ?? "Unavailable"}
+              {overview.target_revision
+                ? `${dateTime(overview.target_revision.recorded_at)} · ${overview.target_revision.id}`
+                : "Unavailable"}
             </dd>
           </div>
           <div>

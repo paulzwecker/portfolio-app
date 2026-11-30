@@ -14,25 +14,49 @@ export function ResponsiveDataTable<T>({
   rows,
   getRowKey,
   className,
+  mobileSummary,
 }: {
   caption: string;
   columns: ResponsiveColumn<T>[];
   rows: T[];
   getRowKey: (row: T) => string;
   className?: string;
+  mobileSummary?: readonly string[];
 }) {
+  const primary = columns[0];
+  const secondary = columns.slice(1);
+  const summary = mobileSummary
+    ? secondary.filter((column) => mobileSummary.includes(column.id))
+    : secondary;
+  const details = mobileSummary
+    ? secondary.filter((column) => !mobileSummary.includes(column.id))
+    : [];
+
+  function mobileField(column: ResponsiveColumn<T>, row: T) {
+    return (
+      <div key={column.id} className="min-w-0">
+        <dt className="break-words text-xs leading-5 text-muted-foreground">
+          {column.header}
+        </dt>
+        <dd className="min-w-0 break-words font-medium tabular-nums">
+          {column.render(row)}
+        </dd>
+      </div>
+    );
+  }
+
   return (
-    <div className={cn("min-w-0", className)}>
-      <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-        <table className="w-full table-fixed text-left text-sm">
+    <div className={cn("@container/table min-w-0", className)}>
+      <div className="hidden overflow-x-auto rounded-xl border bg-card @min-[44rem]/table:block">
+        <table className="w-full table-fixed text-left text-sm tabular-nums">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-muted/70 text-xs text-muted-foreground">
+          <thead className="border-b bg-muted/70 text-xs text-muted-foreground">
             <tr>
               {columns.map((column) => (
                 <th
                   key={column.id}
                   scope="col"
-                  className={cn("px-3 py-2.5 font-medium", column.className)}
+                  className={cn("px-3.5 py-3 font-semibold", column.className)}
                 >
                   {column.header}
                 </th>
@@ -41,11 +65,17 @@ export function ResponsiveDataTable<T>({
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((row) => (
-              <tr key={getRowKey(row)} className="align-top">
+              <tr
+                key={getRowKey(row)}
+                className="align-middle transition-colors hover:bg-muted/45 focus-within:bg-muted/45"
+              >
                 {columns.map((column) => (
                   <td
                     key={column.id}
-                    className={cn("break-words px-3 py-3", column.className)}
+                    className={cn(
+                      "break-words px-3.5 py-3.5",
+                      column.className,
+                    )}
                   >
                     {column.render(row)}
                   </td>
@@ -56,25 +86,33 @@ export function ResponsiveDataTable<T>({
         </table>
       </div>
       <div
-        className="space-y-2 md:hidden"
+        className="divide-y overflow-hidden rounded-xl border bg-card empty:hidden @min-[44rem]/table:hidden"
         aria-label={`${caption}, mobile view`}
       >
         {rows.map((row) => (
-          <dl
-            key={getRowKey(row)}
-            className="grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-x-3 gap-y-2 rounded-lg border bg-card p-3 text-sm"
-          >
-            {columns.map((column) => (
-              <div key={column.id} className="contents">
-                <dt className="min-w-0 break-words text-xs text-muted-foreground">
-                  {column.header}
-                </dt>
-                <dd className="min-w-0 break-words text-right">
-                  {column.render(row)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <div key={getRowKey(row)} className="space-y-2 px-4 py-3.5">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              {primary && (
+                <div className="col-span-2 min-w-0">
+                  <dt className="sr-only">{primary.header}</dt>
+                  <dd className="break-words font-semibold">
+                    {primary.render(row)}
+                  </dd>
+                </div>
+              )}
+              {summary.map((column) => mobileField(column, row))}
+            </dl>
+            {details.length > 0 && (
+              <details>
+                <summary className="cursor-pointer py-1 text-xs font-medium text-primary">
+                  Row details
+                </summary>
+                <dl className="mt-1 grid grid-cols-2 gap-3 border-t pt-2 text-sm">
+                  {details.map((column) => mobileField(column, row))}
+                </dl>
+              </details>
+            )}
+          </div>
         ))}
       </div>
       {rows.length === 0 && (

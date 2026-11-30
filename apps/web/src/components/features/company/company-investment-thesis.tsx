@@ -224,17 +224,6 @@ function ThesisEvidenceItem({
           Inspect evidence
         </Button>
       </div>
-      {evidence.reported_fundamental_observation_id && (
-        <p className="mt-1 break-all text-[10px] text-muted-foreground">
-          Reported-fact observation{" "}
-          {evidence.reported_fundamental_observation_id}
-        </p>
-      )}
-      {evidence.source_document_id && (
-        <p className="mt-1 break-all text-[10px] text-muted-foreground">
-          Source document {evidence.source_document_id}
-        </p>
-      )}
     </li>
   );
 }
@@ -590,7 +579,7 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                   Evidence
                 </h4>
                 {selected.evidence.length > 0 ? (
-                  <div className="mt-2 space-y-2">
+                  <ul className="mt-2 space-y-2">
                     {selected.evidence.map((evidence) => (
                       <ThesisEvidenceItem
                         key={evidence.id}
@@ -598,7 +587,7 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                         onInspect={setSelectedEvidence}
                       />
                     ))}
-                  </div>
+                  </ul>
                 ) : (
                   <p className="mt-2 text-sm text-muted-foreground">
                     No supporting, contradicting or contextual evidence is
@@ -841,7 +830,7 @@ function ThesisStream({
       <InvestmentCaseSummary companyId={companyId} revision={revision} />
       <PageSection
         title="Claims & evidence"
-        description="Select a claim to inspect supporting, contradicting and contextual evidence. Linked facts retain their own source and reporting dates."
+        description="Open a claim to see the evidence for and against it."
       >
         <ClaimExplorer claims={revision.claims} />
       </PageSection>
@@ -867,7 +856,7 @@ export function CompanyInvestmentThesis({
     <section id="investment-thesis" className="scroll-mt-5">
       <PageSection
         title="Investment thesis"
-        description="Why this business may compound over the long term, what supports that view and what could invalidate it. Accepted opinions remain separate from reported facts, scores and model assumptions."
+        description="The investment case, the evidence behind it and the risks that could change it."
       >
         {!state.data ? (
           <PendingOrError {...state} />
@@ -875,7 +864,7 @@ export function CompanyInvestmentThesis({
           <div className="space-y-5">
             <EmptyState
               title="No accepted thesis revision"
-              description="The application has no source-linked investment case for this company yet. This is an explicit missing state, not a neutral assessment."
+              description="A reviewed investment case has yet to be recorded for this company."
               icon={<FileQuestion aria-hidden="true" className="size-4" />}
             />
             <ResearchFollowUp

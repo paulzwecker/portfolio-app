@@ -343,6 +343,24 @@ describe("unadjusted native history", () => {
     expect(review).toContain("50 USD");
     expect(review).toContain("EODHD_DEMO");
   });
+  it("labels closing prices with their dates and keeps a gap in the plotted line for a missing close", () => {
+    const history = [
+      observations[1],
+      { ...observations[0], id: "gap", native_close: null },
+      { ...observations[0], id: "after", market_date: "2026-11-14T00:00:00Z" },
+    ];
+    const html = renderToStaticMarkup(
+      <PriceHistoryChart market={market} observations={history} native />,
+    );
+    expect(html).toContain("Closing price · USD");
+    expect(html).toContain("Previous closing price");
+    expect(html).toContain("Nov 14, 2026");
+    const line = html.match(
+      /<path d="([^"]+)" fill="none" stroke="var\(--chart-1\)"/,
+    );
+    expect(line?.[1].match(/M/g)).toHaveLength(2);
+    expect(line?.[1]).not.toContain("L");
+  });
   it("hides a native chart when its source context conflicts", () => {
     const chart = renderToStaticMarkup(
       <PriceHistoryChart

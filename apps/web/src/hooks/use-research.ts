@@ -24,7 +24,7 @@ export function useResearch<T>(
         controller.abort();
         setState({
           path,
-          error: "The request timed out. Check the services and retry.",
+          error: "Loading took longer than expected. Please retry.",
         });
       },
       path.endsWith("/decisions") ? 35_000 : 10_000,
@@ -42,7 +42,7 @@ export function useResearch<T>(
               ? "This record was not found."
               : response.status === 409 && conflictMessage
                 ? conflictMessage
-                : "Research data is unavailable. Check the API, database and migrations, then retry.",
+                : "Research data is unavailable. Please retry in a moment.",
           );
         if (!validate(data))
           throw new Error(
@@ -60,7 +60,7 @@ export function useResearch<T>(
                 (conflictMessage !== undefined &&
                   failure.message === conflictMessage))
                 ? failure.message
-                : "Research data is unavailable. Check the API, database and migrations, then retry.",
+                : "Research data is unavailable. Please retry in a moment.",
           });
       })
       .finally(() => clearTimeout(timer));

@@ -9,7 +9,7 @@ import type {
   FinancialStatementCell,
   FinancialStatementRow,
 } from "@/lib/domain-contracts";
-import { formatCompactFinancial, quantity } from "@/lib/display";
+import { dateOnly, formatCompactFinancial, quantity } from "@/lib/display";
 import {
   consensusProviderLabel,
   financialSegments,
@@ -21,9 +21,9 @@ import {
 } from "./financial-series";
 
 const H = 250,
-  L = 62,
+  L = 58,
   R = 18,
-  T = 18,
+  T = 22,
   B = 35;
 const stroke = (index: number) => `var(--chart-${(index % 5) + 1})`;
 const dash = {
@@ -65,19 +65,50 @@ export function FinancialSeriesChart({
         : `${row.currency ?? "No currency"} · ${row.unit}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+  const singlePeriod =
+    data.periods.length === 1 && comparisonMode !== "INDEXED"
+      ? data.periods[0]
+      : null;
   const dates = data.periods.map((period) => Date.parse(period.period_end));
   const start = Math.min(...dates),
     end = Math.max(...dates);
   const x = (date: string) =>
-    L + ((W - L - R) * (Date.parse(date) - start)) / (end - start || 1);
+    L +
+    (W - L - R) *
+      (end === start ? 0.5 : (Date.parse(date) - start) / (end - start));
+  const labeledPeriods = new Set<number>();
+  let previousTickX = -Infinity;
+  data.periods.forEach((p, i) => {
+    const position = x(p.period_end);
+    if (
+      i === 0 ||
+      i === data.periods.length - 1 ||
+      (position - previousTickX >= 95 && W - R - position >= 95)
+    ) {
+      labeledPeriods.add(i);
+      previousTickX = position;
+    }
+  });
+  const forecastIndex = data.periods.findIndex((period) => period.is_forecast);
+  const forecastStart =
+    forecastIndex >= 0 &&
+    data.periods.slice(forecastIndex).every((period) => period.is_forecast)
+      ? forecastIndex === 0
+        ? L
+        : (x(data.periods[forecastIndex - 1].period_end) +
+            x(data.periods[forecastIndex].period_end)) /
+          2
+      : null;
   return (
     <div ref={containerRef} className="min-w-0">
       <ChartContainer
         title="Financial development"
         description={
-          comparisonMode === "INDEXED"
-            ? "Indexed comparison uses 100 at each series' first available observation. Actuals are solid, analyst consensus dashed and agent forecasts dotted."
-            : "Select metric rows in the table. Actuals are solid, analyst consensus dashed and agent forecasts dotted. Different currencies and units use separate scales; missing windows break the line."
+          singlePeriod
+            ? `${singlePeriod.label} · period ended ${dateOnly(singlePeriod.period_end)}`
+            : comparisonMode === "INDEXED"
+              ? "Indexed comparison uses 100 at each series' first available observation. Actuals are solid, analyst consensus dashed and agent forecasts dotted."
+              : "Solid lines show reported results. Dashed lines show analyst consensus and dotted lines show research forecasts."
         }
       >
         <div
@@ -113,7 +144,8 @@ export function FinancialSeriesChart({
           </div>
         )}
         {[...groups].map(([basis, series]) => {
-          const basisText = chartText(basis, "Unknown unit basis");
+          const basisText =
+            comparisonMode === "INDEXED" ? basis : unitLabel(series[0]);
           const plottedByRow = new Map<
             string,
             ReturnType<typeof financialSegments>
@@ -143,21 +175,72 @@ export function FinancialSeriesChart({
               : [];
           if (!values.length)
             return (
-              <p key={basisText} className="p-4 text-sm text-muted-foreground">
+              <p key={basis} className="p-4 text-sm text-muted-foreground">
                 {comparisonMode === "INDEXED"
                   ? "One or more selected series starts at zero or has no available observations, so it cannot be indexed. Switch to separate scales; checked values remain in the table."
                   : `No available observations for ${basisText}. Checked values remain in the table.`}
               </p>
             );
           const min = Math.min(0, ...values),
-            max = Math.max(0, ...values);
+            max = Math.max(0, ...values) || (min === 0 ? 1 : 0);
           const span = max - min || 1;
+          if (singlePeriod) {
+            const zero = (-min / span) * 100;
+            return (
+              <div
+                key={basis}
+                role="group"
+                aria-label={`Financial series chart, ${basisText}`}
+                className="mb-3 space-y-1"
+              >
+                {series.map((row) => {
+                  const cell = plottedByRow.get(row.id)?.[0]?.[0];
+                  if (cell?.value == null) return null;
+                  const value = Number(cell.value);
+                  const color = stroke(rows.indexOf(row));
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => onInspect(row, cell)}
+                      aria-label={`${rowLabel(row)}, ${cell.period_end}: ${quantity(cell.value)}. Inspect source`}
+                      className="block w-full rounded-lg p-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                        <span className="font-medium">{row.label}</span>
+                        <strong className="tabular-nums">
+                          {formatCompactFinancial(cell.value)} {unitLabel(row)}
+                        </strong>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {sourceLabels[row.source_kind]}
+                        {row.scenario ? ` · ${row.scenario}` : ""}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="relative mt-2 block h-1.5 rounded-full bg-muted"
+                      >
+                        <span
+                          className="absolute inset-y-0 rounded-full"
+                          style={{
+                            left: `${Math.min(zero, ((value - min) / span) * 100)}%`,
+                            width: `${(Math.abs(value) / span) * 100}%`,
+                            background: color,
+                          }}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          }
           const y = (value: string) =>
             T + ((max - Number(value)) / span) * (H - T - B);
-          const ticks = [min, min + span / 2, max];
+          const ticks = [min, min + span / 3, min + (2 * span) / 3, max];
           return (
-            <div key={basisText} className="mb-3 min-w-0">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">
+            <div key={basis} className="mb-3 min-w-0">
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">
                 {basisText}
               </p>
               {unindexableRows.length > 0 && (
@@ -173,6 +256,28 @@ export function FinancialSeriesChart({
                 role="group"
                 aria-label={`Financial series chart, ${basisText}`}
               >
+                {forecastStart !== null && (
+                  <g>
+                    <rect
+                      x={forecastStart}
+                      y={0}
+                      width={W - R - forecastStart}
+                      height={H - B}
+                      fill="var(--chart-2)"
+                      opacity={0.08}
+                    />
+                    {W - R - forecastStart > 56 && (
+                      <text
+                        x={forecastStart + 5}
+                        y={13}
+                        className="fill-muted-foreground"
+                        fontSize={11}
+                      >
+                        Forecast
+                      </text>
+                    )}
+                  </g>
+                )}
                 {ticks.map((tick, i) => (
                   <g key={i}>
                     <line
@@ -195,25 +300,22 @@ export function FinancialSeriesChart({
                   </g>
                 ))}
                 {data.periods.map((p, i) =>
-                  i %
-                    Math.max(
-                      1,
-                      Math.ceil(data.periods.length / (W < 500 ? 3 : 6)),
-                    ) ===
-                    0 || i === data.periods.length - 1 ? (
+                  labeledPeriods.has(i) ? (
                     <text
                       key={p.period_end}
                       x={x(p.period_end)}
                       y={H - 8}
                       textAnchor={
-                        i === 0
-                          ? "start"
-                          : i === data.periods.length - 1
-                            ? "end"
-                            : "middle"
+                        data.periods.length === 1
+                          ? "middle"
+                          : i === 0
+                            ? "start"
+                            : i === data.periods.length - 1
+                              ? "end"
+                              : "middle"
                       }
                       className="fill-muted-foreground"
-                      fontSize={10}
+                      fontSize={11}
                     >
                       {p.fiscal_year && W < 500
                         ? `${p.fiscal_period ?? "FY"} ${String(p.fiscal_year).slice(-2)}`
@@ -321,9 +423,9 @@ export function FinancialSeriesChart({
         <div
           role="status"
           aria-live="polite"
-          className="min-h-12 rounded-md bg-muted/40 px-3 py-2 text-xs leading-5"
+          className="border-t pt-2 text-xs leading-5 text-muted-foreground"
         >
-          {hover ? (
+          {hover && rows.some((row) => row.id === hover.row.id) ? (
             <>
               <strong>{hover.row.label}</strong> · {hover.cell.period_end} ·{" "}
               <span className="tabular-nums">
@@ -335,8 +437,10 @@ export function FinancialSeriesChart({
                 point for evidence
               </span>
             </>
+          ) : singlePeriod ? (
+            "Select a metric to inspect its source."
           ) : (
-            "Hover or focus a chart point for exact values. Select it to open the source history."
+            "Select a point for its value and source."
           )}
         </div>
       </ChartContainer>

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,7 @@ function comparableReturn(rankings: RankingCurrent[], type: RankingType) {
 export default function UniversePage() {
   const [lifecycle, setLifecycle] = useState("");
   const [search, setSearch] = useState("");
+  const [expandedCompanyIds, setExpandedCompanyIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<ScoreDimension>("DURABILITY_10Y");
   const [scoreState, setScoreState] = useState("");
   const [rankingFocus, setRankingFocus] = useState<RankingType>("WATCHLIST");
@@ -387,9 +388,9 @@ export default function UniversePage() {
     <>
       <PageTitle
         title="Universe"
-        description="Tracked businesses, independent quality scores, explicit ranking snapshots and listing-specific market facts. Missing prices stay visibly unavailable."
+        description="Compare the companies in your portfolio and watchlist."
       />
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <label className="text-xs font-medium">
           Company name
           <input
@@ -414,206 +415,230 @@ export default function UniversePage() {
             ))}
           </select>
         </label>
-        <label className="text-xs font-medium">
-          Score dimension
-          <select
-            value={focus}
-            onChange={(event) => setFocus(event.target.value as ScoreDimension)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            {scoreDimensions.map((item) => (
-              <option key={item} value={item}>
-                {scoreLabels[item]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Score filter / sort
-          <select
-            value={scoreState}
-            onChange={(event) => {
-              setScoreState(event.target.value);
-              if (event.target.value) setSort("name");
-            }}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All score states</option>
-            <option value="ASSESSED">Assessed for selected dimension</option>
-            <option value="INCOMPLETE">Missing or unavailable</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Ranking type
-          <select
-            value={rankingFocus}
-            onChange={(event) => {
-              setRankingFocus(event.target.value as RankingType);
-              setReturnCohort("");
-            }}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            {rankingTypes.map((item) => (
-              <option key={item} value={item}>
-                {rankingLabels[item]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Ranking filter
-          <select
-            value={rankingState}
-            onChange={(event) => setRankingState(event.target.value)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All ranking states</option>
-            <option value="RANKED">Has numeric position</option>
-            <option value="UNRANKED">
-              Unavailable, excluded, data-check or not migrated
-            </option>
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Market price coverage
-          <select
-            value={priceState}
-            onChange={(event) => setPriceState(event.target.value)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All price states</option>
-            <option value="FRESH">At least one fresh quote</option>
-            <option value="GAP">No fresh quote</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Model output coverage
-          <select
-            value={modelState}
-            onChange={(event) => setModelState(event.target.value)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All model states</option>
-            <option value="AVAILABLE">Has output values</option>
-            <option value="NO_OUTPUT">No output values or not mapped</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Estimate Momentum state
-          <select
-            value={momentumState}
-            onChange={(event) => setMomentumState(event.target.value)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All signal states</option>
-            <option value="AVAILABLE">Available with coverage</option>
-            <option value="DIRECTION_ONLY">Direction only</option>
-            <option value="UNAVAILABLE">
-              No signal / insufficient history
-            </option>
-            <option value="STALE">Stale estimates</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium">
-          Execution Pace state
-          <select
-            value={paceState}
-            onChange={(event) => setPaceState(event.target.value)}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-          >
-            <option value="">All pace states</option>
-            <option value="AVAILABLE">Available decision</option>
-            <option value="REVIEW">Review required</option>
-            <option value="NO_RUN">No recorded run</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium sm:col-span-2 xl:col-span-4">
-          Sort companies
-          <select
-            value={sort}
-            onChange={(event) => {
-              setSort(event.target.value);
-              setScoreState("");
-              setRankingState("");
-            }}
-            className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm sm:max-w-sm"
-          >
-            <option value="name">Company name</option>
-            <option value="score-asc">Selected score · low to high</option>
-            <option value="score-desc">Selected score · high to low</option>
-            <option value="rank-asc">Selected ranking · position order</option>
-            <option value="irr-desc">
-              Expected cash-flow IRR · high to low
-            </option>
-            <option value="momentum-desc">
-              Estimate Momentum · high to low
-            </option>
-            <option value="momentum-asc">
-              Estimate Momentum · low to high
-            </option>
-          </select>
-        </label>
-        {sort === "irr-desc" && (
-          <label className="text-xs font-medium sm:col-span-2 xl:col-span-4">
-            Comparable Expected IRR cohort
+      </div>
+      <details className="mb-4 rounded-xl border bg-card">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium">
+          <SlidersHorizontal
+            aria-hidden="true"
+            className="size-4 text-primary"
+          />
+          Filters and sorting
+          <ChevronDown
+            aria-hidden="true"
+            className="ml-auto size-4 text-muted-foreground"
+          />
+        </summary>
+        <div className="grid gap-3 border-t p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="text-xs font-medium">
+            Score dimension
             <select
-              value={returnCohort}
-              onChange={(event) => setReturnCohort(event.target.value)}
-              disabled={returnCohorts.length === 0}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm sm:max-w-sm"
+              value={focus}
+              onChange={(event) =>
+                setFocus(event.target.value as ScoreDimension)
+              }
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
             >
-              <option value="">
-                {returnCohorts.length
-                  ? "Select a canonical methodology cohort"
-                  : "No comparable return cohort in the selected rank run"}
-              </option>
-              {returnCohorts.map((cohort) => (
-                <option key={cohort} value={cohort}>
-                  {cohort}
+              {scoreDimensions.map((item) => (
+                <option key={item} value={item}>
+                  {scoreLabels[item]}
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Only the latest persisted rank snapshot within this cohort is
-              compared. Other methods and unclassified returns remain outside
-              this ordering.
-            </span>
           </label>
-        )}
-      </div>
-      {(rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
-        <div className="mb-6 flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-end">
-          <label className="min-w-0 flex-1 text-xs font-medium">
-            Ranking run reason
-            <input
-              value={rankRunReason}
-              onChange={(event) => setRankRunReason(event.target.value)}
-              maxLength={1000}
-              className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
-            />
+          <label className="text-xs font-medium">
+            Score filter / sort
+            <select
+              value={scoreState}
+              onChange={(event) => {
+                setScoreState(event.target.value);
+                if (event.target.value) setSort("name");
+              }}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All score states</option>
+              <option value="ASSESSED">Assessed for selected dimension</option>
+              <option value="INCOMPLETE">Missing or unavailable</option>
+            </select>
           </label>
-          <Button
-            type="button"
-            onClick={recordSelectedRank}
-            disabled={rankRunPending || !rankRunReason.trim()}
-            className="shrink-0"
-          >
-            {rankRunPending
-              ? "Recording rank…"
-              : `Record ${rankingLabels[rankingFocus]}`}
-          </Button>
-          <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
-            {rankingFocus === "RESEARCH"
-              ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
-              : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
-            Each run is an immutable snapshot of inputs available now.
-          </p>
-          {rankRunError && (
-            <p role="alert" className="basis-full text-xs text-destructive">
-              {rankRunError}
-            </p>
+          <label className="text-xs font-medium">
+            Ranking type
+            <select
+              value={rankingFocus}
+              onChange={(event) => {
+                setRankingFocus(event.target.value as RankingType);
+                setReturnCohort("");
+              }}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              {rankingTypes.map((item) => (
+                <option key={item} value={item}>
+                  {rankingLabels[item]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Ranking filter
+            <select
+              value={rankingState}
+              onChange={(event) => setRankingState(event.target.value)}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All ranking states</option>
+              <option value="RANKED">Has numeric position</option>
+              <option value="UNRANKED">
+                Unavailable, excluded, data-check or not migrated
+              </option>
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Market price coverage
+            <select
+              value={priceState}
+              onChange={(event) => setPriceState(event.target.value)}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All price states</option>
+              <option value="FRESH">At least one fresh quote</option>
+              <option value="GAP">No fresh quote</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Model output coverage
+            <select
+              value={modelState}
+              onChange={(event) => setModelState(event.target.value)}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All model states</option>
+              <option value="AVAILABLE">Has output values</option>
+              <option value="NO_OUTPUT">No output values or not mapped</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Estimate Momentum state
+            <select
+              value={momentumState}
+              onChange={(event) => setMomentumState(event.target.value)}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All signal states</option>
+              <option value="AVAILABLE">Available with coverage</option>
+              <option value="DIRECTION_ONLY">Direction only</option>
+              <option value="UNAVAILABLE">
+                No signal / insufficient history
+              </option>
+              <option value="STALE">Stale estimates</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Execution Pace state
+            <select
+              value={paceState}
+              onChange={(event) => setPaceState(event.target.value)}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+            >
+              <option value="">All pace states</option>
+              <option value="AVAILABLE">Available decision</option>
+              <option value="REVIEW">Review required</option>
+              <option value="NO_RUN">No recorded run</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium sm:col-span-2 xl:col-span-4">
+            Sort companies
+            <select
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value);
+                setScoreState("");
+                setRankingState("");
+              }}
+              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm sm:max-w-sm"
+            >
+              <option value="name">Company name</option>
+              <option value="score-asc">Selected score · low to high</option>
+              <option value="score-desc">Selected score · high to low</option>
+              <option value="rank-asc">
+                Selected ranking · position order
+              </option>
+              <option value="irr-desc">
+                Expected cash-flow IRR · high to low
+              </option>
+              <option value="momentum-desc">
+                Estimate Momentum · high to low
+              </option>
+              <option value="momentum-asc">
+                Estimate Momentum · low to high
+              </option>
+            </select>
+          </label>
+          {sort === "irr-desc" && (
+            <label className="text-xs font-medium sm:col-span-2 xl:col-span-4">
+              Comparable Expected IRR cohort
+              <select
+                value={returnCohort}
+                onChange={(event) => setReturnCohort(event.target.value)}
+                disabled={returnCohorts.length === 0}
+                className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm sm:max-w-sm"
+              >
+                <option value="">
+                  {returnCohorts.length
+                    ? "Select a canonical methodology cohort"
+                    : "No comparable return cohort in the selected rank run"}
+                </option>
+                {returnCohorts.map((cohort) => (
+                  <option key={cohort} value={cohort}>
+                    {cohort}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Only the latest persisted rank snapshot within this cohort is
+                compared. Other methods and unclassified returns remain outside
+                this ordering.
+              </span>
+            </label>
           )}
         </div>
+      </details>
+      {(rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
+        <details className="mb-5 rounded-xl border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            Ranking review
+          </summary>
+          <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1 text-xs font-medium">
+              Ranking run reason
+              <input
+                value={rankRunReason}
+                onChange={(event) => setRankRunReason(event.target.value)}
+                maxLength={1000}
+                className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
+              />
+            </label>
+            <Button
+              type="button"
+              onClick={recordSelectedRank}
+              disabled={rankRunPending || !rankRunReason.trim()}
+              className="shrink-0"
+            >
+              {rankRunPending
+                ? "Recording rank…"
+                : `Record ${rankingLabels[rankingFocus]}`}
+            </Button>
+            <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
+              {rankingFocus === "RESEARCH"
+                ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
+                : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
+              Each run is an immutable snapshot of inputs available now.
+            </p>
+            {rankRunError && (
+              <p role="alert" className="basis-full text-xs text-destructive">
+                {rankRunError}
+              </p>
+            )}
+          </div>
+        </details>
       )}
       {!state.data ? (
         <PendingOrError {...state} />
@@ -639,459 +664,593 @@ export default function UniversePage() {
               <CardContent className="py-9">
                 <h2 className="font-medium">No companies match</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Adjust the filters, create a company through the API, or
-                  explore the opt-in demo seed.
+                  Try another company name or broaden your filters.
                 </p>
               </CardContent>
             </Card>
           )}
-          <div className="grid gap-4 lg:grid-cols-2">
-            {companies.map(
-              ({
-                company,
-                scores,
-                rankings,
-                market_data,
-                model_outputs,
-                estimate_momentum,
-                execution_pace,
-              }) => (
-                <Card key={company.id} className="min-w-0 shadow-none">
-                  <CardContent className="p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <Link
-                        href={`/company/${company.id}`}
-                        className="break-words font-medium leading-6 hover:text-primary"
-                      >
-                        {company.name}
-                      </Link>
-                      <ArrowUpRight
-                        aria-hidden="true"
-                        className="mt-1 size-4 shrink-0 text-muted-foreground"
-                      />
-                    </div>
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant={
-                          company.lifecycle === "PORTFOLIO"
-                            ? "default"
-                            : "secondary"
-                        }
-                      >
-                        {company.lifecycle ?? "Unassigned"}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Reporting currency:{" "}
-                        {company.reporting_currency ?? "Unknown"}
-                      </span>
-                    </div>
-                    <div className="mt-4 grid gap-2 border-t pt-3 sm:grid-cols-2">
-                      {marketView.error ? (
-                        <p className="text-xs text-muted-foreground">
-                          Market facts are unavailable.
-                        </p>
-                      ) : !marketView.data ? (
-                        <p className="text-xs text-muted-foreground">
-                          Loading listing prices…
-                        </p>
-                      ) : market_data.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          No supported listing or dated quote.
-                        </p>
-                      ) : (
-                        market_data.map((market) => (
-                          <div
-                            key={market.listing.id}
-                            className="min-w-0 rounded-md bg-secondary/40 p-2"
+          {companies.length > 0 && (
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <div
+                aria-hidden="true"
+                className="hidden grid-cols-[minmax(0,2.3fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_2.5rem] items-center gap-4 border-b bg-muted/50 px-4 py-3 text-xs font-medium text-muted-foreground md:grid"
+              >
+                <span>Company</span>
+                <span className="text-right">Adjusted close</span>
+                <span className="text-right">3M return</span>
+                <span className="text-right">{scoreLabels[focus]}</span>
+              </div>
+              {companies.map(
+                ({
+                  company,
+                  scores,
+                  rankings,
+                  market_data,
+                  model_outputs,
+                  estimate_momentum,
+                  execution_pace,
+                }) => {
+                  const market =
+                    market_data.length === 1 ? market_data[0] : null;
+                  const quote = market?.latest;
+                  const change = market?.price_regime?.return_3m;
+                  const changeValue = change == null ? null : Number(change);
+                  const expanded = expandedCompanyIds.includes(company.id);
+                  const score = scores.find(
+                    (entry) => entry.definition.dimension === focus,
+                  );
+                  const close = !marketView.data
+                    ? marketView.error
+                      ? "Unavailable"
+                      : "Loading…"
+                    : market_data.length > 1
+                      ? `${market_data.length} listings`
+                      : quote?.split_adjusted_close != null && market
+                        ? quoteLabel(market)
+                        : "No close";
+                  return (
+                    <article
+                      key={company.id}
+                      className="min-w-0 border-b last:border-b-0"
+                    >
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-1 px-3 py-3 transition-colors hover:bg-muted/30 md:grid-cols-[minmax(0,2.3fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_2.5rem] md:gap-4 md:px-4">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="hidden size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary sm:grid"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-medium">
-                                {market.listing.ticker} · {market.listing.venue}{" "}
-                                · {market.listing.currency ?? "?"}
+                            {(market?.listing.ticker ?? company.name)
+                              .slice(0, 2)
+                              .toUpperCase()}
+                          </span>
+                          <div className="min-w-0">
+                            <Link
+                              href={`/company/${company.id}`}
+                              className="break-words text-sm font-semibold leading-tight hover:text-primary hover:underline"
+                            >
+                              {company.name}
+                            </Link>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {market && (
+                                <span>
+                                  {market.listing.ticker} ·{" "}
+                                  {market.listing.venue} ·{" "}
+                                </span>
+                              )}
+                              <span className="capitalize">
+                                {company.lifecycle
+                                  ?.toLowerCase()
+                                  .replaceAll("_", " ") ?? "Unassigned"}
                               </span>
-                              <Badge
-                                variant={
-                                  market.freshness === "FRESH"
-                                    ? "default"
-                                    : "secondary"
+                            </p>
+                          </div>
+                        </div>
+                        <div className="min-w-0 text-right tabular-nums">
+                          <span className="sr-only">Adjusted close </span>
+                          <p className="text-sm font-semibold">{close}</p>
+                          {quote?.split_adjusted_close != null && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {marketDate(quote.market_date)}
+                              {market?.freshness !== "FRESH" &&
+                              market?.freshness
+                                ? ` · ${market.freshness.toLowerCase().replaceAll("_", " ")}`
+                                : ""}
+                              {quote.provider === "EODHD_DEMO" &&
+                                " · Indicative"}
+                            </p>
+                          )}
+                          {changeValue !== null && (
+                            <p className="mt-1 text-xs md:hidden">
+                              <span
+                                className={
+                                  changeValue < 0
+                                    ? "text-negative"
+                                    : changeValue > 0
+                                      ? "text-positive"
+                                      : ""
                                 }
                               >
-                                {market.freshness.replaceAll("_", " ")}
-                              </Badge>
-                            </div>
-                            <p className="mt-1 text-sm font-semibold tabular-nums">
-                              {quoteLabel(market)}
+                                {changeValue > 0 ? "+" : ""}
+                                {formatPercent(change ?? null, 1)}
+                              </span>{" "}
+                              · 3M
                             </p>
-                            <p className="mt-1 text-[10px] text-muted-foreground">
-                              {market.latest
-                                ? `${marketDate(market.latest.market_date)} · ${market.price_regime?.regime ?? "Regime unavailable"}`
-                                : "No dated price for this listing"}
-                              {market.price_regime?.return_3m !== null &&
-                                market.price_regime?.return_3m !== undefined &&
-                                ` · 3M ${formatPercent(market.price_regime.return_3m, 1, "Unavailable", "en")}`}
-                            </p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                    <div className="mt-4 border-t pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-xs font-semibold">
-                          Valuation and return outputs
-                        </h2>
-                        <Badge
-                          variant={
-                            model_outputs?.outputs.status === "AVAILABLE"
-                              ? "default"
-                              : "secondary"
-                          }
-                        >
-                          {model_outputs?.outputs.status ??
-                            (modelView.error
-                              ? "UNAVAILABLE"
-                              : modelView.data
-                                ? "NO MODEL"
-                                : "LOADING")}
-                        </Badge>
-                      </div>
-                      {modelView.error ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Model outputs are unavailable.
-                        </p>
-                      ) : !modelView.data ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Loading model outputs…
-                        </p>
-                      ) : !model_outputs ||
-                        model_outputs.outputs.models.length === 0 ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          No current model contract is published. Missing values
-                          are not zero.
-                        </p>
-                      ) : (
-                        <div className="mt-2 space-y-2">
-                          {model_outputs.outputs.models.map(
-                            ({ model_key, status, snapshot }) => (
-                              <div
-                                key={model_key}
-                                className="min-w-0 rounded-md bg-secondary/40 p-2"
-                              >
-                                <p className="break-words text-[11px] font-medium">
-                                  {model_key} · {status.replaceAll("_", " ")} ·{" "}
-                                  {snapshot.model_currency ??
-                                    "currency unknown"}
-                                </p>
-                                <dl className="mt-2 grid grid-cols-2 gap-2">
-                                  <div>
-                                    <dt className="text-[10px] text-muted-foreground">
-                                      Weighted FV
-                                    </dt>
-                                    <dd className="mt-1 break-words text-xs font-medium tabular-nums">
-                                      {modelSummaryValue(snapshot.weighted_fv)}
-                                    </dd>
-                                  </div>
-                                  <div>
-                                    <dt className="text-[10px] text-muted-foreground">
-                                      Expected Cash-Flow IRR
-                                    </dt>
-                                    <dd className="mt-1 break-words text-xs font-medium tabular-nums">
-                                      {modelSummaryValue(
-                                        snapshot.expected_cash_flow_irr,
-                                        true,
-                                      )}
-                                    </dd>
-                                  </div>
-                                </dl>
-                                {snapshot.model_currency === null && (
-                                  <p className="mt-1 text-[10px] text-muted-foreground">
-                                    Currency is not documented; no conversion is
-                                    applied.
-                                  </p>
-                                )}
-                              </div>
-                            ),
                           )}
                         </div>
-                      )}
-                    </div>
-                    <dl className="mt-5 grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-4">
-                      {scoreDimensions.map((dimension) => {
-                        const selected = scores.find(
-                          (score) => score.definition.dimension === dimension,
-                        );
-                        const assessed =
-                          selected?.assessment?.status === "ASSESSED";
-                        return (
-                          <div key={dimension} className="min-w-0">
-                            <dt className="text-[11px] leading-4 text-muted-foreground">
-                              {scoreLabels[dimension]}
-                            </dt>
-                            <dd className="mt-1 break-words text-sm font-medium tabular-nums">
-                              {scoreLabel(selected)}
-                            </dd>
-                            {selected?.assessment && (
-                              <dd className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                                {selected.assessment.status}
-                              </dd>
-                            )}
-                            {!selected && (
-                              <dd className="mt-1 text-[10px] text-muted-foreground">
-                                Not assessed
-                              </dd>
-                            )}
-                            {assessed && dimension === "RISK" && (
-                              <dd className="mt-1 text-[10px] text-muted-foreground">
-                                Higher means greater risk
-                              </dd>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </dl>
-                    <p className="mt-4 text-xs text-muted-foreground">
-                      Higher is better for Durability, Compounder Quality and
-                      Execution. Risk is separate and excludes valuation.
-                    </p>
-                    <div className="mt-4 border-t pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-xs font-semibold">
-                          Execution Pace
-                        </h2>
-                        {execution_pace && (
-                          <Badge
-                            variant={
-                              execution_pace.decision.decision_status ===
-                              "AVAILABLE"
-                                ? "default"
-                                : "secondary"
-                            }
-                          >
-                            {executionPaceLabel(
-                              execution_pace.decision.pace ??
-                                execution_pace.decision.decision_status,
-                            )}
-                          </Badge>
-                        )}
-                      </div>
-                      {paceView.error ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Execution Pace data is unavailable.
+                        <p
+                          className={`hidden text-right text-sm font-semibold tabular-nums md:block ${changeValue == null || changeValue === 0 ? "text-muted-foreground" : changeValue < 0 ? "text-negative" : "text-positive"}`}
+                        >
+                          <span className="sr-only">3 month return </span>
+                          {changeValue != null && changeValue > 0 ? "+" : ""}
+                          {formatPercent(change ?? null, 1, "—")}
                         </p>
-                      ) : !paceView.data ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Loading latest pace decisions…
+                        <p className="hidden text-right text-sm tabular-nums md:block">
+                          <span className="sr-only">{scoreLabels[focus]} </span>
+                          {scoreLabel(score)}
                         </p>
-                      ) : (
-                        <ExecutionPaceCompact entry={execution_pace} />
-                      )}
-                      <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
-                        Portfolio timing only. It does not change target weight,
-                        lifecycle, model assumptions or the business Execution
-                        score.
-                      </p>
-                    </div>
-                    <div className="mt-4 border-t pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-xs font-semibold">
-                          Estimate Momentum
-                        </h2>
-                        {momentumView.data && estimate_momentum && (
-                          <Badge
-                            variant={
-                              estimate_momentum.availability === "AVAILABLE"
-                                ? "default"
-                                : "secondary"
-                            }
-                          >
-                            {estimate_momentum.availability.replaceAll(
-                              "_",
-                              " ",
-                            )}
-                          </Badge>
-                        )}
-                      </div>
-                      {momentumView.error ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Estimate Momentum is unavailable.
-                        </p>
-                      ) : !momentumView.data ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Loading point-in-time estimate history…
-                        </p>
-                      ) : !estimate_momentum ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          No signal summary is available.
-                        </p>
-                      ) : (
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="text-sm font-semibold">
-                            {estimate_momentum.direction?.replaceAll(
-                              "_",
-                              " ",
-                            ) ?? "No direction"}
-                          </span>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            Confidence-adjusted{" "}
-                            {modelSummaryValue(
-                              estimate_momentum.confidence_adjusted_score,
-                            )}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            Coverage {estimate_momentum.coverage_count}/
-                            {estimate_momentum.coverage_total} · Confidence{" "}
-                            {formatPercent(
-                              estimate_momentum.confidence,
-                              0,
-                              "Unavailable",
-                              "en",
-                            )}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {estimate_momentum.freshness.replaceAll("_", " ")} ·{" "}
-                            {estimate_momentum.provider_id ??
-                              "no selected source"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="mt-4 border-t pt-4">
-                      <h2 className="text-xs font-semibold">
-                        Latest ranking snapshots
-                      </h2>
-                      {!rankingView.data ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {rankingView.error
-                            ? "Ranking snapshots are unavailable."
-                            : "Loading ranking snapshots…"}
-                        </p>
-                      ) : (
-                        <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          {rankingTypes.map((type) => {
-                            const current: RankingCurrent | undefined =
-                              rankings.find(
-                                (item) => item.definition.ranking_type === type,
-                              );
-                            const entry = current?.entry;
-                            const rankContext =
-                              type === "WATCHLIST" &&
-                              isWatchlistRankInputSnapshot(
-                                entry?.input_snapshot,
-                              )
-                                ? entry.input_snapshot
-                                : null;
-                            const researchRankContext =
-                              type === "RESEARCH" &&
-                              isResearchRankInputSnapshot(entry?.input_snapshot)
-                                ? entry.input_snapshot
-                                : null;
-                            return (
-                              <div key={type} className="min-w-0">
-                                <dt className="text-[11px] leading-4 text-muted-foreground">
-                                  {rankingLabels[type]}
-                                </dt>
-                                <dd className="mt-1 break-words text-sm font-medium">
-                                  {!current?.run
-                                    ? "No run recorded"
-                                    : !entry
-                                      ? "Not included in latest run"
-                                      : entry.status === "RANKED"
-                                        ? `#${entry.position}`
-                                        : entry.status}
-                                </dd>
-                                {entry && entry.status !== "RANKED" && (
-                                  <dd className="mt-1 break-words text-[10px] leading-4 text-muted-foreground">
-                                    {entry.reason}
-                                  </dd>
-                                )}
-                                {rankContext && (
-                                  <dd className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] leading-4">
-                                    <span className="text-muted-foreground">
-                                      Durability / Quality
-                                    </span>
-                                    <span className="text-right tabular-nums">
-                                      {rankContext.durability_10y.score ??
-                                        rankContext.durability_10y.status}
-                                      {" / "}
-                                      {rankContext.compounder_quality.score ??
-                                        rankContext.compounder_quality.status}
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                      Fundamental CAGR
-                                    </span>
-                                    <span className="text-right tabular-nums">
-                                      {modelSummaryValue(
-                                        rankContext.forward_fundamental_cagr,
-                                        true,
-                                      )}
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                      Expected IRR
-                                    </span>
-                                    <span className="text-right tabular-nums">
-                                      {modelSummaryValue(
-                                        rankContext.expected_irr,
-                                        true,
-                                      )}
-                                    </span>
-                                    <span className="col-span-2 text-right text-muted-foreground">
-                                      {watchlistReturnSourceLabel(
-                                        rankContext.return_source,
-                                      )}
-                                    </span>
-                                  </dd>
-                                )}
-                                {researchRankContext && (
-                                  <dd className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] leading-4">
-                                    <span className="text-muted-foreground">
-                                      Candidate tier / sort key
-                                    </span>
-                                    <span className="text-right tabular-nums">
-                                      {researchRankContext.candidate_tier ??
-                                        "Unavailable"}{" "}
-                                      /{" "}
-                                      {modelSummaryValue(
-                                        researchRankContext.sort_key,
-                                      )}
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                      Persistent seed
-                                    </span>
-                                    <span className="text-right tabular-nums">
-                                      {researchRankContext.priority_seed ===
-                                      null
-                                        ? researchRankContext.used_legacy_default
-                                          ? `Fallback ${quantity(researchRankContext.legacy_default_priority_seed)}`
-                                          : "Unavailable"
-                                        : quantity(
-                                            researchRankContext.priority_seed,
-                                          )}
-                                    </span>
-                                    <span className="col-span-2 text-right text-muted-foreground">
-                                      Research attention queue · not an
-                                      investment rank
-                                    </span>
-                                  </dd>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </dl>
-                      )}
-                      {rankingView.error && (
                         <button
                           type="button"
-                          onClick={rankingView.retry}
-                          className="mt-2 text-xs font-medium text-primary underline"
+                          aria-expanded={expanded}
+                          aria-controls={`universe-detail-${company.id}`}
+                          aria-label={`Details for ${company.name}`}
+                          onClick={() =>
+                            setExpandedCompanyIds((previous) =>
+                              expanded
+                                ? previous.filter((id) => id !== company.id)
+                                : [...previous, company.id],
+                            )
+                          }
+                          className="grid size-10 place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                          Retry ranking data
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+                          />
                         </button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ),
-            )}
-          </div>
+                      </div>
+                      <div
+                        id={`universe-detail-${company.id}`}
+                        hidden={!expanded}
+                      >
+                        {expanded && (
+                          <div className="border-t bg-muted/15 p-4 sm:px-6">
+                            <p className="text-xs text-muted-foreground">
+                              Reporting currency:{" "}
+                              {company.reporting_currency ?? "Unknown"}
+                            </p>
+                            <div className="mt-4 grid gap-2 border-t pt-3 sm:grid-cols-2">
+                              {marketView.error ? (
+                                <p className="text-xs text-muted-foreground">
+                                  Market facts are unavailable.
+                                </p>
+                              ) : !marketView.data ? (
+                                <p className="text-xs text-muted-foreground">
+                                  Loading listing prices…
+                                </p>
+                              ) : market_data.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                  No supported listing or dated quote.
+                                </p>
+                              ) : (
+                                market_data.map((market) => (
+                                  <div
+                                    key={market.listing.id}
+                                    className="min-w-0 rounded-md bg-secondary/40 p-2"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-[11px] font-medium">
+                                        {market.listing.ticker} ·{" "}
+                                        {market.listing.venue} ·{" "}
+                                        {market.listing.currency ?? "?"}
+                                      </span>
+                                      <Badge
+                                        variant={
+                                          market.freshness === "FRESH"
+                                            ? "default"
+                                            : "secondary"
+                                        }
+                                      >
+                                        {market.freshness.replaceAll("_", " ")}
+                                      </Badge>
+                                    </div>
+                                    <p className="mt-1 text-sm font-semibold tabular-nums">
+                                      {quoteLabel(market)}
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-muted-foreground">
+                                      {market.latest
+                                        ? `${marketDate(market.latest.market_date)} · ${market.price_regime?.regime ?? "Regime unavailable"}`
+                                        : "No dated price for this listing"}
+                                      {market.price_regime?.return_3m !==
+                                        null &&
+                                        market.price_regime?.return_3m !==
+                                          undefined &&
+                                        ` · 3M ${formatPercent(market.price_regime.return_3m, 1, "Unavailable", "en")}`}
+                                    </p>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                            <div className="mt-4 border-t pt-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-xs font-semibold">
+                                  Valuation and return outputs
+                                </h2>
+                                <Badge
+                                  variant={
+                                    model_outputs?.outputs.status ===
+                                    "AVAILABLE"
+                                      ? "default"
+                                      : "secondary"
+                                  }
+                                >
+                                  {model_outputs?.outputs.status ??
+                                    (modelView.error
+                                      ? "UNAVAILABLE"
+                                      : modelView.data
+                                        ? "NO MODEL"
+                                        : "LOADING")}
+                                </Badge>
+                              </div>
+                              {modelView.error ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Model outputs are unavailable.
+                                </p>
+                              ) : !modelView.data ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Loading model outputs…
+                                </p>
+                              ) : !model_outputs ||
+                                model_outputs.outputs.models.length === 0 ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  No current model contract is published.
+                                  Missing values are not zero.
+                                </p>
+                              ) : (
+                                <div className="mt-2 space-y-2">
+                                  {model_outputs.outputs.models.map(
+                                    ({ model_key, status, snapshot }) => (
+                                      <div
+                                        key={model_key}
+                                        className="min-w-0 rounded-md bg-secondary/40 p-2"
+                                      >
+                                        <p className="break-words text-[11px] font-medium">
+                                          {model_key} ·{" "}
+                                          {status.replaceAll("_", " ")} ·{" "}
+                                          {snapshot.model_currency ??
+                                            "currency unknown"}
+                                        </p>
+                                        <dl className="mt-2 grid grid-cols-2 gap-2">
+                                          <div>
+                                            <dt className="text-[10px] text-muted-foreground">
+                                              Weighted FV
+                                            </dt>
+                                            <dd className="mt-1 break-words text-xs font-medium tabular-nums">
+                                              {modelSummaryValue(
+                                                snapshot.weighted_fv,
+                                              )}
+                                            </dd>
+                                          </div>
+                                          <div>
+                                            <dt className="text-[10px] text-muted-foreground">
+                                              Expected Cash-Flow IRR
+                                            </dt>
+                                            <dd className="mt-1 break-words text-xs font-medium tabular-nums">
+                                              {modelSummaryValue(
+                                                snapshot.expected_cash_flow_irr,
+                                                true,
+                                              )}
+                                            </dd>
+                                          </div>
+                                        </dl>
+                                        {snapshot.model_currency === null && (
+                                          <p className="mt-1 text-[10px] text-muted-foreground">
+                                            Currency is not documented; no
+                                            conversion is applied.
+                                          </p>
+                                        )}
+                                      </div>
+                                    ),
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <dl className="mt-5 grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-4">
+                              {scoreDimensions.map((dimension) => {
+                                const selected = scores.find(
+                                  (score) =>
+                                    score.definition.dimension === dimension,
+                                );
+                                const assessed =
+                                  selected?.assessment?.status === "ASSESSED";
+                                return (
+                                  <div key={dimension} className="min-w-0">
+                                    <dt className="text-[11px] leading-4 text-muted-foreground">
+                                      {scoreLabels[dimension]}
+                                    </dt>
+                                    <dd className="mt-1 break-words text-sm font-medium tabular-nums">
+                                      {scoreLabel(selected)}
+                                    </dd>
+                                    {selected?.assessment && (
+                                      <dd className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                                        {selected.assessment.status}
+                                      </dd>
+                                    )}
+                                    {!selected && (
+                                      <dd className="mt-1 text-[10px] text-muted-foreground">
+                                        Not assessed
+                                      </dd>
+                                    )}
+                                    {assessed && dimension === "RISK" && (
+                                      <dd className="mt-1 text-[10px] text-muted-foreground">
+                                        Higher means greater risk
+                                      </dd>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </dl>
+                            <p className="mt-4 text-xs text-muted-foreground">
+                              Higher is better for Durability, Compounder
+                              Quality and Execution. Risk is separate and
+                              excludes valuation.
+                            </p>
+                            <div className="mt-4 border-t pt-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-xs font-semibold">
+                                  Execution Pace
+                                </h2>
+                                {execution_pace && (
+                                  <Badge
+                                    variant={
+                                      execution_pace.decision
+                                        .decision_status === "AVAILABLE"
+                                        ? "default"
+                                        : "secondary"
+                                    }
+                                  >
+                                    {executionPaceLabel(
+                                      execution_pace.decision.pace ??
+                                        execution_pace.decision.decision_status,
+                                    )}
+                                  </Badge>
+                                )}
+                              </div>
+                              {paceView.error ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Execution Pace data is unavailable.
+                                </p>
+                              ) : !paceView.data ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Loading latest pace decisions…
+                                </p>
+                              ) : (
+                                <ExecutionPaceCompact entry={execution_pace} />
+                              )}
+                              <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                                Portfolio timing only. It does not change target
+                                weight, lifecycle, model assumptions or the
+                                business Execution score.
+                              </p>
+                            </div>
+                            <div className="mt-4 border-t pt-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-xs font-semibold">
+                                  Estimate Momentum
+                                </h2>
+                                {momentumView.data && estimate_momentum && (
+                                  <Badge
+                                    variant={
+                                      estimate_momentum.availability ===
+                                      "AVAILABLE"
+                                        ? "default"
+                                        : "secondary"
+                                    }
+                                  >
+                                    {estimate_momentum.availability.replaceAll(
+                                      "_",
+                                      " ",
+                                    )}
+                                  </Badge>
+                                )}
+                              </div>
+                              {momentumView.error ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Estimate Momentum is unavailable.
+                                </p>
+                              ) : !momentumView.data ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Loading point-in-time estimate history…
+                                </p>
+                              ) : !estimate_momentum ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  No signal summary is available.
+                                </p>
+                              ) : (
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                  <span className="text-sm font-semibold">
+                                    {estimate_momentum.direction?.replaceAll(
+                                      "_",
+                                      " ",
+                                    ) ?? "No direction"}
+                                  </span>
+                                  <span className="text-xs tabular-nums text-muted-foreground">
+                                    Confidence-adjusted{" "}
+                                    {modelSummaryValue(
+                                      estimate_momentum.confidence_adjusted_score,
+                                    )}
+                                  </span>
+                                  <span className="text-xs text-muted-foreground">
+                                    Coverage {estimate_momentum.coverage_count}/
+                                    {estimate_momentum.coverage_total} ·
+                                    Confidence{" "}
+                                    {formatPercent(
+                                      estimate_momentum.confidence,
+                                      0,
+                                      "Unavailable",
+                                      "en",
+                                    )}
+                                  </span>
+                                  <span className="text-xs text-muted-foreground">
+                                    {estimate_momentum.freshness.replaceAll(
+                                      "_",
+                                      " ",
+                                    )}{" "}
+                                    ·{" "}
+                                    {estimate_momentum.provider_id ??
+                                      "no selected source"}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="mt-4 border-t pt-4">
+                              <h2 className="text-xs font-semibold">
+                                Latest ranking snapshots
+                              </h2>
+                              {!rankingView.data ? (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  {rankingView.error
+                                    ? "Ranking snapshots are unavailable."
+                                    : "Loading ranking snapshots…"}
+                                </p>
+                              ) : (
+                                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                  {rankingTypes.map((type) => {
+                                    const current: RankingCurrent | undefined =
+                                      rankings.find(
+                                        (item) =>
+                                          item.definition.ranking_type === type,
+                                      );
+                                    const entry = current?.entry;
+                                    const rankContext =
+                                      type === "WATCHLIST" &&
+                                      isWatchlistRankInputSnapshot(
+                                        entry?.input_snapshot,
+                                      )
+                                        ? entry.input_snapshot
+                                        : null;
+                                    const researchRankContext =
+                                      type === "RESEARCH" &&
+                                      isResearchRankInputSnapshot(
+                                        entry?.input_snapshot,
+                                      )
+                                        ? entry.input_snapshot
+                                        : null;
+                                    return (
+                                      <div key={type} className="min-w-0">
+                                        <dt className="text-[11px] leading-4 text-muted-foreground">
+                                          {rankingLabels[type]}
+                                        </dt>
+                                        <dd className="mt-1 break-words text-sm font-medium">
+                                          {!current?.run
+                                            ? "No run recorded"
+                                            : !entry
+                                              ? "Not included in latest run"
+                                              : entry.status === "RANKED"
+                                                ? `#${entry.position}`
+                                                : entry.status}
+                                        </dd>
+                                        {entry && entry.status !== "RANKED" && (
+                                          <dd className="mt-1 break-words text-[10px] leading-4 text-muted-foreground">
+                                            {entry.reason}
+                                          </dd>
+                                        )}
+                                        {rankContext && (
+                                          <dd className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] leading-4">
+                                            <span className="text-muted-foreground">
+                                              Durability / Quality
+                                            </span>
+                                            <span className="text-right tabular-nums">
+                                              {rankContext.durability_10y
+                                                .score ??
+                                                rankContext.durability_10y
+                                                  .status}
+                                              {" / "}
+                                              {rankContext.compounder_quality
+                                                .score ??
+                                                rankContext.compounder_quality
+                                                  .status}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                              Fundamental CAGR
+                                            </span>
+                                            <span className="text-right tabular-nums">
+                                              {modelSummaryValue(
+                                                rankContext.forward_fundamental_cagr,
+                                                true,
+                                              )}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                              Expected IRR
+                                            </span>
+                                            <span className="text-right tabular-nums">
+                                              {modelSummaryValue(
+                                                rankContext.expected_irr,
+                                                true,
+                                              )}
+                                            </span>
+                                            <span className="col-span-2 text-right text-muted-foreground">
+                                              {watchlistReturnSourceLabel(
+                                                rankContext.return_source,
+                                              )}
+                                            </span>
+                                          </dd>
+                                        )}
+                                        {researchRankContext && (
+                                          <dd className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] leading-4">
+                                            <span className="text-muted-foreground">
+                                              Candidate tier / sort key
+                                            </span>
+                                            <span className="text-right tabular-nums">
+                                              {researchRankContext.candidate_tier ??
+                                                "Unavailable"}{" "}
+                                              /{" "}
+                                              {modelSummaryValue(
+                                                researchRankContext.sort_key,
+                                              )}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                              Persistent seed
+                                            </span>
+                                            <span className="text-right tabular-nums">
+                                              {researchRankContext.priority_seed ===
+                                              null
+                                                ? researchRankContext.used_legacy_default
+                                                  ? `Fallback ${quantity(researchRankContext.legacy_default_priority_seed)}`
+                                                  : "Unavailable"
+                                                : quantity(
+                                                    researchRankContext.priority_seed,
+                                                  )}
+                                            </span>
+                                            <span className="col-span-2 text-right text-muted-foreground">
+                                              Research attention queue · not an
+                                              investment rank
+                                            </span>
+                                          </dd>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </dl>
+                              )}
+                              {rankingView.error && (
+                                <button
+                                  type="button"
+                                  onClick={rankingView.retry}
+                                  className="mt-2 text-xs font-medium text-primary underline"
+                                >
+                                  Retry ranking data
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                },
+              )}
+            </div>
+          )}
         </>
       )}
     </>

@@ -1,9 +1,8 @@
-import { companyResearchHref } from "../company/company-navigation";
+import { allocationItems } from "./portfolio-allocation-data";
 import Link from "next/link";
 import { ChartContainer } from "@/components/app/chart-container";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageSection } from "@/components/app/page-section";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   GapRow,
@@ -17,70 +16,10 @@ import {
   percent,
 } from "@/components/features/portfolio/portfolio-data";
 
-type ExposureItem = {
-  key: string;
-  name: string;
-  detail: string;
-  weight: string | null;
-  value: string | null;
-  currency: string | null;
-  status: string;
-  href?: string;
-};
-
 function percentWidth(value: string | null) {
   const parsed = nullableNumber(value);
   if (parsed === null || parsed < 0) return undefined;
   return `${Math.min(100, parsed * 100)}%`;
-}
-
-function allocationItems(overview: Overview): ExposureItem[] {
-  const companies: ExposureItem[] = overview.companies.map((row) => ({
-    key: `company-${row.company.id}`,
-    name: row.company.name,
-    detail:
-      row.positions
-        .map((position) => `${position.ticker} · ${position.venue}`)
-        .join(", ") || "No listing context",
-    weight: row.current_weight,
-    value: row.current_market_value,
-    currency: row.current_market_currency,
-    status: row.allocation_status,
-    href: companyResearchHref(row.company.id, {
-      listingId: row.positions[0]?.listing_id,
-      fromPortfolio: true,
-    }),
-  }));
-  const standalone: ExposureItem[] = overview.standalone_positions.map(
-    (position) => ({
-      key: `listing-${position.listing_id}`,
-      name: position.security_name,
-      detail: `${position.ticker} · ${position.venue} · ${position.currency ?? "Currency unknown"}`,
-      weight: position.portfolio_weight ?? null,
-      value: position.base_market_value,
-      currency: overview.valuation_currency,
-      status: position.valuation_status,
-    }),
-  );
-  const cash: ExposureItem[] = overview.cash_valuations.map((item) => ({
-    key: `cash-${item.currency}`,
-    name: `${item.currency} cash`,
-    detail:
-      item.balance === null
-        ? "Balance unavailable"
-        : currency(item.balance, item.currency),
-    weight: item.portfolio_weight ?? null,
-    value: item.base_market_value,
-    currency: overview.valuation_currency,
-    status: item.valuation_status,
-  }));
-  return [...companies, ...standalone, ...cash].sort((left, right) => {
-    const a = nullableNumber(left.weight);
-    const b = nullableNumber(right.weight);
-    if (a === null) return b === null ? left.name.localeCompare(right.name) : 1;
-    if (b === null) return -1;
-    return b - a;
-  });
 }
 
 export function PortfolioAllocationSection({
@@ -96,37 +35,27 @@ export function PortfolioAllocationSection({
     <PageSection
       id="portfolio-allocation"
       title="Allocation and exposure"
-      description="Current allocation and target gaps use canonical API values. This view does not recommend trades or change strategic targets."
+      description="Compare current weights with your strategic targets."
     >
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
         <ChartContainer
           title="Current composition"
-          description="Company, standalone listing and cash weights from the current priced portfolio overview. Missing weights are not plotted as zero."
+          description="Share of the portfolio by holding and cash currency."
           source={`Base currency · ${overview.valuation_currency}`}
         >
-          <div
-            className="mb-4 flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label="Exposure classification"
-          >
-            <span className="mr-1 text-xs font-medium text-muted-foreground">
-              Group by
-            </span>
-            <Badge>Company and cash</Badge>
-          </div>
           {items.length === 0 ? (
             <EmptyState
               title="Portfolio composition unavailable"
-              description="No current company, standalone listing or cash weight was returned by the portfolio overview."
+              description="Weights appear once holdings and cash balances have been valued."
             />
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y">
               {items.map((item) => {
                 const width = percentWidth(item.weight);
                 return (
                   <div
                     key={item.key}
-                    className="grid gap-1.5 sm:grid-cols-[minmax(125px,0.75fr)_minmax(0,1.5fr)_auto] sm:items-center sm:gap-3"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 sm:grid-cols-[minmax(125px,0.9fr)_minmax(0,1.1fr)_4.5rem]"
                   >
                     <div className="min-w-0">
                       {item.href ? (
@@ -146,7 +75,7 @@ export function PortfolioAllocationSection({
                       </span>
                     </div>
                     <div
-                      className="h-2.5 overflow-hidden rounded-full bg-muted"
+                      className="col-span-2 row-start-2 h-2 overflow-hidden rounded-full bg-muted sm:col-span-1 sm:col-start-2 sm:row-start-1"
                       aria-hidden="true"
                     >
                       {width && (
@@ -156,7 +85,7 @@ export function PortfolioAllocationSection({
                         />
                       )}
                     </div>
-                    <span className="text-right text-sm tabular-nums">
+                    <span className="text-right text-sm font-medium tabular-nums">
                       {percent(item.weight)}
                     </span>
                     {item.weight === null && (
@@ -169,10 +98,6 @@ export function PortfolioAllocationSection({
               })}
             </div>
           )}
-          <div className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-            Missing classifications remain unavailable. Bars represent only
-            API-provided weights; they are not normalized in the browser.
-          </div>
         </ChartContainer>
 
         <div className="space-y-4">
@@ -186,8 +111,7 @@ export function PortfolioAllocationSection({
                 Largest strategic gaps
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                Positive target-minus-current gap means below target; no target
-                is inferred.
+                A positive gap shows how far the holding is below its target.
               </p>
             </CardHeader>
             <CardContent className="space-y-1">
@@ -255,9 +179,7 @@ export function PortfolioAllocationSection({
           </Card>
           <Card className="shadow-none">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm">
-                Strategic target architecture
-              </CardTitle>
+              <CardTitle className="text-sm">Target mix</CardTitle>
             </CardHeader>
             <CardContent>
               {overview.target_revision ? (
@@ -297,13 +219,6 @@ export function PortfolioAllocationSection({
               )}
             </CardContent>
           </Card>
-          {overview.target_revision && (
-            <p className="rounded-md border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
-              Accepted target revision {overview.target_revision.id} · recorded{" "}
-              {dateTime(overview.target_revision.recorded_at)}. Target cash{" "}
-              {percent(overview.target_revision.strategic_cash_weight)}.
-            </p>
-          )}
         </div>
       </div>
     </PageSection>

@@ -425,8 +425,8 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base">Scenario range</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Fair values and probabilities come from the accepted revision. They
-          are separate economic cases, not a blended scenario IRR.
+          Compare fair value per share and the probability assigned to each
+          case.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -443,10 +443,12 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
                 type="button"
                 aria-pressed={selected === scenario}
                 onClick={() => setSelected(scenario)}
-                className={`rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === scenario ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
+                className={`rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === scenario ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">{scenario}</span>
+                  <span className="text-sm font-semibold capitalize">
+                    {scenario.toLowerCase()}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {formatRatioValue(item.probability)}
                   </span>
@@ -460,7 +462,7 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
                     style={{ width: `${scenarioWidth(item.probability)}%` }}
                   />
                 </div>
-                <p className="mt-3 text-lg font-semibold tabular-nums">
+                <p className="mt-3 text-xl font-semibold tracking-tight tabular-nums">
                   {formatOutputValue(item.value, output.modelCurrency)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -669,7 +671,7 @@ function MethodSelector({
               aria-pressed={selected === method}
               disabled={disabled}
               onClick={() => onSelect(method)}
-              className={`rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === method ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
+              className={`rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === method ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{methodLabels[method]}</span>
@@ -942,11 +944,7 @@ export function CompanyValuationWorkspace({
       aria-labelledby="valuation-workspace-title"
       className="space-y-6"
     >
-      <PageSection
-        title="Valuation workspace"
-        description="Understand the accepted value range first, then open the applicable assumptions and deterministic preview when you need to underwrite a change."
-        id="valuation-workspace-title"
-      >
+      <PageSection title="Valuation workspace" id="valuation-workspace-title">
         {descriptors.length > 1 && (
           <div className="mb-4 space-y-2">
             <label htmlFor="valuation-model" className="text-sm font-medium">
@@ -1014,10 +1012,12 @@ export function CompanyValuationWorkspace({
               </p>
             )}
             {sourceModel && (
-              <details>
-                <summary>Source assumptions · {sourceModel.profile}</summary>
-                <div className="max-h-72 overflow-auto">
-                  <table>
+              <details className="rounded-xl border bg-card px-4">
+                <summary className="cursor-pointer py-3 text-sm font-medium">
+                  Source assumptions · {sourceModel.profile}
+                </summary>
+                <div className="mb-4 max-h-72 overflow-auto">
+                  <table className="w-full text-left text-sm [&_th]:bg-muted [&_th]:p-2 [&_td]:border-t [&_td]:p-2 [&_td:last-child]:text-right [&_td:last-child]:tabular-nums">
                     <thead>
                       <tr>
                         <th>Source cell</th>
@@ -1051,10 +1051,6 @@ export function CompanyValuationWorkspace({
               <Card className="min-w-0 shadow-none">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base">Method & evidence</CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    The return basis and revision provenance stay visible beside
-                    the conclusion.
-                  </p>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                   <dl className="space-y-2">
@@ -1063,45 +1059,6 @@ export function CompanyValuationWorkspace({
                       <dd className="text-right font-medium">
                         {activeDescriptor.output?.methodology?.title ??
                           methodDisplay(activeDescriptor.method)}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                      <dt className="text-muted-foreground">
-                        Recorded in application
-                      </dt>
-                      <dd className="text-right font-medium">
-                        {activeDescriptor.recordedAt
-                          ? dateTime(activeDescriptor.recordedAt)
-                          : "Unavailable"}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                      <dt className="text-muted-foreground">
-                        Calculation as of
-                      </dt>
-                      <dd className="text-right font-medium">
-                        {activeDescriptor.calculatedAsOf
-                          ? dateTime(activeDescriptor.calculatedAsOf)
-                          : "Not recorded"}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                      <dt className="text-muted-foreground">
-                        Calculation known at
-                      </dt>
-                      <dd className="text-right font-medium">
-                        {activeDescriptor.calculationKnownAt
-                          ? dateTime(activeDescriptor.calculationKnownAt)
-                          : "Not recorded"}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                      <dt className="text-muted-foreground">
-                        Comparability group
-                      </dt>
-                      <dd className="text-right font-medium">
-                        {activeDescriptor.output?.methodology
-                          ?.comparability_group ?? "Not classified"}
                       </dd>
                     </div>
                     <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
@@ -1121,6 +1078,52 @@ export function CompanyValuationWorkspace({
                       </dd>
                     </div>
                   </dl>
+                  <details className="border-t">
+                    <summary className="cursor-pointer py-3 text-sm font-medium">
+                      Calculation details
+                    </summary>
+                    <dl className="space-y-2 pb-2">
+                      <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
+                        <dt className="text-muted-foreground">
+                          Recorded in application
+                        </dt>
+                        <dd className="text-right font-medium">
+                          {activeDescriptor.recordedAt
+                            ? dateTime(activeDescriptor.recordedAt)
+                            : "Unavailable"}
+                        </dd>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
+                        <dt className="text-muted-foreground">
+                          Calculation as of
+                        </dt>
+                        <dd className="text-right font-medium">
+                          {activeDescriptor.calculatedAsOf
+                            ? dateTime(activeDescriptor.calculatedAsOf)
+                            : "Not recorded"}
+                        </dd>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
+                        <dt className="text-muted-foreground">
+                          Calculation known at
+                        </dt>
+                        <dd className="text-right font-medium">
+                          {activeDescriptor.calculationKnownAt
+                            ? dateTime(activeDescriptor.calculationKnownAt)
+                            : "Not recorded"}
+                        </dd>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
+                        <dt className="text-muted-foreground">
+                          Comparability group
+                        </dt>
+                        <dd className="text-right font-medium">
+                          {activeDescriptor.output?.methodology
+                            ?.comparability_group ?? "Not classified"}
+                        </dd>
+                      </div>
+                    </dl>
+                  </details>
                   {activeDescriptor.output?.methodology?.limitation && (
                     <p className="rounded-md border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
                       {activeDescriptor.output.methodology.limitation}
@@ -1181,7 +1184,7 @@ export function CompanyValuationWorkspace({
       {!loading && (
         <PageSection
           title="Model family"
-          description="Choose the supported methodology that matches the business. Unaccepted methods remain separate until explicitly selected."
+          description="Select a valuation method for this company."
           id="canonical-model-selector"
         >
           <MethodSelector
@@ -1204,8 +1207,8 @@ export function CompanyValuationWorkspace({
                   : `Start ${methodLabels[selectedMethod]} model`}
               </CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Accepted model → draft assumptions → API recalculation → compare
-                impacts → review evidence → explicit acceptance.
+                Preview how a change affects valuation before accepting a
+                revision.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

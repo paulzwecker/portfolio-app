@@ -15,7 +15,7 @@ export default function PortfolioPage() {
       <>
         <PageHeader
           title="Portfolio"
-          description="Current ownership, valuation and strategic position."
+          description="Your holdings, performance and allocation."
         />
         <PendingOrError error={state.error} retry={state.retry} />
       </>
@@ -27,14 +27,14 @@ export default function PortfolioPage() {
       <>
         <PageHeader
           title="Portfolio"
-          description="Current ownership and strategic targets remain separate."
+          description="Your holdings, performance and allocation."
         />
         <Card>
           <CardContent className="py-10">
             <h2 className="text-lg font-medium">No portfolio yet</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Create a logical portfolio through the API or use the documented
-              development seed to explore fictional examples.
+              Your positions and balances will appear here when a portfolio is
+              available.
             </p>
           </CardContent>
         </Card>

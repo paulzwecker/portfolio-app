@@ -50,30 +50,22 @@ export function EarningsInboxPanel() {
         <>
           <p className="text-sm text-muted-foreground">
             {data.listing_count} held listings · {data.modeled_count} with an
-            accepted DCF · Snapshot {data.effective_at?.slice(0, 10)}
+            accepted DCF · Holdings as of {data.effective_at?.slice(0, 10)}
           </p>
-          <ReleaseCheckPanel
-            key={id + data.snapshot_id + "-releases"}
-            portfolio={id}
-            snapshot={data.snapshot_id}
-            rows={data.rows}
-            refresh={inbox.retry}
-          />
-          <EarningsPublicationForm
-            key={id + data.snapshot_id}
-            portfolio={id}
-            snapshot={data.snapshot_id}
-            refresh={inbox.retry}
-          />
           {!data.listing_count && <p>No positive holdings in this snapshot.</p>}
+          {data.listing_count > 0 && !data.rows.some((r) => r.url) && (
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              No earnings publications recorded for these holdings yet.
+            </p>
+          )}
           {data.rows
             .filter((r) => r.url)
             .map((r, i) => (
               <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
-                <CardContent className="space-y-3 py-4">
+                <CardContent className="space-y-3 p-4 sm:p-5">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h3 className="font-semibold">{r.company}</h3>
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {r.listing}
                     </span>
                     <Badge variant="outline">
@@ -89,7 +81,11 @@ export function EarningsInboxPanel() {
                     >
                       {r.title}
                     </a>{" "}
-                    {r.period} {r.published_at}
+                    <span className="block text-xs text-muted-foreground">
+                      {[r.period, r.published_at?.slice(0, 10)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </p>
                   {r.passage && (
                     <blockquote className="border-l-2 pl-3 text-sm">
@@ -99,7 +95,7 @@ export function EarningsInboxPanel() {
                   {r.comparison && <p>{r.comparison}</p>}
                   {r.rationale && <p className="text-sm">{r.rationale}</p>}
                   {r.impact_bps != null ? (
-                    <p className="font-medium">
+                    <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
                       Enterprise IRR {(Number(r.irr_before) * 100).toFixed(2)}%
                       → {(Number(r.irr_after) * 100).toFixed(2)}% (
                       {Number(r.impact_bps).toFixed(2)} bp)
@@ -163,6 +159,26 @@ export function EarningsInboxPanel() {
               </ul>
             </details>
           )}
+          <details className="rounded-xl border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Check or record an earnings release
+            </summary>
+            <div className="mt-4 space-y-4">
+              <ReleaseCheckPanel
+                key={id + data.snapshot_id + "-releases"}
+                portfolio={id}
+                snapshot={data.snapshot_id}
+                rows={data.rows}
+                refresh={inbox.retry}
+              />
+              <EarningsPublicationForm
+                key={id + data.snapshot_id}
+                portfolio={id}
+                snapshot={data.snapshot_id}
+                refresh={inbox.retry}
+              />
+            </div>
+          </details>
         </>
       )}
     </section>

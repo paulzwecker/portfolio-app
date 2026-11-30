@@ -48,49 +48,51 @@ export function FinancialOutputComparison({
   previous?: ComparableFinancialOutputs | null;
 }) {
   return (
-    <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-      {outputRows.map(({ field, label, ratio }) => {
-        const before = previous?.[field] ?? null;
-        const after = output[field];
-        const changed =
-          previous !== undefined && previous !== null && before !== after;
-        return (
-          <div key={field} className="min-w-0 rounded-md bg-secondary/40 p-3">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 break-words text-xs tabular-nums">
-              {previous === undefined ? (
-                <span className="font-semibold">
-                  {display(after, !!ratio, currency)}
-                </span>
-              ) : (
-                <>
-                  <span className="text-muted-foreground">
+    <div className="min-w-0 overflow-x-auto rounded-lg border">
+      <table className="w-full text-sm">
+        <caption className="sr-only">Model outputs in {currency}</caption>
+        <thead className="bg-muted/60 text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="p-2.5 text-left font-medium">
+              Measure
+            </th>
+            {previous !== undefined && (
+              <th scope="col" className="p-2.5 text-right font-medium">
+                Accepted
+              </th>
+            )}
+            <th scope="col" className="p-2.5 text-right font-medium">
+              {previous === undefined ? "Value" : "Proposed"}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {outputRows.map(({ field, label, ratio }) => {
+            const changed =
+              previous != null && previous[field] !== output[field];
+            return (
+              <tr key={field} className={changed ? "bg-primary/5" : undefined}>
+                <th scope="row" className="p-2.5 text-left font-medium">
+                  {label}
+                  {changed && (
+                    <span className="ml-1.5 text-xs text-primary">Changed</span>
+                  )}
+                </th>
+                {previous !== undefined && (
+                  <td className="p-2.5 text-right tabular-nums text-muted-foreground">
                     {previous === null
                       ? "No accepted baseline"
-                      : display(before, !!ratio, currency)}
-                  </span>
-                  <span
-                    className="px-1.5 text-muted-foreground"
-                    aria-hidden="true"
-                  >
-                    →
-                  </span>
-                  <span className="font-semibold">
-                    {display(after, !!ratio, currency)}
-                  </span>
-                </>
-              )}
-            </dd>
-            {previous !== undefined && previous !== null && (
-              <p
-                className={`mt-1 text-[11px] ${changed ? "text-primary" : "text-muted-foreground"}`}
-              >
-                {changed ? "Changed" : "Unchanged"}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </dl>
+                      : display(previous[field], !!ratio, currency)}
+                  </td>
+                )}
+                <td className="p-2.5 text-right font-medium tabular-nums">
+                  {display(output[field], !!ratio, currency)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

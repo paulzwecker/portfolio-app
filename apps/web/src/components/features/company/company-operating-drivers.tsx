@@ -499,9 +499,8 @@ export function OperatingDriversPanel({
             Operating KPIs & model drivers
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Accepted company-specific actuals, management guidance, and
-            explicitly published model scenarios. Financial-statement
-            revenue/EPS estimates remain separate below.
+            Compare reported results with management guidance and your model
+            assumptions.
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -603,8 +602,7 @@ export function OperatingDriversPanel({
             <CardHeader>
               <CardTitle className="text-base">{metric.display_name}</CardTitle>
               <p className="text-xs text-muted-foreground">
-                {metric.metric_id} · {metric.description} ·{" "}
-                {metric.canonical_unit} ×{" "}
+                {metric.description} · {metric.canonical_unit} ×{" "}
                 {formatDecimal(metric.canonical_scale)}
               </p>
             </CardHeader>
@@ -615,11 +613,21 @@ export function OperatingDriversPanel({
                   this metric.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <div
+                  className="overflow-x-auto rounded-lg border"
+                  role="region"
+                  aria-label={`${metric.display_name} by period`}
+                  tabIndex={0}
+                >
                   <table className="w-full min-w-[700px] text-left text-sm">
                     <thead>
-                      <tr className="border-b text-xs text-muted-foreground">
-                        <th className="p-2 font-medium">Economic period</th>
+                      <tr className="border-b bg-muted/50 text-xs text-muted-foreground">
+                        <th
+                          scope="col"
+                          className="sticky left-0 z-10 bg-muted px-3 py-2.5 font-medium"
+                        >
+                          Economic period
+                        </th>
                         <th className="p-2 font-medium">Accepted actual</th>
                         <th className="p-2 font-medium">Management guidance</th>
                         <th className="p-2 font-medium">
@@ -630,7 +638,7 @@ export function OperatingDriversPanel({
                     <tbody className="divide-y">
                       {periods.map((period) => (
                         <tr key={period.key} className="align-top">
-                          <td className="p-2">
+                          <td className="sticky left-0 border-r bg-card px-3 py-2 tabular-nums">
                             <div className="font-medium">
                               {period.periodEnd}
                             </div>

@@ -14,13 +14,22 @@ import {
 function currentLabel(pathname: string, selected: SelectedCompany | null) {
   if (pathname === "/") return "Overview";
   if (pathname === "/portfolio") return "Portfolio";
-  if (pathname === "/portfolio/ledger") return "Transaction ledger review";
+  if (pathname === "/portfolio/ledger") return "Transactions";
+  if (pathname.startsWith("/portfolio/") && pathname.endsWith("/decisions"))
+    return "Portfolio decisions";
+  if (pathname === "/research") return "Research";
+  if (pathname === "/research-queue") return "Research queue";
+  if (pathname === "/candidates") return "Candidates";
+  if (pathname === "/model-sync") return "Model review";
   if (pathname === "/decisions") return "Decisions";
   if (pathname === "/universe") return "Universe";
   if (pathname === "/attention") return "Attention Center";
   if (pathname === "/operations") return "Operations";
   if (pathname.startsWith("/company/"))
-    return selected?.name ?? "Company Explorer";
+    return selected &&
+      pathname === `/company/${encodeURIComponent(selected.id)}`
+      ? selected.name
+      : "Company";
   if (pathname === "/design-system") return "Design system";
   return "Portfolio Research";
 }
@@ -67,27 +76,11 @@ export function ContextHeader() {
             </span>
           </>
         )}
-        {selectedPath && !pathname.startsWith("/company/") && (
-          <span className="ml-2 hidden truncate text-xs text-muted-foreground lg:inline">
-            · {selected?.name}
-          </span>
-        )}
       </nav>
-      <div className="sm:hidden">
-        <span className="block truncate text-sm font-medium">{crumb}</span>
-        {selectedPath && !pathname.startsWith("/company/") && (
-          <Link
-            href={selectedPath}
-            className="block truncate text-xs text-muted-foreground underline-offset-2 hover:underline"
-          >
-            Selected company · {selected?.name}
-          </Link>
-        )}
-      </div>
       <div className="min-w-0">
         <CompanyFinder />
       </div>
-      {selectedPath && pathname.startsWith("/company/") && (
+      {selectedPath === pathname && (
         <div className="col-span-full hidden min-w-0 items-center gap-4 border-t pt-2 text-xs sm:flex">
           <Link
             href={selectedPath}

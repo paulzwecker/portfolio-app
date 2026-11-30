@@ -194,7 +194,7 @@ it("does not claim an out-of-window forecast is aligned or chartable", () => {
   );
   expect(html).toContain("No eligible aligned analyst consensus.");
   expect(html).not.toContain("Consensus uses the selected provider only.");
-  expect(html).toMatch(/Forward rows<\/[^>]+>.*?>0<\/[^>]+>/);
+  expect(html).not.toContain("Chart is available: Revenue, Revenue");
   expect(html).toMatch(/<input[^>]*disabled=""[^>]*aria-label="Chart Revenue/);
 });
 

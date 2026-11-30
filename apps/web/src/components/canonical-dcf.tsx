@@ -1193,12 +1193,11 @@ export function CanonicalDcfExplorer({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="canonical-models-title" className="text-xl font-semibold">
-              Canonical financial models
+              Discounted cash flow models
             </h2>
             <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">
-              Native 10-year UFCF DCF state is versioned and recalculated by the
-              API. Imported workbook output snapshots remain separate reference
-              history below.
+              Compare ten-year cash flow scenarios, their fair values and the
+              assumptions behind each accepted revision.
             </p>
           </div>
           {state.data && !editor && (
@@ -1222,9 +1221,7 @@ export function CanonicalDcfExplorer({
       )}
       {state.data && models.length === 0 && !editor && (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          No application-owned financial model has been accepted. Imported
-          outputs below remain historical source snapshots and are not editable
-          assumptions.
+          No discounted cash flow model has been accepted for this company.
         </p>
       )}
 
@@ -1253,8 +1250,6 @@ export function CanonicalDcfExplorer({
                   {model.valuation_listing.ticker} ·{" "}
                   {model.valuation_listing.venue} · {model.model_currency} ·
                   revision {model.current_revision.revision_number}
-                  {model.source_model_key &&
-                    ` · source ${model.source_model_key}`}
                 </p>
               </div>
               {!editor && (
@@ -1316,10 +1311,7 @@ export function CanonicalDcfExplorer({
                     ? "Not available"
                     : `${amount(output.current_price, output.model_currency)} · ${output.price_effective_at ? date(output.price_effective_at) : "date not supplied"}`}
                 </span>
-                <span className="text-muted-foreground">
-                  The current canonical quote remains in the company header;
-                  this is the price captured for the displayed model output.
-                </span>
+
                 <span className="text-muted-foreground">
                   Forward Fundamental CAGR:{" "}
                   {output.forward_fundamental_cagr === null
@@ -1345,16 +1337,28 @@ export function CanonicalDcfExplorer({
                   {model.current_revision.rationale}
                 </p>
               </div>
-              <ModelContractSync
-                modelId={model.id}
-                ticker={model.valuation_listing.ticker}
-                onImported={() => {
-                  setNotice(
-                    "External model revision accepted and added to history.",
-                  );
-                  state.retry();
-                }}
-              />
+              <details className="rounded-lg border p-4">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Edit with Google Sheets
+                </summary>
+                <div className="mt-3">
+                  {model.source_model_key && (
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Workbook model · {model.source_model_key}
+                    </p>
+                  )}
+                  <ModelContractSync
+                    modelId={model.id}
+                    ticker={model.valuation_listing.ticker}
+                    onImported={() => {
+                      setNotice(
+                        "External model revision accepted and added to history.",
+                      );
+                      state.retry();
+                    }}
+                  />
+                </div>
+              </details>
               <details className="rounded-lg border p-4">
                 <summary className="cursor-pointer text-sm font-medium">
                   Accepted assumptions and derived projections

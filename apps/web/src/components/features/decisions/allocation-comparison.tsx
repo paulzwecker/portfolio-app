@@ -1,3 +1,8 @@
+import {
+  AllocationGapChart,
+  gapDirection,
+  gapSize,
+} from "./allocation-gap-chart";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
 import { PageSection } from "@/components/app/page-section";
@@ -46,9 +51,7 @@ function WeightCell({
       <p className="tabular-nums">
         {value === null ? missing : formatPercent(value, 2, missing)}
       </p>
-      {value === null ? (
-        <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden="true" />
-      ) : Number(value) === 0 ? (
+      {value === null ? null : Number(value) === 0 ? (
         <div
           className="mt-1 h-1.5 border-l-2 border-primary"
           aria-hidden="true"
@@ -95,7 +98,7 @@ export function AllocationComparison({
             {row.company.name}
           </Button>
           <p className="text-[11px] text-muted-foreground">
-            {row.company.lifecycle ?? "Lifecycle unassigned"}
+            {statusLabel(row.company.lifecycle ?? "Lifecycle unassigned")}
           </p>
         </div>
       ),
@@ -145,7 +148,10 @@ export function AllocationComparison({
           <span className="text-muted-foreground">Unavailable</span>
         ) : (
           <span className="font-medium tabular-nums">
-            {formatPercent(row.allocation_gap, 2)}
+            {gapSize(row.allocation_gap)}
+            <span className="block text-xs font-normal text-muted-foreground">
+              {gapDirection(row.allocation_gap)}
+            </span>
           </span>
         ),
     },
@@ -155,7 +161,7 @@ export function AllocationComparison({
     <PageSection
       id="decision-allocation"
       title="Allocation"
-      description="Canonical current weights and accepted strategic targets are shown on the same 0–100% scale. A gap is context for investor review, not an order or suggested trade."
+      description="Compare the percentage of your portfolio in each company with its target. Both bars use a 0–100% scale."
     >
       {overview.holdings_freshness === "STALE" && (
         <div
@@ -167,8 +173,7 @@ export function AllocationComparison({
           overview.holdings_age_days !== undefined
             ? ` (${overview.holdings_age_days} days old)`
             : " (age unknown)"}
-          . Current marks may be useful for context; gaps and decisions retain
-          their availability states.
+          . Weights use the most recently confirmed positions.
         </div>
       )}
       {overview.snapshot?.completeness === "PARTIAL" && (
@@ -176,8 +181,7 @@ export function AllocationComparison({
           role="status"
           className="rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-sm text-warning"
         >
-          Holdings snapshot is partial: {overview.snapshot.reason}. Missing
-          positions remain unconfirmed and are not treated as zero.
+          Holdings are partially confirmed. {overview.snapshot.reason}
         </div>
       )}
       {overview.valuation_status !== "VALUED" && (
@@ -186,120 +190,78 @@ export function AllocationComparison({
           className="rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-sm text-warning"
         >
           Current portfolio valuation is{" "}
-          {statusLabel(overview.valuation_status)}. The allocation view retains
-          API-provided missing weights and gaps.
+          {statusLabel(overview.valuation_status)}. Some weights and gaps are
+          unavailable.
         </div>
       )}
+      <AllocationGapChart rows={rows} />
       <ResponsiveDataTable
         caption="Current versus strategic allocation"
         rows={rows}
         getRowKey={(row) => row.company.id}
         columns={columns}
       />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section
-          aria-labelledby="issuer-concentration-title"
-          className="space-y-2"
-        >
-          <h3 id="issuer-concentration-title" className="text-sm font-semibold">
-            Issuer concentration
-          </h3>
-          {(() => {
-            const largest = rows
-              .filter((row) => row.current_weight !== null)
-              .sort(
-                (left, right) =>
-                  Number(right.current_weight) - Number(left.current_weight),
-              )[0];
-            return largest ? (
-              <Card className="shadow-none">
-                <CardContent className="p-4">
-                  <p className="text-xl font-semibold tabular-nums">
-                    {formatPercent(largest.current_weight, 2)}
-                  </p>
-                  <p className="text-sm">{largest.company.name}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Largest API-reported company weight. Sector, geographic and
-                    look-through concentration are not calculated here.
-                  </p>
+      <section aria-labelledby="funding-context-title" className="space-y-2">
+        <h3 id="funding-context-title" className="text-sm font-semibold">
+          Cash and funding context
+        </h3>
+        {overview.cash_valuations.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+            No cash balance is present in the accepted holdings snapshot.
+          </p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {overview.cash_valuations.map((cash) => (
+              <Card key={cash.currency} className="shadow-none">
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium">{cash.currency} cash</p>
+                    <StatusIndicator status={cash.valuation_status} />
+                  </div>
+                  <dl className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <dt className="text-muted-foreground">Balance</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {formatCurrency(cash.balance, cash.currency, 2)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">
+                        Base-currency mark
+                      </dt>
+                      <dd className="mt-1 tabular-nums">
+                        {formatCurrency(
+                          cash.base_market_value,
+                          overview.valuation_currency,
+                          2,
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Current weight</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {cash.portfolio_weight === null ||
+                        cash.portfolio_weight === undefined
+                          ? "Unavailable"
+                          : formatPercent(cash.portfolio_weight, 2)}
+                      </dd>
+                    </div>
+                    {cash.fx_rate !== null && cash.fx_rate !== undefined && (
+                      <div>
+                        <dt className="text-muted-foreground">FX rate</dt>
+                        <dd className="mt-1 tabular-nums">
+                          {quantity(cash.fx_rate)} · effective{" "}
+                          {dateTime(cash.fx_effective_at)}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
                 </CardContent>
               </Card>
-            ) : (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                Issuer concentration is unavailable until current weights are
-                available.
-              </p>
-            );
-          })()}
-        </section>
-        <section aria-labelledby="funding-context-title" className="space-y-2">
-          <h3 id="funding-context-title" className="text-sm font-semibold">
-            Cash and funding context
-          </h3>
-          {overview.cash_valuations.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              No cash balance is present in the accepted holdings snapshot.
-            </p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {overview.cash_valuations.map((cash) => (
-                <Card key={cash.currency} className="shadow-none">
-                  <CardContent className="space-y-2 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">{cash.currency} cash</p>
-                      <StatusIndicator status={cash.valuation_status} />
-                    </div>
-                    <dl className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <dt className="text-muted-foreground">Balance</dt>
-                        <dd className="mt-1 tabular-nums">
-                          {formatCurrency(cash.balance, cash.currency, 2)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Base-currency mark
-                        </dt>
-                        <dd className="mt-1 tabular-nums">
-                          {formatCurrency(
-                            cash.base_market_value,
-                            overview.valuation_currency,
-                            2,
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Current weight
-                        </dt>
-                        <dd className="mt-1 tabular-nums">
-                          {cash.portfolio_weight === null ||
-                          cash.portfolio_weight === undefined
-                            ? "Unavailable"
-                            : formatPercent(cash.portfolio_weight, 2)}
-                        </dd>
-                      </div>
-                      {cash.fx_rate !== null && cash.fx_rate !== undefined && (
-                        <div>
-                          <dt className="text-muted-foreground">FX rate</dt>
-                          <dd className="mt-1 tabular-nums">
-                            {quantity(cash.fx_rate)} · effective{" "}
-                            {dateTime(cash.fx_effective_at)}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Cash is shown as available funding context; no amount is allocated
-            to a company and no trade is recommended.
-          </p>
-        </section>
-      </div>
+            ))}
+          </div>
+        )}
+      </section>
       {overview.standalone_positions.length > 0 && (
         <section
           aria-labelledby="standalone-exposure-title"
@@ -360,13 +322,6 @@ export function AllocationComparison({
           />
         </section>
       )}
-      <p className="text-xs text-muted-foreground">
-        Current holdings snapshot:{" "}
-        {overview.snapshot?.effective_at ?? "Unavailable"}
-        {overview.target_revision
-          ? ` · accepted target revision ${overview.target_revision.id}`
-          : " · no accepted strategic target revision"}
-      </p>
     </PageSection>
   );
 }

@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
 import type { ListingMarketData } from "@/lib/domain-contracts";
-import { date } from "@/lib/display";
+import { PriceHistoryChart } from "./price-history-chart";
+import { marketDate, statusLabel } from "@/lib/display";
 
 import {
   formatPrice,
@@ -29,8 +30,7 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
           Market facts
         </h2>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          Listing-specific quotes and explicitly labeled price history. These
-          facts do not determine lifecycle, targets or execution.
+          Closing prices by exchange and trading currency.
         </p>
       </div>
       {!marketState.data ? (
@@ -48,9 +48,9 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
             const native =
               market.history.length === 0 &&
               (market.native_history?.length ?? 0) > 0;
-            const history = [
-              ...(native ? (market.native_history ?? []) : market.history),
-            ].reverse();
+            const history = native
+              ? (market.native_history ?? [])
+              : market.history;
             const freshness = native
               ? (market.native_freshness ?? "NO_DATA")
               : market.freshness;
@@ -67,7 +67,7 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
                     >
                       {freshness === "FRESH" && market.age_days !== null
                         ? `Fresh · ${market.age_days}d`
-                        : freshness.replaceAll("_", " ")}
+                        : statusLabel(freshness).toLowerCase()}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -91,17 +91,24 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {market.latest
-                          ? `${date(market.latest.market_date)} · ${market.latest.provider} · ${market.latest.data_quality}`
+                          ? `${marketDate(market.latest.market_date)} · ${market.latest.provider}`
                           : "No dated quote is available for this listing."}
                       </p>
                     </div>
+                    {market.latest?.data_quality &&
+                      market.latest.data_quality !== "PASS" && (
+                        <p className="text-xs text-warning">
+                          Quote quality ·{" "}
+                          {statusLabel(market.latest.data_quality)}
+                        </p>
+                      )}
                     {regime && (
                       <p className="text-right text-xs text-muted-foreground">
                         {regime.regime ??
                           regime.trend_state ??
                           "Regime unavailable"}
                         <br />
-                        As of {date(regime.as_of)}
+                        As of {marketDate(regime.as_of)}
                       </p>
                     )}
                   </div>
@@ -112,15 +119,15 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
                     <div className="mt-3 space-y-3">
                       {" "}
                       {history.length >= 2 ? (
-                        <PriceSeriesChart
+                        <PriceHistoryChart
                           native={native}
-                          values={history
-                            .map((item) =>
-                              native
-                                ? (item.native_close ?? null)
-                                : item.split_adjusted_close,
-                            )
-                            .filter((value): value is string => value !== null)}
+                          market={market}
+                          observations={history}
+                          label={
+                            native
+                              ? "Recent unadjusted native daily closing prices"
+                              : "Recent split-adjusted daily closing prices"
+                          }
                         />
                       ) : (
                         <p className="rounded-md bg-secondary/40 px-3 py-4 text-xs text-muted-foreground">
@@ -213,54 +220,5 @@ export function MarketFacts({ marketState }: { marketState: MarketState }) {
         </div>
       )}
     </section>
-  );
-}
-
-function PriceSeriesChart({
-  values,
-  native = false,
-}: {
-  values: string[];
-  native?: boolean;
-}) {
-  const points = values.map(Number).filter(Number.isFinite);
-  if (points.length < 2) return null;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const spread = max - min || 1;
-  const polyline = points
-    .map(
-      (value, index) =>
-        `${(index / (points.length - 1)) * 100},${38 - ((value - min) / spread) * 34}`,
-    )
-    .join(" ");
-  return (
-    <div
-      aria-label={
-        native
-          ? "Recent unadjusted native daily closing prices"
-          : "Recent split-adjusted daily closing prices"
-      }
-      role="img"
-      className="rounded-md bg-secondary/30 px-2 py-3"
-    >
-      <svg
-        viewBox="0 0 100 42"
-        preserveAspectRatio="none"
-        className="h-20 w-full overflow-visible text-primary"
-      >
-        <polyline
-          points={polyline}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-      <p className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-        <span>Earlier</span>
-        <span>Latest</span>
-      </p>
-    </div>
   );
 }

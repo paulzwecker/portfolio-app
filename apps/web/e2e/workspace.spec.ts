@@ -13,12 +13,17 @@ test("empty workspace is usable without horizontal overflow", async ({
   await page.route("**/api/health", (route) =>
     route.fulfill({ json: healthy }),
   );
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Overview", exact: true, level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("All services connected");
-  await expect(page.getByText("Research foundation")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No portfolio yet" }),
+  ).toBeVisible();
+  await expect(page.getByText("All services connected")).toBeHidden();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -52,7 +57,11 @@ test("loading, unavailable and retry states are explicit", async ({ page }) => {
       await route.fulfill({ json: healthy });
     }
   });
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.goto("/");
+  await page.getByText("Connection details", { exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Checking connection");
   await expect(page.getByRole("button", { name: "Checking" })).toBeDisabled();
   release();
@@ -304,9 +313,10 @@ test("Sheets research proposals require preview and explicit review acceptance",
   await expect(
     page.getByRole("heading", { name: "Agent proposal review" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("sheets-research-r1", { exact: true }),
-  ).toBeVisible();
+  const revision = page.getByText("sheets-research-r1", { exact: true });
+  await expect(revision).toBeHidden();
+  await page.getByText("Source and revision details", { exact: true }).click();
+  await expect(revision).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Accept proposal" }),
   ).toBeDisabled();
@@ -333,6 +343,7 @@ test("Sheets research proposals require preview and explicit review acceptance",
   ).toBeVisible();
   expect(acceptCallCount).toBe(1);
   await page.getByRole("button", { name: "Review history" }).click();
+  await page.getByText("Source and revision details", { exact: true }).click();
   await expect(
     page.getByText("33333333-3333-4333-8333-333333333333"),
   ).toBeVisible();
@@ -352,7 +363,11 @@ test("reachable database with outdated schema is not reported ready", async ({
       json: { ...healthy, status: "error", schema: "outdated" },
     }),
   );
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.goto("/");
+  await page.getByText("Connection details", { exact: true }).click();
   await expect(page.getByRole("status")).toHaveText(
     "Connection needs attention",
   );
@@ -631,8 +646,16 @@ test("real frontend to API to PostgreSQL connectivity", async ({ page }) => {
     "Requires the explicitly enabled running API and migrated PostgreSQL database.",
   );
   await page.goto("/");
-  await expect(page.getByRole("status")).toHaveText("All services connected");
-  await expect(page.getByText("Current", { exact: true })).toBeVisible();
+  await page.getByText("Connection details", { exact: true }).click();
+  await expect(
+    page
+      .locator("details")
+      .filter({ hasText: "Connection details" })
+      .getByRole("status"),
+  ).toHaveText("All services connected");
+  await expect(
+    page.getByText("Current", { exact: true }).first(),
+  ).toBeVisible();
 });
 
 test("imported workbook data appears in the live portfolio and universe flows", async ({
@@ -657,6 +680,7 @@ test("imported workbook data appears in the live portfolio and universe flows", 
   await expect(page.getByText(/SPYY · ETR · EUR/)).toBeVisible();
   await page.goto("/universe");
   await expect(page.getByRole("status")).toContainText("219 businesses shown");
+  await page.getByRole("button", { name: "Details for AAON, Inc." }).click();
   await expect(
     page.getByText("Published valuation and return outputs").first(),
   ).toBeVisible();
