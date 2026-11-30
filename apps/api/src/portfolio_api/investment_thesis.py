@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from portfolio_api import model_narrative
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
     Company,
@@ -131,6 +132,8 @@ def publish_investment_thesis_revision(
                         "Evidence financial observation refers to a different security"
                     )
                 canonical_facts[fact.id] = fact
+
+    model_narrative.validate_narrative_publication(session, value, canonical_documents, canonical_facts)
 
     revision = InvestmentThesisRevision(
         company_id=value.company_id,
