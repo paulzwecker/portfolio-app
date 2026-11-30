@@ -28,7 +28,8 @@ export function inspectNarrativeProposal(raw: string, model: ModelNarrative, str
   const key = required(claim.claim_key,"a condition key");
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(key) || data.stream_key !== `model-narrative:${model.model_id}:${key}`)
     throw new Error("This condition is linked to a different model.");
-  const stream=streams.find(item=>item.stream_key===data.stream_key);
+  const streamKey = data.stream_key as string;
+  const stream=streams.find(item=>item.stream_key===streamKey);
   const externalId=required(data.external_revision_id,"the source revision identifier");
   const sourceId=required(data.source_id,"the proposal source");
   if(stream?.history.some(r=>r.external_revision_id===externalId && r.source_id===sourceId))
@@ -50,6 +51,8 @@ export function inspectNarrativeProposal(raw: string, model: ModelNarrative, str
   if(!Array.isArray(claim.evidence) || !claim.evidence.length || !claim.evidence.every(isRecord))
     throw new Error("Include a model assumption and independently sourced evidence.");
   const evidence=claim.evidence as Record<string,unknown>[];
+  if (evidence.some(e=>typeof e.external_identifier==="string" && e.external_identifier.toLowerCase().startsWith("model-narrative-review:")))
+    throw new Error("An agent proposal cannot supply a reviewer receipt.");
   const bindings=evidence.filter(e=>typeof e.external_identifier==="string" && e.external_identifier.toLowerCase().startsWith("model-assumption:"));
   if(bindings.length!==1 || bindings[0].relationship!=="CONTEXT") throw new Error("The proposal must identify exactly one accepted assumption.");
   const assumption=model.assumptions.find(a=>bindings[0].external_identifier===`model-assumption:${model.revision_id}:${fieldKey(a)}`);
@@ -68,5 +71,5 @@ export function inspectNarrativeProposal(raw: string, model: ModelNarrative, str
   if(!sources.length) throw new Error("Add independent evidence for the proposed condition.");
   return {contract:data,externalId,sourceId,author,reference,observed,thesis,rationale,statement,trigger,category,status,sources,assumption,
     prior:stream?.current_revision.claims.find(c=>c.claim_key===key)?.statement,
-    priorInput:model.conditions.find(c=>c.claim_key===key), streamKey:data.stream_key};
+    priorInput:model.conditions.find(c=>c.claim_key===key), streamKey};
 }
