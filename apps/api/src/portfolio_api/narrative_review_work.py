@@ -119,8 +119,10 @@ def _driver_sources(
     cutoff: datetime,
 ) -> dict[tuple[str, str, date], list[s.ResearchQueueSource]]:
     identities = {
-        (item.metric_id, item.period_type, item.period_end) for item in conditions
-        if item.metric_id is not None and item.period_type is not None and item.period_end is not None
+        (item.metric_id, item.period_type, item.period_end)
+        for item in conditions
+        if item.metric_id is not None and item.period_type is not None
+        and item.period_end is not None
     }
     sources: dict[tuple[str, str, date], list[s.ResearchQueueSource]] = {}
     if not identities:
@@ -128,13 +130,18 @@ def _driver_sources(
     keys = {key for key, _, _ in identities}
     ends = {end for _, _, end in identities}
     definition = CompanyMetricDefinition
-    for table in (CompanyMetricObservation, CompanyGuidanceObservation):
+    tables: tuple[type[CompanyMetricObservation] | type[CompanyGuidanceObservation], ...] = (
+        CompanyMetricObservation, CompanyGuidanceObservation
+    )
+    for table in tables:
         for row, key in session.execute(
             select(table, definition.metric_key)
             .join(definition, definition.id == table.metric_definition_id)
             .where(
-                table.company_id == company_id, definition.metric_key.in_(keys),
-                table.period_end.in_(ends), table.recorded_at > reviewed_after,
+                table.company_id == company_id,
+                definition.metric_key.in_(keys),
+                table.period_end.in_(ends),
+                table.recorded_at > reviewed_after,
                 table.recorded_at <= cutoff,
             )
         ):
@@ -149,14 +156,13 @@ def _driver_sources(
                 detail = f"Management guidance · {row.status}"
             if published is not None and published > cutoff:
                 continue
+            reference = row.source_reference
             sources.setdefault(identity, []).append(
                 s.ResearchQueueSource(
                     source_type=source_type,
                     source_record_id=str(row.id),
                     title=f"{detail} · {key} · {row.period_end} · {row.basis} · {row.unit}",
-                    source_url=(
-                        row.source_reference if row.source_reference.startswith("https://") else None
-                    ),
+                    source_url=reference if reference.startswith("https://") else None,
                     published_at=published.date() if published else None,
                     recorded_at=row.recorded_at,
                 )
