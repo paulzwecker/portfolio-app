@@ -26,6 +26,7 @@ from portfolio_api.domain.models import (
     now,
 )
 from portfolio_api.investment_thesis import thesis_revision_read
+from portfolio_api.model_narrative import STREAM_PREFIX
 from portfolio_api.research_forecasts import research_revision_read
 from portfolio_api.sec_identity import SEC_PROVIDER_ID, reviewed_cik
 from portfolio_api.source_scenario import MODEL_TYPE, SourceScenarioInput
@@ -332,6 +333,7 @@ def company_agent_context(
                 select(InvestmentThesisRevision)
                 .where(
                     InvestmentThesisRevision.company_id == company_id,
+                    ~InvestmentThesisRevision.stream_key.startswith(STREAM_PREFIX),
                     InvestmentThesisRevision.observed_at <= cutoff,
                     InvestmentThesisRevision.recorded_at <= cutoff,
                 )
@@ -550,5 +552,6 @@ def company_agent_context(
             "research_history": f"{root}/research",
             "thesis_history": f"{root}/thesis",
             "model_outputs": f"{root}/model-outputs/history",
+            **{f"narrative:{item.model_id}": f"/v1/financial-models/{item.model_id}/narrative" for item in models},
         },
     )
