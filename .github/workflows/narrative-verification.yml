@@ -1,0 +1,158 @@
+name: Narrative feature verification
+
+on:
+  push:
+    branches: [verify/model-narrative]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-model-narrative
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: portfolio_app
+          POSTGRES_PASSWORD: local-only
+          POSTGRES_DB: portfolio_app_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U portfolio_app -d portfolio_app_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      APP_ENV: development
+      DATABASE_TARGET_ENVIRONMENT: development
+      DATABASE_TARGET_DATABASE: portfolio_app_test
+      DATABASE_LOCAL_TEST_WRITES_AUTHORIZED: "true"
+      TEST_DATABASE_URL: postgresql+psycopg://portfolio_app:local-only@127.0.0.1:5432/portfolio_app_test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d2b1380e639532bcbd70b7c92510b8acc1d7aa7c
+          fetch-depth: 0
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/*/
+            /apps/
+            /packages/
+            /scripts/
+            /tools/
+            /.github/
+            /docs/deployment-and-migrations.md
+            !/apps/api/tests/test_legacy_import.py
+            !/apps/api/tests/test_consensus_source_data.py
+            !/apps/api/tests/test_model_input_migration.py
+            !/apps/api/tests/test_model_input_parity.py
+            !/apps/api/tests/test_model_migration_inventory.py
+            !/apps/api/tests/test_research_rank_source_data.py
+            !/apps/api/tests/test_yahoo_finance_source_data.py
+            !/apps/api/tests/fixtures/p_googl_ufcf_dcf_v1.json
+            !/apps/api/tests/fixtures/w_hdfc_residual_income_v1.json
+            !/apps/api/tests/fixtures/w_tost_owner_cash_flow_v1.json
+          sparse-checkout-cone-mode: false
+      - run: node scripts/tests/ci-source-data-policy.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install pinned dependencies
+        run: |
+          npm ci
+          npm run setup
+      - name: Generate contract and format feature changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "d2b1380e639532bcbd70b7c92510b8acc1d7aa7c"
+          git merge-base --is-ancestor e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD
+          git diff --name-only --diff-filter=AM e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD -- apps/api/src apps/api/tests apps/web/src apps/web/e2e scripts tools/google-sheets ROADMAP.md > /tmp/narrative-files
+          mapfile -t pyfiles < <(grep -E '\.py$' /tmp/narrative-files || true)
+          mapfile -t jsfiles < <(grep -E '\.(mjs|jsx?|tsx?|json|css|md)$' /tmp/narrative-files || true)
+          if (( ${#pyfiles[@]} )); then
+            apps/api/.venv/bin/ruff check --select I --fix -- "${pyfiles[@]}"
+            apps/api/.venv/bin/ruff format -- "${pyfiles[@]}"
+          fi
+          if (( ${#jsfiles[@]} )); then
+            node_modules/.bin/prettier --write -- "${jsfiles[@]}"
+          fi
+          npm run contracts:generate
+      - name: Emit verified code differences
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+          
+          def output(*args):
+              return subprocess.check_output(args)
+          
+          allowed = set(Path("/tmp/narrative-files").read_text().splitlines()) | {
+              "packages/contracts/openapi.json",
+              "packages/contracts/schema.d.ts",
+          }
+          rows = []
+          for name in output("git", "diff", "--name-only", "-z").decode().split("\0"):
+              if not name:
+                  continue
+              if name not in allowed:
+                  raise SystemExit("Unexpected generated path: " + name)
+              original_hash = output("git", "rev-parse", "HEAD:" + name).decode().strip()
+              original = output("git", "cat-file", "blob", original_hash).splitlines(keepends=True)
+              revised = Path(name).read_bytes().splitlines(keepends=True)
+              hunks = []
+              patch = output("git", "diff", "--no-ext-diff", "--no-color", "--unified=0", "--", name)
+              for m in re.finditer(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", patch, re.M):
+                  a,b,c,d = [int(x) if x is not None else 1 for x in m.groups()]
+                  offset = c-1 if d else c
+                  data = b"".join(revised[offset:offset+d])
+                  hunks.append([a-1 if b else a,b,base64.b64encode(data).decode()])
+              restored = original.copy()
+              for a,b,v in reversed(hunks):
+                  restored[a:a+b] = base64.b64decode(v).splitlines(keepends=True)
+              if restored != revised:
+                  raise SystemExit("Unable to validate generated diff")
+              rows.append([name,original_hash,output("git","hash-object",name).decode().strip(),hunks])
+          archive = json.dumps({"source": output("git","rev-parse","HEAD").decode().strip(), "files":rows},separators=(",",":")).encode()
+          Path("/tmp/narrative-format-delta.json").write_bytes(archive)
+          for i in range(0,len(archive),1200):
+              print("NARRATIVE_FORMAT_CHUNK",i,base64.b64encode(archive[i:i+1200]).decode())
+          print("NARRATIVE_FORMAT_BYTES",len(archive))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: narrative-format-delta
+          path: /tmp/narrative-format-delta.json
+          retention-days: 1
+      - name: Validate implementation
+        run: |
+          npm run contracts:check
+          npm run lint
+          npm run typecheck
+          mapfile -t testfiles < <(grep -E '^apps/api/tests/test_.*\.py$' /tmp/narrative-files || true)
+          if (( ${#testfiles[@]} )); then
+            apps/api/.venv/bin/python -m pytest -q -m 'not source_data' "${testfiles[@]}"
+          fi
+          npm run test --workspace @portfolio/web
+          npm run build
+      - name: Exercise model narrative on desktop and phone
+        if: always() && !cancelled()
+        run: |
+          set -euo pipefail
+          mapfile -t specs < <(find apps/web/e2e -type f -iname '*narrative*.spec.ts' -printf '%f\n')
+          test "${#specs[@]}" -ge 1
+          npm run browsers:install
+          npm run test:e2e -- "${specs[@]}"
