@@ -20,6 +20,7 @@ from portfolio_api.model_narrative_inputs import Coordinates, revision_inputs
 
 STREAM_PREFIX = "model-narrative:"
 BINDING_PREFIX = "model-assumption:"
+REVIEW_RECEIPT_PREFIX = "model-narrative-review:"
 _KEY = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}")
 
 
