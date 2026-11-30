@@ -1,5 +1,7 @@
 """Exercise the same linked condition through publication, queue, and agent delivery."""
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -241,7 +243,12 @@ def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
         assert approved.status_code == 201, approved.text
         revision = approved.json()["revision"]
         assert revision["author_id"] == "fixture-human-reviewer"
-        assert revision["submitted_author_id"] == "fixture-research-agent"
+        submitted = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        receipt_id = "model-narrative-review:" + hashlib.sha256(submitted).hexdigest()
+        receipts = [e for e in revision["claims"][0]["evidence"] if e["external_identifier"] == receipt_id]
+        assert len(receipts) == 1
+        assert receipts[0]["relationship"] == "CONTEXT"
+        assert receipts[0]["note"] == "fixture-research-agent"
         assert revision["rationale"] == proposal.rationale
         assert revision["source_id"] == proposal.source_id
         assert revision["external_revision_id"] == proposal.external_revision_id
@@ -254,7 +261,9 @@ def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
         replay = client.post(path, headers=reviewer_headers, json=body)
         assert replay.status_code == 200 and replay.json()["result"] == "ALREADY_PUBLISHED"
         assert replay.json()["revision"]["id"] == revision["id"]
-        assert operations == ["reviewer_model_narrative", "reviewer_model_narrative"]
+        conflict = client.post(path, headers=reviewer_headers, json={**body, "author_id": "another-agent"})
+        assert conflict.status_code == 409
+        assert operations == ["reviewer_model_narrative"] * 3
 
     with Session(postgres_engine) as db:
         model_now = db.get(m.FinancialModel, model_id)
