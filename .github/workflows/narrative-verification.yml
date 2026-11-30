@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ec36647baa16e4701d0f458694f71bb76c419067
+          ref: 78b0f2c25641f16e4dda25688f0a8c9de23dfc25
           fetch-depth: 0
           persist-credentials: false
           filter: blob:none
@@ -75,7 +75,7 @@ jobs:
       - name: Generate contract and format feature changes
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "ec36647baa16e4701d0f458694f71bb76c419067"
+          test "$(git rev-parse HEAD)" = "78b0f2c25641f16e4dda25688f0a8c9de23dfc25"
           git merge-base --is-ancestor e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD
           git diff --name-only --diff-filter=AM e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD -- apps/api/src apps/api/tests apps/web/src apps/web/e2e scripts tools/google-sheets ROADMAP.md > /tmp/narrative-files
           mapfile -t pyfiles < <(grep -E '\.py$' /tmp/narrative-files || true)
@@ -140,7 +140,8 @@ jobs:
       - name: Check generated contracts and lint
         run: |
           npm run contracts:check
-          npm run lint
+          apps/api/.venv/bin/ruff check apps/api
+          npm run lint --workspace @portfolio/web
       - name: Check types
         if: always() && !cancelled()
         run: npm run typecheck
