@@ -11,7 +11,8 @@ export function LoadingSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn("w-full space-y-3", className)} aria-label={label}>
+    <div role="status" className={cn("w-full space-y-3", className)}>
+      <span className="sr-only">{label}</span>
       {Array.from({ length: Math.max(1, lines) }, (_, index) => (
         <Skeleton
           key={index}

@@ -1,5 +1,6 @@
 "use client";
 
+import { SunMoon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 const storageKey = "personal-universe-theme";
@@ -41,13 +42,16 @@ export function ThemeSelector() {
   }, []);
 
   return (
-    <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      <span className="hidden sm:inline">Appearance</span>
+    <label className="relative flex shrink-0 items-center rounded-lg border bg-card text-foreground focus-within:ring-2 focus-within:ring-ring">
+      <SunMoon
+        aria-hidden="true"
+        className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+      />
       <select
         ref={select}
         aria-label="Appearance"
         defaultValue="system"
-        className="min-h-9 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+        className="size-10 cursor-pointer appearance-none rounded-lg pl-9 text-transparent sm:h-10 sm:w-auto sm:appearance-auto sm:pr-2 sm:text-xs sm:text-foreground [&_option]:bg-card [&_option]:text-foreground"
         onChange={(event) => {
           const theme = event.currentTarget.value as Theme;
           selected.current = theme;

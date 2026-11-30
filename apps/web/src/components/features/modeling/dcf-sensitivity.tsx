@@ -25,7 +25,7 @@ export function DcfSensitivityGrid({ data }: { data: DcfSensitivity }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Accepted revision {data.revision_number} · {data.methodology_version}
+          Accepted revision {data.revision_number}
         </p>
         <label className="flex items-center gap-2 text-sm">
           Fair value
@@ -42,83 +42,98 @@ export function DcfSensitivityGrid({ data }: { data: DcfSensitivity }) {
           </select>
         </label>
       </div>
-      <table className="w-full table-fixed border-collapse text-xs sm:text-sm">
-        <caption className="mb-2 text-left text-sm font-medium">
-          Fair value per share · {data.model_currency}. Columns shift terminal
-          growth.
-        </caption>
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              className="w-[28%] border p-2 text-left font-medium"
-            >
-              Discount rate shift
-            </th>
-            {data.terminal_growth_shifts.map((shift) => (
-              <th scope="col" key={shift} className="border p-2 font-medium">
-                {sensitivityShiftLabel(shift)}
+      <div className="min-w-0 overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-72 border-collapse text-xs sm:text-sm">
+          <caption className="bg-muted/40 p-3 text-left text-sm font-medium">
+            Fair value per share · {data.model_currency}
+          </caption>
+          <thead className="bg-muted/40">
+            <tr>
+              <td />
+              <th
+                scope="colgroup"
+                colSpan={data.terminal_growth_shifts.length}
+                className="p-2 text-center text-xs font-medium text-muted-foreground"
+              >
+                Terminal growth shift
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.discount_rate_shifts.map((discountShift) => (
-            <tr key={discountShift}>
-              <th scope="row" className="border p-2 text-left font-medium">
-                {sensitivityShiftLabel(discountShift)}
-              </th>
-              {data.terminal_growth_shifts.map((growthShift) => {
-                const cell = data.cells.find(
-                  (item) =>
-                    item.discount_rate_shift === discountShift &&
-                    item.terminal_growth_shift === growthShift,
-                );
-                const baseline = discountShift === "0" && growthShift === "0";
-                return (
-                  <td
-                    key={growthShift}
-                    className={`border p-2 text-center tabular-nums [overflow-wrap:anywhere] ${baseline ? "bg-primary/10 font-semibold" : ""}`}
-                    aria-label={baseline ? "Accepted assumptions" : undefined}
-                  >
-                    {cell?.status === "AVAILABLE"
-                      ? formatCurrency(cell[output], data.model_currency)
-                      : "Unavailable"}
-                  </td>
-                );
-              })}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-xs leading-5 text-muted-foreground">
-        Shaded cell uses the accepted assumptions. Shifts are percentage points
-        applied to every scenario. Annual discount rates in years 1–5 move
-        together; years 6–10 inherit year 5. Operating inputs, probabilities and
-        the UFCF tail remain fixed. This grid shows hypothetical valuation
-        references. Investor hurdle and shareholder returns require their own
-        reviewed economic definitions.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {data.scenarios.map((scenario) => (
-          <div
-            key={scenario.scenario}
-            className="rounded-md border p-3 text-xs"
-          >
-            <p className="font-medium">
-              {statusLabel(scenario.scenario)} ·{" "}
-              {formatPercent(scenario.probability)}
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              Accepted year-5 discount rate{" "}
-              {formatPercent(scenario.year5_discount_rate)}
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              Terminal growth {formatPercent(scenario.terminal_growth)}
-            </p>
-          </div>
-        ))}
+            <tr>
+              <th scope="col" className="border p-2 text-left font-medium">
+                Discount rate shift
+              </th>
+              {data.terminal_growth_shifts.map((shift) => (
+                <th scope="col" key={shift} className="border p-2 font-medium">
+                  {sensitivityShiftLabel(shift)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.discount_rate_shifts.map((discountShift) => (
+              <tr key={discountShift}>
+                <th scope="row" className="border p-2 text-left font-medium">
+                  {sensitivityShiftLabel(discountShift)}
+                </th>
+                {data.terminal_growth_shifts.map((growthShift) => {
+                  const cell = data.cells.find(
+                    (item) =>
+                      item.discount_rate_shift === discountShift &&
+                      item.terminal_growth_shift === growthShift,
+                  );
+                  const baseline = discountShift === "0" && growthShift === "0";
+                  return (
+                    <td
+                      key={growthShift}
+                      className={`border p-2 text-right tabular-nums ${baseline ? "bg-primary/10 font-semibold ring-1 ring-inset ring-primary" : ""}`}
+                      aria-label={baseline ? "Accepted assumptions" : undefined}
+                    >
+                      {cell?.status === "AVAILABLE"
+                        ? formatCurrency(cell[output], data.model_currency)
+                        : "Unavailable"}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+      <p className="text-xs leading-5 text-muted-foreground">
+        Shaded cell uses the accepted assumptions. Rate shifts are in percentage
+        points.
+      </p>
+      <details className="rounded-lg border p-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Scenario assumptions and calculation
+        </summary>
+        <p className="my-3 text-xs leading-5 text-muted-foreground">
+          Annual discount rates in years 1–5 move together. Years 6–10 inherit
+          year 5. Operating inputs, probabilities and the UFCF tail remain
+          fixed. Investor hurdle and shareholder returns use separate
+          calculations. Method · {data.methodology_version}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {data.scenarios.map((scenario) => (
+            <div
+              key={scenario.scenario}
+              className="rounded-md border p-3 text-xs"
+            >
+              <p className="font-medium">
+                {statusLabel(scenario.scenario)} ·{" "}
+                {formatPercent(scenario.probability)}
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Accepted year-5 discount rate{" "}
+                {formatPercent(scenario.year5_discount_rate)}
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Terminal growth {formatPercent(scenario.terminal_growth)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </details>
       {unavailable.length > 0 && (
         <div
           className="rounded-md border border-warning/30 p-3 text-xs"

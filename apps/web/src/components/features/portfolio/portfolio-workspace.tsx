@@ -8,7 +8,6 @@ import { PendingOrError } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { DemoNotice } from "@/components/app/demo-notice";
 import { StatusIndicator } from "@/components/app/status-indicator";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -207,21 +206,13 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     <div className="space-y-8">
       <PageHeader
         title="Portfolio"
-        description="Understand current ownership, its canonical market value and the portfolio's strategic position."
+        eyebrow={view.portfolio.name}
         demo={view.portfolio.is_demo}
         badge={
           <StatusIndicator
             status={view.valuation_status}
             tone={portfolioCoverageTone(view.valuation_status)}
           />
-        }
-        context={
-          <>
-            <Badge variant="secondary">{view.portfolio.name}</Badge>
-            <Badge variant="outline">
-              Base currency · {view.valuation_currency}
-            </Badge>
-          </>
         }
         actions={
           <a
@@ -241,19 +232,19 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       {view.portfolio.is_demo && <DemoNotice />}
       <nav
         aria-label="Portfolio sections"
-        className="-mt-3 flex flex-wrap gap-2 border-b pb-3 text-sm"
+        className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-y py-1.5 text-sm"
       >
-        <Link
-          className="rounded-md px-3 py-2 font-medium hover:bg-accent"
-          href={`/portfolio/${id}/decisions`}
-        >
-          Decision view
-        </Link>
         <a
           className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           href="#portfolio-overview"
         >
           Overview
+        </a>
+        <a
+          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          href="#portfolio-performance"
+        >
+          Performance
         </a>
         <a
           className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -267,12 +258,12 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         >
           Allocation &amp; exposure
         </a>
-        <a
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="#portfolio-performance"
+        <Link
+          className="rounded-md px-3 py-2 font-medium hover:bg-accent"
+          href={`/portfolio/${id}/decisions`}
         >
-          Performance
-        </a>
+          Decision view
+        </Link>
         <Link
           className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           href="/portfolio/ledger"
@@ -288,7 +279,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         rows={rows}
         onConfirmed={() => {
           setConfirmationMessage(
-            "A new immutable holdings snapshot was appended. Refreshing the portfolio view.",
+            "Holdings confirmed. Refreshing your portfolio.",
           );
           state.retry();
         }}
@@ -308,9 +299,8 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         <summary className="cursor-pointer list-none p-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
           Decision and research context
           <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Portfolio Rank, Watchlist Rank, Execution Pace, attention and
-            source-quality details are available here; none changes holdings or
-            target architecture.
+            Review investment priorities, execution pace and items needing
+            attention.
           </span>
         </summary>
         <div className="space-y-7 border-t p-4 sm:p-5">

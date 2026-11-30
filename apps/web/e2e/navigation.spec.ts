@@ -118,16 +118,22 @@ test("Decisions navigation opens its dedicated read-only workspace", async ({
   }
 });
 
-test("mobile navigation is a single expandable menu, not a compressed link grid", async ({
+test("mobile navigation has direct destinations and an accessible full menu", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
-  await page.getByRole("button", { name: "Menu" }).click();
-  await expect(
-    page.getByRole("navigation", { name: "Main navigation" }),
-  ).toBeVisible();
+  const quick = page.getByRole("navigation", { name: "Quick navigation" });
+  await expect(quick.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await quick.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(quick.getByRole("button", { name: "Menu" })).toBeFocused();
+  await quick.getByRole("button", { name: "Menu" }).click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Portfolio", exact: true })

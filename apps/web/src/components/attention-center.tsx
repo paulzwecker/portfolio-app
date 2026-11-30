@@ -81,7 +81,7 @@ export function AttentionCenter({
               {compact ? "Needs attention" : "Attention Center"}
             </CardTitle>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-              Material changes and current review states from canonical records.
+              Recent changes in your companies and portfolio.
               {state.data
                 ? ` · ${state.data.total} items in the current view`
                 : ""}
@@ -218,10 +218,15 @@ export function AttentionCenter({
                         {item.unit ? ` ${item.unit}` : ""}
                       </p>
                     )}
-                    <p className="mt-2 text-[11px] text-muted-foreground">
-                      Source: {item.source_domain}
-                      {item.source_id ? ` · ${item.source_id}` : ""}
-                    </p>
+                    <details className="mt-2 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer py-1">
+                        Source details
+                      </summary>
+                      <p className="mt-1 break-words">
+                        {item.source_domain.replaceAll("_", " ")}
+                        {item.source_id ? ` · ${item.source_id}` : ""}
+                      </p>
+                    </details>
                   </div>
                   <div className="flex items-start gap-2 sm:flex-col sm:items-end">
                     {item.href && (

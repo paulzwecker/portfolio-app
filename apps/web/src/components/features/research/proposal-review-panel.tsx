@@ -329,8 +329,8 @@ export function ProposalReviewPanel({
             Agent proposal review
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Model, research, thesis, and portfolio-risk submissions share one
-            review queue. Delivery and agent acknowledgment are not approval.
+            Review proposed changes to valuations, investment theses and risk
+            assessments.
           </p>
         </div>
         <Button
@@ -454,8 +454,7 @@ export function ProposalReviewPanel({
                 </span>
                 <span className="mt-1 block text-sm">{item.title}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  {item.kind} ·{" "}
-                  {item.externalRevision ?? "external revision unavailable"}
+                  {item.kind} · {date(item.observedAt ?? item.recordedAt)}
                 </span>
               </button>
             ))}
@@ -602,11 +601,6 @@ function ProposalDetail({
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{proposal.kind}</Badge>
               <StatusIndicator status={proposal.status} />
-              {proposal.contractVersion && (
-                <Badge variant="outline">
-                  Contract {proposal.contractVersion}
-                </Badge>
-              )}
             </div>
             <h3 className="mt-2 text-base font-semibold">{proposal.title}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -624,14 +618,6 @@ function ProposalDetail({
         </div>
 
         <dl className="grid gap-3 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          <Meta label="External revision" value={proposal.externalRevision} />
-          <Meta label="Canonical base revision" value={proposal.baseRevision} />
-          {proposal.kind === "MODEL" && (
-            <Meta
-              label="Canonical model"
-              value={(proposal.candidate as GoogleSheetsSyncCandidate).model_id}
-            />
-          )}
           <Meta label="Author" value={proposal.author} />
           <Meta
             label="Observed / authored"
@@ -641,17 +627,12 @@ function ProposalDetail({
             label="Application recorded"
             value={date(proposal.recordedAt)}
           />
-          <Meta label="Source identity" value={proposal.sourceId} />
           {["ACCEPTED", "REJECTED"].includes(proposal.status) && (
             <>
               <Meta label="Reviewed by" value={proposal.reviewer} />
               <Meta
                 label="Decision recorded"
                 value={proposal.decisionAt ? date(proposal.decisionAt) : null}
-              />
-              <Meta
-                label="Canonical revision"
-                value={proposal.acceptedRevisionIds.join(" · ") || null}
               />
             </>
           )}
@@ -677,6 +658,36 @@ function ProposalDetail({
             label="Open source publication"
           />
         )}
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-xs font-medium">
+            Source and revision details
+          </summary>
+          <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+            {proposal.contractVersion && (
+              <Meta label="Contract version" value={proposal.contractVersion} />
+            )}
+            <Meta label="External revision" value={proposal.externalRevision} />
+            <Meta
+              label="Canonical base revision"
+              value={proposal.baseRevision}
+            />
+            {proposal.kind === "MODEL" && (
+              <Meta
+                label="Canonical model"
+                value={
+                  (proposal.candidate as GoogleSheetsSyncCandidate).model_id
+                }
+              />
+            )}
+            <Meta label="Source identity" value={proposal.sourceId} />
+            {["ACCEPTED", "REJECTED"].includes(proposal.status) && (
+              <Meta
+                label="Canonical revision"
+                value={proposal.acceptedRevisionIds.join(" · ") || null}
+              />
+            )}
+          </dl>
+        </details>
         {proposal.issue && (
           <p
             role="alert"

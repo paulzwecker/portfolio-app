@@ -101,9 +101,8 @@ export function ResearchQueuePanel({
             Research Review Queue
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Canonical work conditions, source context, and analyst completion.
-            Completing a review does not accept a proposal or alter investment
-            state.
+            Review outstanding questions, supporting evidence and next steps for
+            each company.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

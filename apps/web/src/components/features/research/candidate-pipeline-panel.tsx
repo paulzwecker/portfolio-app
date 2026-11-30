@@ -84,8 +84,8 @@ export function CandidatePipelinePanel({
             Candidate Pipeline
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Discovery through deep dive. Gate outcomes are research records;
-            they do not promote a company or change investment lifecycle.
+            Follow each candidate from initial research to a full investment
+            review.
           </p>
         </div>
         <label className="grid gap-1 text-xs font-medium sm:w-72">

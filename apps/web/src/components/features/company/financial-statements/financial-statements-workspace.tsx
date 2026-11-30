@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { PageSection } from "@/components/app/page-section";
 import { PendingOrError, EmptyState } from "@/components/app/empty-state";
-import { MetricCard } from "@/components/app/metric-card";
-import { MetricGroup } from "@/components/app/metric-group";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -141,23 +139,6 @@ export function FinancialStatementsWorkspace({
     chartRows.map((row) => `${row.currency ?? "unknown"}:${row.unit}`),
   );
   const canCompare = chartRows.length > 1 && chartBases.size > 1;
-  const availableActualRows = allRows.filter(
-    (row) => row.source_kind === "REPORTED_ACTUAL" && chartable(row),
-  ).length;
-  const forecastRows = allRows.filter(
-    (row) =>
-      row.source_kind !== "REPORTED_ACTUAL" &&
-      row.cells.some((cell) => periodEnds.has(cell.period_end)),
-  ).length;
-  const qualityCheckedCells = allRows.reduce(
-    (count, row) =>
-      count +
-      row.cells.filter(
-        (cell) =>
-          periodEnds.has(cell.period_end) && cell.status !== "AVAILABLE",
-      ).length,
-    0,
-  );
   const toggle = (id: string) => {
     setNotice(null);
     if (!selected.includes(id) && selected.length >= 6) {
@@ -183,35 +164,32 @@ export function FinancialStatementsWorkspace({
     <section id="reported-fundamentals" className="scroll-mt-5">
       <PageSection
         title="Financial statements"
-        description={
-          chartAvailable
-            ? "Explore reported performance and separately identified forecasts. Select metric rows to chart; select a value to inspect the original evidence."
-            : "Explore reported performance and separately identified forecasts. Review sources and coverage for the available evidence."
-        }
+        description="Reported results and forecasts by fiscal period."
+        contentClassName="space-y-4"
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setInspected(null);
-              setDrawer(true);
-            }}
-            disabled={!data}
-          >
-            Sources & alignment
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            {!cutoff && (
+              <a
+                href="#consensus-estimates"
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Estimates &amp; actuals
+              </a>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setInspected(null);
+                setDrawer(true);
+              }}
+              disabled={!data}
+            >
+              Sources & alignment
+            </Button>
+          </div>
         }
       >
-        <span
-          id="consensus-estimates"
-          className="scroll-mt-5"
-          aria-hidden="true"
-        />
-        <span
-          id="research-forecasts"
-          className="scroll-mt-5"
-          aria-hidden="true"
-        />
         <FinancialPeriodControls
           periodType={periodType}
           onPeriodType={(value) => {
@@ -223,43 +201,16 @@ export function FinancialStatementsWorkspace({
           cutoff={cutoff}
           onCutoff={setCutoff}
         />
-        {!cutoff && <AnalystEvidencePanel companyId={companyId} />}
-        {!cutoff && <FilingHistory companyId={companyId} />}
-        {!cutoff && <CompanySecCoveragePanel companyId={companyId} />}
         {cutoff && (
           <p role="note" className="text-sm text-warning">
             Historical issuer attribution has not been verified for this cutoff.
             Review source identities before relying on reported values.
           </p>
         )}
-        <p className="text-xs leading-4 text-muted-foreground">
-          Columns use the source fiscal period end. Fiscal-year and quarter
-          labels appear only when canonical evidence supports them; an ambiguous
-          period stays date-only.
-        </p>
         {!data ? (
           <PendingOrError {...state} />
         ) : (
           <>
-            <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {cutoff
-                  ? `Known in the app by ${cutoff} · publication cutoff also applied`
-                  : "Latest known filings, analyst estimates and accepted research"}
-              </span>
-              {hasAlignedCells && data.latest_observed_at && (
-                <span>
-                  Latest reported observation{" "}
-                  {dateTime(data.latest_observed_at)}
-                </span>
-              )}
-              {demoEstimates?.latest_observed_at && (
-                <span>
-                  Latest estimate retrieval{" "}
-                  {dateTime(demoEstimates.latest_observed_at)}
-                </span>
-              )}
-            </div>
             {demoEstimates && (
               <p
                 role="note"
@@ -276,35 +227,6 @@ export function FinancialStatementsWorkspace({
                 unavailable. Revision history starts with captured snapshots;
                 earlier values are not reconstructed.
               </p>
-            )}
-            {hasAlignedCells && (
-              <MetricGroup label="Financial statement coverage" columns={4}>
-                <MetricCard
-                  label="Timeline columns"
-                  value={data.periods.length}
-                  note={`${periodType === "ANNUAL" ? "Annual" : "Quarterly"} view · ${range} period limit`}
-                />
-                <MetricCard
-                  label="Reported rows"
-                  value={availableActualRows}
-                  note="Rows with at least one eligible reported value"
-                />
-                <MetricCard
-                  label="Forward rows"
-                  value={forecastRows}
-                  note="Consensus and agent forecasts remain separate"
-                />
-                <MetricCard
-                  label="Quality checks"
-                  value={qualityCheckedCells}
-                  note={
-                    qualityCheckedCells
-                      ? "Inspect flagged cells for source context"
-                      : "No flagged cells in this period window"
-                  }
-                  tone={qualityCheckedCells ? "warning" : "default"}
-                />
-              </MetricGroup>
             )}
             {!data.periods.length && (
               <EmptyState
@@ -330,6 +252,7 @@ export function FinancialStatementsWorkspace({
                     comparisonMode={comparisonMode}
                   />
                 )}
+                <div id="research-forecasts" className="scroll-mt-20" />
                 <FinancialMetricSelector
                   statement={statement}
                   onStatement={setStatement}
@@ -346,37 +269,6 @@ export function FinancialStatementsWorkspace({
                   canCompare={canCompare}
                   chartAvailable={chartAvailable}
                 />
-                {chartAvailable && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>
-                      {selected.length} of 6 chart series selected · select a
-                      row in the table to add it above
-                    </span>
-                    {comparisonMode === "INDEXED" && (
-                      <span className="font-medium text-primary">
-                        Indexed view · 100 at each series start
-                      </span>
-                    )}
-                  </div>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {allRows.some(
-                    (row) =>
-                      row.source_kind === "CONSENSUS" &&
-                      row.cells.some((cell) => periodEnds.has(cell.period_end)),
-                  )
-                    ? "Consensus uses the selected provider only."
-                    : "No eligible aligned analyst consensus."}{" "}
-                  {allRows.some(
-                    (row) =>
-                      row.source_kind === "AGENT_FORECAST" &&
-                      row.cells.some((cell) => periodEnds.has(cell.period_end)),
-                  )
-                    ? "Agent forecasts retain separate author/scenario rows."
-                    : "No eligible aligned agent forecasts."}{" "}
-                  Model projections require a verified fiscal anchor; inspect
-                  their mapping status in Sources & alignment.
-                </p>
                 {notice && (
                   <p role="status" className="text-sm text-warning">
                     {notice}
@@ -414,21 +306,70 @@ export function FinancialStatementsWorkspace({
                   />
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Compact values retain their original currency and units.
-                  Parentheses indicate negative values; — means unavailable. No
-                  FX conversion, derived ratios, missing quarters or inferred
-                  forecasts are calculated here. Accepted model projections
-                  remain in Valuation until a verified fiscal anchor is
-                  available.
+                  Parentheses indicate negative amounts. A dash means the value
+                  is unavailable.
                 </p>
               </>
             )}
+            <details className="rounded-xl border bg-card px-4 py-3 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Coverage and reporting dates
+              </summary>
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {cutoff
+                      ? `Known in the app by ${cutoff} · publication cutoff also applied`
+                      : "Latest known filings, analyst estimates and accepted research"}
+                  </span>
+                  {hasAlignedCells && data.latest_observed_at && (
+                    <span>
+                      Latest reported observation{" "}
+                      {dateTime(data.latest_observed_at)}
+                    </span>
+                  )}
+                  {demoEstimates?.latest_observed_at && (
+                    <span>
+                      Latest estimate retrieval{" "}
+                      {dateTime(demoEstimates.latest_observed_at)}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {allRows.some(
+                    (row) =>
+                      row.source_kind === "CONSENSUS" &&
+                      row.cells.some((cell) => periodEnds.has(cell.period_end)),
+                  )
+                    ? "Consensus uses the selected provider only."
+                    : "No eligible aligned analyst consensus."}{" "}
+                  {allRows.some(
+                    (row) =>
+                      row.source_kind === "AGENT_FORECAST" &&
+                      row.cells.some((cell) => periodEnds.has(cell.period_end)),
+                  )
+                    ? "Agent forecasts retain separate author/scenario rows."
+                    : "No eligible aligned agent forecasts."}{" "}
+                  Model projections require a verified fiscal anchor; inspect
+                  their mapping status in Sources & alignment.
+                </p>
+              </div>
+            </details>
             <FinancialSourceDrawer
               data={data}
               selection={inspected}
               open={drawer}
               onOpenChange={setDrawer}
             />
+          </>
+        )}
+        {!cutoff && (
+          <>
+            <div id="consensus-estimates" className="scroll-mt-20">
+              <AnalystEvidencePanel companyId={companyId} />
+            </div>
+            <FilingHistory companyId={companyId} />
+            <CompanySecCoveragePanel companyId={companyId} />
           </>
         )}
       </PageSection>

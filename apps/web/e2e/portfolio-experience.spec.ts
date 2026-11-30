@@ -33,6 +33,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
           excluded: [],
           provisional: ["TEST"],
           points: [
+            { day: "2023-09-20", gain: "-12.50" },
             { day: "2024-01-01", gain: "-2.50" },
             { day: "2024-01-02", gain: null },
             { day: "2024-01-03", gain: "5.00" },
@@ -74,6 +75,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       ),
     });
   }
+  await page.getByText("Valuation details", { exact: false }).first().click();
   await expect(
     page.getByText("Holdings snapshot is 6 days old."),
   ).toBeVisible();
@@ -99,6 +101,12 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   const slider = page.getByRole("slider", {
     name: "Inspect a performance date",
   });
+  await expect(slider).toHaveAttribute("max", "3");
+  await page.getByRole("button", { name: "YTD", exact: true }).click();
+  await expect(slider).toHaveAttribute("max", "2");
+  await expect(
+    page.getByRole("button", { name: "YTD", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await slider.focus();
   await slider.press("ArrowLeft");
   await expect(
@@ -118,6 +126,18 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     page.getByText("SPYY · XETRA · EUR").filter({ visible: true }).first(),
   ).toBeVisible();
+  const listingDetails = page
+    .getByText("SPYY · XETRA · EUR", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .locator("..")
+    .getByText("Listing details", { exact: true });
+  await expect(
+    page
+      .getByText("Listing 20000000-0000-4000-8000-000000000022")
+      .filter({ visible: true }),
+  ).toHaveCount(0);
+  await listingDetails.click();
   await expect(
     page
       .getByText("Listing 20000000-0000-4000-8000-000000000022")
@@ -166,7 +186,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   ).toBeVisible();
   await expect(
     page.locator(
-      '[aria-label="Portfolio holdings and current valuation, mobile view"] dl',
+      '[aria-label="Portfolio holdings and current valuation, mobile view"] > div > dl',
     ),
   ).toHaveCount(22);
   expect(

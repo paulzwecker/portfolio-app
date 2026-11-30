@@ -130,20 +130,20 @@ export function MarketRefreshPanel({
             {status.message}
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
-          Prices and FX determine the refresh summary. Corporate-action evidence
-          has its own quality state. Retry eligibility requires an authorized
-          worker cycle.
-        </p>
         {runs.length === 0 ? (
           <div className="space-y-2 text-sm text-muted-foreground">
             <p>Detailed refresh runs are unavailable.</p>
-            <p className="break-all text-xs">
-              Market run · {status.market_run_id ?? "Not recorded"}
-            </p>
-            <p className="break-all text-xs">
-              FX run · {status.fx_run_id ?? "Not recorded"}
-            </p>
+            <details>
+              <summary className="cursor-pointer text-xs">
+                Refresh identifiers
+              </summary>
+              <p className="break-all text-xs">
+                Market run · {status.market_run_id ?? "Not recorded"}
+              </p>
+              <p className="break-all text-xs">
+                FX run · {status.fx_run_id ?? "Not recorded"}
+              </p>
+            </details>
           </div>
         ) : (
           <ul aria-label="Market refresh runs" className="space-y-3">

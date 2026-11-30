@@ -18,25 +18,16 @@ export function MetricCard({
   className?: string;
 }) {
   return (
-    <Card
-      className={cn(
-        "min-w-0 border-t-2 shadow-none",
-        tone === "default" && "border-t-info",
-        tone === "positive" && "border-t-positive",
-        tone === "negative" && "border-t-negative",
-        tone === "warning" && "border-t-warning",
-        className,
-      )}
-    >
-      <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground">
+    <Card className={cn("min-w-0 shadow-none", className)}>
+      <CardHeader className="pb-1.5">
+        <CardTitle className="text-sm font-medium text-muted-foreground">
           {label}
         </CardTitle>
       </CardHeader>
       <CardContent>
         <div
           className={cn(
-            "metric-value break-words text-2xl font-semibold",
+            "metric-value break-words text-2xl font-semibold tracking-tight tabular-nums",
             tone === "positive" && "text-positive",
             tone === "negative" && "text-negative",
             tone === "warning" && "text-warning",
@@ -46,7 +37,7 @@ export function MetricCard({
           {value}
         </div>
         {note && (
-          <p className="mt-1 min-h-8 text-xs leading-4 text-muted-foreground">
+          <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
             {note}
           </p>
         )}

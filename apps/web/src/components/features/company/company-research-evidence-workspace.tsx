@@ -286,6 +286,14 @@ export function SourceDocumentDetail({
           </dd>
         </div>
         <div>
+          <dt className="text-xs text-muted-foreground">Metadata retrieved</dt>
+          <dd className="mt-1">
+            {document.retrieved_at
+              ? dateLabel(document.retrieved_at)
+              : "Reference only"}
+          </dd>
+        </div>
+        <div>
           <dt className="text-xs text-muted-foreground">Recorded</dt>
           <dd className="mt-1">{dateLabel(document.recorded_at)}</dd>
         </div>
@@ -868,7 +876,7 @@ function ActivityList({
     return (
       <EmptyState
         title="No evidence matches these filters"
-        description="A missing or undated source is not treated as a neutral event. Broaden the category or recency filter to inspect the remaining canonical records."
+        description="Try a different category or a longer date range."
         icon={<FileQuestion aria-hidden="true" className="size-4" />}
       />
     );
@@ -879,11 +887,13 @@ function ActivityList({
         <span>
           Showing {items.length} of {total} matching records
         </span>
-        <span>Sorted by effective or recorded time</span>
       </div>
-      <ol className="space-y-2" aria-label="Prioritized research activity">
+      <ol
+        className="divide-y overflow-hidden rounded-xl border bg-card"
+        aria-label="Prioritized research activity"
+      >
         {items.map((item) => (
-          <li key={item.id} className="rounded-lg border bg-card p-3">
+          <li key={item.id} className="px-4 py-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -933,6 +943,7 @@ export function SourceDocumentsSection({
   recency: EvidenceRecency;
   onInspect: (item: ResearchActivityItem) => void;
 }) {
+  const [visibleCount, setVisibleCount] = useState(8);
   if (!state.data)
     return (
       <InlineState
@@ -991,8 +1002,8 @@ export function SourceDocumentsSection({
           }
         />
       ) : (
-        <ol className="space-y-3">
-          {documents.slice(0, 8).map((document) => {
+        <ol className="divide-y overflow-hidden rounded-xl border bg-card">
+          {documents.slice(0, visibleCount).map((document) => {
             const related = document.amends_document_id
               ? byId.get(document.amends_document_id)
               : document.supersedes_document_id
@@ -1011,7 +1022,7 @@ export function SourceDocumentsSection({
               detail: { kind: "DOCUMENT", document },
             };
             return (
-              <li key={document.id} className="rounded-lg border bg-card p-4">
+              <li key={document.id} className="p-4 sm:px-5">
                 <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1035,14 +1046,14 @@ export function SourceDocumentsSection({
                         </Badge>
                       )}
                     </div>
-                    <h3 className="break-words text-sm font-semibold">
+                    <h3 className="break-words text-base font-semibold tracking-tight">
                       {document.title}
                     </h3>
                     <p className="text-xs text-muted-foreground">
                       {document.source_name}
                       {document.source_jurisdiction
                         ? ` · ${document.source_jurisdiction}`
-                        : " · Jurisdiction unknown"}
+                        : ""}
                     </p>
                     <SecFilingAttributionWarning document={document} />
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -1072,12 +1083,6 @@ export function SourceDocumentsSection({
                         {document.quality_reason}
                       </p>
                     )}
-                    <p className="text-xs text-muted-foreground">
-                      {document.retrieved_at
-                        ? `Metadata retrieved ${dateLabel(document.retrieved_at)}`
-                        : "Reference registered without downloading the source document"}
-                      {` · recorded ${dateLabel(document.recorded_at)}`}
-                    </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
                     <a
@@ -1104,16 +1109,15 @@ export function SourceDocumentsSection({
           })}
         </ol>
       )}
-      {documents.length > 8 && (
-        <p className="text-xs text-muted-foreground">
-          Showing the 8 most recent records. Use the activity filters for a
-          compact cross-domain view.
-        </p>
+      {documents.length > visibleCount && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setVisibleCount((count) => count + 8)}
+        >
+          Show more documents ({documents.length - visibleCount} remaining)
+        </Button>
       )}
-      <p className="text-xs leading-5 text-muted-foreground">
-        This catalog stores source metadata and links. It does not download
-        filing contents or generate document summaries.
-      </p>
     </div>
   );
 }
@@ -1719,12 +1723,36 @@ export function CompanyResearchEvidenceWorkspace({
 
   return (
     <div className="space-y-8">
-      <CompanySecCoveragePanel companyId={companyId} />
       <PageSection
-        title="Research & evidence"
-        description="Prioritized source events, accepted interpretations and review work for this company. Facts, judgments and pending proposals remain separate."
-        id="research-evidence"
+        title="Filings & source documents"
+        id="source-documents"
+        actions={
+          <label className="grid gap-1 text-xs font-medium">
+            Evidence dates
+            <select
+              aria-label="Evidence recency"
+              className="h-10 rounded-md border bg-background px-3 text-sm"
+              value={recency}
+              onChange={(event) =>
+                setRecency(event.target.value as EvidenceRecency)
+              }
+            >
+              <option value="ALL">All available dates</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+        }
       >
+        <SourceDocumentsSection
+          state={sourceState}
+          recency={recency}
+          onInspect={setSelectedActivity}
+        />
+      </PageSection>
+
+      <CompanySecCoveragePanel companyId={companyId} />
+      <PageSection title="Research & evidence" id="research-evidence">
         <div className="space-y-5">
           <ActivitySummary
             source={sourceState.data}
@@ -1736,12 +1764,8 @@ export function CompanyResearchEvidenceWorkspace({
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="text-sm font-semibold">What changed</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Start with material source activity, then open the underlying
-                  evidence or review context.
-                </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div>
                 <label className="grid gap-1 text-xs font-medium">
                   Evidence category
                   <select
@@ -1759,21 +1783,6 @@ export function CompanyResearchEvidenceWorkspace({
                     <option value="TRIGGERS">Evidence triggers</option>
                   </select>
                 </label>
-                <label className="grid gap-1 text-xs font-medium">
-                  Recency
-                  <select
-                    aria-label="Evidence recency"
-                    className="h-10 rounded-md border bg-background px-3 text-sm"
-                    value={recency}
-                    onChange={(event) =>
-                      setRecency(event.target.value as EvidenceRecency)
-                    }
-                  >
-                    <option value="ALL">All available dates</option>
-                    <option value="30">Last 30 days</option>
-                    <option value="90">Last 90 days</option>
-                  </select>
-                </label>
               </div>
             </div>
           </div>
@@ -1787,9 +1796,7 @@ export function CompanyResearchEvidenceWorkspace({
               className="rounded-md border border-warning/35 bg-warning/5 p-3 text-sm"
               role="status"
             >
-              Some evidence streams are unavailable. Missing source data remains
-              explicit and does not become an empty or neutral investment
-              conclusion.
+              Some research sources could not be loaded.
             </p>
           )}
           <ActivityList
@@ -1798,18 +1805,6 @@ export function CompanyResearchEvidenceWorkspace({
             onInspect={setSelectedActivity}
           />
         </div>
-      </PageSection>
-
-      <PageSection
-        title="Filings & source documents"
-        description="Reported source metadata and primary links, with filing dates, amendments and retrieval provenance."
-        id="source-documents"
-      >
-        <SourceDocumentsSection
-          state={sourceState}
-          recency={recency}
-          onInspect={setSelectedActivity}
-        />
       </PageSection>
 
       <PageSection
