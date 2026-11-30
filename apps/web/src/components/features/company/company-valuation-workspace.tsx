@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
+import { ModelNarrativeWorkspace } from "./model-narrative-workspace";
 import { SelectedModelEvidence } from "./selected-model-evidence";
 import { EarningsExpectations } from "./earnings-expectations/workspace";
 import { AcceptedModelProjections } from "@/components/features/modeling/accepted-model-projections";
@@ -814,6 +815,13 @@ export function CompanyValuationWorkspace({
                 }
               />
             ))}
+          {section === "narrative" && (
+            active?.native && active.modelId && active.listingId && active.revisionId ? (
+              <ModelNarrativeWorkspace key={active.key+active.revisionId}
+                scope={{companyId,modelId:active.modelId,listingId:active.listingId,revisionId:active.revisionId}}
+                openAssumptions={()=>updateDesk("assumptions")} openValuation={()=>updateDesk("overview")}/>
+            ) : <EmptyState title="Select an accepted model" description="A narrative links sourced conditions to a specific listing and model revision."/>
+          )}
           {section === "assumptions" && (
             <div className="space-y-4">
               <PageSection title="Model family" id="canonical-model-selector">
@@ -1177,6 +1185,7 @@ export function CompanyValuationWorkspace({
 
 const deskSections = [
   { id: "overview", label: "Overview" },
+  { id: "narrative", label: "Narrative" },
   { id: "assumptions", label: "Assumptions" },
   { id: "what-if", label: "What-if" },
   { id: "reviews", label: "Reviews" },
