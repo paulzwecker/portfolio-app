@@ -140,8 +140,10 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
 
 export function ValuationSummary({
   descriptor,
+  onOpenNarrative,
 }: {
   descriptor: ModelDescriptor;
+  onOpenNarrative?: () => void;
 }) {
   const accepted = descriptor.output;
   const current = descriptor.currentOutput;
@@ -238,6 +240,11 @@ export function ValuationSummary({
             </dd>
           </div>
         </dl>
+        {onOpenNarrative && (
+          <Button type="button" size="sm" variant="outline" onClick={onOpenNarrative}>
+            What supports this valuation?
+          </Button>
+        )}
         {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
           <p className="border-t pt-2 text-xs text-muted-foreground">
             {quote?.priceReason ?? quote?.irrReason}
@@ -688,6 +695,10 @@ export function CompanyValuationWorkspace({
     return null;
   }
 
+  const openNarrative = active?.native && active.modelId && active.listingId && active.revisionId
+    ? () => updateDesk("narrative", active.key, active.listingId)
+    : undefined;
+
   return (
     <section
       id="valuation-workspace"
@@ -796,7 +807,7 @@ export function CompanyValuationWorkspace({
           {section === "overview" &&
             (active ? (
               <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
-                <ValuationSummary descriptor={active} />
+                <ValuationSummary descriptor={active} onOpenNarrative={openNarrative} />
                 <ScenarioComparison key={active.key} descriptor={active} />
               </div>
             ) : (
@@ -892,6 +903,11 @@ export function CompanyValuationWorkspace({
                     )}
                   </CardContent>
                 </Card>
+              )}
+              {openNarrative && !editorOpen && (
+                <Button type="button" variant="outline" size="sm" onClick={openNarrative}>
+                  Review the conditions behind these inputs
+                </Button>
               )}
               {actualModel && !editorOpen && (
                 <AcceptedModelProjections model={actualModel} />
