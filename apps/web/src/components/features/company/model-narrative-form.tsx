@@ -26,7 +26,7 @@ function evidenceUrl(e: InvestmentThesisEvidence) {
 
 export function ModelNarrativeForm({model, condition, previous, onClose, onSaved}: Props) {
   const prior = previous?.claims.find(c => c.claim_key === condition?.claim_key);
-  const oldSources = prior?.evidence.filter(e => !e.external_identifier?.startsWith("model-assumption:")) ?? [];
+  const oldSources = prior?.evidence.filter(e => !e.external_identifier?.startsWith("model-assumption:") && !e.external_identifier?.startsWith("model-narrative-review:")) ?? [];
   const id = useId();
   const original = oldSources.find(e => evidenceUrl(e)) ?? oldSources[0];
   const [editSource,setEditSource] = useState(!original);
