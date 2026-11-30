@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from portfolio_api.model_narrative import STREAM_PREFIX
 from portfolio_api.domain import queries as q
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain import services
@@ -432,7 +433,8 @@ def _validate_evidence_ownership(
                 valid = research_revision is not None and research_revision.company_id == company.id
             elif evidence_type == CandidateGateEvidenceType.THESIS_REVISION and reference:
                 thesis_revision = session.get(InvestmentThesisRevision, reference)
-                valid = thesis_revision is not None and thesis_revision.company_id == company.id
+                valid = (thesis_revision is not None and thesis_revision.company_id == company.id
+                         and not thesis_revision.stream_key.startswith(STREAM_PREFIX))
             elif evidence_type == CandidateGateEvidenceType.THESIS_CLAIM and reference:
                 thesis_claim = session.get(InvestmentThesisClaim, reference)
                 thesis_revision = (
@@ -698,6 +700,7 @@ def _evidence_options(
             availability_status=thesis_revision.status,
         )
         for thesis_revision in thesis_rows
+        if not thesis_revision.stream_key.startswith(STREAM_PREFIX)
     )
     claims = session.scalars(
         select(InvestmentThesisClaim)
