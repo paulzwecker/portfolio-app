@@ -7,7 +7,7 @@ import {
   type InvestmentThesisRevision,
 } from "@/lib/domain-contracts";
 import {
-  claimStatuses, conditionTypes, fieldKey, fieldLabel, sourceLink, sourceRelationships, yearLabel,
+  claimStatuses, conditionTypes, fieldKey, sourceLink, sourceRelationships, yearLabel,
   type ModelNarrative, type NarrativeCondition,
 } from "@/lib/model-narrative";
 import { control, evidenceAmount, postReview } from "./earnings-expectations/capture-form";
@@ -97,7 +97,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
       <label className="sm:col-span-2">What has to hold true?<textarea className={control} maxLength={8000} required value={statement} onChange={e=>setStatement(e.target.value)}/></label>
       <label>Scenario<select className={control} value={scenario} onChange={e=>{const rows=model.assumptions.filter(a=>a.scenario===e.target.value); choosePeriod(e.target.value, rows.some(a=>a.forecast_year===year)?year:rows[0].forecast_year);}}>{[...new Set(model.assumptions.map(a=>a.scenario))].map(s=><option key={s}>{s}</option>)}</select></label>
       <label>Forecast period<select className={control} value={year} onChange={e=>choosePeriod(scenario,Number(e.target.value))}>{[...new Set(inScenario.map(a=>a.forecast_year))].sort((a,b)=>a-b).map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}</select></label>
-      <label className="sm:col-span-2">Model assumption<select className={control} required value={field} onChange={e=>setField(e.target.value)}><option value="">Select an assumption</option>{fields.map(a=><option key={a.field} value={a.field}>{fieldLabel(a.field)} · {evidenceAmount(a.value,a.unit)}</option>)}</select></label>
+      <label className="sm:col-span-2">Model assumption<select className={control} required value={field} onChange={e=>setField(e.target.value)}><option value="">Select an assumption</option>{fields.map(a=><option key={a.field} value={a.field}>{a.label} · {evidenceAmount(a.value,a.unit)}</option>)}</select></label>
       <label>Why it matters<textarea className={control} required maxLength={8000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <label>What would challenge it?<textarea className={control} required maxLength={2000} value={breaker} onChange={e=>setBreaker(e.target.value)}/></label>
       <label>Source name<input className={control} required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
