@@ -56,7 +56,7 @@ export function EarningsInboxPanel() {
         <>
           <p className="text-sm text-muted-foreground">
             {data.listing_count} held listings · {data.modeled_count} with an
-            accepted DCF · Holdings as of {data.effective_at?.slice(0, 10)}
+            accepted model · Holdings as of {data.effective_at?.slice(0, 10)}
           </p>
           {!data.listing_count && <p>No positive holdings in this snapshot.</p>}
           {data.listing_count > 0 && !data.rows.some((r) => r.url) && (
@@ -100,22 +100,32 @@ export function EarningsInboxPanel() {
                 {r.rationale && <p className="text-sm">{r.rationale}</p>}
                 {r.impact_bps != null ? (
                   <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
-                    Enterprise IRR {(Number(r.irr_before) * 100).toFixed(2)}% →{" "}
+                    {r.return_label ?? "Enterprise IRR"}{" "}
+                    {(Number(r.irr_before) * 100).toFixed(2)}% →{" "}
                     {(Number(r.irr_after) * 100).toFixed(2)}% (
                     {Number(r.impact_bps).toFixed(2)} bp)
-                    {r.crosses_hurdle && " · Crosses 15% hurdle"}
+                    {r.crosses_hurdle &&
+                      (r.return_label === "Shareholder IRR"
+                        ? " · Crosses 15% equity hurdle"
+                        : " · Crosses 15% enterprise return")}
                     {r.comparison_price_date &&
                       ` · Price as of ${r.comparison_price_date}`}
                   </p>
                 ) : (
                   <p className="text-sm text-muted-foreground">
                     {r.revision_number == null
-                      ? "No accepted DCF for this listing"
+                      ? "No accepted model for this listing"
                       : r.proposal_id
                         ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
-                        : r.outcome === "RETAIN"
+                        : r.outcome === "RETAIN" || r.outcome === "KEEP"
                           ? "Accepted assumption retained"
                           : "No valuation comparison recorded"}
+                  </p>
+                )}
+                {r.reopen_trigger && (
+                  <p className="text-sm text-muted-foreground">
+                    Review again · {r.reopen_trigger}
+                    {r.reopen_on ? ` · ${r.reopen_on}` : ""}
                   </p>
                 )}
                 {r.decision_note && (
@@ -123,7 +133,7 @@ export function EarningsInboxPanel() {
                 )}
                 <Link
                   className="text-sm underline"
-                  href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
+                  href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
                 >
                   {r.proposal_id ? "Open proposal" : "Open valuation"}
                 </Link>
@@ -156,8 +166,8 @@ export function EarningsInboxPanel() {
                       )}
                       <span>
                         {r.revision_number
-                          ? `DCF revision ${r.revision_number}`
-                          : "No accepted DCF"}
+                          ? `Model revision ${r.revision_number}`
+                          : "No accepted model"}
                       </span>
                     </li>
                   ))}

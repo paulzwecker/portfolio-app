@@ -36,6 +36,10 @@ The bundle contains a custom-format `pg_dump`, its versioned integrity/reconcili
 manifest and `access.json`. It reuses the existing exported repeatable-read snapshot,
 schema/table/sequence fingerprints, archive validation and atomic restore. Only
 transient worker heartbeat rows are excluded; their table schema is retained.
+Archives that contain the earnings review tables must also contain their original
+immutability function and both row triggers. The verifier checks the stored SQL
+before restore. When rehearsing that release, read back a frozen receipt and
+verify that the restored database still rejects updates and deletes.
 Owners, role memberships and grants are recorded without passwords, **not replayed**.
 The current single-database scope is `neondb`; catalog entries for `postgres` and
 templates do not imply those databases were backed up. Confirm no other application

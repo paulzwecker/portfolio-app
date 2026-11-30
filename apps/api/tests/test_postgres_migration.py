@@ -29,6 +29,7 @@ from portfolio_api.postgres_migration import (
     TABLE_GROUPS,
     DatabaseEndpoint,
     MigrationToolError,
+    _archive_toc,
     _cancel_restore_backend,
     _canonical_json,
     _native_tool_environment,
@@ -46,6 +47,127 @@ from portfolio_api.postgres_migration import (
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+
+
+EARNINGS_ARCHIVE_OBJECTS = (
+    "1255 33 FUNCTION public reject_earnings_capture_change() fixture",
+    "2620 34 TRIGGER public earnings_expectation_captures "
+    "immutable_earnings_expectation_capture fixture",
+    "2620 35 TRIGGER public expectation_review_decisions "
+    "immutable_expectation_review_decision fixture",
+)
+EARNINGS_ARCHIVE_SQL = """\\restrict sampleKey
+SET client_encoding = 'UTF8';
+CREATE FUNCTION public.reject_earnings_capture_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$ BEGIN
+          RAISE EXCEPTION 'Frozen earnings research records are immutable';
+        END $$;
+""" + "\n".join(
+    (
+        "CREATE TRIGGER immutable_earnings_expectation_capture BEFORE DELETE OR UPDATE "
+        "ON public.earnings_expectation_captures FOR EACH ROW "
+        "EXECUTE FUNCTION public.reject_earnings_capture_change();",
+        "CREATE TRIGGER immutable_expectation_review_decision BEFORE DELETE OR UPDATE "
+        "ON public.expectation_review_decisions FOR EACH ROW "
+        "EXECUTE FUNCTION public.reject_earnings_capture_change();",
+        r"\unrestrict sampleKey",
+    )
+)
+
+
+def _inspect_test_archive(
+    monkeypatch: pytest.MonkeyPatch, objects: tuple[str, ...], ddl: str, *, legacy: bool = False
+) -> None:
+    tables = (
+        {"prior_table"}
+        if legacy
+        else {"earnings_expectation_captures", "expectation_review_decisions"}
+    )
+    entries = [
+        f"0 12 {kind} public {table} fixture"
+        for table in tables
+        for kind in ("TABLE", "TABLE DATA")
+    ]
+    toc = "\n".join(f"{n}; {entry}" for n, entry in enumerate([*entries, *objects], 1)).encode()
+    url = make_url("postgresql://fixture@localhost/fixture_test")
+    endpoint = DatabaseEndpoint(
+        "source", url, "localhost", 5432, "fixture_test", "fixture", "public", True
+    )
+
+    def inspect(_: DatabaseEndpoint, tool: str, arguments: list[str], *, stdin_file: Path) -> bytes:
+        assert tool == "pg_restore" and stdin_file == Path("example.dump")
+        if arguments == ["--list"]:
+            return toc
+        assert not legacy and "--schema-only" in arguments and "--file=-" in arguments
+        return ddl.encode()
+
+    monkeypatch.setattr("portfolio_api.postgres_migration._run_tool_capture", inspect)
+    _archive_toc(
+        endpoint,
+        Path("example.dump"),
+        expected_schema_tables=tables,
+        expected_data_tables=tables,
+        expected_sequences=set(),
+    )
+
+
+def test_recovery_accepts_exact_earnings_guards_and_legacy_archive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _inspect_test_archive(monkeypatch, EARNINGS_ARCHIVE_OBJECTS, EARNINGS_ARCHIVE_SQL)
+    _inspect_test_archive(monkeypatch, (), "", legacy=True)
+
+
+@pytest.mark.parametrize(
+    "objects",
+    [
+        EARNINGS_ARCHIVE_OBJECTS[1:],
+        EARNINGS_ARCHIVE_OBJECTS[:-1],
+        (*EARNINGS_ARCHIVE_OBJECTS, EARNINGS_ARCHIVE_OBJECTS[0]),
+        (
+            *EARNINGS_ARCHIVE_OBJECTS,
+            EARNINGS_ARCHIVE_OBJECTS[0].replace("change()", "change(integer)"),
+        ),
+        (*EARNINGS_ARCHIVE_OBJECTS, EARNINGS_ARCHIVE_OBJECTS[1].replace("immutable_", "other_")),
+        (EARNINGS_ARCHIVE_OBJECTS[0].replace(" public ", " other "), *EARNINGS_ARCHIVE_OBJECTS[1:]),
+        (
+            *EARNINGS_ARCHIVE_OBJECTS[:2],
+            EARNINGS_ARCHIVE_OBJECTS[2].replace(
+                "public expectation_review_decisions ", "public earnings_expectation_captures "
+            ),
+        ),
+    ],
+)
+def test_recovery_rejects_missing_or_unapproved_executable_objects(
+    monkeypatch: pytest.MonkeyPatch, objects: tuple[str, ...]
+) -> None:
+    with pytest.raises(MigrationToolError):
+        _inspect_test_archive(monkeypatch, objects, EARNINGS_ARCHIVE_SQL)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("RAISE EXCEPTION 'Frozen earnings research records are immutable'", "RETURN NEW"),
+        ("LANGUAGE plpgsql", "LANGUAGE plpgsql SECURITY DEFINER"),
+        ("BEFORE DELETE OR UPDATE", "BEFORE UPDATE"),
+        ("EXECUTE FUNCTION public.", "EXECUTE FUNCTION other."),
+        ("FOR EACH ROW", "FOR EACH STATEMENT"),
+        ("FOR EACH ROW", "FOR EACH ROW WHEN (false)"),
+        (
+            "\\unrestrict sampleKey",
+            "ALTER TABLE public.expectation_review_decisions DISABLE TRIGGER USER;",
+        ),
+    ],
+)
+def test_recovery_rejects_changed_earnings_guard_definition(
+    monkeypatch: pytest.MonkeyPatch, before: str, after: str
+) -> None:
+    with pytest.raises(MigrationToolError, match="immutability"):
+        _inspect_test_archive(
+            monkeypatch, EARNINGS_ARCHIVE_OBJECTS, EARNINGS_ARCHIVE_SQL.replace(before, after, 1)
+        )
 
 
 def test_every_mapped_application_table_has_a_migration_group() -> None:

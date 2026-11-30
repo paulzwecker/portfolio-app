@@ -429,8 +429,8 @@ export function SelectedModelEvidence({
           {!exact
             ? "An earnings assessment needs an accepted model revision and valuation listing. This model has no verified link to both."
             : !canReview
-              ? "Published earnings assessments cover year-one enterprise DCF assumptions. This method has no comparable keep or change assessment."
-              : "No published earnings assessment cites this listing and accepted revision. A keep or change conclusion is unavailable."}
+              ? "Published earnings assessments cover year-one enterprise DCF assumptions."
+              : "No published earnings assessment cites this listing and accepted revision."}
         </p>
       )}
       {unlinked.map((p) => (

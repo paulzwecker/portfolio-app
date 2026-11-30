@@ -1,3 +1,14 @@
+import {
+  isCaptureRequest,
+  isDecisionRequest,
+  isExpectationCapture,
+  isExpectationCaptures,
+  isExpectationComparisons,
+  isExpectationReleases,
+  isExpectationCrossChecks,
+  isExpectationDecision,
+  isExpectationDecisions,
+} from "@/lib/earnings-expectations";
 import { isHoldingDecisions } from "@/lib/portfolio-decisions";
 import { isFilingHistory } from "@/lib/filing-history";
 import {
@@ -153,6 +164,20 @@ const observationProposalDecisionPath = new RegExp(
   `^company-observation-proposals/${id}/(preview|accept|reject)$`,
 );
 const digest = "[0-9a-f]{64}";
+const expectationUuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const capturePath = new RegExp(
+  `^companies/${expectationUuid}/earnings-expectations$`,
+  "i",
+);
+const decisionPath = new RegExp(
+  `^companies/${expectationUuid}/earnings-expectations/${expectationUuid}/decisions$`,
+  "i",
+);
+const comparisonPath = new RegExp(
+  `^financial-models/${expectationUuid}/expectations/${expectationUuid}/(comparisons|releases|cross-checks)$`,
+  "i",
+);
+const exactUuid = new RegExp(`^${expectationUuid}$`, "i");
 const ledgerPreviewPath = new RegExp(`^portfolios/${id}/ledger/preview$`);
 const ledgerListingPath = new RegExp(`^portfolios/${id}/ledger/listings$`);
 const ledgerCandidatesPath = new RegExp(`^portfolios/${id}/ledger/candidates$`);
@@ -190,6 +215,17 @@ const writable = new RegExp(
 );
 
 function validWrite(path: string, data: unknown): boolean {
+  if (capturePath.test(path))
+    return (
+      isExpectationCapture(data) &&
+      data.company_id === path.split("/")[1].toLowerCase()
+    );
+  if (decisionPath.test(path))
+    return (
+      isExpectationDecision(data) &&
+      data.company_id === path.split("/")[1].toLowerCase() &&
+      data.capture_id === path.split("/")[3].toLowerCase()
+    );
   if (releasePublish.test(path))
     return typeof data === "string" && new RegExp(`^${id}$`).test(data);
   if (releaseCheck.test(path))
@@ -310,6 +346,21 @@ function validWrite(path: string, data: unknown): boolean {
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (decisionPath.test(path))
+    return (
+      isExpectationDecisions(data) &&
+      data.every((row) => row.company_id === path.split("/")[1].toLowerCase())
+    );
+  if (capturePath.test(path))
+    return (
+      isExpectationCaptures(data) &&
+      data.every((row) => row.company_id === path.split("/")[1].toLowerCase())
+    );
+  if (comparisonPath.test(path)) {
+    if (path.endsWith("/releases")) return isExpectationReleases(data);
+    if (path.endsWith("/cross-checks")) return isExpectationCrossChecks(data);
+    return isExpectationComparisons(data);
+  }
   if (draftList.test(path)) return isReleaseDrafts(data);
   if (path.endsWith("/earnings-inbox"))
     return (
@@ -544,7 +595,12 @@ async function proxy(request: Request, path: string[]) {
   const joined = path.join("/");
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
-    !(request.method === "GET" && historicalReconciliationPath.test(joined))
+    !capturePath.test(joined) &&
+    !decisionPath.test(joined) &&
+    !(
+      request.method === "GET" &&
+      (historicalReconciliationPath.test(joined) || comparisonPath.test(joined))
+    )
   ) {
     return Response.json(
       { detail: "Unknown research operation" },
@@ -561,6 +617,17 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (request.method === "GET" && capturePath.test(joined)) {
+      for (const key of ["model_id", "listing_id"]) {
+        const entries = search.getAll(key);
+        if (entries.length !== 1 || !exactUuid.test(entries[0]))
+          return Response.json(
+            { detail: "Select one model and listing." },
+            { status: 400, headers },
+          );
+        url.searchParams.set(key, entries[0].toLowerCase());
+      }
+    }
     if (joined.endsWith("/filing-history") && search.has("accession")) {
       const accession = search.get("accession") ?? "";
       if (
@@ -879,6 +946,7 @@ async function proxy(request: Request, path: string[]) {
         url.searchParams.set(key, value);
     }
     let body: string | undefined;
+    let submitted: unknown;
     if (request.method === "POST") {
       // Same-origin UI operation. No authenticated cross-origin editing interface.
       const origin = request.headers.get("origin");
@@ -922,6 +990,8 @@ async function proxy(request: Request, path: string[]) {
         !ledgerBodyPath.test(joined) &&
         (body?.length ?? 0) >
           (earningsBatchPath.test(joined) ||
+          capturePath.test(joined) ||
+          decisionPath.test(joined) ||
           joined.includes("financial-models") ||
           joined === "research-revisions" ||
           joined === "investment-thesis-revisions" ||
@@ -936,7 +1006,15 @@ async function proxy(request: Request, path: string[]) {
         );
       if (body !== undefined) {
         try {
-          JSON.parse(body);
+          submitted = JSON.parse(body);
+          if (
+            (capturePath.test(joined) && !isCaptureRequest(submitted)) ||
+            (decisionPath.test(joined) && !isDecisionRequest(submitted))
+          )
+            return Response.json(
+              { detail: "Check the selected evidence and review fields." },
+              { status: 422, headers },
+            );
         } catch {
           return Response.json(
             { detail: "Invalid JSON" },
@@ -947,6 +1025,8 @@ async function proxy(request: Request, path: string[]) {
     }
     const apiAccessToken = process.env.API_ACCESS_TOKEN;
     const modelProposalReview =
+      decisionPath.test(joined) ||
+      (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
       releaseCheck.test(joined) ||
       releasePublish.test(joined) ||
@@ -1008,6 +1088,8 @@ async function proxy(request: Request, path: string[]) {
       if (
         modelProposalReview &&
         !earningsBatchPath.test(joined) &&
+        !decisionPath.test(joined) &&
+        !capturePath.test(joined) &&
         response.status === 409
       ) {
         const detail =
@@ -1023,6 +1105,18 @@ async function proxy(request: Request, path: string[]) {
               ? "The preview has expired. Refresh it before confirming again."
               : "The proposal conflicts with its current state. Check the saved decision and refresh the preview if it is still pending.";
         return Response.json({ detail: guidance }, { status: 409, headers });
+      }
+      if (
+        (capturePath.test(joined) || decisionPath.test(joined)) &&
+        (response.status === 409 || response.status === 422)
+      ) {
+        const detail =
+          response.status === 422
+            ? "Check the evidence, fiscal period, source basis and required review fields."
+            : capturePath.test(joined)
+              ? "The release window closed or the accepted model changed. Refresh this review."
+              : "The evidence, accepted model or previous decision changed. Refresh this review.";
+        return Response.json({ detail }, { status: response.status, headers });
       }
       const message =
         response.status === 403 && ledgerBodyPath.test(joined)
@@ -1071,6 +1165,32 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (request.method === "GET" &&
+        capturePath.test(joined) &&
+        (!isExpectationCaptures(data) ||
+          data.some(
+            (row) =>
+              row.model_id !== url.searchParams.get("model_id") ||
+              row.listing_id !== url.searchParams.get("listing_id"),
+          ))) ||
+      (request.method === "POST" &&
+        capturePath.test(joined) &&
+        (!isExpectationCapture(data) ||
+          !isCaptureRequest(submitted) ||
+          data.revision_id !== submitted.revision_id ||
+          data.listing_id !== submitted.listing_id ||
+          data.model_id !== submitted.model_id ||
+          data.reporting_period_end !== submitted.reporting_period_end ||
+          data.expected_release_date !== submitted.expected_release_date ||
+          data.release_source_url !== submitted.release_source_url)) ||
+      (request.method === "POST" &&
+        decisionPath.test(joined) &&
+        (!isExpectationDecision(data) ||
+          !isDecisionRequest(submitted) ||
+          data.comparison_digest !== submitted.comparison_digest ||
+          data.actual_id !== submitted.comparison.actual_id ||
+          data.expectation_id !== submitted.comparison.expectation_id ||
+          data.outcome !== submitted.outcome)) ||
       (joined === "market-data/bootstrap-scope" &&
         (!isMarketBootstrapScopePreview(data) ||
           data.date_window.start !== search.get("start_date") ||

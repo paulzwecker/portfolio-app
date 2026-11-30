@@ -6,13 +6,16 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 from test_postgres_migration import _insert_synthetic_portfolio, migration_databases  # noqa: F401
 
 from portfolio_api import postgres_migration as pg
 from portfolio_api import recovery_bundle as recovery
+from portfolio_api.production_migration_preflight import _check_earnings_triggers
 
 
 def test_recovery_native_tools_are_read_only() -> None:
@@ -96,7 +99,28 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
         .stdout.decode()
         .strip()
     )
-    _insert_synthetic_portfolio(migration_databases["source_url"])
+    fixture = _insert_synthetic_portfolio(migration_databases["source_url"])
+    capture_id = uuid4()
+    source_engine = create_engine(migration_databases["source_url"])
+    try:
+        with source_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """INSERT INTO earnings_expectation_captures
+                           (id, model_id, revision_id, reporting_period_end, expected_release_date,
+                            captured_at, request_digest, snapshot)
+                       VALUES (:id, :model_id, :revision_id, DATE '2026-12-31', DATE '2027-01-28',
+                               CURRENT_TIMESTAMP, :digest, '{"receipt":"synthetic"}')"""
+                ),
+                {
+                    "id": capture_id,
+                    "model_id": fixture["model_id"],
+                    "revision_id": fixture["revision_id"],
+                    "digest": "a" * 64,
+                },
+            )
+    finally:
+        source_engine.dispose()
     # Exercise the production export role on an explicitly disposable local source.
     # Live identity verification is separately tested; never impersonate a Neon host.
     source = replace(
@@ -132,6 +156,27 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
     )
     assert result["status"] == "RESTORED_AND_RECONCILED"
     assert result["data_differences"] == {"table_differences": {}, "sequence_differences": {}}
+    restored_engine = create_engine(migration_databases["target_url"])
+    try:
+        with restored_engine.begin() as connection:
+            _check_earnings_triggers(connection)
+            assert connection.scalar(
+                text("SELECT snapshot FROM earnings_expectation_captures WHERE id = :id"),
+                {"id": capture_id},
+            ) == {"receipt": "synthetic"}
+            for statement in (
+                "UPDATE earnings_expectation_captures SET snapshot = '{}' WHERE id = :id",
+                "DELETE FROM earnings_expectation_captures WHERE id = :id",
+            ):
+                with (
+                    pytest.raises(
+                        DBAPIError, match="Frozen earnings research records are immutable"
+                    ),
+                    connection.begin_nested(),
+                ):
+                    connection.execute(text(statement), {"id": capture_id})
+    finally:
+        restored_engine.dispose()
     engine = create_engine(migration_databases["source_url"])
     try:
         with engine.begin() as connection:

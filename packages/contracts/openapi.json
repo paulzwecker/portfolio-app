@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AcceptedAssumption": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "ratio",
+              "billion shares"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value",
+          "unit"
+        ],
+        "title": "AcceptedAssumption",
+        "type": "object"
+      },
       "Actor": {
         "enum": [
           "LOCAL_USER",
@@ -1974,6 +2002,96 @@
         ],
         "title": "CandidateResearchStage",
         "type": "string"
+      },
+      "CapturedObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "fiscal_period": {
+            "title": "Fiscal Period",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ANALYST_CONSENSUS",
+              "ANALYST_ESTIMATE",
+              "REPORTED_ACTUAL",
+              "MANAGEMENT_GUIDANCE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "metric",
+          "kind",
+          "period_end",
+          "fiscal_period",
+          "as_of",
+          "value",
+          "unit",
+          "basis",
+          "publisher",
+          "source_url",
+          "locator",
+          "retrieved_at"
+        ],
+        "title": "CapturedObservation",
+        "type": "object"
       },
       "CashInput-Input": {
         "additionalProperties": false,
@@ -4931,6 +5049,137 @@
         "title": "CompanyTemporalAlignmentRead",
         "type": "object"
       },
+      "ComparisonRow": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/CapturedObservation"
+          },
+          "comparison_digest": {
+            "title": "Comparison Digest",
+            "type": "string"
+          },
+          "decision_key": {
+            "title": "Decision Key",
+            "type": "string"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "event_key": {
+            "title": "Event Key",
+            "type": "string"
+          },
+          "event_source_url": {
+            "title": "Event Source Url",
+            "type": "string"
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapturedObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "published_at": {
+            "format": "date",
+            "title": "Published At",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "relative_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Delta"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "CONTEXT_ONLY",
+              "INCOMPATIBLE",
+              "NO_EXPECTATION",
+              "LATE_CAPTURE",
+              "CONFLICT"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actual",
+          "expectation",
+          "status",
+          "reason",
+          "delta",
+          "relative_delta",
+          "field",
+          "published_at",
+          "event_source_url",
+          "event_key",
+          "comparison_digest",
+          "decision_key"
+        ],
+        "title": "ComparisonRow",
+        "type": "object"
+      },
+      "ComparisonSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_id": {
+            "format": "uuid",
+            "title": "Actual Id",
+            "type": "string"
+          },
+          "expectation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectation Id"
+          }
+        },
+        "required": [
+          "actual_id"
+        ],
+        "title": "ComparisonSelection",
+        "type": "object"
+      },
       "ConsensusEstimateObservationRead": {
         "additionalProperties": false,
         "properties": {
@@ -5534,6 +5783,102 @@
           "notes"
         ],
         "title": "CorporateActionRead",
+        "type": "object"
+      },
+      "CoverageGap": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "fiscal_period": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Fiscal Period",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ANALYST_CONSENSUS",
+              "ANALYST_ESTIMATE",
+              "MANAGEMENT_GUIDANCE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "metric": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Metric",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "kind",
+          "fiscal_period",
+          "period_end",
+          "source_url",
+          "reason"
+        ],
+        "title": "CoverageGap",
+        "type": "object"
+      },
+      "CrossCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "expectation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Expectation Ids",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Urls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason",
+          "source_urls",
+          "expectation_ids"
+        ],
+        "title": "CrossCheck",
         "type": "object"
       },
       "CurrentNativeModelCalculationRead": {
@@ -7605,6 +7950,107 @@
         "title": "DecisionEvaluationSummaryRead",
         "type": "object"
       },
+      "DecisionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/ComparisonSelection"
+          },
+          "comparison_digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Comparison Digest",
+            "type": "string"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "outcome": {
+            "enum": [
+              "KEEP",
+              "REVISE",
+              "WAIT"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "previous_decision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Decision Id"
+          },
+          "rationale": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "reopen_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen On"
+          },
+          "reopen_trigger": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reopen Trigger",
+            "type": "string"
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement"
+          }
+        },
+        "required": [
+          "comparison",
+          "comparison_digest",
+          "outcome",
+          "rationale",
+          "reopen_trigger"
+        ],
+        "title": "DecisionInput",
+        "type": "object"
+      },
       "DecisionModel": {
         "additionalProperties": false,
         "properties": {
@@ -7911,6 +8357,233 @@
           "date"
         ],
         "title": "DecisionReason",
+        "type": "object"
+      },
+      "DecisionReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Value"
+          },
+          "actual_id": {
+            "format": "uuid",
+            "title": "Actual Id",
+            "type": "string"
+          },
+          "capture_id": {
+            "format": "uuid",
+            "title": "Capture Id",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "comparison_digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Comparison Digest",
+            "type": "string"
+          },
+          "decision_key": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Decision Key",
+            "type": "string"
+          },
+          "event_key": {
+            "title": "Event Key",
+            "type": "string"
+          },
+          "expectation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectation Id"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "fiscal_period": {
+            "title": "Fiscal Period",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "KEEP",
+              "REVISE",
+              "WAIT"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "previous_decision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Decision Id"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "reopen_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen On"
+          },
+          "reopen_trigger": {
+            "title": "Reopen Trigger",
+            "type": "string"
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "id",
+          "capture_id",
+          "company_id",
+          "listing_id",
+          "model_id",
+          "revision_id",
+          "actual_id",
+          "expectation_id",
+          "comparison_digest",
+          "event_key",
+          "decision_key",
+          "metric",
+          "fiscal_period",
+          "period_end",
+          "field",
+          "accepted_value",
+          "unit",
+          "outcome",
+          "rationale",
+          "reopen_trigger",
+          "reopen_on",
+          "missing_evidence",
+          "replacement",
+          "previous_decision_id",
+          "source_url",
+          "recorded_at",
+          "proposal_id"
+        ],
+        "title": "DecisionReceipt",
         "type": "object"
       },
       "DecisionSignalEvaluationRead": {
@@ -9969,6 +10642,206 @@
         ],
         "title": "ExecutionPaceRunStatus",
         "type": "string"
+      },
+      "ExpectationCaptureCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "context_actual_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 250,
+            "title": "Context Actual Ids",
+            "type": "array"
+          },
+          "evidence_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "expected_release_date": {
+            "format": "date",
+            "title": "Expected Release Date",
+            "type": "string"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageGap"
+            },
+            "maxItems": 100,
+            "title": "Gaps",
+            "type": "array"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "release_source_url": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Release Source Url",
+            "type": "string"
+          },
+          "reporting_period_end": {
+            "format": "date",
+            "title": "Reporting Period End",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "year_one_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiscalAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model_id",
+          "listing_id",
+          "revision_id",
+          "reporting_period_end",
+          "expected_release_date",
+          "release_source_url"
+        ],
+        "title": "ExpectationCaptureCreate",
+        "type": "object"
+      },
+      "ExpectationCaptureRead": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedAssumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "captured_at": {
+            "format": "date-time",
+            "title": "Captured At",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "context_actuals": {
+            "items": {
+              "$ref": "#/components/schemas/CapturedObservation"
+            },
+            "title": "Context Actuals",
+            "type": "array"
+          },
+          "expected_release_date": {
+            "format": "date",
+            "title": "Expected Release Date",
+            "type": "string"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_type": {
+            "title": "Model Type",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/CapturedObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "release_source_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Source Url"
+          },
+          "reporting_period_end": {
+            "format": "date",
+            "title": "Reporting Period End",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "year_one_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiscalAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "model_id",
+          "listing_id",
+          "revision_id",
+          "model_type",
+          "reporting_period_end",
+          "expected_release_date",
+          "captured_at",
+          "release_source_url",
+          "year_one_anchor",
+          "assumptions",
+          "observations",
+          "gaps"
+        ],
+        "title": "ExpectationCaptureRead",
+        "type": "object"
       },
       "ExpectedReturnAttributionContextChangesRead": {
         "additionalProperties": false,
@@ -15094,6 +15967,36 @@
           "cells"
         ],
         "title": "FinancialStatementRowRead",
+        "type": "object"
+      },
+      "FiscalAnchor": {
+        "additionalProperties": false,
+        "description": "An explicitly sourced fiscal end for the selected model's first forecast year.",
+        "properties": {
+          "locator": {
+            "maxLength": 350,
+            "minLength": 1,
+            "title": "Locator",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_end",
+          "source_url",
+          "locator"
+        ],
+        "title": "FiscalAnchor",
         "type": "object"
       },
       "ForecastAccuracyActualRead": {
@@ -31617,6 +32520,42 @@
         "title": "RecurringOperationsStatusRead",
         "type": "object"
       },
+      "ReleaseRead": {
+        "additionalProperties": false,
+        "properties": {
+          "event_key": {
+            "title": "Event Key",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date",
+            "title": "Published At",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_key",
+          "source_url",
+          "published_at",
+          "period_end",
+          "title"
+        ],
+        "title": "ReleaseRead",
+        "type": "object"
+      },
       "ReportedFundamentalCoverageRead": {
         "additionalProperties": false,
         "properties": {
@@ -36732,6 +37671,18 @@
             "title": "Listing Id",
             "type": "string"
           },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
           "outcome": {
             "default": "Awaiting assessment",
             "title": "Outcome",
@@ -36809,6 +37760,40 @@
             "default": false,
             "title": "Release Check Available",
             "type": "boolean"
+          },
+          "reopen_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen On"
+          },
+          "reopen_trigger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen Trigger"
+          },
+          "return_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Label"
           },
           "reviewed_at": {
             "anyOf": [
@@ -42505,6 +43490,272 @@
         ]
       }
     },
+    "/v1/companies/{company_id}/earnings-expectations": {
+      "get": {
+        "operationId": "get_earnings_expectations_v1_companies__company_id__earnings_expectations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExpectationCaptureRead"
+                  },
+                  "title": "Response Get Earnings Expectations V1 Companies  Company Id  Earnings Expectations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Earnings Expectations",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "freeze_earnings_expectations_v1_companies__company_id__earnings_expectations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectationCaptureCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectationCaptureRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Freeze Earnings Expectations",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/earnings-expectations/{capture_id}/decisions": {
+      "get": {
+        "operationId": "get_expectation_decisions_v1_companies__company_id__earnings_expectations__capture_id__decisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DecisionReceipt"
+                  },
+                  "title": "Response Get Expectation Decisions V1 Companies  Company Id  Earnings Expectations  Capture Id  Decisions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Expectation Decisions",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "post_expectation_decision_v1_companies__company_id__earnings_expectations__capture_id__decisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Expectation Decision",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/companies/{company_id}/estimate-momentum": {
       "get": {
         "operationId": "get_company_estimate_momentum_v1_companies__company_id__estimate_momentum_get",
@@ -45577,6 +46828,177 @@
           }
         },
         "summary": "Post Financial Model Contract Preview",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/comparisons": {
+      "get": {
+        "operationId": "comparisons_v1_financial_models__model_id__expectations__capture_id__comparisons_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ComparisonRow"
+                  },
+                  "title": "Response Comparisons V1 Financial Models  Model Id  Expectations  Capture Id  Comparisons Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Comparisons",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/cross-checks": {
+      "get": {
+        "operationId": "cross_checks_v1_financial_models__model_id__expectations__capture_id__cross_checks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CrossCheck"
+                  },
+                  "title": "Response Cross Checks V1 Financial Models  Model Id  Expectations  Capture Id  Cross Checks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cross Checks",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/financial-models/{model_id}/expectations/{capture_id}/releases": {
+      "get": {
+        "operationId": "releases_v1_financial_models__model_id__expectations__capture_id__releases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseRead"
+                  },
+                  "title": "Response Releases V1 Financial Models  Model Id  Expectations  Capture Id  Releases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases",
         "tags": [
           "Portfolio research"
         ]

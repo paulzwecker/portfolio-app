@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
 from typing import Any, cast
 from urllib.request import Request, build_opener
 from uuid import UUID
@@ -106,27 +105,20 @@ def sec_disclosures(ticker: str, cik: str, index: bytes, after: date) -> Iterato
                 )
         elif (form == "8-K" and "2.02" in re.split(r"[,;\s]+", items)) or (
             form == "6-K"
-            and re.search(
-                r"quarter|earnings|results|[1-4]q|q[1-4]|^tsm-[0-9]{8}x6k[.]htm",
-                name + " " + description,
-                re.I,
+            and (
+                edgar.quarterly_sec_primary(ticker, name)
+                if ticker in {"DLO", "ASML"}
+                else re.search(
+                    r"quarter|earnings|results|[1-4]q|q[1-4]|^tsm-[0-9]{8}x6k[.]htm",
+                    name + " " + description,
+                    re.I,
+                )
             )
         ):
             if ticker == "NOVO-B" and re.fullmatch(r"caq[1-4][0-9]{4}[.]htm", name, re.I):
                 yield Disclosure(ticker, folder + name, day, "SEC_EARNINGS_RELEASE", None)
             else:
                 yield Disclosure(ticker, folder, day, "SEC_EARNINGS_RELEASE", None, accession)
-
-
-class ReportLinks(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.urls: set[str] = set()
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        href = dict(attrs).get("href")
-        if tag == "a" and href:
-            self.urls.add(href)
 
 
 def issuer_disclosures(ticker: str, after: date) -> Iterator[Disclosure]:
@@ -151,27 +143,11 @@ def issuer_disclosures(ticker: str, after: date) -> Iterator[Disclosure]:
                     published = parsedate_to_datetime(item.findtext("pubDate", "")).date()
                     yield Disclosure(ticker, url, published, "EARNINGS_RELEASE", end)
     elif ticker == "ADYEN":
-        links = ReportLinks()
-        links.feed(edgar.fetch("https://investors.adyen.com/financials", agent).decode("utf-8"))
-        for url in sorted(links.urls):
-            quarter = re.search(r"/adyen-publishes-q([1-4])-(20[0-9]{2})-", url)
-            if not quarter:
-                continue
-            year, month = int(quarter[2]), int(quarter[1]) * 3
-            end = date(year, month, calendar.monthrange(year, month)[1])
-            if end <= after:
-                continue
-            validate_origin(ticker, url, "EARNINGS_RELEASE")
-            page = _ReleaseHTML()
-            page.feed(_fetch_issuer_html(ticker, url).decode("utf-8-sig"))
-            match = re.search(
-                r"Amsterdam\s*·\s*([A-Za-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})",
-                " ".join(" ".join(page.visible).split()),
+        for release in edgar.adyen_announcements(agent, after, quarterly_only=True):
+            assert release.issuer_url is not None
+            yield Disclosure(
+                ticker, release.issuer_url, release.filed, "EARNINGS_RELEASE", release.period_end
             )
-            if match is None:
-                raise ValueError("Publication date missing from Adyen business update")
-            published = datetime.strptime(" ".join(match.groups()), "%B %d %Y").date()
-            yield Disclosure(ticker, url, published, "EARNINGS_RELEASE", end)
 
 
 def arrivals(db: Session, company: UUID, ticker: str, after: date) -> list[Disclosure]:
@@ -185,6 +161,9 @@ def arrivals(db: Session, company: UUID, ticker: str, after: date) -> list[Discl
             m.SourceDocument.published_at >= after + timedelta(days=76),
         )
     ):
+        if ticker == "ADYEN" and d.fiscal_period in {"H1", "H2"}:
+            # Half-year totals have a separate model review; the KPI contract expects a quarter.
+            continue
         if d.published_at and (d.period_end is None or d.period_end > after):
             kind = (
                 "SEC_EARNINGS_RELEASE"

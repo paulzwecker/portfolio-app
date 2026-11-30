@@ -121,6 +121,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "financial_models",
         "financial_model_revisions",
         "model_input_evidence",
+        "earnings_expectation_captures",
         "financial_model_revision_evidence",
         "financial_model_outputs",
         "financial_model_migration_assessments",
@@ -148,6 +149,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "filing_inspections",
         "research_revisions",
         "earnings_release_drafts",
+        "expectation_review_decisions",
         "research_forecasts",
         "research_assessments",
         "research_evidence",
@@ -2016,6 +2018,75 @@ def _run_pg_dump_to_file(
         )
 
 
+# Executable objects approved for full-schema archives from revision f8194e6c2ad0.
+_EARNINGS_GUARD_FUNCTION = "reject_earnings_capture_change()"
+_EARNINGS_GUARD_TRIGGERS = {
+    "earnings_expectation_captures": "immutable_earnings_expectation_capture",
+    "expectation_review_decisions": "immutable_expectation_review_decision",
+}
+
+
+def _verify_earnings_guard_sql(endpoint: DatabaseEndpoint, archive: Path) -> None:
+    # Render only these entries without connecting to PostgreSQL or reading application rows.
+    rendered = _run_tool_capture(
+        endpoint,
+        "pg_restore",
+        [
+            "--schema-only",
+            "--no-owner",
+            "--no-acl",
+            "--no-comments",
+            "--schema",
+            endpoint.schema,
+            "--function",
+            _EARNINGS_GUARD_FUNCTION,
+            *(f"--trigger={table} {name}" for table, name in _EARNINGS_GUARD_TRIGGERS.items()),
+            "--file=-",
+        ],
+        stdin_file=archive,
+    ).decode("utf-8")
+    schema = _validate_schema_name(endpoint.schema)
+    schema_identifier = rf'(?:{re.escape(schema)}|"{re.escape(schema)}")'
+    function = rf"{schema_identifier}\.{re.escape(_EARNINGS_GUARD_FUNCTION)}"
+    statements = [
+        rf"CREATE FUNCTION {function} RETURNS trigger\s+LANGUAGE plpgsql\s+"
+        r"AS (?P<quote>\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$)\s*BEGIN\s+"
+        r"RAISE EXCEPTION 'Frozen earnings research records are immutable';\s*END\s*"
+        r"(?P=quote);",
+        *(
+            rf"CREATE TRIGGER {name} BEFORE DELETE OR UPDATE ON {schema_identifier}\.{table}"
+            rf" FOR EACH ROW EXECUTE FUNCTION {function};"
+            for table, name in _EARNINGS_GUARD_TRIGGERS.items()
+        ),
+    ]
+    for statement in statements:
+        rendered, count = re.subn(rf"^{statement}$", "", rendered, flags=re.MULTILINE)
+        if count != 1:
+            raise MigrationToolError("Backup earnings immutability definition differs.")
+
+    # Any extra clause, action or executable statement in the selected entries blocks restore.
+    setup = {
+        "SET statement_timeout = 0;",
+        "SET lock_timeout = 0;",
+        "SET idle_in_transaction_session_timeout = 0;",
+        "SET transaction_timeout = 0;",
+        "SET standard_conforming_strings = on;",
+        "SELECT pg_catalog.set_config('search_path', '', false);",
+        "SET check_function_bodies = false;",
+        "SET xmloption = content;",
+        "SET client_min_messages = warning;",
+        "SET row_security = off;",
+    }
+    for line in map(str.strip, rendered.splitlines()):
+        if not line or line.startswith("--") or line in setup:
+            continue
+        if re.fullmatch(
+            r"\\(?:un)?restrict [A-Za-z0-9]+|SET client_encoding = '[A-Z0-9_]+';", line
+        ):
+            continue
+        raise MigrationToolError("Backup earnings immutability entries contain unexpected SQL.")
+
+
 def _archive_toc(
     endpoint: DatabaseEndpoint,
     archive: Path,
@@ -2035,6 +2106,16 @@ def _archive_toc(
         "INDEX",
         "FK CONSTRAINT",
     }
+    guard_tables = expected_schema_tables.intersection(_EARNINGS_GUARD_TRIGGERS)
+    if guard_tables and guard_tables != set(_EARNINGS_GUARD_TRIGGERS):
+        raise MigrationToolError("Backup earnings immutability table inventory is incomplete.")
+    expected_guards: set[tuple[str, ...]] = set()
+    if guard_tables:
+        expected_guards = {
+            ("FUNCTION", _EARNINGS_GUARD_FUNCTION),
+            *(("TRIGGER", table, trigger) for table, trigger in _EARNINGS_GUARD_TRIGGERS.items()),
+        }
+    seen_guards: set[tuple[str, ...]] = set()
     kinds: list[str] = []
     schema_tables: set[str] = set()
     data_tables: set[str] = set()
@@ -2058,7 +2139,13 @@ def _archive_toc(
                 kind = "SEQUENCE SET"
             elif len(words) > 4 and words[3] == "OWNED" and words[4] == "BY":
                 kind = "SEQUENCE OWNED BY"
-        if kind not in allowed_kinds:
+        if kind in {"FUNCTION", "TRIGGER"}:
+            # pg_restore --list uses unqualified function signatures and table/trigger pairs.
+            key = (kind, *words[4 : 6 if kind == "TRIGGER" else 5])
+            if key not in expected_guards or key in seen_guards:
+                raise MigrationToolError("Backup has an unapproved or duplicate executable object.")
+            seen_guards.add(key)
+        elif kind not in allowed_kinds:
             raise MigrationToolError(
                 f"Backup archive contains an unclassified object kind: {kind}."
             )
@@ -2096,6 +2183,10 @@ def _archive_toc(
         raise MigrationToolError("Backup archive table data does not match its manifest.")
     if sequences != expected_sequences:
         raise MigrationToolError("Backup archive sequences do not match its manifest.")
+    if seen_guards != expected_guards:
+        raise MigrationToolError("Backup is missing a required earnings immutability object.")
+    if seen_guards:
+        _verify_earnings_guard_sql(endpoint, archive)
     return {
         "kinds": kinds,
         "schema_tables": sorted(schema_tables),

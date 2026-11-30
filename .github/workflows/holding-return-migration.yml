@@ -1,13 +1,14 @@
-name: Reviewed portfolio input evidence migration
+name: Reviewed earnings expectations migration
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/holding-return-migration.yml"]
   workflow_dispatch:
     inputs:
+      expected_checkout_sha:
+        description: Full reviewed main commit containing migration f8194e6c2ad0
+        required: true
+        type: string
       recovery_branch:
-        description: Fresh recovery branch ID (br-...)
+        description: Fresh populated recovery branch ID (br-...)
         required: true
         type: string
       recovery_endpoint:
@@ -15,44 +16,49 @@ on:
         required: true
         type: string
 
+      prior_inventory:
+        description: Optional original inventory SHA-256 for resuming after DDL committed
+        required: false
+        type: string
+
 permissions:
   contents: read
 
-# Serialize with the tracked market job while comparing production and its recovery point.
 concurrency:
   group: production-tracked-market
   cancel-in-progress: false
 
 jobs:
   migrate:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-      github.event.before == 'c486c601c30e290f4a899d035907e25bea25bc8e')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production-migration
+    env:
+      EXPECTED_CHECKOUT_SHA: ${{ inputs.expected_checkout_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
+      - name: Verify reviewed main commit against dispatch and checkout
+        run: |
+          test "$GITHUB_SHA" = "$EXPECTED_CHECKOUT_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CHECKOUT_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
-      - name: Verify dispatched commit and install locked tooling
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          npm run setup
-      - name: Verify target and recovery, migrate and read back schema
+      - name: Install locked migration tooling
+        run: npm run setup
+      - name: Verify target and recovery, apply pending schema and read it back
         env:
-          EXPECTED_CHECKOUT_SHA: ${{ github.sha }}
+          PRIOR_INVENTORY: ${{ inputs.prior_inventory }}
           RECOVERY_USE_VERIFIED_BRANCH_HOST: "true"
-          RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch || 'br-calm-morning-banlrj2j' }}
-          RECOVERY_ENDPOINT_ID: ${{ inputs.recovery_endpoint || 'ep-summer-bread-badw3t37' }}
+          RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch }}
+          RECOVERY_ENDPOINT_ID: ${{ inputs.recovery_endpoint }}
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
           RECOVERY_DATABASE_URL: ${{ secrets.RECOVERY_DATABASE_URL }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -64,51 +70,31 @@ jobs:
           APP_ENV: development
           DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
-          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/f31b9056e7a4->4c9adf7e1632
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/4c9adf7e1632->f8194e6c2ad0
         run: |
           set -euo pipefail
-          : "${DATABASE_URL:?Missing direct production migration URL}"
-          : "${RECOVERY_DATABASE_URL:?Missing direct recovery URL}"
-          : "${NEON_API_KEY:?Missing Neon identity verification key}"
-          # Only identical release revisions are retryable. Never advance a later schema.
-          test "$(apps/api/.venv/bin/python -c 'from portfolio_api.migrations import expected_heads; print(expected_heads() == {"4c9adf7e1632"})')" = True
+          preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight)
           report="$(mktemp)"
           trap 'rm -f "$report"' EXIT
-          apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight readonly > "$report"
-          required="$(jq -r '.migration_required' "$report")"
-          case "$required" in
+          "${preflight[@]}" readonly > "$report"
+          case "$(jq -er '.migration_required' "$report")" in
             true)
-              npm run db:production-preflight -- migration-preflight
+              test -z "$PRIOR_INVENTORY"
+              "${preflight[@]}" migration-preflight > "$report"
+              digest="$(jq -er '.inventory_fingerprint' "$report")"
+              echo "Verified pre-migration inventory SHA-256: \`$digest\`." >> "$GITHUB_STEP_SUMMARY"
               DATABASE_PRODUCTION_WRITES_AUTHORIZED=true npm run db:migrate
+              "${preflight[@]}" schema-check --prior-inventory "$digest"
+              echo "Applied the reviewed migration. Both new tables were empty and all original table counts were preserved." >> "$GITHUB_STEP_SUMMARY"
               ;;
-            false) ;;
+            false)
+              if [[ -n "$PRIOR_INVENTORY" ]]; then
+                "${preflight[@]}" schema-check --prior-inventory "$PRIOR_INVENTORY"
+                echo "Verified the current schema and original inventory read-only against the supplied pre-migration fingerprint." >> "$GITHUB_STEP_SUMMARY"
+              else
+                "${preflight[@]}" schema-check
+                echo "The reviewed schema was already current. This run verified schema and triggers read-only. Use the applying run for the original inventory comparison." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
             *) exit 1 ;;
           esac
-          npm run db:production-preflight -- schema-check
-          if [[ "$required" == true ]]; then
-            previous_digest="$(jq -er '.inventory_fingerprint' "$report")"
-            EXPECTED_INVENTORY="$previous_digest" apps/api/.venv/bin/python - <<'PY'
-          import hashlib
-          import json
-          import os
-          from portfolio_api.database import create_database_engine
-          from portfolio_api.production_migration_preflight import _database_inventory
-          from portfolio_api.settings import Settings
-
-          engine = create_database_engine(Settings(_env_file=None), read_only=True)
-          counts, _, _ = _database_inventory(engine)
-          if counts.pop("model_input_evidence") != 0:
-              raise RuntimeError("Expected empty evidence table immediately after migration")
-          raw = json.dumps(counts, sort_keys=True, separators=(",", ":")).encode()
-          if hashlib.sha256(raw).hexdigest() != os.environ["EXPECTED_INVENTORY"]:
-              raise RuntimeError("Existing table counts changed during migration")
-          engine.dispose()
-          PY
-          fi
-          # Reconcile the separately approved issuer catalog after schema and inventory readback.
-          cli=(apps/api/.venv/bin/python -m portfolio_api.quarterly_sec_mappings --target production)
-          "${cli[@]}" > "$report"
-          fingerprint="$(jq -er 'select(.preview_rows | length == 19) | .fingerprint' "$report")"
-          DATABASE_PRODUCTION_WRITES_AUTHORIZED=true "${cli[@]}" --apply-fingerprint "$fingerprint" > "$report"
-          "${cli[@]}" > "$report"
-          jq -e '(.preview_rows | length == 19) and all(.preview_rows[]; .status == "EXISTING")' "$report" >/dev/null

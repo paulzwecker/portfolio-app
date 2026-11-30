@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
+
 The financial-model workspace adds **Portfolio → Models** as a starting point for
 reviewing a holding. Each model opens on its own listing, with scenario values,
 accepted assumptions, sensitivity, evidence and revision history within reach.

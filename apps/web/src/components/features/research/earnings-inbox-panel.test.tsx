@@ -46,7 +46,7 @@ it("shows cited decisions, same-price hurdle crossings, and issuerless coverage"
   const html = renderToStaticMarkup(<EarningsInboxPanel />);
   expect(html).toContain("Sales grew.");
   expect(html).toContain("14.00% → 15.00%");
-  expect(html).toContain("Crosses 15% hurdle");
+  expect(html).toContain("Crosses 15% enterprise return");
   expect(html).toContain("Accepted the revised assumption.");
   expect(html).toContain("proposal=proposal#model-proposals-title");
   expect(html).toContain("TEST:ETF");

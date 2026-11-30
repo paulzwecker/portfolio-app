@@ -4208,6 +4208,8 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         CandidatePipelineGateAssessment,
         CandidatePipelineEvidence,
         ResearchRevision,
+        ExpectationReviewDecision,
+        EarningsExpectationCapture,
         ResearchForecast,
         ResearchAssessment,
         ResearchEvidence,
@@ -4575,6 +4577,23 @@ class PortfolioGainHistory(Base):
     report: Mapped[dict[str, object]] = mapped_column(JSON)
 
 
+class ExpectationReviewDecision(Base):
+    """Immutable decision on one comparison, linked to published evidence and any draft."""
+
+    __tablename__ = "expectation_review_decisions"
+    id: Mapped[UUID] = mapped_column(ForeignKey("research_revisions.id"), primary_key=True)
+    capture_id: Mapped[UUID] = mapped_column(
+        ForeignKey("earnings_expectation_captures.id"), index=True
+    )
+    proposal_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("agent_model_revision_proposals.id"), unique=True
+    )
+    # Immutable request + observed comparison preserves even a subsequently corrected actual.
+    request_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    decision: Mapped[dict[str, object]] = mapped_column(JSON)
+    comparison: Mapped[dict[str, object]] = mapped_column(JSON)
+
+
 class EarningsReleaseDraft(Base):
     __tablename__ = "earnings_release_drafts"
     __table_args__ = (
@@ -4676,3 +4695,27 @@ class ModelInputEvidence(Base):
     retrieved_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+
+
+class EarningsExpectationCapture(Base):
+    """Copied source records and accepted model assumptions at a server-recorded instant."""
+
+    __tablename__ = "earnings_expectation_captures"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["model_id", "revision_id"],
+            ["financial_model_revisions.model_id", "financial_model_revisions.id"],
+            name="fk_earnings_capture_revision",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("request_digest", name="uq_earnings_capture_request"),
+        CheckConstraint("reporting_period_end < expected_release_date", name="event_dates"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    model_id: Mapped[UUID] = mapped_column(index=True)
+    revision_id: Mapped[UUID]
+    reporting_period_end: Mapped[date]
+    expected_release_date: Mapped[date]
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    request_digest: Mapped[str] = mapped_column(String(64))
+    snapshot: Mapped[dict[str, object]] = mapped_column(JSON)

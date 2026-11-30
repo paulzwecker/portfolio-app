@@ -39,9 +39,16 @@ def _contract_fingerprint(value: s.ResearchRevisionPublishContract) -> str:
 
 
 def publish_research_revision(
-    session: Session, value: s.ResearchRevisionPublishContract
+    session: Session, value: s.ResearchRevisionPublishContract, *, holding_decision: bool = False
 ) -> tuple[ResearchRevision, Literal["PUBLISHED", "ALREADY_PUBLISHED"]]:
     """Append a source-linked research packet with optimistic supersession semantics."""
+    if not holding_decision and (
+        value.stream_key.startswith("holding-earnings/")
+        or value.source_id == "holding-earnings-review"
+    ):
+        raise DomainError(
+            "Publish model-linked earnings decisions through the reviewed comparison.", 422
+        )
     issuer = session.scalar(select(Company).where(Company.id == value.company_id).with_for_update())
     if issuer is None:
         raise DomainError("Research contract company identity was not found", 404)

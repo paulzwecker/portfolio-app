@@ -13,6 +13,8 @@ from portfolio_api.domain.models import (
     Company,
     DcfScenarioAssumptions,
     DcfYearAssumption,
+    EarningsExpectationCapture,
+    ExpectationReviewDecision,
     FinancialModel,
     FinancialModelRevision,
     HoldingPosition,
@@ -39,6 +41,10 @@ class Review(s.Contract):
     release_check_available: bool = False
     revision_number: int | None
     title: str
+    model_id: UUID | None = None
+    reopen_trigger: str | None = None
+    reopen_on: date | None = None
+    return_label: str | None = None
     url: str | None = None
     period: str | None = None
     published_at: date | None = None
@@ -100,6 +106,10 @@ def add_impact(row: Review, proposal: AgentModelRevisionProposal) -> None:
     row.decision_note = proposal.decision_note
     row.reviewed_at = proposal.reviewed_at
     row.rationale = proposal.rationale
+    row.model_id = proposal.model_id
+    row.return_label = (
+        "Shareholder IRR" if proposal.model_type == "OWNER_CASH_FLOW_10Y" else "Enterprise IRR"
+    )
     if not proposal.preview_data:
         return
     preview = s.ModelRevisionProposalPreviewRead.model_validate(proposal.preview_data)
@@ -124,7 +134,9 @@ def add_impact(row: Review, proposal: AgentModelRevisionProposal) -> None:
     row.crosses_hurdle = (row.irr_before >= HURDLE) != (row.irr_after >= HURDLE)
 
 
-def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
+def earnings_inbox(
+    session: Session, portfolio_id: UUID, *, include_model_decisions: bool = True
+) -> Inbox:
     if session.get(Portfolio, portfolio_id) is None:
         raise DomainError("Portfolio not found", 404)
     snapshot = session.scalar(
@@ -145,20 +157,28 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
     )
     if snapshot is None:
         return inbox
+    # The legacy DCF publisher keeps its strict scope. The investor inbox also recognizes
+    # owner cash flow and other accepted methods while counting each positive listing once.
+    is_dcf = FinancialModel.model_type == "UFCF_DCF_10Y_FADE"
+    candidates = select(FinancialModel.current_revision_id).where(
+        FinancialModel.valuation_listing_id == Listing.id,
+        FinancialModel.current_revision_id.is_not(None),
+    )
+    if not include_model_decisions:
+        candidates = candidates.where(is_dcf)
+    chosen = (
+        candidates.order_by(is_dcf.desc(), FinancialModel.created_at, FinancialModel.id)
+        .limit(1)
+        .correlate(Listing)
+        .scalar_subquery()
+    )
     holdings = session.execute(
         select(Listing, Company, FinancialModelRevision)
         .select_from(HoldingPosition)
         .join(Listing, Listing.id == HoldingPosition.listing_id)
         .join(Security, Security.id == Listing.security_id)
         .outerjoin(Company, Company.id == Security.company_id)
-        .outerjoin(
-            FinancialModel,
-            (FinancialModel.valuation_listing_id == Listing.id)
-            & (FinancialModel.model_type == "UFCF_DCF_10Y_FADE"),
-        )
-        .outerjoin(
-            FinancialModelRevision, FinancialModelRevision.id == FinancialModel.current_revision_id
-        )
+        .outerjoin(FinancialModelRevision, FinancialModelRevision.id == chosen)
         .where(HoldingPosition.snapshot_id == snapshot.id, HoldingPosition.quantity > 0)
     ).all()
     inbox.listing_count = len(holdings)
@@ -182,12 +202,42 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
         )
         .order_by(ResearchRevision.revision_number.desc(), ResearchEvidence.id)
     ).all()
+    decision_ids = (
+        [r.id for r, _ in research if r.source_id == "holding-earnings-review"]
+        if include_model_decisions
+        else []
+    )
+    # A held listing may have several independent methods. Bind each receipt through its
+    # actual capture; matching the company or source URL alone would misattribute a review.
+    decisions = (
+        {
+            record.id: (record, model.valuation_listing_id, rev.revision_number)
+            for record, model, rev in session.execute(
+                select(ExpectationReviewDecision, FinancialModel, FinancialModelRevision)
+                .select_from(ExpectationReviewDecision)
+                .join(
+                    EarningsExpectationCapture,
+                    EarningsExpectationCapture.id == ExpectationReviewDecision.capture_id,
+                )
+                .join(FinancialModel, FinancialModel.id == EarningsExpectationCapture.model_id)
+                .join(
+                    FinancialModelRevision,
+                    FinancialModelRevision.id == EarningsExpectationCapture.revision_id,
+                )
+                .where(ExpectationReviewDecision.id.in_(decision_ids))
+            )
+        }
+        if decision_ids
+        else {}
+    )
+    linked_proposals = [r.proposal_id for r, _, _ in decisions.values() if r.proposal_id]
     proposals = session.scalars(
         select(AgentModelRevisionProposal).where(
             AgentModelRevisionProposal.valuation_listing_id.in_(
                 [listing.id for listing, _, _ in holdings]
             ),
-            AgentModelRevisionProposal.model_type == "UFCF_DCF_10Y_FADE",
+            (AgentModelRevisionProposal.model_type == "UFCF_DCF_10Y_FADE")
+            | AgentModelRevisionProposal.id.in_(linked_proposals),
         )
     ).all()
     superseded = set(
@@ -206,7 +256,9 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
             listing=f"{listing.venue}:{listing.ticker}",
             company=company.name if company else listing.ticker,
             revision_number=revision.revision_number if revision else None,
+            model_id=revision.model_id if revision else None,
             release_check_available=revision is not None
+            and revision.model_type == "UFCF_DCF_10Y_FADE"
             and f"{listing.venue}:{listing.ticker}" in ISSUERS,
             title="No earnings publication recorded",
         )
@@ -238,11 +290,17 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
                 if packet.earnings_review
                 else None
             )
+            link = decisions.get(packet.id)
+            if packet.source_id == "holding-earnings-review" and (
+                link is None or link[1] != listing.id
+            ):
+                continue
             url = packet.source_reference
             if assessment and (assessment.listing_id != listing.id or not evidence.excerpt):
                 continue
             if (
                 not assessment
+                and not link
                 and url not in publications
                 and "earnings release" not in evidence.source_name.lower()
             ):
@@ -267,6 +325,26 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
                     f"Base year 1 {assessment.driver.replace('_', ' ')} "
                     f"{assessment.accepted_base_year_one:.2%} · {assessment.comparable_period}"
                 )
+            if link:
+                from portfolio_api.earnings_decisions import DecisionReceipt
+
+                receipt = DecisionReceipt.model_validate(link[0].decision)
+                row.model_id = receipt.model_id
+                row.revision_number = link[2]
+                row.outcome = receipt.outcome
+                row.period = receipt.fiscal_period
+                row.published_at = date.fromisoformat(str(link[0].comparison["published_at"]))
+                row.reviewed_at = receipt.recorded_at
+                row.reopen_trigger = receipt.reopen_trigger
+                row.reopen_on = receipt.reopen_on
+                row.comparison = receipt.metric
+                if receipt.field and receipt.accepted_value is not None:
+                    amount = (
+                        f"{receipt.accepted_value:.2%}"
+                        if receipt.unit == "ratio"
+                        else f"{receipt.accepted_value.normalize():f} {receipt.unit}"
+                    )
+                    row.comparison = f"Base year 1 {receipt.field.replace('_', ' ')} · {amount}"
             assessments[packet.id] = row
         detailed = []
         linked: set[UUID] = set()
@@ -283,7 +361,9 @@ def earnings_inbox(session: Session, portfolio_id: UUID) -> Inbox:
                 for key, row in assessments.items()
                 if str(key) in ids and row.url == proposal.source_reference
             ]
-            if not matched and proposal.source_reference not in publications:
+            if not matched and (
+                proposal.source_reference not in publications or proposal.id in linked_proposals
+            ):
                 continue
             row = (
                 matched[0][1] if matched else publications[proposal.source_reference]

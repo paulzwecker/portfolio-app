@@ -12,13 +12,44 @@ from sqlalchemy.orm import Session
 
 from portfolio_api.database import create_database_engine
 from portfolio_api.domain import queries, services
-from portfolio_api.domain.models import FinancialModel
+from portfolio_api.domain.models import FinancialModel, HoldingPosition, HoldingSnapshot, Portfolio
 from portfolio_api.domain.schemas import Contract, ResearchRevisionPublishContract
 from portfolio_api.domain.services import DomainError
 from portfolio_api.earnings_inbox import Inbox, earnings_inbox
 from portfolio_api.earnings_review_packet import bind_assessment
 from portfolio_api.research_forecasts import publish_research_revision
 from portfolio_api.settings import Settings
+
+
+def require_current_holding(db: Session, listing_id: UUID) -> None:
+    """Keep the scoped production reviewer on a positive, observed holding through commit."""
+    latest = (
+        select(HoldingSnapshot.id)
+        .where(
+            HoldingSnapshot.portfolio_id == Portfolio.id, HoldingSnapshot.completeness == "COMPLETE"
+        )
+        .order_by(HoldingSnapshot.effective_at.desc(), HoldingSnapshot.id)
+        .limit(1)
+        .correlate(Portfolio)
+        .scalar_subquery()
+    )
+    owns_listing = (
+        select(HoldingPosition.id)
+        .where(
+            HoldingPosition.snapshot_id == latest,
+            HoldingPosition.listing_id == listing_id,
+            HoldingPosition.quantity > 0,
+        )
+        .exists()
+    )
+    eligible = select(Portfolio.id).where(Portfolio.is_demo.is_(False), owns_listing)
+    # Holdings publication takes this same portfolio lock. Recheck after any concurrent update.
+    portfolio_id = db.scalar(eligible.order_by(Portfolio.id).limit(1).with_for_update())
+    if portfolio_id is None or db.scalar(eligible.where(Portfolio.id == portfolio_id)) is None:
+        raise DomainError(
+            "Scoped earnings review requires a positive holding in the latest complete snapshot.",
+            403,
+        )
 
 
 def plan(
@@ -78,7 +109,7 @@ class BatchResult(Contract):
 def review_batch(db: Session, portfolio_id: UUID, value: BatchInput) -> BatchResult:
     if isinstance(value, PublishInput):
         services.portfolio(db, portfolio_id, lock=True)
-    inbox = earnings_inbox(db, portfolio_id)
+    inbox = earnings_inbox(db, portfolio_id, include_model_decisions=False)
     if isinstance(value, PublishInput):
         names = {str(item.get("listing")) for item in value.assessments}
         ids_to_lock = {row.listing_id for row in inbox.rows if row.listing in names}
@@ -145,7 +176,7 @@ def review_batch(db: Session, portfolio_id: UUID, value: BatchInput) -> BatchRes
         for packet in packets:
             revision, _ = publish_research_revision(db, packet)
             ids.append(revision.id)
-        updated = earnings_inbox(db, portfolio_id)
+        updated = earnings_inbox(db, portfolio_id, include_model_decisions=False)
         visible = {(r.listing_id, r.url) for r in updated.rows if r.passage}
         if updated.snapshot_id != value.snapshot_id or any(
             packet.earnings_review is None
@@ -179,7 +210,7 @@ def main() -> None:
         parser.error("Configure the verified database target")
     try:
         with Session(engine) as db, db.begin():
-            inbox = earnings_inbox(db, args.portfolio)
+            inbox = earnings_inbox(db, args.portfolio, include_model_decisions=False)
             if inbox.snapshot_id != args.snapshot:
                 raise ValueError("Portfolio snapshot changed; review current holdings")
             if args.pending:
@@ -216,7 +247,7 @@ def main() -> None:
             for packet in packets:
                 revision, status = publish_research_revision(db, packet)
                 receipts.append((revision.id, status))
-            result = earnings_inbox(db, args.portfolio)
+            result = earnings_inbox(db, args.portfolio, include_model_decisions=False)
             if result.snapshot_id != args.snapshot:
                 raise ValueError("Portfolio snapshot changed during publication")
             visible = {(row.listing_id, row.url) for row in result.rows if row.passage}

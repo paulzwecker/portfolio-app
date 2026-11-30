@@ -13,6 +13,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 from portfolio_api.data_universe_read_auth import authorize_data_universe_read
 from portfolio_api.database import create_database_engine
 from portfolio_api.domain.routes import router
+from portfolio_api.earnings_comparison import router as earnings_comparison_router
+from portfolio_api.earnings_decision_routes import router as earnings_decision_router
 from portfolio_api.health import HealthResponse, LivenessResponse, check_readiness
 from portfolio_api.migrations import expected_heads
 from portfolio_api.settings import Settings
@@ -48,6 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = configured_settings
     application.include_router(router)
+    application.include_router(earnings_decision_router)
+    application.include_router(earnings_comparison_router)
 
     @application.middleware("http")
     async def require_server_proxy_token(
