@@ -39,9 +39,17 @@ def _contract_fingerprint(value: s.InvestmentThesisRevisionPublishContract) -> s
 
 
 def publish_investment_thesis_revision(
-    session: Session, value: s.InvestmentThesisRevisionPublishContract
+    session: Session, value: s.InvestmentThesisRevisionPublishContract,
+    *, narrative_reviewer: str | None = None,
 ) -> tuple[InvestmentThesisRevision, Literal["PUBLISHED", "ALREADY_PUBLISHED"]]:
     """Append a complete thesis snapshot using the company's current stream revision as base."""
+    reserved = value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX)
+    if reserved and not narrative_reviewer:
+        raise DomainError("Use the authenticated reviewer for model narrative conditions.", 403)
+    if narrative_reviewer is not None:
+        if not reserved or value.trigger_references:
+            raise DomainError("Review a model condition with direct evidence and a review trigger.", 422)
+        value = value.model_copy(update={"author_id": narrative_reviewer})
     company = session.scalar(
         select(Company).where(Company.id == value.company_id).with_for_update()
     )
