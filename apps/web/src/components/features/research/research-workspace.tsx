@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -52,26 +53,39 @@ export function ResearchWorkspace({
 }: {
   initialView: ResearchView;
 }) {
+  const [workloadOpen, setWorkloadOpen] = useState(false);
+  const showQueue = initialView === "queue" || workloadOpen;
+  const showProposals = initialView === "reviews" || workloadOpen;
   const candidates = useResearch(
     "candidate-pipeline",
     isCandidatePipelineQueue,
+    0,
+    initialView === "pipeline" || workloadOpen,
   );
-  const queue = useResearch("research-queue", isResearchQueue);
+  const queue = useResearch("research-queue", isResearchQueue, 0, showQueue);
   const triggers = useResearch(
     "research-triggers?processing_state=OPEN&limit=100",
     isResearchTriggerReadResult,
+    0,
+    showQueue,
   );
   const modelProposals = useResearch(
     "google-sheets-sync/candidates",
     isModelCandidates,
+    0,
+    showProposals,
   );
   const researchProposals = useResearch(
     "google-sheets-research-sync/candidates",
     isResearchCandidates,
+    0,
+    showProposals,
   );
   const riskProposals = useResearch(
     "google-sheets-risk-sync/candidates",
     isRiskCandidates,
+    0,
+    showProposals,
   );
 
   const openProposalCount = [
@@ -111,42 +125,6 @@ export function ResearchWorkspace({
         }
       />
 
-      <section
-        aria-label="Research workload at a glance"
-        className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4"
-      >
-        <GlanceCard
-          label="Candidate companies"
-          view="pipeline"
-          value={asCount(candidates.data?.length, Boolean(candidates.error))}
-        />
-        <GlanceCard
-          label="Open research reviews"
-          view="queue"
-          value={asCount(queue.data?.counts.open, Boolean(queue.error))}
-        />
-        <GlanceCard
-          label="Agent proposals"
-          view="reviews"
-          value={asCount(
-            proposalDataLoaded ? openProposalCount : undefined,
-            Boolean(
-              modelProposals.error ||
-              researchProposals.error ||
-              riskProposals.error,
-            ),
-          )}
-        />
-        <GlanceCard
-          label="Open evidence triggers"
-          view="queue"
-          value={asCount(
-            triggers.data?.triggers.length,
-            Boolean(triggers.error),
-          )}
-        />
-      </section>
-
       <nav
         aria-label="Research views"
         className="flex max-w-full gap-1 overflow-x-auto border-b"
@@ -177,6 +155,56 @@ export function ResearchWorkspace({
           </Link>
         ))}
       </nav>
+      <details
+        className="rounded-lg border bg-card px-4 py-2.5"
+        onToggle={(event) => setWorkloadOpen(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          Research workload
+        </summary>
+        {workloadOpen && (
+          <div className="mt-3">
+            <section
+              aria-label="Research workload at a glance"
+              className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4"
+            >
+              <GlanceCard
+                label="Candidate companies"
+                view="pipeline"
+                value={asCount(
+                  candidates.data?.length,
+                  Boolean(candidates.error),
+                )}
+              />
+              <GlanceCard
+                label="Open research reviews"
+                view="queue"
+                value={asCount(queue.data?.counts.open, Boolean(queue.error))}
+              />
+              <GlanceCard
+                label="Agent proposals"
+                view="reviews"
+                value={asCount(
+                  proposalDataLoaded ? openProposalCount : undefined,
+                  Boolean(
+                    modelProposals.error ||
+                    researchProposals.error ||
+                    riskProposals.error,
+                  ),
+                )}
+              />
+              <GlanceCard
+                label="Open evidence triggers"
+                view="queue"
+                value={asCount(
+                  triggers.data?.triggers.length,
+                  Boolean(triggers.error),
+                )}
+              />
+            </section>
+          </div>
+        )}
+      </details>
 
       {initialView === "earnings" && <EarningsInboxPanel />}
       {initialView === "pipeline" && (

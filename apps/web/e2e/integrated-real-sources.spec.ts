@@ -141,6 +141,19 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
   ).toBeVisible();
   await capture("portfolio");
   await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByRole("link", { name: "Holdings", exact: true })
+    .click();
+  const listedCompany = overview.companies
+    .find((row) => row.company.id === before.company_id)
+    ?.positions.find((position) => position.listing_id === before.listing_id);
+  if (!listedCompany) throw new Error("Expected company holding is missing.");
+  await page
+    .getByLabel(
+      `Position details for ${listedCompany.ticker} ${listedCompany.venue}`,
+    )
+    .click();
+  await page
     .getByRole("region", { name: "Holdings", exact: true })
     .locator(`a[href^="/company/${before.company_id}"]`)
     .filter({ visible: true })
@@ -155,7 +168,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
     .getByRole("tab", { name: "Prices & history", exact: true })
     .click();
   await expect(
-    page.getByRole("img", { name: "Exact-listing price history for AMZN" }),
+    page.getByRole("slider", { name: "Exact-listing price history for AMZN" }),
   ).toBeVisible();
   await expect(
     page.getByText(/EODHD test-drive data is indicative/),

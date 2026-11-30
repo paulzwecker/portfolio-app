@@ -57,6 +57,10 @@ test("company SEC evidence leads to scoped diagnostics without writes", async ({
       errors.push(`${response.status()} ${new URL(response.url()).pathname}`);
   });
   await page.goto(`/company/${fixture.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const panel = page.getByRole("region", {
     name: "SEC source coverage",
@@ -144,12 +148,28 @@ test("company SEC evidence leads to scoped diagnostics without writes", async ({
   await expect(
     panel.getByRole("button", { name: "Inspect SEC coverage" }),
   ).toBeFocused();
+  const financialNav = page.getByRole("navigation", {
+    name: "Financial information",
+  });
+  await financialNav
+    .getByRole("button", { name: "Statements", exact: true })
+    .click();
   await page.getByLabel("App knowledge cutoff").fill("2024-12-31");
   await expect(panel).toHaveCount(0);
+  await expect(
+    financialNav.getByRole("button", { name: "Filings", exact: true }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Latest known", exact: true }).click();
+  await financialNav
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await expect(panel).toBeVisible();
   await page
     .getByRole("tab", { name: "Filings & evidence", exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "SEC source coverage" })
     .click();
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Inspect SEC coverage" }).click();
@@ -159,6 +179,9 @@ test("company SEC evidence leads to scoped diagnostics without writes", async ({
   await expect(
     page.getByRole("tab", { name: "Financials", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await financialNav
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await expect(panel).toBeVisible();
   await panel
     .getByRole("link", { name: "Open company data diagnostics" })
@@ -250,6 +273,10 @@ test("a changed issuer identity is visible beside the historical refresh", async
       writes.push(req.method());
   });
   await page.goto(`/company/${before.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const panel = page.getByRole("region", {
     name: "SEC source coverage",
@@ -339,6 +366,10 @@ test("a changed issuer identity in a bootstrap remains visible when complete", a
       writes.push(req.method());
   });
   await page.goto(`/company/${before.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const panel = page.getByRole("region", {
     name: "SEC source coverage",
@@ -490,6 +521,10 @@ test("scoped company controls queue only the selected SEC job and retain termina
     },
   );
   await page.goto(`/company/${fixture.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   await expect(
     page.getByText(/SEC eligibility comes from verified holdings/),
@@ -634,6 +669,10 @@ test("company refresh history restores multiple active jobs and rejects a mismat
       }),
   );
   await page.goto(`/company/${fixture.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const controls = page.getByRole("group", {
     name: "Company refresh requests",
@@ -703,6 +742,10 @@ test("company refresh history fails closed on timeout and older API then allows 
     },
   );
   await page.goto(`/company/${fixture.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const controls = page.getByRole("group", {
     name: "Company refresh requests",
@@ -814,6 +857,10 @@ test("a completed older job is recovered after it leaves the bounded history", a
       }),
   );
   await page.goto(`/company/${fixture.company_id}?view=financials`);
+  await page
+    .getByRole("navigation", { name: "Financial information" })
+    .getByRole("button", { name: "Filings", exact: true })
+    .click();
   await page.getByText("Data & refresh", { exact: true }).click();
   const controls = page.getByRole("group", {
     name: "Company refresh requests",

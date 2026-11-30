@@ -19,10 +19,12 @@ function percentage(value: string | null) {
 
 export function DecisionDetailDrawer({
   opportunity,
+  loading,
   open,
   onOpenChange,
 }: {
   opportunity: DecisionOpportunity | null;
+  loading: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -31,9 +33,14 @@ export function DecisionDetailDrawer({
       open={open && opportunity !== null}
       onOpenChange={onOpenChange}
       title={opportunity?.company.name ?? "Decision context"}
-      description="Canonical evidence behind allocation, opportunity and execution context."
+      description="Compare this company’s portfolio weight, expected return and investment timing."
     >
-      {opportunity && (
+      {loading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading the latest decision evidence…
+        </p>
+      )}
+      {!loading && opportunity && (
         <div className="space-y-5">
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary">

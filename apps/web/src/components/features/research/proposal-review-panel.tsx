@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -319,8 +320,13 @@ export function ProposalReviewPanel({
     });
   }
 
+  const proposalPage = useListPage(
+    proposals,
+    [view, lifecycle, search].join("|"),
+  );
   const selected =
-    proposals.find((item) => item.key === selectedKey) ?? proposals[0];
+    proposalPage.items.find((item) => item.key === selectedKey) ??
+    proposalPage.items[0];
   return (
     <section aria-labelledby="proposal-review-heading" className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -423,7 +429,7 @@ export function ProposalReviewPanel({
       {universe.error && (
         <p className="text-xs text-muted-foreground">
           Company names are unavailable for some submissions; canonical company
-          IDs and source references remain visible.
+          Open an individual proposal to inspect its source.
         </p>
       )}
       {proposals.length === 0 ? (
@@ -435,7 +441,7 @@ export function ProposalReviewPanel({
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(250px,0.82fr)_minmax(0,1.5fr)]">
           <div className="space-y-2" aria-label="Research proposals">
-            {proposals.map((item) => (
+            {proposalPage.items.map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -458,6 +464,7 @@ export function ProposalReviewPanel({
                 </span>
               </button>
             ))}
+            <ListPagination list={proposalPage} label="proposals" />
           </div>
           {selected && (
             <ProposalDetail

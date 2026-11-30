@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import {
   AllocationGapChart,
   gapDirection,
@@ -81,6 +83,11 @@ export function AllocationComparison({
   rows: CompanyPortfolioContext[];
   onSelect: (companyId: string) => void;
 }) {
+  const [companyFilter, setCompanyFilter] = useState("");
+  const filtered = rows.filter((row) =>
+    row.company.name.toLowerCase().includes(companyFilter.trim().toLowerCase()),
+  );
+  const companies = useListPage(filtered, companyFilter, 6);
   const columns = [
     {
       id: "company",
@@ -194,13 +201,29 @@ export function AllocationComparison({
           unavailable.
         </div>
       )}
-      <AllocationGapChart rows={rows} />
+      {overview.target_revision?.status === "ACCEPTED" &&
+        overview.valuation_status === "VALUED" && (
+          <AllocationGapChart rows={rows} onSelect={onSelect} />
+        )}
+      {rows.length > 6 && (
+        <label className="block max-w-sm text-xs font-medium">
+          Find a company
+          <input
+            type="search"
+            className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+            value={companyFilter}
+            onChange={(event) => setCompanyFilter(event.target.value)}
+            placeholder="Company name"
+          />
+        </label>
+      )}
       <ResponsiveDataTable
         caption="Current versus strategic allocation"
-        rows={rows}
+        rows={companies.items}
         getRowKey={(row) => row.company.id}
         columns={columns}
       />
+      <ListPagination list={companies} label="allocation companies" />
       <section aria-labelledby="funding-context-title" className="space-y-2">
         <h3 id="funding-context-title" className="text-sm font-semibold">
           Cash and funding context

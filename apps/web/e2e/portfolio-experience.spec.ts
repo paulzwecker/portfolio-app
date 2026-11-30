@@ -95,22 +95,32 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     page.getByRole("button", { name: /Sector · unavailable/ }),
   ).toHaveCount(0);
+  const sections = page.getByRole("navigation", { name: "Portfolio sections" });
+  await expect(
+    sections.getByRole("link", { name: "Overview", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { name: "Cumulative security gain / loss" }),
+  ).toHaveCount(0);
+  await sections
+    .getByRole("link", { name: "Performance", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Cumulative security gain / loss" }),
   ).toBeVisible();
   const slider = page.getByRole("slider", {
     name: "Inspect a performance date",
   });
-  await expect(slider).toHaveAttribute("max", "3");
+  await expect(slider).toHaveAttribute("aria-valuemax", "3");
   await page.getByRole("button", { name: "YTD", exact: true }).click();
-  await expect(slider).toHaveAttribute("max", "2");
+  await expect(slider).toHaveAttribute("aria-valuemax", "2");
   await expect(
     page.getByRole("button", { name: "YTD", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await slider.focus();
   await slider.press("ArrowLeft");
   await expect(
-    page.getByText("Mark unavailable", { exact: true }),
+    page.getByRole("tooltip").getByText("Mark unavailable", { exact: true }),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Holdings", exact: true }).click();
@@ -126,12 +136,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     page.getByText("SPYY · XETRA · EUR").filter({ visible: true }).first(),
   ).toBeVisible();
-  const listingDetails = page
-    .getByText("SPYY · XETRA · EUR", { exact: true })
-    .filter({ visible: true })
-    .first()
-    .locator("..")
-    .getByText("Listing details", { exact: true });
+  const listingDetails = page.getByLabel("Position details for SPYY XETRA");
   await expect(
     page
       .getByText("Listing 20000000-0000-4000-8000-000000000022")
@@ -144,8 +149,12 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  const pages = page.getByRole("navigation", { name: "holdings pages" });
+  await expect(pages.getByText("1–12 of 22")).toBeVisible();
+  await pages.getByRole("button", { name: "Next holdings" }).click();
+  await expect(pages.getByText("13–22 of 22")).toBeVisible();
   const fxDisclosure = page
-    .getByLabel("FX details for T02 NASDAQ")
+    .getByLabel("Position details for T02 NASDAQ")
     .filter({ visible: true });
   await fxDisclosure.click();
   const fxDetails = fxDisclosure.locator("..");
@@ -162,33 +171,42 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     });
   }
   await page.getByLabel("Sort holdings by").selectOption("company");
+  await page
+    .getByRole("button", { name: "Sort ascending", exact: true })
+    .click();
   await expect(page.getByText("Fixture issuer 01").first()).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Find a position" });
   await search.fill("SPYY");
   await expect(
-    page.getByRole("status").filter({ hasText: "1 of 22 rows shown" }),
+    page.getByRole("status").filter({ hasText: "1 of 22 matches" }),
   ).toBeVisible();
   await expect(
     page.getByText("SPYY · XETRA · EUR").filter({ visible: true }).first(),
   ).toBeVisible();
   await search.fill("no-such-listing");
   await expect(
-    page.getByRole("status").filter({ hasText: "0 of 22 rows shown" }),
+    page.getByRole("status").filter({ hasText: "0 of 22 matches" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "22 of 22 rows shown" }),
-  ).toBeVisible();
+  await expect(pages.getByText("1–12 of 22")).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
-    page.getByRole("heading", { name: "Portfolio at a glance" }),
-  ).toBeVisible();
+    sections.getByRole("link", { name: "Holdings", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
-    page.locator(
-      '[aria-label="Portfolio holdings and current valuation, mobile view"] > div > dl',
-    ),
-  ).toHaveCount(22);
+    page
+      .getByRole("list", { name: "Portfolio holdings and current valuation" })
+      .locator(":scope > li"),
+  ).toHaveCount(12);
+  await sections.getByRole("link", { name: "Allocation", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Current composition" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    sections.getByRole("link", { name: "Holdings", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

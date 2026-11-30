@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DemoNotice } from "@/components/app/demo-notice";
 import { PageHeader as PageTitle } from "@/components/app/page-header";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -384,13 +385,28 @@ export default function UniversePage() {
       setRankRunPending(false);
     }
   }
+  const resultKey = JSON.stringify([
+    search,
+    lifecycle,
+    focus,
+    scoreState,
+    rankingFocus,
+    rankingState,
+    returnCohort,
+    priceState,
+    modelState,
+    momentumState,
+    paceState,
+    sort,
+  ]);
+  const companyPage = useListPage(companies, resultKey, 15);
   return (
     <>
       <PageTitle
         title="Universe"
         description="Compare the companies in your portfolio and watchlist."
       />
-      <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="mb-2 grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <label className="text-xs font-medium">
           Company name
           <input
@@ -407,7 +423,7 @@ export default function UniversePage() {
             onChange={(event) => setLifecycle(event.target.value)}
             className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
           >
-            <option value="">All lifecycle states</option>
+            <option value="">All stages</option>
             {lifecycleStates.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -600,46 +616,46 @@ export default function UniversePage() {
             </label>
           )}
         </div>
-      </details>
-      {(rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
-        <details className="mb-5 rounded-xl border bg-card">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-            Ranking review
-          </summary>
-          <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-end">
-            <label className="min-w-0 flex-1 text-xs font-medium">
-              Ranking run reason
-              <input
-                value={rankRunReason}
-                onChange={(event) => setRankRunReason(event.target.value)}
-                maxLength={1000}
-                className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
-              />
-            </label>
-            <Button
-              type="button"
-              onClick={recordSelectedRank}
-              disabled={rankRunPending || !rankRunReason.trim()}
-              className="shrink-0"
-            >
-              {rankRunPending
-                ? "Recording rank…"
-                : `Record ${rankingLabels[rankingFocus]}`}
-            </Button>
-            <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
-              {rankingFocus === "RESEARCH"
-                ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
-                : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
-              Each run is an immutable snapshot of inputs available now.
-            </p>
-            {rankRunError && (
-              <p role="alert" className="basis-full text-xs text-destructive">
-                {rankRunError}
+        {(rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
+          <details className="m-3 rounded-xl border bg-card">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+              Ranking review
+            </summary>
+            <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-end">
+              <label className="min-w-0 flex-1 text-xs font-medium">
+                Ranking run reason
+                <input
+                  value={rankRunReason}
+                  onChange={(event) => setRankRunReason(event.target.value)}
+                  maxLength={1000}
+                  className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
+                />
+              </label>
+              <Button
+                type="button"
+                onClick={recordSelectedRank}
+                disabled={rankRunPending || !rankRunReason.trim()}
+                className="shrink-0"
+              >
+                {rankRunPending
+                  ? "Recording rank…"
+                  : `Record ${rankingLabels[rankingFocus]}`}
+              </Button>
+              <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
+                {rankingFocus === "RESEARCH"
+                  ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
+                  : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
+                Each run is an immutable snapshot of inputs available now.
               </p>
-            )}
-          </div>
-        </details>
-      )}
+              {rankRunError && (
+                <p role="alert" className="basis-full text-xs text-destructive">
+                  {rankRunError}
+                </p>
+              )}
+            </div>
+          </details>
+        )}
+      </details>
       {!state.data ? (
         <PendingOrError {...state} />
       ) : (
@@ -655,8 +671,16 @@ export default function UniversePage() {
               selected.
             </p>
           )}
-          <p role="status" className="mb-4 text-xs text-muted-foreground">
-            {companies.length} businesses shown
+          <p
+            id="universe-results"
+            role="status"
+            tabIndex={-1}
+            className="mb-3 scroll-mt-20 text-xs text-muted-foreground"
+          >
+            {companies.length}{" "}
+            {companies.length === 1 ? "company" : "companies"}
+            {companyPage.pages > 1 &&
+              ` · showing ${companyPage.start + 1}–${companyPage.start + companyPage.items.length}`}
             {sort !== "name" && " · unavailable values appear last"}
           </p>
           {companies.length === 0 && (
@@ -680,7 +704,7 @@ export default function UniversePage() {
                 <span className="text-right">3M return</span>
                 <span className="text-right">{scoreLabels[focus]}</span>
               </div>
-              {companies.map(
+              {companyPage.items.map(
                 ({
                   company,
                   scores,
@@ -1251,6 +1275,7 @@ export default function UniversePage() {
               )}
             </div>
           )}
+          <ListPagination list={companyPage} label="Company list" />
         </>
       )}
     </>

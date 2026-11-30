@@ -1838,3 +1838,57 @@ it.each(["preview", "publish"])(
     expect(fetcher).not.toHaveBeenCalled();
   },
 );
+
+it("forwards only corporate action read parameters and validates the listing of every action", async () => {
+  const path = ["listings", id, "corporate-actions"];
+  const query = new URLSearchParams({
+    limit: "500",
+    as_of: "2026-10-05",
+    known_at: "2026-10-05T12:00:00Z",
+    ignored: "private",
+  });
+  const action = {
+    id,
+    listing_id: id,
+    source_action_id: "fixture:split",
+    provider: "fixture",
+    action_type: "STOCK_SPLIT",
+    effective_date: "2026-10-01T00:00:00Z",
+    observed_at: null,
+    ratio_before: "1",
+    ratio_after: "2",
+    cash_amount: null,
+    cash_currency: null,
+    provider_cash_amount: null,
+    provider_cash_currency: null,
+    source_url: null,
+    notes: null,
+    verified: false,
+  };
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json([action]))
+    .mockResolvedValueOnce(
+      Response.json([
+        { ...action, listing_id: "22222222-2222-4222-8222-222222222222" },
+      ]),
+    )
+    .mockResolvedValueOnce(
+      Response.json([{ ...action, effective_date: "undated" }]),
+    );
+  vi.stubGlobal("fetch", mock);
+  const request = () =>
+    new Request(`http://localhost/api/research/${path.join("/")}?${query}`);
+  const first = await GET(request(), context(path));
+  expect(first.status).toBe(200);
+  expect(await first.json()).toEqual([action]);
+  const endpoint = mock.mock.calls[0][0] as URL;
+  expect(endpoint.pathname).toBe(`/v1/${path.join("/")}`);
+  expect(Object.fromEntries(endpoint.searchParams)).toEqual({
+    limit: "500",
+    as_of: "2026-10-05",
+    known_at: "2026-10-05T12:00:00Z",
+  });
+  expect((await GET(request(), context(path))).status).toBe(503);
+  expect((await GET(request(), context(path))).status).toBe(503);
+});

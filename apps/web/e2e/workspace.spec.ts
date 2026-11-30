@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { portfolioFixture, portfolioId } from "./fixtures/portfolio";
 
 const healthy = {
   status: "ok",
@@ -6,6 +7,54 @@ const healthy = {
   schema: "current",
   checked_at: "2026-10-04T10:00:00Z",
 };
+
+test("overview links dated portfolio figures and exposures to their detail views", async ({
+  page,
+}) => {
+  const snapshot = portfolioFixture();
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [snapshot.portfolio] }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: snapshot }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/gain-history`,
+    (route) =>
+      route.fulfill({ status: 404, json: { detail: "No published series" } }),
+  );
+  await page.goto("/");
+  const summary = page.getByRole("region", { name: "Portfolio snapshot" });
+  await expect(
+    summary.getByRole("link", { name: /Portfolio value/ }),
+  ).toHaveAttribute("href", "/portfolio#holdings-confirmation");
+  await expect(
+    summary.getByRole("link", { name: /Holdings 22/i }),
+  ).toHaveAttribute("href", "/portfolio#portfolio-holdings");
+  const gaps = page.getByRole("region", { name: "Investment gaps" });
+  await expect(
+    gaps.getByRole("link", { name: /Review adding.*Fixture issuer 01/ }),
+  ).toHaveAttribute(
+    "href",
+    `/portfolio/${portfolioId}/decisions?company=${snapshot.companies[0].company.id}`,
+  );
+  await expect(gaps.getByRole("link", { name: /Review exiting/ })).toHaveCount(
+    0,
+  );
+  await expect(gaps.getByRole("link", { name: "All gaps" })).toHaveAttribute(
+    "href",
+    "/portfolio#portfolio-allocation",
+  );
+  const leaders = page.getByRole("region", { name: "Largest exposures" });
+  await expect(leaders.getByRole("listitem")).toHaveCount(5);
+  await expect(
+    leaders.getByRole("link", { name: /Fixture issuer 01/ }),
+  ).toHaveAttribute("href", /company\//);
+  await leaders.getByRole("link", { name: "Allocation" }).click();
+  await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
+  await expect(page.locator("#portfolio-allocation")).toBeVisible();
+});
 
 test("empty workspace is usable without horizontal overflow", async ({
   page,
@@ -548,6 +597,11 @@ test("recurring operations status explains partial provider work and fits mobile
       .getByRole("region", { name: "Operational summary" })
       .getByText("RUNNING", { exact: true }),
   ).toBeVisible();
+  await page
+    .getByText("Workbook connections and proposals", { exact: true })
+    .click();
+  await page.getByText("Request a data refresh", { exact: true }).click();
+  await page.getByText("Research delivery history", { exact: true }).click();
   await expect(
     page.getByRole("heading", {
       name: "Workbook synchronization and proposal intake",
@@ -679,7 +733,9 @@ test("imported workbook data appears in the live portfolio and universe flows", 
   ).toBeVisible();
   await expect(page.getByText(/SPYY · ETR · EUR/)).toBeVisible();
   await page.goto("/universe");
-  await expect(page.getByRole("status")).toContainText("219 businesses shown");
+  await expect(page.getByRole("status")).toContainText(
+    "219 companies · showing 1–15",
+  );
   await page.getByRole("button", { name: "Details for AAON, Inc." }).click();
   await expect(
     page.getByText("Published valuation and return outputs").first(),
@@ -743,7 +799,7 @@ test("listing-specific market facts keep ordinary shares and ADR quotes distinct
   await expect(marketFacts.getByText("200-day average").first()).toBeVisible();
   await expect(
     marketFacts
-      .getByRole("img", {
+      .getByRole("slider", {
         name: "Recent split-adjusted daily closing prices",
       })
       .first(),

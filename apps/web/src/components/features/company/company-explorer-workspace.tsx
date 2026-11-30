@@ -7,6 +7,7 @@ import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
+import { CompanyDisclosure } from "./company-disclosure";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
 import { CompanyResearchEvidenceWorkspace } from "@/components/features/company/company-research-evidence-workspace";
@@ -151,7 +152,13 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
               companyId={detail.company.id}
               companyName={detail.company.name}
             />
-            <CompanyInvestmentQuality companyId={detail.company.id} />
+            <CompanyDisclosure
+              title="Business quality scores"
+              description="Durability, quality, execution and risk"
+              aliases="investment-quality"
+            >
+              <CompanyInvestmentQuality companyId={detail.company.id} />
+            </CompanyDisclosure>
           </>
         )}
         {view === "research" && (

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { CompanyDisclosure } from "./company-disclosure";
+import { useState } from "react";
 import { ArrowRight, FileQuestion, History, ShieldAlert } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -375,32 +376,11 @@ function InvestmentCaseSummary({
   companyId: string;
   revision: InvestmentThesisRevision;
 }) {
-  const groups = useMemo(() => {
-    const grouped = new Map<string, InvestmentThesisClaim[]>();
-    revision.claims.forEach((claim) => {
-      const key = thesisClaimGroupLabel(claim.claim_type);
-      const claims = grouped.get(key) ?? [];
-      claims.push(claim);
-      grouped.set(key, claims);
-    });
-    return grouped;
-  }, [revision.claims]);
-
-  const cards = [
-    ["Advantage & durability", groups.get("Advantage & durability")],
-    ["Growth & reinvestment", groups.get("Growth & reinvestment")],
-    ["Risks & thesis breakers", groups.get("Risks & thesis breakers")],
-    ["Unresolved questions", groups.get("Open questions")],
-  ] as const;
-
   return (
     <Card className="shadow-none">
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Investment case at a glance
-            </p>
             <CardTitle className="mt-1 text-xl">
               {revision.thesis_statement}
             </CardTitle>
@@ -416,8 +396,7 @@ function InvestmentCaseSummary({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span>Revision {revision.revision_number}</span>
           <span>Observed {dateTime(revision.observed_at)}</span>
-          <span>Recorded {dateTime(revision.recorded_at)}</span>
-          <span>Source · {revision.source_id}</span>
+          <span>{revision.claims.length} claims</span>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -435,31 +414,14 @@ function InvestmentCaseSummary({
             </p>
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {cards.map(([label, claims]) => (
-            <div key={label} className="rounded-md border bg-muted/20 p-3">
-              <h3 className="text-sm font-semibold">{label}</h3>
-              {claims && claims.length > 0 ? (
-                <ul className="mt-2 space-y-2">
-                  {claims.slice(0, 2).map((claim) => (
-                    <li key={claim.id} className="text-sm leading-5">
-                      <span className="font-medium">{claim.statement}</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {statusLabel(claim.status)} ·{" "}
-                        {statusLabel(claim.confidence)} confidence ·{" "}
-                        {claimSummary(claim)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  No structured claim recorded.
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer font-medium">
+            Thesis source
+          </summary>
+          <p className="mt-2 break-words">
+            {revision.source_id} · Recorded {dateTime(revision.recorded_at)}
+          </p>
+        </details>
         <div className="flex flex-wrap gap-2 border-t pt-3">
           <Link
             href={`/company/${encodeURIComponent(companyId)}?view=financials`}
@@ -828,12 +790,12 @@ function ThesisStream({
   return (
     <div className="space-y-5">
       <InvestmentCaseSummary companyId={companyId} revision={revision} />
-      <PageSection
+      <CompanyDisclosure
         title="Claims & evidence"
-        description="Open a claim to see the evidence for and against it."
+        description={`${revision.claims.length} claims · ${revision.claims.reduce((sum, claim) => sum + claim.evidence.length, 0)} linked evidence entries`}
       >
         <ClaimExplorer claims={revision.claims} />
-      </PageSection>
+      </CompanyDisclosure>
       <RevisionHistory stream={stream} />
     </div>
   );
@@ -854,10 +816,7 @@ export function CompanyInvestmentThesis({
 
   return (
     <section id="investment-thesis" className="scroll-mt-5">
-      <PageSection
-        title="Investment thesis"
-        description="The investment case, the evidence behind it and the risks that could change it."
-      >
+      <PageSection title="Investment thesis">
         {!state.data ? (
           <PendingOrError {...state} />
         ) : state.data.streams.length === 0 ? (
@@ -867,11 +826,13 @@ export function CompanyInvestmentThesis({
               description="A reviewed investment case has yet to be recorded for this company."
               icon={<FileQuestion aria-hidden="true" className="size-4" />}
             />
-            <ResearchFollowUp
-              companyId={companyId}
-              companyName={companyName}
-              queue={queue}
-            />
+            <CompanyDisclosure title="Research follow-up">
+              <ResearchFollowUp
+                companyId={companyId}
+                companyName={companyName}
+                queue={queue}
+              />
+            </CompanyDisclosure>
           </div>
         ) : (
           <div className="space-y-8">
@@ -885,11 +846,13 @@ export function CompanyInvestmentThesis({
                 <ThesisStream companyId={companyId} stream={stream} />
               </div>
             ))}
-            <ResearchFollowUp
-              companyId={companyId}
-              companyName={companyName}
-              queue={queue}
-            />
+            <CompanyDisclosure title="Research follow-up">
+              <ResearchFollowUp
+                companyId={companyId}
+                companyName={companyName}
+                queue={queue}
+              />
+            </CompanyDisclosure>
           </div>
         )}
       </PageSection>

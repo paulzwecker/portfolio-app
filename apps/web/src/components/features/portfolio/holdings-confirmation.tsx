@@ -56,20 +56,25 @@ export function HoldingsConfirmation({
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>
-            Whole-portfolio ownership transferred at{" "}
+            Your ledger has supplied holdings since{" "}
             {overview.holdings_authority.cutover_at
               ? date(overview.holdings_authority.cutover_at)
               : "an unavailable date"}
-            . Review settled activity and ending statements before publishing a
-            subsequent snapshot.
+            . Review settled transactions and ending balances before updating
+            holdings.
           </p>
-          <p className="break-all text-xs text-muted-foreground">
-            Publication {overview.holdings_authority.publication_id}
-          </p>
-          <p className="break-all text-xs text-muted-foreground">
-            Original opening snapshot{" "}
-            {overview.holdings_authority.opening_snapshot_id}
-          </p>
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer font-medium">
+              Publication details
+            </summary>
+            <p className="mt-2 break-all">
+              Publication {overview.holdings_authority.publication_id}
+            </p>
+            <p className="break-all text-xs text-muted-foreground">
+              Original opening snapshot{" "}
+              {overview.holdings_authority.opening_snapshot_id}
+            </p>
+          </details>
           <Link
             className="inline-flex min-h-10 items-center underline"
             href="/portfolio/ledger"
@@ -166,9 +171,8 @@ export function HoldingsConfirmation({
         <span>
           <span className="block text-sm font-semibold">Confirm holdings</span>
           <span className="mt-1 block text-xs text-muted-foreground">
-            Latest snapshot {date(snapshot.effective_at)} ·{" "}
-            {snapshot.positions.length} listing rows ·{" "}
-            {snapshot.cash_positions.length} cash currencies
+            As of {date(snapshot.effective_at)} · {snapshot.positions.length}{" "}
+            positions · {snapshot.cash_positions.length} cash currencies
           </span>
         </span>
         <Badge
@@ -183,11 +187,9 @@ export function HoldingsConfirmation({
       </summary>
       <div className="border-t p-4 sm:p-5">
         <p className="mb-4 max-w-4xl text-xs leading-5 text-muted-foreground">
-          Review exact listing quantities and cash in each currency. This action
-          appends a new immutable snapshot; it does not change the prior record,
-          accepted targets or market prices. Set a fully exited listing to 0.
-          The form starts with the listings and cash currencies in the latest
-          snapshot.
+          Confirm the quantity of each security and the cash balance in each
+          currency. Enter 0 for a position you have closed. Saving records a
+          new, dated confirmation.
         </p>
         <div className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

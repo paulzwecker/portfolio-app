@@ -198,9 +198,7 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
     scale: "css",
   });
   if (identity.scenario === "valued") {
-    await page
-      .getByRole("link", { name: "Allocation & exposure", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Allocation", exact: true }).click();
     const gaps = page.getByRole("region", { name: "Largest strategic gaps" });
     await expect(
       gaps.getByRole("link", { name: "Synthetic Example Corporation" }),
@@ -217,6 +215,10 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
       scale: "css",
     });
   }
+  await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByRole("link", { name: "Overview", exact: true })
+    .click();
   await page.getByText("Valuation details", { exact: false }).first().click();
   await page.getByRole("link", { name: "Review prices and FX" }).click();
   const panel = page.getByRole("region", {
@@ -231,6 +233,7 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
         ? "PARTIAL"
         : "UNAVAILABLE";
   await expect(panel.getByText(state, { exact: true })).toBeVisible();
+  await page.getByText("Request a data refresh", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();

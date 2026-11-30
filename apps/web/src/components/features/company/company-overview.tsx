@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { companyResearchHref } from "./company-navigation";
-import { PriceHistoryChart } from "./price-history-chart";
+import { CompanyDisclosure } from "./company-disclosure";
+import { CompanyPriceComparison } from "./company-price-comparison";
 import type { CompanyView } from "./company-view-tabs";
 import { useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { AttentionCenter } from "@/components/attention-center";
 import { EmptyState } from "@/components/app/empty-state";
-import { MetricCard } from "@/components/app/metric-card";
-import { MetricGroup } from "@/components/app/metric-group";
+import { CompanyPositionContext } from "./company-position-context";
 import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
@@ -18,16 +18,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyExecutionPace,
+  isCompanyExpectedReturnHistory,
   isCompanyInvestmentThesis,
   isCompanyModelOutputsCurrent,
-  isCompanyRankings,
   isScoreCurrents,
   lifecycleStates,
   type CompanyDetail,
   type CompanyInvestmentThesis,
   type CompanyModelOutputsCurrent,
   type InvestmentThesisRevision,
-  type CompanyRankings,
   type Lifecycle,
   type ListingMarketData,
   type ScoreCurrent,
@@ -99,30 +98,12 @@ function firstClaim(
   );
 }
 
-function currentRankLabel(rankings: CompanyRankings | undefined, type: string) {
-  const ranking = rankings?.current.find(
-    (item) => item.definition.ranking_type === type,
-  );
-  if (!ranking?.run) return "No run";
-  if (!ranking.entry) return "Unavailable";
-  return ranking.entry.status === "RANKED" && ranking.entry.position
-    ? `#${ranking.entry.position}`
-    : statusLabel(ranking.entry.status);
-}
-
 function modelReturnLabel(model: ReturnType<typeof selectPrimaryModelOutput>) {
   if (model?.snapshot.return_methodology?.perspective === "EQUITY")
     return "Expected shareholder IRR";
   if (model?.snapshot.return_methodology?.perspective === "ENTERPRISE")
     return "Expected enterprise IRR";
   return "Expected return";
-}
-
-function modelReturnNote(model: ReturnType<typeof selectPrimaryModelOutput>) {
-  if (!model) return "No accepted model output";
-  if (model.snapshot.expected_cash_flow_irr === null)
-    return "No expected return recorded";
-  return model.snapshot.return_methodology?.title ?? "Return basis unavailable";
 }
 
 export function CompanyOverview({
@@ -139,15 +120,19 @@ export function CompanyOverview({
   fromPortfolio: boolean;
 }) {
   const useNativeHistory =
-    market?.history.length === 0 && Boolean(market.native_history?.length);
-  const priceHistory = useNativeHistory
-    ? market?.native_history
-    : market?.history;
-  const hasPriceHistory =
-    (priceHistory?.length ?? 0) > 1 &&
-    (useNativeHistory
-      ? !market?.native_history_reason
-      : !market?.analytics.input_issues?.length);
+    market?.history.length === 0 &&
+    (Boolean(market.native_history?.length) ||
+      (market.latest?.split_adjusted_close == null &&
+        market.latest?.native_close != null));
+  const history = useNativeHistory ? market?.native_history : market?.history;
+  const priceHistory = history?.length
+    ? history
+    : market?.latest?.price_kind === "DAILY_CLOSE" &&
+        (market.latest.data_quality === "PASS" ||
+          market.latest.data_quality === "PASS_VERIFIED_FALLBACK")
+      ? [market.latest]
+      : [];
+  const hasPriceHistory = Boolean(market);
   const companyId = detail.company.id;
   const allocation = detail.portfolio_context;
   const researchHref = (view: CompanyView) =>
@@ -160,13 +145,13 @@ export function CompanyOverview({
     `companies/${encodeURIComponent(companyId)}/thesis`,
     isCompanyInvestmentThesis,
   );
+  const expectedState = useResearch(
+    `companies/${encodeURIComponent(companyId)}/expected-return-history`,
+    isCompanyExpectedReturnHistory,
+  );
   const models = useResearch(
     `companies/${encodeURIComponent(companyId)}/model-outputs/current`,
     isCompanyModelOutputsCurrent,
-  );
-  const rankings = useResearch(
-    `companies/${encodeURIComponent(companyId)}/rankings`,
-    isCompanyRankings,
   );
   const execution = useResearch(
     `companies/${encodeURIComponent(companyId)}/execution-pace`,
@@ -187,11 +172,6 @@ export function CompanyOverview({
   const growth = firstClaim(revision, ["GROWTH_DRIVER"]);
   const riskClaim = firstClaim(revision, ["PRINCIPAL_RISK", "THESIS_BREAKER"]);
   const openQuestion = firstClaim(revision, ["UNRESOLVED_QUESTION"]);
-  const pace = execution.data?.current?.decision;
-  const paceStatus = pace?.decision_status ?? "UNAVAILABLE";
-  const portfolioRank = currentRankLabel(rankings.data, "PORTFOLIO");
-  const watchlistRank = currentRankLabel(rankings.data, "WATCHLIST");
-  const researchRank = currentRankLabel(rankings.data, "RESEARCH");
   const thesisCoverageStatus = revision
     ? "AVAILABLE"
     : thesis.error || thesis.data
@@ -214,118 +194,17 @@ export function CompanyOverview({
       <div
         className={
           hasPriceHistory
-            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
+            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
             : ""
         }
       >
-        <PageSection id="company-overview-title" title="Investment summary">
-          <MetricGroup
-            label="Current investment summary"
-            columns={
-              hasPriceHistory ? 2 : model && pace ? 4 : model || pace ? 3 : 2
-            }
-          >
-            <MetricCard
-              label="Portfolio position"
-              value={
-                allocation?.current_weight === null ||
-                allocation?.current_weight === undefined
-                  ? detail.positions.length > 0
-                    ? "Held · unvalued"
-                    : "Not held"
-                  : compactPercent(allocation.current_weight)
-              }
-              note={
-                detail.target_weight === null
-                  ? "No strategic target recorded"
-                  : `Target ${compactPercent(detail.target_weight)} · gap ${compactPercent(allocation?.allocation_gap)}`
-              }
-            />
-            <MetricCard
-              label="Strategic target"
-              value={compactPercent(detail.target_weight, "No target")}
-              note="Long-term portfolio weight"
-            />
-            {model && (
-              <MetricCard
-                label={modelReturnLabel(model)}
-                value={compactPercent(model?.snapshot.expected_cash_flow_irr)}
-                note={
-                  (models.data?.models.length ?? 0) > 1
-                    ? "Select an independent model in Valuation"
-                    : modelReturnNote(model)
-                }
-                tone={model ? "default" : "warning"}
-              />
-            )}
-            {pace && (
-              <MetricCard
-                label="Execution pace"
-                value={pace?.pace ?? paceStatus}
-                note={`Portfolio ${portfolioRank} · Watchlist ${watchlistRank} · Research ${researchRank}`}
-                tone={
-                  pace?.decision_status === "AVAILABLE" ? "positive" : "warning"
-                }
-              />
-            )}
-          </MetricGroup>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Available research</span>
-            <StatusIndicator
-              status={thesisCoverageStatus}
-              label={thesisCoverageLabel}
-            />
-            <StatusIndicator
-              status={
-                models.data?.status ??
-                (models.error ? "UNAVAILABLE" : "REFRESHING")
-              }
-              label={
-                models.data?.status === "NO_MODEL"
-                  ? "No accepted model"
-                  : `Model ${statusLabel(models.data?.status ?? (models.error ? "UNAVAILABLE" : "REFRESHING"))}`
-              }
-            />
-            <StatusIndicator
-              status={
-                hasAssessments
-                  ? "AVAILABLE"
-                  : scores.data
-                    ? "UNAVAILABLE"
-                    : scores.error
-                      ? "UNAVAILABLE"
-                      : "REFRESHING"
-              }
-              label={
-                hasAssessments
-                  ? "Quality assessments"
-                  : scores.data
-                    ? "Quality not assessed"
-                    : scores.error
-                      ? "Scores unavailable"
-                      : "Scores loading"
-              }
-            />
-            <StatusIndicator
-              status={allocation?.allocation_status ?? "UNAVAILABLE"}
-              label={
-                allocation
-                  ? statusLabel(allocation.allocation_status)
-                  : "Portfolio context unavailable"
-              }
-            />
-          </div>
-        </PageSection>
-        {hasPriceHistory && market && priceHistory && (
+        {market && (
           <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-2">
               <div>
-                <CardTitle className="text-base">
-                  {market.listing.ticker} closing prices
-                </CardTitle>
+                <CardTitle className="text-base">Price & fair value</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {market.listing.venue} ·{" "}
+                  {market.listing.ticker} · {market.listing.venue} ·{" "}
                   {useNativeHistory
                     ? "Unadjusted native closes"
                     : "Split-adjusted closes"}
@@ -337,7 +216,10 @@ export function CompanyOverview({
               />
             </CardHeader>
             <CardContent>
-              <PriceHistoryChart
+              <CompanyPriceComparison
+                key={market.listing.id}
+                allowRange
+                valuationState={expectedState}
                 market={market}
                 observations={priceHistory}
                 native={useNativeHistory}
@@ -346,348 +228,438 @@ export function CompanyOverview({
             </CardContent>
           </Card>
         )}
+        <PageSection id="company-overview-title" title="Investment summary">
+          <CompanyPositionContext
+            detail={detail}
+            listingId={listingId}
+            history={expectedState.data}
+            historyError={expectedState.error}
+            execution={execution.data}
+            researchHref={researchHref("research")}
+            valuationHref={researchHref("valuation")}
+          />
+          <details className="mt-3 rounded-lg border px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium">
+              Research coverage
+            </summary>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <StatusIndicator
+                status={thesisCoverageStatus}
+                label={thesisCoverageLabel}
+              />
+              <StatusIndicator
+                status={
+                  models.data?.status ??
+                  (models.error ? "UNAVAILABLE" : "REFRESHING")
+                }
+                label={
+                  models.data?.status === "NO_MODEL"
+                    ? "No accepted model"
+                    : `Model ${statusLabel(models.data?.status ?? (models.error ? "UNAVAILABLE" : "REFRESHING"))}`
+                }
+              />
+              <StatusIndicator
+                status={
+                  hasAssessments
+                    ? "AVAILABLE"
+                    : scores.data
+                      ? "UNAVAILABLE"
+                      : scores.error
+                        ? "UNAVAILABLE"
+                        : "REFRESHING"
+                }
+                label={
+                  hasAssessments
+                    ? "Quality assessments"
+                    : scores.data
+                      ? "Quality not assessed"
+                      : scores.error
+                        ? "Scores unavailable"
+                        : "Scores loading"
+                }
+              />
+            </div>
+          </details>
+        </PageSection>
       </div>
 
-      <div
-        className={`grid items-start gap-4 ${showThesis && showModels ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : ""}`}
+      {(showThesis || showModels) && (
+        <CompanyDisclosure
+          title="Investment case and valuation"
+          description={
+            revision?.thesis_statement ??
+            (model
+              ? `${modelReturnLabel(model)} · ${compactPercent(model.snapshot.expected_cash_flow_irr)}`
+              : undefined)
+          }
+        >
+          <div
+            className={`grid items-start gap-4 ${showThesis && showModels ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : ""}`}
+          >
+            {showThesis && (
+              <Card className="min-w-0 shadow-none">
+                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
+                  <div>
+                    <CardTitle className="text-base">Investment case</CardTitle>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Accepted thesis, strongest support and the most important
+                      open question.
+                    </p>
+                  </div>
+                  {revision ? (
+                    <StatusIndicator
+                      status={revision.confidence}
+                      label={`${statusLabel(revision.confidence)} confidence`}
+                    />
+                  ) : null}
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {revision?.thesis_statement ? (
+                    <p className="max-w-3xl text-base leading-7">
+                      {revision.thesis_statement}
+                    </p>
+                  ) : thesis.error ? (
+                    <EmptyState
+                      title="Thesis unavailable"
+                      description="The accepted thesis could not be verified. Review the Research & Evidence view before drawing an investment conclusion."
+                    />
+                  ) : !thesis.data ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Loading accepted thesis…
+                    </p>
+                  ) : (
+                    <EmptyState
+                      title="No accepted thesis revision"
+                      description="Missing thesis state is not a neutral investment conclusion. Start with Research & Evidence."
+                    />
+                  )}
+                  <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+                    <InsightRow
+                      label="Strongest advantage"
+                      claim={advantage}
+                      empty="No structured advantage recorded."
+                    />
+                    <InsightRow
+                      label="Growth & reinvestment"
+                      claim={growth}
+                      empty="No structured growth driver recorded."
+                    />
+                    <InsightRow
+                      label="Principal risk / thesis breaker"
+                      claim={riskClaim}
+                      empty="No structured risk recorded."
+                      tone="warning"
+                    />
+                    <InsightRow
+                      label="Open research question"
+                      claim={openQuestion}
+                      empty="No unresolved question recorded."
+                      tone="warning"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+                    <span>
+                      {revision
+                        ? `Observed ${dateTime(revision.observed_at)} · recorded ${dateTime(revision.recorded_at)}`
+                        : "No accepted thesis timestamp available"}
+                    </span>
+                    <OverviewLink
+                      href={researchHref("thesis")}
+                      label="Review thesis & evidence"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {showModels && (
+              <Card className="min-w-0 shadow-none">
+                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
+                  <div>
+                    <CardTitle className="text-base">
+                      Valuation context
+                    </CardTitle>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      The accepted output and its method, without recomputing
+                      values in the browser.
+                    </p>
+                  </div>
+                  {model && (
+                    <StatusIndicator
+                      status={model.status}
+                      label={statusLabel(model.status)}
+                    />
+                  )}
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {model ? (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          {model.snapshot.model_key}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {model.snapshot.return_methodology?.title ??
+                            "Methodology unavailable"}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {model.snapshot.model_currency ?? "Currency unknown"}
+                        </span>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                        <ModelMetric
+                          label="Bear fair value"
+                          value={formatCurrency(
+                            model.snapshot.bear_fv,
+                            model.snapshot.model_currency,
+                          )}
+                        />
+                        <ModelMetric
+                          label="Base fair value"
+                          value={formatCurrency(
+                            model.snapshot.base_fv,
+                            model.snapshot.model_currency,
+                          )}
+                        />
+                        <ModelMetric
+                          label="Bull fair value"
+                          value={formatCurrency(
+                            model.snapshot.bull_fv,
+                            model.snapshot.model_currency,
+                          )}
+                        />
+                        <ModelMetric
+                          label="Weighted fair value"
+                          value={formatCurrency(
+                            model.snapshot.weighted_fv,
+                            model.snapshot.model_currency,
+                          )}
+                        />
+                        <ModelMetric
+                          label="Expected excess"
+                          value={compactPercent(model.snapshot.expected_excess)}
+                        />
+                        <ModelMetric
+                          label="Hurdle"
+                          value={compactPercent(model.snapshot.hurdle)}
+                        />
+                        <ModelMetric
+                          label="Forward fundamental CAGR"
+                          value={compactPercent(
+                            model.snapshot.forward_fundamental_cagr,
+                          )}
+                        />
+                      </dl>
+                      <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
+                        {model.snapshot.output_quality === "COMPLETE"
+                          ? `Output recorded ${dateTime(model.snapshot.recorded_at)}. Fair value is a valuation reference, not a future price forecast.`
+                          : (model.snapshot.notes ??
+                            "Output is partial; unavailable fields remain explicit.")}
+                      </p>
+                    </>
+                  ) : (models.data?.models.length ?? 0) > 1 ? (
+                    <EmptyState
+                      title="Multiple independent model outputs"
+                      description="Select a model in Valuation to inspect its listing, methodology and revision. Company-level synthesis requires a reviewed valuation contract."
+                    />
+                  ) : models.error ? (
+                    <EmptyState
+                      title="Valuation unavailable"
+                      description="No verified accepted model output is available for this company."
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={models.retry}
+                        >
+                          Retry
+                        </Button>
+                      }
+                    />
+                  ) : models.data ? (
+                    <EmptyState
+                      title="No accepted model output"
+                      description={`Model status · ${statusLabel(models.data.status)}. Open Valuation for model details.`}
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={models.retry}
+                        >
+                          Retry
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Loading accepted model output…
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+                    <span>
+                      {model?.snapshot.rationale ??
+                        "Model rationale is available in the valuation workspace."}
+                    </span>
+                    <OverviewLink
+                      href={researchHref("valuation")}
+                      label="Open valuation"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </CompanyDisclosure>
+      )}
+      <CompanyDisclosure
+        title="Position and business quality"
+        description={
+          allocation?.current_weight != null
+            ? `Portfolio weight ${compactPercent(allocation.current_weight)}`
+            : undefined
+        }
       >
-        {showThesis && (
-          <Card className="min-w-0 shadow-none">
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
-              <div>
-                <CardTitle className="text-base">Investment case</CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Accepted thesis, strongest support and the most important open
-                  question.
-                </p>
-              </div>
-              {revision ? (
-                <StatusIndicator
-                  status={revision.confidence}
-                  label={`${statusLabel(revision.confidence)} confidence`}
-                />
-              ) : null}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {revision?.thesis_statement ? (
-                <p className="max-w-3xl text-base leading-7">
-                  {revision.thesis_statement}
-                </p>
-              ) : thesis.error ? (
-                <EmptyState
-                  title="Thesis unavailable"
-                  description="The accepted thesis could not be verified. Review the Research & Evidence view before drawing an investment conclusion."
-                />
-              ) : !thesis.data ? (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Loading accepted thesis…
-                </p>
-              ) : (
-                <EmptyState
-                  title="No accepted thesis revision"
-                  description="Missing thesis state is not a neutral investment conclusion. Start with Research & Evidence."
-                />
-              )}
-              <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
-                <InsightRow
-                  label="Strongest advantage"
-                  claim={advantage}
-                  empty="No structured advantage recorded."
-                />
-                <InsightRow
-                  label="Growth & reinvestment"
-                  claim={growth}
-                  empty="No structured growth driver recorded."
-                />
-                <InsightRow
-                  label="Principal risk / thesis breaker"
-                  claim={riskClaim}
-                  empty="No structured risk recorded."
-                  tone="warning"
-                />
-                <InsightRow
-                  label="Open research question"
-                  claim={openQuestion}
-                  empty="No unresolved question recorded."
-                  tone="warning"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-                <span>
-                  {revision
-                    ? `Observed ${dateTime(revision.observed_at)} · recorded ${dateTime(revision.recorded_at)}`
-                    : "No accepted thesis timestamp available"}
-                </span>
+        <div
+          className={`grid items-start gap-4 ${showScores ? "lg:grid-cols-2" : ""}`}
+        >
+          {showScores && (
+            <Card className="min-w-0 shadow-none">
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
+                <div>
+                  <CardTitle className="text-base">
+                    Business assessment
+                  </CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Higher risk scores indicate greater business risk.
+                  </p>
+                </div>
                 <OverviewLink
                   href={researchHref("thesis")}
-                  label="Review thesis & evidence"
+                  label="Inspect assessments"
                 />
-              </div>
-            </CardContent>
-          </Card>
-        )}
+              </CardHeader>
+              <CardContent>
+                {scores.data ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {scoreDimensions.map((dimension) => {
+                      const score = scoreFor(scores.data, dimension);
+                      return (
+                        <div
+                          key={dimension}
+                          className="rounded-md border bg-muted/20 p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-medium">
+                              {scoreLabels[dimension]}
+                            </span>
+                            <StatusIndicator
+                              status={
+                                score?.assessment?.status ?? "UNAVAILABLE"
+                              }
+                            />
+                          </div>
+                          <p className="mt-2 text-lg font-semibold tabular-nums">
+                            {scoreDisplay(score)}
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            {score?.assessment?.rationale ??
+                              "No rationale recorded for this dimension."}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : scores.error ? (
+                  <EmptyState
+                    title="Quality assessments unavailable"
+                    description="The four independent score dimensions could not be verified."
+                    actions={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={scores.retry}
+                      >
+                        Retry
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Loading independent assessments…
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
-        {showModels && (
           <Card className="min-w-0 shadow-none">
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
               <div>
-                <CardTitle className="text-base">Valuation context</CardTitle>
+                <CardTitle className="text-base">Portfolio context</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  The accepted output and its method, without recomputing values
-                  in the browser.
+                  Position size and distance from your target weight.
                 </p>
               </div>
-              {model && (
-                <StatusIndicator
-                  status={model.status}
-                  label={statusLabel(model.status)}
-                />
-              )}
+              <OverviewLink
+                href="/portfolio#portfolio-allocation"
+                label="Review allocation"
+              />
             </CardHeader>
             <CardContent className="space-y-4">
-              {model ? (
+              {detail.portfolio && allocation ? (
                 <>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">
-                      {model.snapshot.model_key}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      {model.snapshot.return_methodology?.title ??
-                        "Methodology unavailable"}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      {model.snapshot.model_currency ?? "Currency unknown"}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">{detail.portfolio.name}</Badge>
+                    <StatusIndicator status={allocation.allocation_status} />
+                    {detail.holding_snapshot && (
+                      <Badge variant="secondary">
+                        Holdings {detail.holding_snapshot.completeness}
+                      </Badge>
+                    )}
                   </div>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
                     <ModelMetric
-                      label="Bear fair value"
-                      value={formatCurrency(
-                        model.snapshot.bear_fv,
-                        model.snapshot.model_currency,
-                      )}
+                      label="Current weight"
+                      value={compactPercent(allocation.current_weight)}
                     />
                     <ModelMetric
-                      label="Base fair value"
-                      value={formatCurrency(
-                        model.snapshot.base_fv,
-                        model.snapshot.model_currency,
-                      )}
+                      label="Strategic target"
+                      value={compactPercent(detail.target_weight, "No target")}
                     />
                     <ModelMetric
-                      label="Bull fair value"
-                      value={formatCurrency(
-                        model.snapshot.bull_fv,
-                        model.snapshot.model_currency,
-                      )}
+                      label="Allocation gap"
+                      value={
+                        detail.target_weight === null
+                          ? "No target"
+                          : compactPercent(allocation.allocation_gap)
+                      }
                     />
                     <ModelMetric
-                      label="Weighted fair value"
-                      value={formatCurrency(
-                        model.snapshot.weighted_fv,
-                        model.snapshot.model_currency,
-                      )}
-                    />
-                    <ModelMetric
-                      label="Expected excess"
-                      value={compactPercent(model.snapshot.expected_excess)}
-                    />
-                    <ModelMetric
-                      label="Hurdle"
-                      value={compactPercent(model.snapshot.hurdle)}
-                    />
-                    <ModelMetric
-                      label="Forward fundamental CAGR"
-                      value={compactPercent(
-                        model.snapshot.forward_fundamental_cagr,
+                      label="Current market value"
+                      value={formatPrice(
+                        allocation.current_market_value,
+                        allocation.current_market_currency,
                       )}
                     />
                   </dl>
                   <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
-                    {model.snapshot.output_quality === "COMPLETE"
-                      ? `Output recorded ${dateTime(model.snapshot.recorded_at)}. Fair value is a valuation reference, not a future price forecast.`
-                      : (model.snapshot.notes ??
-                        "Output is partial; unavailable fields remain explicit.")}
+                    {detail.positions.length > 0
+                      ? `${detail.positions.length} listing position${detail.positions.length === 1 ? "" : "s"} · ${detail.positions.filter((position) => position.price_freshness !== "FRESH").length} without a fresh close.`
+                      : "No position is present in the latest holdings snapshot."}
                   </p>
                 </>
-              ) : (models.data?.models.length ?? 0) > 1 ? (
-                <EmptyState
-                  title="Multiple independent model outputs"
-                  description="Select a model in Valuation to inspect its listing, methodology and revision. Company-level synthesis requires a reviewed valuation contract."
-                />
-              ) : models.error ? (
-                <EmptyState
-                  title="Valuation unavailable"
-                  description="No verified accepted model output is available for this company."
-                  actions={
-                    <Button size="sm" variant="outline" onClick={models.retry}>
-                      Retry
-                    </Button>
-                  }
-                />
-              ) : models.data ? (
-                <EmptyState
-                  title="No accepted model output"
-                  description={`Model status · ${statusLabel(models.data.status)}. Open Valuation for model details.`}
-                  actions={
-                    <Button size="sm" variant="outline" onClick={models.retry}>
-                      Retry
-                    </Button>
-                  }
-                />
               ) : (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Loading accepted model output…
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-                <span>
-                  {model?.snapshot.rationale ??
-                    "Model rationale is available in the valuation workspace."}
-                </span>
-                <OverviewLink
-                  href={researchHref("valuation")}
-                  label="Open valuation"
-                />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      <div
-        className={`grid items-start gap-4 ${showScores ? "lg:grid-cols-2" : ""}`}
-      >
-        {showScores && (
-          <Card className="min-w-0 shadow-none">
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
-              <div>
-                <CardTitle className="text-base">Business assessment</CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Higher risk scores indicate greater business risk.
-                </p>
-              </div>
-              <OverviewLink
-                href={researchHref("thesis")}
-                label="Inspect assessments"
-              />
-            </CardHeader>
-            <CardContent>
-              {scores.data ? (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {scoreDimensions.map((dimension) => {
-                    const score = scoreFor(scores.data, dimension);
-                    return (
-                      <div
-                        key={dimension}
-                        className="rounded-md border bg-muted/20 p-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-medium">
-                            {scoreLabels[dimension]}
-                          </span>
-                          <StatusIndicator
-                            status={score?.assessment?.status ?? "UNAVAILABLE"}
-                          />
-                        </div>
-                        <p className="mt-2 text-lg font-semibold tabular-nums">
-                          {scoreDisplay(score)}
-                        </p>
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                          {score?.assessment?.rationale ??
-                            "No rationale recorded for this dimension."}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : scores.error ? (
                 <EmptyState
-                  title="Quality assessments unavailable"
-                  description="The four independent score dimensions could not be verified."
-                  actions={
-                    <Button size="sm" variant="outline" onClick={scores.retry}>
-                      Retry
-                    </Button>
-                  }
+                  title="No current portfolio context"
+                  description="Portfolio weights are available after a valued holding is recorded."
                 />
-              ) : (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Loading independent assessments…
-                </p>
               )}
             </CardContent>
           </Card>
-        )}
-
-        <Card className="min-w-0 shadow-none">
-          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
-            <div>
-              <CardTitle className="text-base">Portfolio context</CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Position size and distance from your target weight.
-              </p>
-            </div>
-            <OverviewLink
-              href="/portfolio#portfolio-allocation"
-              label="Review allocation"
-            />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {detail.portfolio && allocation ? (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{detail.portfolio.name}</Badge>
-                  <StatusIndicator status={allocation.allocation_status} />
-                  {detail.holding_snapshot && (
-                    <Badge variant="secondary">
-                      Holdings {detail.holding_snapshot.completeness}
-                    </Badge>
-                  )}
-                </div>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-                  <ModelMetric
-                    label="Current weight"
-                    value={compactPercent(allocation.current_weight)}
-                  />
-                  <ModelMetric
-                    label="Strategic target"
-                    value={compactPercent(detail.target_weight, "No target")}
-                  />
-                  <ModelMetric
-                    label="Allocation gap"
-                    value={
-                      detail.target_weight === null
-                        ? "No target"
-                        : compactPercent(allocation.allocation_gap)
-                    }
-                  />
-                  <ModelMetric
-                    label="Current market value"
-                    value={formatPrice(
-                      allocation.current_market_value,
-                      allocation.current_market_currency,
-                    )}
-                  />
-                </dl>
-                <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
-                  {detail.positions.length > 0
-                    ? `${detail.positions.length} listing position${detail.positions.length === 1 ? "" : "s"} · ${detail.positions.filter((position) => position.price_freshness !== "FRESH").length} without a fresh close.`
-                    : "No position is present in the latest holdings snapshot."}
-                </p>
-              </>
-            ) : (
-              <EmptyState
-                title="No current portfolio context"
-                description="Portfolio weights are available after a valued holding is recorded."
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
+        </div>
+      </CompanyDisclosure>
       <details className="group rounded-xl border bg-card">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
           <span>Identity, lifecycle & holding evidence</span>
@@ -890,9 +862,11 @@ export function CompanyOverview({
         </div>
       </details>
 
-      <div id="attention" className="scroll-mt-5">
-        <AttentionCenter companyId={companyId} compact />
-      </div>
+      <CompanyDisclosure title="Company alerts" aliases="attention">
+        <div id="attention" className="scroll-mt-5">
+          <AttentionCenter companyId={companyId} compact />
+        </div>
+      </CompanyDisclosure>
     </section>
   );
 }

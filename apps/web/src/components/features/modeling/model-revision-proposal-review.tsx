@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ function ModelProposalDiffs({
   title: string;
   changes: NonNullable<ModelRevisionProposalPreviewRead["input_changes"]>;
 }) {
+  const page = useListPage(changes, title, 5);
   return (
     <section aria-label={title} className="space-y-2">
       <h4 className="text-sm font-semibold">{title}</h4>
@@ -59,12 +61,16 @@ function ModelProposalDiffs({
             <span>Proposed</span>
           </div>
           <ul className="divide-y">
-            {changes.map((change) => (
+            {page.items.map((change) => (
               <li
                 key={`${change.field}:${change.before}:${change.after}`}
                 className="grid gap-1 px-3 py-2 text-xs sm:grid-cols-[minmax(10rem,1fr)_minmax(5rem,0.8fr)_minmax(5rem,0.8fr)] sm:gap-3"
               >
-                <span className="break-words font-medium">{change.field}</span>
+                <span className="break-words font-medium">
+                  {change.field === "weighted_fv"
+                    ? "Weighted fair value"
+                    : change.field.replaceAll("_", " ").replaceAll(".", " › ")}
+                </span>
                 <span className="break-all text-muted-foreground sm:break-words">
                   <span className="sm:hidden">Accepted: </span>
                   {change.before ?? "Unavailable"}
@@ -78,6 +84,7 @@ function ModelProposalDiffs({
           </ul>
         </div>
       )}
+      <ListPagination list={page} label={title.toLowerCase()} />
     </section>
   );
 }
@@ -108,6 +115,7 @@ export function ModelRevisionProposalReview({
   const proposals = (state.data ?? []).filter(
     (item) => item.proposal.company_id === companyId,
   );
+  // Keep a linked proposal selectable even when the inbox contains many revisions.
   const selected =
     proposals.find((item) => item.id === selectedId) ?? proposals[0] ?? null;
   const terminal =
@@ -229,8 +237,8 @@ export function ModelRevisionProposalReview({
           Agent model proposals
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Proposals remain separate from accepted assumptions until an
-          authenticated reviewer previews and confirms a decision.
+          Compare proposed assumptions with the accepted valuation and review
+          their effect before deciding.
         </p>
       </div>
 
@@ -238,7 +246,7 @@ export function ModelRevisionProposalReview({
         state.error ? (
           <EmptyState
             title="Model proposal review is unavailable"
-            description="Confirm the proposal-review API migration, MODEL_PROPOSAL_REVIEWER_TOKEN and MODEL_PROPOSAL_REVIEWER_ID on the API, and the matching MODEL_PROPOSAL_REVIEWER_TOKEN on the web server. No proposal decision has been submitted."
+            description="The proposal inbox could not be opened. Retry to check for submitted changes."
             actions={
               <Button type="button" variant="outline" onClick={state.retry}>
                 Retry proposal review
@@ -262,33 +270,52 @@ export function ModelRevisionProposalReview({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {proposals.map((item) => {
-                const itemStatus = proposalStatus(
-                  item,
-                  previewById[item.id] ?? null,
-                );
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
+              {proposals.length > 5 ? (
+                <label className="grid gap-1 text-xs font-medium">
+                  Choose a proposal
+                  <select
                     disabled={busy}
-                    aria-pressed={selected?.id === item.id}
-                    onClick={() => selectProposal(item.id)}
-                    className={`w-full rounded-md border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected?.id === item.id ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
+                    value={selected?.id ?? ""}
+                    onChange={(event) => selectProposal(event.target.value)}
+                    className="min-h-10 w-full rounded-md border bg-background px-2 text-sm"
                   >
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-medium">
-                        {item.proposal.external_revision_id}
+                    {proposals.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.proposal.external_revision_id} ·{" "}
+                        {proposalStatus(item, previewById[item.id] ?? null)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                proposals.map((item) => {
+                  const itemStatus = proposalStatus(
+                    item,
+                    previewById[item.id] ?? null,
+                  );
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={selected?.id === item.id}
+                      onClick={() => selectProposal(item.id)}
+                      className={`w-full rounded-md border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected?.id === item.id ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
+                    >
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium">
+                          {item.proposal.external_revision_id}
+                        </span>
+                        <StatusIndicator status={itemStatus} />
                       </span>
-                      <StatusIndicator status={itemStatus} />
-                    </span>
-                    <span className="mt-2 block text-xs text-muted-foreground">
-                      {item.proposal.method.methodology.replaceAll("_", " ")} ·{" "}
-                      {dateTime(item.submitted_at)}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="mt-2 block text-xs text-muted-foreground">
+                        {item.proposal.method.methodology.replaceAll("_", " ")}{" "}
+                        · {dateTime(item.submitted_at)}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
             </CardContent>
           </Card>
 
@@ -341,41 +368,46 @@ export function ModelRevisionProposalReview({
                     Retry loading reviewed comparison
                   </Button>
                 )}
-                <dl className="grid gap-3 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
-                  <Meta
-                    label="Canonical base revision"
-                    value={`${selected.proposal.base_revision_number} · ${selected.proposal.base_revision_id}`}
-                  />
-                  <Meta
-                    label="Model identity"
-                    value={selected.proposal.model_id}
-                  />
-                  <Meta
-                    label="Exact listing"
-                    value={selected.proposal.valuation_listing_id}
-                  />
-                  <Meta
-                    label="Producer / author"
-                    value={selected.producer_id}
-                  />
-                  <Meta
-                    label="Authored"
-                    value={dateTime(selected.proposal.authored_at)}
-                  />
-                  <Meta
-                    label="Received by app"
-                    value={dateTime(selected.submitted_at)}
-                  />
-                  {selected.reviewer_id && (
-                    <Meta label="Reviewed by" value={selected.reviewer_id} />
-                  )}
-                  {selected.accepted_revision_id && (
+                <details className="rounded-md border p-3">
+                  <summary className="cursor-pointer text-xs font-medium">
+                    Submission and revision details
+                  </summary>
+                  <dl className="grid gap-3 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
                     <Meta
-                      label="Accepted revision"
-                      value={selected.accepted_revision_id}
+                      label="Canonical base revision"
+                      value={`${selected.proposal.base_revision_number} · ${selected.proposal.base_revision_id}`}
                     />
-                  )}
-                </dl>
+                    <Meta
+                      label="Model identity"
+                      value={selected.proposal.model_id}
+                    />
+                    <Meta
+                      label="Exact listing"
+                      value={selected.proposal.valuation_listing_id}
+                    />
+                    <Meta
+                      label="Producer / author"
+                      value={selected.producer_id}
+                    />
+                    <Meta
+                      label="Authored"
+                      value={dateTime(selected.proposal.authored_at)}
+                    />
+                    <Meta
+                      label="Received by app"
+                      value={dateTime(selected.submitted_at)}
+                    />
+                    {selected.reviewer_id && (
+                      <Meta label="Reviewed by" value={selected.reviewer_id} />
+                    )}
+                    {selected.accepted_revision_id && (
+                      <Meta
+                        label="Accepted revision"
+                        value={selected.accepted_revision_id}
+                      />
+                    )}
+                  </dl>
+                </details>
 
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Rationale</h3>
@@ -388,9 +420,7 @@ export function ModelRevisionProposalReview({
                   label="Open source evidence"
                 />
                 <div className="space-y-2">
-                  <h3 className="text-sm font-semibold">
-                    Canonical evidence links
-                  </h3>
+                  <h3 className="text-sm font-semibold">Supporting evidence</h3>
                   <ul className="space-y-2">
                     {selected.proposal.supporting_evidence.map((evidence) => (
                       <li
@@ -401,9 +431,14 @@ export function ModelRevisionProposalReview({
                           {evidence.evidence_type.replaceAll("_", " ")} ·{" "}
                           {evidence.relationship}
                         </p>
-                        <p className="mt-1 break-all text-muted-foreground">
-                          {evidence.reference_id}
-                        </p>
+                        <details className="mt-1 text-muted-foreground">
+                          <summary className="cursor-pointer">
+                            Evidence reference
+                          </summary>
+                          <p className="mt-1 break-all">
+                            {evidence.reference_id}
+                          </p>
+                        </details>
                         {evidence.note && (
                           <p className="mt-1 text-foreground">
                             {evidence.note}
@@ -430,8 +465,7 @@ export function ModelRevisionProposalReview({
                 {preview && (
                   <div className="space-y-4 border-t pt-4">
                     <p className="text-xs text-muted-foreground">
-                      Deterministic native-engine preview ·{" "}
-                      {dateTime(preview.previewed_at)}
+                      Valuation preview · {dateTime(preview.previewed_at)}
                       {preview.current_revision_number
                         ? ` · based on revision ${preview.current_revision_number}`
                         : ""}

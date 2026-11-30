@@ -96,6 +96,10 @@ export function nullableNumber(value: string | null) {
   return Number.isFinite(number) ? number : null;
 }
 
+export function holdingName(row: PortfolioHoldingRow) {
+  return row.companyId ? row.companyName : row.securityName;
+}
+
 export function sortPortfolioRows(
   rows: PortfolioHoldingRow[],
   sortKey: SortKey,
@@ -106,7 +110,7 @@ export function sortPortfolioRows(
     if (sortKey === "company") {
       return (
         multiplier *
-        left.companyName.localeCompare(right.companyName, undefined, {
+        holdingName(left).localeCompare(holdingName(right), undefined, {
           sensitivity: "base",
         })
       );

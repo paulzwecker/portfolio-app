@@ -36,9 +36,14 @@ test("placeholder-only statements keep source coverage without empty chart contr
   await expect(
     section.getByRole("heading", { name: "No aligned financial periods" }),
   ).toBeVisible();
+  const nav = section.getByRole("navigation", {
+    name: "Financial information",
+  });
+  await nav.getByRole("button", { name: "Filings", exact: true }).click();
   await expect(
     section.getByRole("region", { name: "SEC source coverage" }),
   ).toBeVisible();
+  await nav.getByRole("button", { name: "Statements", exact: true }).click();
   await expect(
     section.getByRole("group", { name: "Financial statement category" }),
   ).toHaveCount(0);

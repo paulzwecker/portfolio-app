@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useId, useState, type PointerEvent } from "react";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { EmptyState } from "@/components/app/empty-state";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import type { ListingMarketData } from "@/lib/domain-contracts";
-import { dateTime, marketDate } from "@/lib/display";
+import { marketDate } from "@/lib/display";
 
+import {
+  fairValueSegments,
+  type PriceFairValueOverlay,
+} from "./price-fair-value-overlay";
 import { formatPrice } from "./company-formatters";
 
 export function PriceHistoryChart({
@@ -16,11 +18,13 @@ export function PriceHistoryChart({
   observations,
   native = false,
   label,
+  fairValue,
 }: {
   market: ListingMarketData;
   observations: ListingMarketData["history"];
   native?: boolean;
   label?: string;
+  fairValue?: PriceFairValueOverlay;
 }) {
   const { containerRef, width } = useChartWidth();
   const fillId = useId();
@@ -38,6 +42,10 @@ export function PriceHistoryChart({
     );
   }
 
+  const marker = fairValue?.currentMarker;
+  const referenceLabel = marker
+    ? "Current model fair value"
+    : "Accepted fair value";
   const ordered = observations
     .map((item) => {
       const raw = native ? item.native_close : item.split_adjusted_close;
@@ -48,18 +56,58 @@ export function PriceHistoryChart({
     .filter(({ time }) => Number.isFinite(time))
     .sort((a, b) => a.time - b.time);
   const available = ordered.filter((point) => point.value !== null);
-  if (available.length < 2) {
+  if (available.length === 1 && !fairValue) {
+    const point = available[0];
     return (
-      <EmptyState
-        title="Price history is unavailable"
-        description="A price chart needs at least two closing prices for this listing."
-      />
+      <dl className="rounded-xl bg-muted/50 p-4">
+        <dt className="text-xs font-medium text-muted-foreground">
+          Closing price · {marketDate(point.item.market_date)}
+        </dt>
+        <dd className="mt-2 text-2xl font-semibold tabular-nums">
+          {formatPrice(point.raw ?? null, point.item.currency)}
+        </dd>
+      </dl>
+    );
+  }
+  if (available.length === 0) {
+    const reference = fairValue?.currentValue;
+    return (
+      <div className="space-y-3">
+        {reference != null && fairValue && (
+          <div>
+            <p className="text-xs text-muted-foreground">
+              {referenceLabel} ·{" "}
+              {marketDate(new Date(fairValue.referenceTime).toISOString())}
+            </p>
+            <p className="text-2xl font-semibold tabular-nums">
+              {formatPrice(reference, fairValue.currency)}
+            </p>
+          </div>
+        )}
+        <EmptyState
+          title="Price history is unavailable"
+          description="No closing price is available for this listing in the selected period."
+        />
+      </div>
     );
   }
 
-  const { low, high } = chartBounds(available.map(({ value }) => value!));
-  const start = ordered[0].time,
-    end = ordered[ordered.length - 1].time;
+  const start = ordered[0].time;
+  const lastClose = available[available.length - 1];
+  const end = Math.max(
+    ordered[ordered.length - 1].time,
+    fairValue?.referenceTime ?? -Infinity,
+  );
+  const modelSegments = fairValue
+    ? fairValueSegments(fairValue, start, end)
+    : [];
+  const showMarker = marker && marker.at >= start && marker.at <= end;
+  const hasComparison = modelSegments.length > 0 || Boolean(showMarker);
+  const { low, high } = chartBounds([
+    ...available.map((point) => point.value!),
+    ...modelSegments.map((point) => point.value),
+    ...(showMarker ? [Number(marker.weightedFairValue)] : []),
+  ]);
   const height = 230,
     left = 58,
     right = 12,
@@ -71,11 +119,60 @@ export function PriceHistoryChart({
       (width - left - right);
   const y = (value: number) =>
     top + ((high - value) / (high - low)) * (height - top - bottom);
-  const selectedIndex = available.findIndex(
-    (point) => point.item.id === pointId,
+  const closings = available.map(({ item, time, raw, value }) => ({
+    id: item.id,
+    time,
+    close: raw ?? null,
+    model:
+      marker?.at === time
+        ? marker.weightedFairValue
+        : (fairValue?.valueAt(time) ?? null),
+    value: value!,
+  }));
+  const closeTimes = new Set(closings.map((point) => point.time));
+  const modelDates = modelSegments
+    .filter(
+      (segment) =>
+        segment.from !== marker?.at &&
+        !closeTimes.has(segment.from) &&
+        fairValue?.changeTimes.includes(segment.from),
+    )
+    .map((segment) => ({
+      id: `model-${segment.from}`,
+      time: segment.from,
+      close: null,
+      model: segment.raw,
+      value: segment.value,
+    }));
+  if (showMarker && !closeTimes.has(marker.at)) {
+    modelDates.push({
+      id: "current-model",
+      time: marker.at,
+      close: null,
+      model: marker.weightedFairValue,
+      value: Number(marker.weightedFairValue),
+    });
+  }
+  const events = [...closings, ...modelDates].sort(
+    (left, right) => left.time - right.time,
   );
-  const index = selectedIndex < 0 ? available.length - 1 : selectedIndex;
-  const selected = available[index];
+  const selectedIndex = events.findIndex((point) => point.id === pointId);
+  const index = selectedIndex < 0 ? events.length - 1 : selectedIndex;
+  const selected = events[index];
+  const currency = market.listing.currency ?? lastClose.item.currency;
+  const eventModelLabel =
+    selected.time === marker?.at ? "Current model" : "Fair value";
+  const inspection = [
+    marketDate(new Date(selected.time).toISOString()),
+    selected.close !== null
+      ? `Close ${formatPrice(selected.close, currency)}`
+      : null,
+    selected.model !== null
+      ? `${eventModelLabel} ${formatPrice(selected.model, currency)}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const segments: { path: string; startX: number; endX: number }[] = [];
   ordered.forEach(({ value, time }, i) => {
     if (value === null) return;
@@ -88,25 +185,126 @@ export function PriceHistoryChart({
       segment.endX = px;
     }
   });
+  function inspectPointer(event: PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const px = ((event.clientX - rect.left) / rect.width) * width;
+    const nearest = events.reduce((closest, point) =>
+      Math.abs(x(closest.time) - px) <= Math.abs(x(point.time) - px)
+        ? closest
+        : point,
+    );
+    setPointId(nearest.id);
+  }
+  const tooltipWidth = Math.min(width - 8, 176);
+  const tooltipHeight =
+    selected.close !== null && selected.model !== null ? 65 : 47;
+  const tooltipX = Math.max(
+    4,
+    Math.min(x(selected.time) - tooltipWidth / 2, width - tooltipWidth - 4),
+  );
+  const tooltipY =
+    y(selected.value) < top + tooltipHeight + 12
+      ? y(selected.value) + 8
+      : y(selected.value) - tooltipHeight - 8;
+  const reference = fairValue?.currentValue ?? null;
   return (
     <div ref={containerRef} className="min-w-0">
+      <dl className="mb-2 flex flex-wrap gap-x-7 gap-y-2">
+        <div>
+          <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span
+              aria-hidden="true"
+              className="w-5 border-t-2 border-[var(--chart-1)]"
+            />
+            Closing price
+          </dt>
+          <dd className="text-2xl font-semibold tracking-tight tabular-nums">
+            {formatPrice(lastClose.raw ?? null, lastClose.item.currency)}
+          </dd>
+          <dd className="text-xs text-muted-foreground">
+            {marketDate(lastClose.item.market_date)}
+          </dd>
+        </div>
+        {hasComparison && (
+          <div>
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={
+                  marker
+                    ? "mx-1 size-2 rotate-45 bg-chart-2"
+                    : "w-5 border-t-2 border-dashed border-chart-2"
+                }
+              />
+              {referenceLabel}
+            </dt>
+            <dd className="text-2xl font-semibold tracking-tight tabular-nums">
+              {reference !== null
+                ? formatPrice(reference, currency)
+                : "Unavailable"}
+            </dd>
+            {reference !== null && fairValue && (
+              <dd className="text-xs text-muted-foreground">
+                {marker ? "Calculated" : "Known"}{" "}
+                {marketDate(new Date(fairValue.referenceTime).toISOString())}
+              </dd>
+            )}
+          </div>
+        )}
+      </dl>
+      {marker && modelSegments.length > 0 && (
+        <p className="mb-1 inline-flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="w-5 border-t-2 border-dashed border-chart-2" />
+          Earlier accepted fair values
+        </p>
+      )}
+      {fairValue && !hasComparison && (
+        <p className="mb-1 text-xs text-muted-foreground">
+          No comparable fair value in this price window.
+        </p>
+      )}
+      <span id={`${fillId}-help`} className="sr-only">
+        {hasComparison
+          ? "Use the arrow keys to inspect closing prices and model fair values."
+          : "Use the arrow keys to inspect closing prices."}{" "}
+        Home and End select the first and last observation.
+      </span>
       <svg
-        role="img"
+        role="slider"
+        tabIndex={0}
         aria-label={
           label ?? `Exact-listing price history for ${market.listing.ticker}`
         }
+        aria-describedby={`${fillId}-help`}
+        aria-valuemin={1}
+        aria-valuemax={events.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={inspection}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full cursor-crosshair"
-        onPointerDown={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (!rect.width) return;
-          const px = ((event.clientX - rect.left) / rect.width) * width;
-          const nearest = available.reduce((closest, point) =>
-            Math.abs(x(closest.time) - px) <= Math.abs(x(point.time) - px)
-              ? closest
-              : point,
-          );
-          setPointId(nearest.item.id);
+        className="h-auto w-full cursor-crosshair touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        onPointerMove={inspectPointer}
+        onPointerDown={inspectPointer}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setPointId(null);
+        }}
+        onPointerCancel={() => setPointId(null)}
+        onBlur={() => setPointId(null)}
+        onFocus={() => setPointId(selected.id)}
+        onKeyDown={(event) => {
+          let next = index;
+          if (event.key === "ArrowLeft" || event.key === "ArrowDown")
+            next = Math.max(0, index - 1);
+          else if (event.key === "ArrowRight" || event.key === "ArrowUp")
+            next = Math.min(events.length - 1, index + 1);
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = events.length - 1;
+          else if (event.key === "Escape") {
+            setPointId(null);
+            return;
+          } else return;
+          event.preventDefault();
+          setPointId(events[next].id);
         }}
       >
         <defs>
@@ -133,7 +331,7 @@ export function PriceHistoryChart({
           high={high}
           start={start}
           end={end}
-          unit={`Closing price · ${selected.item.currency ?? market.listing.currency ?? "Currency unknown"}`}
+          unit={`${hasComparison ? "Per listed share" : "Closing price"} · ${currency ?? "Currency unknown"}`}
         />
         <path
           d={segments.map((segment) => segment.path).join(" ")}
@@ -143,17 +341,51 @@ export function PriceHistoryChart({
           strokeLinejoin="round"
           strokeLinecap="round"
         />
-        {available.map(({ item, raw, time, value }) => (
+        {available.map(({ item, time, value }) => (
           <circle
             key={item.id}
             cx={x(time)}
             cy={y(value!)}
             r={available.length > 48 ? 1.8 : 3.5}
             fill="var(--chart-1)"
-          >
-            <title>{`${marketDate(item.market_date)} · ${formatPrice(raw ?? null, item.currency)} · observed ${dateTime(item.observed_at)}`}</title>
-          </circle>
+          />
         ))}
+        {modelSegments.map((segment) => (
+          <g key={segment.from}>
+            <line
+              x1={x(segment.from)}
+              x2={x(segment.to)}
+              y1={y(segment.value)}
+              y2={y(segment.value)}
+              stroke="var(--chart-2)"
+              strokeWidth={2.5}
+              strokeDasharray="6 4"
+            />
+            {fairValue?.changeTimes.includes(segment.from) && (
+              <rect
+                x={x(segment.from) - 3.7}
+                y={y(segment.value) - 3.7}
+                width={7.4}
+                height={7.4}
+                fill="var(--chart-2)"
+                stroke="var(--card)"
+                transform={`rotate(45 ${x(segment.from)} ${y(segment.value)})`}
+              />
+            )}
+          </g>
+        ))}
+        {showMarker && (
+          <rect
+            data-series="current-model-fair-value"
+            x={x(marker.at) - 4.5}
+            y={y(Number(marker.weightedFairValue)) - 4.5}
+            width={9}
+            height={9}
+            fill="var(--chart-2)"
+            stroke="var(--card)"
+            transform={`rotate(45 ${x(marker.at)} ${y(Number(marker.weightedFairValue))})`}
+          />
+        )}
         <line
           x1={x(selected.time)}
           x2={x(selected.time)}
@@ -166,42 +398,53 @@ export function PriceHistoryChart({
         <circle
           cx={x(selected.time)}
           cy={y(selected.value!)}
-          r={4.5}
-          fill="var(--chart-1)"
-          stroke="var(--card)"
-          strokeWidth={2}
+          r={selected.time === marker?.at ? 7 : 4.5}
+          fill={
+            selected.time === marker?.at
+              ? "none"
+              : selected.close !== null
+                ? "var(--chart-1)"
+                : "var(--chart-2)"
+          }
+          stroke={
+            selected.time === marker?.at ? "var(--chart-2)" : "var(--card)"
+          }
+          strokeWidth={selected.time === marker?.at ? 1 : 2}
         />
+        {pointId !== null && (
+          <g
+            aria-hidden="true"
+            pointerEvents="none"
+            transform={`translate(${tooltipX}, ${tooltipY})`}
+          >
+            <rect
+              width={tooltipWidth}
+              height={tooltipHeight}
+              rx={8}
+              fill="var(--popover)"
+              stroke="var(--border)"
+            />
+            <text x={10} y={16} fontSize={11} className="fill-muted-foreground">
+              {marketDate(new Date(selected.time).toISOString())}
+            </text>
+            <text
+              x={10}
+              y={34}
+              fontSize={14}
+              className="fill-foreground font-semibold"
+            >
+              {selected.close !== null
+                ? `Close ${formatPrice(selected.close, currency)}`
+                : `${eventModelLabel} ${formatPrice(selected.model, currency)}`}
+            </text>
+            {selected.close !== null && selected.model !== null && (
+              <text x={10} y={54} fontSize={12} className="fill-foreground">
+                {eventModelLabel} {formatPrice(selected.model, currency)}
+              </text>
+            )}
+          </g>
+        )}
       </svg>
-      <div className="mt-2 flex min-w-0 items-center justify-between gap-2 border-t pt-2">
-        <output className="text-xs text-muted-foreground">
-          {marketDate(selected.item.market_date)}{" "}
-          <strong className="ml-2 text-sm font-semibold tabular-nums text-foreground">
-            {formatPrice(selected.raw ?? null, selected.item.currency)}
-          </strong>
-        </output>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            className="size-9 p-0"
-            aria-label="Previous closing price"
-            disabled={index === 0}
-            onClick={() => setPointId(available[index - 1].item.id)}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="size-9 p-0"
-            aria-label="Next closing price"
-            disabled={index === available.length - 1}
-            onClick={() => setPointId(available[index + 1].item.id)}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

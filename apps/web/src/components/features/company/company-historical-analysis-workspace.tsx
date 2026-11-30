@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ModelHistorySnapshot } from "./model-history-snapshot";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import {
   ChevronRight,
-  Clock3,
-  GitCompareArrows,
   History,
   LineChart,
   Search,
@@ -15,7 +14,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
-import { PriceHistoryChart } from "./price-history-chart";
+import { CompanyPriceComparison } from "./company-price-comparison";
+import {
+  filterByHistoricalRange,
+  parseTime,
+  type HistoricalRange,
+} from "./historical-range";
 import { ChartContainer } from "@/components/app/chart-container";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -64,7 +68,8 @@ type MarketState = {
   retry: () => void;
 };
 
-export type HistoricalRange = "90D" | "1Y" | "3Y" | "ALL";
+export type { HistoricalRange } from "./historical-range";
+export { filterByHistoricalRange } from "./historical-range";
 export type HistoricalEventKind =
   "MODEL" | "RANK" | "EXECUTION" | "ESTIMATE" | "THESIS";
 
@@ -107,36 +112,6 @@ export function expectedReturnLabel(
 
 function readablePercent(value: string | null) {
   return formatPercent(value, 2, "No target");
-}
-
-function parseTime(value: string | null | undefined) {
-  if (!value) return null;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function rangeStart(range: HistoricalRange, end: number) {
-  if (range === "ALL") return null;
-  const days = range === "90D" ? 90 : range === "1Y" ? 365 : 1095;
-  return end - days * 24 * 60 * 60 * 1000;
-}
-
-export function filterByHistoricalRange<T>(
-  values: T[],
-  range: HistoricalRange,
-  getTime: (value: T) => string | null | undefined,
-) {
-  if (range === "ALL" || values.length === 0) return values;
-  const times = values
-    .map((value) => parseTime(getTime(value)))
-    .filter((time): time is number => time !== null);
-  if (times.length === 0) return values;
-  const start = rangeStart(range, Math.max(...times));
-  if (start === null) return values;
-  return values.filter((value) => {
-    const time = parseTime(getTime(value));
-    return time === null || time >= start;
-  });
 }
 
 function pointTime(point: ExpectedReturnHistoryPoint) {
@@ -610,11 +585,13 @@ export function PriceObservationReview({
 
 function MarketHistory({
   marketState,
+  valuationState,
   range,
   listingId,
   onListingChange,
 }: {
   marketState: MarketState;
+  valuationState: ReturnType<typeof useResearch<CompanyExpectedReturnHistory>>;
   range: HistoricalRange;
   listingId: string;
   onListingChange: (id: string) => void;
@@ -660,6 +637,16 @@ function MarketHistory({
     selected.availability === "AVAILABLE"
       ? quoteLabel
       : `${statusLabel(selected.availability).toLowerCase()} market coverage · ${quoteLabel}`;
+  const metrics = [
+    ["3-month price return", selected.analytics.price_return_3m],
+    ["52-week drawdown", selected.analytics.drawdown_52w],
+    ["20-day volatility", selected.analytics.realized_vol_20d],
+  ].filter((pair): pair is [string, string] => pair[1] != null);
+  const averages = [
+    ["20-day average", selected.analytics.dma_20],
+    ["50-day average", selected.analytics.dma_50],
+    ["200-day average", selected.analytics.dma_200],
+  ].filter((pair): pair is [string, string] => pair[1] != null);
   return (
     <div className="space-y-4">
       {markets.length > 1 && (
@@ -680,147 +667,101 @@ function MarketHistory({
           </select>
         </label>
       )}
-      {selected && (
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,.75fr)]">
-          <ChartContainer
-            title={`${selected.listing.ticker} price history`}
-            description={`${selected.listing.venue} · ${native ? "Unadjusted closing price" : "Split-adjusted closing price"} · ${observations.length} ${observations.length === 1 ? "observation" : "observations"} in the selected range`}
-            source={
-              <StatusIndicator
-                status={selected.availability}
-                label={quoteStatus}
-              />
-            }
-          >
-            <PriceHistoryChart
-              market={selected}
-              observations={observations}
-              native={native}
+      <ChartContainer
+        title={`${selected.listing.ticker} price history`}
+        description={`${selected.listing.venue} · ${native ? "Unadjusted closing price" : "Split-adjusted closing price"}`}
+        source={
+          selected.availability !== "AVAILABLE" || freshness !== "FRESH" ? (
+            <StatusIndicator
+              status={selected.availability}
+              label={quoteStatus}
             />
-            {native && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Unadjusted prices can jump after splits or distributions. This
-                chart is not a comparable return series or historical portfolio
-                performance.{" "}
-                {selected.latest?.provider === "EODHD_DEMO" &&
-                  "EODHD test-drive data is indicative; do not treat it as execution pricing."}
-              </p>
-            )}
-          </ChartContainer>
-          <Card className="shadow-none">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Price context</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Latest close</span>
-                <strong>
-                  {selected.latest
-                    ? formatCurrency(
-                        native
-                          ? (selected.latest.native_close ?? null)
-                          : selected.latest.split_adjusted_close,
-                        selected.latest.currency,
-                      )
-                    : "Unavailable"}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Market date</span>
-                <span>
-                  {selected.latest
-                    ? marketDate(selected.latest.market_date)
-                    : "Unknown"}
-                </span>
-              </div>
-              {selected.price_regime && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Source trend</span>
-                  <StatusIndicator
-                    status={selected.price_regime?.trend_state}
-                  />
+          ) : undefined
+        }
+      >
+        <CompanyPriceComparison
+          key={selected.listing.id}
+          valuationState={valuationState}
+          market={selected}
+          observations={observations}
+          native={native}
+        />
+        {!native &&
+          selected.analytics.status === "AVAILABLE" &&
+          metrics.length > 0 && (
+            <dl className="mt-3 grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-3">
+              {metrics.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 text-base font-semibold tabular-nums">
+                    {readablePercent(value)}
+                  </dd>
                 </div>
-              )}
+              ))}
+            </dl>
+          )}
+      </ChartContainer>
+      <details className="rounded-xl border bg-card px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Price details and coverage
+        </summary>
+        <div className="mt-3 space-y-3 text-xs">
+          <p>
+            {quoteStatus} · {observations.length}{" "}
+            {observations.length === 1 ? "observation" : "observations"} in the
+            selected range.
+          </p>
+          {native ? (
+            <p>
+              {selected.native_history_reason ??
+                "Unadjusted prices include the effects of splits and distributions. Adjusted returns are unavailable."}
+              {selected.latest?.provider === "EODHD_DEMO" &&
+                " This demo quote is indicative."}
+            </p>
+          ) : (
+            <>
               {selected.price_regime && (
-                <p className="text-muted-foreground">
-                  Source regime as of {dateTime(selected.price_regime.as_of)}
+                <p>
+                  Price trend · {statusLabel(selected.price_regime.trend_state)}{" "}
+                  · {dateOnly(selected.price_regime.as_of)}
                 </p>
               )}
-              <dl className="grid grid-cols-2 gap-2 border-t pt-3">
-                {[
-                  ["20DMA", selected.analytics.dma_20],
-                  ["50DMA", selected.analytics.dma_50],
-                  ["200DMA", selected.analytics.dma_200],
-                  [
-                    "3M return",
-                    selected.analytics.price_return_3m === null
-                      ? null
-                      : readablePercent(selected.analytics.price_return_3m),
-                  ],
-                  [
-                    "Volatility",
-                    selected.analytics.realized_vol_20d === null
-                      ? null
-                      : readablePercent(selected.analytics.realized_vol_20d),
-                  ],
-                  [
-                    "Drawdown",
-                    selected.analytics.drawdown_52w === null
-                      ? null
-                      : readablePercent(selected.analytics.drawdown_52w),
-                  ],
-                ]
-                  .filter(([, value]) => value !== null)
-                  .map(([label, value]) => (
-                    <div key={label as string}>
+              {!!averages.length && (
+                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {averages.map(([label, value]) => (
+                    <div key={label}>
                       <dt className="text-muted-foreground">{label}</dt>
                       <dd className="mt-1 font-medium tabular-nums">
-                        {value === null
-                          ? "Unavailable"
-                          : label === "20DMA" ||
-                              label === "50DMA" ||
-                              label === "200DMA"
-                            ? formatCurrency(
-                                value as string,
-                                selected.listing.currency ?? null,
-                              )
-                            : value}
+                        {formatCurrency(
+                          value,
+                          selected.listing.currency ?? null,
+                        )}
                       </dd>
                     </div>
                   ))}
-              </dl>
-              <p className="border-t pt-3 leading-5 text-muted-foreground">
+                </dl>
+              )}
+              <p className="text-muted-foreground">
                 {selected.analytics.status === "AVAILABLE"
                   ? `Analytics as of ${dateTime(selected.analytics.as_of)} · ${selected.analytics.methodology_version}`
-                  : `Analytics ${statusLabel(selected.analytics.status)}. ${selected.analytics.observation_count} observations were examined.`}
+                  : `Analytics · ${statusLabel(selected.analytics.status)}`}
               </p>
-              {native ? (
-                <p className="text-muted-foreground">
-                  {selected.native_history_reason ??
-                    "Session completeness is not assessed. Split-adjusted return and trend measures remain unavailable."}
-                </p>
-              ) : (
-                <>
-                  <HistoryCoverageNotice analytics={selected.analytics} />
-                  <HistorySourceReview analytics={selected.analytics} />
-                </>
-              )}
-            </CardContent>
-          </Card>
+              <HistoryCoverageNotice analytics={selected.analytics} />
+              <HistorySourceReview analytics={selected.analytics} />
+            </>
+          )}
+          <PriceObservationReview
+            key={selected.listing.id}
+            observations={selectedHistory}
+            native={native}
+          />
         </div>
-      )}
-      {selected && (
-        <PriceObservationReview
-          key={selected.listing.id}
-          observations={selectedHistory}
-          native={native}
-        />
-      )}
+      </details>
     </div>
   );
 }
 
-function ExpectationChart({
+export function ExpectationChart({
   points,
   percentMode = false,
 }: {
@@ -832,7 +773,10 @@ function ExpectationChart({
     ? [
         {
           key: "expected_cash_flow_irr" as const,
-          label: "Expected IRR",
+          label:
+            points[0]?.return_semantics === "NATIVE_METHOD_OUTPUT"
+              ? expectedReturnLabel(points[0]?.return_methodology?.perspective)
+              : "Imported return field",
           color: "var(--chart-1)",
         },
         {
@@ -877,6 +821,33 @@ function ExpectationChart({
         description="The selected series has no dated, currency-compatible values to plot. Undated or incompatible points remain in the audit list."
       />
     );
+  const observed = dated.filter((point) =>
+    lines.some((line) => getValue(point, line.key) !== null),
+  );
+  if (
+    new Set(observed.map((point) => dateOnly(point.effective_at!))).size === 1
+  ) {
+    return (
+      <ModelHistorySnapshot
+        snapshots={observed.map((point) => ({
+          id: point.point_id,
+          date: point.effective_at!,
+          values: lines.map((line) => {
+            const raw = getValue(point, line.key);
+            return {
+              label: line.label,
+              value:
+                raw === null
+                  ? "Unavailable"
+                  : percentMode
+                    ? readablePercent(raw)
+                    : formatCurrency(raw, point.model_currency),
+            };
+          }),
+        }))}
+      />
+    );
+  }
   const bounds = chartBounds(numeric);
   const height = 230;
   const left = 54;
@@ -1025,19 +996,20 @@ function ExpectationsHistory({
     pointTime,
   );
   const comparable = comparableExpectationPoints(selectedPoints);
-  const current = state.data.current_calculations?.[0];
+  const currentCalculation = state.data.current_calculations?.find(
+    (calculation) =>
+      selectedPoints.some(
+        (point) =>
+          point.model_id === calculation.model_id &&
+          point.model_currency === calculation.outputs.model_currency,
+      ),
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">Accepted expectations over time</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Each point is a recorded model state. Imported legacy outputs and
-            native revisions stay labeled separately.
-          </p>
-        </div>
-        {seriesOptions.length > 0 && (
-          <label className="grid gap-1 text-xs text-muted-foreground">
+        {seriesOptions.length > 1 ? (
+          <label className="grid min-w-0 max-w-full gap-1 text-xs text-muted-foreground">
             Model series
             <select
               aria-label="Historical model series"
@@ -1050,62 +1022,20 @@ function ExpectationsHistory({
                   key={currencySeries(point)}
                   value={currencySeries(point)}
                 >
-                  {point.model_label} · {point.source_kind.replaceAll("_", " ")}{" "}
+                  {point.model_label} ·{" "}
+                  {point.source_kind === "NATIVE_MODEL_REVISION"
+                    ? "Accepted"
+                    : "Imported"}{" "}
                   · {point.model_currency ?? "Currency unknown"}
                 </option>
               ))}
             </select>
           </label>
+        ) : (
+          <span className="text-sm font-medium">
+            {currentSeries?.model_label}
+          </span>
         )}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <MetricCard
-          label="Accepted model"
-          value={current ? current.model_name : "Unavailable"}
-          note={
-            current
-              ? `${current.methodology_version} · revision ${current.revision_number}`
-              : "No current native calculation"
-          }
-        />
-        <MetricCard
-          label="Weighted Fair Value"
-          value={
-            current
-              ? formatCurrency(
-                  current.outputs.weighted_fv,
-                  current.outputs.model_currency,
-                )
-              : "Unavailable"
-          }
-          note={current?.outputs.status ?? "No current output"}
-        />
-        <MetricCard
-          label={expectedReturnLabel(
-            current?.outputs.return_methodology?.perspective,
-          )}
-          value={
-            current
-              ? readablePercent(current.outputs.expected_cash_flow_irr)
-              : "Unavailable"
-          }
-          note={
-            current?.outputs.return_methodology?.title ?? "Method not available"
-          }
-        />
-        <MetricCard
-          label="Historical coverage"
-          value={`${selectedPoints.length} point${selectedPoints.length === 1 ? "" : "s"}`}
-          note={state.data.status.replaceAll("_", " ")}
-        />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-2">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <GitCompareArrows aria-hidden="true" className="size-4" />
-          Comparable series: {comparable.length} dated point
-          {comparable.length === 1 ? "" : "s"}. Incompatible currency, listing
-          or later-known price points are excluded.
-        </div>
         <div
           className="flex gap-1"
           role="group"
@@ -1114,6 +1044,7 @@ function ExpectationsHistory({
           <Button
             size="sm"
             variant={chart === "VALUE" ? "secondary" : "ghost"}
+            aria-pressed={chart === "VALUE"}
             onClick={() => setChart("VALUE")}
           >
             Fair value / price
@@ -1121,6 +1052,7 @@ function ExpectationsHistory({
           <Button
             size="sm"
             variant={chart === "RETURN" ? "secondary" : "ghost"}
+            aria-pressed={chart === "RETURN"}
             onClick={() => setChart("RETURN")}
           >
             Return rates
@@ -1133,22 +1065,56 @@ function ExpectationsHistory({
             ? "Fair value and comparable price"
             : "Return output, hurdle and excess"
         }
-        description={
-          chart === "VALUE"
-            ? "Only values with the same model currency, exact listing and point-in-time eligible price are plotted together."
-            : "Rates are kept separate from price and fair-value units."
-        }
       >
         <ExpectationChart
           points={chart === "VALUE" ? comparable : selectedPoints}
           percentMode={chart === "RETURN"}
         />
       </ChartContainer>
-      <div className="rounded-lg border">
-        <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-          <h3 className="text-sm font-medium">Model event history</h3>
-          <Badge variant="secondary">{selectedPoints.length} points</Badge>
-        </div>
+      {currentCalculation && (
+        <details className="rounded-lg border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">
+            Current model calculation
+          </summary>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {currentCalculation.model_name} ·{" "}
+            {dateOnly(currentCalculation.calculated_as_of)} · Revision{" "}
+            {currentCalculation.revision_number} ·{" "}
+            {currentCalculation.methodology_version}
+          </p>
+          <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                Weighted fair value
+              </dt>
+              <dd className="font-semibold tabular-nums">
+                {formatCurrency(
+                  currentCalculation.outputs.weighted_fv,
+                  currentCalculation.outputs.model_currency,
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                {expectedReturnLabel(
+                  currentCalculation.outputs.return_methodology?.perspective,
+                )}
+              </dt>
+              <dd className="font-semibold tabular-nums">
+                {currentCalculation.outputs.expected_cash_flow_irr === null
+                  ? "Unavailable"
+                  : readablePercent(
+                      currentCalculation.outputs.expected_cash_flow_irr,
+                    )}
+              </dd>
+            </div>
+          </dl>
+        </details>
+      )}
+      <details className="rounded-lg border">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+          Model revisions ({selectedPoints.length})
+        </summary>
         {selectedPoints.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">
             No model points are available in this range. Missing history is not
@@ -1205,12 +1171,7 @@ function ExpectationsHistory({
             ))}
           </div>
         )}
-      </div>
-      <p className="text-xs leading-5 text-muted-foreground">
-        Fair Value is a valuation reference, not a prediction of the future
-        stock price. Current calculations use the current canonical quote
-        without creating a new model revision.
-      </p>
+      </details>
     </div>
   );
 }
@@ -1586,6 +1547,30 @@ export function CompanyHistoricalAnalysisWorkspace({
   onListingChange: (id: string) => void;
 }) {
   const [range, setRange] = useState<HistoricalRange>("1Y");
+  const [section, setSection] = useState<
+    "prices" | "valuation" | "forecasts" | "decisions" | "timeline"
+  >("prices");
+  useEffect(() => {
+    function followAnchor() {
+      const hash = window.location.hash.slice(1);
+      if (hash === "expected-return-history" || hash === "expectations-history")
+        setSection("valuation");
+      if (hash === "estimate-momentum" || hash === "temporal-alignment")
+        setSection("forecasts");
+      if (
+        hash === "ranking-context" ||
+        hash === "execution-pace" ||
+        hash === "decision-history"
+      )
+        setSection("decisions");
+      if (hash === "change-timeline") setSection("timeline");
+      if (hash === "market-facts" || hash === "market-history")
+        setSection("prices");
+    }
+    followAnchor();
+    window.addEventListener("hashchange", followAnchor);
+    return () => window.removeEventListener("hashchange", followAnchor);
+  }, []);
   const [eventFilter, setEventFilter] = useState<HistoricalEventKind | "ALL">(
     "ALL",
   );
@@ -1602,26 +1587,38 @@ export function CompanyHistoricalAnalysisWorkspace({
   const expectedState = useResearch(
     `companies/${encodeURIComponent(companyId)}/expected-return-history`,
     isCompanyExpectedReturnHistory,
+    0,
+    section === "prices" || section === "valuation" || section === "timeline",
   );
   const momentumState = useResearch(
     `companies/${encodeURIComponent(companyId)}/estimate-momentum`,
     isCompanyEstimateMomentum,
+    0,
+    section === "forecasts" || section === "timeline",
   );
   const rankingsState = useResearch(
     `companies/${encodeURIComponent(companyId)}/rankings`,
     isCompanyRankings,
+    0,
+    section === "decisions" || section === "timeline",
   );
   const executionState = useResearch(
     `companies/${encodeURIComponent(companyId)}/execution-pace`,
     isCompanyExecutionPace,
+    0,
+    section === "decisions" || section === "timeline",
   );
   const temporalState = useResearch(
     `companies/${encodeURIComponent(companyId)}/temporal-alignment?fiscal_year=${encodeURIComponent(fiscalYear)}&as_of=${encodeURIComponent(asOf)}&horizon_days=${encodeURIComponent(horizonDays)}`,
     isCompanyTemporalAlignment,
+    0,
+    section === "forecasts",
   );
   const thesisState = useResearch(
     `companies/${encodeURIComponent(companyId)}/thesis`,
     isCompanyInvestmentThesis,
+    0,
+    section === "decisions" || section === "timeline",
   );
   const events = useMemo(
     () =>
@@ -1640,33 +1637,11 @@ export function CompanyHistoricalAnalysisWorkspace({
       thesisState.data,
     ],
   );
-  const historyStates = [
-    expectedState,
-    momentumState,
-    rankingsState,
-    executionState,
-    temporalState,
-    thesisState,
-  ];
-  const historyLoading = historyStates.some(
-    (state) => !state.data && !state.error,
-  );
-  const hasResearchHistory = Boolean(
-    expectedState.data?.history.length ||
-    rankingsState.data?.history.length ||
-    executionState.data?.history.length ||
-    thesisState.data?.streams.some((stream) => stream.current_revision) ||
-    momentumState.data?.coverage_count ||
-    temporalState.data?.actual.value != null ||
-    temporalState.data?.consensus.value != null,
-  );
-  const filteredEvents = events
-    .filter((event) => eventFilter === "ALL" || event.kind === eventFilter)
-    .filter(
-      (event) =>
-        range === "ALL" ||
-        filterByHistoricalRange([event], range, (item) => item.eventAt)[0],
-    );
+  const filteredEvents = filterByHistoricalRange(
+    events,
+    range,
+    (event) => event.eventAt,
+  ).filter((event) => eventFilter === "ALL" || event.kind === eventFilter);
   const visibleEvents = showAllTimelineEvents
     ? filteredEvents
     : filteredEvents.slice(0, 12);
@@ -1786,151 +1761,149 @@ export function CompanyHistoricalAnalysisWorkspace({
               </h2>
             </div>
           </div>
-          <div
-            className="flex flex-wrap gap-1"
-            role="group"
-            aria-label="Historical date range"
-          >
-            {RANGE_OPTIONS.map((option) => (
-              <Button
-                key={option.value}
-                size="sm"
-                variant={range === option.value ? "secondary" : "ghost"}
-                aria-pressed={range === option.value}
-                onClick={() => setRange(option.value)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
+          {["prices", "valuation", "timeline"].includes(section) && (
+            <div
+              className="flex flex-wrap gap-1"
+              role="group"
+              aria-label="Historical date range"
+            >
+              {RANGE_OPTIONS.map((option) => (
+                <Button
+                  key={option.value}
+                  size="sm"
+                  variant={range === option.value ? "secondary" : "ghost"}
+                  aria-pressed={range === option.value}
+                  onClick={() => setRange(option.value)}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      <PageSection
-        title="Market history"
-        description="Daily closing prices in the listing’s trading currency."
-        id="market-history"
+      <nav
+        aria-label="Historical analysis"
+        className="flex gap-1 overflow-x-auto border-b"
       >
-        <MarketHistory
-          marketState={marketState}
-          range={range}
-          listingId={listingId}
-          onListingChange={onListingChange}
-        />
-      </PageSection>
-      <details
-        className="group rounded-xl border bg-card p-4 sm:p-5"
-        open={hasResearchHistory}
-      >
-        <summary className="cursor-pointer text-sm font-semibold">
-          Expectations & decision history
-          <span className="ml-2 font-normal text-muted-foreground">
-            {hasResearchHistory
-              ? "Observed research available"
-              : historyLoading
-                ? "Loading coverage…"
-                : "No research observations"}
-            {[
-              expectedState,
-              momentumState,
-              rankingsState,
-              executionState,
-              temporalState,
-              thesisState,
-            ].some((state) => state.error)
-              ? " · Some sources unavailable"
-              : ""}
-          </span>
-        </summary>
-        <div className="mt-6 space-y-8">
-          <PageSection
-            title="Expectations history"
-            description="How fair value and expected returns changed between model revisions."
-            id="expectations-history"
+        {(
+          [
+            ["prices", "Prices"],
+            ["valuation", "Valuation"],
+            ["forecasts", "Forecasts"],
+            ["decisions", "Decisions"],
+            ["timeline", "Timeline"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`min-h-10 shrink-0 border-b-2 px-3 text-sm font-medium ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            aria-pressed={section === id}
+            onClick={() => setSection(id)}
           >
-            <ExpectationsHistory
-              state={expectedState}
-              range={range}
-              onInspect={(point) => {
-                setSelectedTimelineEvent(null);
-                setSelectedPoint(point);
-              }}
-            />
-            <section
-              className="mt-6"
-              role="region"
-              aria-labelledby="historical-forecast-outcome-title"
+            {label}
+          </button>
+        ))}
+      </nav>
+      {section === "prices" && (
+        <section aria-label="Market history" id="market-history">
+          <MarketHistory
+            valuationState={expectedState}
+            marketState={marketState}
+            range={range}
+            listingId={listingId}
+            onListingChange={onListingChange}
+          />
+        </section>
+      )}
+      {section === "valuation" && (
+        <PageSection
+          title="Expectations history"
+
+          id="expectations-history"
+        >
+          <ExpectationsHistory
+            state={expectedState}
+            range={range}
+            onInspect={(point) => {
+              setSelectedTimelineEvent(null);
+              setSelectedPoint(point);
+            }}
+          />
+        </PageSection>
+      )}
+      {section === "forecasts" && (
+        <div className="space-y-6">
+          <section
+            className="mt-6"
+            role="region"
+            aria-labelledby="historical-forecast-outcome-title"
+          >
+            <h3
+              id="historical-forecast-outcome-title"
+              className="text-base font-semibold"
             >
-              <h3
-                id="historical-forecast-outcome-title"
-                className="text-base font-semibold"
-              >
-                Forecast vs. outcome
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                A point-in-time comparison; later actuals are never shown as
-                information available before publication.
-              </p>
-              <div className="mt-3 rounded-lg border p-3">
-                <div className="mb-3 grid gap-2 sm:grid-cols-3">
-                  <label className="grid gap-1 text-xs text-muted-foreground">
-                    Fiscal year
-                    <input
-                      aria-label="Historical fiscal year"
-                      type="number"
-                      value={fiscalYear}
-                      onChange={(event) => setFiscalYear(event.target.value)}
-                      className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs text-muted-foreground">
-                    Forecast date
-                    <input
-                      aria-label="Historical forecast date"
-                      type="date"
-                      value={asOf}
-                      onChange={(event) => setAsOf(event.target.value)}
-                      className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs text-muted-foreground">
-                    Outcome horizon
-                    <select
-                      aria-label="Historical return horizon"
-                      value={horizonDays}
-                      onChange={(event) => setHorizonDays(event.target.value)}
-                      className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
-                    >
-                      <option value="90">90 days</option>
-                      <option value="180">180 days</option>
-                      <option value="365">1 year</option>
-                      <option value="730">2 years</option>
-                    </select>
-                  </label>
-                </div>
-                <ForecastOutcome state={temporalState} />
+              Forecast vs. outcome
+            </h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              A point-in-time comparison; later actuals are never shown as
+              information available before publication.
+            </p>
+            <div className="mt-3 rounded-lg border p-3">
+              <div className="mb-3 grid gap-2 sm:grid-cols-3">
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Fiscal year
+                  <input
+                    aria-label="Historical fiscal year"
+                    type="number"
+                    value={fiscalYear}
+                    onChange={(event) => setFiscalYear(event.target.value)}
+                    className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Forecast date
+                  <input
+                    aria-label="Historical forecast date"
+                    type="date"
+                    value={asOf}
+                    onChange={(event) => setAsOf(event.target.value)}
+                    className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Outcome horizon
+                  <select
+                    aria-label="Historical return horizon"
+                    value={horizonDays}
+                    onChange={(event) => setHorizonDays(event.target.value)}
+                    className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+                  >
+                    <option value="90">90 days</option>
+                    <option value="180">180 days</option>
+                    <option value="365">1 year</option>
+                    <option value="730">2 years</option>
+                  </select>
+                </label>
               </div>
-            </section>
-            <div className="mt-6">
-              <h3 className="text-base font-semibold">Estimate Momentum</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Revision direction and coverage are contextual. Sparse or stale
-                consensus remains explicitly unavailable.
-              </p>
-              <div className="mt-3">
-                <EstimateSummary state={momentumState} />
-              </div>
+              <ForecastOutcome state={temporalState} />
             </div>
-            <div className="mt-6">
-              <h3 className="text-base font-semibold">Thesis developments</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Research confidence and thesis revisions are shown as recorded
-                context, separate from factual observations and model outputs.
-              </p>
-              <div className="mt-3">
-                <ThesisContext state={thesisState} />
-              </div>
+          </section>
+          <div className="mt-6">
+            <h3 className="text-base font-semibold">Estimate Momentum</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Revision direction and coverage are contextual. Sparse or stale
+              consensus remains explicitly unavailable.
+            </p>
+            <div className="mt-3">
+              <EstimateSummary state={momentumState} />
             </div>
-          </PageSection>
+          </div>
+        </div>
+      )}
+      {section === "decisions" && (
+        <div className="space-y-6">
           <PageSection
             title="Decision history"
             description="Recorded ranking and Execution Pace outcomes with the run context used at that time. Historical entries are not recomputed from today's state."
@@ -1941,123 +1914,124 @@ export function CompanyHistoricalAnalysisWorkspace({
               execution={executionState}
             />
           </PageSection>
-          <PageSection
-            title="Change timeline"
-            description="Filter the dated events that connect market, model, research and decision history. Event times and recorded times remain separate."
-            id="change-timeline"
-            actions={
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <SlidersHorizontal aria-hidden="true" className="size-4" />
-                <span className="sr-only">Event type</span>
-                <select
-                  aria-label="Historical event type"
-                  value={eventFilter}
-                  onChange={(event) =>
-                    setEventFilter(
-                      event.target.value as HistoricalEventKind | "ALL",
-                    )
-                  }
-                  className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
-                >
-                  {EVENT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            }
-          >
-            <div className="space-y-2">
-              {filteredEvents.length === 0 ? (
-                <EmptyState
-                  title="No events in this range"
-                  description="No dated source event matches the selected time range and filter. Missing history remains visible as unavailable in its source section."
-                />
-              ) : (
-                visibleEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
-                  >
-                    <div className="mt-1 rounded-full bg-primary/10 p-1.5 text-primary">
-                      <LineChart aria-hidden="true" className="size-3.5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold">
-                          {eventLabel(event.kind)}
-                        </span>
-                        <StatusIndicator
-                          status={event.status}
-                          label={statusLabel(event.status)}
-                        />
-                      </div>
-                      <p className="mt-1 break-words text-sm font-medium">
-                        {event.title}
-                      </p>
-                      <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
-                        {event.summary}
-                      </p>
-                      <p className="mt-2 text-[10px] text-muted-foreground">
-                        {event.eventAt
-                          ? `Effective ${dateTime(event.eventAt)}`
-                          : "Effective time unavailable"}{" "}
-                        · recorded{" "}
-                        {event.recordedAt
-                          ? dateTime(event.recordedAt)
-                          : "unknown"}
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedPoint(null);
-                        setSelectedTimelineEvent(event);
-                      }}
-                      aria-label={`Inspect ${event.title}`}
-                    >
-                      <Search aria-hidden="true" className="size-4" />
-                      <span className="sr-only">Inspect</span>
-                    </Button>
-                  </div>
-                ))
-              )}
-              {filteredEvents.length > 12 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                  <p className="text-xs text-muted-foreground">
-                    Showing {visibleEvents.length} of {filteredEvents.length}{" "}
-                    dated events in this filter.
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setShowAllTimelineEvents((current) => !current)
-                    }
-                  >
-                    {showAllTimelineEvents
-                      ? "Show fewer events"
-                      : "Show more events"}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </PageSection>
-          <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs leading-5 text-muted-foreground">
-            <div className="flex items-start gap-2">
-              <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              <p>
-                Historical series do not share one coverage window. Market
-                session dates, source observation dates, model effective times
-                and decision run times are preserved independently. Price-only
-                history does not imply dividend-inclusive portfolio performance.
-              </p>
+          <div className="mt-6">
+            <h3 className="text-base font-semibold">Thesis developments</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Research confidence and thesis revisions are shown as recorded
+              context, separate from factual observations and model outputs.
+            </p>
+            <div className="mt-3">
+              <ThesisContext state={thesisState} />
             </div>
           </div>
         </div>
-      </details>
+      )}
+      {section === "timeline" && (
+        <PageSection
+          title="Change timeline"
+          description="Filter the dated events that connect market, model, research and decision history. Event times and recorded times remain separate."
+          id="change-timeline"
+          actions={
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              <span className="sr-only">Event type</span>
+              <select
+                aria-label="Historical event type"
+                value={eventFilter}
+                onChange={(event) =>
+                  setEventFilter(
+                    event.target.value as HistoricalEventKind | "ALL",
+                  )
+                }
+                className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+              >
+                {EVENT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
+        >
+          <div className="space-y-2">
+            {filteredEvents.length === 0 ? (
+              <EmptyState
+                title="No events in this range"
+                description="No dated source event matches the selected time range and filter. Missing history remains visible as unavailable in its source section."
+              />
+            ) : (
+              visibleEvents.map((event) => (
+                <div
+                  key={event.id}
+                  className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
+                >
+                  <div className="mt-1 rounded-full bg-primary/10 p-1.5 text-primary">
+                    <LineChart aria-hidden="true" className="size-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold">
+                        {eventLabel(event.kind)}
+                      </span>
+                      <StatusIndicator
+                        status={event.status}
+                        label={statusLabel(event.status)}
+                      />
+                    </div>
+                    <p className="mt-1 break-words text-sm font-medium">
+                      {event.title}
+                    </p>
+                    <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
+                      {event.summary}
+                    </p>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      {event.eventAt
+                        ? `Effective ${dateTime(event.eventAt)}`
+                        : "Effective time unavailable"}{" "}
+                      · recorded{" "}
+                      {event.recordedAt
+                        ? dateTime(event.recordedAt)
+                        : "unknown"}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedPoint(null);
+                      setSelectedTimelineEvent(event);
+                    }}
+                    aria-label={`Inspect ${event.title}`}
+                  >
+                    <Search aria-hidden="true" className="size-4" />
+                    <span className="sr-only">Inspect</span>
+                  </Button>
+                </div>
+              ))
+            )}
+            {filteredEvents.length > 12 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                <p className="text-xs text-muted-foreground">
+                  Showing {visibleEvents.length} of {filteredEvents.length}{" "}
+                  dated events in this filter.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setShowAllTimelineEvents((current) => !current)
+                  }
+                >
+                  {showAllTimelineEvents
+                    ? "Show fewer events"
+                    : "Show more events"}
+                </Button>
+              </div>
+            )}
+          </div>
+        </PageSection>
+      )}
       <DetailDrawer
         open={selectedEvent !== null}
         onOpenChange={(open) => {

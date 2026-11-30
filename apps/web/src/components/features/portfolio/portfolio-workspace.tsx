@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { AttentionCenter } from "@/components/attention-center";
 import { PendingOrError } from "@/components/app/empty-state";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { PageHeader } from "@/components/app/page-header";
 import { DemoNotice } from "@/components/app/demo-notice";
 import { StatusIndicator } from "@/components/app/status-indicator";
@@ -40,29 +41,66 @@ import {
   isUniverseRankingSummary,
   isUniverseScoreSummary,
 } from "@/lib/domain-contracts";
+const sections = [
+  { key: "overview", label: "Overview" },
+  { key: "holdings", label: "Holdings" },
+  { key: "performance", label: "Performance" },
+  { key: "allocation", label: "Allocation" },
+  { key: "decision-context", label: "Review" },
+] as const;
+
+function subscribeHash(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+}
+
+function portfolioSection(hash: string) {
+  if (hash === "#holdings-confirmation") return "holdings";
+  if (hash === "#portfolio-rank-heading") return "decision-context";
+  return (
+    sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
+  );
+}
+
 export function PortfolioWorkspace({ id }: { id: string }) {
+  const hash = useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash,
+    () => "",
+  );
+  const section = portfolioSection(hash);
+  const reviewing = section === "decision-context";
   const state = useResearch(`portfolios/${id}/overview`, isOverview);
   const rankingView = useResearch(
     "universe/ranking-summary",
     isUniverseRankingSummary,
+    0,
+    reviewing,
   );
   const paceView = useResearch(
     "universe/execution-pace-summary",
     isUniverseExecutionPaceSummary,
+    0,
+    reviewing,
   );
   const scoreView = useResearch(
     "universe/score-summary",
     isUniverseScoreSummary,
+    0,
+    reviewing,
   );
   const momentumView = useResearch(
     "universe/estimate-momentum-summary",
     isUniverseEstimateMomentumSummary,
+    0,
+    reviewing,
   );
   const modelView = useResearch(
     "universe/model-output-summary",
     isUniverseModelOutputSummary,
+    0,
+    reviewing,
   );
-  const decisionDetailsRef = useRef<HTMLDetailsElement>(null);
   const [rankReason, setRankReason] = useState(
     "Periodic incremental-capital review.",
   );
@@ -77,26 +115,22 @@ export function PortfolioWorkspace({ id }: { id: string }) {
   const view = state.data;
 
   useEffect(() => {
-    const handleHash = () => {
-      if (window.location.hash === "#portfolio-rank-heading") {
-        if (decisionDetailsRef.current) decisionDetailsRef.current.open = true;
-        window.requestAnimationFrame(() =>
-          document
-            .getElementById("portfolio-rank-heading")
-            ?.scrollIntoView({ block: "start" }),
-        );
-      }
-      if (window.location.hash === "#holdings-confirmation") {
-        const confirmation = document.getElementById(
-          "holdings-confirmation-details",
-        ) as HTMLDetailsElement | null;
-        if (confirmation) confirmation.open = true;
-      }
-    };
-    handleHash();
-    window.addEventListener("hashchange", handleHash);
-    return () => window.removeEventListener("hashchange", handleHash);
-  }, [view]);
+    if (!view) return;
+    if (hash === "#holdings-confirmation") {
+      const confirmation = document.getElementById(
+        "holdings-confirmation-details",
+      );
+      if (confirmation instanceof HTMLDetailsElement) confirmation.open = true;
+      document
+        .getElementById("holdings-confirmation")
+        ?.scrollIntoView({ block: "start" });
+    }
+    if (hash === "#portfolio-rank-heading") {
+      document
+        .getElementById("portfolio-rank-heading")
+        ?.scrollIntoView({ block: "start" });
+    }
+  }, [hash, view]);
 
   async function recordPortfolioRank() {
     setRankPending(true);
@@ -159,10 +193,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     }
   }
 
-  if (!view) return <PendingOrError error={state.error} retry={state.retry} />;
-
-  const rows = portfolioHoldingRows(view);
-  const weightedRows = sortedByWeight(view.companies);
+  const weightedRows = view && reviewing ? sortedByWeight(view.companies) : [];
   const portfolioOpportunities = weightedRows
     .map((row) => ({
       row,
@@ -186,6 +217,10 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         (left.ranking?.entry?.position ?? Number.MAX_SAFE_INTEGER) -
         (right.ranking?.entry?.position ?? Number.MAX_SAFE_INTEGER),
     );
+  const rankedHoldings = useListPage(portfolioOpportunities, id, 6);
+  const rankedWatchlist = useListPage(watchlistOpportunities, id, 6);
+  if (!view) return <PendingOrError error={state.error} retry={state.retry} />;
+  const rows = portfolioHoldingRows(view);
   const dashboardDataErrors = [
     rankingView.error ? "Rankings" : null,
     paceView.error ? "Execution Pace" : null,
@@ -203,16 +238,18 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         : undefined;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         title="Portfolio"
         eyebrow={view.portfolio.name}
         demo={view.portfolio.is_demo}
         badge={
-          <StatusIndicator
-            status={view.valuation_status}
-            tone={portfolioCoverageTone(view.valuation_status)}
-          />
+          view.valuation_status !== "VALUED" && (
+            <StatusIndicator
+              status={view.valuation_status}
+              tone={portfolioCoverageTone(view.valuation_status)}
+            />
+          )
         }
         actions={
           <a
@@ -232,201 +269,186 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       {view.portfolio.is_demo && <DemoNotice />}
       <nav
         aria-label="Portfolio sections"
-        className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-y py-1.5 text-sm"
+        className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-b text-sm sm:gap-3"
       >
-        <a
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="#portfolio-overview"
-        >
-          Overview
-        </a>
-        <a
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="#portfolio-performance"
-        >
-          Performance
-        </a>
-        <a
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="#portfolio-holdings"
-        >
-          Holdings
-        </a>
-        <a
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="#portfolio-allocation"
-        >
-          Allocation &amp; exposure
-        </a>
-        <Link
-          className="rounded-md px-3 py-2 font-medium hover:bg-accent"
-          href={`/portfolio/${id}/decisions`}
-        >
-          Decision view
-        </Link>
-        <Link
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="/portfolio/ledger"
-        >
-          Ledger review
-        </Link>
+        {sections.map(({ key, label }) => (
+          <a
+            key={key}
+            href={`#portfolio-${key}`}
+            aria-current={section === key ? "page" : undefined}
+            className="shrink-0 border-b-2 border-transparent px-2 py-3 font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground sm:px-3"
+          >
+            {label}
+          </a>
+        ))}
       </nav>
 
-      <PortfolioOverviewSection overview={view} rows={rows} />
-      <PortfolioPerformanceSection id={id} />
-      <PortfolioHoldingsSection
-        overview={view}
-        rows={rows}
-        onConfirmed={() => {
-          setConfirmationMessage(
-            "Holdings confirmed. Refreshing your portfolio.",
-          );
-          state.retry();
-        }}
-      />
-      {confirmationMessage && (
-        <p role="status" className="-mt-6 text-sm text-positive">
-          {confirmationMessage}
-        </p>
+      {section === "overview" && (
+        <PortfolioOverviewSection overview={view} rows={rows} />
       )}
-      <PortfolioAllocationSection overview={view} />
+      {section === "performance" && <PortfolioPerformanceSection id={id} />}
+      <div hidden={section !== "holdings"}>
+        <PortfolioHoldingsSection
+          overview={view}
+          rows={rows}
+          onConfirmed={() => {
+            setConfirmationMessage(
+              "Holdings confirmed. Refreshing your portfolio.",
+            );
+            state.retry();
+          }}
+        />
+        {confirmationMessage && (
+          <p role="status" className="-mt-6 text-sm text-positive">
+            {confirmationMessage}
+          </p>
+        )}
+      </div>
+      {section === "allocation" && (
+        <PortfolioAllocationSection overview={view} />
+      )}
 
-      <details
-        ref={decisionDetailsRef}
-        className="rounded-xl border bg-card"
-        id="portfolio-decision-context"
-      >
-        <summary className="cursor-pointer list-none p-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-          Decision and research context
-          <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Review investment priorities, execution pace and items needing
-            attention.
-          </span>
-        </summary>
-        <div className="space-y-7 border-t p-4 sm:p-5">
-          {dashboardDataErrors.length > 0 && (
-            <div
-              role="status"
-              className="flex flex-col gap-3 rounded-lg border border-warning/35 bg-warning/10 p-4 text-sm text-warning sm:flex-row sm:items-center sm:justify-between"
-            >
-              <p>
-                Some decision context did not load:{" "}
-                {dashboardDataErrors.join(", ")}. Portfolio values remain
-                sourced from the canonical overview.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  rankingView.retry();
-                  paceView.retry();
-                  scoreView.retry();
-                  momentumView.retry();
-                  modelView.retry();
-                }}
+      {reviewing && (
+        <section
+          id="portfolio-decision-context"
+          aria-label="Decision and research context"
+          className="space-y-6"
+        >
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="outline">
+              <Link href={`/portfolio/${id}/decisions`}>
+                Review holding decisions
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/portfolio/ledger">Transaction ledger</Link>
+            </Button>
+          </div>
+          <div className="space-y-7">
+            {dashboardDataErrors.length > 0 && (
+              <div
+                role="status"
+                className="flex flex-col gap-3 rounded-lg border border-warning/35 bg-warning/10 p-4 text-sm text-warning sm:flex-row sm:items-center sm:justify-between"
               >
-                <RefreshCw aria-hidden="true" /> Retry context
-              </Button>
-            </div>
-          )}
-
-          <section
-            aria-labelledby="portfolio-rank-heading"
-            className="scroll-mt-6 space-y-3"
-          >
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2
-                  id="portfolio-rank-heading"
-                  className="text-lg font-semibold"
+                <p>
+                  Some reviews could not load ({dashboardDataErrors.join(", ")}
+                  ).
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    rankingView.retry();
+                    paceView.retry();
+                    scoreView.retry();
+                    momentumView.retry();
+                    modelView.retry();
+                  }}
                 >
-                  Portfolio Rank
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Incremental-capital context remains separate from current
-                  weight, strategic targets and execution timing.
-                </p>
+                  <RefreshCw aria-hidden="true" /> Retry context
+                </Button>
               </div>
-              <RunBadge
-                current={
-                  portfolioOpportunities.find((item) => item.ranking?.run)
-                    ?.ranking
-                }
-              />
-            </div>
-            <Card className="shadow-none">
-              <CardContent className="divide-y p-0">
-                {portfolioOpportunities.length === 0 ? (
-                  <p className="p-5 text-sm text-muted-foreground">
-                    No current holdings or explicit targets were returned for
-                    capital review.
-                  </p>
-                ) : (
-                  portfolioOpportunities.map(({ row, ranking }) => (
-                    <OpportunityRow
-                      key={row.company.id}
-                      company={row.company}
-                      ranking={ranking}
-                      outputs={
-                        modelView.data?.find(
-                          (item) => item.company.id === row.company.id,
-                        )?.outputs
-                      }
-                      scores={scoreView.data}
-                      momentum={momentumFor(momentumView.data, row.company.id)}
-                      currentWeight={row.current_weight}
-                      targetWeight={row.target_weight}
-                      allocationGap={row.allocation_gap}
-                      currentValue={row.current_market_value}
-                      valueCurrency={row.current_market_currency}
-                      positions={row.positions}
-                      snapshotCompleteness={view.snapshot?.completeness ?? null}
-                      pace={
-                        paceView.data?.find(
-                          (item) => item.company.id === row.company.id,
-                        )?.decision ?? null
-                      }
-                    />
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          </section>
+            )}
 
-          <section aria-labelledby="watchlist-heading" className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 id="watchlist-heading" className="text-lg font-semibold">
-                  Watchlist Rank
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Research-stage opportunities are kept separate from Portfolio
-                  Rank and holdings.
-                </p>
+            <section
+              aria-labelledby="portfolio-rank-heading"
+              className="scroll-mt-6 space-y-3"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2
+                    id="portfolio-rank-heading"
+                    className="text-lg font-semibold"
+                  >
+                    Portfolio Rank
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Priority for additional investment in existing holdings.
+                  </p>
+                </div>
+                <RunBadge
+                  current={
+                    portfolioOpportunities.find((item) => item.ranking?.run)
+                      ?.ranking
+                  }
+                />
               </div>
-              <RunBadge
-                current={
-                  watchlistOpportunities.find((item) => item.ranking?.run)
-                    ?.ranking
-                }
-              />
-            </div>
-            <Card className="shadow-none">
-              <CardContent className="divide-y p-0">
-                {!rankingView.data ? (
-                  <p className="p-5 text-sm text-muted-foreground">
-                    Watchlist Rank is loading or unavailable.
+              <Card className="shadow-none">
+                <CardContent className="divide-y p-0">
+                  {portfolioOpportunities.length === 0 ? (
+                    <p className="p-5 text-sm text-muted-foreground">
+                      No holdings or targets are available for review.
+                    </p>
+                  ) : (
+                    rankedHoldings.items.map(({ row, ranking }) => (
+                      <OpportunityRow
+                        key={row.company.id}
+                        company={row.company}
+                        ranking={ranking}
+                        outputs={
+                          modelView.data?.find(
+                            (item) => item.company.id === row.company.id,
+                          )?.outputs
+                        }
+                        scores={scoreView.data}
+                        momentum={momentumFor(
+                          momentumView.data,
+                          row.company.id,
+                        )}
+                        currentWeight={row.current_weight}
+                        targetWeight={row.target_weight}
+                        allocationGap={row.allocation_gap}
+                        currentValue={row.current_market_value}
+                        valueCurrency={row.current_market_currency}
+                        positions={row.positions}
+                        snapshotCompleteness={
+                          view.snapshot?.completeness ?? null
+                        }
+                        pace={
+                          paceView.data?.find(
+                            (item) => item.company.id === row.company.id,
+                          )?.decision ?? null
+                        }
+                      />
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+              <ListPagination label="ranked holdings" list={rankedHoldings} />
+            </section>
+
+            <section aria-labelledby="watchlist-heading" className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="watchlist-heading" className="text-lg font-semibold">
+                    Watchlist Rank
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Research-stage opportunities are kept separate from
+                    Portfolio Rank and holdings.
                   </p>
-                ) : watchlistOpportunities.length === 0 ? (
-                  <p className="p-5 text-sm text-muted-foreground">
-                    No explicit Watchlist companies are currently in the
-                    research universe.
-                  </p>
-                ) : (
-                  watchlistOpportunities
-                    .slice(0, 8)
-                    .map(({ item, ranking }) => (
+                </div>
+                <RunBadge
+                  current={
+                    watchlistOpportunities.find((item) => item.ranking?.run)
+                      ?.ranking
+                  }
+                />
+              </div>
+              <Card className="shadow-none">
+                <CardContent className="divide-y p-0">
+                  {!rankingView.data ? (
+                    <p className="p-5 text-sm text-muted-foreground">
+                      Watchlist Rank is loading or unavailable.
+                    </p>
+                  ) : watchlistOpportunities.length === 0 ? (
+                    <p className="p-5 text-sm text-muted-foreground">
+                      No explicit Watchlist companies are currently in the
+                      research universe.
+                    </p>
+                  ) : (
+                    rankedWatchlist.items.map(({ item, ranking }) => (
                       <WatchlistOpportunityRow
                         key={item.company.id}
                         item={item}
@@ -443,63 +465,65 @@ export function PortfolioWorkspace({ id }: { id: string }) {
                         )}
                       />
                     ))
-                )}
-              </CardContent>
-            </Card>
-          </section>
+                  )}
+                </CardContent>
+              </Card>
+              <ListPagination label="ranked watchlist" list={rankedWatchlist} />
+            </section>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <ExecutionSummaryCard rows={paceView.data} />
-            <AttentionCenter compact />
-          </div>
-          <DataQualityCard
-            overview={view}
-            modelRows={modelView.data}
-            scoreRows={scoreView.data}
-            momentumRows={momentumView.data}
-            paceRows={paceView.data}
-            rankingRows={rankingView.data}
-          />
-          <details className="rounded-xl border p-4">
-            <summary className="cursor-pointer text-sm font-semibold">
-              Record a new analytical review
-            </summary>
-            <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground">
-              These actions append immutable Portfolio Rank or Execution Pace
-              runs. They do not change holdings, lifecycle, model assumptions or
-              strategic targets.
-            </p>
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <ReviewAction
-                title="Portfolio Rank"
-                description="Record incremental-capital priorities from currently available canonical inputs."
-                label="Run reason"
-                reason={rankReason}
-                onReason={setRankReason}
-                pending={rankPending}
-                error={rankError}
-                onSubmit={recordPortfolioRank}
-                buttonLabel="Record Portfolio Rank"
-                disabled={decisionRunsBlockedReason !== undefined}
-                disabledReason={decisionRunsBlockedReason}
-              />
-              <ReviewAction
-                title="Execution Pace"
-                description="Snapshot how quickly to move toward accepted targets. Missing or stale critical inputs remain REVIEW."
-                label="Review rationale"
-                reason={paceReason}
-                onReason={setPaceReason}
-                pending={pacePending}
-                error={paceError}
-                onSubmit={recordExecutionPace}
-                buttonLabel="Record Execution Pace"
-                disabled={decisionRunsBlockedReason !== undefined}
-                disabledReason={decisionRunsBlockedReason}
-              />
+            <div className="grid gap-4 xl:grid-cols-2">
+              <ExecutionSummaryCard rows={paceView.data} />
+              <AttentionCenter compact />
             </div>
-          </details>
-        </div>
-      </details>
+            <DataQualityCard
+              overview={view}
+              modelRows={modelView.data}
+              scoreRows={scoreView.data}
+              momentumRows={momentumView.data}
+              paceRows={paceView.data}
+              rankingRows={rankingView.data}
+            />
+            <details className="rounded-xl border p-4">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Record a new analytical review
+              </summary>
+              <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground">
+                These actions append immutable Portfolio Rank or Execution Pace
+                runs. They do not change holdings, lifecycle, model assumptions
+                or strategic targets.
+              </p>
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <ReviewAction
+                  title="Portfolio Rank"
+                  description="Record incremental-capital priorities from currently available canonical inputs."
+                  label="Run reason"
+                  reason={rankReason}
+                  onReason={setRankReason}
+                  pending={rankPending}
+                  error={rankError}
+                  onSubmit={recordPortfolioRank}
+                  buttonLabel="Record Portfolio Rank"
+                  disabled={decisionRunsBlockedReason !== undefined}
+                  disabledReason={decisionRunsBlockedReason}
+                />
+                <ReviewAction
+                  title="Execution Pace"
+                  description="Snapshot how quickly to move toward accepted targets. Missing or stale critical inputs remain REVIEW."
+                  label="Review rationale"
+                  reason={paceReason}
+                  onReason={setPaceReason}
+                  pending={pacePending}
+                  error={paceError}
+                  onSubmit={recordExecutionPace}
+                  buttonLabel="Record Execution Pace"
+                  disabled={decisionRunsBlockedReason !== undefined}
+                  disabledReason={decisionRunsBlockedReason}
+                />
+              </div>
+            </details>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

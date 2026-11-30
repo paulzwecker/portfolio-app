@@ -428,6 +428,36 @@ export type CompanyRiskAssessments =
   components["schemas"]["CompanyRiskAssessmentsRead"];
 export type PortfolioRiskAssessments =
   components["schemas"]["PortfolioRiskAssessmentsRead"];
+export type CorporateAction = components["schemas"]["CorporateActionRead"];
+
+export function isCorporateActions(value: unknown): value is CorporateAction[] {
+  return array(
+    value,
+    (row) =>
+      isRecord(row) &&
+      uuid(row.id) &&
+      uuid(row.listing_id) &&
+      string(row.source_action_id) &&
+      string(row.provider) &&
+      string(row.action_type) &&
+      timestamp(row.effective_date) &&
+      (row.observed_at === null || timestamp(row.observed_at)) &&
+      [
+        row.ratio_before,
+        row.ratio_after,
+        row.cash_amount,
+        row.provider_cash_amount,
+      ].every(nullableSignedDecimal) &&
+      [
+        row.cash_currency,
+        row.provider_cash_currency,
+        row.source_url,
+        row.notes,
+      ].every(nullableString) &&
+      typeof row.verified === "boolean",
+  );
+}
+
 export type ListingMarketData = components["schemas"]["ListingMarketData"];
 export type PriceRegime = components["schemas"]["PriceRegimeRead"];
 export type PriceHistoryAnalytics =

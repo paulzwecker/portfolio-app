@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,8 @@ export function ResearchQueuePanel({
     [queue?.tasks, group, lifecycle, search],
   );
 
+  const workPage = useListPage(tasks, [group, lifecycle, search].join("|"));
+  const triggerPage = useListPage(triggers?.triggers ?? [], "", 4);
   return (
     <section aria-labelledby="research-queue-heading" className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -156,19 +159,6 @@ export function ResearchQueuePanel({
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <QueueSummary label="Open work" value={queue?.counts.open} />
-        <QueueSummary label="Completed" value={queue?.counts.complete} />
-        <QueueSummary
-          label="Open evidence triggers"
-          value={
-            triggers?.triggers.filter(
-              (trigger) => trigger.processing_state === "OPEN",
-            ).length
-          }
-        />
-      </div>
-
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px_220px]">
         <label className="grid gap-1 text-xs font-medium">
           Search work and companies
@@ -221,12 +211,11 @@ export function ResearchQueuePanel({
         </p>
       ) : tasks.length === 0 ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-          No current queue items match these filters. This is not a rating or a
-          claim that research is complete.
+          No open reviews match these filters.
         </p>
       ) : (
         <div className="space-y-3">
-          {tasks.map((task) => (
+          {workPage.items.map((task) => (
             <QueueTaskCard
               key={task.task_id}
               task={task}
@@ -242,6 +231,7 @@ export function ResearchQueuePanel({
               }}
             />
           ))}
+          <ListPagination list={workPage} label="research tasks" />
         </div>
       )}
 
@@ -271,7 +261,7 @@ export function ResearchQueuePanel({
             </p>
           ) : (
             <ul className="space-y-2">
-              {triggers.triggers.slice(0, 12).map((trigger) => (
+              {triggerPage.items.map((trigger) => (
                 <li key={trigger.id} className="rounded-md border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
@@ -300,6 +290,7 @@ export function ResearchQueuePanel({
               ))}
             </ul>
           )}
+          <ListPagination list={triggerPage} label="evidence events" />
         </section>
         <CompletedReviewHistory
           history={history.data}
@@ -308,17 +299,6 @@ export function ResearchQueuePanel({
         />
       </div>
     </section>
-  );
-}
-
-function QueueSummary({ label, value }: { label: string; value?: number }) {
-  return (
-    <div className="rounded-lg border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">
-        {value === undefined ? "Unavailable" : value}
-      </p>
-    </div>
   );
 }
 
@@ -562,6 +542,7 @@ function CompletedReviewHistory({
   error?: string;
   retry: () => void;
 }) {
+  const completedPage = useListPage(history ?? [], "", 4);
   return (
     <section aria-labelledby="completed-review-heading">
       <h3 id="completed-review-heading" className="mb-2 text-sm font-semibold">
@@ -584,7 +565,7 @@ function CompletedReviewHistory({
         </p>
       ) : (
         <ol className="space-y-2">
-          {history.slice(0, 10).map((entry) => (
+          {completedPage.items.map((entry) => (
             <li key={entry.id} className="rounded-md border p-3">
               <Link
                 href={"/company/" + encodeURIComponent(entry.task.company.id)}
@@ -603,6 +584,7 @@ function CompletedReviewHistory({
           ))}
         </ol>
       )}
+      <ListPagination list={completedPage} label="completed reviews" />
     </section>
   );
 }

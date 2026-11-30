@@ -702,6 +702,10 @@ test("valuation preserves exact model and listing selection through summary and 
   });
   await expect(selector).toBeVisible();
   await selector.selectOption(`native:${alternate.id}`);
+  await page
+    .locator("summary")
+    .filter({ hasText: "Method & evidence" })
+    .click();
   await expect(
     page.getByText("Independent second-listing model evidence.", {
       exact: true,
@@ -712,6 +716,9 @@ test("valuation preserves exact model and listing selection through summary and 
   await page.screenshot({
     path: testInfo.outputPath("selected-model-viewport.png"),
   });
+  await page
+    .getByText("Model methods and assumptions", { exact: true })
+    .click();
   await page.getByRole("button", { name: "Edit accepted assumptions" }).click();
   await expect(selector).toBeDisabled();
   const editor = page.locator("#canonical-models");
@@ -764,6 +771,38 @@ test("research empty and unavailable states recover", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "No portfolio yet" }),
   ).toBeVisible();
+});
+
+test("Universe paginates companies and resets the page when filtering", async ({
+  page,
+}) => {
+  const issuers = Array.from({ length: 17 }, (_, index) => ({
+    ...company,
+    id: `22222222-2222-4222-8222-${String(index + 1).padStart(12, "0")}`,
+    name: `Business ${String(index + 1).padStart(2, "0")}`,
+  }));
+  await page.route(/\/api\/research\/universe\//, async (route) => {
+    const url = new URL(route.request().url());
+    const matches = issuers.filter((issuer) =>
+      issuer.name.includes(url.searchParams.get("search") ?? ""),
+    );
+    await route.fulfill({
+      json: url.pathname.endsWith("/score-summary")
+        ? matches.flatMap(scoreSummary)
+        : [],
+    });
+  });
+  await page.goto("/universe");
+  const pages = page.getByRole("navigation", { name: "Company list pages" });
+  await expect(page.getByRole("status")).toContainText("showing 1–15");
+  await pages.getByRole("button", { name: /^Next\b/ }).click();
+  await expect(page.getByRole("link", { name: "Business 17" })).toBeVisible();
+  await expect(pages.getByRole("button", { name: /^Next\b/ })).toBeDisabled();
+  await page
+    .getByRole("textbox", { name: "Company name", exact: true })
+    .fill("Business 02");
+  await expect(page.getByRole("link", { name: "Business 02" })).toBeVisible();
+  await expect(pages).toHaveCount(0);
 });
 
 test("universe pending, identity and missing lifecycle states are explicit", async ({
@@ -1006,7 +1045,7 @@ test("universe keeps unavailable and data-check ranking states explicit", async 
     .poll(() => submittedReason)
     .toBe("Record Research Rank from the UI.");
   await page.getByLabel("Ranking filter").selectOption("UNRANKED");
-  await expect(page.getByRole("status")).toHaveText("1 businesses shown");
+  await expect(page.getByRole("status")).toHaveText("1 company");
   await page.getByLabel("Sort companies").selectOption("rank-asc");
   await expect(page.getByRole("link", { name: company.name })).toBeVisible();
   await expect(page.getByText("#0", { exact: true })).toHaveCount(0);
@@ -1150,7 +1189,7 @@ test("Research Rank explains research priority, records a run, and fits mobile",
     .poll(() => submittedReason)
     .toBe("Review next research priority.");
   await page.getByLabel("Execution Pace state").selectOption("NO_RUN");
-  await expect(page.getByRole("status")).toContainText("1 businesses shown");
+  await expect(page.getByRole("status")).toContainText("1 company");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -1357,10 +1396,10 @@ test("model outputs keep missing values visible across responsive universe and c
     page.getByText("No direction", { exact: true }).first(),
   ).toBeVisible();
   await page.getByLabel("Estimate Momentum state").selectOption("UNAVAILABLE");
-  await expect(page.getByRole("status")).toHaveText("2 businesses shown");
+  await expect(page.getByRole("status")).toHaveText("2 companies");
   await page.getByLabel("Estimate Momentum state").selectOption("");
   await page.getByLabel("Model output coverage").selectOption("AVAILABLE");
-  await expect(page.getByRole("status")).toHaveText("1 businesses shown");
+  await expect(page.getByRole("status")).toHaveText("1 company");
   await page.getByLabel("Sort companies").selectOption("irr-desc");
   await page.getByRole("link", { name: company.name }).click();
   await expect(
@@ -1409,8 +1448,8 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(page.getByText("Lifecycle unassigned")).toBeVisible();
   await page.getByRole("tab", { name: "Prices & history" }).click();
   await page
-    .locator("summary")
-    .filter({ hasText: "Expectations & decision history" })
+    .getByRole("navigation", { name: "Historical analysis" })
+    .getByRole("button", { name: "Forecasts", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Estimate Momentum" }),
@@ -1421,12 +1460,16 @@ test("model outputs keep missing values visible across responsive universe and c
     ),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Thesis & risks" }).click();
+  await page.getByText("Business quality scores", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Investment quality" }),
   ).toBeVisible();
   await page.getByText("Record a new score assessment").click();
   await expect(page.getByLabel("Score dimension")).toBeVisible();
   await page.getByRole("tab", { name: "Valuation" }).click();
+  await page
+    .getByText("Model methods and assumptions", { exact: true })
+    .click();
   await expect(
     page.getByText("Canonical financial models", { exact: true }),
   ).toBeVisible();
@@ -1499,6 +1542,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     is_demo: false,
   };
   const quote = {
+    price_kind: "DAILY_CLOSE",
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     listing_id: listingId,
     market_date: observedAt,
@@ -3033,6 +3077,8 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     }
     if (pathname === `companies/${id}/model-migration-status`)
       return route.fulfill({ json: migrationStatus });
+    if (pathname === `listings/${listingId}/corporate-actions`)
+      return route.fulfill({ json: [] });
     if (pathname === `companies/${id}/market-data`) {
       marketDataRequestCount += 1;
       return route.fulfill({
@@ -3296,7 +3342,31 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     if (pathname === `companies/${id}/decision-evaluation`)
       return route.fulfill({ json: decisionEvaluation });
     if (pathname === `companies/${id}/expected-return-history`)
-      return route.fulfill({ json: expectedReturnHistory });
+      return route.fulfill({
+        json: sparseOverview
+          ? {
+              ...expectedReturnHistory,
+              history: expectedReturnHistory.history.map((point) => ({
+                ...point,
+                share_price_basis_status: "UNAVAILABLE",
+                market_price: {
+                  ...point.market_price,
+                  status: "NO_DATA",
+                  observation_id: null,
+                  quote: null,
+                  model_reference_price: null,
+                },
+              })),
+              current_calculations:
+                expectedReturnHistory.current_calculations.map((calc) => ({
+                  ...calc,
+                  accepted_reference_price: null,
+                  accepted_reference_price_observation_id: null,
+                  accepted_reference_price_effective_at: null,
+                })),
+            }
+          : expectedReturnHistory,
+      });
     if (pathname === "return-methodologies")
       return route.fulfill({
         json: {
@@ -3429,8 +3499,15 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/portfolio");
     await page
+      .getByRole("navigation", { name: "Portfolio sections" })
+      .getByRole("link", { name: "Holdings", exact: true })
+      .click();
+    await page
+      .getByLabel(`Position details for ${listing.ticker} ${listing.venue}`)
+      .click();
+    await page
       .getByRole("region", { name: "Holdings", exact: true })
-      .getByRole("link", { name: explorerCompany.name, exact: true })
+      .getByRole("link", { name: `View ${explorerCompany.name}`, exact: true })
       .filter({ visible: true })
       .first()
       .click();
@@ -3443,6 +3520,15 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByRole("heading", { name: "Investment summary" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Review trimming" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Portfolio decisions", exact: true }),
+    ).toHaveAttribute(
+      "href",
+      `/portfolio/${portfolioId}/decisions?company=${id}`,
+    );
     await expect(page.getByLabel("Select exact listing")).toHaveValue(
       listingId,
     );
@@ -3461,7 +3547,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("heading", { name: "No exact listing history" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("img", { name: "Exact-listing price history for EXPL" }),
+      page.getByRole("slider", {
+        name: "Exact-listing price history for EXPL",
+      }),
     ).toHaveCount(0);
     await expect(page.getByText("Loading quote context")).toHaveCount(0);
     await page.reload();
@@ -3470,13 +3558,38 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     );
     await page.getByLabel("Select exact listing").selectOption(listingId);
     await expect(
-      page.getByRole("img", { name: "Exact-listing price history for EXPL" }),
+      page.getByRole("slider", {
+        name: "Exact-listing price history for EXPL",
+      }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "Overview", exact: true }).click();
     expect(marketDataRequestCount).toBeGreaterThanOrEqual(1);
+    const comparison = page.getByRole("region", {
+      name: "Market price and model fair value",
+    });
+    const comparisonChart = comparison.getByRole("slider", {
+      name: "Closing price overview for EXPL",
+    });
+    await expect(comparisonChart).toBeVisible();
     await expect(
-      page.getByRole("img", { name: "Closing price overview for EXPL" }),
+      comparison.getByText("Accepted fair value", { exact: true }),
     ).toBeVisible();
+    await comparisonChart.focus();
+    await comparisonChart.press("Home");
+    await expect(comparisonChart).toHaveAttribute(
+      "aria-valuetext",
+      /Close.+Fair value \$50\.00/,
+    );
+    await comparisonChart.press("End");
+    await expect(comparisonChart).toHaveAttribute(
+      "aria-valuetext",
+      /Fair value \$55\.00/,
+    );
+    await comparisonChart.press("Escape");
+    await comparison.screenshot({
+      path: testInfo.outputPath(`price-and-fair-value-${width}.png`),
+    });
+
     await page.getByText("Data & refresh", { exact: true }).click();
     await expect(
       page.getByText("FRESH", { exact: true }).first(),
@@ -3488,12 +3601,16 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.locator("#overview").getByText("20%", { exact: true }).first(),
     ).toBeVisible();
+    await page
+      .getByText("Position and business quality", { exact: true })
+      .click();
     await expect(page.getByText("-10%", { exact: true })).toBeVisible();
     await expect(
       page.getByText("VALUED", { exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByText("$42.50").first()).toBeVisible();
     await page.getByRole("tab", { name: "Thesis & risks" }).click();
+    await page.getByText("Business quality scores", { exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Investment quality" }),
     ).toBeVisible();
@@ -3663,6 +3780,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("dialog").getByText(/Issuer attribution unverified/),
     ).toBeVisible();
     await page.getByRole("button", { name: "Close details" }).click();
+    await page
+      .getByRole("button", { name: "Risks & follow-up", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", {
         name: "Accepted qualitative risk assessments",
@@ -3672,6 +3792,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByText("Customer concentration remains elevated"),
     ).toBeVisible();
     await expect(page.getByText("Current baseline")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Recent activity", exact: true })
+      .click();
     const activity = page.getByRole("list", {
       name: "Prioritized research activity",
     });
@@ -3699,6 +3822,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         "Recurring renewal revenue supports a durable compounding thesis.",
       ),
     ).toBeVisible();
+    await thesis.getByText("Claims & evidence", { exact: true }).click();
     await thesis
       .getByRole("button")
       .filter({ hasText: "Recent revenue performance may be weaker" })
@@ -3735,18 +3859,25 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("heading", { name: "Prices & history" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Market history" }),
+      page.getByRole("region", { name: "Market history" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("img", { name: "Exact-listing price history for EXPL" }),
+      page.getByRole("slider", {
+        name: "Exact-listing price history for EXPL",
+      }),
     ).toBeVisible();
     await expect(
       page.getByText(/Exchange-session coverage has not been assessed/),
+    ).toBeHidden();
+    await page.getByText("Price details and coverage", { exact: true }).click();
+    await expect(
+      page.getByText(/Exchange-session coverage has not been assessed/),
     ).toBeVisible();
+    await page.getByText("Price details and coverage", { exact: true }).click();
     await page.screenshot({
       path: testInfo.outputPath(`company-prices-${width}.png`),
     });
-    const priceChart = page.getByRole("img", {
+    const priceChart = page.getByRole("slider", {
       name: "Exact-listing price history for EXPL",
     });
     await priceChart.scrollIntoViewIfNeeded();
@@ -3768,31 +3899,34 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByLabel("Appearance", { exact: true }).selectOption("light");
     await expect(page.getByLabel("Historical date range")).toBeVisible();
     await page.getByRole("button", { name: "All available" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Expectations history" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Forecast vs. outcome" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Estimate Momentum" }),
-    ).toBeVisible();
-    await expect(page.getByText("Analyst coverage: 11")).toBeVisible();
+    const sections = page.getByRole("navigation", {
+      name: "Historical analysis",
+    });
+    await sections
+      .getByRole("button", { name: "Valuation", exact: true })
+      .click();
     const returnHistory = page.getByRole("region", {
       name: "Expectations history",
     });
     await expect(
-      returnHistory.getByRole("img", {
-        name: /Fair value and comparable price/,
+      returnHistory.getByText("Fair value and comparable price", {
+        exact: true,
       }),
     ).toBeVisible();
     await expect(
-      returnHistory.getByText("Accepted expectations over time"),
+      returnHistory.getByLabel("Dated model comparison").or(
+        returnHistory.getByRole("img", {
+          name: /Fair value and comparable price/,
+        }),
+      ),
     ).toBeVisible();
+    await sections
+      .getByRole("button", { name: "Forecasts", exact: true })
+      .click();
     await expect(
-      returnHistory.getByText("Source: fmp_estimates"),
+      page.getByRole("heading", { name: "Estimate Momentum" }),
     ).toBeVisible();
-    await expect(returnHistory.getByText("Source: sec_edgar")).toBeVisible();
+    await expect(page.getByText("Analyst coverage: 11")).toBeVisible();
     const temporal = page.getByRole("region", { name: "Forecast vs. outcome" });
     await expect(
       temporal.getByText("FISCAL YEAR MAPPING UNAVAILABLE").first(),
@@ -3803,10 +3937,16 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       temporal.getByLabel("Historical return horizon"),
     ).toBeVisible();
+    await sections
+      .getByRole("button", { name: "Decisions", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Decision history" }),
     ).toBeVisible();
     await expect(page.getByText("Recorded decision history")).toBeVisible();
+    await sections
+      .getByRole("button", { name: "Timeline", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Change timeline" }),
     ).toBeVisible();
@@ -3838,6 +3978,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByRole("heading", { name: "No valuation is available" }),
     ).toBeVisible();
+    await page
+      .getByText("Model methods and assumptions", { exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Model family" }),
     ).toBeVisible();
@@ -3927,12 +4070,15 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(
-      page.getByRole("heading", { name: "Market history" }),
+      page.getByRole("region", { name: "Market history" }),
     ).toBeVisible();
-    await expect(page.getByText("Quote up to date")).toBeVisible();
-    await expect(page.getByText("200DMA", { exact: true })).toBeVisible();
+    await page.getByText("Price details and coverage", { exact: true }).click();
+    await expect(page.getByText(/Quote up to date ·/)).toBeVisible();
     await expect(
-      page.getByRole("img", {
+      page.getByText("200-day average", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("slider", {
         name: "Exact-listing price history for EXPL",
       }),
     ).toBeVisible();
@@ -3949,8 +4095,11 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(page.getByText("Price series needs review")).toBeVisible();
     await expect(
-      page.getByText("partial market coverage · Quote up to date"),
+      page.getByText("partial market coverage · Quote up to date", {
+        exact: true,
+      }),
     ).toBeVisible();
+    await page.getByText("Price details and coverage", { exact: true }).click();
     await expect(
       page.getByText(/different provider, symbol or currency/),
     ).toBeVisible();
@@ -3962,7 +4111,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(page.getByText(/Schedule SHA-256/)).toBeVisible();
     await expect(page.getByText(/Schedule version: XETRA-2026/)).toBeVisible();
     await expect(
-      page.getByRole("img", { name: "Exact-listing price history for EXPL" }),
+      page.getByRole("slider", {
+        name: "Exact-listing price history for EXPL",
+      }),
     ).toHaveCount(0);
     await page.getByText("Review conflicting history inputs").click();
     await expect(page.getByLabel("Price source streams")).toContainText(
@@ -4042,6 +4193,10 @@ test("Company Explorer composes canonical company context at desktop and mobile 
   await expect(page.getByText("No consensus provider mapping.")).toBeVisible();
   await page.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Prices & history" }).click();
+  await page
+    .getByRole("navigation", { name: "Historical analysis" })
+    .getByRole("button", { name: "Forecasts", exact: true })
+    .click();
   const temporalRegion = page.getByRole("region", {
     name: "Forecast vs. outcome",
   });
@@ -4061,6 +4216,35 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByText("Held · unvalued", { exact: true }),
     ).toBeVisible();
+    const markerRegion = page.getByRole("region", {
+      name: "Market price and model fair value",
+    });
+    await expect(
+      markerRegion.getByText("Current model fair value", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      markerRegion.locator('rect[data-series="current-model-fair-value"]'),
+    ).toHaveCount(1);
+    await expect(
+      markerRegion.locator('line[stroke-dasharray="6 4"]'),
+    ).toHaveCount(0);
+    const markerChart = markerRegion.getByRole("slider", {
+      name: "Closing price overview for EXPL",
+    });
+    await markerChart.focus();
+    await markerChart.press("Home");
+    await expect(markerChart).toHaveAttribute(
+      "aria-valuetext",
+      /Close \$41\.75$/,
+    );
+    await markerChart.press("End");
+    await expect(markerChart).toHaveAttribute(
+      "aria-valuetext",
+      /Current model \$55\.00$/,
+    );
+    await markerChart.press("Escape");
+
+    await page.getByText("Research coverage", { exact: true }).click();
     await expect(
       page.getByText("Quality not assessed", { exact: true }),
     ).toBeVisible();
@@ -4445,7 +4629,9 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/company/${id}`);
   await page.getByRole("tab", { name: "Valuation" }).click();
-  await expect(page.getByText("Accepted valuation")).toBeVisible();
+  await expect(
+    page.getByText("Accepted valuation", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Weighted fair value / share")).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Valuation scenarios" }),
@@ -4453,6 +4639,9 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
   await page.getByRole("button", { name: /bull 20%/i }).click();
   await expect(page.getByText("BULL assumptions")).toBeVisible();
   await expect(page.getByText("Method & evidence")).toBeVisible();
+  await page
+    .getByText("Model methods and assumptions", { exact: true })
+    .click();
   await page.getByRole("button", { name: "Edit accepted assumptions" }).click();
   await page.getByText("Edit with Google Sheets", { exact: true }).click();
   await expect(page.getByText("Google Sheets round trip")).toBeVisible();
@@ -4849,24 +5038,32 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   await expect(page.getByText(/Portfolio value · USD/)).toBeVisible();
   await page.getByText("Valuation details", { exact: false }).first().click();
   await expect(page.getByText(/Holdings snapshot is 6 days old/)).toBeVisible();
+  await expect(
+    page.getByText("Strategic targets need investor review"),
+  ).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Portfolio sections" });
+  await sections.getByRole("link", { name: "Holdings", exact: true }).click();
   await page
-    .getByText("Listing details", { exact: true })
-    .filter({ visible: true })
+    .getByLabel(/^Position details for /)
     .first()
     .click();
   await expect(
     page
-      .getByText(/quote observed/)
+      .getByText("Quote observed", { exact: true })
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await sections.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(page.getByText("Largest strategic gaps")).toBeVisible();
   await expect(
-    page.getByText("Strategic targets need investor review"),
+    page.getByRole("link", { name: "AMD", exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "AMD" }).first()).toBeVisible();
-  await expect(page.getByText("Above target", { exact: true })).toBeVisible();
-  await page.getByText("Decision and research context").click();
+  await expect(
+    page
+      .getByRole("list", { name: "Ranked allocation gaps" })
+      .getByText("Review trimming", { exact: true }),
+  ).toBeVisible();
+  await sections.getByRole("link", { name: "Review", exact: true }).click();
   await expect(
     page.getByText("Portfolio No run", { exact: true }).first(),
   ).toBeVisible();
@@ -4916,7 +5113,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   expect(savedPayload.actor).toBe("LOCAL_USER");
   expect(savedPayload.source).toBe("web-holdings-confirmation");
 
-  await page.getByText("Decision and research context").click();
+  await sections.getByRole("link", { name: "Review", exact: true }).click();
   await page.getByText("Quality, model and decision evidence").first().click();
   await expect(page.getByText("Not assessed").first()).toBeVisible();
 
@@ -4990,6 +5187,7 @@ test("Attention Center keeps missing times explicit and filters by company and e
     attention.getByText("No complete normalized model output"),
   ).toBeVisible();
   await expect(attention.getByText(/Current status · checked/)).toBeVisible();
+  await attention.getByText("Filter changes", { exact: true }).click();
   await attention.getByLabel("Filter by company").selectOption(companyId);
   await attention
     .getByLabel("Filter by event type")
@@ -5043,7 +5241,7 @@ test("live portfolio, universe filters, company identity and history", async ({
   await page
     .getByRole("combobox", { name: "Lifecycle", exact: true })
     .selectOption("CANDIDATE");
-  await expect(page.getByRole("status")).toHaveText("1 businesses shown");
+  await expect(page.getByRole("status")).toHaveText("1 company");
   await expect(
     page.getByRole("link", { name: "Harbor Robotics (Demo)" }),
   ).toBeVisible();
@@ -5051,7 +5249,7 @@ test("live portfolio, universe filters, company identity and history", async ({
     .getByRole("combobox", { name: "Lifecycle", exact: true })
     .selectOption("");
   await page.getByRole("textbox", { name: "Company name" }).fill("Atlas");
-  await expect(page.getByRole("status")).toHaveText("1 businesses shown");
+  await expect(page.getByRole("status")).toHaveText("1 company");
   await page
     .getByRole("button", { name: "Details for Atlas Software (Demo)" })
     .click();
@@ -5885,6 +6083,7 @@ test("Candidate Pipeline records evidence-aware research without lifecycle promo
   await expect(
     page.getByText("No prior Candidate pipeline history exists."),
   ).toBeVisible();
+  await page.getByText("Update candidate research", { exact: true }).click();
   await page
     .getByLabel("Revision rationale")
     .fill("Initial evidence review started.");

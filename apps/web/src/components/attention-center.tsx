@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import Link from "next/link";
 import { useState } from "react";
 import { useResearch } from "@/hooks/use-research";
@@ -37,7 +38,13 @@ export function AttentionCenter({
   companyId?: string;
   compact?: boolean;
 }) {
-  const universe = useResearch("universe", isUniverse);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const universe = useResearch(
+    "universe",
+    isUniverse,
+    0,
+    !compact && !companyId && filtersOpen,
+  );
   const params = new URLSearchParams();
   if (companyId) params.set("company_id", companyId);
   const [companyFilter, setCompanyFilter] = useState("");
@@ -52,9 +59,17 @@ export function AttentionCenter({
   if (statusFilter) params.set("status", statusFilter);
   params.set("lookback_days", "30");
   params.set("limit", compact ? "5" : "100");
+  const activeFilters = [
+    companyFilter,
+    typeFilter,
+    lifecycleFilter,
+    severityFilter,
+    statusFilter,
+  ].filter(Boolean).length;
   const path = `attention?${params.toString()}`;
   const state = useResearch(path, isAttentionFeed);
   const events = state.data?.events ?? [];
+  const eventPage = useListPage(events, path, 6);
   const visibleEvents = compact
     ? [...events]
         .sort((left, right) => {
@@ -67,7 +82,7 @@ export function AttentionCenter({
           );
         })
         .slice(0, 3)
-    : events;
+    : eventPage.items;
 
   return (
     <section aria-labelledby={compact ? undefined : "attention-title"}>
@@ -94,65 +109,74 @@ export function AttentionCenter({
           )}
         </CardHeader>
         {!compact && (
-          <div className="grid gap-2 px-6 pb-4 sm:grid-cols-2 lg:grid-cols-5">
-            {!companyId && (
-              <label className="text-xs text-muted-foreground">
-                Company
-                <select
-                  aria-label="Filter by company"
-                  className="mt-1 block h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground"
-                  value={companyFilter}
-                  onChange={(event) => setCompanyFilter(event.target.value)}
-                >
-                  <option value="">All companies</option>
-                  {(universe.data ?? []).map((company) => (
-                    <option key={company.id} value={company.id}>
-                      {company.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <FilterSelect
-              label="Event type"
-              value={typeFilter}
-              onChange={setTypeFilter}
-              options={eventTypes}
-            />
-            <FilterSelect
-              label="Lifecycle"
-              value={lifecycleFilter}
-              onChange={setLifecycleFilter}
-              options={[
-                ["", "All lifecycles"],
-                ["PORTFOLIO", "Portfolio"],
-                ["WATCHLIST", "Watchlist"],
-                ["CANDIDATE", "Candidate"],
-                ["DROP", "Drop"],
-              ]}
-            />
-            <FilterSelect
-              label="Severity"
-              value={severityFilter}
-              onChange={setSeverityFilter}
-              options={[
-                ["", "All severity"],
-                ["HIGH", "High"],
-                ["MEDIUM", "Medium"],
-                ["LOW", "Low"],
-              ]}
-            />
-            <FilterSelect
-              label="Status"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                ["", "All status"],
-                ["REVIEW", "Review"],
-                ["INFORMATIONAL", "Informational"],
-              ]}
-            />
-          </div>
+          <details
+            className="mx-6 mb-3 rounded-lg border px-3 py-2.5"
+            onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+          >
+            <summary className="cursor-pointer text-sm font-medium">
+              Filter changes
+              {activeFilters ? " · " + activeFilters + " active" : ""}
+            </summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {!companyId && (
+                <label className="text-xs text-muted-foreground">
+                  Company
+                  <select
+                    aria-label="Filter by company"
+                    className="mt-1 block h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground"
+                    value={companyFilter}
+                    onChange={(event) => setCompanyFilter(event.target.value)}
+                  >
+                    <option value="">All companies</option>
+                    {(universe.data ?? []).map((company) => (
+                      <option key={company.id} value={company.id}>
+                        {company.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <FilterSelect
+                label="Event type"
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={eventTypes}
+              />
+              <FilterSelect
+                label="Lifecycle"
+                value={lifecycleFilter}
+                onChange={setLifecycleFilter}
+                options={[
+                  ["", "All lifecycles"],
+                  ["PORTFOLIO", "Portfolio"],
+                  ["WATCHLIST", "Watchlist"],
+                  ["CANDIDATE", "Candidate"],
+                  ["DROP", "Drop"],
+                ]}
+              />
+              <FilterSelect
+                label="Severity"
+                value={severityFilter}
+                onChange={setSeverityFilter}
+                options={[
+                  ["", "All severity"],
+                  ["HIGH", "High"],
+                  ["MEDIUM", "Medium"],
+                  ["LOW", "Low"],
+                ]}
+              />
+              <FilterSelect
+                label="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  ["", "All status"],
+                  ["REVIEW", "Review"],
+                  ["INFORMATIONAL", "Informational"],
+                ]}
+              />
+            </div>
+          </details>
         )}
         <CardContent className="space-y-3">
           {state.error ? (
@@ -250,6 +274,7 @@ export function AttentionCenter({
               ))}
             </>
           )}
+          {!compact && <ListPagination list={eventPage} label="changes" />}
         </CardContent>
       </Card>
     </section>

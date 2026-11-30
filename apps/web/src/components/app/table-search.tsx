@@ -1,9 +1,8 @@
 "use client";
 
-import { Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useRef } from "react";
+import { Search, X } from "lucide-react";
 
-/** Presentation-only filtering; callers retain ownership of the underlying rows. */
 export function TableSearch({
   label,
   placeholder,
@@ -19,38 +18,41 @@ export function TableSearch({
   resultCount: number;
   totalCount: number;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1 basis-48 text-xs font-medium">
-          <span className="mb-1.5 block">{label}</span>
-          <span className="relative block">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
-            />
-            <input
-              type="search"
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
-              placeholder={placeholder}
-              className="min-h-10 w-full rounded-lg border border-input bg-card py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </span>
-        </label>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => onChange("")}
-          disabled={!value}
-        >
-          Clear search
-        </Button>
+      <div className="relative">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <input
+          ref={input}
+          aria-label={label}
+          type="search"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          className="min-h-10 w-full rounded-lg border border-input bg-card py-2 pl-9 pr-11 text-sm text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        />
+        {value && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              onChange("");
+              input.current?.focus();
+            }}
+            className="absolute inset-y-0 right-0 grid min-w-10 place-items-center rounded text-muted-foreground hover:text-foreground"
+          >
+            <X aria-hidden className="size-4" />
+          </button>
+        )}
       </div>
       <p
         role="status"
         aria-live="polite"
-        className="mt-2 text-xs text-muted-foreground"
+        className={value ? "mt-1 text-xs text-muted-foreground" : "sr-only"}
       >
         {resultCount} of {totalCount} rows shown
       </p>

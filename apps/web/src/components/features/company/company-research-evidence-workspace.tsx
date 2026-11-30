@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { CompanyResearchLink } from "./company-research-link";
-import { useMemo, useState } from "react";
+import { CompanyDisclosure } from "./company-disclosure";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   ExternalLink,
@@ -943,7 +944,8 @@ export function SourceDocumentsSection({
   recency: EvidenceRecency;
   onInspect: (item: ResearchActivityItem) => void;
 }) {
-  const [visibleCount, setVisibleCount] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(4);
+  const [form, setForm] = useState("");
   if (!state.data)
     return (
       <InlineState
@@ -953,7 +955,7 @@ export function SourceDocumentsSection({
       />
     );
   const days = recency === "ALL" ? null : Number(recency);
-  const documents = state.data.documents.filter((document) =>
+  const dated = state.data.documents.filter((document) =>
     researchActivityIsRecent(
       {
         effectiveAt: document.filed_at ?? document.published_at,
@@ -961,6 +963,20 @@ export function SourceDocumentsSection({
       },
       days,
     ),
+  );
+  const forms = Array.from(
+    new Set(
+      dated.flatMap((document) =>
+        document.source_form ? [document.source_form] : [],
+      ),
+    ),
+  ).sort();
+  const activeForm = forms.includes(form) ? form : "";
+  const documents = activeForm
+    ? dated.filter((document) => document.source_form === activeForm)
+    : dated;
+  const unverified = documents.find(
+    (document) => document.provider_id === "sec_edgar",
   );
   const byId = new Map(
     state.data.documents.map((document) => [document.id, document]),
@@ -983,6 +999,33 @@ export function SourceDocumentsSection({
           {state.data.as_of ? ` · as of ${dateOnly(state.data.as_of)}` : ""}
         </span>
       </div>
+      {forms.length > 1 && (
+        <label className="flex items-center gap-2 text-xs font-medium">
+          Filing type
+          <select
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={activeForm}
+            onChange={(event) => {
+              setForm(event.target.value);
+              setVisibleCount(4);
+            }}
+          >
+            <option value="">All forms</option>
+            {forms.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {unverified && (
+        <p className="text-xs text-warning">
+          SEC entries marked “Issuer attribution unverified” have no retained
+          per-document link to the original SEC response. Check the issuer on
+          the filing before relying on it.
+        </p>
+      )}
       {state.data.sec_identity_issue && (
         <p className="text-sm text-warning">{state.data.sec_identity_issue}</p>
       )}
@@ -1022,9 +1065,9 @@ export function SourceDocumentsSection({
               detail: { kind: "DOCUMENT", document },
             };
             return (
-              <li key={document.id} className="p-4 sm:px-5">
+              <li key={document.id} className="px-3 py-3 sm:px-4">
                 <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-2">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">
                         {statusLabel(document.document_type)}
@@ -1055,7 +1098,6 @@ export function SourceDocumentsSection({
                         ? ` · ${document.source_jurisdiction}`
                         : ""}
                     </p>
-                    <SecFilingAttributionWarning document={document} />
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>
                         {document.filed_at
@@ -1113,7 +1155,7 @@ export function SourceDocumentsSection({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setVisibleCount((count) => count + 8)}
+          onClick={() => setVisibleCount((count) => count + 4)}
         >
           Show more documents ({documents.length - visibleCount} remaining)
         </Button>
@@ -1642,6 +1684,46 @@ function ThesisContext({
   );
 }
 
+const evidenceViews = [
+  {
+    id: "documents",
+    label: "Documents",
+    anchors: ["source-documents", "company-sec-coverage"],
+  },
+  { id: "activity", label: "Recent activity", anchors: ["research-evidence"] },
+  {
+    id: "risks",
+    label: "Risks & follow-up",
+    anchors: ["risk-assessments", "research-next"],
+  },
+  {
+    id: "notes",
+    label: "Research notes",
+    anchors: ["research-interpretations", "research-context"],
+  },
+] as const;
+
+function evidenceViewFromLocation() {
+  const url = new URL(window.location.href);
+  const anchor = url.hash.slice(1);
+  return (
+    evidenceViews.find((view) => view.anchors.some((id) => id === anchor))
+      ?.id ??
+    evidenceViews.find((view) => view.id === url.searchParams.get("evidence"))
+      ?.id ??
+    "documents"
+  );
+}
+
+function subscribeToLocation(update: () => void) {
+  window.addEventListener("popstate", update);
+  window.addEventListener("hashchange", update);
+  return () => {
+    window.removeEventListener("popstate", update);
+    window.removeEventListener("hashchange", update);
+  };
+}
+
 export function CompanyResearchEvidenceWorkspace({
   companyId,
   companyName,
@@ -1649,6 +1731,20 @@ export function CompanyResearchEvidenceWorkspace({
   companyId: string;
   companyName: string;
 }) {
+  const view = useSyncExternalStore(
+    subscribeToLocation,
+    evidenceViewFromLocation,
+    () => "documents",
+  );
+  function selectView(next: (typeof evidenceViews)[number]["id"]) {
+    if (view === next) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "research");
+    url.searchParams.set("evidence", next);
+    url.hash = "";
+    window.history.pushState(null, "", url);
+    window.dispatchEvent(new Event("popstate"));
+  }
   const sourceState = useResearch(
     `companies/${encodeURIComponent(companyId)}/source-documents`,
     isCompanySourceDocuments,
@@ -1721,241 +1817,280 @@ export function CompanyResearchEvidenceWorkspace({
       ? queueTasks.length + openTriggers.length + unresolvedQuestions.length
       : null;
 
+  const dates = (
+    <label className="grid gap-1 text-xs font-medium">
+      Evidence dates
+      <select
+        aria-label="Evidence recency"
+        className="h-10 rounded-md border bg-background px-3 text-sm"
+        value={recency}
+        onChange={(event) => setRecency(event.target.value as EvidenceRecency)}
+      >
+        <option value="ALL">All available dates</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+    </label>
+  );
   return (
-    <div className="space-y-8">
-      <PageSection
-        title="Filings & source documents"
-        id="source-documents"
-        actions={
-          <label className="grid gap-1 text-xs font-medium">
-            Evidence dates
-            <select
-              aria-label="Evidence recency"
-              className="h-10 rounded-md border bg-background px-3 text-sm"
-              value={recency}
-              onChange={(event) =>
-                setRecency(event.target.value as EvidenceRecency)
-              }
-            >
-              <option value="ALL">All available dates</option>
-              <option value="30">Last 30 days</option>
-              <option value="90">Last 90 days</option>
-            </select>
-          </label>
-        }
+    <div className="space-y-4">
+      <div
+        role="group"
+        aria-label="Evidence views"
+        className="flex flex-wrap gap-1 rounded-xl border bg-card p-1.5"
       >
-        <SourceDocumentsSection
-          state={sourceState}
-          recency={recency}
-          onInspect={setSelectedActivity}
-        />
-      </PageSection>
+        {evidenceViews.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={view === item.id}
+            onClick={() => selectView(item.id)}
+            className={`min-h-10 rounded-lg px-3 text-sm font-medium transition-colors ${view === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {view === "documents" && (
+        <>
+          <PageSection
+            title="Filings & source documents"
+            id="source-documents"
+            actions={dates}
+          >
+            <SourceDocumentsSection
+              state={sourceState}
+              recency={recency}
+              onInspect={setSelectedActivity}
+            />
+          </PageSection>
 
-      <CompanySecCoveragePanel companyId={companyId} />
-      <PageSection title="Research & evidence" id="research-evidence">
-        <div className="space-y-5">
-          <ActivitySummary
-            source={sourceState.data}
-            research={researchState.data}
-            risks={riskState.data}
-            openReviewCount={openReviewCount}
-          />
-          <div className="rounded-lg border bg-card p-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-              <div>
-                <p className="text-sm font-semibold">What changed</p>
-              </div>
-              <div>
-                <label className="grid gap-1 text-xs font-medium">
-                  Evidence category
-                  <select
-                    aria-label="Evidence category"
-                    className="h-10 rounded-md border bg-background px-3 text-sm"
-                    value={category}
-                    onChange={(event) =>
-                      setCategory(event.target.value as EvidenceCategory)
-                    }
-                  >
-                    <option value="ALL">All evidence</option>
-                    <option value="FILINGS">Reported sources</option>
-                    <option value="RESEARCH">Research interpretations</option>
-                    <option value="RISKS">Accepted risks</option>
-                    <option value="TRIGGERS">Evidence triggers</option>
-                  </select>
-                </label>
+          <CompanyDisclosure
+            title="SEC source coverage"
+            aliases="company-sec-coverage"
+          >
+            <CompanySecCoveragePanel companyId={companyId} />
+          </CompanyDisclosure>
+        </>
+      )}
+      {view === "activity" && (
+        <PageSection
+          title="Research & evidence"
+          id="research-evidence"
+          actions={dates}
+        >
+          <div className="space-y-5">
+            <ActivitySummary
+              source={sourceState.data}
+              research={researchState.data}
+              risks={riskState.data}
+              openReviewCount={openReviewCount}
+            />
+            <div className="rounded-lg border bg-card p-4">
+              <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <p className="text-sm font-semibold">What changed</p>
+                </div>
+                <div>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Evidence category
+                    <select
+                      aria-label="Evidence category"
+                      className="h-10 rounded-md border bg-background px-3 text-sm"
+                      value={category}
+                      onChange={(event) =>
+                        setCategory(event.target.value as EvidenceCategory)
+                      }
+                    >
+                      <option value="ALL">All evidence</option>
+                      <option value="FILINGS">Reported sources</option>
+                      <option value="RESEARCH">Research interpretations</option>
+                      <option value="RISKS">Accepted risks</option>
+                      <option value="TRIGGERS">Evidence triggers</option>
+                    </select>
+                  </label>
+                </div>
               </div>
             </div>
+            {(sourceState.error ||
+              researchState.error ||
+              riskState.error ||
+              triggerState.error ||
+              queueState.error ||
+              thesisState.error) && (
+              <p
+                className="rounded-md border border-warning/35 bg-warning/5 p-3 text-sm"
+                role="status"
+              >
+                Some research sources could not be loaded.
+              </p>
+            )}
+            <ActivityList
+              items={filteredActivity.slice(0, 10)}
+              total={filteredActivity.length}
+              onInspect={setSelectedActivity}
+            />
           </div>
-          {(sourceState.error ||
-            researchState.error ||
-            riskState.error ||
-            triggerState.error ||
-            queueState.error ||
-            thesisState.error) && (
-            <p
-              className="rounded-md border border-warning/35 bg-warning/5 p-3 text-sm"
-              role="status"
-            >
-              Some research sources could not be loaded.
-            </p>
-          )}
-          <ActivityList
-            items={filteredActivity.slice(0, 10)}
-            total={filteredActivity.length}
-            onInspect={setSelectedActivity}
+        </PageSection>
+      )}
+
+      {view === "notes" && (
+        <PageSection
+          title="Research interpretations & source evidence"
+          description="Published research and the sources behind each interpretation."
+          id="research-interpretations"
+        >
+          <div className="space-y-4">
+            {!researchState.data ? (
+              <InlineState
+                error={researchState.error}
+                retry={researchState.retry}
+                label="research archive"
+              />
+            ) : researchState.data.streams.length === 0 ? (
+              <EmptyState
+                title="No accepted research revisions"
+                description="No agent-authored research forecast or assessment has been accepted for this company."
+              />
+            ) : (
+              <div className="grid gap-3 lg:grid-cols-2">
+                {researchState.data.streams.map((stream) => {
+                  const revisions = uniqueRevisions(stream.history);
+                  const current = stream.current_revision;
+                  const streamResearch: CompanyResearch = {
+                    company_id: researchState.data!.company_id,
+                    as_of: researchState.data!.as_of ?? null,
+                    known_at: researchState.data!.known_at ?? null,
+                    streams: [stream],
+                  };
+                  return (
+                    <Card key={stream.stream_key} className="shadow-none">
+                      <CardHeader className="pb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <CardTitle className="text-sm">
+                            {stream.stream_key}
+                          </CardTitle>
+                          <Badge variant="outline">
+                            {revisions.length} revision
+                            {revisions.length === 1 ? "" : "s"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Current revision {current.revision_number} ·{" "}
+                          {dateTime(current.observed_at)}
+                        </p>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <p className="text-sm leading-5">{current.rationale}</p>
+                        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                          <span>
+                            {current.forecasts.length} forecast
+                            {current.forecasts.length === 1 ? "" : "s"}
+                          </span>
+                          <span>
+                            {current.assessments.length} assessment
+                            {current.assessments.length === 1 ? "" : "s"}
+                          </span>
+                          <span>
+                            {current.evidence.length} evidence link
+                            {current.evidence.length === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setSelectedActivity({
+                                id: `research:${current.id}`,
+                                category: "RESEARCH",
+                                title: `Research revision ${current.revision_number} · ${stream.stream_key}`,
+                                summary: current.rationale,
+                                effectiveAt: current.observed_at,
+                                recordedAt: current.recorded_at,
+                                sourceLabel: "Research interpretation",
+                                sourceUrl: current.source_reference.startsWith(
+                                  "https://",
+                                )
+                                  ? current.source_reference
+                                  : null,
+                                status: current.status,
+                                detail: { kind: "RESEARCH", revision: current },
+                              })
+                            }
+                          >
+                            Inspect current revision
+                          </Button>
+                          <CompanyResearchLink
+                            companyId={companyId}
+                            view="financials"
+                            className="inline-flex items-center gap-1 px-2 text-sm font-medium text-primary hover:underline"
+                          >
+                            Financial context{" "}
+                            <ArrowRight aria-hidden="true" className="size-4" />
+                          </CompanyResearchLink>
+                        </div>
+                        <ResearchEvidenceSection
+                          data={streamResearch}
+                          onInspect={setSelectedEvidence}
+                        />
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </PageSection>
+      )}
+
+      {view === "risks" && (
+        <>
+          <PageSection
+            title="Accepted qualitative risk assessments"
+            description="Reviewed risks and the evidence behind them."
+            id="risk-assessments"
+          >
+            <AcceptedRiskSection
+              state={riskState}
+              onInspect={setSelectedActivity}
+            />
+          </PageSection>
+
+          <PageSection
+            title="Research next"
+
+            id="research-next"
+          >
+            <ResearchNextSection
+              companyId={companyId}
+              companyName={companyName}
+              queue={queueState.data}
+              queueError={queueState.error}
+              queueRetry={queueState.retry}
+              triggers={triggerState.data?.triggers}
+              triggerError={triggerState.error}
+              triggerRetry={triggerState.retry}
+              thesis={thesisState.data}
+            />
+          </PageSection>
+        </>
+      )}
+
+      {view === "notes" && (
+        <PageSection
+          title="Thesis and model context"
+
+          id="research-context"
+        >
+          <ThesisContext
+            companyId={companyId}
+            thesis={thesisState.data}
+            onInspect={setSelectedClaim}
           />
-        </div>
-      </PageSection>
-
-      <PageSection
-        title="Research interpretations & source evidence"
-        description="Published research revisions and their source links. These are interpretations and forecasts, not third-party consensus or accepted model assumptions."
-        id="research-interpretations"
-      >
-        <div className="space-y-4">
-          {!researchState.data ? (
-            <InlineState
-              error={researchState.error}
-              retry={researchState.retry}
-              label="research archive"
-            />
-          ) : researchState.data.streams.length === 0 ? (
-            <EmptyState
-              title="No accepted research revisions"
-              description="No agent-authored research forecast or assessment has been accepted for this company."
-            />
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {researchState.data.streams.map((stream) => {
-                const revisions = uniqueRevisions(stream.history);
-                const current = stream.current_revision;
-                const streamResearch: CompanyResearch = {
-                  company_id: researchState.data!.company_id,
-                  as_of: researchState.data!.as_of ?? null,
-                  known_at: researchState.data!.known_at ?? null,
-                  streams: [stream],
-                };
-                return (
-                  <Card key={stream.stream_key} className="shadow-none">
-                    <CardHeader className="pb-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <CardTitle className="text-sm">
-                          {stream.stream_key}
-                        </CardTitle>
-                        <Badge variant="outline">
-                          {revisions.length} revision
-                          {revisions.length === 1 ? "" : "s"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Current revision {current.revision_number} ·{" "}
-                        {dateTime(current.observed_at)}
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <p className="text-sm leading-5">{current.rationale}</p>
-                      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                        <span>
-                          {current.forecasts.length} forecast
-                          {current.forecasts.length === 1 ? "" : "s"}
-                        </span>
-                        <span>
-                          {current.assessments.length} assessment
-                          {current.assessments.length === 1 ? "" : "s"}
-                        </span>
-                        <span>
-                          {current.evidence.length} evidence link
-                          {current.evidence.length === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            setSelectedActivity({
-                              id: `research:${current.id}`,
-                              category: "RESEARCH",
-                              title: `Research revision ${current.revision_number} · ${stream.stream_key}`,
-                              summary: current.rationale,
-                              effectiveAt: current.observed_at,
-                              recordedAt: current.recorded_at,
-                              sourceLabel: "Research interpretation",
-                              sourceUrl: current.source_reference.startsWith(
-                                "https://",
-                              )
-                                ? current.source_reference
-                                : null,
-                              status: current.status,
-                              detail: { kind: "RESEARCH", revision: current },
-                            })
-                          }
-                        >
-                          Inspect current revision
-                        </Button>
-                        <CompanyResearchLink
-                          companyId={companyId}
-                          view="financials"
-                          className="inline-flex items-center gap-1 px-2 text-sm font-medium text-primary hover:underline"
-                        >
-                          Financial context{" "}
-                          <ArrowRight aria-hidden="true" className="size-4" />
-                        </CompanyResearchLink>
-                      </div>
-                      <ResearchEvidenceSection
-                        data={streamResearch}
-                        onInspect={setSelectedEvidence}
-                      />
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </PageSection>
-
-      <PageSection
-        title="Accepted qualitative risk assessments"
-        description="Source-linked judgments remain distinct from the numeric Risk score and deterministic portfolio exposure. Baseline age and reviewer context stay visible."
-        id="risk-assessments"
-      >
-        <AcceptedRiskSection
-          state={riskState}
-          onInspect={setSelectedActivity}
-        />
-      </PageSection>
-
-      <PageSection
-        title="Research next"
-        description="Open evidence triggers, queue work and unresolved thesis questions. Completion uses the existing review workflow and never accepts a proposal automatically."
-        id="research-next"
-      >
-        <ResearchNextSection
-          companyId={companyId}
-          companyName={companyName}
-          queue={queueState.data}
-          queueError={queueState.error}
-          queueRetry={queueState.retry}
-          triggers={triggerState.data?.triggers}
-          triggerError={triggerState.error}
-          triggerRetry={triggerState.retry}
-          thesis={thesisState.data}
-        />
-      </PageSection>
-
-      <PageSection
-        title="Thesis and model context"
-        description="Follow evidence relationships into the accepted thesis, financial statements or valuation model without losing the company context."
-        id="research-context"
-      >
-        <ThesisContext
-          companyId={companyId}
-          thesis={thesisState.data}
-          onInspect={setSelectedClaim}
-        />
-      </PageSection>
+        </PageSection>
+      )}
 
       <ActivityDrawer
         item={selectedActivity}

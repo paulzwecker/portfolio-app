@@ -41,7 +41,13 @@ test("investor explores accepted-model return requirements and returns to holdin
   page.on("request", (r) => {
     if (r.url().includes("/api/research/") && r.method() !== "GET") writes += 1;
   });
-  await page.goto("/portfolio");
+  await page.goto("/portfolio#portfolio-holdings");
+  const holding = page
+    .getByRole("list", { name: "Portfolio holdings and current valuation" })
+    .getByRole("listitem")
+    .filter({ has: page.locator(`a[href^="/company/${metadata.company_id}"]`) })
+    .first();
+  await holding.locator("summary").click();
   await page
     .locator(`a[href^="/company/${metadata.company_id}"]`)
     .filter({ visible: true })

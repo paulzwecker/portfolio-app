@@ -38,6 +38,12 @@ const legacyAnchorViews: Record<string, CompanyView> = {
   "investment-thesis": "thesis",
   "research-forecasts": "financials",
   "risk-assessments": "research",
+  "research-next": "research",
+  "research-evidence": "research",
+  "research-context": "research",
+  "research-interpretations": "research",
+  "company-sec-coverage": "research",
+  "canonical-model-selector": "valuation",
 };
 
 export function companyViewFromLocation(
@@ -89,7 +95,7 @@ export function CompanyViewTabs({
     <div
       role="tablist"
       aria-label="Company research views"
-      className="my-5 flex max-w-full min-w-0 items-stretch gap-1 overflow-x-auto border-b"
+      className="my-3 flex max-w-full min-w-0 items-stretch gap-1 overflow-x-auto border-b"
     >
       {companyViews.map((view, index) => (
         <button
