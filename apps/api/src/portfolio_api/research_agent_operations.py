@@ -281,6 +281,86 @@ def _data_work(
     return items, None if needs_attention else "All configured domains are fresh or not applicable."
 
 
+def _is_narrative_task(task: s.ResearchQueueTask) -> bool:
+    return any(source.source_type == "MODEL_NARRATIVE" for source in task.sources)
+
+
+def _held_listing_ids(overview: s.PortfolioOverview) -> set[str]:
+    return {
+        str(position.listing_id)
+        for company in overview.companies
+        for position in company.positions
+        if position.quantity is not None and position.quantity > 0
+    }
+
+
+def _narrative_page(
+    session: Session,
+    tasks: list[s.ResearchQueueTask],
+    role: str,
+    request: s.ResearchAgentWorkRequest,
+    channel: str,
+    cutoff: datetime,
+    held: set[str] | None,
+) -> tuple[list[s.ResearchAgentWorkItemRead], s.ResearchAgentWorkRequest | None]:
+    """Page actionable condition reviews first. Only the delivered page receives receipts."""
+    semantic = role == "PORTFOLIO_THESIS_SENTINEL"
+    kind = (
+        ResearchQueueTaskType.THESIS_REVIEW if semantic else ResearchQueueTaskType.MODEL_REUNDERWRITE
+    )
+    visible = 0
+    page: list[s.ResearchAgentWorkItemRead] = []
+    for task in tasks:
+        if task.task_type != kind or not _is_narrative_task(task):
+            continue
+        if held is not None and not any(
+            src.source_type == "VALUATION_LISTING" and src.source_record_id in held
+            for src in task.sources
+        ):
+            continue
+        payload: dict[str, object] = {
+            "task": _queue_payload(task),
+            "proposal_domain": "THESIS" if semantic else "MODEL",
+            "instructions": (
+                "Open the accepted condition, cited sources and current model revision. "
+                "Check period, currency, basis and evidence direction. Retain the assumption, "
+                "stage a sourced proposal for human review, or record what is still unknown."
+            ),
+            "proposal_interface": (
+                "InvestmentThesisContractV1 via the research publication inbox"
+                if semantic
+                else "FinancialModelRevisionProposalV1 via POST /v1/model-revision-proposals"
+            ),
+            "review_key": task.condition_fingerprint,
+            "company_context": f"/v1/companies/{task.company.id}/agent-context",
+        }
+        item = _work_item(
+            session,
+            role=role,
+            work_type="QUEUE_TASK",
+            work_key=task.task_id,
+            fingerprint_source={
+                "task_id": task.task_id,
+                "condition_fingerprint": task.condition_fingerprint,
+            },
+            payload=payload,
+            channel=channel,
+            recorded_at=cutoff,
+            record_delivery=channel == "API" and visible >= request.offset,
+        )
+        if item is None:
+            continue
+        if visible >= request.offset:
+            page.append(item)
+        visible += 1
+        if len(page) == request.limit:
+            return page, None
+    remainder = request.model_copy(
+        update={"limit": request.limit - len(page), "offset": max(0, request.offset - visible)}
+    )
+    return page, remainder
+
+
 def _sentinel_work(
     session: Session,
     *,
@@ -289,6 +369,16 @@ def _sentinel_work(
     cutoff: datetime,
     channel: str,
 ) -> list[s.ResearchAgentWorkItemRead]:
+    queue = get_research_queue(session, as_of=cutoff)
+    held = None
+    if request.portfolio_id is not None:
+        if session.get(Portfolio, request.portfolio_id) is None:
+            raise ResearchAgentOperationError("The requested portfolio was not found", 404)
+        held = _held_listing_ids(q.overview(session, request.portfolio_id, as_of=cutoff))
+    first, remaining = _narrative_page(session, queue.tasks, role, request, channel, cutoff, held)
+    if remaining is None:
+        return first
+    request = remaining
     trigger_result = list_research_triggers(
         session,
         as_of=cutoff,
@@ -324,9 +414,8 @@ def _sentinel_work(
         if item is not None:
             items.append(item)
 
-    queue = get_research_queue(session, as_of=cutoff)
     for task in queue.tasks:
-        if task.task_type not in SENTINEL_QUEUE_TYPES:
+        if task.task_type not in SENTINEL_QUEUE_TYPES or _is_narrative_task(task):
             continue
         if any(source.source_record_id in trigger_source_ids for source in task.sources):
             continue
@@ -351,7 +440,7 @@ def _sentinel_work(
         )
         if item is not None:
             items.append(item)
-    return items[: request.limit]
+    return first + items[: request.limit]
 
 
 def _model_work(
@@ -376,6 +465,13 @@ def _model_work(
             return [], reason
         portfolio = portfolios[0]
     overview = q.overview(session, portfolio.id, as_of=cutoff)
+    queue = get_research_queue(session, as_of=cutoff)
+    first, remaining = _narrative_page(
+        session, queue.tasks, role, request, channel, cutoff, _held_listing_ids(overview)
+    )
+    if remaining is None:
+        return first, None
+    request = remaining
     overview_payload = cast(dict[str, object], overview.model_dump(mode="json"))
     # The view is point-in-time; the delivery fingerprint omits its query cutoff so
     # a repeated retrieval of unchanged state is idempotent.
@@ -410,9 +506,8 @@ def _model_work(
     if state_item is not None:
         items.append(state_item)
 
-    queue = get_research_queue(session, as_of=cutoff)
     for task in queue.tasks:
-        if task.task_type not in MODEL_QUEUE_TYPES:
+        if task.task_type not in MODEL_QUEUE_TYPES or _is_narrative_task(task):
             continue
         payload: dict[str, object] = {
             "task": _queue_payload(task),
@@ -438,7 +533,7 @@ def _model_work(
         )
         if item is not None:
             items.append(item)
-    return items[: request.limit], None
+    return first + items[request.offset : request.offset + request.limit], None
 
 
 def deliver_agent_work(
