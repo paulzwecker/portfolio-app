@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -6,9 +6,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
+from test_company_observations import metric
 from test_earnings_expectations import seed
 
 from portfolio_api import model_narrative as narrative
+from portfolio_api.company_observations import FinancialModelDriverProjection
 from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
@@ -131,3 +133,62 @@ def test_invalid_narrative_publications_leave_both_domains_unchanged(postgres_en
                 publish(db, bad)
         assert db.scalars(select(m.InvestmentThesisRevision)).all() == []
         assert db.scalar(select(m.OwnerCashFlowYearAssumption.revenue_growth).limit(1)) == Decimal("0.14")
+
+
+@pytest.mark.integration
+def test_driver_binding_retains_scope_and_review_date_when_later_rows_are_ambiguous(
+    postgres_engine: Engine,
+) -> None:
+    with Session(postgres_engine) as db:
+        model = seed(db)
+        company = db.get(m.Company, model.company_id)
+        assert company and model.current_revision_id
+        definition = metric(db, company)
+        recorded = datetime.now(UTC)
+
+        def driver(segment: str, as_at: datetime, value: str) -> FinancialModelDriverProjection:
+            return FinancialModelDriverProjection(
+                external_driver_id=str(uuid4()),
+                model_id=model.id,
+                revision_id=model.current_revision_id,
+                metric_definition_id=definition.id,
+                scenario="BASE",
+                forecast_year=1,
+                period_type="FY",
+                period_start=date(2027, 1, 1),
+                period_end=date(2027, 12, 31),
+                value=Decimal(value),
+                value_qualifier="EQ",
+                unit="currency",
+                scale=Decimal("1000000000"),
+                currency="USD",
+                basis="MODEL_DRIVER",
+                scope_json={"segment": segment},
+                rationale="Underwritten synthetic bookings",
+                recorded_at=as_at,
+            )
+
+        db.add_all([driver("first", recorded, "31"), driver("second", recorded, "25")])
+        db.flush()
+        candidates = [
+            row for row in narrative.read_narrative(db, model.id).assumptions
+            if row.metric_id == definition.metric_key
+        ]
+        assert len(candidates) == 2 and candidates[0].field != candidates[1].field
+        first = next(row for row in candidates if row.value == 31)
+        value = request(db, model)
+        value.claims[0].evidence[0].external_identifier = (
+            f"model-assumption:{model.current_revision_id}:BASE:1:{first.field}"
+        )
+        publish(db, value)
+        original = narrative.read_narrative(db, model.id).conditions[0]
+        assert original.metric_id == definition.metric_key
+        assert original.period_type == "FY" and original.period_end == date(2027, 12, 31)
+        assert original.numeric_status == "UNCHANGED" and original.current_value == 31
+        reviewed = datetime.now(UTC)
+        db.add(driver("first", reviewed + timedelta(seconds=1), "32"))
+        db.flush()
+        changed = narrative.read_narrative(db, model.id).conditions[0]
+        assert changed.numeric_status == "UNAVAILABLE" and changed.bound_value == 31
+        assert changed.current_value is None
+        assert narrative.read_narrative(db, model.id, cutoff=reviewed).conditions == [original]
