@@ -288,7 +288,8 @@ def test_only_authenticated_model_reviewer_can_publish_a_condition_on_its_own_mo
         stored = created.json()["revision"]
         receipt_id = narrative.REVIEW_RECEIPT_PREFIX + stored["content_fingerprint"]
         receipt = next(
-            item for item in stored["claims"][0]["evidence"]
+            item
+            for item in stored["claims"][0]["evidence"]
             if item["external_identifier"] == receipt_id
         )
         assert receipt["note"] == body["author_id"]
