@@ -49,8 +49,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const sending = useRef(false);
-  const base = useRef({revision:model.revision_id, condition:previous?.id ?? null});
-  const stale = base.current.revision !== model.revision_id || base.current.condition !== (previous?.id ?? null);
+  const [base] = useState(() => ({revision:model.revision_id, condition:previous?.id ?? null}));
+  const stale = base.revision !== model.revision_id || base.condition !== (previous?.id ?? null);
   const key = useRef<string | null>(null);
   const last = useRef<{fingerprint:string;external_revision_id:string;observed_at:string} | null>(null);
 
