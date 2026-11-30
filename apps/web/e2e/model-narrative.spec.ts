@@ -82,25 +82,22 @@ async function openNarrative(page: Page) {
       }],
     }],
   };
+  const condition = {
+    stream_key: stream,
+    thesis_revision_id: thesisRevision,
+    claim_key: key,
+    model_revision_id: priorRevision,
+    scenario: assumption.scenario,
+    forecast_year: assumption.forecast_year,
+    field: assumption.field,
+    label: assumption.label,
+    bound_value: "0.08",
+    current_value: assumption.value,
+    unit: assumption.unit,
+    numeric_status: "CHANGED",
+  };
   await page.route(`**/financial-models/${scope.model_id}/narrative`, (route) =>
-    route.fulfill({ json: {
-      ...scope,
-      assumptions: [assumption],
-      conditions: [{
-        stream_key: stream,
-        thesis_revision_id: thesisRevision,
-        claim_key: key,
-        model_revision_id: priorRevision,
-        scenario: "BASE",
-        forecast_year: 1,
-        field: "revenue_growth",
-    label: "Revenue growth",
-        bound_value: "0.08",
-        current_value: "0.10",
-        unit: "ratio",
-        numeric_status: "CHANGED",
-      }],
-    } }),
+    route.fulfill({ json: { ...scope, assumptions: [assumption], conditions: [condition] } }),
   );
   await page.route(`**/companies/${scope.company_id}/thesis`, (route) =>
     route.fulfill({ json: {
@@ -120,7 +117,7 @@ async function openNarrative(page: Page) {
   await page.goto(`/company/${scope.company_id}?view=valuation&listing=${scope.listing_id}&model=${scope.model_id}`);
   await page.getByRole("navigation", { name: "Model workspace sections" })
     .getByRole("button", { name: "Narrative", exact: true }).click();
-  return { data, scope };
+  return { data, scope, revision, assumption, condition };
 }
 
 test("the selected model shows what changed since a condition was reviewed and the investor can inspect its source", async ({ page }) => {
@@ -171,5 +168,77 @@ test("adding a condition submits its source and current model binding and leaves
     })],
   });
   await expect(page.getByLabel("What has to hold true?", { exact: true })).toHaveValue(statement);
+  expect(data.writes).toEqual([]);
+});
+
+test("reviewing a condition advances its own revision and shows the refreshed assumption", async ({ page }) => {
+  const { data, scope, revision, assumption, condition } = await openNarrative(page);
+  const statement = "Contract renewals continue to support the updated growth rate.";
+  const nextId = "ca1f5a67-234a-41eb-914c-89955adf0420";
+  let submission: unknown;
+  await page.route("**/api/research/investment-thesis-revisions", async (route) => {
+    const body = route.request().postDataJSON();
+    submission = body;
+    const updated = {
+      ...revision,
+      id: nextId,
+      revision_number: 2,
+      external_revision_id: body.external_revision_id,
+      supersedes_revision_id: revision.id,
+      observed_at: body.observed_at,
+      recorded_at: body.observed_at,
+      thesis_statement: statement,
+      claims: [{
+        ...revision.claims[0],
+        statement,
+        evidence: [
+          revision.claims[0].evidence[0],
+          {
+            ...revision.claims[0].evidence[1],
+            external_identifier: `model-assumption:${scope.revision_id}:BASE:1:revenue_growth`,
+          },
+        ],
+      }],
+    };
+    await page.route(`**/financial-models/${scope.model_id}/narrative`, (read) =>
+      read.fulfill({ json: {
+        ...scope,
+        assumptions: [assumption],
+        conditions: [{
+          ...condition,
+          thesis_revision_id: nextId,
+          model_revision_id: scope.revision_id,
+          bound_value: assumption.value,
+          current_value: assumption.value,
+          numeric_status: "UNCHANGED",
+        }],
+      } }),
+    );
+    await page.route(`**/companies/${scope.company_id}/thesis`, (read) =>
+      read.fulfill({ json: {
+        company_id: scope.company_id,
+        as_of: null,
+        known_at: null,
+        streams: [{ stream_key: revision.stream_key, current_revision: updated, history: [updated, revision] }],
+      } }),
+    );
+    return route.fulfill({ status: 201, json: { result: "PUBLISHED", revision: updated } });
+  });
+  await page.getByRole("button", { name: "Review condition", exact: true }).click();
+  await expect(page.getByLabel("What has to hold true?", { exact: true })).toHaveValue(claim);
+  await page.getByLabel("What has to hold true?", { exact: true }).fill(statement);
+  await page.getByRole("button", { name: "Save condition", exact: true }).click();
+  await expect(page.getByText(statement, { exact: true }).first()).toBeVisible();
+  expect(submission).toMatchObject({
+    stream_key: revision.stream_key,
+    supersedes_revision_id: revision.id,
+    claims: [expect.objectContaining({ claim_key: key, statement,
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ source_url: data.sourceUrl }),
+        expect.objectContaining({ external_identifier: `model-assumption:${scope.revision_id}:BASE:1:revenue_growth` }),
+      ]),
+    })],
+  });
+  await expect(page.getByText("Assumption changed", { exact: true })).toHaveCount(0);
   expect(data.writes).toEqual([]);
 });
