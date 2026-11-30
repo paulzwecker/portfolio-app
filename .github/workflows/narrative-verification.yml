@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d2b1380e639532bcbd70b7c92510b8acc1d7aa7c
+          ref: ec36647baa16e4701d0f458694f71bb76c419067
           fetch-depth: 0
           persist-credentials: false
           filter: blob:none
@@ -75,13 +75,13 @@ jobs:
       - name: Generate contract and format feature changes
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "d2b1380e639532bcbd70b7c92510b8acc1d7aa7c"
+          test "$(git rev-parse HEAD)" = "ec36647baa16e4701d0f458694f71bb76c419067"
           git merge-base --is-ancestor e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD
           git diff --name-only --diff-filter=AM e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD -- apps/api/src apps/api/tests apps/web/src apps/web/e2e scripts tools/google-sheets ROADMAP.md > /tmp/narrative-files
           mapfile -t pyfiles < <(grep -E '\.py$' /tmp/narrative-files || true)
           mapfile -t jsfiles < <(grep -E '\.(mjs|jsx?|tsx?|json|css|md)$' /tmp/narrative-files || true)
           if (( ${#pyfiles[@]} )); then
-            apps/api/.venv/bin/ruff check --select I --fix -- "${pyfiles[@]}"
+            apps/api/.venv/bin/ruff check --select I,F401 --fix -- "${pyfiles[@]}"
             apps/api/.venv/bin/ruff format -- "${pyfiles[@]}"
           fi
           if (( ${#jsfiles[@]} )); then
@@ -137,17 +137,26 @@ jobs:
           name: narrative-format-delta
           path: /tmp/narrative-format-delta.json
           retention-days: 1
-      - name: Validate implementation
+      - name: Check generated contracts and lint
         run: |
           npm run contracts:check
           npm run lint
-          npm run typecheck
+      - name: Check types
+        if: always() && !cancelled()
+        run: npm run typecheck
+      - name: Exercise changed API contracts on PostgreSQL
+        if: always() && !cancelled()
+        run: |
           mapfile -t testfiles < <(grep -E '^apps/api/tests/test_.*\.py$' /tmp/narrative-files || true)
           if (( ${#testfiles[@]} )); then
             apps/api/.venv/bin/python -m pytest -q -m 'not source_data' "${testfiles[@]}"
           fi
-          npm run test --workspace @portfolio/web
-          npm run build
+      - name: Run frontend component tests
+        if: always() && !cancelled()
+        run: npm run test --workspace @portfolio/web
+      - name: Build application
+        if: always() && !cancelled()
+        run: npm run build
       - name: Exercise model narrative on desktop and phone
         if: always() && !cancelled()
         run: |
