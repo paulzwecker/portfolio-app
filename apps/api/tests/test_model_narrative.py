@@ -17,9 +17,15 @@ from portfolio_api.company_observations import FinancialModelDriverProjection
 from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
-from portfolio_api.investment_thesis import publish_investment_thesis_revision as publish
+from portfolio_api.investment_thesis import publish_investment_thesis_revision
 from portfolio_api.model_narrative_inputs import _source_values
 from portfolio_api.source_scenario import SourceScenarioInput
+
+
+def publish(
+    db: Session, value: s.InvestmentThesisRevisionPublishContract,
+) -> tuple[m.InvestmentThesisRevision, str]:
+    return publish_investment_thesis_revision(db, value, narrative_reviewer="owner")
 
 
 def request(
