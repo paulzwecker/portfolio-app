@@ -13,6 +13,8 @@ describe("accepted narrative inputs", () => {
     const condition = {stream_key:`model-narrative:${id}:renewals`,thesis_revision_id:id,claim_key:"renewals",model_revision_id:id,field:"revenue_growth",label:"Revenue growth",scenario:"BASE",forecast_year:1,unit:"ratio",bound_value:"0.1",current_value:null,numeric_status:"UNAVAILABLE"};
     const workspace={company_id:id,model_id:id,listing_id:id,revision_id:id,security_id:id,assumptions:[],conditions:[condition]};
     expect(isModelNarrative(workspace)).toBe(true);
+    expect(isModelNarrative({...workspace,revision_id:null,conditions:[]})).toBe(true);
+    expect(isModelNarrative({...workspace,security_id:null})).toBe(false);
     expect(isModelNarrative({...workspace,conditions:[{...condition,stream_key:"other"}]})).toBe(false);
     expect(sourceLink("https://example.org/report")).toBe("https://example.org/report");
     expect(sourceLink("https://user:pass@example.org")).toBeNull();
