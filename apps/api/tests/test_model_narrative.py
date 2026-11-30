@@ -117,8 +117,7 @@ def test_invalid_narrative_publications_leave_both_domains_unchanged(postgres_en
     with Session(postgres_engine) as db:
         model = seed(db)
         value = request(db, model)
-        incompatible = request(db, seed(db))
-        invalid_stream = value.model_copy(update={"stream_key":incompatible.stream_key})
+        invalid_stream = value.model_copy(update={"stream_key":f"model-narrative:{uuid4()}:retention"})
         wrong_security = value.model_copy(update={"security_id":None})
         backdated = value.model_copy(update={"observed_at": datetime.now(UTC)-timedelta(days=3)})
         missing = value.model_copy(deep=True)
