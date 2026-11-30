@@ -89,7 +89,8 @@ def _write_permission_scope(
     if operation == "reviewer_model_narrative":
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
-                "write_permission_scope_mismatch", "Model narrative review requires application scope."
+                "write_permission_scope_mismatch",
+                "Model narrative review requires application scope.",
             )
         # The publication locks the company stream and accepted model pointer. PostgreSQL
         # requires UPDATE for SELECT FOR UPDATE; the service only inserts thesis records.
@@ -97,12 +98,20 @@ def _write_permission_scope(
             **{
                 name: frozenset({"SELECT"})
                 for name in (
-                    "securities", "listings", "financial_model_revisions",
-                    "source_documents", "reported_fundamental_observations",
-                    "dcf_scenario_assumptions", "dcf_year_assumptions", "dcf_tail_growth_assumptions",
-                    "owner_cash_flow_scenarios", "owner_cash_flow_year_assumptions",
-                    "residual_income_scenarios", "source_scenario_assumptions",
-                    "company_metric_definitions", "financial_model_driver_projections",
+                    "securities",
+                    "listings",
+                    "financial_model_revisions",
+                    "source_documents",
+                    "reported_fundamental_observations",
+                    "dcf_scenario_assumptions",
+                    "dcf_year_assumptions",
+                    "dcf_tail_growth_assumptions",
+                    "owner_cash_flow_scenarios",
+                    "owner_cash_flow_year_assumptions",
+                    "residual_income_scenarios",
+                    "source_scenario_assumptions",
+                    "company_metric_definitions",
+                    "financial_model_driver_projections",
                     "research_trigger_publication_links",
                 )
             },

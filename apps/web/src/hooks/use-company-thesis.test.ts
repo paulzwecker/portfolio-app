@@ -7,10 +7,9 @@ describe("company-wide investment theses", () => {
   const priorThesis = { stream_key: "issuer-research" };
 
   it("uses the full thesis when a model condition sorts first", () => {
-    expect(companyThesisStreams([modelCondition, fullThesis, priorThesis])).toEqual([
-      fullThesis,
-      priorThesis,
-    ]);
+    expect(
+      companyThesisStreams([modelCondition, fullThesis, priorThesis]),
+    ).toEqual([fullThesis, priorThesis]);
   });
 
   it("keeps the company-level gap visible when only model conditions exist", () => {

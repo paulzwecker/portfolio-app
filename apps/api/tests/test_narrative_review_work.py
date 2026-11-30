@@ -111,19 +111,32 @@ def test_withdrawal_refers_to_previously_known_assumption_without_reopening_twic
 ) -> None:
     model = FinancialModel(id=uuid4(), company_id=uuid4())
     bound = FinancialModelRevision(
-        id=uuid4(), model_id=model.id, effective_at=REVIEW,
+        id=uuid4(),
+        model_id=model.id,
+        effective_at=REVIEW,
         recorded_at=REVIEW if valid_prior else REVIEW + timedelta(days=1),
     )
     stream = f"model-narrative:{model.id}:pricing"
     base = InvestmentThesisRevision(
-        id=uuid4(), company_id=model.company_id, stream_key=stream, revision_number=1,
-        status="PUBLISHED", observed_at=REVIEW, recorded_at=REVIEW,
+        id=uuid4(),
+        company_id=model.company_id,
+        stream_key=stream,
+        revision_number=1,
+        status="PUBLISHED",
+        observed_at=REVIEW,
+        recorded_at=REVIEW,
         thesis_statement="Pricing holds",
         source_reference="https://issuer.example/pricing",
     )
     withdrawn = InvestmentThesisRevision(
-        id=uuid4(), company_id=model.company_id, stream_key=stream, revision_number=2,
-        status="WITHDRAWN", observed_at=REVIEW, recorded_at=REVIEW, rationale="Contract ended.",
+        id=uuid4(),
+        company_id=model.company_id,
+        stream_key=stream,
+        revision_number=2,
+        status="WITHDRAWN",
+        observed_at=REVIEW,
+        recorded_at=REVIEW,
+        rationale="Contract ended.",
         source_reference="https://issuer.example/update",
     )
     db = MagicMock(spec=Session)
@@ -144,7 +157,10 @@ def test_withdrawal_refers_to_previously_known_assumption_without_reopening_twic
     }
     assert work == list(_withdrawals(db, model, history, []))
     restored = InvestmentThesisRevision(
-        id=uuid4(), company_id=model.company_id, stream_key=stream,
-        revision_number=3, status="PUBLISHED",
+        id=uuid4(),
+        company_id=model.company_id,
+        stream_key=stream,
+        revision_number=3,
+        status="PUBLISHED",
     )
     assert list(_withdrawals(db, model, [*history, restored], [])) == []

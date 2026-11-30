@@ -7,7 +7,9 @@ import { isCompanyInvestmentThesis } from "@/lib/domain-contracts";
 export function companyThesisStreams<T extends { stream_key: string }>(
   streams: T[],
 ) {
-  return streams.filter((stream) => !stream.stream_key.startsWith("model-narrative:"));
+  return streams.filter(
+    (stream) => !stream.stream_key.startsWith("model-narrative:"),
+  );
 }
 
 export function useCompanyThesis(companyId: string, enabled = true) {

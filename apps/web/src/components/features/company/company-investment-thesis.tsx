@@ -819,7 +819,8 @@ export function CompanyInvestmentThesis({
             className="mb-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
             href={`/company/${encodeURIComponent(companyId)}?view=valuation&desk=narrative`}
           >
-            View model conditions <ArrowRight aria-hidden="true" className="size-4" />
+            View model conditions{" "}
+            <ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         )}
         {!state.data ? (

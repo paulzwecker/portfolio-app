@@ -241,7 +241,12 @@ export function ValuationSummary({
           </div>
         </dl>
         {onOpenNarrative && (
-          <Button type="button" size="sm" variant="outline" onClick={onOpenNarrative}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenNarrative}
+          >
             What supports this valuation?
           </Button>
         )}
@@ -695,9 +700,10 @@ export function CompanyValuationWorkspace({
     return null;
   }
 
-  const openNarrative = active?.native && active.modelId && active.listingId && active.revisionId
-    ? () => updateDesk("narrative", active.key, active.listingId)
-    : undefined;
+  const openNarrative =
+    active?.native && active.modelId && active.listingId && active.revisionId
+      ? () => updateDesk("narrative", active.key, active.listingId)
+      : undefined;
 
   return (
     <section
@@ -807,7 +813,10 @@ export function CompanyValuationWorkspace({
           {section === "overview" &&
             (active ? (
               <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
-                <ValuationSummary descriptor={active} onOpenNarrative={openNarrative} />
+                <ValuationSummary
+                  descriptor={active}
+                  onOpenNarrative={openNarrative}
+                />
                 <ScenarioComparison key={active.key} descriptor={active} />
               </div>
             ) : (
@@ -826,13 +835,28 @@ export function CompanyValuationWorkspace({
                 }
               />
             ))}
-          {section === "narrative" && (
-            active?.native && active.modelId && active.listingId && active.revisionId ? (
-              <ModelNarrativeWorkspace key={active.key+active.revisionId}
-                scope={{companyId,modelId:active.modelId,listingId:active.listingId,revisionId:active.revisionId}}
-                openAssumptions={()=>updateDesk("assumptions")} openValuation={()=>updateDesk("overview")}/>
-            ) : <EmptyState title="Select an accepted model" description="A narrative links sourced conditions to a specific listing and model revision."/>
-          )}
+          {section === "narrative" &&
+            (active?.native &&
+            active.modelId &&
+            active.listingId &&
+            active.revisionId ? (
+              <ModelNarrativeWorkspace
+                key={active.key + active.revisionId}
+                scope={{
+                  companyId,
+                  modelId: active.modelId,
+                  listingId: active.listingId,
+                  revisionId: active.revisionId,
+                }}
+                openAssumptions={() => updateDesk("assumptions")}
+                openValuation={() => updateDesk("overview")}
+              />
+            ) : (
+              <EmptyState
+                title="Select an accepted model"
+                description="A narrative links sourced conditions to a specific listing and model revision."
+              />
+            ))}
           {section === "assumptions" && (
             <div className="space-y-4">
               <PageSection title="Model family" id="canonical-model-selector">
@@ -905,7 +929,12 @@ export function CompanyValuationWorkspace({
                 </Card>
               )}
               {openNarrative && !editorOpen && (
-                <Button type="button" variant="outline" size="sm" onClick={openNarrative}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={openNarrative}
+                >
                   Review the conditions behind these inputs
                 </Button>
               )}

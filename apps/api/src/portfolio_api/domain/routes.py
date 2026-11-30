@@ -36,11 +36,11 @@ from portfolio_api import earnings_inbox as earnings
 from portfolio_api import earnings_release_review as release_review
 from portfolio_api import holding_earnings_publication as earnings_publication
 from portfolio_api import (
+    model_narrative,
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
 )
-from portfolio_api import model_narrative
 from portfolio_api import model_revision_proposals as proposal_operations
 from portfolio_api import portfolio_ledger as ledger
 from portfolio_api import portfolio_ledger_contracts as ledger_contracts
@@ -1559,10 +1559,15 @@ def post_investment_thesis_revision(
 
 
 def _publish_thesis_result(
-    db: Session, value: s.InvestmentThesisRevisionPublishContract, response: Response,
-    *, narrative_reviewer: str | None = None,
+    db: Session,
+    value: s.InvestmentThesisRevisionPublishContract,
+    response: Response,
+    *,
+    narrative_reviewer: str | None = None,
 ) -> s.InvestmentThesisPublicationResult:
-    revision, result = publish_investment_thesis_revision(db, value, narrative_reviewer=narrative_reviewer)
+    revision, result = publish_investment_thesis_revision(
+        db, value, narrative_reviewer=narrative_reviewer
+    )
     if result == "ALREADY_PUBLISHED":
         response.status_code = 200
     return s.InvestmentThesisPublicationResult(
@@ -2388,7 +2393,9 @@ def post_financial_model_initial_calculation_preview(
     return operations.preview_financial_model_initial_calculation(db, company_id, value)
 
 
-@router.get("/financial-models/{model_id}/narrative", response_model=model_narrative.ModelNarrativeRead)
+@router.get(
+    "/financial-models/{model_id}/narrative", response_model=model_narrative.ModelNarrativeRead
+)
 def get_model_narrative(model_id: UUID, db: LedgerDb) -> model_narrative.ModelNarrativeRead:
     return model_narrative.read_narrative(db, model_id)
 
@@ -2401,12 +2408,16 @@ def narrative_review_session(
         yield from session_for(request)
         return
     if settings.app_env != "production" or settings.database_target_environment != "production":
-        raise HTTPException(403, "The model narrative review target is not configured for production.")
+        raise HTTPException(
+            403, "The model narrative review target is not configured for production."
+        )
     engine = create_database_engine(settings, write_operation="reviewer_model_narrative")
     try:
         yield from _transaction(engine)
     except DatabaseWriteTargetError:
-        raise HTTPException(403, "The production narrative write target could not be verified.") from None
+        raise HTTPException(
+            403, "The production narrative write target could not be verified."
+        ) from None
     finally:
         if engine is not None:
             engine.dispose()
