@@ -59,6 +59,7 @@ class NarrativeAssumption(s.Contract):
     unit: str
     metric_id: str | None = None
     period_end: date | None = None
+    period_type: str | None = None
 
 
 class NarrativeCondition(s.Contract):
@@ -73,6 +74,7 @@ class NarrativeCondition(s.Contract):
     unit: str
     metric_id: str | None = None
     period_end: date | None = None
+    period_type: str | None = None
     bound_value: s.FixedDecimal | None
     current_value: s.FixedDecimal | None
     numeric_status: Literal["UNCHANGED", "CHANGED", "UNAVAILABLE"]
@@ -131,7 +133,7 @@ def _inputs(
         result[key] = NarrativeAssumption(
             scenario=driver.scenario, forecast_year=driver.forecast_year, field=field,
             label=label, value=driver.value, unit=unit,
-            metric_id=driver.metric_id, period_end=driver.period_end,
+            metric_id=driver.metric_id, period_end=driver.period_end, period_type=driver.period_type,
         )
     for key in duplicates:
         del result[key]
@@ -270,6 +272,7 @@ def read_narrative(
             bound_value=original.value if original else None, current_value=latest_input.value if latest_input else None,
             metric_id=original.metric_id if original else None,
             period_end=original.period_end if original else None,
+            period_type=original.period_type if original else None,
             numeric_status=status,
         ))
     result.assumptions.sort(key=lambda i: (i.scenario, i.forecast_year, i.label, i.field))
