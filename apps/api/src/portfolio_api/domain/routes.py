@@ -1555,6 +1555,14 @@ def post_investment_thesis_revision(
     db: Db,
     response: Response,
 ) -> s.InvestmentThesisPublicationResult:
+    if value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX):
+        raise HTTPException(403, "Use the authenticated reviewer for model narrative conditions.")
+    return _publish_thesis_result(db, value, response)
+
+
+def _publish_thesis_result(
+    db: Session, value: s.InvestmentThesisRevisionPublishContract, response: Response,
+) -> s.InvestmentThesisPublicationResult:
     revision, result = publish_investment_thesis_revision(db, value)
     if result == "ALREADY_PUBLISHED":
         response.status_code = 200
@@ -2384,6 +2392,45 @@ def post_financial_model_initial_calculation_preview(
 @router.get("/financial-models/{model_id}/narrative", response_model=model_narrative.ModelNarrativeRead)
 def get_model_narrative(model_id: UUID, db: LedgerDb) -> model_narrative.ModelNarrativeRead:
     return model_narrative.read_narrative(db, model_id)
+
+
+def narrative_review_session(
+    request: Request, reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)]
+) -> Iterator[Session]:
+    settings = cast(Settings, request.app.state.settings)
+    if settings.app_env != "production" and settings.database_target_environment != "production":
+        yield from session_for(request)
+        return
+    if settings.app_env != "production" or settings.database_target_environment != "production":
+        raise HTTPException(403, "The model narrative review target is not configured for production.")
+    engine = create_database_engine(settings, write_operation="reviewer_model_narrative")
+    try:
+        yield from _transaction(engine)
+    except DatabaseWriteTargetError:
+        raise HTTPException(403, "The production narrative write target could not be verified.") from None
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+@router.post(
+    "/financial-models/{model_id}/narrative",
+    response_model=s.InvestmentThesisPublicationResult,
+    status_code=201,
+)
+def post_model_narrative(
+    model_id: UUID,
+    value: s.InvestmentThesisRevisionPublishContract,
+    response: Response,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: Annotated[Session, Depends(narrative_review_session, scope="function")],
+) -> s.InvestmentThesisPublicationResult:
+    if not value.stream_key.startswith(f"{model_narrative.STREAM_PREFIX}{model_id}:"):
+        raise HTTPException(422, "The condition must belong to this model.")
+    if value.trigger_references:
+        raise HTTPException(422, "Model narrative conditions use direct evidence and review triggers.")
+    reviewed = value.model_copy(update={"author_id": reviewer_id})
+    return _publish_thesis_result(db, reviewed, response)
 
 
 @router.get("/financial-models/{model_id}", response_model=s.FinancialModelRead)
