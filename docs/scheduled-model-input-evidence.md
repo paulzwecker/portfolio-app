@@ -17,3 +17,11 @@ After the migration, submit individual verified observations through [the stagin
 After release, verify scheduled event IDs and actual production readback. For market data match the latest completed exchange session to held listings and ECB publication dates to required pairs. For SEC compare mapped issuers against filed accessions, count retained primary payloads, decompress and verify a sample checksum, and compare Company Facts coverage. For research compare each searched model metric with its dated observation or documented coverage gap.
 
 For the next reporting event, use the [earnings review workflow](earnings-expectations.md) to freeze available evidence, record checked gaps, and revisit the model when a disclosure arrives.
+
+## Check the investment case with the numbers
+
+Once the model narrative is available on the production API, include linked investment conditions in the existing evidence run. Start with accepted revisions and the latest complete holdings snapshot. For a model without conditions, identify a material assumption and a primary source that could support or challenge it. Treat the first link as a proposal requiring review.
+
+For an existing condition, compare the original and current values on the same measurement basis. Check recent source material for developments that affect the claim even when the model value is unchanged. Record what changed, the falsification test, which input is exposed and whether the evidence favors keeping it, revising it or waiting. Record a precise reason when the sources or periods cannot be compared. Retain the observation time separately from the publication date.
+
+Reuse the [existing role-specific proposal channels](research-agent-operations.md) and check the existing work fingerprint and pending proposal before writing. Use the restricted evidence role only for its documented numerical observations. If an authorized proposal channel is unavailable, preserve the proposed condition and exact model/revision/source in the same private run report and mark it report-only. Distinguish application readback, pending review and accepted revision in that report. A newly detected filing or market price alone supplies no judgment about a claim.
