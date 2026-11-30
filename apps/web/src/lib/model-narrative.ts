@@ -28,8 +28,8 @@ export type ModelNarrative = {
   model_id: string;
   company_id: string;
   listing_id: string;
-  security_id: string | null;
-  revision_id: string;
+  security_id: string;
+  revision_id: string | null;
   assumptions: ModelAssumption[];
   conditions: NarrativeCondition[];
 };
@@ -43,8 +43,8 @@ function hasField(v: Record<string, unknown>) {
     Number.isInteger(v.forecast_year) && Number(v.forecast_year) >= 0;
 }
 export function isModelNarrative(v: unknown): v is ModelNarrative {
-  return isRecord(v) && uuid(v.model_id) && uuid(v.company_id) && uuid(v.revision_id) &&
-    uuid(v.listing_id) && (v.security_id === null || uuid(v.security_id)) &&
+  return isRecord(v) && uuid(v.model_id) && uuid(v.company_id) && (v.revision_id === null || uuid(v.revision_id)) &&
+    uuid(v.listing_id) && uuid(v.security_id) &&
     Array.isArray(v.assumptions) && v.assumptions.every((a: unknown) => isRecord(a) && hasField(a) && number(a.value) && typeof a.unit === "string") &&
     Array.isArray(v.conditions) && v.conditions.every((c: unknown) => isRecord(c) && hasField(c) &&
       typeof c.claim_key === "string" && c.stream_key === `model-narrative:${v.model_id}:${c.claim_key}` &&
