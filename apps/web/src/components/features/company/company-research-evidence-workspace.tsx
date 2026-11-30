@@ -20,9 +20,9 @@ import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
 import {
-  isCompanyInvestmentThesis,
   isCompanyResearch,
   isCompanyRiskAssessments,
   isCompanySourceDocuments,
@@ -1757,10 +1757,7 @@ export function CompanyResearchEvidenceWorkspace({
     `companies/${encodeURIComponent(companyId)}/research`,
     isCompanyResearch,
   );
-  const thesisState = useResearch(
-    `companies/${encodeURIComponent(companyId)}/thesis`,
-    isCompanyInvestmentThesis,
-  );
+  const thesisState = useCompanyThesis(companyId);
   const queueState = useResearch(
     `research-queue?search=${encodeURIComponent(companyName)}`,
     isResearchQueue,
