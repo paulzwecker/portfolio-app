@@ -40,6 +40,7 @@ from portfolio_api import (
     observation_proposal_auth,
     observation_sheet_sync,
 )
+from portfolio_api import model_narrative
 from portfolio_api import model_revision_proposals as proposal_operations
 from portfolio_api import portfolio_ledger as ledger
 from portfolio_api import portfolio_ledger_contracts as ledger_contracts
@@ -2378,6 +2379,11 @@ def post_financial_model_initial_calculation_preview(
     company_id: UUID, value: s.FinancialModelInitialCalculationPreviewCreate, db: Db
 ) -> s.FinancialModelCalculationPreviewRead:
     return operations.preview_financial_model_initial_calculation(db, company_id, value)
+
+
+@router.get("/financial-models/{model_id}/narrative", response_model=model_narrative.ModelNarrativeRead)
+def get_model_narrative(model_id: UUID, db: LedgerDb) -> model_narrative.ModelNarrativeRead:
+    return model_narrative.read_narrative(db, model_id)
 
 
 @router.get("/financial-models/{model_id}", response_model=s.FinancialModelRead)
