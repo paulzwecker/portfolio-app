@@ -1,8 +1,8 @@
 {
   "contract": "production-schema-attestation-v1",
-  "revision": "f31b9056e7a4",
-  "migration_history_sha256": "0a3907527aea0b9cf7e6d1c9320a4cbeb2fd83ee233522688d09878ef24b1ef1",
-  "verified_at": "2026-11-29T21:03:18.488Z",
+  "revision": "4c9adf7e1632",
+  "migration_history_sha256": "aea38bc5bad26095c91e081d446bc4d6a315c6cca8ffba2bca441df5936388bd",
+  "verified_at": "2026-11-30T00:44:33.279Z",
   "target": {
     "project": "blue-pond-96398788",
     "branch": "br-square-butterfly-bacw0rn5",
