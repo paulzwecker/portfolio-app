@@ -8,12 +8,17 @@ export function companyResearchHref(
     listingId?: string | null;
     fromPortfolio?: boolean;
     view?: CompanyView;
+    modelId?: string | null;
+    backToModels?: boolean;
   } = {},
 ) {
   const query = new URLSearchParams();
   if (options.view) query.set("view", options.view);
+  if (options.modelId) query.set("model", options.modelId);
   if (options.listingId) query.set("listing", options.listingId);
   if (options.fromPortfolio) query.set("from", "portfolio");
+  if (options.fromPortfolio && options.backToModels)
+    query.set("back", "models");
   return `/company/${encodeURIComponent(companyId)}${query.size ? `?${query}` : ""}`;
 }
 

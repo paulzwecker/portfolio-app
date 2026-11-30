@@ -1,26 +1,25 @@
 import { expect, test } from "@playwright/test";
+import { openModelSection } from "./fixtures/model-section";
 import { portfolioFixture } from "./fixtures/portfolio";
 import { sensitivityFixture } from "./fixtures/dcf-sensitivity.mjs";
 import { returnHurdleFixture } from "./fixtures/return-hurdle";
 import type { Overview } from "../src/lib/domain-contracts";
 
-const id = "11111111-1111-4111-8111-111111111111";
-const ufcfReturnMethodology = {
-  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  code: "UFCF_ENTERPRISE_IRR",
-  version: 1,
-  title: "Probability-weighted enterprise UFCF IRR",
-  cash_flow_basis: "Probability-weighted annual unlevered free cash flow.",
-  perspective: "ENTERPRISE",
-  entry_value_basis:
-    "Implied enterprise cost from exact listing price and net cash.",
-  share_price_basis: "Exact valuation listing split-adjusted close.",
-  comparability_group: "ENTERPRISE_UFCF",
-  cross_method_policy: "SAME_METHOD_ONLY",
-  limitation: "Not shareholder-distribution IRR.",
-  effective_from: "2026-10-09T00:00:00Z",
-  recorded_at: "2026-10-09T00:00:00Z",
-};
+import {
+  id,
+  ufcfReturnMethodology,
+  contractModelId,
+  contractRevisionId,
+  contractListing,
+  contractBase,
+  contractScenarioIds,
+  contractScenarios,
+  contractOutputs,
+  contractProjections,
+  contractRevision,
+  contractModel,
+} from "./fixtures/accepted-model";
+
 const ownerCashFlowReturnMethodology = {
   ...ufcfReturnMethodology,
   id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -134,143 +133,6 @@ const emptyModelMigrationStatus = (companyId: string) => ({
   models: [],
 });
 
-const contractModelId = "99999999-9999-4999-8999-999999999999";
-const contractRevisionId = "22222222-2222-4222-8222-222222222222";
-const contractListing = {
-  id: "77777777-7777-4777-8777-777777777777",
-  security_id: "88888888-8888-4888-8888-888888888888",
-  venue: "NASDAQ",
-  ticker: "EXM",
-  currency: "USD",
-  is_demo: true,
-};
-const contractBase = {
-  base_revenue: "100",
-  base_ebit_margin: "0.2",
-  base_tax_rate: "0.25",
-  base_da_to_revenue: "0.03",
-  base_capex_to_revenue: "0.02",
-  base_nwc_to_revenue: "0.04",
-  net_cash_debt: "-5",
-  diluted_shares: "10",
-};
-const scenarioNames = ["BEAR", "BASE", "BULL"] as const;
-const contractScenarioIds = [
-  "33333333-3333-4333-8333-333333333331",
-  "33333333-3333-4333-8333-333333333332",
-  "33333333-3333-4333-8333-333333333333",
-];
-const contractScenarios = scenarioNames.map((scenario, scenarioIndex) => ({
-  scenario,
-  probability: scenario === "BASE" ? "0.6" : "0.2",
-  terminal_growth: "0.025",
-  year10_ufcf_growth: "0.04",
-  rationale: `${scenario} case assumptions`,
-  years: Array.from({ length: 5 }, (_, index) => ({
-    forecast_year: index + 1,
-    revenue_growth: scenario === "BASE" ? "0.1" : "0.08",
-    ebit_margin: "0.2",
-    tax_rate: "0.25",
-    da_to_revenue: "0.03",
-    capex_to_revenue: "0.02",
-    nwc_to_revenue: "0.04",
-    discount_rate: "0.09",
-  })),
-  id: contractScenarioIds[scenarioIndex],
-}));
-const contractOutputs = {
-  id: "44444444-4444-4444-8444-444444444444",
-  revision_id: contractRevisionId,
-  return_methodology: ufcfReturnMethodology,
-  status: "PARTIAL",
-  model_currency: "USD",
-  price_observation_id: null,
-  current_price: null,
-  price_effective_at: null,
-  price_status: "NO_DATA",
-  price_unavailable_reason: "No comparable quote is available.",
-  irr_unavailable_reason: "No comparable quote is available.",
-  bear_fv: "15",
-  base_fv: "20",
-  bull_fv: "30",
-  bear_probability: "0.2",
-  base_probability: "0.6",
-  bull_probability: "0.2",
-  weighted_fv: "21",
-  weighted_upside: null,
-  expected_cash_flow_irr: null,
-  hurdle: "0.09",
-  expected_excess: null,
-  forward_fundamental_cagr: null,
-};
-const contractProjections = contractScenarioIds.flatMap((scenario_id) =>
-  Array.from({ length: 10 }, (_, index) => {
-    const forecast_year = index + 1;
-    const detailed = forecast_year <= 5;
-    return {
-      id: `55555555-5555-4555-8555-55555555555${index % 10}`,
-      scenario_id,
-      forecast_year,
-      revenue: detailed ? "100" : null,
-      ebit: detailed ? "20" : null,
-      nopat: detailed ? "15" : null,
-      depreciation_amortization: detailed ? "3" : null,
-      capex: detailed ? "2" : null,
-      net_working_capital: detailed ? "4" : null,
-      change_in_nwc: detailed ? "1" : null,
-      unlevered_free_cash_flow: "15",
-      revenue_growth: "0.1",
-      discount_rate: "0.09",
-      discount_factor: "0.65",
-      present_value_ufcf: "10",
-      terminal_value: forecast_year === 10 ? "100" : null,
-    };
-  }),
-);
-const contractRevision = {
-  id: contractRevisionId,
-  model_id: contractModelId,
-  revision_number: 1,
-  base_revision_id: null,
-  methodology_version: "ufcf-dcf-fade-v1",
-  source_revision_id: null,
-  actor: "SYSTEM",
-  source: "browser fixture",
-  rationale: "Initial reviewed scenario assumptions.",
-  effective_at: "2026-10-05T00:00:00Z",
-  recorded_at: "2026-10-05T00:00:00Z",
-  outputs: contractOutputs,
-  base: contractBase,
-  scenarios: contractScenarios.map((scenario) => ({
-    id: scenario.id,
-    revision_id: contractRevisionId,
-    scenario: scenario.scenario,
-    probability: scenario.probability,
-    terminal_growth: scenario.terminal_growth,
-    year10_ufcf_growth: scenario.year10_ufcf_growth,
-    rationale: scenario.rationale,
-    years: scenario.years.map((year, index) => ({
-      ...year,
-      id: `66666666-6666-4666-8666-66666666666${index}`,
-      scenario_id: scenario.id,
-    })),
-  })),
-  projections: contractProjections,
-};
-const contractModel = {
-  id: contractModelId,
-  company_id: id,
-  model_type: "UFCF_DCF_10Y_FADE",
-  model_name: "Example operating DCF",
-  valuation_listing: contractListing,
-  model_currency: "USD",
-  source_model_key: null,
-  created_at: "2026-10-05T00:00:00Z",
-  current_revision_id: contractRevisionId,
-  current_revision: contractRevision,
-  history: [contractRevision],
-};
-
 for (const mode of [
   "complete",
   "stale",
@@ -352,6 +214,7 @@ for (const mode of [
     await page.goto(
       `/company/${id}?view=valuation&listing=${contractListing.id}&from=portfolio`,
     );
+    await openModelSection(page, "What-if");
     const panel = page.getByRole("region", { name: "Return hurdle explorer" });
     await panel
       .getByRole("button", { name: "Explore required return" })
@@ -523,6 +386,7 @@ for (const mode of [
       });
     });
     await page.goto(`/company/${id}?view=valuation`);
+    await openModelSection(page, "What-if");
     const panel = page.getByRole("region", {
       name: "DCF valuation sensitivity",
     });
@@ -654,11 +518,23 @@ test("valuation preserves exact model and listing selection through summary and 
   alternate.history = [alternate.current_revision];
   let writes = 0;
   await page.route(/\/api\/research\//, async (route) => {
-    if (route.request().method() !== "GET") writes++;
     const pathname = new URL(route.request().url()).pathname.replace(
       "/api/research/",
       "",
     );
+    if (
+      route.request().method() === "POST" &&
+      pathname.endsWith("/revisions/preview")
+    ) {
+      expect(pathname).toBe(
+        `financial-models/${alternate.id}/revisions/preview`,
+      );
+      return route.fulfill({
+        status: 503,
+        json: { detail: "Preview unavailable" },
+      });
+    }
+    if (route.request().method() !== "GET") writes++;
     if (pathname === `companies/${id}`)
       return route.fulfill({
         json: {
@@ -702,12 +578,13 @@ test("valuation preserves exact model and listing selection through summary and 
   });
   await expect(selector).toBeVisible();
   await selector.selectOption(`native:${alternate.id}`);
-  await page
-    .locator("summary")
-    .filter({ hasText: "Method & evidence" })
-    .click();
+  await openModelSection(page, "History");
+  const methodEvidence = page.locator("details").filter({
+    has: page.locator("summary").filter({ hasText: "Method & evidence" }),
+  });
+  await methodEvidence.locator("summary").first().click();
   await expect(
-    page.getByText("Independent second-listing model evidence.", {
+    methodEvidence.getByText("Independent second-listing model evidence.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -716,19 +593,17 @@ test("valuation preserves exact model and listing selection through summary and 
   await page.screenshot({
     path: testInfo.outputPath("selected-model-viewport.png"),
   });
-  await page
-    .getByText("Model methods and assumptions", { exact: true })
-    .click();
+  await openModelSection(page, "Assumptions");
   await page.getByRole("button", { name: "Edit accepted assumptions" }).click();
   await expect(selector).toBeDisabled();
   const editor = page.locator("#canonical-models");
   await expect(
-    editor.getByText("Second listing DCF", { exact: true }),
+    editor.getByText(/EXM2 · USD · Based on accepted revision/),
   ).toBeVisible();
   await expect(
-    editor.getByText("Example operating DCF", { exact: true }),
+    editor.getByText(/EXM · USD · Based on accepted revision/),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await selector.selectOption(`native:${contractModel.id}`);
   await expect(
     page.getByText("Independent second-listing model evidence.", {
@@ -1437,10 +1312,9 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(
     page.getByRole("heading", { name: "Valuation workspace" }),
   ).toBeVisible();
+  await openModelSection(page, "History");
   await page
-    .getByRole("button", {
-      name: "Accepted revisions, imported outputs & migration diagnostics",
-    })
+    .getByText("Imported outputs and migration diagnostics", { exact: true })
     .click();
   await expect(
     page.getByText("No legacy model tab is mapped to this company."),
@@ -1467,16 +1341,13 @@ test("model outputs keep missing values visible across responsive universe and c
   await page.getByText("Record a new score assessment").click();
   await expect(page.getByLabel("Score dimension")).toBeVisible();
   await page.getByRole("tab", { name: "Valuation" }).click();
-  await page
-    .getByText("Model methods and assumptions", { exact: true })
-    .click();
+  await openModelSection(page, "Assumptions");
   await expect(
-    page.getByText("Canonical financial models", { exact: true }),
+    page.getByRole("heading", { name: "Model family" }),
   ).toBeVisible();
+  await openModelSection(page, "History");
   await page
-    .getByRole("button", {
-      name: "Accepted revisions, imported outputs & migration diagnostics",
-    })
+    .getByText("Imported outputs and migration diagnostics", { exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Imported model-output history" }),
@@ -3978,27 +3849,24 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByRole("heading", { name: "No valuation is available" }),
     ).toBeVisible();
-    await page
-      .getByText("Model methods and assumptions", { exact: true })
-      .click();
+    await openModelSection(page, "Assumptions");
     await expect(
       page.getByRole("heading", { name: "Model family" }),
     ).toBeVisible();
+    await openModelSection(page, "History");
     await page
-      .getByRole("button", {
-        name: "Accepted revisions, imported outputs & migration diagnostics",
-      })
+      .getByText("Imported outputs and migration diagnostics", { exact: true })
       .click();
     await expect(
       page.getByRole("heading", { name: "Model migration status" }),
     ).toBeVisible();
     await expect(page.getByText("Native · editable")).toBeVisible();
     await expect(page.getByText("Projections: 30/30 matched")).toBeVisible();
+    await openModelSection(page, "Assumptions");
     await page.getByRole("button", { name: /UFCF DCF Not accepted/ }).click();
     await page.getByRole("button", { name: "Start UFCF DCF model" }).click();
-    await page.getByRole("button", { name: "Create first DCF model" }).click();
     await expect(
-      page.getByRole("heading", { name: "Create the first DCF model" }),
+      page.getByRole("heading", { name: "Create discounted cash flow model" }),
     ).toBeVisible();
     await expect(page.getByLabel("Valuation listing")).toBeVisible();
     await expect(page.getByLabel("Model currency")).toBeVisible();
@@ -4010,24 +3878,13 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(
       page.getByRole("button", { name: /Residual income Not accepted/ }),
-    ).toBeDisabled();
-    await page
-      .getByRole("button", { name: "Close editor", exact: true })
-      .click();
+    ).toBeEnabled();
     await page
       .getByRole("button", { name: /Residual income Not accepted/ })
       .click();
     await page
       .getByRole("button", { name: "Start Residual income model" })
       .click();
-    await page
-      .getByRole("button", { name: "New residual-income model" })
-      .click();
-    await expect(
-      page.getByRole("heading", {
-        name: "Owner cash flow and residual income",
-      }),
-    ).toBeVisible();
     await expect(
       page.getByText("Create residual-income model", { exact: true }),
     ).toBeVisible();
@@ -4040,26 +3897,17 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ).toBe(true);
     await page.getByRole("button", { name: "Cancel" }).click();
     await page
-      .getByRole("button", { name: "Close editor", exact: true })
-      .click();
-    await page
       .getByRole("button", { name: /Owner cash flow Not accepted/ })
       .click();
     await page
       .getByRole("button", { name: "Start Owner cash flow model" })
-      .click();
-    await page
-      .getByRole("button", { name: "New owner cash-flow model" })
       .click();
     await expect(
       page.getByText("Create owner-cash-flow model", { exact: true }),
     ).toBeVisible();
     await expect(page.getByLabel("Base revenue (billions)")).toBeVisible();
     await expect(
-      page
-        .locator("#canonical-model-archetypes details[open]")
-        .getByLabel("Owner CF margin")
-        .first(),
+      page.getByLabel("Owner cash flow margin (%)", { exact: true }),
     ).toBeVisible();
     await expect(page.getByLabel("BASE scenario rationale")).toBeVisible();
     expect(
@@ -4637,12 +4485,15 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
     page.getByRole("group", { name: "Valuation scenarios" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /bull 20%/i }).click();
+  await page.getByText("Selected scenario details", { exact: true }).click();
   await expect(page.getByText("BULL assumptions")).toBeVisible();
-  await expect(page.getByText("Method & evidence")).toBeVisible();
+  await openModelSection(page, "History");
+  await expect(
+    page.getByText("Method & evidence", { exact: true }),
+  ).toBeVisible();
   await page
-    .getByText("Model methods and assumptions", { exact: true })
+    .getByRole("button", { name: "Inspect revisions & workbook" })
     .click();
-  await page.getByRole("button", { name: "Edit accepted assumptions" }).click();
   await page.getByText("Edit with Google Sheets", { exact: true }).click();
   await expect(page.getByText("Google Sheets round trip")).toBeVisible();
   const downloadStarted = page.waitForEvent("download");
@@ -4676,25 +4527,43 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Accept as revision 2" }).click();
   await expect(
-    page.getByText("External model revision accepted and added to history."),
+    page.getByText("Model revision accepted.", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/revision 2/).first()).toBeVisible();
-  await expect(page.getByText(/Accepted .*IMPORT/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Revise assumptions" }).click();
-  await page.getByLabel("Base revenue (billions)").fill("110");
-  await page
+  await expect(
+    page.getByText("Revision 2 · current", { exact: true }),
+  ).toBeVisible();
+
+  await openModelSection(page, "Assumptions");
+  await page.getByRole("button", { name: "Edit accepted assumptions" }).click();
+  const nativeEditor = page.locator("#canonical-models form");
+  await nativeEditor
+    .getByText("Base year, capital & shares", { exact: true })
+    .click();
+  await nativeEditor.getByLabel("Base revenue (billions)").fill("110");
+  await nativeEditor.getByRole("button", { name: "Review revision" }).click();
+  await expect(
+    nativeEditor.getByText("Accepted vs. proposed", { exact: true }),
+  ).toBeVisible();
+  await expect(nativeEditor.getByText("$21.50", { exact: true })).toBeVisible();
+  await nativeEditor
+    .getByText("Ten-year projection comparison", { exact: true })
+    .click();
+  await expect(
+    nativeEditor.getByText("100 → 112", { exact: true }),
+  ).toBeVisible();
+  await nativeEditor
+    .getByRole("group", { name: "Projection scenario" })
+    .getByRole("button", { name: "Bear", exact: true })
+    .click();
+  await expect(
+    nativeEditor.getByRole("columnheader", { name: /Revenue, bn/ }),
+  ).toBeVisible();
+  await nativeEditor
     .getByLabel("Revision rationale")
     .fill("Updated the base-year revenue after reviewing the latest filing.");
-  await page
+  await nativeEditor
     .getByLabel("Source URL or reference (optional)")
     .fill("https://example.test/filing");
-  await expect(page.getByText("Accepted revision 2 → draft")).toBeVisible();
-  await expect(page.getByText("$21.50")).toBeVisible();
-  await expect(page.getByText("100 → 112")).toBeVisible();
-  await page.getByRole("button", { name: "BEAR", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Ten-year projections" }),
-  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -4702,9 +4571,20 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
     ),
   ).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: "Accept model revision" }).click();
-  await expect(page.getByText(/Revision 3 accepted/)).toBeVisible();
-  await expect(page.getByText(/2 normalized outputs changed/)).toBeVisible();
+  await nativeEditor
+    .getByRole("button", { name: "Accept model revision" })
+    .click();
+  await expect(nativeEditor).toHaveCount(0);
+  await expect(
+    page.getByText("Model revision accepted.", { exact: true }),
+  ).toBeVisible();
+  await openModelSection(page, "History");
+  await expect(
+    page.getByText("Revision 3 · current", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Inspect revisions & workbook" })
+    .click();
   await page.getByText("Revision history (3)").click();
   await page
     .getByRole("button", { name: "Inspect and compare with current revision" })

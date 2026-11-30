@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader as PageTitle } from "@/components/app/page-header";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -26,6 +26,7 @@ import { selectedCompanyListing } from "./company-navigation";
 import { CompanyRefreshAction } from "@/components/features/operations/company-refresh-action";
 export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   const id = companyId;
+  const beforeLeave = useRef<(() => boolean) | null>(null);
   const search = useSearchParams().toString();
   const [view, setView] = useState<CompanyView>("overview");
   const state = useResearch(`companies/${encodeURIComponent(id)}`, isDetail);
@@ -40,8 +41,12 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     : "";
   const fromPortfolio = query.get("from") === "portfolio";
   const selectListing = (next: string) => {
+    if (next === listingId || beforeLeave.current?.() === false) return;
     const url = new URL(window.location.href);
     url.searchParams.set("listing", next);
+    url.searchParams.delete("model");
+    url.searchParams.delete("proposal");
+    url.searchParams.delete("evidenceRevision");
     window.history.replaceState(null, "", url);
   };
 
@@ -69,6 +74,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   }, [view]);
 
   const selectView = (next: CompanyView) => {
+    if (next === view || beforeLeave.current?.() === false) return;
     setView(next);
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
@@ -107,6 +113,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         listingId={listingId}
         onListingChange={selectListing}
         fromPortfolio={fromPortfolio}
+        backToModels={fromPortfolio && query.get("back") === "models"}
         actions={
           <CompanyRefreshAction
             key={detail.company.id}
@@ -132,6 +139,8 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
             lifecycleChanged={state.retry}
             listingId={listingId}
             fromPortfolio={fromPortfolio}
+            backToModels={query.get("back") === "models"}
+            modelId={query.get("model")}
           />
         )}
         {view === "financials" && (
@@ -142,6 +151,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         )}
         {view === "valuation" && (
           <CompanyValuationWorkspace
+            beforeLeave={beforeLeave}
             companyId={detail.company.id}
             listings={detail.listings}
           />

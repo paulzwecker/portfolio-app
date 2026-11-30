@@ -39,4 +39,33 @@ describe("research listing navigation", () => {
     });
     expect(companyResearchHref("company")).toBe("/company/company");
   });
+  it("keeps the chosen model on a detour to its financials", () => {
+    const href = companyResearchHref("company", {
+      view: "financials",
+      listingId: "held",
+      modelId: "operating",
+      fromPortfolio: true,
+      backToModels: true,
+    });
+    const query = new URL(href, "https://example.test").searchParams;
+    expect(query.get("model")).toBe("operating");
+    expect(query.get("back")).toBe("models");
+  });
+  it("preserves the selected listing and model when drilling in from the portfolio directory", () => {
+    const href = companyResearchHref("hold", {
+      view: "valuation",
+      listingId: "held",
+      fromPortfolio: true,
+      modelId: "operating",
+      backToModels: true,
+    });
+    const url = new URL(href, "https://example.test");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      view: "valuation",
+      model: "operating",
+      listing: "held",
+      from: "portfolio",
+      back: "models",
+    });
+  });
 });

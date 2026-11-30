@@ -1,4 +1,5 @@
-import { formatCurrency, percent } from "@/lib/display";
+import { sameDecimal } from "@/lib/model-decimal";
+import { formatCurrency, formatPercent } from "@/lib/display";
 import type { FinancialModelCalculationOutputs } from "@/lib/domain-contracts";
 
 export type ComparableFinancialOutputs = Pick<
@@ -34,7 +35,7 @@ const outputRows: Array<{
 
 function display(value: string | null, ratio: boolean, currency: string) {
   return ratio
-    ? percent(value)
+    ? formatPercent(value, 2, "Unavailable")
     : formatCurrency(value, currency, 2, "Not supplied");
 }
 
@@ -42,8 +43,10 @@ export function FinancialOutputComparison({
   output,
   currency,
   previous,
+  returnLabel,
 }: {
   output: ComparableFinancialOutputs;
+  returnLabel?: string;
   currency: string;
   previous?: ComparableFinancialOutputs | null;
 }) {
@@ -69,11 +72,13 @@ export function FinancialOutputComparison({
         <tbody className="divide-y">
           {outputRows.map(({ field, label, ratio }) => {
             const changed =
-              previous != null && previous[field] !== output[field];
+              previous != null && !sameDecimal(previous[field], output[field]);
             return (
               <tr key={field} className={changed ? "bg-primary/5" : undefined}>
                 <th scope="row" className="p-2.5 text-left font-medium">
-                  {label}
+                  {field === "expected_cash_flow_irr" && returnLabel
+                    ? returnLabel
+                    : label}
                   {changed && (
                     <span className="ml-1.5 text-xs text-primary">Changed</span>
                   )}

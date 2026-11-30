@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openModelSection } from "./fixtures/model-section";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -256,6 +257,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
       exact: true,
     }),
   ).toBeVisible();
+  await openModelSection(page, "What-if");
   await expect(
     page.getByRole("region", { name: "Return hurdle explorer" }),
   ).toHaveCount(0);

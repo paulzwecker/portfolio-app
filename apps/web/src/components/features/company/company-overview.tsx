@@ -112,12 +112,16 @@ export function CompanyOverview({
   lifecycleChanged,
   listingId,
   fromPortfolio,
+  backToModels,
+  modelId,
 }: {
   detail: CompanyDetail;
   market?: ListingMarketData;
   lifecycleChanged: () => void;
   listingId: string;
   fromPortfolio: boolean;
+  backToModels?: boolean;
+  modelId?: string | null;
 }) {
   const useNativeHistory =
     market?.history.length === 0 &&
@@ -136,7 +140,13 @@ export function CompanyOverview({
   const companyId = detail.company.id;
   const allocation = detail.portfolio_context;
   const researchHref = (view: CompanyView) =>
-    companyResearchHref(companyId, { view, listingId, fromPortfolio });
+    companyResearchHref(companyId, {
+      view,
+      listingId,
+      fromPortfolio,
+      backToModels,
+      modelId,
+    });
   const scores = useResearch(
     `companies/${encodeURIComponent(companyId)}/scores/current`,
     isScoreCurrents,
@@ -379,10 +389,6 @@ export function CompanyOverview({
                     <CardTitle className="text-base">
                       Valuation context
                     </CardTitle>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      The accepted output and its method, without recomputing
-                      values in the browser.
-                    </p>
                   </div>
                   {model && (
                     <StatusIndicator
@@ -454,7 +460,7 @@ export function CompanyOverview({
                       </dl>
                       <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
                         {model.snapshot.output_quality === "COMPLETE"
-                          ? `Output recorded ${dateTime(model.snapshot.recorded_at)}. Fair value is a valuation reference, not a future price forecast.`
+                          ? `Recorded ${dateTime(model.snapshot.recorded_at)}.`
                           : (model.snapshot.notes ??
                             "Output is partial; unavailable fields remain explicit.")}
                       </p>
@@ -498,10 +504,9 @@ export function CompanyOverview({
                     </p>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-                    <span>
-                      {model?.snapshot.rationale ??
-                        "Model rationale is available in the valuation workspace."}
-                    </span>
+                    {model?.snapshot.rationale && (
+                      <span>{model.snapshot.rationale}</span>
+                    )}
                     <OverviewLink
                       href={researchHref("valuation")}
                       label="Open valuation"

@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import {
+  DraftScenarioSwitch,
+  ForecastYear,
+  RatioField,
+  useDraftProtection,
+  type EditorIntegration,
+} from "@/components/features/modeling/assumption-editor-controls";
 import { dateTime } from "@/lib/display";
 import { PendingOrError } from "@/components/app/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +21,7 @@ import {
   isAdditionalModelPortableContractResponse,
   isExtendedFinancialModels,
   isExtendedFinancialModel,
+  isExtendedFinancialModelRevision,
   isOwnerCashFlowCalculationPreview,
   isResidualIncomeCalculationPreview,
   type AdditionalModelPortableContract,
@@ -80,11 +88,13 @@ const emptyResidual = (): ResidualIncomeInput => ({
 
 function InputField({
   fieldId,
+  numeric = true,
   label,
   value,
   onChange,
 }: {
   fieldId?: string;
+  numeric?: boolean;
   label: string;
   value: string | number;
   onChange: (value: string) => void;
@@ -101,8 +111,8 @@ function InputField({
       <input
         id={id}
         type="text"
-        inputMode="decimal"
-        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 tabular-nums"
+        inputMode={numeric ? "decimal" : "text"}
+        className="flex min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 tabular-nums"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -132,13 +142,13 @@ function DraftProjection({
     <div className="overflow-x-auto rounded-md border">
       <table className="w-full min-w-[38rem] text-left text-xs tabular-nums">
         <caption className="px-3 py-2 text-left font-medium">
-          Base-case projection preview
+          Base-case projection · {preview.model_currency}
         </caption>
         <thead className="border-y bg-muted/50 text-muted-foreground">
           {kind === "owner-cash-flow" ? (
             <tr>
               <th className="p-2">Year</th>
-              <th className="p-2">Revenue</th>
+              <th className="p-2">Revenue (billions)</th>
               <th className="p-2">Owner CF/share</th>
               <th className="p-2">PV/share</th>
             </tr>
@@ -146,10 +156,10 @@ function DraftProjection({
             <tr>
               <th className="p-2">Year</th>
               <th className="p-2">ROE</th>
-              <th className="p-2">EPS/share</th>
+              <th className="p-2">Earnings/share</th>
               <th className="p-2">Dividend/share</th>
               <th className="p-2">Ending BV/share</th>
-              <th className="p-2">Residual income</th>
+              <th className="p-2">Residual income/share</th>
             </tr>
           )}
         </thead>
@@ -218,64 +228,191 @@ function currentInput(model: ExtendedFinancialModel): Input {
   return { base: value.base, scenarios: value.scenarios };
 }
 
-export function CanonicalArchetypeExplorer({
+type ExplorerProps = EditorIntegration & {
+  companyId: string;
+  listings: Listing[];
+  focusedKind?: Kind;
+  focusedModelId?: string;
+  embedded?: boolean;
+  inspectionOnly?: boolean;
+};
+
+function makeDraft(
+  kind: Kind,
+  model: ExtendedFinancialModel | null,
+  listings: Listing[],
+): Draft {
+  return {
+    kind,
+    model,
+    input: model
+      ? currentInput(model)
+      : kind === "owner-cash-flow"
+        ? emptyOwner()
+        : emptyResidual(),
+    listing: model?.valuation_listing.id ?? listings[0]?.id ?? "",
+    currency: model?.model_currency ?? "",
+    name:
+      model?.model_name ??
+      (kind === "owner-cash-flow"
+        ? "Owner cash-flow model"
+        : "Residual-income model"),
+    rationale: "",
+    source: "Company Explorer",
+    preview: null,
+  };
+}
+
+export function CanonicalArchetypeExplorer(props: ExplorerProps) {
+  return (
+    <ArchetypeLoader
+      key={[
+        props.companyId,
+        props.focusedKind,
+        props.focusedModelId,
+        props.directEdit,
+        props.inspectionOnly,
+      ].join("/")}
+      {...props}
+    />
+  );
+}
+
+function ArchetypeLoader(props: ExplorerProps) {
+  const state = useResearch(
+    "companies/" +
+      encodeURIComponent(props.companyId) +
+      "/canonical-financial-models",
+    isExtendedFinancialModels,
+  );
+  // A refresh may fail while a draft is open. Keep its original model mounted.
+  const [lastRead, setLastRead] = useState(state.data);
+  if (state.data && state.data !== lastRead) setLastRead(state.data);
+  const records = state.data ?? lastRead;
+  if (!records || (state.error && !props.directEdit))
+    return <PendingOrError error={state.error} retry={state.retry} />;
+  const models = records.filter(
+    (model) =>
+      model.company_id === props.companyId &&
+      model.current_revision.model_id === model.id &&
+      (!props.focusedModelId || model.id === props.focusedModelId) &&
+      (!props.focusedKind ||
+        model.model_type ===
+          (props.focusedKind === "owner-cash-flow"
+            ? "OWNER_CASH_FLOW_10Y"
+            : "RESIDUAL_INCOME_10Y_FADE")),
+  );
+  if (props.directEdit && (props.inspectionOnly || !props.focusedKind)) {
+    return (
+      <p role="status">
+        The selected model is unavailable. Return to the model selector to
+        choose a current revision.
+      </p>
+    );
+  }
+  return (
+    <>
+      {state.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not refresh the accepted model.{" "}
+          <button type="button" onClick={state.retry} className="underline">
+            Retry
+          </button>
+        </p>
+      )}
+      <ArchetypeWorkspace
+        {...props}
+        models={models}
+        reload={state.retry}
+        refreshFailed={Boolean(state.error)}
+      />
+    </>
+  );
+}
+
+function ArchetypeWorkspace({
   companyId,
   listings,
   focusedKind,
   focusedModelId,
   embedded = false,
-}: {
-  companyId: string;
-  listings: Listing[];
-  /** Restrict the editor to the selected method in the Company workspace. */
-  focusedKind?: Kind;
-  focusedModelId?: string;
-  /** Omit the top-level section heading when composed by another workspace. */
-  embedded?: boolean;
+  directEdit = false,
+  inspectionOnly = false,
+  onDone,
+  onDraftStateChange,
+  models,
+  reload,
+  refreshFailed,
+}: ExplorerProps & {
+  models: ExtendedFinancialModel[];
+  reload: () => void;
+  refreshFailed: boolean;
 }) {
-  const state = useResearch(
-    "companies/" +
-      encodeURIComponent(companyId) +
-      "/canonical-financial-models",
-    isExtendedFinancialModels,
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    directEdit && focusedKind && (!focusedModelId || models.length > 0)
+      ? makeDraft(focusedKind, focusedModelId ? models[0] : null, listings)
+      : null,
   );
-  const models = (state.data ?? []).filter(
-    (model) => !focusedModelId || model.id === focusedModelId,
-  );
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [initialDraft, setInitialDraft] = useState<Draft | null>(draft);
   const [contract, setContract] = useState<ContractDraft | null>(null);
   const [contractPreview, setContractPreview] =
     useState<AdditionalModelContractPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [shownScenario, setShownScenario] =
+    useState<(typeof cases)[number]>("BASE");
+  const [yearNumber, setYearNumber] = useState(1);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const dirty =
+    !!draft &&
+    !!initialDraft &&
+    JSON.stringify({ ...draft, model: null, preview: null }) !==
+      JSON.stringify({ ...initialDraft, model: null, preview: null });
+  useDraftProtection(dirty, busy, onDraftStateChange);
+  const modelAdvanced =
+    stale ||
+    !!(
+      draft?.model &&
+      models.find((m) => m.id === draft.model?.id)?.current_revision_id !==
+        draft.model.current_revision_id
+    );
+  const canDiscard = () =>
+    !busy && (!dirty || window.confirm("Discard your unsaved model changes?"));
 
   const begin = (kind: Kind, model: ExtendedFinancialModel | null = null) => {
-    const first = listings[0];
+    if (!canDiscard()) return;
+    const next = makeDraft(kind, model, listings);
+    generation.current++;
+    setDraft(next);
+    setInitialDraft(next);
+    setReviewing(false);
+    setStale(false);
     setError(null);
     setMessage(null);
-    setDraft({
-      model,
-      kind,
-      input: model
-        ? currentInput(model)
-        : kind === "owner-cash-flow"
-          ? emptyOwner()
-          : emptyResidual(),
-      listing: model?.valuation_listing.id ?? first?.id ?? "",
-      currency: model?.model_currency ?? "",
-      name:
-        model?.model_name ??
-        (kind === "owner-cash-flow"
-          ? "Owner cash-flow model"
-          : "Residual-income model"),
-      rationale: "",
-      source: "Company Explorer",
-      preview: null,
-    });
+    setShownScenario("BASE");
+    setYearNumber(1);
+  };
+
+  const changeDraft = (update: Partial<Draft>, recalculates = true) => {
+    if (recalculates) {
+      generation.current++;
+      setReviewing(false);
+    }
+    setError(null);
+    setDraft((old) =>
+      old
+        ? { ...old, ...update, ...(recalculates ? { preview: null } : {}) }
+        : null,
+    );
   };
 
   const base = (field: string, value: string) => {
+    generation.current++;
+    setReviewing(false);
+    setError(null);
     setDraft((old) => {
       if (!old) return old;
       const next = { ...old.input.base, [field]: value };
@@ -287,6 +424,9 @@ export function CanonicalArchetypeExplorer({
     });
   };
   const scenario = (i: number, field: string, value: string, year?: number) => {
+    generation.current++;
+    setReviewing(false);
+    setError(null);
     setDraft((old) => {
       if (!old) return old;
       const input = old.input;
@@ -317,7 +457,10 @@ export function CanonicalArchetypeExplorer({
   };
 
   const preview = async () => {
-    if (!draft) return;
+    if (!draft || busy || modelAdvanced || refreshFailed) return;
+    const request = ++generation.current;
+    setReviewing(false);
+    setDraft({ ...draft, preview: null });
     const path = draft.model
       ? "canonical-financial-models/" +
         draft.model.id +
@@ -349,32 +492,56 @@ export function CanonicalArchetypeExplorer({
         draft.kind === "owner-cash-flow"
           ? isOwnerCashFlowCalculationPreview(result)
           : isResidualIncomeCalculationPreview(result);
-      if (!response.ok || !valid) {
+      if (request !== generation.current) return;
+      const candidate = valid
+        ? (result as NonNullable<Draft["preview"]>)
+        : null;
+      if (
+        !response.ok ||
+        !candidate ||
+        candidate.model_id !== (draft.model?.id ?? null) ||
+        candidate.base_revision_id !==
+          (draft.model?.current_revision_id ?? null) ||
+        candidate.current_revision_id !==
+          (draft.model?.current_revision_id ?? null) ||
+        candidate.current_revision_number !==
+          (draft.model?.current_revision.revision_number ?? null) ||
+        candidate.model_currency !== draft.currency ||
+        candidate.outputs.model_currency !== draft.currency
+      ) {
+        if (response.status === 409) setStale(true);
         setError(
           response.status === 409
             ? "The model base changed. Reload the latest revision."
             : "Check required assumptions and terminal spread, then preview again.",
         );
-      } else
+      } else {
         setDraft((old) =>
-          old
-            ? {
-                ...old,
-                preview: result as
-                  | OwnerCashFlowCalculationPreview
-                  | ResidualIncomeCalculationPreview,
-              }
+          old && request === generation.current
+            ? { ...old, preview: candidate }
             : old,
         );
+      }
     } catch {
-      setError("Research services are unavailable. Check the API and retry.");
+      if (request === generation.current)
+        setError("Research services are unavailable. Check the API and retry.");
     } finally {
       setBusy(false);
     }
   };
 
   const accept = async () => {
-    if (!draft || !draft.preview || !draft.rationale.trim()) return;
+    if (
+      !draft ||
+      !draft.preview ||
+      !reviewing ||
+      !draft.rationale.trim() ||
+      !draft.name.trim() ||
+      modelAdvanced ||
+      refreshFailed ||
+      busy
+    )
+      return;
     const revision = {
       ...draft.input,
       base_revision_id: draft.model?.current_revision_id ?? null,
@@ -412,7 +579,26 @@ export function CanonicalArchetypeExplorer({
         body: JSON.stringify(body),
       });
       const result: unknown = await response.json();
-      if (!response.ok || (!draft.model && !isExtendedFinancialModel(result))) {
+      const confirmed = draft.model
+        ? isExtendedFinancialModelRevision(result) &&
+          result.model_id === draft.model.id &&
+          result.base_revision_id === draft.model.current_revision_id &&
+          result.revision_number ===
+            draft.model.current_revision.revision_number + 1
+        : isExtendedFinancialModel(result) &&
+          result.company_id === companyId &&
+          result.valuation_listing.id === draft.listing &&
+          result.model_currency === draft.currency &&
+          result.model_type ===
+            (draft.kind === "owner-cash-flow"
+              ? "OWNER_CASH_FLOW_10Y"
+              : "RESIDUAL_INCOME_10Y_FADE");
+      if (!response.ok || !confirmed) {
+        setReviewing(false);
+        if (response.status === 409) {
+          setStale(true);
+          setDraft({ ...draft, preview: null });
+        }
         setError(
           response.status === 409
             ? "The model advanced while you edited. Reload before accepting."
@@ -421,7 +607,8 @@ export function CanonicalArchetypeExplorer({
       } else {
         setDraft(null);
         setMessage("Accepted as a new immutable model revision.");
-        state.retry();
+        onDone?.(true);
+        reload();
       }
     } catch {
       setError("Research services are unavailable. Retry the acceptance.");
@@ -529,7 +716,7 @@ export function CanonicalArchetypeExplorer({
         setMessage(
           "Sheets-originated state was accepted into canonical revision history.",
         );
-        state.retry();
+        reload();
       }
     } catch {
       setError("Could not import the external revision.");
@@ -538,16 +725,41 @@ export function CanonicalArchetypeExplorer({
     }
   };
 
-  const visibleModels = focusedKind
-    ? models.filter((model) =>
-        focusedKind === "owner-cash-flow"
-          ? model.model_type === "OWNER_CASH_FLOW_10Y"
-          : model.model_type === "RESIDUAL_INCOME_10Y_FADE",
-      )
-    : models;
+  const selectedScenario =
+    draft?.input.scenarios.findIndex(
+      (item) => item.scenario === shownScenario,
+    ) ?? -1;
+  const ownerCase =
+    draft?.kind === "owner-cash-flow"
+      ? (draft.input as OwnerCashFlowInput).scenarios[selectedScenario]
+      : undefined;
+  const residualCase =
+    draft?.kind === "residual-income"
+      ? (draft.input as ResidualIncomeInput).scenarios[selectedScenario]
+      : undefined;
+  const activeCase = ownerCase ?? residualCase;
+  const yearIndex =
+    ownerCase?.years.findIndex((year) => year.forecast_year === yearNumber) ??
+    -1;
+  const ownerYear = ownerCase?.years[yearIndex];
+  const visibleModels = directEdit ? [] : models;
+  const cancel = () => {
+    if (!canDiscard()) return;
+    generation.current++;
+    setDraft(null);
+    setReviewing(false);
+    setError(null);
+    onDone?.(false);
+  };
 
   return (
     <section id="canonical-model-archetypes" className="space-y-4">
+      {directEdit && focusedModelId && !draft && !message && (
+        <p role="status">
+          The selected model is unavailable. Return to the model selector to
+          choose a current revision.
+        </p>
+      )}
       {!embedded && (
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -559,28 +771,27 @@ export function CanonicalArchetypeExplorer({
               method.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {(!focusedKind || focusedKind === "owner-cash-flow") && (
-              <Button
-                variant="outline"
-                onClick={() => begin("owner-cash-flow")}
-              >
-                New owner cash-flow model
-              </Button>
-            )}
-            {(!focusedKind || focusedKind === "residual-income") && (
-              <Button
-                variant="outline"
-                onClick={() => begin("residual-income")}
-              >
-                New residual-income model
-              </Button>
-            )}
-          </div>
+          {!inspectionOnly && (
+            <div className="flex flex-wrap gap-2">
+              {(!focusedKind || focusedKind === "owner-cash-flow") && (
+                <Button
+                  variant="outline"
+                  onClick={() => begin("owner-cash-flow")}
+                >
+                  New owner cash-flow model
+                </Button>
+              )}
+              {(!focusedKind || focusedKind === "residual-income") && (
+                <Button
+                  variant="outline"
+                  onClick={() => begin("residual-income")}
+                >
+                  New residual-income model
+                </Button>
+              )}
+            </div>
+          )}
         </header>
-      )}
-      {!state.data && (
-        <PendingOrError error={state.error} retry={state.retry} />
       )}
       {message && (
         <p
@@ -598,7 +809,7 @@ export function CanonicalArchetypeExplorer({
           {error}
         </p>
       )}
-      {state.data && visibleModels.length === 0 && !state.error && (
+      {!directEdit && visibleModels.length === 0 && (
         <Card>
           <CardContent className="py-5 text-sm text-muted-foreground">
             {focusedKind
@@ -621,19 +832,21 @@ export function CanonicalArchetypeExplorer({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    begin(
-                      model.model_type === "OWNER_CASH_FLOW_10Y"
-                        ? "owner-cash-flow"
-                        : "residual-income",
-                      model,
-                    )
-                  }
-                >
-                  Edit assumptions
-                </Button>
+                {!inspectionOnly && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      begin(
+                        model.model_type === "OWNER_CASH_FLOW_10Y"
+                          ? "owner-cash-flow"
+                          : "residual-income",
+                        model,
+                      )
+                    }
+                  >
+                    Edit assumptions
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   onClick={() => void exportContract(model)}
@@ -818,296 +1031,383 @@ export function CanonicalArchetypeExplorer({
         <Card>
           <CardHeader>
             <CardTitle>
-              {draft.model ? "Revise" : "Create"}{" "}
-              {draft.kind === "owner-cash-flow"
-                ? "owner-cash-flow"
-                : "residual-income"}{" "}
-              model
+              {reviewing
+                ? "Review model revision"
+                : draft.model
+                  ? "Revise assumptions"
+                  : draft.kind === "owner-cash-flow"
+                    ? "Create owner-cash-flow model"
+                    : "Create residual-income model"}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Enter ratios as decimals: 0.12 means 12%. Each method has its own
-              calculation and projection structure.
+              {draft.model?.model_name ??
+                (draft.kind === "owner-cash-flow"
+                  ? "Owner cash flow"
+                  : "Residual income")}
+              {draft.model &&
+                ` · ${draft.model.valuation_listing.venue}:${draft.model.valuation_listing.ticker} · ${draft.currency} · Revision ${draft.model.current_revision.revision_number}`}
             </p>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-5">
-              {!draft.model && (
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <InputField
-                    label="Model name"
-                    value={draft.name}
-                    onChange={(name) => setDraft({ ...draft, name })}
-                  />
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="archetype-listing"
-                      className="text-sm font-medium"
-                    >
-                      Valuation listing
-                    </label>
-                    <select
-                      id="archetype-listing"
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                      value={draft.listing}
-                      onChange={(event) => {
-                        setDraft({
-                          ...draft,
-                          listing: event.target.value,
-                          preview: null,
-                        });
-                      }}
-                    >
-                      <option value="">Choose a listing</option>
-                      {listings.map((listing) => (
-                        <option key={listing.id} value={listing.id}>
-                          {listing.ticker} · {listing.venue} ·{" "}
-                          {listing.currency ?? "currency unknown"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <InputField
-                      label="Model currency (ISO)"
-                      value={draft.currency}
-                      onChange={(currency) =>
-                        setDraft({
-                          ...draft,
-                          currency: currency.toUpperCase(),
-                          preview: null,
-                        })
-                      }
-                    />
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Enter the model&apos;s valuation currency explicitly. No
-                      FX conversion is inferred from the listing.
-                    </p>
-                  </div>
-                </div>
-              )}
-              {draft.kind === "owner-cash-flow" ? (
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <InputField
-                    label="Base revenue (billions)"
-                    value={
-                      (draft.input as OwnerCashFlowInput).base.base_revenue
-                    }
-                    onChange={(v) => base("base_revenue", v)}
-                  />
-                  <InputField
-                    label="Net cash (billions)"
-                    value={(draft.input as OwnerCashFlowInput).base.net_cash}
-                    onChange={(v) => base("net_cash", v)}
-                  />
-                  <InputField
-                    label="Diluted shares (billions)"
-                    value={
-                      (draft.input as OwnerCashFlowInput).base.diluted_shares
-                    }
-                    onChange={(v) => base("diluted_shares", v)}
-                  />
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <InputField
-                    label="Current book value per share"
-                    value={
-                      (draft.input as ResidualIncomeInput).base
-                        .current_book_value_per_share
-                    }
-                    onChange={(v) => base("current_book_value_per_share", v)}
-                  />
-                  <InputField
-                    label="Payout ratio"
-                    value={
-                      (draft.input as ResidualIncomeInput).base.payout_ratio
-                    }
-                    onChange={(v) => base("payout_ratio", v)}
-                  />
-                </div>
-              )}
-              {draft.input.scenarios.map((item, i) => (
-                <details
-                  key={item.scenario}
-                  open={i === 1}
-                  className="rounded-md border p-4"
-                >
-                  <summary className="cursor-pointer font-medium">
-                    {item.scenario} scenario
-                  </summary>
-                  {draft.kind === "owner-cash-flow" ? (
-                    <div className="mt-4 space-y-4">
-                      <div className="grid gap-3 sm:grid-cols-3">
+          <CardContent className="space-y-5">
+            {modelAdvanced && (
+              <p
+                role="alert"
+                className="rounded-md border border-warning/50 p-3 text-sm"
+              >
+                The accepted model has changed. Close this draft and reopen the
+                current revision before editing.
+              </p>
+            )}
+            {!reviewing && (
+              <>
+                <fieldset disabled={busy} className="min-w-0 space-y-4">
+                  {!draft.model && (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <InputField
+                        numeric={false}
+                        label="Model name"
+                        value={draft.name}
+                        onChange={(name) => changeDraft({ name }, false)}
+                      />
+                      <label className="block min-w-0 space-y-1.5 text-sm font-medium">
+                        Valuation listing
+                        <select
+                          className="block min-h-10 w-full rounded-md border bg-background px-3 text-sm"
+                          value={draft.listing}
+                          onChange={(e) =>
+                            changeDraft({ listing: e.target.value })
+                          }
+                        >
+                          <option value="">Choose a listing</option>
+                          {listings.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.venue}:{l.ticker} ·{" "}
+                              {l.currency ?? "currency unavailable"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <InputField
+                        numeric={false}
+                        label="Model currency (ISO)"
+                        value={draft.currency}
+                        onChange={(currency) =>
+                          changeDraft({ currency: currency.toUpperCase() })
+                        }
+                      />
+                    </div>
+                  )}
+                  <details
+                    className="rounded-lg border px-3"
+                    open={!draft.model || undefined}
+                  >
+                    <summary className="cursor-pointer py-3 text-sm font-medium">
+                      Starting assumptions
+                    </summary>
+                    {draft.kind === "owner-cash-flow" ? (
+                      <div className="grid gap-3 pb-3 sm:grid-cols-3">
                         {(
                           [
-                            "probability",
-                            "required_return",
-                            "terminal_growth",
+                            ["base_revenue", "Base revenue (billions)"],
+                            ["net_cash", "Net cash (billions)"],
+                            ["diluted_shares", "Diluted shares (billions)"],
                           ] as const
-                        ).map((field) => (
+                        ).map(([field, label]) => (
                           <InputField
                             key={field}
-                            label={field.replaceAll("_", " ")}
+                            label={label}
                             value={
-                              (draft.input as OwnerCashFlowInput).scenarios[i][
-                                field
-                              ]
+                              (draft.input as OwnerCashFlowInput).base[field]
                             }
-                            onChange={(v) => scenario(i, field, v)}
+                            onChange={(v) => base(field, v)}
                           />
                         ))}
                       </div>
-                      <InputField
-                        label={`${item.scenario} scenario rationale`}
-                        value={item.rationale}
-                        onChange={(v) => scenario(i, "rationale", v)}
+                    ) : (
+                      <div className="grid gap-3 pb-3 sm:grid-cols-2">
+                        <InputField
+                          label="Current book value per share"
+                          value={
+                            (draft.input as ResidualIncomeInput).base
+                              .current_book_value_per_share
+                          }
+                          onChange={(v) =>
+                            base("current_book_value_per_share", v)
+                          }
+                        />
+                        <RatioField
+                          label="Payout ratio"
+                          value={
+                            (draft.input as ResidualIncomeInput).base
+                              .payout_ratio
+                          }
+                          onChange={(v) => base("payout_ratio", v)}
+                        />
+                      </div>
+                    )}
+                  </details>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <DraftScenarioSwitch
+                      value={shownScenario}
+                      onChange={setShownScenario}
+                    />
+                    {ownerCase && (
+                      <ForecastYear
+                        value={yearNumber}
+                        years={ownerCase.years
+                          .map((y) => y.forecast_year)
+                          .sort((a, b) => a - b)}
+                        onChange={setYearNumber}
                       />
-                      <p className="text-sm font-medium">
-                        Revenue growth and owner-cash-flow margin by year
+                    )}
+                  </div>
+                  {ownerCase && ownerYear && (
+                    <div
+                      key={shownScenario + "-" + yearNumber}
+                      className="grid gap-3 sm:grid-cols-3"
+                    >
+                      <RatioField
+                        label="Revenue growth"
+                        value={ownerYear.revenue_growth}
+                        onChange={(v) =>
+                          scenario(
+                            selectedScenario,
+                            "revenue_growth",
+                            v,
+                            yearIndex,
+                          )
+                        }
+                      />
+                      <RatioField
+                        label="Owner cash flow margin"
+                        value={ownerYear.owner_cash_flow_margin}
+                        onChange={(v) =>
+                          scenario(
+                            selectedScenario,
+                            "owner_cash_flow_margin",
+                            v,
+                            yearIndex,
+                          )
+                        }
+                      />
+                      <div>
+                        <InputField
+                          label="Diluted shares (billions)"
+                          value={ownerYear.diluted_shares ?? ""}
+                          onChange={(v) =>
+                            scenario(
+                              selectedScenario,
+                              "diluted_shares",
+                              v,
+                              yearIndex,
+                            )
+                          }
+                        />
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Blank uses the starting share count.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {residualCase && (
+                    <div
+                      key={shownScenario}
+                      className="grid gap-3 sm:grid-cols-3"
+                    >
+                      <RatioField
+                        label="Starting return on equity"
+                        value={residualCase.starting_roe}
+                        onChange={(v) =>
+                          scenario(selectedScenario, "starting_roe", v)
+                        }
+                      />
+                      <RatioField
+                        label="Mature return on equity"
+                        value={residualCase.mature_roe}
+                        onChange={(v) =>
+                          scenario(selectedScenario, "mature_roe", v)
+                        }
+                      />
+                      <RatioField
+                        label="Cost of equity"
+                        value={residualCase.cost_of_equity}
+                        onChange={(v) =>
+                          scenario(selectedScenario, "cost_of_equity", v)
+                        }
+                      />
+                      <p className="text-xs text-muted-foreground sm:col-span-3">
+                        Starting ROE holds for five years and reaches mature ROE
+                        in Year 10.
                       </p>
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                        {(draft.input as OwnerCashFlowInput).scenarios[
-                          i
-                        ].years.map((year, y) => (
-                          <div
-                            key={year.forecast_year}
-                            className="space-y-3 rounded-md border p-3"
-                          >
-                            <p className="text-xs font-medium text-muted-foreground">
-                              Year {year.forecast_year}
-                            </p>
+                    </div>
+                  )}
+                  <details
+                    key={shownScenario}
+                    className="rounded-lg border px-3"
+                    open={!draft.model || undefined}
+                  >
+                    <summary className="cursor-pointer py-3 text-sm font-medium">
+                      Scenario assumptions
+                    </summary>
+                    <div className="grid gap-3 pb-3 sm:grid-cols-3">
+                      {ownerCase && (
+                        <RatioField
+                          label="Required return"
+                          value={ownerCase.required_return}
+                          onChange={(v) =>
+                            scenario(selectedScenario, "required_return", v)
+                          }
+                        />
+                      )}
+                      {activeCase && (
+                        <>
+                          <RatioField
+                            label="Scenario probability"
+                            value={activeCase.probability}
+                            onChange={(v) =>
+                              scenario(selectedScenario, "probability", v)
+                            }
+                          />
+                          <RatioField
+                            label="Terminal growth"
+                            value={activeCase.terminal_growth}
+                            onChange={(v) =>
+                              scenario(selectedScenario, "terminal_growth", v)
+                            }
+                          />
+                          <div className="sm:col-span-3">
                             <InputField
-                              label="Revenue growth"
-                              value={year.revenue_growth}
+                              numeric={false}
+                              label={`${shownScenario} scenario rationale`}
+                              value={activeCase.rationale}
                               onChange={(v) =>
-                                scenario(i, "revenue_growth", v, y)
-                              }
-                            />
-                            <InputField
-                              label="Diluted shares (billions, defaults to base)"
-                              value={year.diluted_shares ?? ""}
-                              onChange={(v) =>
-                                scenario(i, "diluted_shares", v, y)
-                              }
-                            />
-                            <InputField
-                              label="Owner CF margin"
-                              value={year.owner_cash_flow_margin}
-                              onChange={(v) =>
-                                scenario(i, "owner_cash_flow_margin", v, y)
+                                scenario(selectedScenario, "rationale", v)
                               }
                             />
                           </div>
-                        ))}
-                      </div>
+                        </>
+                      )}
                     </div>
-                  ) : (
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {(
-                        [
-                          "probability",
-                          "starting_roe",
-                          "cost_of_equity",
-                          "terminal_growth",
-                          "mature_roe",
-                        ] as const
-                      ).map((field) => (
-                        <InputField
-                          key={field}
-                          label={field.replaceAll("_", " ")}
-                          value={
-                            (draft.input as ResidualIncomeInput).scenarios[i][
-                              field
-                            ]
-                          }
-                          onChange={(v) => scenario(i, field, v)}
-                        />
-                      ))}
-                      <InputField
-                        label={`${item.scenario} scenario rationale`}
-                        value={item.rationale}
-                        onChange={(v) => scenario(i, "rationale", v)}
-                      />
-                      <p className="self-end text-xs text-muted-foreground">
-                        ROE holds for five years, then fades linearly to mature
-                        ROE by Year 10.
-                      </p>
-                    </div>
+                  </details>
+                </fieldset>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={draft.preview ? "outline" : "default"}
+                    disabled={
+                      busy ||
+                      modelAdvanced ||
+                      refreshFailed ||
+                      !draft.listing ||
+                      !draft.currency ||
+                      !draft.name.trim()
+                    }
+                    onClick={() => void preview()}
+                  >
+                    {busy ? "Working…" : "Preview changes"}
+                  </Button>
+                  {draft.preview && (
+                    <Button
+                      disabled={
+                        busy ||
+                        modelAdvanced ||
+                        refreshFailed ||
+                        !draft.name.trim()
+                      }
+                      onClick={() => setReviewing(true)}
+                    >
+                      Review revision
+                    </Button>
                   )}
-                </details>
-              ))}
-              <div className="grid gap-3 sm:grid-cols-2">
+                  <Button variant="ghost" disabled={busy} onClick={cancel}>
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            )}
+            {reviewing && (
+              <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
                 <InputField
-                  label="Rationale"
+                  numeric={false}
+                  label="Revision rationale"
                   value={draft.rationale}
-                  onChange={(rationale) => setDraft({ ...draft, rationale })}
+                  onChange={(rationale) => changeDraft({ rationale }, false)}
                 />
                 <InputField
-                  label="Source reference or URL"
+                  numeric={false}
+                  label="Source URL or reference (optional)"
                   value={draft.source}
-                  onChange={(source) => setDraft({ ...draft, source })}
+                  onChange={(source) => changeDraft({ source }, false)}
                 />
-              </div>
-              {draft.preview && (
-                <div className="rounded-md border p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium">Draft outputs</h3>
-                    <Badge variant="outline">
-                      {draft.preview.outputs.status}
-                    </Badge>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Forecast projections have been calculated by the API and
-                    will be stored with the accepted revision.
-                  </p>
-                  <div className="mt-3">
-                    <FinancialOutputComparison
-                      output={draft.preview.outputs}
-                      currency={draft.currency}
-                    />
-                  </div>
-                  {draft.preview.outputs.status === "PARTIAL" && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Price-dependent outputs remain unavailable:{" "}
-                      {draft.preview.outputs.price_unavailable_reason ??
-                        draft.preview.outputs.irr_unavailable_reason}
+              </fieldset>
+            )}
+            {draft.preview && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">
+                  {draft.model
+                    ? `Accepted revision ${draft.model.current_revision.revision_number} → draft`
+                    : "Proposed model outputs"}
+                </h3>
+                {draft.model &&
+                  draft.preview.outputs.price_observation_id !==
+                    draft.model.current_revision.outputs
+                      .price_observation_id && (
+                    <p className="text-xs text-muted-foreground">
+                      The preview uses a different price observation from the
+                      accepted revision. Price-dependent changes also reflect
+                      the quote.
                     </p>
                   )}
-                  <div className="mt-4">
+                <FinancialOutputComparison
+                  previous={draft.model?.current_revision.outputs ?? null}
+                  output={draft.preview.outputs}
+                  currency={draft.currency}
+                />
+                {draft.preview.outputs.status === "PARTIAL" && (
+                  <p className="text-xs text-muted-foreground">
+                    {draft.preview.outputs.price_unavailable_reason ??
+                      draft.preview.outputs.irr_unavailable_reason ??
+                      "A price-dependent output is unavailable."}
+                  </p>
+                )}
+                <details className="rounded-lg border px-3">
+                  <summary className="cursor-pointer py-3 text-sm font-medium">
+                    Base-case projections · 10 years
+                  </summary>
+                  <div className="pb-3">
                     <DraftProjection
                       kind={draft.kind}
                       preview={draft.preview}
                     />
                   </div>
-                </div>
-              )}
+                </details>
+              </div>
+            )}
+            {reviewing && (
               <div className="flex flex-wrap gap-2">
                 <Button
-                  variant="outline"
-                  disabled={busy || listings.length === 0}
-                  onClick={() => void preview()}
-                >
-                  Preview deterministic calculation
-                </Button>
-                <Button
-                  disabled={busy || !draft.preview || !draft.rationale.trim()}
+                  disabled={
+                    busy ||
+                    modelAdvanced ||
+                    refreshFailed ||
+                    !draft.rationale.trim() ||
+                    !draft.name.trim()
+                  }
                   onClick={() => void accept()}
                 >
-                  {draft.model ? "Accept new revision" : "Create model"}
+                  Accept model revision
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   disabled={busy}
-                  onClick={() => setDraft(null)}
+                  onClick={() => setReviewing(false)}
                 >
+                  Back to assumptions
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={cancel}>
                   Cancel
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Preview never persists state. Acceptance checks the revision
-                base again, recalculates, and appends to history.
-              </p>
-            </div>
+            )}
           </CardContent>
         </Card>
       )}

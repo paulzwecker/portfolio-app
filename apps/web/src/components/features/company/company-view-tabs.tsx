@@ -5,9 +5,9 @@ import { useEffect, useRef } from "react";
 export const companyViews = [
   { id: "overview", label: "Overview" },
   { id: "financials", label: "Financials" },
+  { id: "valuation", label: "Valuation" },
   { id: "operating", label: "Operating KPIs" },
   { id: "history", label: "Prices & history" },
-  { id: "valuation", label: "Valuation" },
   { id: "thesis", label: "Thesis & risks" },
   { id: "research", label: "Filings & evidence" },
 ] as const;
@@ -28,6 +28,8 @@ const legacyAnchorViews: Record<string, CompanyView> = {
   "consensus-estimates": "financials",
   "estimate-momentum": "history",
   "temporal-alignment": "history",
+  "valuation-workspace": "valuation",
+  "model-proposals-title": "valuation",
   "canonical-models": "valuation",
   "canonical-model-archetypes": "valuation",
   "model-migration-status": "valuation",

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openModelSection } from "./fixtures/model-section";
 
 test.skip(
   process.env.E2E_RETURN_HURDLE_API !== "1" ||
@@ -68,6 +69,7 @@ test("investor explores accepted-model return requirements and returns to holdin
     await page
       .getByLabel("Accepted model / listing")
       .selectOption(`native:${modelId}`);
+    await openModelSection(page, "What-if");
     const panel = page.getByRole("region", { name: "Return hurdle explorer" });
     await panel
       .getByRole("button", { name: "Explore required return" })

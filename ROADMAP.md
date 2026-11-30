@@ -1,16 +1,20 @@
 # Capability roadmap and execution ledger
 
-A second investor UX pass gives portfolio and company views focused summaries and on-demand evidence. The [view-by-view design review](docs/design/investor-workspace-review.md) records the friction, design decisions and remaining product opportunities. The same review branch now connects reported metrics to estimates, accepted fair value to listing prices, and target-weight gaps to company decision evidence. Next, verify the combined views on populated portfolio data after release.
+The financial-model workspace adds **Portfolio → Models** as a starting point for
+reviewing a holding. Each model opens on its own listing, with scenario values,
+accepted assumptions, sensitivity, evidence and revision history within reach.
+[Working with a holding’s model](docs/financial-models.md#working-with-a-holdings-model).
 
-The investor workspace redesign spans portfolio oversight, company research, financial statements, analyst evidence and model review. The review branch builds on the sourced-estimates view. Review the desktop and phone workflows in both themes before release. [Visual and responsive conventions](docs/design/design-system-and-frontend-architecture-11b.md).
+The investor workspace connects reported metrics to estimates, accepted fair value
+to listing prices, and target-weight gaps to company decision evidence. The
+[view-by-view design review](docs/design/investor-workspace-review.md) records the
+design decisions and remaining opportunities.
 
-Company Financials now surfaces dated, source-linked estimates and reported actuals for current model revisions. The selected financial metric distinguishes absent analyst coverage, figures awaiting alignment and temporarily unavailable sources. Verify the released view against a genuine scheduled collection and production readback.
-
-The [scheduled input refresh](docs/scheduled-model-input-evidence.md) adds SEC primary filing retention and a review-only store for public model-input evidence. Production release and first scheduled readbacks are pending.
-
-The read-only Portfolio decision view brings review evidence, exact-listing valuation and actual versus target weight together. The combined release rehearsal verified 21 company rows, 22 model choices and one-click navigation to Morningstar’s selected method. Release review starts with the combined PR, followed by required CI, production migration and live readback.
-
-All 21 operating holdings have a verified native revision in the combined v1 rehearsal. The 14 existing native models were reconstructed from their accepted production inputs. dLocal, Reddit, AMD, S&P Global, MercadoLibre, TSMC and Morningstar are staged for the combined release. Morningstar retains a dated reviewed return and a separate editable operating DCF. The other four newest models recalculate returns at their exact listing quotes. [Methods and release rehearsal](docs/financial-models.md#source-aligned-scenario-revisions).
+The November 30 production review verified 22 accepted models across all 21
+operating holdings, including Morningstar’s distinct dated reviewed valuation
+and operating DCF. Company Financials exposes source-linked estimates and actuals.
+The [scheduled refresh](docs/scheduled-model-input-evidence.md) and independent
+production readbacks provide the basis for checking genuine weekday coverage.
 
 The weekday held close schedule is enabled. The first manual price refresh on
 November 29 accepted all 22 listing responses. Corporate-action review is tracked
