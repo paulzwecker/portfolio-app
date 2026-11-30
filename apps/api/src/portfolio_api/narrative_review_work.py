@@ -84,7 +84,9 @@ def _year_one_anchors(
             capture.revision_id.in_(revisions), capture.captured_at <= cutoff
         )
     ):
-        if isinstance(anchor, dict) and anchor.get("source_url") and anchor.get("locator"):
+        if not isinstance(revision_id, UUID) or not isinstance(anchor, dict):
+            continue
+        if anchor.get("source_url") and anchor.get("locator"):
             try:
                 period_end = date.fromisoformat(str(anchor.get("period_end")))
             except ValueError:
@@ -144,6 +146,10 @@ def _driver_sources(
                 table.recorded_at <= cutoff,
             )
         ):
+            if not isinstance(row, (CompanyMetricObservation, CompanyGuidanceObservation)):
+                continue
+            if not isinstance(key, str):
+                continue
             identity = (key, row.period_type, row.period_end)
             if identity not in identities:
                 continue
