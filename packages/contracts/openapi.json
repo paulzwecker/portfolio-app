@@ -25743,6 +25743,90 @@
         "title": "ModelEvidenceType",
         "type": "string"
       },
+      "ModelInputEvidenceRead": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "fiscal_period": {
+            "title": "Fiscal Period",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ANALYST_CONSENSUS",
+              "ANALYST_ESTIMATE",
+              "REPORTED_ACTUAL",
+              "MANAGEMENT_GUIDANCE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "metric",
+          "kind",
+          "period_end",
+          "fiscal_period",
+          "as_of",
+          "value",
+          "unit",
+          "basis",
+          "publisher",
+          "source_url",
+          "locator"
+        ],
+        "title": "ModelInputEvidenceRead",
+        "type": "object"
+      },
       "ModelOutputCurrentModelRead": {
         "additionalProperties": false,
         "properties": {
@@ -43618,6 +43702,53 @@
           }
         },
         "summary": "Get Company Metric Observations",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/model-input-evidence": {
+      "get": {
+        "operationId": "get_model_input_evidence_v1_companies__company_id__model_input_evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelInputEvidenceRead"
+                  },
+                  "title": "Response Get Model Input Evidence V1 Companies  Company Id  Model Input Evidence Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Model Input Evidence",
         "tags": [
           "Portfolio research"
         ]

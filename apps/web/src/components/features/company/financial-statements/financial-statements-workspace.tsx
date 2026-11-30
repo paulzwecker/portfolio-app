@@ -15,6 +15,7 @@ import {
 import { dateTime, statusLabel } from "@/lib/display";
 import { FinancialPeriodControls } from "./financial-period-controls";
 import { FilingHistory } from "../filing-history";
+import { AnalystEvidencePanel } from "../analyst-evidence-panel";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
 import {
   FinancialMetricSelector,
@@ -222,6 +223,7 @@ export function FinancialStatementsWorkspace({
           cutoff={cutoff}
           onCutoff={setCutoff}
         />
+        {!cutoff && <AnalystEvidencePanel companyId={companyId} />}
         {!cutoff && <FilingHistory companyId={companyId} />}
         {!cutoff && <CompanySecCoveragePanel companyId={companyId} />}
         {cutoff && (

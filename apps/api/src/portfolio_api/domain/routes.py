@@ -54,10 +54,12 @@ from portfolio_api.domain.models import (
     Company,
     EarningsReleaseDraft,
     FilingInspection,
+    FinancialModel,
     ForecastAccuracyMetric,
     ForecastAccuracySourceType,
     FundamentalPeriodType,
     Lifecycle,
+    ModelInputEvidence,
     OperationalJobRequest,
     Portfolio,
     RankingType,
@@ -1741,6 +1743,27 @@ def get_filing_history(
             )
         )
     return result
+
+
+@router.get("/companies/{company_id}/model-input-evidence")
+def get_model_input_evidence(company_id: UUID, db: Db) -> list[s.ModelInputEvidenceRead]:
+    operations.company(db, company_id)
+    rows = db.scalars(
+        select(ModelInputEvidence)
+        .join(FinancialModel, FinancialModel.current_revision_id == ModelInputEvidence.revision_id)
+        .where(FinancialModel.company_id == company_id)
+        .order_by(
+            ModelInputEvidence.period_end.desc(),
+            ModelInputEvidence.metric,
+            ModelInputEvidence.revision_id,
+            ModelInputEvidence.unit,
+            ModelInputEvidence.fiscal_period,
+            ModelInputEvidence.kind,
+            ModelInputEvidence.as_of.desc(),
+            ModelInputEvidence.id,
+        )
+    )
+    return [s.ModelInputEvidenceRead.model_validate(row) for row in rows]
 
 
 @router.get("/companies/{company_id}/sec-coverage", response_model=s.CompanySecCoverageRead)

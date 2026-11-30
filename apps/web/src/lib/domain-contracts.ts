@@ -1,5 +1,39 @@
 import type { components } from "@portfolio/contracts";
 
+export type ModelInputEvidence =
+  components["schemas"]["ModelInputEvidenceRead"];
+
+export function isModelInputEvidenceList(
+  value: unknown,
+): value is ModelInputEvidence[] {
+  return array(
+    value,
+    (row) =>
+      isRecord(row) &&
+      [
+        "id",
+        "revision_id",
+        "metric",
+        "period_end",
+        "fiscal_period",
+        "as_of",
+        "unit",
+        "basis",
+        "publisher",
+        "locator",
+      ].every((key) => string(row[key])) &&
+      [
+        "ANALYST_CONSENSUS",
+        "ANALYST_ESTIMATE",
+        "REPORTED_ACTUAL",
+        "MANAGEMENT_GUIDANCE",
+      ].includes(String(row.kind)) &&
+      signedDecimal(row.value) &&
+      string(row.source_url) &&
+      /^https:\/\//i.test(String(row.source_url)),
+  );
+}
+
 export type CompanyAgentContext =
   components["schemas"]["CompanyAgentContextV1"];
 
