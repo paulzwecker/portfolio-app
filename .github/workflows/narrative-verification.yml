@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-model-narrative-4d3bde9063289cb5d7e8804e34423fee16c11770
+  group: verify-model-narrative-08b7c7661adf6ddc3afbd8191057950584dd839d
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4d3bde9063289cb5d7e8804e34423fee16c11770
+          ref: 08b7c7661adf6ddc3afbd8191057950584dd839d
           fetch-depth: 0
           persist-credentials: false
           filter: blob:none
@@ -75,7 +75,7 @@ jobs:
       - name: Generate contract and format feature changes
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "4d3bde9063289cb5d7e8804e34423fee16c11770"
+          test "$(git rev-parse HEAD)" = "08b7c7661adf6ddc3afbd8191057950584dd839d"
           git merge-base --is-ancestor e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD
           git diff --name-only --diff-filter=AM e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD -- apps/api/src apps/api/tests apps/web/src apps/web/e2e scripts tools/google-sheets ROADMAP.md > /tmp/narrative-files
           mapfile -t pyfiles < <(grep -E '\.py$' /tmp/narrative-files || true)
