@@ -9,6 +9,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from portfolio_api.company_observations import (
+    CompanyGuidanceObservation,
+    CompanyMetricDefinition,
+    CompanyMetricObservation,
+)
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
     EarningsExpectationCapture,
@@ -106,6 +111,59 @@ def _matches_input(
     )
 
 
+def _driver_sources(
+    session: Session,
+    company_id: UUID,
+    conditions: Sequence[NarrativeCondition],
+    reviewed_after: datetime,
+    cutoff: datetime,
+) -> dict[tuple[str, str, date], list[s.ResearchQueueSource]]:
+    identities = {
+        (item.metric_id, item.period_type, item.period_end) for item in conditions
+        if item.metric_id is not None and item.period_type is not None and item.period_end is not None
+    }
+    sources: dict[tuple[str, str, date], list[s.ResearchQueueSource]] = {}
+    if not identities:
+        return sources
+    keys = {key for key, _, _ in identities}
+    ends = {end for _, _, end in identities}
+    definition = CompanyMetricDefinition
+    for table in (CompanyMetricObservation, CompanyGuidanceObservation):
+        for row, key in session.execute(
+            select(table, definition.metric_key)
+            .join(definition, definition.id == table.metric_definition_id)
+            .where(
+                table.company_id == company_id, definition.metric_key.in_(keys),
+                table.period_end.in_(ends), table.recorded_at > reviewed_after,
+                table.recorded_at <= cutoff,
+            )
+        ):
+            identity = (key, row.period_type, row.period_end)
+            if identity not in identities:
+                continue
+            if isinstance(row, CompanyMetricObservation):
+                source_type, published = "COMPANY_METRIC_OBSERVATION", row.reported_at
+                detail = f"Reported actual · {row.quality_status}"
+            else:
+                source_type, published = "COMPANY_GUIDANCE_OBSERVATION", row.issued_at
+                detail = f"Management guidance · {row.status}"
+            if published is not None and published > cutoff:
+                continue
+            sources.setdefault(identity, []).append(
+                s.ResearchQueueSource(
+                    source_type=source_type,
+                    source_record_id=str(row.id),
+                    title=f"{detail} · {key} · {row.period_end} · {row.basis} · {row.unit}",
+                    source_url=(
+                        row.source_reference if row.source_reference.startswith("https://") else None
+                    ),
+                    published_at=published.date() if published else None,
+                    recorded_at=row.recorded_at,
+                )
+            )
+    return sources
+
+
 def _recent_documents(
     documents: Sequence[SourceDocument], reviewed: InvestmentThesisRevision, cutoff: datetime
 ) -> list[s.ResearchQueueSource]:
@@ -128,11 +186,7 @@ def _recent_documents(
                     recorded_at=document.recorded_at,
                 )
             )
-    return sorted(
-        result,
-        key=lambda source: (source.recorded_at or cutoff, source.source_record_id),
-        reverse=True,
-    )
+    return result
 
 
 def _withdrawals(
@@ -259,6 +313,10 @@ def narrative_work(
                 ModelInputEvidence.retrieved_at > min(row.recorded_at for row in eligible.values()),
             )
         ).all()
+        reviewed_at = min(eligible[c.thesis_revision_id].recorded_at for c in narrative.conditions)
+        driver_sources = _driver_sources(
+            session, model.company_id, narrative.conditions, reviewed_at, cutoff
+        )
         anchors = _year_one_anchors(session, revisions, cutoff) if evidence else {}
         assigned: set[UUID] = set()
         for item in narrative.conditions:
@@ -290,6 +348,13 @@ def narrative_work(
                 sources,
             )
             fresh = _recent_documents(documents, thesis, cutoff)
+            if item.metric_id and item.period_type and item.period_end:
+                fresh.extend(
+                    source for source in driver_sources.get(
+                        (item.metric_id, item.period_type, item.period_end), []
+                    )
+                    if source.recorded_at is not None and source.recorded_at > thesis.recorded_at
+                )
             for row in evidence:
                 if row.revision_id not in {item.model_revision_id, narrative.revision_id}:
                     continue
@@ -337,7 +402,6 @@ def narrative_work(
             )
         # Unknown or incompatible measures are one discovery item for the current model.
         # They are never presented as evidence that any individual condition changed.
-        reviewed_at = min(eligible[c.thesis_revision_id].recorded_at for c in narrative.conditions)
         unbound = sorted(
             (
                 row for row in evidence
