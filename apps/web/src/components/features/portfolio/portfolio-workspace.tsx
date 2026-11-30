@@ -41,6 +41,7 @@ import {
   isUniverseRankingSummary,
   isUniverseScoreSummary,
 } from "@/lib/domain-contracts";
+import { SharedExposures } from "../investor-agents/shared-exposures";
 import { PortfolioModels } from "./portfolio-models";
 
 const sections = [
@@ -49,6 +50,7 @@ const sections = [
   { key: "models", label: "Models" },
   { key: "performance", label: "Performance" },
   { key: "allocation", label: "Allocation" },
+  { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
 ] as const;
 
@@ -298,6 +300,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
       {section === "models" && <PortfolioModels id={id} />}
+      {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
       {section === "performance" && <PortfolioPerformanceSection id={id} />}
       <div hidden={section !== "holdings"}>
         <PortfolioHoldingsSection

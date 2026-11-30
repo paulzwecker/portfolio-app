@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
+import { MarketExpectations } from "../investor-agents/market-expectations";
 import { ModelNarrativeWorkspace } from "./model-narrative-workspace";
 import { SelectedModelEvidence } from "./selected-model-evidence";
 import { EarningsExpectations } from "./earnings-expectations/workspace";
@@ -835,6 +836,32 @@ export function CompanyValuationWorkspace({
                 }
               />
             ))}
+          {section === "market-expectations" &&
+            (active?.native &&
+            active.modelId &&
+            active.listingId &&
+            active.revisionId ? (
+              <MarketExpectations
+                key={active.key + active.revisionId}
+                modelId={active.modelId}
+                companyId={companyId}
+                listingId={active.listingId}
+                revisionId={active.revisionId}
+              />
+            ) : (
+              <EmptyState
+                title={
+                  active
+                    ? "Price analysis unavailable"
+                    : "Select an accepted model"
+                }
+                description={
+                  active
+                    ? "This analysis needs an accepted model revision tied to the selected listing."
+                    : "Choose a model and listing to investigate the assumptions behind its price."
+                }
+              />
+            ))}
           {section === "narrative" &&
             (active?.native &&
             active.modelId &&
@@ -1230,6 +1257,7 @@ export function CompanyValuationWorkspace({
 
 const deskSections = [
   { id: "overview", label: "Overview" },
+  { id: "market-expectations", label: "What’s priced in?" },
   { id: "narrative", label: "Narrative" },
   { id: "assumptions", label: "Assumptions" },
   { id: "what-if", label: "What-if" },

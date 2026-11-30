@@ -36,6 +36,7 @@ AuditSink = Callable[[Mapping[str, Any]], None]
 _API_BASE = "https://console.neon.tech/api/v2"
 _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
+INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
 CLOUD_MARKET_WRITE_OPERATION = "cloud_tracked_market_ingestion"
 BOOKING_MODEL_INPUT_WRITE_OPERATION = "native_model_input_import_bkng"
 ACCEPTED_MODEL_PRICE_WRITE_OPERATION = "market_data_provider_accepted_model_price"
@@ -86,6 +87,17 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == INVESTOR_AGENT_WRITE_OPERATION:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Investor agent runs require application scope."
+            )
+        # The analyst reads on the app's private connection, and only appends run receipts.
+        return {
+            "financial_models": frozenset({"SELECT"}),
+            "portfolios": frozenset({"SELECT"}),
+            "investor_agent_runs": frozenset({"SELECT", "INSERT"}),
+        }
     if operation == "reviewer_model_narrative":
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
@@ -828,7 +840,12 @@ def validate_database_write_target(
         scoped_reviewer_publication = (
             settings.app_env == "production"
             and operation_kind == "application"
-            and operation in {"reviewer_earnings_publication", "reviewer_model_narrative"}
+            and operation
+            in {
+                "reviewer_earnings_publication",
+                "reviewer_model_narrative",
+                INVESTOR_AGENT_WRITE_OPERATION,
+            }
             and settings.model_proposal_reviewer_token is not None
             and bool(settings.model_proposal_reviewer_id)
         )

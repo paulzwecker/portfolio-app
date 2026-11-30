@@ -517,6 +517,38 @@ class Portfolio(Identity, Base):
     base_currency: Mapped[str] = mapped_column(String(3))
 
 
+class InvestorAgentRun(Base):
+    """Completed app-owned analyses, append-only and scoped to one real subject."""
+
+    __tablename__ = "investor_agent_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "(agent = 'MARKET_EXPECTATIONS' AND model_id IS NOT NULL AND portfolio_id IS NULL) "
+            "OR (agent = 'SHARED_EXPOSURES' AND portfolio_id IS NOT NULL AND model_id IS NULL)",
+            name="agent_subject",
+        ),
+        CheckConstraint("trigger IN ('MANUAL', 'INPUT_CHANGE')", name="run_trigger"),
+        CheckConstraint("sequence > 0", name="run_sequence"),
+        CheckConstraint("length(input_fingerprint) = 64", name="input_fingerprint"),
+        UniqueConstraint("model_id", "sequence", name="uq_agent_model_run_sequence"),
+        UniqueConstraint("portfolio_id", "sequence", name="uq_agent_portfolio_run_sequence"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    agent: Mapped[str] = mapped_column(String(32))
+    model_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("financial_models.id", ondelete="RESTRICT")
+    )
+    portfolio_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="RESTRICT")
+    )
+    sequence: Mapped[int] = mapped_column(Integer)
+    trigger: Mapped[str] = mapped_column(String(20))
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    input_fingerprint: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, object]] = mapped_column(JSON)
+
+
 class HoldingSnapshot(Audit, Base):
     __tablename__ = "holding_snapshots"
     __table_args__ = (
@@ -4207,6 +4239,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         HoldingPosition,
         CashPosition,
         PortfolioActivityCapture,
+        InvestorAgentRun,
         PortfolioLedgerCandidate,
         PortfolioLedgerReview,
         PortfolioLedgerPublication,

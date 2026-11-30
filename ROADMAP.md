@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+The [in-app investor agents](docs/investor-agents.md) connect an accepted model to price-implied growth and margin, and connect positive holdings to shared economic dependencies. Their first manual run enrolls a model or portfolio for automatic updates. The combined milestone includes an append-only result history and a guarded PostgreSQL migration. Release verification starts with Adyen and the semiconductor exposure view, then checks a changed-source receipt on each.
+
 The [model narrative](docs/model-narrative.md) links a sourced investment condition to a specific assumption on an accepted revision. A change to either side gives the investor a reason to revisit the other. Release verification includes both directions and the reviewer’s decision.
 
 [Broker screenshot capture](docs/portfolio-ledger.md#capture-a-broker-transaction) adds a reviewed activity inbox for trades, dividends, cash movements, fees and taxes. An approved receipt can be brought into ledger reconciliation. Production rollout requires the earnings schema first, followed by the new receipt table and schema readback.

@@ -66,3 +66,9 @@ jobs:
             args+=(--refresh-slot holdings-close)
           fi
           apps/api/.venv/bin/python -m portfolio_api.cloud_cron "${args[@]}"
+      - name: Wake the portfolio API for enrolled analyses
+        if: matrix.scope == 'fx' && vars.PORTFOLIO_API_BASE_URL != ''
+        continue-on-error: true
+        env:
+          API_ORIGIN: ${{ vars.PORTFOLIO_API_BASE_URL }}
+        run: curl --proto '=https' --fail --silent --show-error --max-time 95 --output /dev/null -- "${API_ORIGIN%/}/health/live"

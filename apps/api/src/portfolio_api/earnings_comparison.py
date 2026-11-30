@@ -182,25 +182,6 @@ def releases(db: Db, model_id: UUID, capture_id: UUID) -> list[ReleaseRead]:
     return _release_records(db, _capture(db, model_id, capture_id))
 
 
-# A verified metric name alone does not establish equivalence to a model assumption.
-# Use explicit accounting/share basis. New bases require a reviewed mapping.
-_FIELDS = {
-    ("revenue_growth", "consolidated reported nominal revenue growth year over year"): (
-        "UFCF_DCF_10Y_FADE",
-        "OWNER_CASH_FLOW_10Y",
-    ),
-    ("ebit_margin", "consolidated reported ebit divided by reported revenue"): (
-        "UFCF_DCF_10Y_FADE",
-    ),
-    ("capex_to_revenue", "cash additions to property and equipment divided by reported revenue"): (
-        "UFCF_DCF_10Y_FADE",
-    ),
-    ("diluted_shares", "annual diluted common share count used for owner cash flow per share"): (
-        "OWNER_CASH_FLOW_10Y",
-    ),
-}
-
-
 def _model_field(capture: ExpectationCaptureRead, actual: CapturedObservation) -> str | None:
     if (
         capture.year_one_anchor is None
@@ -209,7 +190,9 @@ def _model_field(capture: ExpectationCaptureRead, actual: CapturedObservation) -
     ):
         return None
     field = _label(actual.metric).replace(" ", "_")
-    if capture.model_type not in _FIELDS.get((field, _label(actual.basis)), ()):
+    if not earnings_measurements.matches_model_field(
+        actual.metric, actual.basis, capture.model_type
+    ):
         return None
     if field not in {a.field for a in capture.assumptions}:
         return None

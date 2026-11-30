@@ -1,3 +1,4 @@
+import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
 import { isModelNarrative } from "@/lib/model-narrative";
 import {
   isCaptureRequest,
@@ -241,6 +242,13 @@ const writable = new RegExp(
 );
 
 function validWrite(path: string, data: unknown): boolean {
+  if (investorAgentPath.test(path))
+    return (
+      isScopedAgentHistory(path, data) &&
+      isRecord(data) &&
+      data.latest != null &&
+      (data.disposition === "CREATED" || data.disposition === "UNCHANGED")
+    );
   if (narrativePath.test(path))
     return isInvestmentThesisPublicationResult(data);
   if (activityPreviewPath.test(path)) return isActivityPreview(data);
@@ -380,6 +388,7 @@ function validWrite(path: string, data: unknown): boolean {
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (investorAgentPath.test(path)) return isScopedAgentHistory(path, data);
   if (narrativePath.test(path))
     return (
       isModelNarrative(data) &&
@@ -648,6 +657,7 @@ async function proxy(request: Request, path: string[]) {
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
     !narrativePath.test(joined) &&
+    !investorAgentPath.test(joined) &&
     !activitiesPath.test(joined) &&
     !(request.method === "GET" && activityReceiptPath.test(joined)) &&
     !(request.method === "POST" && activityPreviewPath.test(joined)) &&
@@ -673,6 +683,11 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (investorAgentPath.test(joined) && search.size)
+      return Response.json(
+        { detail: "Unexpected analyst filter." },
+        { status: 400, headers },
+      );
     if (narrativePath.test(joined) && search.size)
       return Response.json(
         { detail: "Unexpected narrative filter." },
@@ -1083,6 +1098,16 @@ async function proxy(request: Request, path: string[]) {
         try {
           submitted = JSON.parse(body);
           if (
+            investorAgentPath.test(joined) &&
+            (!isRecord(submitted) ||
+              Array.isArray(submitted) ||
+              Object.keys(submitted).length !== 0)
+          )
+            return Response.json(
+              { detail: "Run the analysis using the current inputs." },
+              { status: 422, headers },
+            );
+          if (
             narrativePath.test(joined) &&
             (!isRecord(submitted) ||
               typeof submitted.stream_key !== "string" ||
@@ -1120,7 +1145,8 @@ async function proxy(request: Request, path: string[]) {
     }
     const apiAccessToken = process.env.API_ACCESS_TOKEN;
     const modelProposalReview =
-      (request.method === "POST" && narrativePath.test(joined)) ||
+      (request.method === "POST" &&
+        (narrativePath.test(joined) || investorAgentPath.test(joined))) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
@@ -1172,7 +1198,8 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        releaseCheck.test(joined)
+        releaseCheck.test(joined) ||
+          (investorAgentPath.test(joined) && request.method === "POST")
           ? 90000
           : earningsBatchPath.test(joined) || joined.endsWith("/decisions")
             ? 30000
@@ -1181,6 +1208,16 @@ async function proxy(request: Request, path: string[]) {
     });
     const data: unknown = await response.json();
     if (!response.ok) {
+      if (investorAgentPath.test(joined)) {
+        const statuses = [400, 401, 403, 404, 409, 422, 503];
+        return Response.json(
+          { detail: "The agent analysis could not be completed." },
+          {
+            status: statuses.includes(response.status) ? response.status : 503,
+            headers,
+          },
+        );
+      }
       if (request.method === "POST" && narrativePath.test(joined)) {
         const messages: Record<number, string> = {
           401: "Research reviewer sign-in is required.",

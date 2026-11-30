@@ -16,6 +16,7 @@ from portfolio_api.domain.routes import router
 from portfolio_api.earnings_comparison import router as earnings_comparison_router
 from portfolio_api.earnings_decision_routes import router as earnings_decision_router
 from portfolio_api.health import HealthResponse, LivenessResponse, check_readiness
+from portfolio_api.investor_agent_worker import investor_agent_worker
 from portfolio_api.migrations import expected_heads
 from portfolio_api.settings import Settings
 
@@ -33,7 +34,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.database_engine = engine
         application.state.migration_heads = expected_heads()
         try:
-            yield
+            async with investor_agent_worker(configured_settings):
+                yield
         finally:
             if engine is not None:
                 engine.dispose()

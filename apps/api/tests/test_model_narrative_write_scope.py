@@ -12,6 +12,7 @@ from test_database_write_target import (
 )
 
 from portfolio_api.database_write_target import (
+    INVESTOR_AGENT_WRITE_OPERATION,
     DatabaseWriteTargetError,
     WriteOperationKind,
     _write_permission_scope,
@@ -21,8 +22,10 @@ from portfolio_api.database_write_target import (
 OPERATION = "reviewer_model_narrative"
 
 
-def test_reviewer_narrative_requires_exact_production_target_and_scope(
+@pytest.mark.parametrize("operation", [OPERATION, INVESTOR_AGENT_WRITE_OPERATION])
+def test_reviewed_operation_requires_exact_production_target_and_scope(
     monkeypatch: pytest.MonkeyPatch,
+    operation: str,
 ) -> None:
     install_resolved_dns(monkeypatch)
     settings = remote_settings(production_authorized=False)
@@ -30,7 +33,7 @@ def test_reviewer_narrative_requires_exact_production_target_and_scope(
     settings.model_proposal_reviewer_token = SecretStr("fixture-reviewer-token")
 
     def verify(
-        operation: str = OPERATION,
+        requested_operation: str = operation,
         kind: WriteOperationKind = "application",
         *,
         wrong_target: bool = False,
@@ -40,7 +43,7 @@ def test_reviewer_narrative_requires_exact_production_target_and_scope(
             url=make_url(REMOTE_URL),
             identity=remote_identity(),
             neon_target=neon_target(host="incorrect.example") if wrong_target else neon_target(),
-            operation=operation,
+            operation=requested_operation,
             operation_kind=kind,
         )
 
