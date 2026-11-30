@@ -52,13 +52,30 @@ test("Financials compares reported figures with cited consensus for the same fis
         "Historical pre-results comparator cited at publication; original collection cutoff unknown",
       publisher: "Results publication",
     },
+    {
+      ...common,
+      id: "third",
+      metric: "operating_margin",
+      kind: "MANAGEMENT_GUIDANCE",
+      unit: "%",
+      value: "10",
+      basis: "Group guidance",
+      publisher: "Issuer",
+    },
   ];
+  let failQuarterly = false;
   await page.route("**/api/research/**", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith(`/companies/${companyId}`))
       return route.fulfill({ json: detail });
     if (url.pathname.endsWith("/model-input-evidence"))
       return route.fulfill({ json: rows });
+    if (
+      url.pathname.endsWith("/financial-statements") &&
+      url.searchParams.get("period_type") === "QUARTERLY" &&
+      failQuarterly
+    )
+      return route.fulfill({ status: 503, json: {} });
     if (url.pathname.endsWith("/financial-statements"))
       return route.fulfill({
         json: {
@@ -103,6 +120,11 @@ test("Financials compares reported figures with cited consensus for the same fis
   await expect(
     comparison.getByRole("img", { name: "Analyst consensus · 80 EUR million" }),
   ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Only historical pre-results consensus is plotted for Net revenue. No forward analyst estimate is shown.",
+    ),
+  ).toBeVisible();
   await expect(comparison.getByText("Q3 2025", { exact: false })).toBeVisible();
   await expect(
     page
@@ -125,4 +147,30 @@ test("Financials compares reported figures with cited consensus for the same fis
   await expect(
     page.getByRole("link", { name: "Open source" }).first(),
   ).toHaveAttribute("href", "https://example.org/results");
+
+  const selector = page.getByRole("combobox", { name: "Metric history" });
+  const gap = page.getByText(
+    "Operating margin has no analyst estimate on file for these periods.",
+  );
+  await selector.selectOption("operating_margin");
+  await expect(gap).toBeVisible();
+  await expect(
+    page
+      .getByRole("figure", { name: "Operating margin · Quarterly" })
+      .getByText("10 %", { exact: true }),
+  ).toBeVisible();
+  await selector.selectOption("net_revenue");
+  await expect(gap).toHaveCount(0);
+
+  failQuarterly = true;
+  await page.reload();
+  await selector.selectOption("operating_margin");
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Could not verify quarterly statements" });
+  await expect(alert).toBeVisible();
+  await expect(gap).toHaveCount(0);
+  failQuarterly = false;
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(gap).toBeVisible();
 });

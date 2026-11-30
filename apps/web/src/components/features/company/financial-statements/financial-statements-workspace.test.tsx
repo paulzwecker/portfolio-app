@@ -8,10 +8,19 @@ const state = vi.hoisted(() => ({
   error: undefined,
   retry: () => {},
 }));
+const quarterly = vi.hoisted(() => ({
+  data: undefined as unknown,
+  error: undefined as string | undefined,
+  retry: () => {},
+}));
 const staged = vi.hoisted(() => ({ data: [] as unknown[], retry: () => {} }));
 vi.mock("@/hooks/use-research", () => ({
   useResearch: (path: string) =>
-    path.endsWith("/model-input-evidence") ? staged : state,
+    path.endsWith("/model-input-evidence")
+      ? staged
+      : path.includes("period_type=QUARTERLY")
+        ? quarterly
+        : state,
 }));
 vi.mock("../company-sec-coverage", () => ({
   CompanySecCoveragePanel: () => <div>SEC coverage remains accessible</div>,
@@ -64,6 +73,8 @@ const base = {
 
 beforeEach(() => {
   staged.data = [];
+  quarterly.data = { ...base, period_type: "QUARTERLY" };
+  quarterly.error = undefined;
   state.data = { ...base, periods: [], rows: [] };
 });
 
@@ -308,4 +319,78 @@ it("shows sourced estimates and reported actuals when the aligned statement has 
   ]) {
     expect(html).toContain(label);
   }
+});
+
+const panel = (initialMetric?: string) =>
+  renderToStaticMarkup(
+    <AnalystEvidencePanel
+      companyId={base.company_id}
+      initialMetric={initialMetric}
+    />,
+  );
+
+it("shows a selected metric's analyst gap alongside other sources", () => {
+  state.data = {
+    ...base,
+    periods: [period],
+    rows: [
+      row("AVAILABLE", "0"),
+      {
+        ...row("AVAILABLE", "12"),
+        id: "research",
+        source_kind: "AGENT_FORECAST",
+      },
+      {
+        ...row("AVAILABLE", "15"),
+        id: "eps",
+        label: "EPS",
+        metric: "EPS",
+        source_kind: "CONSENSUS",
+      },
+    ],
+  };
+  expect(panel("revenue")).toContain(
+    "Revenue has no analyst estimate on file for these periods.",
+  );
+  expect(panel("revenue")).toContain("Research forecast");
+  expect(panel("eps")).not.toContain("no analyst estimate");
+});
+
+it("retains unaligned provider coverage, even if no series can be charted", () => {
+  state.data = {
+    ...base,
+    consensus: {
+      providers: [
+        {
+          periods: [
+            {
+              period_type: "ANNUAL",
+              metric: "EPS",
+              current_observation: null,
+              history: [{ id: "past" }],
+            },
+          ],
+        },
+      ],
+    },
+  };
+  expect(panel("eps")).toContain(
+    "Analyst figures for EPS are on file but cannot be compared in these periods.",
+  );
+  expect(panel("eps")).not.toContain("No reported figures");
+});
+
+it("only confirms a gap after all three sources have been checked for the right company and cadence", () => {
+  state.data = { ...base, periods: [period], rows: [row("AVAILABLE", "4")] };
+  quarterly.data = undefined;
+  expect(panel()).toContain("Checking analyst coverage");
+  expect(panel()).not.toContain("no analyst estimate");
+  quarterly.error = "failed";
+  expect(panel()).toContain("Could not verify quarterly statements");
+  expect(panel()).toContain("Reported actual");
+  expect(panel()).toContain("Retry");
+  expect(panel()).not.toContain("no analyst estimate");
+  quarterly.error = undefined;
+  quarterly.data = { ...base, period_type: "QUARTERLY", company_id: "other" };
+  expect(panel()).toContain("Could not verify quarterly statements");
 });

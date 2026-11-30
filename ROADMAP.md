@@ -4,7 +4,7 @@ A second investor UX pass gives portfolio and company views focused summaries an
 
 The investor workspace redesign spans portfolio oversight, company research, financial statements, analyst evidence and model review. The review branch builds on the sourced-estimates view. Review the desktop and phone workflows in both themes before release. [Visual and responsive conventions](docs/design/design-system-and-frontend-architecture-11b.md).
 
-Company Financials now surfaces dated, source-linked estimates and reported actuals for current model revisions. Verify the released view against staged production evidence.
+Company Financials now surfaces dated, source-linked estimates and reported actuals for current model revisions. The selected financial metric distinguishes absent analyst coverage, figures awaiting alignment and temporarily unavailable sources. Verify the released view against a genuine scheduled collection and production readback.
 
 The [scheduled input refresh](docs/scheduled-model-input-evidence.md) adds SEC primary filing retention and a review-only store for public model-input evidence. Production release and first scheduled readbacks are pending.
 
