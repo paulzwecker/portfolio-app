@@ -1434,7 +1434,7 @@ def _derive_tasks(
             work.condition,
             title=work.title,
             reason=work.reason,
-            trigger_rule="Review the exact model condition when its sources or linked input change.",
+            trigger_rule="Reassess the model condition when its sources or linked input change.",
             judgment_required=True,
             owner_workflow="RESEARCH_AGENT",
             sources=work.sources,
