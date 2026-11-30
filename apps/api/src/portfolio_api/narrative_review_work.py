@@ -79,12 +79,11 @@ def _year_one_anchors(
     # Only an unambiguous, sourced year-one fiscal anchor can date a native Y1 field.
     candidates: dict[UUID, set[date]] = {}
     capture = EarningsExpectationCapture
-    for revision_id, snapshot in session.execute(
-        select(capture.revision_id, capture.snapshot).where(
+    for revision_id, anchor in session.execute(
+        select(capture.revision_id, capture.snapshot["year_one_anchor"]).where(
             capture.revision_id.in_(revisions), capture.captured_at <= cutoff
         )
     ):
-        anchor = snapshot.get("year_one_anchor")
         if isinstance(anchor, dict) and anchor.get("source_url") and anchor.get("locator"):
             try:
                 period_end = date.fromisoformat(str(anchor.get("period_end")))
@@ -202,11 +201,11 @@ def _withdrawals(
     model_sources: list[s.ResearchQueueSource],
 ) -> Iterator[NarrativeWork]:
     by_stream: dict[str, list[InvestmentThesisRevision]] = {}
-    for revision in rows:
-        if revision.company_id == model.company_id and revision.stream_key.startswith(
+    for thesis in rows:
+        if thesis.company_id == model.company_id and thesis.stream_key.startswith(
             f"{STREAM_PREFIX}{model.id}:"
         ):
-            by_stream.setdefault(revision.stream_key, []).append(revision)
+            by_stream.setdefault(thesis.stream_key, []).append(thesis)
     for stream, history in by_stream.items():
         history.sort(key=lambda row: row.revision_number, reverse=True)
         latest = history[0]
