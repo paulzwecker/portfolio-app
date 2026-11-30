@@ -29,12 +29,13 @@ import {
 import { ModelNarrativeForm } from "./model-narrative-form";
 import { ModelNarrativeProposal } from "./model-narrative-proposal";
 
-function ConditionSources({ evidence }: { evidence: InvestmentThesisEvidence[] }) {
+function ConditionSources({ evidence, reviewer }: { evidence: InvestmentThesisEvidence[]; reviewer:string }) {
   const sources = evidence.filter(
-    (e) => !e.external_identifier?.startsWith("model-assumption:"),
+    (e) => !e.external_identifier?.startsWith("model-assumption:") && !e.external_identifier?.startsWith("model-narrative-review:"),
   );
+  const receipt = evidence.find(e=>e.external_identifier?.startsWith("model-narrative-review:"));
   return (
-    <ul className="mt-2 space-y-2">
+    <div><p className="text-xs text-muted-foreground">{receipt?.note && "Proposed by "+receipt.note+" · "}Reviewed by {reviewer}</p><ul className="mt-2 space-y-2">
       {sources.map((e) => {
         const url =
           sourceLink(e.source_url) ??
@@ -69,7 +70,7 @@ function ConditionSources({ evidence }: { evidence: InvestmentThesisEvidence[] }
           </li>
         );
       })}
-    </ul>
+    </ul></div>
   );
 }
 
@@ -144,7 +145,7 @@ function ConditionCard({
           Last reviewed {dateTime(revision.observed_at)} · Revision{" "}
           {revision.revision_number}
         </p>
-        <ConditionSources evidence={claim.evidence} />
+        <ConditionSources evidence={claim.evidence} reviewer={revision.author_id} />
         {stream.history.length > 1 && (
           <details className="mt-3">
             <summary className="cursor-pointer">Previous reviews</summary>
@@ -158,7 +159,7 @@ function ConditionCard({
                     </p>
                     <p>{r.thesis_statement}</p>
                     <p className="text-xs">{r.rationale}</p>
-                    <ConditionSources evidence={r.claims.find((c) => c.claim_key === row.claim_key)?.evidence ?? []} />
+                    <ConditionSources evidence={r.claims.find((c) => c.claim_key === row.claim_key)?.evidence ?? []} reviewer={r.author_id} />
                   </li>
                 ))}
             </ul>
