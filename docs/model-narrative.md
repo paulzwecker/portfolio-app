@@ -26,4 +26,6 @@ The research queue and agent work feeds use accepted research and model history.
 - [Research and model proposal review](research-to-model.md)
 - [Scheduled evidence collection](scheduled-model-input-evidence.md)
 
+For a proposal, read `GET /v1/financial-models/{model_id}/narrative` and choose an entry from `assumptions`. Use the returned model and security IDs, the accepted `revision_id`, and that entry’s exact `scenario`, `forecast_year` and `field`. The [existing thesis contract](investment-thesis.md) carries one condition per stream. Use `model-narrative:{model_id}:{claim_key}` for its `stream_key`. Include a `CONTEXT` citation with `external_identifier` equal to `model-assumption:{revision_id}:{scenario}:{forecast_year}:{field}` and at least one separate independent citation with a locator. A forecast year of zero identifies an assumption that applies to the whole scenario. Reuse an existing stream and its current `supersedes_revision_id` when the same condition is reviewed again.
+
 Use the original work identity on retries. Check for an existing pending proposal before submitting another. If the accepted thesis or model revision changes during review, read the new revision and reassess the evidence. Approved revisions retain their earlier sources and values.
