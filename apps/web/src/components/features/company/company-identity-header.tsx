@@ -24,6 +24,7 @@ export function CompanyIdentityHeader({
   listingId,
   onListingChange,
   fromPortfolio,
+  backToModels = false,
 }: {
   detail: CompanyDetail;
   marketState: MarketState;
@@ -31,6 +32,7 @@ export function CompanyIdentityHeader({
   listingId: string;
   onListingChange: (id: string) => void;
   fromPortfolio: boolean;
+  backToModels?: boolean;
 }) {
   const market = marketState.data?.find(
     (item) => item.listing.id === listingId,
@@ -51,9 +53,19 @@ export function CompanyIdentityHeader({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link
           className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-          href={fromPortfolio ? "/portfolio#portfolio-holdings" : "/universe"}
+          href={
+            backToModels
+              ? "/portfolio#portfolio-models"
+              : fromPortfolio
+                ? "/portfolio#portfolio-holdings"
+                : "/universe"
+          }
         >
-          {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
+          {backToModels
+            ? "← Back to models"
+            : fromPortfolio
+              ? "← Back to holdings"
+              : "← Back to universe"}
         </Link>
         {fromPortfolio && (
           <Link
@@ -168,6 +180,7 @@ export function CompanyIdentityHeader({
               href={companyResearchHref(detail.company.id, {
                 listingId,
                 fromPortfolio,
+                backToModels,
                 view: "history",
               })}
             >

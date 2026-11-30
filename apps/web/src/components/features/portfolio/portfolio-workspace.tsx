@@ -41,9 +41,12 @@ import {
   isUniverseRankingSummary,
   isUniverseScoreSummary,
 } from "@/lib/domain-contracts";
+import { PortfolioModels } from "./portfolio-models";
+
 const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
+  { key: "models", label: "Models" },
   { key: "performance", label: "Performance" },
   { key: "allocation", label: "Allocation" },
   { key: "decision-context", label: "Review" },
@@ -286,6 +289,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       {section === "overview" && (
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
+      {section === "models" && <PortfolioModels id={id} />}
       {section === "performance" && <PortfolioPerformanceSection id={id} />}
       <div hidden={section !== "holdings"}>
         <PortfolioHoldingsSection

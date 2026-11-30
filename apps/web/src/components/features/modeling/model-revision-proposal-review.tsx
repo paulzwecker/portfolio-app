@@ -91,8 +91,12 @@ function ModelProposalDiffs({
 
 export function ModelRevisionProposalReview({
   companyId,
+  modelId,
+  listingId,
 }: {
   companyId: string;
+  modelId?: string;
+  listingId?: string;
 }) {
   const state = useResearch(
     `model-revision-proposals?company_id=${encodeURIComponent(companyId)}&limit=100`,
@@ -112,12 +116,30 @@ export function ModelRevisionProposalReview({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const proposals = (state.data ?? []).filter(
-    (item) => item.proposal.company_id === companyId,
+  const matchesModel = (item: ModelRevisionProposalRead) =>
+    item.proposal.company_id === companyId &&
+    (!modelId || item.proposal.model_id === modelId) &&
+    (!listingId || item.proposal.valuation_listing_id === listingId);
+  const listed = (state.data ?? []).filter(matchesModel);
+  const missingLinked = Boolean(
+    selectedId &&
+    state.data &&
+    !state.data.some((item) => item.id === selectedId),
   );
+  const linked = useResearch(
+    `model-revision-proposals/${encodeURIComponent(selectedId)}`,
+    isModelRevisionProposalDetailRead,
+    0,
+    missingLinked,
+  );
+  const proposals =
+    missingLinked && linked.data?.id === selectedId && matchesModel(linked.data)
+      ? [linked.data, ...listed]
+      : listed;
   // Keep a linked proposal selectable even when the inbox contains many revisions.
-  const selected =
-    proposals.find((item) => item.id === selectedId) ?? proposals[0] ?? null;
+  const selected = selectedId
+    ? (proposals.find((item) => item.id === selectedId) ?? null)
+    : (proposals[0] ?? null);
   const terminal =
     selected?.status === "ACCEPTED" || selected?.status === "REJECTED";
   const receipt = useResearch(
@@ -256,9 +278,20 @@ export function ModelRevisionProposalReview({
         ) : (
           <PendingOrError error={undefined} retry={state.retry} />
         )
+      ) : missingLinked && !linked.data && !linked.error ? (
+        <PendingOrError retry={linked.retry} />
+      ) : selectedId && !selected && !proposals.length ? (
+        <EmptyState
+          title="Linked proposal unavailable"
+          description="This proposal could not be verified for the selected company, model and listing."
+        />
       ) : proposals.length === 0 ? (
         <EmptyState
-          title="No model proposals for this company"
+          title={
+            modelId
+              ? "No proposals for this model"
+              : "No model proposals for this company"
+          }
           description="Agent-authored changes appear here after submission. Imported Sheets packages and accepted revisions remain in their existing model history."
         />
       ) : (

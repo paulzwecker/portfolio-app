@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openModelSection } from "./fixtures/model-section";
 
 const companyId = "11111111-1111-4111-8111-111111111111";
 const proposalId = "22222222-2222-4222-8222-222222222222";
@@ -222,7 +223,7 @@ test("model proposal review previews and requires an explicit confirmed decision
   });
 
   await page.goto(`/company/${companyId}?view=valuation`);
-  await page.getByText("Model proposals", { exact: true }).click();
+  await openModelSection(page, "Reviews");
   await expect(
     page.getByRole("heading", { name: "Agent model proposals" }),
   ).toBeVisible();
@@ -262,7 +263,7 @@ test("model proposal review previews and requires an explicit confirmed decision
   await page.getByRole("button", { name: "Confirm acceptance" }).click();
   await expect(page.getByText(/Acceptance recorded/)).toBeVisible();
   await page.reload();
-  await page.getByText("Model proposals", { exact: true }).click();
+  await openModelSection(page, "Reviews");
   await expect(page.getByText(/Acceptance recorded/)).toBeVisible();
   const impact = page.getByRole("region", {
     name: "Valuation impact at the comparison price",

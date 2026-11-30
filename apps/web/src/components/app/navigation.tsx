@@ -7,6 +7,7 @@ import {
   Building2,
   ClipboardList,
   Home,
+  ChartNoAxesCombined,
   Menu,
   X,
   Settings2,
@@ -250,12 +251,20 @@ function NavigationLinks({
                 : item.match(pathname) &&
                   !(
                     item.label === "Portfolio" &&
-                    hash === "#portfolio-rank-heading"
+                    (hash === "#portfolio-rank-heading" ||
+                      hash === "#portfolio-models")
                   )
             }
             onNavigate={onNavigate}
           />
         ))}
+        <NavigationLink
+          href="/portfolio#portfolio-models"
+          label="Financial models"
+          icon={ChartNoAxesCombined}
+          active={pathname === "/portfolio" && hash === "#portfolio-models"}
+          onNavigate={onNavigate}
+        />
       </NavigationGroup>
       <NavigationGroup title="Research">
         {researchItems.map((item) => (

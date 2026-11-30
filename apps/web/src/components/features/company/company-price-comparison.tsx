@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { companyResearchHref } from "./company-navigation";
 import { useSearchParams } from "next/navigation";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -47,7 +50,8 @@ export function CompanyPriceComparison({
   allowRange?: boolean;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
-  const requested = useSearchParams()?.get("model");
+  const queryParams = useSearchParams();
+  const requested = queryParams?.get("model");
   const [range, setRange] = useState<HistoricalRange>("ALL");
   const history = valuationState.data;
   const query = new URLSearchParams({
@@ -201,6 +205,23 @@ export function CompanyPriceComparison({
             </button>
           )}
         </p>
+      )}
+      {selected && history && (
+        <Link
+          href={
+            companyResearchHref(history.company_id, {
+              view: "valuation",
+              listingId: market.listing.id,
+              modelId: selected.modelId,
+              fromPortfolio: queryParams?.get("from") === "portfolio",
+              backToModels: queryParams?.get("back") === "models",
+            }) + "#valuation-workspace"
+          }
+          className="inline-flex min-h-9 max-w-full items-center gap-1.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-ring"
+        >
+          Open model <ArrowUpRight aria-hidden="true" className="size-4" />
+          <span className="sr-only">{selected.label}</span>
+        </Link>
       )}
       {selected && (
         <details className="border-t pt-2 text-xs text-muted-foreground">

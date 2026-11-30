@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -200,29 +200,34 @@ export function AnalystEvidencePanel({
     state === undefined,
   );
   const evidence = state ?? ownEvidence;
+  const query = useSearchParams();
+  const revision = query?.get("evidenceRevision") || null;
+  const requested = metricKey(query?.get("metric") ?? initialMetric ?? "");
+  const sourceRows = (evidence.data ?? []).filter(
+    (row) => !revision || row.revision_id === revision,
+  );
+  const annualNeeded =
+    !revision || sourceRows.some((row) => metricKey(row.metric) === "revenue");
+  function selectMetric(metric: string | null, companyWide = false) {
+    const url = new URL(window.location.href);
+    if (metric) url.searchParams.set("metric", metric);
+    else url.searchParams.delete("metric");
+    if (companyWide) url.searchParams.delete("evidenceRevision");
+    url.hash = "consensus-estimates";
+    window.history.pushState(null, "", url);
+  }
   const annual = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-statements?period_type=ANNUAL&period_limit=10`,
     isCompanyFinancialStatements,
+    0,
+    annualNeeded,
   );
   const quarterly = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-statements?period_type=QUARTERLY&period_limit=16`,
     isCompanyFinancialStatements,
+    0,
+    !revision,
   );
-  const [requested, setRequested] = useState(initialMetric ?? "");
-  useEffect(() => {
-    function followMetric() {
-      const value = new URLSearchParams(window.location.search).get("metric");
-      if (value) setRequested(metricKey(value));
-    }
-    followMetric();
-    window.addEventListener("popstate", followMetric);
-    window.addEventListener("hashchange", followMetric);
-    return () => {
-      window.removeEventListener("popstate", followMetric);
-      window.removeEventListener("hashchange", followMetric);
-    };
-  }, []);
-  const sourceRows = evidence.data ?? [];
   const annualData =
     annual.data?.company_id === companyId &&
     annual.data.period_type === "ANNUAL"
@@ -236,10 +241,9 @@ export function AnalystEvidencePanel({
   const grouped = evidenceGroups(sourceRows).map((group) =>
     withReportedSales(group, annualData),
   );
-  const financial = [
-    ...statementGroups(annualData),
-    ...statementGroups(quarterlyData),
-  ];
+  const financial = revision
+    ? []
+    : [...statementGroups(annualData), ...statementGroups(quarterlyData)];
   const options = new Map<string, string>();
   for (const group of [
     ...grouped,
@@ -262,7 +266,7 @@ export function AnalystEvidencePanel({
       )
       .map((row) => metricKey(row.metric)),
   );
-  for (const data of [annualData, quarterlyData]) {
+  for (const data of revision ? [] : [annualData, quarterlyData]) {
     if (!data) continue;
     for (const provider of data.consensus?.providers ?? []) {
       for (const period of provider.periods) {
@@ -278,9 +282,8 @@ export function AnalystEvidencePanel({
       }
     }
   }
-  const active = options.has(metricKey(requested))
-    ? metricKey(requested)
-    : [...options.keys()][0];
+  const active = requested || [...options.keys()][0];
+  const unavailableMetric = Boolean(requested && !options.has(requested));
   const groups = grouped.filter((group) => metricKey(group.metric) === active);
   const statement = financial.filter(
     (group) => metricKey(group.metric) === active,
@@ -314,18 +317,26 @@ export function AnalystEvidencePanel({
       failed: !!evidence.error,
       retry: evidence.retry,
     },
-    {
-      name: "annual statements",
-      loaded: !!annualData,
-      failed: !!annual.error || (!!annual.data && !annualData),
-      retry: annual.retry,
-    },
-    {
-      name: "quarterly statements",
-      loaded: !!quarterlyData,
-      failed: !!quarterly.error || (!!quarterly.data && !quarterlyData),
-      retry: quarterly.retry,
-    },
+    ...(annualNeeded
+      ? [
+          {
+            name: "annual statements",
+            loaded: !!annualData,
+            failed: !!annual.error || (!!annual.data && !annualData),
+            retry: annual.retry,
+          },
+        ]
+      : []),
+    ...(!revision
+      ? [
+          {
+            name: "quarterly statements",
+            loaded: !!quarterlyData,
+            failed: !!quarterly.error || (!!quarterly.data && !quarterlyData),
+            retry: quarterly.retry,
+          },
+        ]
+      : []),
   ];
   const failed = sources.filter((source) => source.failed);
   const loading = sources.some((source) => !source.loaded && !source.failed);
@@ -348,6 +359,17 @@ export function AnalystEvidencePanel({
         Checking analyst coverage…
       </p>
     );
+  } else if (unavailableMetric || (revision && !options.size)) {
+    coverage = (
+      <p
+        role="status"
+        className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground"
+      >
+        {revision
+          ? "No current evidence matches this metric and model revision."
+          : "No current figures match the requested metric for this company."}
+      </p>
+    );
   } else if (gap) {
     coverage = (
       <p
@@ -360,15 +382,34 @@ export function AnalystEvidencePanel({
   }
   return (
     <div className="space-y-4">
-      {options.size > 1 && (
+      {revision && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="font-medium">Selected model revision</span>
+          <button
+            type="button"
+            className="text-primary underline underline-offset-4"
+            onClick={() =>
+              selectMetric(options.has(active) ? active : null, true)
+            }
+          >
+            Show company-wide history
+          </button>
+        </div>
+      )}
+      {(options.size > 1 || (options.size > 0 && unavailableMetric)) && (
         <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
           Metric
           <select
             aria-label="Metric history"
             value={active}
-            onChange={(event) => setRequested(event.target.value)}
+            onChange={(event) => selectMetric(event.target.value)}
             className="min-h-10 min-w-0 max-w-full rounded-md border bg-card px-3"
           >
+            {unavailableMetric && (
+              <option value={requested} disabled>
+                {requested.replaceAll("_", " ")} · Unavailable
+              </option>
+            )}
             {[...options].map(([key, label]) => (
               <option key={key} value={key}>
                 {label}

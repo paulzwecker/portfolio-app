@@ -28,6 +28,8 @@ export function CompanyResearchLink({
         view,
         listingId: sameCompany ? query.get("listing") : null,
         fromPortfolio: sameCompany && query.get("from") === "portfolio",
+        backToModels: sameCompany && query.get("back") === "models",
+        modelId: sameCompany ? query.get("model") : null,
       })}
     >
       {children}

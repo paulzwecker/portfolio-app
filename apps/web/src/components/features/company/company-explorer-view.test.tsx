@@ -19,6 +19,12 @@ import { FinancialOutputComparison } from "@/components/features/modeling/financ
 describe("Company Explorer view contracts", () => {
   it("routes legacy section links into their focused company views", () => {
     expect(companyViewFromLocation("", "#canonical-models")).toBe("valuation");
+    expect(companyViewFromLocation("", "#model-proposals-title")).toBe(
+      "valuation",
+    );
+    expect(companyViewFromLocation("", "#valuation-workspace")).toBe(
+      "valuation",
+    );
     expect(companyViewFromLocation("", "#source-documents")).toBe("research");
     expect(companyViewFromLocation("", "#reported-fundamentals")).toBe(
       "financials",
@@ -159,7 +165,6 @@ describe("Company Explorer view contracts", () => {
     expect(html).toContain("$70.00");
     expect(html).toContain("$95.00");
     expect(html).toContain("Changed");
-    expect(html).toContain("No target");
-    expect(html).toContain("No target");
+    expect(html.match(/>Unavailable</g)).toHaveLength(4);
   });
 });

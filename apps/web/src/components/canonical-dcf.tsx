@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  DraftScenarioSwitch,
+  ForecastYear,
+  RatioField,
+  useDraftProtection,
+  type EditorIntegration,
+} from "@/components/features/modeling/assumption-editor-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +31,14 @@ import {
   type FinancialModelRevision,
   type FinancialModelRevisionCreate,
 } from "@/lib/domain-contracts";
-import { date, formatCurrency, formatNumber, percent } from "@/lib/display";
+import { sameDecimal, shiftDecimal } from "@/lib/model-decimal";
+import {
+  date,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+  percent,
+} from "@/lib/display";
 import {
   FinancialOutputComparison,
   type ComparableFinancialOutputs,
@@ -55,6 +69,7 @@ type DraftScenario = {
   year10_ufcf_growth: string;
   rationale: string;
   years: DraftYear[];
+  tail_ufcf_growth?: { forecast_year: number; ufcf_growth: string }[];
 };
 
 type ValuationListing = {
@@ -97,7 +112,6 @@ const yearFields: Array<[YearField, string]> = [
   ["nwc_to_revenue", "NWC / revenue"],
   ["discount_rate", "Discount rate"],
 ];
-const modelUnits = "Enter ratios as decimals; for example, 0.12 means 12%.";
 
 function emptyDraft(): DcfDraft {
   return {
@@ -133,7 +147,9 @@ function emptyDraft(): DcfDraft {
   };
 }
 
-function draftFromRevision(revision: FinancialModelRevision): DcfDraft {
+export function dcfDraftFromRevision(
+  revision: FinancialModelRevision,
+): DcfDraft {
   return {
     rationale: "",
     source: "",
@@ -153,6 +169,16 @@ function draftFromRevision(revision: FinancialModelRevision): DcfDraft {
       terminal_growth: scenario.terminal_growth,
       year10_ufcf_growth: scenario.year10_ufcf_growth,
       rationale: scenario.rationale,
+      ...(scenario.tail_ufcf_growth
+        ? {
+            tail_ufcf_growth: scenario.tail_ufcf_growth.map(
+              ({ forecast_year, ufcf_growth }) => ({
+                forecast_year,
+                ufcf_growth,
+              }),
+            ),
+          }
+        : {}),
       years: scenario.years.map((year) => ({
         forecast_year: year.forecast_year,
         revenue_growth: year.revenue_growth,
@@ -201,14 +227,17 @@ function OutputComparison({
   previous,
   proposed,
   currency,
+  enterprise = false,
 }: {
   previous: OutputComparable | null;
   proposed: OutputComparable;
+  enterprise?: boolean;
   currency: string;
 }) {
   return (
     <FinancialOutputComparison
       previous={previous}
+      returnLabel={enterprise ? "Expected enterprise IRR" : undefined}
       output={proposed}
       currency={currency}
     />
@@ -477,7 +506,7 @@ function RevisionInspection({
                       <span>Year {projection.forecast_year}</span>
                       {projection.forecast_year > 5 && (
                         <span className="text-muted-foreground">
-                          UFCF-only fade; detailed lines not modeled
+                          UFCF-only period
                         </span>
                       )}
                     </div>
@@ -505,7 +534,11 @@ function RevisionInspection({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground">UFCF growth</dt>
+                        <dt className="text-muted-foreground">
+                          {projection.forecast_year <= 5
+                            ? "Revenue growth"
+                            : "UFCF growth"}
+                        </dt>
                         <dd className="mt-0.5 tabular-nums">
                           {percent(projection.revenue_growth)}
                         </dd>
@@ -545,73 +578,193 @@ function ScenarioEditor({
   scenario: DraftScenario;
   onChange: (next: DraftScenario) => void;
 }) {
-  return (
-    <details className="rounded-lg border p-4">
-      <summary className="cursor-pointer text-sm font-semibold">
-        {scenario.scenario} scenario · 5-year operating assumptions
-      </summary>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <DecimalField
-          label="Scenario probability"
-          value={scenario.probability}
-          onChange={(probability) => onChange({ ...scenario, probability })}
-        />
-        <DecimalField
-          label="Terminal growth"
-          value={scenario.terminal_growth}
-          onChange={(terminal_growth) =>
-            onChange({ ...scenario, terminal_growth })
-          }
-        />
-        <DecimalField
-          label="Year 10 UFCF growth target"
-          value={scenario.year10_ufcf_growth}
-          onChange={(year10_ufcf_growth) =>
-            onChange({ ...scenario, year10_ufcf_growth })
-          }
-        />
-      </div>
-      <label className="mt-3 block space-y-1.5 text-xs">
-        <span className="font-medium">Scenario rationale</span>
-        <textarea
-          required
-          minLength={1}
-          value={scenario.rationale}
-          onChange={(event) =>
-            onChange({ ...scenario, rationale: event.target.value })
-          }
-          rows={2}
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-        />
-      </label>
-      <div className="mt-4 space-y-2">
-        {scenario.years.map((year, index) => (
-          <details
-            key={year.forecast_year}
-            className="rounded-md bg-secondary/40 p-3"
-          >
-            <summary className="cursor-pointer text-xs font-medium">
-              Year {year.forecast_year}
-            </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {yearFields.map(([field, label]) => (
-                <DecimalField
-                  key={field}
-                  label={label}
-                  value={year[field]}
-                  onChange={(value) => {
-                    const years = [...scenario.years];
-                    years[index] = { ...year, [field]: value };
-                    onChange({ ...scenario, years });
-                  }}
-                />
-              ))}
-            </div>
-          </details>
-        ))}
-      </div>
-    </details>
+  const [forecastYear, setForecastYear] = useState(1);
+  const year = scenario.years.find((row) => row.forecast_year === forecastYear);
+  const tail = scenario.tail_ufcf_growth?.find(
+    (row) => row.forecast_year === forecastYear,
   );
+  const updateTail = (forecast_year: number, ufcf_growth: string) => {
+    onChange({
+      ...scenario,
+      tail_ufcf_growth: scenario.tail_ufcf_growth?.map((row) =>
+        row.forecast_year === forecast_year ? { ...row, ufcf_growth } : row,
+      ),
+      ...(forecast_year === 10 ? { year10_ufcf_growth: ufcf_growth } : {}),
+    });
+  };
+  const field = ([name, label]: [YearField, string]) =>
+    year && (
+      <RatioField
+        key={name}
+        label={label}
+        value={year[name]}
+        onChange={(v) =>
+          onChange({
+            ...scenario,
+            years: scenario.years.map((row) =>
+              row.forecast_year === forecastYear ? { ...row, [name]: v } : row,
+            ),
+          })
+        }
+      />
+    );
+  return (
+    <section className="space-y-4" aria-label="Scenario assumptions">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h4 className="text-base font-semibold">
+          {scenario.scenario[0] + scenario.scenario.slice(1).toLowerCase()} case
+          assumptions
+        </h4>
+        <ForecastYear
+          value={forecastYear}
+          years={[...scenario.years, ...(scenario.tail_ufcf_growth ?? [])]
+            .map((row) => row.forecast_year)
+            .sort((a, b) => a - b)}
+          onChange={setForecastYear}
+        />
+      </div>
+      <div key={forecastYear} className="space-y-3">
+        {year && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {yearFields
+                .filter(([key]) =>
+                  [
+                    "revenue_growth",
+                    "ebit_margin",
+                    "capex_to_revenue",
+                  ].includes(key),
+                )
+                .map(field)}
+            </div>
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Tax, working capital &amp; discount rate
+              </summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {yearFields
+                  .filter(
+                    ([key]) =>
+                      ![
+                        "revenue_growth",
+                        "ebit_margin",
+                        "capex_to_revenue",
+                      ].includes(key),
+                  )
+                  .map(field)}
+              </div>
+            </details>
+          </>
+        )}
+        {tail && (
+          <RatioField
+            label="Free cash flow growth"
+            value={tail.ufcf_growth}
+            onChange={(v) => updateTail(forecastYear, v)}
+          />
+        )}
+      </div>
+      <details className="rounded-lg border p-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Scenario weight &amp; terminal assumptions
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <RatioField
+            label="Scenario probability"
+            value={scenario.probability}
+            onChange={(probability) => onChange({ ...scenario, probability })}
+          />
+          <RatioField
+            label="Terminal growth"
+            value={scenario.terminal_growth}
+            onChange={(terminal_growth) =>
+              onChange({ ...scenario, terminal_growth })
+            }
+          />
+          <RatioField
+            label="Year 10 free cash flow growth"
+            value={scenario.year10_ufcf_growth}
+            onChange={(v) =>
+              scenario.tail_ufcf_growth
+                ? updateTail(10, v)
+                : onChange({ ...scenario, year10_ufcf_growth: v })
+            }
+          />
+        </div>
+        <label className="mt-3 block space-y-1 text-xs font-medium">
+          Scenario rationale
+          <textarea
+            rows={2}
+            value={scenario.rationale}
+            onChange={(e) =>
+              onChange({ ...scenario, rationale: e.target.value })
+            }
+            className="block w-full rounded-md border bg-background p-2 text-sm"
+          />
+        </label>
+      </details>
+    </section>
+  );
+}
+
+function assumptionChanges(editor: EditorState) {
+  if (!editor.model) return [];
+  const prior = dcfDraftFromRevision(editor.model.current_revision);
+  const changes: { label: string; before: string; after: string }[] = [];
+  const record = (label: string, from: string, to: string, ratio = true) => {
+    const before = shiftDecimal(from, ratio ? 2 : 0) + (ratio ? "%" : "");
+    const after = shiftDecimal(to, ratio ? 2 : 0) + (ratio ? "%" : "");
+    if (before !== after) changes.push({ label, before, after });
+  };
+  for (const [key, label] of baseFields)
+    record(
+      label,
+      prior.base[key],
+      editor.draft.base[key],
+      !["base_revenue", "net_cash_debt", "diluted_shares"].includes(key),
+    );
+  for (const scenario of editor.draft.scenarios) {
+    const accepted = prior.scenarios.find(
+      (row) => row.scenario === scenario.scenario,
+    )!;
+    const prefix =
+      scenario.scenario[0] + scenario.scenario.slice(1).toLowerCase();
+    for (const [key, label] of [
+      ["probability", "weight"],
+      ["terminal_growth", "terminal growth"],
+      ["year10_ufcf_growth", "year 10 growth"],
+    ] as const)
+      record(`${prefix} · ${label}`, accepted[key], scenario[key]);
+    if (accepted.rationale !== scenario.rationale)
+      changes.push({
+        label: `${prefix} · rationale`,
+        before: accepted.rationale,
+        after: scenario.rationale,
+      });
+    for (const year of scenario.years) {
+      const old = accepted.years.find(
+        (row) => row.forecast_year === year.forecast_year,
+      )!;
+      for (const [key, label] of yearFields)
+        record(
+          `${prefix} · Year ${year.forecast_year} · ${label}`,
+          old[key],
+          year[key],
+        );
+    }
+    for (const year of scenario.tail_ufcf_growth ?? []) {
+      const old = accepted.tail_ufcf_growth?.find(
+        (row) => row.forecast_year === year.forecast_year,
+      );
+      if (old && year.forecast_year !== 10)
+        record(
+          `${prefix} · Year ${year.forecast_year} · Free cash flow growth`,
+          old.ufcf_growth,
+          year.ufcf_growth,
+        );
+    }
+  }
+  return changes;
 }
 
 function ModelEditor({
@@ -619,6 +772,7 @@ function ModelEditor({
   editor,
   listings,
   busy,
+  needsReload,
   error,
   cancel,
   reload,
@@ -629,6 +783,7 @@ function ModelEditor({
   editor: EditorState;
   listings: ValuationListing[];
   busy: boolean;
+  needsReload: boolean;
   error: string | null;
   cancel: () => void;
   reload: () => void;
@@ -664,6 +819,16 @@ function ModelEditor({
     message: string;
   } | null>(null);
   const [selectedScenario, setSelectedScenario] = useState<DcfScenario>("BASE");
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
+  const reviewing = reviewKey === requestKey;
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    reviewHeading.current?.focus({ preventScroll: true });
+  }, [reviewing]);
+  const changes = reviewing ? assumptionChanges(editor) : [];
+  const activeScenarioIndex = editor.draft.scenarios.findIndex(
+    (row) => row.scenario === selectedScenario,
+  );
   const activePreview =
     previewState?.key === requestKey ? previewState.data : null;
   const previewError =
@@ -683,6 +848,7 @@ function ModelEditor({
           signal: controller.signal,
         });
         const result: unknown = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok) {
           setPreviewIssue({
             key: requestKey,
@@ -693,13 +859,22 @@ function ModelEditor({
                 ? String(result.detail)
                 : "The draft could not be recalculated.",
           });
-        } else if (!isFinancialModelCalculationPreview(result)) {
+        } else if (
+          !isFinancialModelCalculationPreview(result) ||
+          result.model_id !== (editor.model?.id ?? null) ||
+          result.base_revision_id !==
+            (editor.model?.current_revision_id ?? null) ||
+          result.current_revision_id !==
+            (editor.model?.current_revision_id ?? null) ||
+          result.model_currency !== editor.currency
+        ) {
           setPreviewIssue({
             key: requestKey,
             message:
               "The calculation response failed contract validation. Reload before accepting.",
           });
         } else {
+          setPreviewIssue(null);
           setPreviewState({ key: requestKey, data: result });
         }
       } catch {
@@ -715,9 +890,23 @@ function ModelEditor({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [inputsComplete, previewPath, requestKey]);
+  }, [
+    inputsComplete,
+    previewPath,
+    requestKey,
+    editor.model?.id,
+    editor.model?.current_revision_id,
+    editor.currency,
+  ]);
 
-  const updateBase = (field: BaseField, value: string) =>
+  const resetCalculation = () => {
+    setPreviewState(null);
+    setPreviewIssue(null);
+    setReviewKey(null);
+  };
+  const updateBase = (field: BaseField, value: string) => {
+    if (value === editor.draft.base[field]) return;
+    resetCalculation();
     onChange({
       ...editor,
       draft: {
@@ -725,13 +914,24 @@ function ModelEditor({
         base: { ...editor.draft.base, [field]: value },
       },
     });
+  };
   const updateScenario = (index: number, next: DraftScenario) => {
+    if (JSON.stringify(next) === JSON.stringify(editor.draft.scenarios[index]))
+      return;
+    resetCalculation();
     const scenarios = [...editor.draft.scenarios];
     scenarios[index] = next;
     onChange({ ...editor, draft: { ...editor.draft, scenarios } });
   };
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    if (!activePreview || previewBusy || busy) {
+    if (
+      needsReload ||
+      !reviewing ||
+      !activePreview ||
+      previewBusy ||
+      busy ||
+      !editor.draft.rationale.trim()
+    ) {
       event.preventDefault();
       return;
     }
@@ -742,170 +942,329 @@ function ModelEditor({
       onSubmit={handleSubmit}
       className="space-y-5 rounded-xl border bg-card p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="font-semibold">
-            {editor.model
-              ? "Append a DCF revision"
-              : "Create the first DCF model"}
-          </h3>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Edit the supported assumptions and inspect the API calculation
-            before accepting. A successful accept appends an immutable revision.
-          </p>
-        </div>
-        <Button type="button" variant="outline" onClick={cancel}>
-          Cancel
-        </Button>
-      </div>
-      {!editor.model && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-xs">
-            <span className="font-medium">Model name</span>
-            <input
-              required
-              value={editor.name}
-              onChange={(event) =>
-                onChange({ ...editor, name: event.target.value })
-              }
-              className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="block space-y-1.5 text-xs">
-            <span className="font-medium">Valuation listing</span>
-            <select
-              required
-              value={editor.listingId}
-              onChange={(event) =>
-                onChange({ ...editor, listingId: event.target.value })
-              }
-              className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              <option value="">Select listing</option>
-              {listings.map((listing) => (
-                <option key={listing.id} value={listing.id}>
-                  {listing.ticker} · {listing.venue} ·{" "}
-                  {listing.currency ?? "currency unknown"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1.5 text-xs sm:col-span-2">
-            <span className="font-medium">Model currency</span>
-            <input
-              required
-              minLength={3}
-              maxLength={3}
-              pattern="[A-Z]{3}"
-              value={editor.currency}
-              onChange={(event) =>
-                onChange({
-                  ...editor,
-                  currency: event.target.value.toUpperCase(),
-                })
-              }
-              placeholder="Select an explicit ISO currency, for example USD"
-              className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm sm:max-w-xs"
-            />
-          </label>
-        </div>
-      )}
-      {editor.model && (
-        <div className="flex flex-wrap gap-2 text-xs">
-          <Badge variant="outline">
-            {editor.model.model_name} · {editor.model.model_currency}
-          </Badge>
-          <Badge variant="outline">
-            {editor.model.valuation_listing.ticker} ·{" "}
-            {editor.model.valuation_listing.venue}
-          </Badge>
-          <Badge variant="outline">
-            Based on revision {editor.model.current_revision.revision_number}
-          </Badge>
-        </div>
-      )}
-      <section className="space-y-3">
-        <div>
-          <h4 className="text-sm font-medium">
-            Base-year and valuation inputs
-          </h4>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Revenue and shares are in billions, following the reference model
-            units. {modelUnits}
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {baseFields.map(([field, label]) => (
-            <DecimalField
-              key={field}
-              label={label}
-              value={editor.draft.base[field]}
-              onChange={(value) => updateBase(field, value)}
-            />
-          ))}
-        </div>
-      </section>
-      <section className="space-y-3">
-        <div>
-          <h4 className="text-sm font-medium">Bear, Base and Bull scenarios</h4>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Probabilities must sum exactly to 1. Years 6–10 fade UFCF growth;
-            detailed operating lines are intentionally not editable beyond Year
-            5.
-          </p>
-        </div>
-        <div className="space-y-3">
-          {editor.draft.scenarios.map((scenario, index) => (
-            <ScenarioEditor
-              key={scenario.scenario}
-              scenario={scenario}
-              onChange={(next) => updateScenario(index, next)}
-            />
-          ))}
-        </div>
-      </section>
-      <section
-        aria-label="Draft calculation preview"
-        className="space-y-4 rounded-lg border bg-background p-3 sm:p-4"
-      >
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h4 className="text-sm font-semibold">Draft calculation</h4>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Deterministic UFCF DCF preview from the canonical API. Previewing
-              does not create or update a revision.
+            <h3 className="font-semibold" tabIndex={-1} ref={reviewHeading}>
+              {editor.model
+                ? reviewing
+                  ? "Review model revision"
+                  : "Draft assumptions"
+                : reviewing
+                  ? "Review first revision"
+                  : "Create discounted cash flow model"}
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              {editor.model
+                ? `${editor.model.valuation_listing.ticker} · ${editor.currency} · Based on accepted revision ${editor.model.current_revision.revision_number}`
+                : "Set the listing, operating assumptions and scenario weights."}
             </p>
           </div>
-          {activePreview && (
-            <Badge
-              variant={
-                activePreview.outputs.status === "COMPLETE"
-                  ? "outline"
-                  : "secondary"
-              }
-            >
-              {activePreview.outputs.status} · price{" "}
-              {activePreview.outputs.price_status.replaceAll("_", " ")}
-            </Badge>
-          )}
+          <Button type="button" variant="outline" onClick={cancel}>
+            Cancel
+          </Button>
         </div>
-        {!inputsComplete && (
-          <p className="text-xs text-muted-foreground">
-            Complete every base, scenario and Year 1–5 assumption, then enter a
-            rationale for each scenario to calculate this draft.
-          </p>
+        {!reviewing && !editor.model && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1.5 text-xs">
+              <span className="font-medium">Model name</span>
+              <input
+                required
+                value={editor.name}
+                onChange={(event) =>
+                  onChange({ ...editor, name: event.target.value })
+                }
+                className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1.5 text-xs">
+              <span className="font-medium">Valuation listing</span>
+              <select
+                required
+                value={editor.listingId}
+                onChange={(event) =>
+                  onChange({ ...editor, listingId: event.target.value })
+                }
+                className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
+              >
+                <option value="">Select listing</option>
+                {listings.map((listing) => (
+                  <option key={listing.id} value={listing.id}>
+                    {listing.ticker} · {listing.venue} ·{" "}
+                    {listing.currency ?? "currency unknown"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1.5 text-xs sm:col-span-2">
+              <span className="font-medium">Model currency</span>
+              <input
+                required
+                minLength={3}
+                maxLength={3}
+                pattern="[A-Z]{3}"
+                value={editor.currency}
+                onChange={(event) =>
+                  onChange({
+                    ...editor,
+                    currency: event.target.value.toUpperCase(),
+                  })
+                }
+                placeholder="Select an explicit ISO currency, for example USD"
+                className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm sm:max-w-xs"
+              />
+            </label>
+          </div>
         )}
-        {previewBusy && (
-          <p role="status" className="text-xs text-muted-foreground">
-            Recalculating projections and normalized outputs…
-          </p>
+        {!reviewing && activeScenarioIndex >= 0 && (
+          <>
+            <DraftScenarioSwitch
+              value={selectedScenario}
+              onChange={setSelectedScenario}
+            />
+            <ScenarioEditor
+              key={selectedScenario}
+              scenario={editor.draft.scenarios[activeScenarioIndex]}
+              onChange={(next) => updateScenario(activeScenarioIndex, next)}
+            />
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Base year, capital &amp; shares
+              </summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {baseFields.map(([key, label]) =>
+                  ["base_revenue", "net_cash_debt", "diluted_shares"].includes(
+                    key,
+                  ) ? (
+                    <DecimalField
+                      key={key}
+                      label={label}
+                      value={editor.draft.base[key]}
+                      onChange={(value) => updateBase(key, value)}
+                    />
+                  ) : (
+                    <RatioField
+                      key={key}
+                      label={label}
+                      value={editor.draft.base[key]}
+                      onChange={(value) => updateBase(key, value)}
+                    />
+                  ),
+                )}
+              </div>
+            </details>
+          </>
         )}
-        {previewError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
-            <p role="alert" className="text-xs text-destructive">
-              {previewError}
+        {reviewing && editor.model && (
+          <section className="space-y-2" aria-label="Assumption changes">
+            <h4 className="text-sm font-semibold">Assumption changes</h4>
+            {changes.length ? (
+              <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border">
+                {changes.map((row) => (
+                  <li
+                    key={row.label}
+                    className="flex flex-wrap justify-between gap-2 p-2.5 text-xs"
+                  >
+                    <span>{row.label}</span>
+                    <span className="break-words tabular-nums">
+                      <span className="text-muted-foreground">
+                        {row.before}
+                      </span>{" "}
+                      → <strong>{row.after}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                The draft uses the accepted assumptions.
+              </p>
+            )}
+          </section>
+        )}
+        <section
+          aria-label="Draft calculation preview"
+          className="space-y-4 rounded-lg border bg-background p-3 sm:p-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold">
+                {reviewing ? "Accepted vs. proposed" : "Draft impact"}
+              </h4>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {reviewing
+                  ? "Review the valuation before recording your decision."
+                  : "Recalculates as you edit."}
+              </p>
+            </div>
+            {activePreview && (
+              <Badge
+                variant={
+                  activePreview.outputs.status === "COMPLETE"
+                    ? "outline"
+                    : "secondary"
+                }
+              >
+                {activePreview.outputs.status} · price{" "}
+                {activePreview.outputs.price_status.replaceAll("_", " ")}
+              </Badge>
+            )}
+          </div>
+          {!inputsComplete && (
+            <p className="text-xs text-muted-foreground">
+              Complete every base, scenario and Year 1–5 assumption, then enter
+              a rationale for each scenario to calculate this draft.
             </p>
-            {editor.model && /changed|conflict/i.test(previewError) && (
+          )}
+          {previewBusy && (
+            <p role="status" className="text-xs text-muted-foreground">
+              Recalculating projections and normalized outputs…
+            </p>
+          )}
+          {previewError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
+              <p role="alert" className="text-xs text-destructive">
+                {previewError}
+              </p>
+              {editor.model && /changed|conflict/i.test(previewError) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={reload}
+                >
+                  Reload current revision
+                </Button>
+              )}
+            </div>
+          )}
+          {activePreview && (
+            <>
+              <div>
+                {reviewing ? (
+                  <OutputComparison
+                    previous={editor.model?.current_revision.outputs ?? null}
+                    proposed={activePreview.outputs}
+                    enterprise={
+                      activePreview.outputs.return_methodology.perspective ===
+                      "ENTERPRISE"
+                    }
+                    currency={activePreview.model_currency}
+                  />
+                ) : (
+                  <dl className="grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        Weighted fair value / share
+                      </dt>
+                      <dd className="text-lg font-semibold tabular-nums">
+                        {amount(
+                          activePreview.outputs.weighted_fv,
+                          activePreview.model_currency,
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        {activePreview.outputs.return_methodology
+                          .perspective === "ENTERPRISE"
+                          ? "Enterprise IRR"
+                          : "Expected cash flow IRR"}
+                      </dt>
+                      <dd className="text-lg font-semibold tabular-nums">
+                        {formatPercent(
+                          activePreview.outputs.expected_cash_flow_irr,
+                          2,
+                          "Unavailable",
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+                {reviewing &&
+                  editor.model &&
+                  editor.model.current_revision.outputs.price_observation_id !==
+                    activePreview.outputs.price_observation_id && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      The accepted revision and the draft use different price
+                      observations. Price-dependent returns reflect both the
+                      quote and the assumptions.
+                    </p>
+                  )}
+                {(activePreview.outputs.price_unavailable_reason ||
+                  activePreview.outputs.irr_unavailable_reason) && (
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    {activePreview.outputs.price_unavailable_reason ??
+                      activePreview.outputs.irr_unavailable_reason}
+                  </p>
+                )}
+              </div>
+              {reviewing && (
+                <details className="space-y-2 rounded-md border p-3">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Ten-year projection comparison
+                  </summary>
+                  <div className="my-2">
+                    <DraftScenarioSwitch
+                      label="Projection scenario"
+                      value={selectedScenario}
+                      onChange={setSelectedScenario}
+                    />
+                  </div>
+                  <ProjectionReview
+                    model={editor.model}
+                    preview={activePreview}
+                    scenarioName={selectedScenario}
+                  />
+                </details>
+              )}
+            </>
+          )}
+        </section>
+        {reviewing && (
+          <>
+            <label className="block space-y-1.5 text-xs">
+              <span className="font-medium">
+                Source URL or reference (optional)
+              </span>
+              <input
+                value={editor.draft.source}
+                onChange={(event) =>
+                  onChange({
+                    ...editor,
+                    draft: { ...editor.draft, source: event.target.value },
+                  })
+                }
+                maxLength={1000}
+                placeholder="Filing, transcript, research note or source URL"
+                className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1.5 text-xs">
+              <span className="font-medium">Revision rationale</span>
+              <textarea
+                required
+                minLength={1}
+                maxLength={4000}
+                value={editor.draft.rationale}
+                onChange={(event) =>
+                  onChange({
+                    ...editor,
+                    draft: { ...editor.draft, rationale: event.target.value },
+                  })
+                }
+                rows={3}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </label>
+          </>
+        )}
+        {error && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
+            <p role="alert" className="text-sm">
+              {error}
+            </p>
+            {needsReload && (
               <Button
                 type="button"
                 variant="outline"
@@ -917,150 +1276,83 @@ function ModelEditor({
             )}
           </div>
         )}
-        {activePreview && (
-          <>
-            <div>
-              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                <h5 className="text-xs font-semibold">
-                  Normalized output consequences
-                </h5>
-                <span className="text-[11px] text-muted-foreground">
-                  {editor.model
-                    ? `Accepted revision ${editor.model.current_revision.revision_number} → draft`
-                    : "First revision · no accepted baseline"}
-                </span>
-              </div>
-              <OutputComparison
-                previous={editor.model?.current_revision.outputs ?? null}
-                proposed={activePreview.outputs}
-                currency={activePreview.model_currency}
-              />
-              {(activePreview.outputs.price_unavailable_reason ||
-                activePreview.outputs.irr_unavailable_reason) && (
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  {activePreview.outputs.price_unavailable_reason ??
-                    activePreview.outputs.irr_unavailable_reason}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h5 className="text-xs font-semibold">
-                    Ten-year projections
-                  </h5>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Years 6–10 contain UFCF growth only in this methodology.
-                  </p>
-                </div>
-                <div
-                  className="flex gap-1"
-                  role="group"
-                  aria-label="Projection scenario"
-                >
-                  {scenarioNames.map((scenario) => (
-                    <Button
-                      key={scenario}
-                      type="button"
-                      size="sm"
-                      variant={
-                        selectedScenario === scenario ? "secondary" : "ghost"
-                      }
-                      aria-pressed={selectedScenario === scenario}
-                      onClick={() => setSelectedScenario(scenario)}
-                    >
-                      {scenario}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-              <ProjectionReview
-                model={editor.model}
-                preview={activePreview}
-                scenarioName={selectedScenario}
-              />
-            </div>
-          </>
-        )}
-      </section>
-      <label className="block space-y-1.5 text-xs">
-        <span className="font-medium">Source URL or reference (optional)</span>
-        <input
-          value={editor.draft.source}
-          onChange={(event) =>
-            onChange({
-              ...editor,
-              draft: { ...editor.draft, source: event.target.value },
-            })
-          }
-          maxLength={1000}
-          placeholder="Filing, transcript, research note or source URL"
-          className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm"
-        />
-      </label>
-      <label className="block space-y-1.5 text-xs">
-        <span className="font-medium">Revision rationale</span>
-        <textarea
-          required
-          minLength={1}
-          maxLength={4000}
-          value={editor.draft.rationale}
-          onChange={(event) =>
-            onChange({
-              ...editor,
-              draft: { ...editor.draft, rationale: event.target.value },
-            })
-          }
-          rows={3}
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-        />
-      </label>
-      {error && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
-          <p role="alert" className="text-sm">
-            {error}
-          </p>
-          {editor.model && /changed|conflict/i.test(error) && (
-            <Button type="button" variant="outline" size="sm" onClick={reload}>
-              Reload current revision
+        <div className="flex flex-wrap items-center gap-3">
+          {reviewing ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReviewKey(null)}
+              >
+                Edit assumptions
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  needsReload ||
+                  !activePreview ||
+                  previewBusy ||
+                  !editor.draft.rationale.trim()
+                }
+              >
+                {busy
+                  ? "Accepting revision…"
+                  : editor.model
+                    ? "Accept model revision"
+                    : "Create model with revision 1"}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              disabled={
+                busy || !activePreview || (!editor.model && !editor.name.trim())
+              }
+              onClick={() => setReviewKey(requestKey)}
+            >
+              Review revision
             </Button>
           )}
         </div>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || !activePreview || previewBusy}>
-          {busy
-            ? "Accepting revision…"
-            : editor.model
-              ? "Accept model revision"
-              : "Create model with revision 1"}
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Acceptance rechecks the base revision and recalculates atomically.
-        </p>
-      </div>
+      </fieldset>
     </form>
   );
 }
 
-export function CanonicalDcfExplorer({
+type DcfExplorerProps = EditorIntegration & {
+  companyId: string;
+  listings: ValuationListing[];
+  embedded?: boolean;
+  focusedModelId?: string;
+  inspectionOnly?: boolean;
+};
+export function CanonicalDcfExplorer(props: DcfExplorerProps) {
+  return (
+    <DcfExplorer
+      key={props.companyId + ":" + (props.focusedModelId ?? "new")}
+      {...props}
+    />
+  );
+}
+function DcfExplorer({
   companyId,
   listings,
   embedded = false,
   focusedModelId,
-}: {
-  companyId: string;
-  listings: ValuationListing[];
-  /** Omit the top-level section chrome when composed by CompanyValuationWorkspace. */
-  embedded?: boolean;
-  focusedModelId?: string;
-}) {
+  directEdit = false,
+  inspectionOnly = false,
+  onDone,
+  onDraftStateChange,
+}: DcfExplorerProps) {
   const state = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-models`,
     isFinancialModels,
   );
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [edited, setEditor] = useState<EditorState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsReload, setNeedsReload] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inspected, setInspected] = useState<
@@ -1070,36 +1362,45 @@ export function CanonicalDcfExplorer({
     (model) => !focusedModelId || model.id === focusedModelId,
   );
 
-  const beginCreate = () => {
+  const initial = (model: FinancialModel | null): EditorState => ({
+    model,
+    name: model?.model_name ?? "Operating UFCF DCF",
+    listingId:
+      model?.valuation_listing.id ??
+      (listings.length === 1 ? listings[0].id : ""),
+    currency: model?.model_currency ?? "",
+    draft: model ? dcfDraftFromRevision(model.current_revision) : emptyDraft(),
+  });
+  const directModel = focusedModelId
+    ? models.find((model) => model.id === focusedModelId)
+    : null;
+  const editor =
+    edited ??
+    (directEdit && state.data && (!focusedModelId || directModel)
+      ? initial(directModel ?? null)
+      : null);
+  const displayedModels = directEdit || editor ? [] : models;
+  const dirty =
+    !!edited &&
+    JSON.stringify(edited) !== JSON.stringify(initial(edited.model));
+  useDraftProtection(dirty, busy, onDraftStateChange);
+  const beginRevision = (model: FinancialModel | null) => {
     setNotice(null);
     setError(null);
-    setEditor({
-      model: null,
-      name: "Operating UFCF DCF",
-      listingId: "",
-      currency: "",
-      draft: emptyDraft(),
-    });
+    setNeedsReload(false);
+    setEditor(initial(model));
   };
-  const beginRevision = (model: FinancialModel) => {
-    setNotice(null);
-    setError(null);
-    setEditor({
-      model,
-      name: model.model_name,
-      listingId: model.valuation_listing.id,
-      currency: model.model_currency,
-      draft: draftFromRevision(model.current_revision),
-    });
-  };
+  const beginCreate = () => beginRevision(null);
   const cancelEditor = () => {
+    if (busy || (dirty && !window.confirm("Discard this model draft?"))) return;
     setEditor(null);
     setError(null);
+    onDone?.(false);
   };
-
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || busy || needsReload || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError(null);
     const revision: FinancialModelRevisionCreate = {
@@ -1134,6 +1435,7 @@ export function CanonicalDcfExplorer({
       });
       const result: unknown = await response.json();
       if (!response.ok) {
+        setNeedsReload(response.status === 409 || response.status >= 500);
         setError(
           typeof result === "object" && result !== null && "detail" in result
             ? String(result.detail)
@@ -1141,30 +1443,46 @@ export function CanonicalDcfExplorer({
         );
       } else if (
         editor.model
-          ? !isFinancialModelRevisionDetail(result)
-          : !isFinancialModel(result)
+          ? !isFinancialModelRevisionDetail(result) ||
+            result.model_id !== editor.model.id ||
+            result.base_revision_id !== editor.model.current_revision_id
+          : !isFinancialModel(result) ||
+            result.valuation_listing.id !== editor.listingId ||
+            result.company_id !== companyId
       ) {
+        setNeedsReload(true);
         setError(
           "The accepted model response failed contract validation. Reload before retrying.",
         );
       } else {
+        const accepted = result as FinancialModelRevision;
+        const previous = editor.model?.current_revision;
+        const changed = previous
+          ? comparedOutputFields.filter(
+              (key) =>
+                !sameDecimal(previous.outputs[key], accepted.outputs[key]),
+            ).length
+          : 0;
         const number = editor.model
-          ? (result as FinancialModelRevision).revision_number
+          ? accepted.revision_number
           : (result as FinancialModel).current_revision.revision_number;
         setEditor(null);
         setNotice(
           editor.model
-            ? `Revision ${number} accepted. ${comparedOutputFields.filter((field) => editor.model!.current_revision.outputs[field] !== (result as FinancialModelRevision).outputs[field]).length} normalized outputs changed; the prior revision remains in history.`
+            ? `Revision ${number} accepted. ${changed} normalized outputs changed. The prior revision remains in history.`
             : `First model revision ${number} accepted with its calculated outputs and projections.`,
         );
         state.retry();
+        onDone?.(true);
       }
     } catch {
+      setNeedsReload(true);
       setError(
-        "Research services are unavailable. Retry after checking the API and database.",
+        "Acceptance could not be confirmed. Reload the accepted revision before retrying.",
       );
     } finally {
       setBusy(false);
+      saving.current = false;
     }
   };
 
@@ -1176,7 +1494,12 @@ export function CanonicalDcfExplorer({
         { cache: "no-store" },
       );
       const result: unknown = await response.json();
-      if (response.ok && isFinancialModelRevisionDetail(result))
+      if (
+        response.ok &&
+        isFinancialModelRevisionDetail(result) &&
+        result.id === revisionId &&
+        result.model_id === modelId
+      )
         setInspected((current) => ({ ...current, [revisionId]: result }));
     } catch {
       // The summary remains available if the detailed historical read is offline.
@@ -1186,7 +1509,8 @@ export function CanonicalDcfExplorer({
   return (
     <section
       id="canonical-models"
-      aria-labelledby="canonical-models-title"
+      aria-labelledby={embedded ? undefined : "canonical-models-title"}
+      aria-label={embedded ? "Discounted cash flow model" : undefined}
       className="space-y-4"
     >
       {!embedded && (
@@ -1200,7 +1524,7 @@ export function CanonicalDcfExplorer({
               assumptions behind each accepted revision.
             </p>
           </div>
-          {state.data && !editor && (
+          {!inspectionOnly && state.data && !editor && (
             <Button variant="outline" onClick={beginCreate}>
               {models.length === 0 ? "Create first DCF model" : "Add DCF model"}
             </Button>
@@ -1225,7 +1549,7 @@ export function CanonicalDcfExplorer({
         </p>
       )}
 
-      {models.map((model) => {
+      {displayedModels.map((model) => {
         const output = model.current_revision.outputs;
         return (
           <Card key={model.id} className="min-w-0 shadow-none">
@@ -1242,9 +1566,6 @@ export function CanonicalDcfExplorer({
                   >
                     {output.status}
                   </Badge>
-                  <Badge variant="outline">
-                    {model.model_type.replaceAll("_", " ")}
-                  </Badge>
                 </div>
                 <p className="mt-1 break-words text-xs text-muted-foreground">
                   {model.valuation_listing.ticker} ·{" "}
@@ -1252,7 +1573,7 @@ export function CanonicalDcfExplorer({
                   revision {model.current_revision.revision_number}
                 </p>
               </div>
-              {!editor && (
+              {!inspectionOnly && !editor && (
                 <Button variant="outline" onClick={() => beginRevision(model)}>
                   Revise assumptions
                 </Button>
@@ -1355,16 +1676,17 @@ export function CanonicalDcfExplorer({
                         "External model revision accepted and added to history.",
                       );
                       state.retry();
+                      onDone?.(true);
                     }}
                   />
                 </div>
               </details>
+
               <details className="rounded-lg border p-4">
                 <summary className="cursor-pointer text-sm font-medium">
                   Accepted assumptions and derived projections
                 </summary>
                 <div className="mt-4 space-y-4">
-                  <ReadBase base={model.current_revision.base} />
                   <RevisionInspection revision={model.current_revision} />
                 </div>
               </details>
@@ -1464,10 +1786,20 @@ export function CanonicalDcfExplorer({
           editor={editor}
           listings={listings}
           busy={busy}
+          needsReload={needsReload}
           error={error}
           cancel={cancelEditor}
           reload={() => {
+            if (
+              dirty &&
+              !window.confirm(
+                "Discard the draft and load the current revision?",
+              )
+            )
+              return;
             setEditor(null);
+            setError(null);
+            setNeedsReload(false);
             state.retry();
           }}
           save={(event) => void save(event)}
@@ -1558,7 +1890,12 @@ function ModelContractSync({
             ? String(data.detail)
             : "The external revision could not be previewed.",
         );
-      if (!isFinancialModelContractPreview(data))
+      if (
+        !isFinancialModelContractPreview(data) ||
+        data.model_id !== modelId ||
+        (data.status === "READY" &&
+          data.base_revision_id !== parsed.base_revision.revision_id)
+      )
         throw new Error("The preview response failed contract validation.");
       setContract(parsed);
       setPreview(data);
@@ -1593,7 +1930,11 @@ function ModelContractSync({
             ? String(data.detail)
             : "The external revision could not be accepted.",
         );
-      if (!isFinancialModelContractImport(data))
+      if (
+        !isFinancialModelContractImport(data) ||
+        data.model.id !== modelId ||
+        data.revision.model_id !== modelId
+      )
         throw new Error("The accepted revision response failed validation.");
       setContract(null);
       setPreview(null);

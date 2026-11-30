@@ -5219,12 +5219,34 @@ function isResearchEvidence(value: unknown): value is ResearchEvidence {
   );
 }
 
+function isEarningsReview(value: unknown) {
+  return (
+    isRecord(value) &&
+    uuid(value.listing_id) &&
+    uuid(value.base_revision_id) &&
+    ["revenue_growth", "ebit_margin", "capex_to_revenue"].includes(
+      String(value.driver),
+    ) &&
+    ["CHANGE", "RETAIN", "INSUFFICIENT_EVIDENCE"].includes(
+      String(value.conclusion),
+    ) &&
+    signedDecimal(value.accepted_base_year_one) &&
+    dateOnly(value.period_end) &&
+    typeof value.period === "string" &&
+    value.period.trim().length > 0 &&
+    typeof value.comparable_period === "string" &&
+    value.comparable_period.trim().length > 0
+  );
+}
+
 function isResearchRevision(value: unknown): value is ResearchRevision {
   if (!isRecord(value)) return false;
   const hasContent =
     (Array.isArray(value.forecasts) && value.forecasts.length > 0) ||
     (Array.isArray(value.assessments) && value.assessments.length > 0);
   return (
+    (value.earnings_review == null ||
+      isEarningsReview(value.earnings_review)) &&
     uuid(value.id) &&
     uuid(value.company_id) &&
     nullableUuid(value.security_id) &&

@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("Financials compares reported figures with cited consensus for the same fiscal period", async ({
-  page,
-}, info) => {
+async function setupFinancials(page: Page) {
   const companyId = "c0000000-0000-4000-8000-000000000000";
   const detail = {
     company: {
@@ -106,6 +104,20 @@ test("Financials compares reported figures with cited consensus for the same fis
       });
     return route.fulfill({ json: [] });
   });
+  return {
+    companyId,
+    rows,
+    common,
+    failQuarterly: (failed: boolean) => {
+      failQuarterly = failed;
+    },
+  };
+}
+
+test("Financials compares reported figures with cited consensus for the same fiscal period", async ({
+  page,
+}, info) => {
+  const { companyId, failQuarterly } = await setupFinancials(page);
   await page.goto(`/company/${companyId}?view=financials`);
   const nav = page.getByRole("navigation", { name: "Financial information" });
   await expect(
@@ -162,7 +174,7 @@ test("Financials compares reported figures with cited consensus for the same fis
   await selector.selectOption("net_revenue");
   await expect(gap).toHaveCount(0);
 
-  failQuarterly = true;
+  failQuarterly(true);
   await page.reload();
   await selector.selectOption("operating_margin");
   const alert = page
@@ -170,7 +182,67 @@ test("Financials compares reported figures with cited consensus for the same fis
     .filter({ hasText: "Could not verify quarterly statements" });
   await expect(alert).toBeVisible();
   await expect(gap).toHaveCount(0);
-  failQuarterly = false;
+  failQuarterly(false);
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(gap).toBeVisible();
+});
+
+test("Financials keeps the linked model revision across metric selection and browser history", async ({
+  page,
+}) => {
+  const { companyId, rows, common } = await setupFinancials(page);
+  const alternate = "c0000000-0000-4000-8000-000000000022";
+  rows.push({
+    ...rows[0],
+    id: "alternate",
+    revision_id: alternate,
+    value: "900",
+    publisher: "Alternate model source",
+  });
+  const direct = `/company/${companyId}?view=financials&metric=operating_margin&evidenceRevision=${common.revision_id}#consensus-estimates`;
+  await page.goto(direct);
+  const selector = page.getByRole("combobox", { name: "Metric history" });
+  await expect(selector).toHaveValue("operating_margin");
+  await expect(
+    page.getByRole("figure", { name: "Operating margin · Quarterly" }),
+  ).toBeVisible();
+  await selector.selectOption("net_revenue");
+  await expect(page).toHaveURL(/metric=net_revenue.*evidenceRevision=/);
+  await expect(
+    page.getByRole("img", { name: "Reported actual · 84 EUR million" }),
+  ).toBeVisible();
+  await expect(page.getByText("900 EUR million", { exact: true })).toHaveCount(
+    0,
+  );
+  await page.goBack();
+  await expect(selector).toHaveValue("operating_margin");
+  await page.goForward();
+  await expect(selector).toHaveValue("net_revenue");
+  await page.getByRole("button", { name: "Show company-wide history" }).click();
+  await expect(page).not.toHaveURL(/evidenceRevision=/);
+  await expect(
+    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
+  ).toHaveCount(2);
+  await page.goBack();
+  await expect(
+    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
+  ).toHaveCount(1);
+  await page.goto(direct.replace(common.revision_id, alternate));
+  await expect(
+    page.getByText(
+      "No current evidence matches this metric and model revision.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
+  ).toHaveCount(0);
+  await selector.selectOption("net_revenue");
+  await expect(
+    page
+      .getByRole("figure", { name: "Net revenue · Quarterly" })
+      .getByText("900 EUR million", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("84 EUR million", { exact: true })).toHaveCount(
+    0,
+  );
 });
