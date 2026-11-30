@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from portfolio_api import model_narrative
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
     GoogleSheetsResearchSyncCandidate,
@@ -658,7 +659,12 @@ def preview_research_candidate(
             canonical_recorded_at = canonical_research.recorded_at
         else:
             assert isinstance(value, s.InvestmentThesisRevisionPublishContract)
-            canonical_thesis, publish_result = publish_investment_thesis_revision(session, value)
+            # The savepoint is always rolled back. Reserved contracts can be validated
+            # here, but a durable publication still needs the model's authenticated reviewer.
+            narrative_preview = value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX)
+            canonical_thesis, publish_result = publish_investment_thesis_revision(
+                session, value, narrative_reviewer="preview" if narrative_preview else None,
+            )
             revision_number = canonical_thesis.revision_number
             canonical_revision_id = canonical_thesis.id
             canonical_recorded_at = canonical_thesis.recorded_at
@@ -699,6 +705,10 @@ def preview_research_candidate(
     candidate.status = "READY"
     candidate.issue = None
     preview_data = _preview_payload(session, candidate, value)
+    if isinstance(value, s.InvestmentThesisRevisionPublishContract) and value.stream_key.startswith(
+        model_narrative.STREAM_PREFIX
+    ):
+        preview_data["narrative_review_contract"] = value.model_dump(mode="json")
     preview_data["candidate_revision_number"] = revision_number
     candidate.preview_data = preview_data
     session.flush()
@@ -724,6 +734,10 @@ def accept_research_candidate(
         raise DomainError("This research proposal was rejected", 409)
     if candidate.status != "READY":
         raise DomainError("Preview a valid proposal before accepting it", 409)
+    if candidate.domain == "THESIS" and (candidate.stream_key or "").casefold().startswith(
+        model_narrative.STREAM_PREFIX
+    ):
+        raise DomainError("Open the proposal in the model narrative to review and publish.", 403)
     try:
         value = _load_candidate_contract(candidate)
         if candidate.domain == "RESEARCH":
