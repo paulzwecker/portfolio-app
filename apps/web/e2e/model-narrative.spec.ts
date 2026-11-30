@@ -390,6 +390,7 @@ test("reviewing a condition advances its own revision and shows the refreshed as
 test("an agent proposal must match the accepted model and is only saved after explicit review", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-10-17T17:00:00Z"));
   const fixture = await openNarrative(page);
   const { scope, revision, data } = fixture;
   const submissions = await mockAcceptedReview(page, fixture);
