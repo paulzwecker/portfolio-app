@@ -136,7 +136,9 @@ def test_changed_narrative_and_input_require_separate_review_receipts(
         assert listing is not None
         before = datetime.now(UTC)
         old_model_revision = model.current_revision_id
-        initial, _ = publish_investment_thesis_revision(db, condition(model, listing.security_id))
+        initial, _ = publish_investment_thesis_revision(
+            db, condition(model, listing.security_id), narrative_reviewer="fixture-reviewer"
+        )
         assert not linked_tasks(db, model, cutoff=before)
         first = next(t for t in linked_tasks(db, model) if t.task_type == "MODEL_REUNDERWRITE")
         assert any(
@@ -155,7 +157,7 @@ def test_changed_narrative_and_input_require_separate_review_receipts(
         assert first.task_id not in {t.task_id for t in linked_tasks(db, model)}
 
         update, _ = publish_investment_thesis_revision(
-            db, condition(model, listing.security_id, initial.id)
+            db, condition(model, listing.security_id, initial.id), narrative_reviewer="fixture-reviewer"
         )
         reopened = next(t for t in linked_tasks(db, model) if t.task_type == "MODEL_REUNDERWRITE")
         assert reopened.task_id == first.task_id
