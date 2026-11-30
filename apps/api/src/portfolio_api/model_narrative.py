@@ -135,8 +135,8 @@ def _inputs(
             label=label, value=driver.value, unit=unit,
             metric_id=driver.metric_id, period_end=driver.period_end, period_type=driver.period_type,
         )
-    for key in duplicates:
-        del result[key]
+    for duplicate in duplicates:
+        del result[duplicate]
     return result
 
 
