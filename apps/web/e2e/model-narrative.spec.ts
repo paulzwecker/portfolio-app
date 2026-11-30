@@ -22,6 +22,7 @@ async function openNarrative(page: Page) {
     scenario: "BASE",
     forecast_year: 1,
     field: "revenue_growth",
+    label: "Revenue growth",
     unit: "ratio",
     value: "0.10",
   };
@@ -93,6 +94,7 @@ async function openNarrative(page: Page) {
         scenario: "BASE",
         forecast_year: 1,
         field: "revenue_growth",
+    label: "Revenue growth",
         bound_value: "0.08",
         current_value: "0.10",
         unit: "ratio",
