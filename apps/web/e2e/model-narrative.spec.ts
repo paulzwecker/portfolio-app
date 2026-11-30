@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "@playwright/test";
+import { modelExplorerFixture } from "./fixtures/model-explorer";
+
+const priorRevision = "a7193625-d185-46b8-ba72-0d2f3c3b66ce";
+const thesisRevision = "2aaa5dc6-c90d-4c7a-89c9-938ab2779311";
+const claim = "Recurring service renewals support sustained revenue growth.";
+const observation = "Service agreements renewed at 92% during the quarter.";
+const recorded = "2026-10-15T16:00:00Z";
+const key = "retention";
+
+async function openNarrative(page: Page) {
+  const data = await modelExplorerFixture(page);
+  const scope = {
+    company_id: data.company.id,
+    security_id: data.listing.security_id,
+    listing_id: data.listing.id,
+    model_id: data.model.id,
+    revision_id: data.model.current_revision.id,
+  };
+  const stream = `model-narrative:${scope.model_id}:${key}`;
+  const assumption = {
+    scenario: "BASE",
+    forecast_year: 1,
+    field: "revenue_growth",
+    unit: "ratio",
+    value: "0.10",
+  };
+  const citation = {
+    id: "c2d26dc0-cbb6-4828-aa8c-82db9b797f70",
+    relationship: "SUPPORTS",
+    source_document_id: null,
+    reported_fundamental_observation_id: null,
+    source_document_title: null,
+    source_document_type: null,
+    source_document_url: null,
+    reported_fundamental: null,
+    source_name: "Northline quarterly report",
+    source_url: data.sourceUrl,
+    external_identifier: null,
+    published_at: "2026-10-14",
+    excerpt: observation,
+    note: "Customer retention table",
+  };
+  const revision = {
+    id: thesisRevision,
+    company_id: scope.company_id,
+    security_id: scope.security_id,
+    stream_key: stream,
+    revision_number: 1,
+    contract_version: "1.0.0",
+    external_revision_id: "synthetic-retention-1",
+    supersedes_revision_id: null,
+    author_id: "synthetic-analyst",
+    source_id: "synthetic-review",
+    source_reference: data.sourceUrl,
+    observed_at: recorded,
+    recorded_at: recorded,
+    status: "PUBLISHED",
+    thesis_statement: claim,
+    confidence: "MEDIUM",
+    rationale: "Retention would sustain recurring service sales.",
+    uncertainty: "Only one quarter has been observed.",
+    content_fingerprint: "a".repeat(64),
+    claims: [{
+      id: "97976794-c93b-49fa-9eed-fddc7f13d645",
+      claim_key: key,
+      claim_type: "GROWTH_DRIVER",
+      status: "ACTIVE",
+      statement: claim,
+      confidence: "MEDIUM",
+      uncertainty: "Only one quarter has been observed.",
+      evidence: [citation, {
+        ...citation,
+        id: "0d064ef3-8818-40e4-8b9b-8c9798aa88c0",
+        source_name: "Accepted model assumption",
+        relationship: "CONTEXT",
+        external_identifier: `model-assumption:${priorRevision}:BASE:1:revenue_growth`,
+        source_url: null,
+        excerpt: null,
+        note: null,
+      }],
+    }],
+  };
+  await page.route(`**/financial-models/${scope.model_id}/narrative`, (route) =>
+    route.fulfill({ json: {
+      ...scope,
+      assumptions: [assumption],
+      conditions: [{
+        stream_key: stream,
+        thesis_revision_id: thesisRevision,
+        claim_key: key,
+        model_revision_id: priorRevision,
+        scenario: "BASE",
+        forecast_year: 1,
+        field: "revenue_growth",
+        bound_value: "0.08",
+        current_value: "0.10",
+        unit: "ratio",
+        numeric_status: "CHANGED",
+      }],
+    } }),
+  );
+  await page.route(`**/companies/${scope.company_id}/thesis`, (route) =>
+    route.fulfill({ json: {
+      company_id: scope.company_id,
+      as_of: null,
+      known_at: null,
+      streams: [{ stream_key: stream, current_revision: revision, history: [revision] }],
+    } }),
+  );
+  await page.route("**/api/research/research-queue", (route) =>
+    route.fulfill({ json: {
+      as_of: recorded,
+      tasks: [],
+      counts: { open: 0, complete: 0, portfolio: 0, watchlist: 0, candidate: 0 },
+    } }),
+  );
+  await page.goto(`/company/${scope.company_id}?view=valuation&listing=${scope.listing_id}&model=${scope.model_id}`);
+  await page.getByRole("navigation", { name: "Model workspace sections" })
+    .getByRole("button", { name: "Narrative", exact: true }).click();
+  return { data, scope };
+}
+
+test("the selected model shows what changed since a condition was reviewed and the investor can inspect its source", async ({ page }) => {
+  const { data } = await openNarrative(page);
+  await expect(page.getByRole("heading", { name: "What has to hold true" })).toBeVisible();
+  await expect(page.getByText(claim, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Assumption changed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\b8(?:\.0+)?\s*%/).first()).toBeVisible();
+  await expect(page.getByText(/\b10(?:\.0+)?\s*%/).first()).toBeVisible();
+  await page.getByText("Evidence and history", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "Northline quarterly report" }).first()).toHaveAttribute("href", data.sourceUrl);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(data.writes).toEqual([]);
+});
+
+test("adding a condition submits its source and current model binding and leaves a rejected edit available", async ({ page }) => {
+  const { data, scope } = await openNarrative(page);
+  const statement = "Field-service demand can sustain the first-year growth assumption.";
+  const url = "https://example.org/northline/field-service-report";
+  let attempts = 0;
+  let submitted: unknown;
+  await page.route("**/api/research/investment-thesis-revisions", (route) => {
+    attempts++;
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ status: 409, json: { detail: "Refresh the current review." } });
+  });
+  await page.getByRole("button", { name: "Add condition", exact: true }).click();
+  await page.getByLabel("What has to hold true?", { exact: true }).fill(statement);
+  await page.getByLabel("Why it matters", { exact: true }).fill("Service sales underpin expected growth.");
+  await page.getByLabel("Source name", { exact: true }).fill("Northline interim report");
+  await page.getByLabel("Source URL", { exact: true }).fill(url);
+  await page.getByLabel("Evidence locator", { exact: true }).fill("Page 12, service sales");
+  expect(attempts).toBe(0);
+  await page.getByRole("button", { name: "Save condition", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /refresh the review/i })).toBeVisible();
+  expect(attempts).toBe(1);
+  expect(submitted).toMatchObject({
+    company_id: scope.company_id,
+    stream_key: expect.stringContaining(`model-narrative:${scope.model_id}:`),
+    supersedes_revision_id: null,
+    claims: [expect.objectContaining({
+      statement,
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ source_url: url }),
+        expect.objectContaining({ external_identifier: `model-assumption:${scope.revision_id}:BASE:1:revenue_growth` }),
+      ]),
+    })],
+  });
+  await expect(page.getByLabel("What has to hold true?", { exact: true })).toHaveValue(statement);
+  expect(data.writes).toEqual([]);
+});
