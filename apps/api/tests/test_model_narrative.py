@@ -59,7 +59,7 @@ def request(
 def test_reviewed_source_scenarios_expose_named_inputs_in_their_actual_scope() -> None:
     inputs = SourceScenarioInput.model_validate({
         "profile": "P-SPGI", "cells": {"E16":"0.04", "J16":"0.07", "O16":"0.10"},
-        "component_cells": {},
+        "component_cells": {}, "ordinary_per_receipt": "1", "source_currency_per_usd": "1",
     })
     values = _source_values(inputs)
     assert values["BASE", 1, "remainco_revenue_growth"] == Decimal("0.07")
