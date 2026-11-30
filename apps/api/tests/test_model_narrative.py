@@ -35,6 +35,7 @@ def request(
     assert model.current_revision_id
     listing = db.get(m.Listing, model.valuation_listing_id)
     assert listing
+    binding = f"model-assumption:{model.current_revision_id}:BASE:1:revenue_growth"
     return s.InvestmentThesisRevisionPublishContract.model_validate(
         {
             "contract_type": "InvestmentThesisContractV1",
@@ -60,7 +61,7 @@ def request(
                         {
                             "relationship": "CONTEXT",
                             "source_name": "Accepted model assumption",
-                            "external_identifier": f"model-assumption:{model.current_revision_id}:BASE:1:revenue_growth",
+                            "external_identifier": binding,
                         },
                         {
                             "relationship": "SUPPORTS",
@@ -282,7 +283,16 @@ def test_only_authenticated_model_reviewer_can_publish_a_condition_on_its_own_mo
             created.status_code == 201
             and created.json()["revision"]["author_id"] == "verified-owner"
         )
-        replay = client.post(path, json={**body, "author_id": "spoofed"}, headers=owner)
+        stored = created.json()["revision"]
+        receipt_id = narrative.REVIEW_RECEIPT_PREFIX + stored["content_fingerprint"]
+        receipt = next(
+            item for item in stored["claims"][0]["evidence"]
+            if item["external_identifier"] == receipt_id
+        )
+        assert receipt["note"] == body["author_id"]
+        spoofed = client.post(path, json={**body, "author_id": "spoofed"}, headers=owner)
+        assert spoofed.status_code == 409
+        replay = client.post(path, json=body, headers=owner)
         assert replay.status_code == 200 and replay.json()["result"] == "ALREADY_PUBLISHED"
         conditions = client.get(path).json()["conditions"]
         assert [row["thesis_revision_id"] for row in conditions] == [
