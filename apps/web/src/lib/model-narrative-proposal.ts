@@ -23,7 +23,7 @@ export function inspectNarrativeProposal(raw: string, model: ModelNarrative, str
   if (!model.revision_id || data.company_id !== model.company_id || data.security_id !== model.security_id)
     throw new Error("This proposal belongs to another company or security, or the model has no accepted revision.");
   if ((data.status ?? "PUBLISHED") !== "PUBLISHED" || !Array.isArray(data.claims) || data.claims.length !== 1 || !isRecord(data.claims[0]))
-    throw new Error("Choose a proposal for a single published condition.");
+    throw new Error("Choose a proposal to add or revise one condition.");
   const claim = data.claims[0];
   const key = required(claim.claim_key,"a condition key");
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(key) || data.stream_key !== `model-narrative:${model.model_id}:${key}`)
