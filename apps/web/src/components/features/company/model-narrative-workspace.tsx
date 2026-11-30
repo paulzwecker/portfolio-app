@@ -9,6 +9,7 @@ import { dateOnly, dateTime } from "@/lib/display";
 import {
   isCompanyInvestmentThesis,
   isResearchQueue,
+  type InvestmentThesisEvidence,
   type InvestmentThesisStream,
 } from "@/lib/domain-contracts";
 import {
@@ -27,6 +28,50 @@ import {
 } from "./earnings-expectations/capture-form";
 import { ModelNarrativeForm } from "./model-narrative-form";
 
+function ConditionSources({ evidence }: { evidence: InvestmentThesisEvidence[] }) {
+  const sources = evidence.filter(
+    (e) => !e.external_identifier?.startsWith("model-assumption:"),
+  );
+  return (
+    <ul className="mt-2 space-y-2">
+      {sources.map((e) => {
+        const url =
+          sourceLink(e.source_url) ??
+          sourceLink(e.source_document_url) ??
+          sourceLink(e.reported_fundamental?.source_url);
+        return (
+          <li key={e.id} className="break-words">
+            <span className="mr-2 text-xs text-muted-foreground">
+              {sourceRelationships[e.relationship]}
+            </span>
+            {url ? (
+              <a
+                href={url}
+                className={textLink}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {e.source_name}
+              </a>
+            ) : (
+              e.source_name
+            )}
+            {e.published_at && (
+              <span className="text-xs text-muted-foreground">
+                {" "}
+                · {dateOnly(e.published_at)}
+              </span>
+            )}
+            {(e.note || e.excerpt) && (
+              <p className="text-xs">{e.note ?? e.excerpt}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ConditionCard({
   row,
   stream,
@@ -41,9 +86,6 @@ function ConditionCard({
   const revision = stream.current_revision;
   const claim = revision.claims.find((c) => c.claim_key === row.claim_key);
   if (!claim) return null;
-  const sources = claim.evidence.filter(
-    (e) => !e.external_identifier?.startsWith("model-assumption:"),
-  );
   const figures = [
     { label: "When reviewed", value: row.bound_value },
     { label: "Current assumption", value: row.current_value },
@@ -101,42 +143,7 @@ function ConditionCard({
           Last reviewed {dateTime(revision.observed_at)} · Revision{" "}
           {revision.revision_number}
         </p>
-        <ul className="mt-2 space-y-2">
-          {sources.map((e) => {
-            const url =
-              sourceLink(e.source_url) ??
-              sourceLink(e.source_document_url) ??
-              sourceLink(e.reported_fundamental?.source_url);
-            return (
-              <li key={e.id} className="break-words">
-                <span className="mr-2 text-xs text-muted-foreground">
-                  {sourceRelationships[e.relationship]}
-                </span>
-                {url ? (
-                  <a
-                    href={url}
-                    className={textLink}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {e.source_name}
-                  </a>
-                ) : (
-                  e.source_name
-                )}
-                {e.published_at && (
-                  <span className="text-xs text-muted-foreground">
-                    {" "}
-                    · {dateOnly(e.published_at)}
-                  </span>
-                )}
-                {(e.note || e.excerpt) && (
-                  <p className="text-xs">{e.note ?? e.excerpt}</p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <ConditionSources evidence={claim.evidence} />
         {stream.history.length > 1 && (
           <details className="mt-3">
             <summary className="cursor-pointer">Previous reviews</summary>
@@ -150,6 +157,7 @@ function ConditionCard({
                     </p>
                     <p>{r.thesis_statement}</p>
                     <p className="text-xs">{r.rationale}</p>
+                    <ConditionSources evidence={r.claims.find((c) => c.claim_key === row.claim_key)?.evidence ?? []} />
                   </li>
                 ))}
             </ul>
