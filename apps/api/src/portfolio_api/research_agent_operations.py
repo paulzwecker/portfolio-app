@@ -306,7 +306,9 @@ def _narrative_page(
     """Page actionable condition reviews first. Only the delivered page receives receipts."""
     semantic = role == "PORTFOLIO_THESIS_SENTINEL"
     kind = (
-        ResearchQueueTaskType.THESIS_REVIEW if semantic else ResearchQueueTaskType.MODEL_REUNDERWRITE
+        ResearchQueueTaskType.THESIS_REVIEW
+        if semantic
+        else ResearchQueueTaskType.MODEL_REUNDERWRITE
     )
     visible = 0
     page: list[s.ResearchAgentWorkItemRead] = []
