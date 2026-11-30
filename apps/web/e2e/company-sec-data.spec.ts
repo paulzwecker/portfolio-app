@@ -148,7 +148,9 @@ test("company SEC evidence leads to scoped diagnostics without writes", async ({
   await expect(panel).toHaveCount(0);
   await page.getByRole("button", { name: "Latest known", exact: true }).click();
   await expect(panel).toBeVisible();
-  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Filings & evidence", exact: true })
+    .click();
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Inspect SEC coverage" }).click();
   await drawer

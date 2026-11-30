@@ -139,6 +139,9 @@ test("Market history scope can be reviewed without starting work", async ({
     });
   });
   await page.goto("/operations");
+  await page
+    .getByText("Price coverage and historical imports", { exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Review historical data scope" }),
   ).toBeVisible();
@@ -322,6 +325,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     page.getByText("Portfolio total incomplete fx coverage"),
   ).toBeVisible();
+  await page.getByText("Valuation details", { exact: false }).first().click();
   await expect(
     page.getByText("Latest selected price", { exact: true }),
   ).toBeVisible();
@@ -558,6 +562,9 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/operations");
+    await page
+      .getByText("Price coverage and historical imports", { exact: true })
+      .click();
     const panel = page
       .locator("div")
       .filter({

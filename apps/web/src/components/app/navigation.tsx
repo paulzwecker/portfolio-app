@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   BriefcaseBusiness,
@@ -8,7 +8,7 @@ import {
   ClipboardList,
   Home,
   Menu,
-  PanelLeftClose,
+  X,
   Settings2,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import {
   selectedCompanyEventName,
   type SelectedCompany,
 } from "@/lib/selected-company";
-import { Button } from "@/components/ui/button";
+
 import { cn } from "@/lib/utils";
 
 const mainItems = [
@@ -39,7 +39,8 @@ const mainItems = [
     href: "/decisions",
     label: "Decisions",
     icon: ClipboardList,
-    match: (path: string) => path === "/decisions",
+    match: (path: string) =>
+      path === "/decisions" || /^\/portfolio\/[^/]+\/decisions$/.test(path),
   },
 ];
 
@@ -77,10 +78,10 @@ function NavigationLink({
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
-        "flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        "flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         active
-          ? "bg-sidebar-accent font-medium text-foreground"
-          : "text-sidebar-foreground hover:bg-sidebar-accent/70",
+          ? "bg-sidebar-accent font-semibold text-accent-foreground"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       <Icon
@@ -97,6 +98,7 @@ function NavigationLink({
 
 export function Navigation() {
   const pathname = usePathname();
+  const menu = useRef<HTMLDialogElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [hash, setHash] = useState("");
   const [selected, setSelected] = useState<SelectedCompany | null>(null);
@@ -126,85 +128,14 @@ export function Navigation() {
     };
   }, []);
 
-  const selectedPath = selected
-    ? `/company/${encodeURIComponent(selected.id)}`
-    : null;
-  const isCompanyPage = pathname.startsWith("/company/");
-
-  function links(onNavigate?: () => void) {
-    return (
-      <div className="space-y-5">
-        <NavigationGroup title="Workspace">
-          {mainItems.map((item) => (
-            <NavigationLink
-              key={item.href}
-              {...item}
-              active={
-                item.label === "Decisions"
-                  ? pathname === "/decisions" ||
-                    (pathname === "/portfolio" &&
-                      hash === "#portfolio-rank-heading")
-                  : item.match(pathname) &&
-                    !(
-                      item.label === "Portfolio" &&
-                      hash === "#portfolio-rank-heading"
-                    )
-              }
-              onNavigate={onNavigate}
-            />
-          ))}
-        </NavigationGroup>
-        <NavigationGroup title="Research">
-          {researchItems.map((item) => (
-            <NavigationLink
-              key={item.href}
-              {...item}
-              active={item.match(pathname)}
-              onNavigate={onNavigate}
-            />
-          ))}
-        </NavigationGroup>
-        <NavigationGroup title="Company">
-          {selectedPath ? (
-            <>
-              <NavigationLink
-                href={selectedPath}
-                label={selected?.name ?? "Company Explorer"}
-                icon={Building2}
-                active={isCompanyPage && !hash.includes("canonical-models")}
-                onNavigate={onNavigate}
-              />
-              <NavigationLink
-                href={`${selectedPath}#canonical-models`}
-                label="Modeling"
-                icon={Settings2}
-                active={isCompanyPage && hash.includes("canonical-models")}
-                onNavigate={onNavigate}
-              />
-            </>
-          ) : (
-            <Link
-              href="/universe"
-              onClick={onNavigate}
-              className="flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <Building2 aria-hidden="true" className="size-4 shrink-0" />
-              <span>Find a company</span>
-            </Link>
-          )}
-        </NavigationGroup>
-        <NavigationGroup title="Operations">
-          <NavigationLink
-            href="/operations"
-            label="Operations status"
-            icon={Settings2}
-            active={pathname.startsWith("/operations")}
-            onNavigate={onNavigate}
-          />
-        </NavigationGroup>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const dismiss = () => {
+      if (desktop.matches) menu.current?.close();
+    };
+    desktop.addEventListener("change", dismiss);
+    return () => desktop.removeEventListener("change", dismiss);
+  }, []);
 
   return (
     <>
@@ -212,35 +143,169 @@ export function Navigation() {
         aria-label="Main navigation"
         className="hidden min-w-0 flex-1 flex-col md:flex"
       >
-        {links()}
+        <NavigationLinks pathname={pathname} hash={hash} selected={selected} />
       </nav>
-      <div className="flex items-center gap-2 md:hidden">
-        <Button
+      <nav
+        aria-label="Quick navigation"
+        className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-sidebar px-2 pt-1 md:hidden"
+      >
+        {[mainItems[0], mainItems[1], ...researchItems].map(
+          ({ href, label, icon: Icon, match }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={match(pathname) ? "page" : undefined}
+              className={cn(
+                "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-medium",
+                match(pathname)
+                  ? "bg-sidebar-accent text-accent-foreground"
+                  : "text-muted-foreground",
+              )}
+            >
+              <Icon aria-hidden="true" className="size-5" />
+              {label}
+            </Link>
+          ),
+        )}
+        <button
           type="button"
-          variant="outline"
-          size="sm"
           aria-expanded={mobileOpen}
+          aria-haspopup="dialog"
           aria-controls="mobile-main-navigation"
-          onClick={() => setMobileOpen((open) => !open)}
+          onClick={() => {
+            menu.current?.showModal();
+            setMobileOpen(true);
+          }}
+          className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-muted-foreground"
         >
-          {mobileOpen ? (
-            <PanelLeftClose aria-hidden="true" />
-          ) : (
-            <Menu aria-hidden="true" />
-          )}
-          {mobileOpen ? "Close" : "Menu"}
-        </Button>
-      </div>
-      {mobileOpen && (
-        <nav
-          id="mobile-main-navigation"
-          aria-label="Main navigation"
-          className="mt-4 max-h-[65vh] overflow-y-auto rounded-lg border bg-sidebar p-3 md:hidden"
-        >
-          {links(() => setMobileOpen(false))}
-        </nav>
-      )}
+          <Menu aria-hidden="true" className="size-5" />
+          Menu
+        </button>
+      </nav>
+      <dialog
+        ref={menu}
+        id="mobile-main-navigation"
+        aria-labelledby="menu-title"
+        onClose={() => setMobileOpen(false)}
+        onClick={(event) => {
+          if (event.currentTarget === event.target) menu.current?.close();
+        }}
+        className="inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border bg-sidebar p-0 text-foreground backdrop:bg-black/45 md:hidden"
+      >
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="menu-title" className="text-lg font-semibold">
+              Navigation
+            </h2>
+            <button
+              type="button"
+              aria-label="Close menu"
+              onClick={() => menu.current?.close()}
+              className="grid size-11 place-items-center rounded-lg hover:bg-muted"
+            >
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+          <nav aria-label="Main navigation">
+            <NavigationLinks
+              pathname={pathname}
+              hash={hash}
+              selected={selected}
+              onNavigate={() => menu.current?.close()}
+            />
+          </nav>
+        </div>
+      </dialog>
     </>
+  );
+}
+
+function NavigationLinks({
+  pathname,
+  hash,
+  selected,
+  onNavigate,
+}: {
+  pathname: string;
+  hash: string;
+  selected: SelectedCompany | null;
+  onNavigate?: () => void;
+}) {
+  const selectedPath = selected
+    ? `/company/${encodeURIComponent(selected.id)}`
+    : null;
+  const isCompanyPage = pathname === selectedPath;
+  return (
+    <div className="space-y-5">
+      <NavigationGroup title="Workspace">
+        {mainItems.map((item) => (
+          <NavigationLink
+            key={item.href}
+            {...item}
+            active={
+              item.label === "Decisions"
+                ? item.match(pathname) ||
+                  (pathname === "/portfolio" &&
+                    hash === "#portfolio-rank-heading")
+                : item.match(pathname) &&
+                  !(
+                    item.label === "Portfolio" &&
+                    hash === "#portfolio-rank-heading"
+                  )
+            }
+            onNavigate={onNavigate}
+          />
+        ))}
+      </NavigationGroup>
+      <NavigationGroup title="Research">
+        {researchItems.map((item) => (
+          <NavigationLink
+            key={item.href}
+            {...item}
+            active={item.match(pathname)}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </NavigationGroup>
+      <NavigationGroup title="Company">
+        {selectedPath ? (
+          <>
+            <NavigationLink
+              href={selectedPath}
+              label={selected?.name ?? "Company Explorer"}
+              icon={Building2}
+              active={isCompanyPage && !hash.includes("canonical-models")}
+              onNavigate={onNavigate}
+            />
+            <NavigationLink
+              href={`${selectedPath}#canonical-models`}
+              label="Modeling"
+              icon={Settings2}
+              active={isCompanyPage && hash.includes("canonical-models")}
+              onNavigate={onNavigate}
+            />
+          </>
+        ) : (
+          <Link
+            href="/universe"
+            onClick={onNavigate}
+            className="flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <Building2 aria-hidden="true" className="size-4 shrink-0" />
+            <span>Find a company</span>
+          </Link>
+        )}
+      </NavigationGroup>
+      <NavigationGroup title="Operations">
+        <NavigationLink
+          href="/operations"
+          label="Data updates"
+          icon={Settings2}
+          active={pathname.startsWith("/operations")}
+          onNavigate={onNavigate}
+        />
+      </NavigationGroup>
+    </div>
   );
 }
 

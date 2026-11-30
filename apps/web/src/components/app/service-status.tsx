@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Check, Circle, LoaderCircle, RefreshCw } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dateTime } from "@/lib/display";
@@ -52,12 +51,6 @@ export function ServiceStatus() {
       <CardHeader className="gap-3 pb-5">
         <div className="flex items-center justify-between gap-3">
           <CardTitle className="text-base">Connection</CardTitle>
-          <Badge
-            variant="outline"
-            className="font-normal text-muted-foreground"
-          >
-            Development
-          </Badge>
         </div>
         <div
           role="status"
@@ -74,7 +67,7 @@ export function ServiceStatus() {
             <span
               className={cn(
                 "mt-1.5 size-2 shrink-0 rounded-full",
-                ready ? "bg-primary" : "bg-amber-600",
+                ready ? "bg-primary" : "bg-warning",
               )}
             />
           )}
@@ -115,7 +108,7 @@ export function ServiceStatus() {
           />
         </dl>
         {!checking && !ready && (
-          <p className="mt-5 rounded-md bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
+          <p className="mt-5 rounded-md bg-warning/10 p-3 text-xs leading-relaxed text-warning">
             {health?.schema === "outdated"
               ? "The database is reachable. Apply the documented database migrations, then retry."
               : "Check that the API and PostgreSQL are running and the environment is configured, then retry."}

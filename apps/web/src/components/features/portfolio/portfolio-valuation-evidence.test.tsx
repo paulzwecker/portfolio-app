@@ -81,7 +81,7 @@ describe("Portfolio valuation evidence", () => {
         onConfirmed={() => {}}
       />,
     );
-    const rows = html.match(/<tr class="align-top">.*?<\/tr>/g) ?? [];
+    const rows = html.match(/<tr [^>]*>.*?<\/tr>/g) ?? [];
     const firstRow = rows.find((row) => row.includes("T01"));
     const secondRow = rows.find((row) => row.includes("T02"));
     expect(firstRow).toContain("7%");
@@ -223,7 +223,7 @@ describe("Portfolio valuation evidence", () => {
         onConfirmed={() => {}}
       />,
     );
-    const rows = html.match(/<tr class="align-top">.*?<\/tr>/g) ?? [];
+    const rows = html.match(/<tr [^>]*>.*?<\/tr>/g) ?? [];
     const price = rows.find((row) => row.includes("T01"));
     const fx = rows.find((row) => row.includes("T02"));
     const quantity = rows.find((row) => row.includes("T03"));

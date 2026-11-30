@@ -236,11 +236,8 @@ export function ExecutionPacePanel({ companyId }: { companyId: string }) {
           Execution Pace
         </h2>
         <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">
-          How quickly to move toward the accepted target given current
-          valuation, expected return, estimate revisions and price context. This
-          is a portfolio timing decision, separate from the 1–5 business
-          Execution score. It never changes targets, holdings, lifecycle or
-          model state.
+          Review how valuation, expected returns and estimate revisions affect
+          the timing of a move toward your target weight.
         </p>
       </div>
       {!state.data ? (

@@ -31,10 +31,25 @@ test("design reference components preserve status, responsive layout and drawer 
 
   for (const viewport of [
     { width: 1440, height: 1000 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 820 },
     { width: 390, height: 844 },
     { width: 320, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
+    const table = page.getByRole("table", {
+      name: "Illustrative data availability states",
+    });
+    const compactRows = page.getByLabel(
+      "Illustrative data availability states, mobile view",
+    );
+    if (viewport.width >= 1024) {
+      await expect(table).toBeVisible();
+      await expect(compactRows).toBeHidden();
+    } else {
+      await expect(compactRows).toBeVisible();
+      await expect(table).toBeHidden();
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -52,7 +67,7 @@ test("design reference components preserve status, responsive layout and drawer 
             .trim(),
         ),
       )
-      .toBe("#1d252e");
+      .toBe("#0e1826");
   }
 });
 
@@ -85,14 +100,14 @@ test("appearance and sample filters are keyboard accessible and persistent", asy
         .getByRole("button", { name: "Quiet action" })
         .evaluate((element) => getComputedStyle(element).color),
     )
-    .toBe("rgb(236, 240, 245)");
+    .toBe("rgb(237, 244, 246)");
   await expect
     .poll(() =>
       page
         .getByRole("button", { name: "Primary action" })
         .evaluate((element) => getComputedStyle(element).color),
     )
-    .toBe("rgb(32, 40, 49)");
+    .toBe("rgb(11, 38, 37)");
   if (process.env.DESIGN_REVIEW_SCREENSHOTS) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({

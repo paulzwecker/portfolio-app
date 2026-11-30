@@ -109,14 +109,14 @@ export function CompanyFinder() {
           id="company-finder-results"
           role="listbox"
           aria-label="Matching companies and listings"
-          className="absolute left-0 top-[calc(100%+0.35rem)] z-50 max-h-80 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg md:w-[min(22rem,calc(100vw-3rem))]"
+          className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-50 max-h-80 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
         >
           {state.error ? (
             <p
               role="status"
               className="px-3 py-3 text-sm text-muted-foreground"
             >
-              Search is unavailable. Check the API connection and retry.
+              Search is unavailable. Try again.
             </p>
           ) : normalized !== debouncedQuery || !state.data ? (
             <p

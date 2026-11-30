@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { dateTime } from "@/lib/display";
+import { PendingOrError } from "@/components/app/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -551,12 +552,11 @@ export function CanonicalArchetypeExplorer({
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold">
-              Additional canonical models
+              Owner cash flow and residual income
             </h2>
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-              Owner cash-flow and residual-income methods use separate
-              assumptions and engines, with shared immutable revision and output
-              history.
+              Review fair values, assumptions and past revisions for each
+              method.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -579,11 +579,8 @@ export function CanonicalArchetypeExplorer({
           </div>
         </header>
       )}
-      {state.error && (
-        <p role="alert" className="rounded-md border p-3 text-sm">
-          Model data could not be loaded. Retry after checking API and
-          migrations.
-        </p>
+      {!state.data && (
+        <PendingOrError error={state.error} retry={state.retry} />
       )}
       {message && (
         <p
@@ -601,12 +598,12 @@ export function CanonicalArchetypeExplorer({
           {error}
         </p>
       )}
-      {visibleModels.length === 0 && !state.error && (
+      {state.data && visibleModels.length === 0 && !state.error && (
         <Card>
           <CardContent className="py-5 text-sm text-muted-foreground">
             {focusedKind
-              ? `No accepted ${focusedKind === "owner-cash-flow" ? "owner cash-flow" : "residual-income"} model is available for this company. Create a method-specific model or import a reviewed v2 contract.`
-              : "No additional-method model is accepted for this company. Create a method-specific model or import a reviewed v2 contract."}
+              ? `No accepted ${focusedKind === "owner-cash-flow" ? "owner cash-flow" : "residual-income"} model is available for this company.`
+              : "No additional-method model is accepted for this company."}
           </CardContent>
         </Card>
       )}

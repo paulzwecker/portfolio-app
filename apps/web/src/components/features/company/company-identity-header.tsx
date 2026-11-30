@@ -3,13 +3,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { DataFreshnessIndicator } from "@/components/app/data-freshness-indicator";
-import { PageHeader } from "@/components/app/page-header";
+import { Building2 } from "lucide-react";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
+import { companyResearchHref } from "./company-navigation";
 import type { CompanyDetail, ListingMarketData } from "@/lib/domain-contracts";
-import { date, formatCurrency } from "@/lib/display";
+import { marketDate, formatCurrency, formatPercent } from "@/lib/display";
 
 type MarketState = {
   data?: ListingMarketData[];
@@ -42,6 +42,10 @@ export function CompanyIdentityHeader({
     quote?.split_adjusted_close == null && quote?.native_close != null;
   const shownPrice = native ? quote?.native_close : quote?.split_adjusted_close;
 
+  const freshness = native ? market?.native_freshness : market?.freshness;
+  const return3m = market?.price_regime?.return_3m;
+  const movement = return3m == null ? null : Number(return3m);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -60,72 +64,115 @@ export function CompanyIdentityHeader({
           </Link>
         )}
       </div>
-      <PageHeader
-        eyebrow="Company Explorer"
-        title={detail.company.name}
-        className="mb-4"
-        actions={
-          actions ? (
-            <details className="min-w-0 max-w-full rounded-lg border bg-card p-3 text-sm sm:max-w-lg">
-              <summary className="cursor-pointer font-medium">
-                Data & refresh
-              </summary>
-              <div className="mt-3 border-t pt-3">{actions}</div>
-            </details>
-          ) : undefined
-        }
-        demo={detail.company.is_demo}
-        context={
-          <>
-            <Badge variant={detail.company.lifecycle ? "default" : "secondary"}>
-              {detail.company.lifecycle ?? "Lifecycle unassigned"}
-            </Badge>
-            <Badge variant="outline">
-              Reporting currency ·{" "}
-              {detail.company.reporting_currency ?? "Unknown"}
-            </Badge>
-          </>
-        }
-      />
-      <Card className="shadow-none">
-        <CardContent className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 p-4 sm:p-5">
-          <div className="min-w-0 space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              Exact listing
-            </p>
-            {detail.listings.length > 0 ? (
-              <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                <span className="sr-only">Select exact listing</span>
-                <select
-                  aria-label="Select exact listing"
-                  value={listingId}
-                  onChange={(event) => onListingChange(event.target.value)}
-                  className="h-10 max-w-full rounded-md border bg-background px-2 text-xs sm:text-sm"
-                >
-                  {detail.listings.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.ticker} · {item.venue} ·{" "}
-                      {item.currency ?? "Currency unknown"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No listing identity is recorded.
-              </p>
-            )}
+      <header className="min-w-0 overflow-hidden rounded-2xl border bg-card">
+        <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-7">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary"
+              >
+                {listing?.ticker ? (
+                  listing.ticker.slice(0, 2)
+                ) : (
+                  <Building2 className="size-5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+                  {detail.company.name}
+                </h1>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span className="capitalize">
+                    {detail.company.lifecycle
+                      ?.toLowerCase()
+                      .replaceAll("_", " ") ?? "Lifecycle unassigned"}
+                  </span>
+                  {detail.company.reporting_currency && (
+                    <span>Reports in {detail.company.reporting_currency}</span>
+                  )}
+                  {detail.company.is_demo && (
+                    <Badge variant="secondary">Demo data</Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="mt-4">
+              {detail.listings.length > 0 ? (
+                <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <span className="sr-only">Select exact listing</span>
+                  <select
+                    aria-label="Select exact listing"
+                    value={listingId}
+                    onChange={(event) => onListingChange(event.target.value)}
+                    className="h-10 max-w-full rounded-md border bg-background px-2 text-xs sm:text-sm"
+                  >
+                    {detail.listings.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.ticker} · {item.venue} ·{" "}
+                        {item.currency ?? "Currency unknown"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No listed security available.
+                </p>
+              )}
+            </div>
           </div>
-          <div className="min-w-0 text-right">
+          <div className="min-w-0 border-t pt-4 sm:border-t-0 sm:pt-0 sm:text-right">
             <p className="text-xs text-muted-foreground">
               {native ? "Unadjusted native close" : "Split-adjusted close"} ·{" "}
               {currency ?? "Unknown"}
             </p>
-            <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
+            <p className="mt-1 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
               {shownPrice == null
                 ? "Unavailable"
                 : formatCurrency(shownPrice, currency, 2)}
             </p>
+            {quote && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                <time dateTime={quote.market_date}>
+                  {marketDate(quote.market_date)}
+                </time>
+                {freshness &&
+                  freshness !== "FRESH" &&
+                  ` · ${freshness.toLowerCase().replaceAll("_", " ")}`}
+                {quote.provider === "EODHD_DEMO" &&
+                  " · Indicative test-drive data"}
+              </p>
+            )}
+            {movement != null && Number.isFinite(movement) && (
+              <p className="mt-2 text-sm">
+                <span
+                  className={
+                    movement < 0
+                      ? "font-semibold text-negative"
+                      : movement > 0
+                        ? "font-semibold text-positive"
+                        : "font-semibold"
+                  }
+                >
+                  {movement > 0 ? "+" : ""}
+                  {formatPercent(return3m ?? null, 1)}
+                </span>{" "}
+                <span className="text-xs text-muted-foreground">
+                  in 3 months
+                </span>
+              </p>
+            )}
+            <Link
+              className="mt-2 inline-flex text-xs font-medium text-primary underline-offset-4 hover:underline"
+              href={companyResearchHref(detail.company.id, {
+                listingId,
+                fromPortfolio,
+                view: "history",
+              })}
+            >
+              Prices &amp; history
+            </Link>
             {marketState.error && (
               <div className="mt-2 sm:ml-auto sm:max-w-sm">
                 <PendingOrError
@@ -135,7 +182,12 @@ export function CompanyIdentityHeader({
               </div>
             )}
           </div>
-          <div className="col-span-2">
+        </div>
+        <details className="border-t px-5 text-sm sm:px-7">
+          <summary className="w-fit cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">
+            Data &amp; refresh
+          </summary>
+          <div className="space-y-4 pb-4">
             {market ? (
               <DataFreshnessIndicator
                 state={
@@ -147,7 +199,7 @@ export function CompanyIdentityHeader({
                 source={quote?.provider ?? "No quote source"}
                 detail={
                   quote
-                    ? `Market date ${date(quote.market_date)} · ${quote.data_quality}${native ? " · Unadjusted native close" : ""}${quote.provider === "EODHD_DEMO" ? " · Indicative test-drive data" : ""}`
+                    ? `Market date ${marketDate(quote.market_date)} · ${quote.data_quality}${native ? " · Unadjusted native close" : ""}${quote.provider === "EODHD_DEMO" ? " · Indicative test-drive data" : ""}`
                     : "No quote for this listing"
                 }
               />
@@ -167,8 +219,9 @@ export function CompanyIdentityHeader({
               />
             )}
           </div>
-        </CardContent>
-      </Card>
+          {actions && <div className="pb-5">{actions}</div>}
+        </details>
+      </header>
     </div>
   );
 }

@@ -10,7 +10,7 @@ describe("financial metric selector", () => {
         onStatement={vi.fn()}
         sources={["REPORTED_ACTUAL", "CONSENSUS", "AGENT_FORECAST"]}
         onSource={vi.fn()}
-        comparisonMode="SEPARATE"
+        comparisonMode="INDEXED"
         onComparisonMode={vi.fn()}
         canCompare
         chartAvailable

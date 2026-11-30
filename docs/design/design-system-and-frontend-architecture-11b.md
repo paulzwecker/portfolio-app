@@ -6,36 +6,28 @@ This document turns the approved hierarchy in [Milestone 11A](./product-ux-audit
 
 ## Current visual contract
 
-The owner's reference screenshots establish a calm, information-dense workspace:
-cool slate text on pale gray canvas, white outlined surfaces, warm orange actions,
-teal information accents and a charcoal/slate dark mode. Use the existing CSS
-semantic tokens and shared components instead of copying individual screen styles.
-The orange is deliberately darkened for accessible light-mode text; dark mode uses
-a lighter orange and dark text for action contrast. Status colors remain separate
-from investment judgment. Text and icons, not color alone, communicate meaning.
+The overview leads with the latest portfolio value, its date and the main holdings.
+Company pages lead with the selected listing and its dated quote. Keep supporting
+evidence, workbook exchange and technical identifiers in labeled disclosures or
+the data operations area. Give missing prices, estimates and history an explicit
+unavailable state.
 
-Use the system sans-serif stack (Segoe UI where available) rather than introducing
-a remote font dependency. Apply a 4/8/12/16/24/32 px spacing rhythm, 6–10 px
-control/card radii, compact headers and tabular numerals. Prefer flat bordered
-cards to decoration. Keep navigation, active page, source, currency, time and
-availability visible. Support keyboard focus, labels, disabled/error states and
-comfortable touch targets; never put a required action behind hover.
+Light mode pairs a pale slate background with white surfaces and deep teal
+actions. Dark mode uses navy surfaces and mint actions. Use semantic positive and
+negative colors for financial direction together with a sign, unit or text label.
+Use the local sans-serif stack, tabular numerals, outlined surfaces and visible
+keyboard focus. Appearance offers light, dark and system settings across routes.
 
-Tables use a distinct header, aligned numeric columns and an explicit empty state.
-Use the shared `TableSearch` for presentation-only filtering, showing the total,
-matching count and an accessible reset; it must not alter canonical data or totals.
-At narrow widths use labeled cards, not page-wide horizontal overflow. KPI cards
-lead with a supplied value and retain its basis and timestamp; missing is unavailable,
-never zero. Charts label units, source and dates, expose underlying data, avoid
-bridging missing observations and must not imply interpolated financial facts.
+The desktop sidebar and mobile navigation serve the same destinations. At small
+widths, lead each holding or company row with its identity and most useful figures.
+Use labeled row details for supporting fields. Keep comparable numeric values
+aligned on desktop. For statements spanning multiple fiscal periods, keep the
+metric attached to its values while the reader compares periods.
 
-Light, dark and system appearance are available in the shared header. The preference
-is local to the browser; system mode follows operating-system changes. Storage can
-be unavailable without blocking the current page's selection. Semantic text/action
-contrast is checked for both palettes. The interactive `/design-system` reference
-uses synthetic, non-financial examples and remains accessible through the existing
-development navigation. Portfolio is the first complete consumer; other routes
-inherit the foundation and migrate deliberately when edited.
+Charts carry financial units, dated horizontal axes, legible ticks and the source
+or price basis needed to interpret the series. Preserve gaps in observations and
+make exact values available for keyboard and touch users. Distinguish reported
+figures, analyst consensus, guidance and model scenarios at the point of use.
 
 ## Ownership boundaries
 
@@ -106,8 +98,7 @@ The internal `/design-system` reference uses illustrative content only. It demon
 - Chose CSS custom properties over another theme framework. System preference is the default; explicit light/dark choices remain local to the browser.
 - Used a native `<dialog>` for the first detail drawer instead of adding a dialog dependency.
 - The 11A information architecture remains a staged plan. Feature routes are not being reorganized wholesale in this milestone.
-- Before further route/component relocation, verify the source/target map and preserve any uncommitted files. The current working tree contains outstanding changes outside this design-system scope; migration and full application verification must be completed against a reconciled source tree.
 
 ## Verification
 
-Focused display and shared-component tests are in `src/lib/display.test.ts` and `src/components/app/status-indicator.test.tsx`. Browser coverage for the reference page checks keyboard drawer behavior and narrow-screen horizontal overflow in `e2e/design-system.spec.ts`. The full route suite remains required when the existing working-tree component sources are reconciled.
+Focused display and shared-component tests are in `src/lib/display.test.ts` and `src/components/app/status-indicator.test.tsx`. Browser coverage for the reference page checks keyboard drawer behavior and narrow-screen horizontal overflow in `e2e/design-system.spec.ts`.

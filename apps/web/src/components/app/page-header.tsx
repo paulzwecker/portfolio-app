@@ -24,7 +24,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "mb-7 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
+        "mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between",
         className,
       )}
     >
@@ -35,14 +35,14 @@ export function PageHeader({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.04em] sm:text-[2.25rem]">
             {title}
           </h1>
           {demo && <Badge variant="secondary">Demo data</Badge>}
           {badge}
         </div>
         {description && (
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+          <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
             {description}
           </p>
         )}
