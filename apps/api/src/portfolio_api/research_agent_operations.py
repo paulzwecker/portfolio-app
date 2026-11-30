@@ -331,7 +331,7 @@ def _narrative_page(
             "proposal_interface": (
                 "InvestmentThesisContractV1 via the research publication inbox"
                 if semantic
-                else "FinancialModelRevisionProposalV1 via POST /v1/model-revision-proposals"
+                else "FinancialModelContractV1 via the model publication inbox"
             ),
             "review_key": task.condition_fingerprint,
             "company_context": f"/v1/companies/{task.company.id}/agent-context",
