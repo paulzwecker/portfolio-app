@@ -21,3 +21,4 @@ __pycache__/
 Thumbs.db
 
 .neon
+apps/web/public/activity-ocr/vendor/

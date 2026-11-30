@@ -14,6 +14,7 @@ import {
 function currentLabel(pathname: string, selected: SelectedCompany | null) {
   if (pathname === "/") return "Overview";
   if (pathname === "/portfolio") return "Portfolio";
+  if (pathname === "/portfolio/activity") return "Add activity";
   if (pathname === "/portfolio/ledger") return "Transactions";
   if (pathname.startsWith("/portfolio/") && pathname.endsWith("/decisions"))
     return "Portfolio decisions";

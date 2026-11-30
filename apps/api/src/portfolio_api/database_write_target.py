@@ -1255,13 +1255,14 @@ def _read_live_identity(
                     "UPDATE": can_update,
                     "DELETE": can_delete,
                 }
-                required = (
-                    required_write_privileges[table_name]
-                    if required_write_privileges is not None
-                    else frozenset({"SELECT"})
-                    if read_only
-                    else frozenset(granted)
-                )
+                if required_write_privileges is not None:
+                    required = required_write_privileges[table_name]
+                elif read_only:
+                    required = frozenset({"SELECT"})
+                elif table_name == "portfolio_activity_captures":
+                    required = frozenset({"SELECT", "INSERT"})
+                else:
+                    required = frozenset(granted)
                 for privilege in sorted(required):
                     if not granted[privilege]:
                         denied.append(f"{table_name}:{privilege}")

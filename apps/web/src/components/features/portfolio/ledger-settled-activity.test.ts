@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { ActivityReceipt } from "@/lib/activity-capture-contracts";
 import { ledgerAnchor, ledgerAccountId } from "../../../../e2e/fixtures/ledger";
 import {
   buildOpeningReview,
@@ -6,6 +7,7 @@ import {
 } from "./ledger-opening-draft";
 import {
   buildSettledActivityReview,
+  draftFromApprovedCapture,
   restoreSettledActivityReview,
   type SettledActivityDraft,
 } from "./ledger-settled-activity";
@@ -555,4 +557,172 @@ it("uses a separately verified non-anchor listing without mutating the anchor an
     restoreSettledActivityReview(ledgerAnchor, file.text, [extra]).entries,
   ).toEqual([entry]);
   expect(() => restoreSettledActivityReview(ledgerAnchor, file.text)).toThrow();
+});
+
+const dividendReceipt: ActivityReceipt = {
+  id: "88888888-8888-4888-8888-888888888888",
+  portfolio_id: ledgerAnchor.portfolio_id,
+  approved_at: "2026-01-30T09:00:00Z",
+  draft: {
+    source_sha256: "d".repeat(64),
+    account_label: "Synthetic custody account",
+    broker_reference: "SYN-123",
+    kind: "DIVIDEND",
+    booking_date: "2026-01-15",
+    currency: "EUR",
+    listing_id: ledgerAnchor.listings[0].listing_id,
+    gross_cash: "9.0000000001",
+    fees: "0",
+    taxes: "9.0000000001",
+  },
+  listing: ledgerAnchor.listings[0],
+  cash_effect: "0",
+  quantity_effect: null,
+  review_sha256: "e".repeat(64),
+};
+
+it("carries booked gross, charges, listing and source into a review without guessing the brokerage account or time", () => {
+  const prior = record();
+  const next = draftFromApprovedCapture(dividendReceipt, [prior]);
+  expect(next.accountId).toBe("");
+  expect(next.effectiveAt).toBe("2026-01-15T");
+  expect(next.sequence).toBe("2");
+  const entry = {
+    ...next,
+    accountId: ledgerAccountId,
+    effectiveAt: "2026-01-15T00:01:00+09:00",
+  };
+  const result = buildSettledActivityReview(ledgerAnchor, base, cutoff, [
+    prior,
+    entry,
+  ]);
+  const packet = JSON.parse(result.text);
+  expect(packet.activity[1]).toEqual({
+    id: dividendReceipt.id,
+    account_id: ledgerAccountId,
+    sequence: 2,
+    effective_at: entry.effectiveAt,
+    kind: "DIVIDEND",
+    currency: "EUR",
+    listing_id: ledgerAnchor.listings[0].listing_id,
+    gross_cash: "9.0000000001",
+    fees: "0",
+    taxes: "9.0000000001",
+    evidence: {
+      source_sha256: dividendReceipt.draft.source_sha256,
+      source_record_id: "booking",
+    },
+  });
+  const restored = restoreSettledActivityReview(ledgerAnchor, result.text);
+  expect(() =>
+    draftFromApprovedCapture(dividendReceipt, restored.entries),
+  ).toThrow(/already in the review/);
+  expect(() =>
+    draftFromApprovedCapture(dividendReceipt, [
+      { ...prior, sourceSha256: dividendReceipt.draft.source_sha256 },
+    ]),
+  ).toThrow(/already in the review/);
+  expect(() =>
+    buildSettledActivityReview(ledgerAnchor, base, cutoff, [
+      { ...entry, effectiveAt: "2026-01-16T00:01:00+09:00" },
+    ]),
+  ).toThrow(/booking date/);
+});
+
+it("imports a cash withdrawal magnitude and preserves a missing trade date for source review", () => {
+  const cashReceipt: ActivityReceipt = {
+    ...dividendReceipt,
+    draft: {
+      source_sha256: dividendReceipt.draft.source_sha256,
+      account_label: "Test",
+      kind: "WITHDRAWAL",
+      booking_date: "2026-01-15",
+      currency: "EUR",
+      amount: "12.3456789012",
+    },
+    listing: null,
+    cash_effect: "-12.3456789012",
+  };
+  const cash = draftFromApprovedCapture(cashReceipt, []);
+  expect(cash.amount).toBe("12.3456789012");
+  expect(cash.grossCash).toBeUndefined();
+  expect(cash.listingId).toBeUndefined();
+
+  const buy = draftFromApprovedCapture(
+    {
+      ...dividendReceipt,
+      draft: {
+        ...dividendReceipt.draft,
+        kind: "BUY",
+        quantity: "0.25",
+        taxes: "0",
+        currency: "USD",
+        settlement_date: "2026-01-14",
+      },
+      cash_effect: "-9.0000000001",
+      quantity_effect: "0.25",
+    },
+    [],
+  );
+  expect(buy.tradeDate).toBe("");
+  expect(buy.settlementDate).toBe("2026-01-14");
+  expect(() =>
+    buildSettledActivityReview(ledgerAnchor, base, cutoff, [
+      {
+        ...buy,
+        accountId: ledgerAccountId,
+        effectiveAt: "2026-01-15T12:30:00Z",
+      },
+    ]),
+  ).toThrow(/trade and settlement dates/);
+});
+
+it("requires itemized evidence and an exact gross-to-net match for a net-only dividend", () => {
+  const net: ActivityReceipt = {
+    ...dividendReceipt,
+    draft: {
+      ...dividendReceipt.draft,
+      broker_reference: null,
+      gross_cash: null,
+      fees: null,
+      taxes: null,
+      net_cash: "9007199254740993.0000000001",
+    },
+    cash_effect: "9007199254740993.0000000001",
+  };
+  const draft = draftFromApprovedCapture(net, []);
+  expect(draft.sourceSha256).toBe("");
+  expect(draft.sourceRecordId).toBe(`booking:${net.id}`);
+  expect(draft.grossCash).toBe("");
+  expect(draft.fees).toBe("");
+  expect(draft.taxes).toBe("");
+  const amounts = {
+    ...draft,
+    accountId: ledgerAccountId,
+    effectiveAt: "2026-01-15T16:00:00+01:00",
+    grossCash: "9007199254740994.1000000002",
+    fees: "0.1",
+    taxes: "1.0000000001",
+  };
+  const itemized = { ...amounts, sourceSha256: "f".repeat(64) };
+  expect(() =>
+    buildSettledActivityReview(ledgerAnchor, base, cutoff, [amounts]),
+  ).toThrow(/itemized dividend statement/);
+  expect(() =>
+    buildSettledActivityReview(ledgerAnchor, base, cutoff, [
+      { ...itemized, taxes: "1.0000000000" },
+    ]),
+  ).toThrow(/approved net dividend/);
+  const row = JSON.parse(
+    buildSettledActivityReview(ledgerAnchor, base, cutoff, [itemized]).text,
+  ).activity[0];
+  expect(row.id).toBe(net.id);
+  expect(row.evidence.source_sha256).toBe(itemized.sourceSha256);
+  expect(row.evidence.source_record_id).toBe(`booking:${net.id}`);
+  expect(
+    draftFromApprovedCapture(
+      { ...net, draft: { ...net.draft, broker_reference: "SYN-123" } },
+      [],
+    ).sourceRecordId,
+  ).toBe("SYN-123");
 });

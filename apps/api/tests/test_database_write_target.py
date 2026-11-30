@@ -1032,6 +1032,10 @@ def test_booking_table_acl_verification_checks_required_privileges_not_every_dml
                 ):
                     privileges.discard("INSERT")
                 privileges.difference_update(kind for key, kind in self.restricted if key == table)
+                if table == "portfolio_activity_captures":
+                    privileges = {"SELECT", "INSERT"} - {
+                        permission for name, permission in self.restricted if name == table
+                    }
                 rows.append(
                     (
                         table,
@@ -1068,11 +1072,22 @@ def test_booking_table_acl_verification_checks_required_privileges_not_every_dml
     assert identity.missing_tables == ()
     assert set(cursor.table_scope or ()) == set(scope)
 
-    # Other importers require all DML on all mapped tables.
+    # Other importers retain their full existing table checks.
     identity_full = _read_live_identity(fake, "import")
     assert "companies:DELETE" in identity_full.missing_privileges
     assert "price_observations:INSERT" in identity_full.missing_privileges
 
+    assert not any(
+        key.startswith("portfolio_activity_captures:") for key in identity_full.missing_privileges
+    )
+    cursor.restricted.add(("portfolio_activity_captures", "INSERT"))
+    assert (
+        "portfolio_activity_captures:INSERT"
+        in _read_live_identity(fake, "application").missing_privileges
+    )
+    readonly = _read_live_identity(fake, "application", read_only=True)
+    assert "portfolio_activity_captures:INSERT" not in readonly.missing_privileges
+    cursor.restricted.clear()
     cursor.restricted.add(("companies", "UPDATE"))
     narrowed = _read_live_identity(
         fake,

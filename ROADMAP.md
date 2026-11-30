@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+[Broker screenshot capture](docs/portfolio-ledger.md#capture-a-broker-transaction) adds a reviewed activity inbox for trades, dividends, cash movements, fees and taxes. An approved receipt can be brought into ledger reconciliation. Production rollout requires the earnings schema first, followed by the new receipt table and schema readback.
+
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
 
 The financial-model workspace adds **Portfolio → Models** as a starting point for
