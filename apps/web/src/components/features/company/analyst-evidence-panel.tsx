@@ -162,6 +162,28 @@ export function EvidenceMetricHistory({
   );
 }
 
+function analystGap(
+  label: string | undefined,
+  groups: OutlookGroup[],
+  hasRecordedFigures: boolean,
+) {
+  if (!label)
+    return "No reported figures or forecasts are on file for this company.";
+  const analystPoints = groups.flatMap((group) =>
+    group.series
+      .filter((line) => line.kind === "consensus" || line.kind === "estimate")
+      .flatMap((line) => line.points),
+  );
+  if (!analystPoints.length) {
+    return hasRecordedFigures
+      ? `Analyst figures for ${label} are on file but cannot be compared in these periods.`
+      : `${label} has no analyst estimate on file for these periods.`;
+  }
+  if (analystPoints.every((point) => point.asOfLabel === "Cited")) {
+    return `Only historical pre-results consensus is plotted for ${label}. No forward analyst estimate is shown.`;
+  }
+}
+
 export function AnalystEvidencePanel({
   companyId,
   state,
@@ -231,6 +253,31 @@ export function AnalystEvidencePanel({
         statusLabel(group.label).replace(/^./, (l) => l.toUpperCase()),
       );
   }
+  // Keep estimates that failed alignment discoverable without plotting them.
+  const recordedAnalystMetrics = new Set(
+    sourceRows
+      .filter(
+        (row) =>
+          row.kind === "ANALYST_CONSENSUS" || row.kind === "ANALYST_ESTIMATE",
+      )
+      .map((row) => metricKey(row.metric)),
+  );
+  for (const data of [annualData, quarterlyData]) {
+    if (!data) continue;
+    for (const provider of data.consensus?.providers ?? []) {
+      for (const period of provider.periods) {
+        if (
+          period.period_type !== data.period_type ||
+          (!period.current_observation && !period.history.length)
+        )
+          continue;
+        const key = metricKey(period.metric);
+        recordedAnalystMetrics.add(key);
+        if (!options.has(key))
+          options.set(key, period.metric === "EPS" ? "EPS" : "Revenue");
+      }
+    }
+  }
   const active = options.has(metricKey(requested))
     ? metricKey(requested)
     : [...options.keys()][0];
@@ -260,16 +307,57 @@ export function AnalystEvidencePanel({
           ),
       ),
   );
-  if (!options.size) {
-    const pending = [evidence, annual, quarterly].find((s) => !s.data);
-    if (pending) return <PendingOrError {...pending} />;
-    return (
-      <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-        No reported figures or forecasts are available for this company.
+  const sources = [
+    {
+      name: "published model evidence",
+      loaded: !!evidence.data,
+      failed: !!evidence.error,
+      retry: evidence.retry,
+    },
+    {
+      name: "annual statements",
+      loaded: !!annualData,
+      failed: !!annual.error || (!!annual.data && !annualData),
+      retry: annual.retry,
+    },
+    {
+      name: "quarterly statements",
+      loaded: !!quarterlyData,
+      failed: !!quarterly.error || (!!quarterly.data && !quarterlyData),
+      retry: quarterly.retry,
+    },
+  ];
+  const failed = sources.filter((source) => source.failed);
+  const loading = sources.some((source) => !source.loaded && !source.failed);
+  const gap = analystGap(
+    options.get(active),
+    [...groups, ...statement],
+    recordedAnalystMetrics.has(active),
+  );
+  let coverage;
+  if (failed.length) {
+    coverage = (
+      <PendingOrError
+        error={`Analyst coverage is incomplete. Could not verify ${failed.map((source) => source.name).join(", ")}.`}
+        retry={() => failed.forEach((source) => source.retry())}
+      />
+    );
+  } else if (loading) {
+    coverage = (
+      <p className="text-sm text-muted-foreground" role="status">
+        Checking analyst coverage…
+      </p>
+    );
+  } else if (gap) {
+    coverage = (
+      <p
+        className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground"
+        role="status"
+      >
+        {gap}
       </p>
     );
   }
-  const partialError = [evidence, annual, quarterly].find((s) => s.error);
   return (
     <div className="space-y-4">
       {options.size > 1 && (
@@ -289,6 +377,7 @@ export function AnalystEvidencePanel({
           </select>
         </label>
       )}
+      {coverage}
       {groups.map((group) => (
         <OutlookSection key={group.id} group={group} />
       ))}
@@ -309,7 +398,6 @@ export function AnalystEvidencePanel({
             <OutlookSection group={group} key={group.id} />
           ))
         ))}
-      {partialError && <PendingOrError {...partialError} />}
     </div>
   );
 }
