@@ -15,6 +15,10 @@ For example, an investor might link *customers moving more of their payment volu
 
 A narrative condition describes an investment judgment. It can be supported, weakened or left unresolved by a new fact. The displayed change in a linked input does not attribute a change in fair value to the condition. To quantify an impact, use the existing valuation preview on a separately proposed model revision.
 
+## Review a proposal from the morning report
+
+In the selected model’s **Narrative** tab, choose **Review agent proposal**. Load the proposal’s JSON file or paste the object from the private report. Choose **Preview proposal** to see the business claim, its sources, the event that would challenge it and the exact scenario input at stake. Compare it with the existing condition and inspect any contrary evidence. Choose **Accept proposal** to publish that condition when you agree. Close the preview to leave it pending. If the accepted model or the condition has changed, obtain a proposal based on the new revision. A separate model proposal is needed to change any forecast number.
+
 ## Evidence and agent work
 
 Open the original source. Record its publisher, publication date, fiscal period or event, URL or canonical document ID, and a short section or page locator. Keep reported facts, management expectations, analyst estimates and the investor's inference identifiable. Preserve counterevidence and the reason a condition is still unresolved.
