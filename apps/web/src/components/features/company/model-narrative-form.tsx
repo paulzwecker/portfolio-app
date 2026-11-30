@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   isInvestmentThesisPublicationResult,
   type InvestmentThesisRevision,
+  type InvestmentThesisEvidence,
 } from "@/lib/domain-contracts";
 import {
   assumptionAmount, claimStatuses, conditionTypes, fieldKey, sourceLink, sourceRelationships, yearLabel,
@@ -19,10 +20,16 @@ type Props = {
   onClose: () => void;
   onSaved: () => void;
 };
+function evidenceUrl(e: InvestmentThesisEvidence) {
+  return sourceLink(e.source_url) ?? sourceLink(e.source_document_url) ?? sourceLink(e.reported_fundamental?.source_url);
+}
+
 export function ModelNarrativeForm({model, condition, previous, onClose, onSaved}: Props) {
   const prior = previous?.claims.find(c => c.claim_key === condition?.claim_key);
   const oldSources = prior?.evidence.filter(e => !e.external_identifier?.startsWith("model-assumption:")) ?? [];
-  const original = oldSources.find(e => sourceLink(e.source_url));
+  const id = useId();
+  const original = oldSources.find(e => evidenceUrl(e)) ?? oldSources[0];
+  const [editSource,setEditSource] = useState(!original);
   const [scenario,setScenario] = useState(condition?.scenario ?? (model.assumptions.some(a => a.scenario === "BASE") ? "BASE" : model.assumptions[0]?.scenario ?? ""));
   const inScenario = model.assumptions.filter(a => a.scenario === scenario);
   const [year,setYear] = useState(condition?.forecast_year ?? inScenario[0]?.forecast_year ?? 0);
@@ -35,7 +42,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   const [reason,setReason] = useState(previous?.rationale ?? "");
   const [breaker,setBreaker] = useState(prior?.uncertainty ?? "");
   const [name,setName] = useState(original?.source_name ?? "");
-  const [url,setUrl] = useState(original?.source_url ?? "");
+  const [url,setUrl] = useState(original ? evidenceUrl(original) ?? "" : "");
   const [published,setPublished] = useState(original?.published_at ?? "");
   const [locator,setLocator] = useState(original?.note ?? original?.excerpt ?? "");
   const [relationship,setRelationship] = useState<keyof typeof sourceRelationships>(original?.relationship ?? "CONTEXT");
@@ -56,8 +63,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   async function save(event: FormEvent) {
     event.preventDefault();
     if (sending.current || stale || !selected) return;
-    const source = sourceLink(url.trim());
-    if (!source || !name.trim() || !locator.trim() || !reason.trim() || !breaker.trim() || !statement.trim()) {
+    const source = editSource ? sourceLink(url.trim()) : null;
+    if ((editSource && (!source || !name.trim() || !locator.trim())) || (!editSource && !original) || !reason.trim() || !breaker.trim() || !statement.trim()) {
       setError("Enter the condition, review trigger and a cited HTTPS source.");
       return;
     }
@@ -71,14 +78,19 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
         reported_fundamental_observation_id: e.reported_fundamental_observation_id,
         external_identifier: e.external_identifier, source_url: e.source_url, published_at: e.published_at, excerpt:e.excerpt, note:e.note,
       }));
-      if (!sources.some(e => e.relationship === relationship && e.source_name === name.trim() && sourceLink(e.source_url) === source && e.published_at === (published || null) && (e.note ?? e.excerpt) === locator.trim())) {
-        sources.push({relationship, source_name:name.trim(), source_url:source, note:locator.trim(), excerpt:null, reported_fundamental_observation_id:null,source_document_id:null,published_at:published || null,external_identifier:null});
+      if (source) {
+        const index = oldSources.findIndex(e => evidenceUrl(e) === source && (e.note ?? e.excerpt) === locator.trim());
+        if (index >= 0) {
+          sources[index] = {...sources[index], relationship, source_name:name.trim(), published_at:published || null};
+        } else {
+          sources.push({relationship, source_name:name.trim(), source_url:source, note:locator.trim(), excerpt:null, reported_fundamental_observation_id:null,source_document_id:null,published_at:published || null,external_identifier:null});
+        }
       }
       const stream = `model-narrative:${model.model_id}:${key.current}`;
       const body = {
         contract_type:"InvestmentThesisContractV1",contract_version:"1.0.0", company_id:model.company_id,
         security_id:model.security_id, stream_key:stream, supersedes_revision_id:previous?.id ?? null,
-        author_id:"portfolio-owner",source_id:"model-narrative-workspace",source_reference:source,
+        author_id:"portfolio-owner",source_id:"model-narrative-workspace",source_reference:source ?? previous?.source_reference ?? original?.source_document_id ?? original?.reported_fundamental_observation_id ?? model.model_id,
         status:"PUBLISHED",thesis_statement:statement.trim(),rationale:reason.trim(),uncertainty:breaker.trim(),confidence:previous?.confidence ?? "UNASSESSED",
         claims:[{claim_key:key.current,claim_type:category,status,statement:statement.trim(),confidence:prior?.confidence ?? "UNASSESSED",uncertainty:breaker.trim(),evidence:[...sources,{relationship:"CONTEXT",source_name:"Accepted model assumption",external_identifier:`model-assumption:${model.revision_id}:${fieldKey(selected)}`}]}],
       };
@@ -97,17 +109,24 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
     <fieldset disabled={busy} className="grid gap-3 text-sm sm:grid-cols-2">
       <label>Condition type<select className={control} value={category} onChange={e=>setCategory(e.target.value as typeof category)}>{Object.entries(conditionTypes).map(([v,t]) => <option key={v} value={v}>{t}</option>)}</select></label>
       <label>Review status<select className={control} value={status} onChange={e=>setStatus(e.target.value as typeof status)}>{Object.entries(claimStatuses).map(([v,t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-      <label className="sm:col-span-2">What has to hold true?<textarea className={control} maxLength={8000} required value={statement} onChange={e=>setStatement(e.target.value)}/></label>
+      <label className="sm:col-span-2"><span id={id+"-claim"}>What has to hold true?</span><textarea aria-labelledby={id+"-claim"}  className={control} maxLength={8000} required value={statement} onChange={e=>setStatement(e.target.value)}/></label>
       <label>Scenario<select className={control} value={scenario} onChange={e=>{const rows=model.assumptions.filter(a=>a.scenario===e.target.value); choosePeriod(e.target.value, rows.some(a=>a.forecast_year===year)?year:rows[0].forecast_year);}}>{[...new Set(model.assumptions.map(a=>a.scenario))].map(s=><option key={s}>{s}</option>)}</select></label>
       <label>Forecast period<select className={control} value={year} onChange={e=>choosePeriod(scenario,Number(e.target.value))}>{[...new Set(inScenario.map(a=>a.forecast_year))].sort((a,b)=>a-b).map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}</select></label>
       <label className="sm:col-span-2">Model assumption<select className={control} required value={field} onChange={e=>setField(e.target.value)}><option value="">Select an assumption</option>{fields.map(a=><option key={a.field} value={a.field}>{a.label} · {assumptionAmount(a.value,a.unit)}</option>)}</select></label>
-      <label>Why it matters<textarea className={control} required maxLength={8000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      <label>What would challenge it?<textarea className={control} required maxLength={2000} value={breaker} onChange={e=>setBreaker(e.target.value)}/></label>
+      <label><span id={id+"-rationale"}>Why it matters</span><textarea aria-labelledby={id+"-rationale"}  className={control} required maxLength={8000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <label><span id={id+"-trigger"}>What would challenge it?</span><textarea aria-labelledby={id+"-trigger"}  className={control} required maxLength={2000} value={breaker} onChange={e=>setBreaker(e.target.value)}/></label>
+      {original && <div className="space-y-2 sm:col-span-2">
+        <p className="font-medium">Sources retained in this review</p>
+        <ul className="space-y-1">{oldSources.map(e => {const link=evidenceUrl(e); return <li key={e.id} className="break-words">{link ? <a href={link} className="underline" target="_blank" rel="noreferrer">{e.source_name}</a> : e.source_name}{e.published_at ? " · "+e.published_at : ""}{(e.note || e.excerpt) && <span className="text-muted-foreground"> · {e.note || e.excerpt}</span>}</li>;})}</ul>
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={editSource} onChange={e=>setEditSource(e.target.checked)}/>Add or update a source</label>
+      </div>}
+      {editSource && <>
       <label>Source name<input className={control} required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label>Evidence relationship<select className={control} value={relationship} onChange={e=>setRelationship(e.target.value as typeof relationship)}>{Object.entries(sourceRelationships).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
       <label className="sm:col-span-2">Source URL<input className={control} type="url" required maxLength={1000} value={url} onChange={e=>setUrl(e.target.value)}/></label>
       <label>Published on (if known)<input className={control} type="date" value={published} onChange={e=>setPublished(e.target.value)}/></label>
       <label className="sm:col-span-2">Evidence locator<input className={control} required maxLength={2000} value={locator} placeholder="Page, section or table" onChange={e=>setLocator(e.target.value)}/></label>
+      </>}
     </fieldset>
     {stale && <p role="alert" className="text-sm text-warning">A newer review was saved. Close this form and open the latest condition before saving.</p>}
     {error && <p role="alert" className="text-sm text-warning">{error}</p>}
