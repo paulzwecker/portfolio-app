@@ -11,12 +11,20 @@ from sqlalchemy.orm import Session
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
     FinancialModel,
+    FinancialModelRevision,
+    InvestmentThesisClaim,
+    InvestmentThesisEvidence,
     InvestmentThesisRevision,
     ModelInputEvidence,
     ResearchQueueTaskType,
     SourceDocument,
 )
-from portfolio_api.model_narrative import read_narrative
+from portfolio_api.model_narrative import (
+    BINDING_PREFIX,
+    STREAM_PREFIX,
+    parse_binding,
+    read_narrative,
+)
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,75 @@ def _recent_sources(
     )
 
 
+def _withdrawals(
+    session: Session,
+    model: FinancialModel,
+    rows: Sequence[InvestmentThesisRevision],
+    model_sources: list[s.ResearchQueueSource],
+) -> Iterator[NarrativeWork]:
+    by_stream: dict[str, list[InvestmentThesisRevision]] = {}
+    for revision in rows:
+        if revision.company_id == model.company_id and revision.stream_key.startswith(
+            f"{STREAM_PREFIX}{model.id}:"
+        ):
+            by_stream.setdefault(revision.stream_key, []).append(revision)
+    for stream, history in by_stream.items():
+        history.sort(key=lambda row: row.revision_number, reverse=True)
+        latest = history[0]
+        if latest.status != "WITHDRAWN":
+            continue
+        previous = next((row for row in history[1:] if row.status == "PUBLISHED"), None)
+        if previous is None:
+            continue
+        evidence = session.scalar(
+            select(InvestmentThesisEvidence.external_identifier)
+            .join(
+                InvestmentThesisClaim, InvestmentThesisClaim.id == InvestmentThesisEvidence.claim_id
+            )
+            .where(
+                InvestmentThesisClaim.revision_id == previous.id,
+                InvestmentThesisEvidence.relationship == "CONTEXT",
+                InvestmentThesisEvidence.external_identifier.startswith(BINDING_PREFIX),
+            )
+        )
+        binding = parse_binding(evidence)
+        revision = session.get(FinancialModelRevision, binding.revision_id) if binding else None
+        if binding is None or revision is None or revision.model_id != model.id:
+            continue
+        coordinate = f"{binding.scenario} year {binding.forecast_year} {binding.field}"
+        sources = [
+            *model_sources,
+            s.ResearchQueueSource(
+                source_type="INVESTMENT_THESIS_REVISION",
+                source_record_id=str(latest.id),
+                title="Withdrawn condition",
+                source_url=latest.source_reference,
+                effective_at=latest.observed_at,
+                recorded_at=latest.recorded_at,
+            ),
+            s.ResearchQueueSource(
+                source_type="INVESTMENT_THESIS_REVISION",
+                source_record_id=str(previous.id),
+                title=previous.thesis_statement or "Prior accepted condition",
+                source_url=previous.source_reference,
+            ),
+            s.ResearchQueueSource(
+                source_type="FINANCIAL_MODEL_REVISION",
+                source_record_id=str(binding.revision_id),
+                title=f"Previously linked assumption · {coordinate}",
+            ),
+        ]
+        yield NarrativeWork(
+            model.company_id,
+            ResearchQueueTaskType.MODEL_REUNDERWRITE,
+            stream,
+            (str(latest.id),),
+            "Review the model after its condition was withdrawn",
+            f"{latest.rationale} Reassess the previously linked {coordinate}.",
+            sources,
+        )
+
+
 def narrative_work(
     session: Session,
     cutoff: datetime,
@@ -93,10 +170,28 @@ def narrative_work(
         return
     streams = {row.stream_key.rsplit(":", 1)[0] for row in eligible.values()}
     for model in models:
-        if f"model-narrative:{model.id}" not in streams:
+        if f"{STREAM_PREFIX}{model.id}" not in streams:
             continue
         narrative = read_narrative(session, model.id, cutoff=cutoff)
-        if not narrative.revision_id or not narrative.conditions:
+        if not narrative.revision_id:
+            continue
+        identity = s.ResearchQueueSource(
+            source_type="MODEL_NARRATIVE", source_record_id=str(model.id), title=model.model_name
+        )
+        listing = s.ResearchQueueSource(
+            source_type="VALUATION_LISTING",
+            source_record_id=str(model.valuation_listing_id),
+            title=f"Valuation listing · {model.model_currency}",
+        )
+        current_model = s.ResearchQueueSource(
+            source_type="FINANCIAL_MODEL_REVISION",
+            source_record_id=str(narrative.revision_id),
+            title="Accepted model revision at review cutoff",
+        )
+        yield from _withdrawals(
+            session, model, list(eligible.values()), [identity, listing, current_model]
+        )
+        if not narrative.conditions:
             continue
         revisions = {item.model_revision_id for item in narrative.conditions}
         revisions.add(narrative.revision_id)
@@ -108,18 +203,10 @@ def narrative_work(
                 ModelInputEvidence.retrieved_at > min(row.recorded_at for row in eligible.values()),
             )
         ).all()
-        identity = s.ResearchQueueSource(
-            source_type="MODEL_NARRATIVE", source_record_id=str(model.id), title=model.model_name
-        )
-        listing = s.ResearchQueueSource(
-            source_type="VALUATION_LISTING",
-            source_record_id=str(model.valuation_listing_id),
-            title=f"Valuation listing · {model.model_currency}",
-        )
         for item in narrative.conditions:
             thesis = eligible[item.thesis_revision_id]
             horizon = f"Y{item.forecast_year}" if item.forecast_year else "scenario"
-            assumption = f"{item.scenario} {horizon} {item.field}"
+            assumption = f"{item.scenario} {horizon} {item.label} ({item.unit})"
             claim = thesis.thesis_statement or item.claim_key
             thesis_source = s.ResearchQueueSource(
                 source_type="INVESTMENT_THESIS_REVISION",
