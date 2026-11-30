@@ -1,0 +1,184 @@
+"""Point-in-time research work connecting sourced conditions to accepted model inputs."""
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from portfolio_api.domain import schemas as s
+from portfolio_api.domain.models import (
+    FinancialModel,
+    InvestmentThesisRevision,
+    ModelInputEvidence,
+    ResearchQueueTaskType,
+    SourceDocument,
+)
+from portfolio_api.model_narrative import read_narrative
+
+
+@dataclass(frozen=True)
+class NarrativeWork:
+    company_id: UUID
+    task_type: ResearchQueueTaskType
+    stream: str
+    condition: tuple[str, ...]
+    title: str
+    reason: str
+    sources: list[s.ResearchQueueSource]
+
+
+def _recent_sources(
+    revisions: set[UUID],
+    evidence: Sequence[ModelInputEvidence],
+    documents: Sequence[SourceDocument],
+    reviewed: InvestmentThesisRevision,
+    cutoff: datetime,
+) -> list[s.ResearchQueueSource]:
+    result = [
+        s.ResearchQueueSource(
+            source_type="MODEL_INPUT_EVIDENCE",
+            source_record_id=str(row.id),
+            title=(
+                f"{row.publisher} · {row.kind} · {row.metric} · {row.fiscal_period}: "
+                f"{row.value} {row.unit} ({row.basis}) · {row.locator}"
+            ),
+            source_url=row.source_url,
+            published_at=row.as_of,
+            recorded_at=row.retrieved_at,
+        )
+        for row in evidence
+        if row.revision_id in revisions and reviewed.recorded_at < row.retrieved_at <= cutoff
+    ]
+    for document in documents:
+        published = document.filed_at or document.published_at
+        if (
+            document.company_id == reviewed.company_id
+            and reviewed.recorded_at < document.recorded_at <= cutoff
+            and published is not None
+            and published <= cutoff.date()
+        ):
+            result.append(
+                s.ResearchQueueSource(
+                    source_type="SOURCE_DOCUMENT",
+                    source_record_id=str(document.id),
+                    title=document.title,
+                    source_url=document.canonical_url,
+                    published_at=published,
+                    recorded_at=document.recorded_at,
+                )
+            )
+    return sorted(
+        result,
+        key=lambda source: (source.recorded_at or cutoff, source.source_record_id),
+        reverse=True,
+    )
+
+
+def narrative_work(
+    session: Session,
+    cutoff: datetime,
+    models: Sequence[FinancialModel],
+    thesis_rows: Sequence[InvestmentThesisRevision],
+    documents: Sequence[SourceDocument],
+) -> Iterator[NarrativeWork]:
+    eligible = {
+        row.id: row
+        for row in thesis_rows
+        if row.observed_at <= cutoff and row.recorded_at <= cutoff
+    }
+    if not eligible:
+        return
+    streams = {row.stream_key.rsplit(":", 1)[0] for row in eligible.values()}
+    for model in models:
+        if f"model-narrative:{model.id}" not in streams:
+            continue
+        narrative = read_narrative(session, model.id, cutoff=cutoff)
+        if not narrative.revision_id or not narrative.conditions:
+            continue
+        revisions = {item.model_revision_id for item in narrative.conditions}
+        revisions.add(narrative.revision_id)
+        evidence = session.scalars(
+            select(ModelInputEvidence).where(
+                ModelInputEvidence.revision_id.in_(revisions),
+                ModelInputEvidence.retrieved_at <= cutoff,
+                ModelInputEvidence.as_of <= cutoff.date(),
+                ModelInputEvidence.retrieved_at > min(row.recorded_at for row in eligible.values()),
+            )
+        ).all()
+        identity = s.ResearchQueueSource(
+            source_type="MODEL_NARRATIVE", source_record_id=str(model.id), title=model.model_name
+        )
+        listing = s.ResearchQueueSource(
+            source_type="VALUATION_LISTING",
+            source_record_id=str(model.valuation_listing_id),
+            title=f"Valuation listing · {model.model_currency}",
+        )
+        for item in narrative.conditions:
+            thesis = eligible[item.thesis_revision_id]
+            horizon = f"Y{item.forecast_year}" if item.forecast_year else "scenario"
+            assumption = f"{item.scenario} {horizon} {item.field}"
+            claim = thesis.thesis_statement or item.claim_key
+            thesis_source = s.ResearchQueueSource(
+                source_type="INVESTMENT_THESIS_REVISION",
+                source_record_id=str(thesis.id),
+                title=f"{item.claim_key} · {claim}",
+                source_url=thesis.source_reference,
+                effective_at=thesis.observed_at,
+                recorded_at=thesis.recorded_at,
+            )
+            bound = s.ResearchQueueSource(
+                source_type="FINANCIAL_MODEL_REVISION",
+                source_record_id=str(item.model_revision_id),
+                title=f"Reviewed assumption · {assumption} · {item.bound_value}",
+            )
+            sources = [identity, listing, thesis_source, bound]
+            yield NarrativeWork(
+                model.company_id,
+                ResearchQueueTaskType.MODEL_REUNDERWRITE,
+                item.stream_key,
+                (str(thesis.id),),
+                f"Check {assumption} against the accepted condition",
+                f"{claim} Review the evidence before retaining or proposing a different input.",
+                sources,
+            )
+            fresh = _recent_sources(
+                {item.model_revision_id, narrative.revision_id}, evidence, documents, thesis, cutoff
+            )
+            changed = item.numeric_status != "UNCHANGED"
+            if not changed and not fresh:
+                continue
+            reasons: list[str] = []
+            if item.numeric_status == "CHANGED":
+                reasons.append(
+                    f"{assumption} moved from {item.bound_value} to {item.current_value}."
+                )
+            elif changed:
+                reasons.append(f"The current comparable value for {assumption} is unavailable.")
+            if fresh:
+                reasons.append(f"{len(fresh)} new source record(s) need a relevance check.")
+            current = s.ResearchQueueSource(
+                source_type="FINANCIAL_MODEL_REVISION",
+                source_record_id=str(narrative.revision_id),
+                title=f"Current assumption · {assumption} · {item.current_value}",
+            )
+            review_sources = list(sources)
+            if narrative.revision_id != item.model_revision_id:
+                review_sources.append(current)
+            review_sources.extend(fresh[:5])
+            yield NarrativeWork(
+                model.company_id,
+                ResearchQueueTaskType.THESIS_REVIEW,
+                item.stream_key,
+                (
+                    str(thesis.id),
+                    str(narrative.revision_id) if changed else "",
+                    item.numeric_status,
+                    *(entry.source_record_id for entry in fresh),
+                ),
+                f"Reassess the condition behind {assumption}",
+                " ".join(reasons) + f" Does the evidence still support this condition? {claim}",
+                review_sources,
+            )
