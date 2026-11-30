@@ -89,3 +89,16 @@ export function sourceLink(raw?: string | null) {
     return null;
   }
 }
+
+/** Keep assumption changes visible even when two ratios round to the same chart tick. */
+export function assumptionAmount(value: string, unit: string) {
+  const clean = (v: string) => v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
+  if (["ratio","fraction"].includes(unit.toLowerCase())) {
+    const [whole, fraction=""] = value.replace(/^-/, "").split(".");
+    const digits = fraction.padEnd(2, "0");
+    const percent = (whole+digits.slice(0,2)).replace(/^0+(?=\d)/, "")+"."+digits.slice(2);
+    return (value.startsWith("-") ? "-" : "")+clean(percent)+"%";
+  }
+  if (unit === "%" || unit.toLowerCase() === "percent") return clean(value)+"%";
+  return clean(value)+(unit ? " "+unit : "");
+}
