@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/app/page-header";
-import { StatusIndicator } from "@/components/app/status-indicator";
+import { ArrowUpRight } from "lucide-react";
 import { AttentionCenter } from "@/components/attention-center";
 import { CandidatePipelinePanel } from "@/components/features/research/candidate-pipeline-panel";
 import { GoogleSheetsAgentWorkFeed as AgentWorkFeed } from "@/components/features/research/agent-work-feed";
@@ -43,8 +43,8 @@ function isResearchCandidates(value: unknown) {
 function isRiskCandidates(value: unknown) {
   return Array.isArray(value) && value.every(isGoogleSheetsRiskCandidate);
 }
-function asCount(value: number | undefined) {
-  return value === undefined ? "Unavailable" : value;
+function asCount(value: number | undefined, failed: boolean) {
+  return value ?? (failed ? "Unavailable" : "Loading…");
 }
 
 export function ResearchWorkspace({
@@ -100,7 +100,7 @@ export function ResearchWorkspace({
       <PageHeader
         eyebrow="Research"
         title="Research & Review"
-        description="Find the next research task, understand the evidence behind it, and review external proposals without conflating delivery, completion, or approval."
+        description="Follow company earnings, investigate changes and review proposed updates to your investment thesis."
         actions={
           <Link
             href="/universe"
@@ -113,73 +113,43 @@ export function ResearchWorkspace({
 
       <section
         aria-label="Research workload at a glance"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4"
       >
         <GlanceCard
           label="Candidate companies"
-          value={asCount(candidates.data?.length)}
-          note={
-            candidates.error
-              ? "Pipeline unavailable"
-              : "Explicit Candidate lifecycle"
-          }
-          status={
-            candidates.error
-              ? "UNAVAILABLE"
-              : candidates.data
-                ? "AVAILABLE"
-                : "LOADING"
-          }
+          view="pipeline"
+          value={asCount(candidates.data?.length, Boolean(candidates.error))}
         />
         <GlanceCard
           label="Open research reviews"
-          value={asCount(queue.data?.counts.open)}
-          note={
-            queue.error
-              ? "Queue unavailable"
-              : "Cross-lifecycle source conditions"
-          }
-          status={
-            queue.error ? "UNAVAILABLE" : queue.data ? "AVAILABLE" : "LOADING"
-          }
+          view="queue"
+          value={asCount(queue.data?.counts.open, Boolean(queue.error))}
         />
         <GlanceCard
           label="Agent proposals"
-          value={proposalDataLoaded ? openProposalCount : "Unavailable"}
-          note={
-            proposalDataLoaded
-              ? "Awaiting explicit reviewer action"
-              : "Inbox status unavailable"
-          }
-          status={
-            proposalDataLoaded
-              ? openProposalCount
-                ? "PENDING"
-                : "COMPLETE"
-              : "UNAVAILABLE"
-          }
+          view="reviews"
+          value={asCount(
+            proposalDataLoaded ? openProposalCount : undefined,
+            Boolean(
+              modelProposals.error ||
+              researchProposals.error ||
+              riskProposals.error,
+            ),
+          )}
         />
         <GlanceCard
           label="Open evidence triggers"
-          value={triggers.data ? triggers.data.triggers.length : "Unavailable"}
-          note={
-            triggers.error
-              ? "Trigger feed unavailable"
-              : "Captured source events"
-          }
-          status={
-            triggers.error
-              ? "UNAVAILABLE"
-              : triggers.data
-                ? "AVAILABLE"
-                : "LOADING"
-          }
+          view="queue"
+          value={asCount(
+            triggers.data?.triggers.length,
+            Boolean(triggers.error),
+          )}
         />
       </section>
 
       <nav
         aria-label="Research views"
-        className="flex flex-wrap gap-2 border-b pb-3"
+        className="flex max-w-full gap-1 overflow-x-auto border-b"
       >
         {views.map(([value, label]) => (
           <Link
@@ -187,10 +157,10 @@ export function ResearchWorkspace({
             href={"/research?view=" + value}
             aria-current={initialView === value ? "page" : undefined}
             className={
-              "rounded-md px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
+              "inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring " +
               (initialView === value
-                ? "bg-primary font-medium text-primary-foreground"
-                : "border text-foreground hover:bg-muted")
+                ? "border-primary font-semibold text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground")
             }
           >
             {label}
@@ -229,15 +199,18 @@ export function ResearchWorkspace({
             triggerError={triggers.error}
             retryTriggers={triggers.retry}
           />
-          <section
-            aria-label="External research agent handoff"
-            id="agent-work-feed"
-          >
-            <div className="grid gap-4 xl:grid-cols-2">
+          <details className="rounded-lg border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              Research publication tools
+            </summary>
+            <div
+              id="agent-work-feed"
+              className="mt-4 grid gap-4 xl:grid-cols-2"
+            >
               <AgentWorkFeed />
               <PortfolioStatePublication />
             </div>
-          </section>
+          </details>
         </>
       )}
       {initialView === "reviews" && (
@@ -246,8 +219,8 @@ export function ResearchWorkspace({
             !researchProposals.data ||
             !riskProposals.data) && (
             <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              Some proposal inbox data is unavailable. Available domains remain
-              reviewable; missing inboxes are not treated as empty.
+              Some proposal lists are unavailable. You can review the lists that
+              loaded.
               <Button
                 variant="outline"
                 className="ml-2"
@@ -275,8 +248,8 @@ export function ResearchWorkspace({
               Research change feed
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Material source changes are separate from queue tasks and proposal
-              decisions.
+              See what changed in the evidence behind your holdings and
+              watchlist.
             </p>
           </div>
           <AttentionCenter />
@@ -289,24 +262,39 @@ export function ResearchWorkspace({
 function GlanceCard({
   label,
   value,
-  note,
-  status,
+  view,
 }: {
   label: string;
   value: string | number;
-  note: string;
-  status: string;
+  view: ResearchView;
 }) {
   return (
-    <Card>
-      <CardContent className="space-y-2 p-4">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold tabular-nums">{value}</p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">{note}</span>
-          <StatusIndicator status={status} />
-        </div>
-      </CardContent>
-    </Card>
+    <Link
+      href={`/research?view=${view}`}
+      className="group block rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <Card className="h-full transition-colors group-hover:border-primary/50">
+        <CardContent className="space-y-2 p-3 sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {label}
+            </span>
+            <ArrowUpRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+          </div>
+          <p
+            className={
+              typeof value === "number"
+                ? "text-3xl font-semibold tracking-tight tabular-nums"
+                : "text-sm text-muted-foreground"
+            }
+          >
+            {value}
+          </p>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }

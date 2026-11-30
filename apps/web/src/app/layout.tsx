@@ -1,17 +1,41 @@
 import type { Metadata } from "next";
-import { Layers2, Palette } from "lucide-react";
+import { ChartNoAxesCombined, Palette } from "lucide-react";
 import Link from "next/link";
-
 import "./globals.css";
 import { ContextHeader } from "@/components/app/context-header";
 import { Navigation } from "@/components/app/navigation";
 import { ThemeSelector } from "@/components/app/theme-selector";
 
 export const metadata: Metadata = {
-  title: "Portfolio Research · Portfolio",
+  title: "Portfolio Research",
   description:
     "An equity research and portfolio management workspace for long-term ownership.",
 };
+
+function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <Link
+      href="/"
+      aria-label="Portfolio home"
+      className={
+        compact ? "shrink-0 md:hidden" : "flex w-fit items-center gap-2.5"
+      }
+    >
+      <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+        <ChartNoAxesCombined
+          aria-hidden="true"
+          className="size-5"
+          strokeWidth={2.4}
+        />
+      </span>
+      {!compact && (
+        <span className="text-xl font-bold tracking-tight">
+          Portfolio<span className="text-primary">.</span>
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export default function RootLayout({
   children,
@@ -22,44 +46,25 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
-        <div className="min-h-screen md:grid md:grid-cols-[var(--app-sidebar-width)_1fr]">
-          <aside className="flex flex-col border-b bg-sidebar px-4 py-4 sm:px-5 md:min-h-screen md:border-r md:border-b-0 md:px-5 md:py-7">
-            <Link
-              href="/"
-              aria-label="Portfolio home"
-              className="flex w-fit items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-            >
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Layers2 aria-hidden="true" className="size-4" />
-              </span>
-              <span className="text-lg font-semibold tracking-tight">
-                Portfolio<span className="text-primary">.</span>
-              </span>
-            </Link>
-            <div className="mt-4 md:mt-9">
-              <Navigation />
+        <div className="min-h-dvh md:grid md:grid-cols-[var(--app-sidebar-width)_minmax(0,1fr)]">
+          <aside className="contents md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-r md:bg-sidebar md:px-3 md:py-6">
+            <div className="mb-9 hidden px-3 md:block">
+              <Brand />
             </div>
+            <Navigation />
             {process.env.NODE_ENV === "development" && (
               <Link
                 href="/design-system"
-                className="mt-2 flex w-fit items-center gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="mt-auto hidden items-center gap-2 px-4 pt-6 text-xs text-muted-foreground hover:text-foreground md:flex"
               >
-                <Palette aria-hidden="true" className="size-3.5" />
-                Design system reference
+                <Palette aria-hidden="true" className="size-3.5" /> Design
+                system
               </Link>
             )}
-            <div className="mt-auto hidden pt-12 md:block">
-              <div className="mb-3 h-px w-8 bg-border" />
-              <p className="text-xs font-medium">Built for the long term.</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Equity research &amp;
-                <br />
-                portfolio management
-              </p>
-            </div>
           </aside>
           <div className="min-w-0">
-            <header className="flex min-h-16 items-center gap-4 border-b bg-card px-4 py-3 sm:px-6 md:px-10">
+            <header className="flex min-h-16 items-center gap-3 border-b bg-card px-[var(--app-page-gutter)] py-3 sm:gap-4">
+              <Brand compact />
               <ContextHeader />
               <ThemeSelector />
             </header>

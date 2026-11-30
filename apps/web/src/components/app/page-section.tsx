@@ -22,10 +22,16 @@ export function PageSection({
   const headingId = id ?? `section-${generatedId.replaceAll(":", "")}`;
 
   return (
-    <section aria-labelledby={headingId} className={cn("space-y-3", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section
+      aria-labelledby={headingId}
+      className={cn("min-w-0 space-y-3.5", className)}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={headingId} className="text-lg font-semibold tracking-tight">
+          <h2
+            id={headingId}
+            className="scroll-mt-20 text-xl font-semibold tracking-tight"
+          >
             {title}
           </h2>
           {description && (
@@ -35,7 +41,9 @@ export function PageSection({
           )}
         </div>
         {actions && (
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {actions}
+          </div>
         )}
       </div>
       <div className={cn("min-w-0", contentClassName)}>{children}</div>

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
+import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
+import { useChartWidth } from "@/hooks/use-chart-width";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyExpectedReturnAttribution,
@@ -75,11 +77,11 @@ function HistoryChart({
   lines: { field: ChartField; label: string; color: string }[];
   ratio?: boolean;
 }) {
-  const width = 720;
+  const { containerRef, width } = useChartWidth();
   const height = 210;
-  const left = 46;
+  const left = 58;
   const right = 14;
-  const top = 14;
+  const top = 32;
   const bottom = 34;
   const dated = points.filter((point) => point.effective_at !== null);
   const values = lines.flatMap(({ field }) =>
@@ -107,14 +109,7 @@ function HistoryChart({
   const times = dated.map((point) => new Date(point.effective_at!).getTime());
   const minTime = Math.min(...times);
   const maxTime = Math.max(...times);
-  const minValue = Math.min(...values);
-  const maxValue = Math.max(...values);
-  const padding =
-    maxValue === minValue
-      ? Math.max(Math.abs(maxValue) * 0.1, 1)
-      : (maxValue - minValue) * 0.12;
-  const low = minValue - padding;
-  const high = maxValue + padding;
+  const { low, high } = chartBounds(values);
   const x = (point: ExpectedReturnHistoryPoint) => {
     const ratioX =
       maxTime === minTime
@@ -132,122 +127,94 @@ function HistoryChart({
         <CardTitle className="text-sm">{title}</CardTitle>
       </CardHeader>
       <CardContent className="min-w-0">
-        <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
-          {lines.map((line) => (
-            <span
-              key={line.field}
-              className="flex items-center gap-1.5 text-[10px] text-muted-foreground"
-            >
+        <div ref={containerRef}>
+          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+            {lines.map((line) => (
               <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: line.color }}
-              />
-              {line.label}
-            </span>
-          ))}
-        </div>
-        <svg
-          role="img"
-          aria-label={title}
-          viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full overflow-visible"
-        >
-          <line
-            x1={left}
-            y1={top}
-            x2={left}
-            y2={height - bottom}
-            stroke="currentColor"
-            opacity=".2"
-          />
-          <line
-            x1={left}
-            y1={height - bottom}
-            x2={width - right}
-            y2={height - bottom}
-            stroke="currentColor"
-            opacity=".2"
-          />
-          <text
-            x={left - 5}
-            y={top + 4}
-            textAnchor="end"
-            className="fill-muted-foreground text-[10px]"
-          >
-            {ratio ? `${high.toFixed(1)}%` : quantity(String(high))}
-          </text>
-          <text
-            x={left - 5}
-            y={height - bottom + 4}
-            textAnchor="end"
-            className="fill-muted-foreground text-[10px]"
-          >
-            {ratio ? `${low.toFixed(1)}%` : quantity(String(low))}
-          </text>
-          <text
-            x={left}
-            y={height - 8}
-            textAnchor="start"
-            className="fill-muted-foreground text-[10px]"
-          >
-            {new Date(minTime).toLocaleDateString()}
-          </text>
-          <text
-            x={width - right}
-            y={height - 8}
-            textAnchor="end"
-            className="fill-muted-foreground text-[10px]"
-          >
-            {new Date(maxTime).toLocaleDateString()}
-          </text>
-          {lines.map((line) => {
-            let drawing = false;
-            const path = dated
-              .map((point) => {
-                const raw = pointValue(point, line.field);
-                if (raw === null) {
-                  drawing = false;
-                  return "";
-                }
-                const value = Number(raw) * (ratio ? 100 : 1);
-                if (!Number.isFinite(value)) {
-                  drawing = false;
-                  return "";
-                }
-                const segment = `${drawing ? "L" : "M"}${x(point).toFixed(2)},${y(value).toFixed(2)}`;
-                drawing = true;
-                return segment;
-              })
-              .join(" ");
-            return (
-              <g key={line.field}>
-                <path
-                  d={path}
-                  fill="none"
-                  stroke={line.color}
-                  strokeWidth="2"
+                key={line.field}
+                className="flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: line.color }}
                 />
-                {dated.map((point) => {
+                {line.label}
+              </span>
+            ))}
+          </div>
+          <svg
+            role="img"
+            aria-label={title}
+            viewBox={`0 0 ${width} ${height}`}
+            className="h-auto w-full overflow-visible"
+          >
+            <ChartAxes
+              width={width}
+              height={height}
+              left={left}
+              right={right}
+              top={top}
+              bottom={bottom}
+              low={low}
+              high={high}
+              start={minTime}
+              end={maxTime}
+              unit={
+                ratio
+                  ? "Return (%)"
+                  : `${dated[0].model_currency ?? "Currency unknown"} / share`
+              }
+              percent={ratio}
+            />
+            {lines.map((line) => {
+              let drawing = false;
+              const path = dated
+                .map((point) => {
                   const raw = pointValue(point, line.field);
-                  if (raw === null || !Number.isFinite(Number(raw)))
-                    return null;
+                  if (raw === null) {
+                    drawing = false;
+                    return "";
+                  }
                   const value = Number(raw) * (ratio ? 100 : 1);
-                  return (
-                    <circle
-                      key={point.point_id}
-                      cx={x(point)}
-                      cy={y(value)}
-                      r="3"
-                      fill={line.color}
-                    >
-                      <title>{`${eventDate(point)} · ${line.label}: ${formatField(raw, ratio)}`}</title>
-                    </circle>
-                  );
-                })}
-              </g>
-            );
-          })}
-        </svg>
+                  if (!Number.isFinite(value)) {
+                    drawing = false;
+                    return "";
+                  }
+                  const segment = `${drawing ? "L" : "M"}${x(point).toFixed(2)},${y(value).toFixed(2)}`;
+                  drawing = true;
+                  return segment;
+                })
+                .join(" ");
+              return (
+                <g key={line.field}>
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={line.color}
+                    strokeWidth="2"
+                  />
+                  {dated.map((point) => {
+                    const raw = pointValue(point, line.field);
+                    if (raw === null || !Number.isFinite(Number(raw)))
+                      return null;
+                    const value = Number(raw) * (ratio ? 100 : 1);
+                    return (
+                      <circle
+                        key={point.point_id}
+                        cx={x(point)}
+                        cy={y(value)}
+                        r="3"
+                        fill={line.color}
+                      >
+                        <title>{`${eventDate(point)} · ${line.label}: ${formatField(raw, ratio)}`}</title>
+                      </circle>
+                    );
+                  })}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
       </CardContent>
     </Card>
   );
@@ -1028,12 +995,12 @@ function HistoryContent({
                 {
                   field: "weighted_fv",
                   label: "Weighted Fair Value",
-                  color: "#2563eb",
+                  color: "var(--chart-1)",
                 },
                 {
                   field: "market_price",
                   label: "Comparable price",
-                  color: "#16a34a",
+                  color: "var(--chart-2)",
                 },
               ]}
             />
@@ -1048,13 +1015,13 @@ function HistoryContent({
                     points[0]?.return_semantics === "NATIVE_METHOD_OUTPUT"
                       ? "Expected Cash-Flow IRR"
                       : "Imported return field",
-                  color: "#2563eb",
+                  color: "var(--chart-1)",
                 },
-                { field: "hurdle", label: "Hurdle", color: "#f97316" },
+                { field: "hurdle", label: "Hurdle", color: "var(--chart-3)" },
                 {
                   field: "expected_excess",
                   label: "Expected Excess",
-                  color: "#16a34a",
+                  color: "var(--chart-2)",
                 },
               ]}
             />

@@ -38,14 +38,13 @@ export default function DesignSystemPage() {
       <PageHeader
         eyebrow="Internal reference"
         title="Design system"
-        description="Reusable patterns for clear, accessible investment work. Every example is illustrative; no portfolio data is loaded here. Choose light, dark or system appearance in the header."
-        badge={<StatusIndicator label="Shared foundation" tone="info" />}
+        description="Reusable patterns for clear, accessible investment work. Examples use illustrative data."
       />
 
       <div className="space-y-10">
         <PageSection
           title="Foundations"
-          description="Cool neutral surfaces, a warm action color and teal information accents. Meaning is never conveyed through color alone."
+          description="Neutral surfaces and teal actions adapt to light and dark mode."
         >
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {[
@@ -211,15 +210,24 @@ export default function DesignSystemPage() {
                   strokeDasharray="4 4"
                 />
                 <path
-                  d="M45 93 L170 48 M420 70"
+                  d="M45 97.5 L170 52.5"
                   fill="none"
                   stroke="var(--chart-1)"
                   strokeWidth="3"
                 />
-                <circle cx="45" cy="93" r="4" fill="var(--chart-1)" />
-                <circle cx="170" cy="48" r="4" fill="var(--chart-1)" />
-                <circle cx="420" cy="70" r="4" fill="var(--chart-1)" />
+                <circle cx="45" cy="97.5" r="4" fill="var(--chart-1)" />
+                <circle cx="170" cy="52.5" r="4" fill="var(--chart-1)" />
+                <circle cx="420" cy="75" r="4" fill="var(--chart-1)" />
                 <g fill="var(--muted-foreground)" fontSize="12">
+                  <text x="8" y="123">
+                    2
+                  </text>
+                  <text x="8" y="78">
+                    4
+                  </text>
+                  <text x="8" y="33">
+                    6
+                  </text>
                   <text x="35" y="143">
                     Jan
                   </text>
@@ -253,10 +261,7 @@ export default function DesignSystemPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="rounded-xl border bg-card p-4">
               <h3 className="mb-3 text-sm font-semibold">Loading</h3>
-              <div role="status" aria-live="polite">
-                <span className="sr-only">Loading market data</span>
-                <LoadingSkeleton lines={3} label="Loading market data" />
-              </div>
+              <LoadingSkeleton lines={3} label="Loading market data" />
             </div>
             <EmptyState
               title="No observations"

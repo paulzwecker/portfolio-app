@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 export const companyViews = [
   { id: "overview", label: "Overview" },
@@ -9,7 +9,7 @@ export const companyViews = [
   { id: "history", label: "Prices & history" },
   { id: "valuation", label: "Valuation" },
   { id: "thesis", label: "Thesis & risks" },
-  { id: "research", label: "Evidence" },
+  { id: "research", label: "Filings & evidence" },
 ] as const;
 
 export type CompanyView = (typeof companyViews)[number]["id"];
@@ -59,6 +59,18 @@ export function CompanyViewTabs({
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  useEffect(() => {
+    const tab =
+      tabRefs.current[companyViews.findIndex((view) => view.id === value)];
+    const rail = tab?.parentElement;
+    if (!tab || !rail) return;
+    const offset =
+      tab.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    if (offset < 0) rail.scrollLeft += offset;
+    else if (offset + tab.offsetWidth > rail.clientWidth)
+      rail.scrollLeft += offset + tab.offsetWidth - rail.clientWidth;
+  }, [value]);
+
   function moveFocus(currentIndex: number, key: string) {
     let nextIndex = currentIndex;
     if (key === "ArrowRight")
@@ -77,7 +89,7 @@ export function CompanyViewTabs({
     <div
       role="tablist"
       aria-label="Company research views"
-      className="my-5 grid min-w-0 grid-cols-3 gap-1 rounded-lg border bg-card p-1 lg:flex"
+      className="my-5 flex max-w-full min-w-0 items-stretch gap-1 overflow-x-auto border-b"
     >
       {companyViews.map((view, index) => (
         <button
@@ -100,10 +112,10 @@ export function CompanyViewTabs({
               moveFocus(index, event.key);
             }
           }}
-          className={`min-w-0 rounded-md border-b-2 px-2 py-3 text-xs sm:px-3 sm:text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`shrink-0 whitespace-nowrap rounded-t-md border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
             value === view.id
-              ? "border-primary bg-primary/5 text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              ? "border-primary bg-primary/5 text-primary"
+              : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
           }`}
         >
           {view.label}

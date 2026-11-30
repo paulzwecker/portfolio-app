@@ -249,7 +249,7 @@ export function PortfolioLedgerWorkspace({
       <PageHeader
         eyebrow={portfolioName}
         title="Transaction ledger review"
-        description="Compare a private candidate ledger with observed holdings and ending statements. Review exact positions, currency cash and source evidence."
+        description="Reconcile your trades and cash balances with your broker statements."
         actions={
           <Button
             variant="outline"
@@ -271,9 +271,9 @@ export function PortfolioLedgerWorkspace({
         }
       />
       <p className="rounded-lg border bg-muted/40 p-4 text-sm">
-        Source-bound candidate review. Canonical holdings and strategic targets
-        retain authority. Account allocation, source completeness and any future
-        cutover require explicit review.
+        Start with your opening balances, add settled transactions, then check
+        the ending balance against your statement. Publication is a separate
+        review step.
       </p>
       {!verified ? (
         <PendingOrError error={anchor.error} retry={anchor.retry} />
@@ -281,7 +281,7 @@ export function PortfolioLedgerWorkspace({
         <>
           <PageSection
             title="1. Verify the opening anchor"
-            description="Use this exact snapshot ID and SHA-256 in the private ledger file."
+            description="Download the starting positions and cash balances for this review."
           >
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm">
               <div>
@@ -290,8 +290,8 @@ export function PortfolioLedgerWorkspace({
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Recorded {dateTime(verified.snapshot.recorded_at)} ·{" "}
-                  {verified.snapshot.positions.length} listing rows ·{" "}
-                  {verified.snapshot.cash_positions.length} cash rows
+                  {verified.snapshot.positions.length} positions ·{" "}
+                  {verified.snapshot.cash_positions.length} cash balances
                 </p>
               </div>
               <Button
@@ -306,7 +306,7 @@ export function PortfolioLedgerWorkspace({
           </PageSection>
           <PageSection
             title="2. Review opening balances"
-            description="Enter source-evidenced accounts and exact balances. The API checks the combined opening against this observed snapshot."
+            description="Enter each account’s opening balances from your statements. The combined balances are checked against your starting holdings."
           >
             <LedgerOpeningBuilder
               key={verified.anchor_sha256}

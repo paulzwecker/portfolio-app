@@ -16,9 +16,9 @@ export function FinancialPeriodControls({
   onCutoff: (value: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <div
-        className="flex gap-1"
+        className="inline-flex rounded-lg bg-muted p-1 gap-0.5"
         role="group"
         aria-label="Financial period type"
       >
@@ -26,7 +26,12 @@ export function FinancialPeriodControls({
           <Button
             key={value}
             size="sm"
-            variant={value === periodType ? "default" : "outline"}
+            variant="ghost"
+            className={
+              value === periodType
+                ? "bg-card shadow-sm hover:bg-card"
+                : "text-muted-foreground"
+            }
             aria-pressed={value === periodType}
             onClick={() => onPeriodType(value)}
           >
@@ -52,7 +57,7 @@ export function FinancialPeriodControls({
         </select>
       </label>
       <label className="text-xs font-medium">
-        App knowledge cutoff
+        As of
         <input
           type="date"
           aria-label="App knowledge cutoff"

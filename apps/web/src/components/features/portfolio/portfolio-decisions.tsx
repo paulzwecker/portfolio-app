@@ -9,7 +9,12 @@ import {
   isHoldingDecisions,
   type HoldingDecision,
 } from "@/lib/portfolio-decisions";
-import { formatCurrency, formatPercent } from "@/lib/display";
+import {
+  formatCurrency,
+  formatPercent,
+  statusLabel,
+  marketDate,
+} from "@/lib/display";
 
 const pct = (v: string | null) => formatPercent(v, 1, "Unavailable");
 const amount = (v: string | null, c: string | null) =>
@@ -34,11 +39,13 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
   return (
     <article
       aria-label={row.name}
-      className="grid gap-4 border-b py-5 text-sm md:grid-cols-[1.2fr_1.5fr_1fr_1fr]"
+      className="grid min-w-0 gap-4 border-b px-4 py-5 text-sm last:border-0 sm:px-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]"
     >
       <div>
         <h2 className="text-base font-semibold">
-          <Link href={href}>{row.name}</Link>
+          <Link className="hover:text-primary hover:underline" href={href}>
+            {row.name}
+          </Link>
         </h2>
         <p className="text-muted-foreground">
           {model?.listing ?? row.positions.map((p) => p.ticker).join(", ")}
@@ -61,17 +68,25 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
           </select>
         )}
       </div>
-      <div>
+      <div className="min-w-0 break-words">
+        <p className="mb-1 text-xs font-medium text-muted-foreground md:hidden">
+          Review reason
+        </p>
         {reason ? (
           <>
             {evidence(reason)}
-            <p className="text-muted-foreground">{reason.date}</p>
+            {reason.date && (
+              <p className="text-xs text-muted-foreground">
+                {marketDate(reason.date)}
+              </p>
+            )}
             {row.reasons.length > 1 && (
               <details className="mt-1">
                 <summary>{row.reasons.length - 1} more to review</summary>
                 {row.reasons.slice(1).map((r) => (
                   <p key={r.title + r.evidence}>
-                    {evidence(r)} · {r.date}
+                    {evidence(r)}
+                    {r.date && ` · ${marketDate(r.date)}`}
                   </p>
                 ))}
               </details>
@@ -81,7 +96,7 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
           <span className="text-muted-foreground">No open review signal</span>
         )}
       </div>
-      <div className="space-y-1">
+      <div className="min-w-0 space-y-1 tabular-nums">
         <p>
           Price{" "}
           <strong>
@@ -93,7 +108,10 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
         <p className="text-xs text-muted-foreground">
           {(model ? model.price_date : pos?.price_date)?.slice(0, 10) ??
             "Undated"}{" "}
-          · {model?.price_status ?? pos?.price_freshness}
+          ·{" "}
+          {statusLabel(
+            model?.price_status ?? pos?.price_freshness,
+          ).toLowerCase()}
         </p>
         {model ? (
           <>
@@ -113,14 +131,14 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
             )}
           </>
         ) : (
-          <p>Native valuation unavailable</p>
+          <p>Valuation unavailable</p>
         )}
       </div>
-      <div className="space-y-1">
+      <div className="min-w-0 space-y-1 tabular-nums">
         <p>
-          Actual <strong>{pct(row.actual_weight)}</strong>
+          Current weight <strong>{pct(row.actual_weight)}</strong>
         </p>
-        <p>Target {pct(row.target_weight)}</p>
+        <p>Target weight {pct(row.target_weight)}</p>
         <p className="text-muted-foreground">
           Target − actual{" "}
           {row.gap === null
@@ -154,15 +172,22 @@ export function PortfolioDecisions({ id }: { id: string }) {
             {state.data.filter((r) => r.reasons.length > 0).length} with
             evidence to review
           </p>
-          <div className="hidden border-y py-2 text-xs font-semibold uppercase text-muted-foreground md:grid md:grid-cols-[1.2fr_1.5fr_1fr_1fr] md:gap-4">
-            <span>Company</span>
-            <span>Review reason</span>
-            <span>Valuation</span>
-            <span>Exposure</span>
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="hidden border-b bg-muted/65 px-5 py-3 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.2fr_1.5fr_1fr_1fr] md:gap-4">
+              <span>Company</span>
+              <span>Review reason</span>
+              <span>Valuation</span>
+              <span>Exposure</span>
+            </div>
+            {state.data.length === 0 && (
+              <p className="p-5 text-sm text-muted-foreground">
+                There are no company holdings to review.
+              </p>
+            )}
+            {state.data.map((r) => (
+              <DecisionRow key={r.company_id} row={r} />
+            ))}
           </div>
-          {state.data.map((r) => (
-            <DecisionRow key={r.company_id} row={r} />
-          ))}
         </section>
       )}
     </>

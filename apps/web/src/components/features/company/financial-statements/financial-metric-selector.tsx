@@ -33,14 +33,12 @@ export function FinancialMetricSelector({
     <div className="space-y-4 rounded-xl border bg-muted/20 p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Explore statements
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {chartAvailable
-              ? "Choose a section, then select rows in the table to update the chart."
-              : "Choose a section and select a value to inspect its evidence."}
-          </p>
+          <h3 className="text-base font-semibold">Statement detail</h3>
+          {!chartAvailable && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Select a value to inspect its evidence.
+            </p>
+          )}
         </div>
         {chartAvailable && (
           <div
@@ -114,7 +112,7 @@ export function FinancialMetricSelector({
           ),
         )}
       </div>
-      {chartAvailable && (
+      {chartAvailable && comparisonMode === "INDEXED" && (
         <p className="text-[11px] leading-4 text-muted-foreground">
           Indexed comparison sets each selected series to 100 at its first
           available observation. It is a visual trend comparison, not a return

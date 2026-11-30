@@ -54,15 +54,15 @@ export function FinancialStatementsTable({
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-30 min-w-[180px] border-b bg-muted px-3 py-3 text-left text-xs font-medium sm:min-w-[240px]"
+                className="sticky left-0 z-30 w-[140px] min-w-[140px] border-b bg-muted px-3 py-3 text-left text-xs font-medium sm:min-w-[200px]"
               >
-                Metric / source / basis
+                Metric
               </th>
               {data.periods.map((period) => (
                 <th
                   key={period.period_end}
                   scope="col"
-                  className="min-w-[116px] border-b bg-muted px-3 py-3 text-right text-xs font-medium"
+                  className="min-w-[104px] border-b bg-muted px-3 py-3 text-right text-xs font-medium"
                 >
                   <span className="block whitespace-nowrap">
                     {period.fiscal_year ? period.label : period.period_end}
@@ -127,7 +127,7 @@ export function FinancialStatementsTable({
                             : ""}
                           {row.scenario ? ` · ${row.scenario}` : ""}
                         </span>
-                        <span className="block text-[10px] text-muted-foreground">
+                        <span className="block text-xs text-muted-foreground">
                           {unitLabel(row)}
                         </span>
                       </span>
@@ -145,7 +145,7 @@ export function FinancialStatementsTable({
                     return (
                       <td
                         key={period.period_end}
-                        className="border-b px-2 py-2 text-right"
+                        className={`border-b px-2 py-2 text-right ${period.is_forecast ? "bg-muted/30" : ""}`}
                       >
                         {cell ? (
                           <button

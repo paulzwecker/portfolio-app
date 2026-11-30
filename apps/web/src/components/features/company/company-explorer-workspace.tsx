@@ -124,6 +124,9 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       >
         {view === "overview" && (
           <CompanyOverview
+            market={marketState.data?.find(
+              (item) => item.listing.id === listingId,
+            )}
             detail={detail}
             lifecycleChanged={state.retry}
             listingId={listingId}

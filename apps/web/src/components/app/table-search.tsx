@@ -20,7 +20,7 @@ export function TableSearch({
   totalCount: number;
 }) {
   return (
-    <div className="rounded-lg border bg-muted/60 p-3">
+    <div className="min-w-0">
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 basis-48 text-xs font-medium">
           <span className="mb-1.5 block">{label}</span>
@@ -34,7 +34,7 @@ export function TableSearch({
               value={value}
               onChange={(event) => onChange(event.target.value)}
               placeholder={placeholder}
-              className="min-h-10 w-full rounded-md border border-input bg-card py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
+              className="min-h-10 w-full rounded-lg border border-input bg-card py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
             />
           </span>
         </label>

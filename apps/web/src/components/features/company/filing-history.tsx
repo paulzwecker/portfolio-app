@@ -4,9 +4,16 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
+import { dateOnly } from "@/lib/display";
 import { isFilingHistory } from "@/lib/filing-history";
 
 import type { components } from "@portfolio/contracts";
+
+function conceptLabel(concept: string) {
+  return (concept.split(":").pop() ?? concept)
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
 
 function ReportMaterial({
   material,
@@ -26,8 +33,11 @@ function ReportMaterial({
     ? blocks.filter((s) => s.toLowerCase().includes(term))
     : [];
   return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>
+    <details
+      className="rounded-lg border bg-card px-3 text-sm"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer py-3 font-medium">
         {material.label} · published {material.published}
       </summary>
       {expanded && (
@@ -77,7 +87,7 @@ export function FilingHistory({ companyId }: { companyId: string }) {
   ].sort();
   const metric = concepts.includes(concept) ? concept : concepts[0];
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <Button
         variant="outline"
         aria-expanded={open}
@@ -90,7 +100,7 @@ export function FilingHistory({ companyId }: { companyId: string }) {
           <PendingOrError {...state} />
         ) : filings.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No filing inspections have been imported for this issuer.
+            No detailed filings are available for this company yet.
           </p>
         ) : (
           <>
@@ -102,15 +112,19 @@ export function FilingHistory({ companyId }: { companyId: string }) {
                 className="mt-1 block w-full max-w-full rounded border bg-background p-2"
               >
                 {concepts.map((k) => (
-                  <option key={k}>{k}</option>
+                  <option key={k} value={k}>
+                    {conceptLabel(k)}
+                  </option>
                 ))}
               </select>
             </label>
             {filings.map((f) => (
               <article key={f.accession} className="space-y-3 border-t pt-3">
-                <h3 className="font-semibold">Period ended {f.period}</h3>
+                <h3 className="font-semibold">
+                  Period ended {dateOnly(f.period)}
+                </h3>
                 <a className="text-sm underline" href={f.source}>
-                  {f.form ?? "10-Q"} · published {f.filed}
+                  {f.form ?? "Filing"} · published {dateOnly(f.filed)}
                 </a>
                 {f.statements.map((s) => (
                   <div key={s.topic} className="text-sm">
@@ -139,36 +153,50 @@ export function FilingHistory({ companyId }: { companyId: string }) {
                     path={`companies/${companyId}/filing-history?accession=${encodeURIComponent(f.accession)}`}
                   />
                 ))}
-                <div className="overflow-x-auto">
+                <div
+                  className="overflow-x-auto rounded-lg border"
+                  role="region"
+                  aria-label="Reported filing values"
+                  tabIndex={0}
+                >
                   <table className="w-full text-left text-sm">
-                    <caption className="text-left">{metric}</caption>
-                    <thead>
+                    <caption
+                      className="bg-muted/30 px-3 py-2 text-left font-medium"
+                      title={metric}
+                    >
+                      {metric ? conceptLabel(metric) : "Reported values"}
+                    </caption>
+                    <thead className="border-y bg-muted/50 text-xs text-muted-foreground">
                       <tr>
                         {["Period", "Reported value", "Unit", "Scope"].map(
                           (h) => (
-                            <th className="p-1" key={h}>
+                            <th
+                              scope="col"
+                              className={`px-3 py-2 ${h === "Reported value" ? "text-right" : ""}`}
+                              key={h}
+                            >
                               {h}
                             </th>
                           ),
                         )}
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y">
                       {f.facts
                         .filter((r) => r.concept === metric)
                         .map((r, i) => (
                           <tr key={i}>
-                            <td className="p-1">
+                            <td className="px-3 py-2">
                               {r.start ? r.start + " to " : ""}
                               {r.end}
                             </td>
-                            <td className="p-1">
+                            <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                               <a className="underline" href={r.source}>
                                 {r.value || r.displayed || "Unavailable"}
                               </a>
                             </td>
-                            <td className="p-1">{r.unit}</td>
-                            <td className="p-1">
+                            <td className="px-3 py-2">{r.unit}</td>
+                            <td className="px-3 py-2">
                               {r.dimensions || "Consolidated"}
                             </td>
                           </tr>

@@ -140,7 +140,7 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
     <PageHeader
       eyebrow="Operations"
       title="Data and integration status"
-      description="Review worker health and data connections, then queue bounded refreshes through the existing background workers. Refreshing never accepts an investment proposal or changes portfolio decisions."
+      description="Check when portfolio data last updated, review gaps and request a refresh."
       actions={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={retryAll}>
@@ -297,15 +297,6 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         <MetricCard
-          label="Recurring worker"
-          value={
-            <StatusIndicator
-              status={data.enabled ? data.worker_state : "DISABLED"}
-            />
-          }
-          note={`Last heartbeat · ${dateTime(data.worker_last_seen_at)}`}
-        />
-        <MetricCard
           label="Market data"
           value={<StatusIndicator status={data.market_data.state} />}
           note={`Last success · ${dateTime(data.market_data.last_successful_update)}`}
@@ -319,88 +310,165 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
           }
           note={
             candidateCountsAvailable
-              ? "Open records in the returned lists (up to 100 per integration)"
+              ? "Awaiting review across the latest 100 records per inbox"
               : "One or more candidate feeds could not be read"
           }
         />
         <MetricCard
-          label="Recent agent receipts"
+          label="Updates needing attention"
+          value={String(problemJobs.length)}
+          note="Partial, blocked or failed jobs"
+          tone={problemJobs.length ? "warning" : "default"}
+        />
+        <MetricCard
+          label="Recurring worker"
           value={
-            agentEvents.data
-              ? String(agentEvents.data.length)
-              : agentEvents.error
-                ? "Unavailable"
-                : "Loading"
+            <StatusIndicator
+              status={data.enabled ? data.worker_state : "DISABLED"}
+            />
           }
-          note="Latest delivery and acknowledgment records"
+          note={`Last heartbeat · ${dateTime(data.worker_last_seen_at)}`}
         />
       </section>
 
+      {problemJobs.length > 0 && (
+        <PageSection
+          title="Coverage and blockers"
+          description="These updates need attention before their data can be relied on."
+        >
+          <div className="space-y-3">
+            {problemJobs.map((job) => (
+              <div
+                key={job.job_name}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{jobLabels[job.job_name]}</p>
+                  <p className="mt-1 break-words text-sm text-muted-foreground">
+                    {job.failure_message ??
+                      job.failure_code ??
+                      "The latest run reported partial or blocked work."}
+                  </p>
+                </div>
+                <StatusIndicator status={job.status} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href="/universe">Inspect company coverage</Link>
+            </Button>
+          </div>
+          {(modelSync.error ||
+            researchSync.error ||
+            riskSync.error ||
+            modelCandidates.error ||
+            researchCandidates.error ||
+            riskCandidates.error) && (
+            <p
+              role="status"
+              className="mt-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
+            >
+              One or more workbook status or candidate feeds could not be
+              verified. The individual integration panels retain the unavailable
+              state.
+            </p>
+          )}
+        </PageSection>
+      )}
+
       <PageSection
-        title="Worker and market data"
-        description="Worker heartbeat and market-data freshness are independent checks. Configured credentials do not prove that a provider request succeeded."
+        title="Market updates"
+        description="See when prices and exchange rates last refreshed."
       >
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-3">
           <MarketRefreshPanel status={data.market_data} />
-          <Card className="shadow-none">
-            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-              <CardTitle className="text-base">Recurring worker</CardTitle>
-              <StatusIndicator
-                status={data.enabled ? data.worker_state : "DISABLED"}
-              />
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <StatusField
-                  label="Started"
-                  value={dateTime(data.worker_started_at)}
+          <details className="rounded-lg border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              Worker and provider settings
+            </summary>
+            <Card className="shadow-none">
+              <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+                <CardTitle className="text-base">Recurring worker</CardTitle>
+                <StatusIndicator
+                  status={data.enabled ? data.worker_state : "DISABLED"}
                 />
-                <StatusField
-                  label="Last heartbeat"
-                  value={dateTime(data.worker_last_seen_at)}
-                />
-                <StatusField
-                  label="SEC user agent"
-                  value={
-                    data.sec_user_agent_configured
-                      ? "Configured"
-                      : "Not configured"
-                  }
-                />
-                <StatusField
-                  label="Sheets configuration"
-                  value={
-                    !data.google_sheets_configured
-                      ? "Not configured"
-                      : data.google_sheets_credentials_available
-                        ? "Credentials available"
-                        : "Credentials unavailable"
-                  }
-                />
-                <StatusField
-                  label="Sheets polling interval"
-                  value={
-                    data.google_sheets_configured
-                      ? `${data.google_sheets_poll_seconds} seconds`
-                      : "Not configured"
-                  }
-                />
-                <StatusField
-                  label="FMP consensus ingestion"
-                  value={
-                    data.fmp_consensus_ingestion_enabled
-                      ? "Enabled"
-                      : "Disabled"
-                  }
-                />
-              </dl>
-            </CardContent>
-          </Card>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  <StatusField
+                    label="Started"
+                    value={dateTime(data.worker_started_at)}
+                  />
+                  <StatusField
+                    label="Last heartbeat"
+                    value={dateTime(data.worker_last_seen_at)}
+                  />
+                  <StatusField
+                    label="SEC user agent"
+                    value={
+                      data.sec_user_agent_configured
+                        ? "Configured"
+                        : "Not configured"
+                    }
+                  />
+                  <StatusField
+                    label="Sheets configuration"
+                    value={
+                      !data.google_sheets_configured
+                        ? "Not configured"
+                        : data.google_sheets_credentials_available
+                          ? "Credentials available"
+                          : "Credentials unavailable"
+                    }
+                  />
+                  <StatusField
+                    label="Sheets polling interval"
+                    value={
+                      data.google_sheets_configured
+                        ? `${data.google_sheets_poll_seconds} seconds`
+                        : "Not configured"
+                    }
+                  />
+                  <StatusField
+                    label="FMP consensus ingestion"
+                    value={
+                      data.fmp_consensus_ingestion_enabled
+                        ? "Enabled"
+                        : "Disabled"
+                    }
+                  />
+                </dl>
+              </CardContent>
+            </Card>{" "}
+          </details>
         </div>
       </PageSection>
 
-      <MarketScopePreview />
-      <HistoricalBootstrapPanel />
+      <PageSection
+        title="Recurring jobs"
+        description="Compare the latest attempt with the last successful update."
+      >
+        <ResponsiveDataTable
+          caption="Recurring data and research jobs"
+          columns={jobColumns}
+          rows={jobs}
+          getRowKey={(job) => job.job_name}
+        />
+        <p className="text-xs text-muted-foreground">
+          Company pages show which filings and prices are available for each
+          holding.
+        </p>
+      </PageSection>
+      <details className="rounded-lg border bg-card p-4">
+        <summary className="cursor-pointer text-sm font-medium">
+          Price coverage and historical imports
+        </summary>
+        <div className="mt-3 space-y-4">
+          <MarketScopePreview />
+          <HistoricalBootstrapPanel />
+        </div>
+      </details>
 
       <ManualRefreshPanel
         workerEnabled={data.enabled}
@@ -413,24 +481,8 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
       />
 
       <PageSection
-        title="Recurring jobs"
-        description="Latest attempt, successful completion and next scheduled attempt. Expand a result to inspect the structured report saved by the worker."
-      >
-        <ResponsiveDataTable
-          caption="Recurring data and research jobs"
-          columns={jobColumns}
-          rows={jobs}
-          getRowKey={(job) => job.job_name}
-        />
-        <p className="text-xs text-muted-foreground">
-          This is the latest recorded state, not a guarantee that every company
-          has complete or current data.
-        </p>
-      </PageSection>
-
-      <PageSection
         title="Workbook synchronization and proposal intake"
-        description="Connection configuration, latest polling result and candidate review states. Publication discovery does not accept a proposal."
+        description="Review new proposals and check when each workbook was last read."
         actions={
           <Button asChild variant="outline">
             <Link href="/research?view=reviews">Review proposals</Link>
@@ -449,7 +501,7 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
 
       <PageSection
         title="Agent delivery and acknowledgments"
-        description="Delivery receipts and agent status updates are operational records; they do not imply that research or a proposal has been accepted."
+        description="See which research requests have reached an agent."
         actions={
           <Button asChild variant="outline">
             <Link href="/research?view=changes">Open research changes</Link>
@@ -470,7 +522,7 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
         ) : agentEvents.data ? (
           <EmptyState
             title="No agent receipts recorded"
-            description="The event endpoint returned no recent deliveries or acknowledgments. This does not indicate that there is no research work waiting."
+            description="Recent deliveries and acknowledgments will appear here."
           />
         ) : (
           <div
@@ -479,57 +531,6 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
           >
             Loading agent event history…
           </div>
-        )}
-      </PageSection>
-
-      <PageSection
-        title="Coverage and blockers"
-        description="Operational failures are summarized here. Company-level factual coverage remains visible in the Universe and Company Explorer."
-      >
-        {problemJobs.length ? (
-          <div className="space-y-3">
-            {problemJobs.map((job) => (
-              <div
-                key={job.job_name}
-                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium">{jobLabels[job.job_name]}</p>
-                  <p className="mt-1 break-words text-sm text-muted-foreground">
-                    {job.failure_message ??
-                      job.failure_code ??
-                      "The latest run reported partial or blocked work."}
-                  </p>
-                </div>
-                <StatusIndicator status={job.status} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="No recurring job failures reported"
-            description="The latest job records contain no PARTIAL, BLOCKED or FAILED state. This does not confirm full company-level coverage."
-          />
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link href="/universe">Inspect company coverage</Link>
-          </Button>
-        </div>
-        {(modelSync.error ||
-          researchSync.error ||
-          riskSync.error ||
-          modelCandidates.error ||
-          researchCandidates.error ||
-          riskCandidates.error) && (
-          <p
-            role="status"
-            className="mt-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
-          >
-            One or more workbook status or candidate feeds could not be
-            verified. The individual integration panels retain the unavailable
-            state.
-          </p>
         )}
       </PageSection>
     </div>
@@ -558,42 +559,49 @@ function IntegrationCard({ integration }: { integration: IntegrationSummary }) {
         <StatusIndicator status={connectionStatus} />
       </CardHeader>
       <CardContent className="space-y-4">
-        {integration.statusError ? (
-          <InlineUnavailable message="Connection status unavailable." />
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {integration.configured
-              ? integration.credentialsAvailable
-                ? "Configuration and credentials are present; the last run below shows actual connection status."
-                : "Configuration exists, but credentials are unavailable."
-              : integration.configured === false
-                ? "This integration is not configured."
-                : "Status is still loading."}
-          </p>
-        )}
-        {integration.spreadsheetId && (
-          <StatusField
-            label="Spreadsheet ID"
-            value={integration.spreadsheetId}
-          />
-        )}
-        {integration.pollingSeconds !== undefined && (
-          <StatusField
-            label="Polling interval"
-            value={`${integration.pollingSeconds} seconds`}
-          />
-        )}
-        {integration.spreadsheetUrl && (
-          <Link
-            href={integration.spreadsheetUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            Open configured workbook
-            <span className="sr-only"> for {integration.title}</span>
-          </Link>
-        )}
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-xs font-medium">
+            Connection details
+          </summary>
+          <div className="mt-3 space-y-2">
+            {integration.statusError ? (
+              <InlineUnavailable message="Connection status unavailable." />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {integration.configured
+                  ? integration.credentialsAvailable
+                    ? "Configuration and credentials are present; the last run below shows actual connection status."
+                    : "Configuration exists, but credentials are unavailable."
+                  : integration.configured === false
+                    ? "This integration is not configured."
+                    : "Status is still loading."}
+              </p>
+            )}
+            {integration.spreadsheetId && (
+              <StatusField
+                label="Spreadsheet ID"
+                value={integration.spreadsheetId}
+              />
+            )}
+            {integration.pollingSeconds !== undefined && (
+              <StatusField
+                label="Polling interval"
+                value={`${integration.pollingSeconds} seconds`}
+              />
+            )}
+            {integration.spreadsheetUrl && (
+              <Link
+                href={integration.spreadsheetUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                Open configured workbook
+                <span className="sr-only"> for {integration.title}</span>
+              </Link>
+            )}
+          </div>
+        </details>
         {integration.lastRun ? (
           <div className="rounded-md border bg-muted/20 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -699,7 +707,6 @@ function AgentEventRow({ event }: { event: ResearchAgentWorkEvent }) {
       </div>
       <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
         <StatusField label="Recorded" value={dateTime(event.recorded_at)} />
-        <StatusField label="Work key" value={event.work_key} />
         {event.proposal_domain && (
           <StatusField
             label="Proposal domain"
@@ -716,11 +723,20 @@ function AgentEventRow({ event }: { event: ResearchAgentWorkEvent }) {
       {event.reason && (
         <p className="mt-2 break-words text-sm">{event.reason}</p>
       )}
-      {event.proposal_candidate_id && (
-        <p className="mt-2 break-all text-xs text-muted-foreground">
-          Candidate reference · {event.proposal_candidate_id}
-        </p>
-      )}
+      <details className="mt-3 text-xs">
+        <summary className="cursor-pointer font-medium">
+          Delivery references
+        </summary>
+        <dl className="mt-2 grid gap-2">
+          <StatusField label="Work key" value={event.work_key} />
+          {event.proposal_candidate_id && (
+            <StatusField
+              label="Candidate reference"
+              value={event.proposal_candidate_id}
+            />
+          )}
+        </dl>
+      </details>
     </li>
   );
 }
