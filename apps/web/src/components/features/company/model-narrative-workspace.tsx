@@ -27,6 +27,7 @@ import {
   type ModelScope,
 } from "./earnings-expectations/capture-form";
 import { ModelNarrativeForm } from "./model-narrative-form";
+import { ModelNarrativeProposal } from "./model-narrative-proposal";
 
 function ConditionSources({ evidence }: { evidence: InvestmentThesisEvidence[] }) {
   const sources = evidence.filter(
@@ -335,6 +336,8 @@ export function ModelNarrativeWorkspace({
             See valuation
           </Button>
           {!edit && model.assumptions.length > 0 && (
+            <>
+            <Button type="button" size="sm" variant="outline" onClick={()=>{setMessage("");setEdit("proposal");}}>Review agent proposal</Button>
             <Button
               size="sm"
               onClick={() => {
@@ -344,6 +347,7 @@ export function ModelNarrativeWorkspace({
             >
               Add condition
             </Button>
+            </>
           )}
         </div>
       </header>
@@ -353,6 +357,9 @@ export function ModelNarrativeWorkspace({
         </p>
       )}
       <NarrativeSignals companyId={scope.companyId} modelId={scope.modelId} />
+      {edit === "proposal" && (
+        <ModelNarrativeProposal model={model} streams={thesis.data.streams} onCancel={()=>setEdit(null)} onSaved={saved}/>
+      )}
       {edit === "new" && (
         <ModelNarrativeForm
           model={model}
