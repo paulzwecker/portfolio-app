@@ -86,6 +86,32 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == "reviewer_model_narrative":
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Model narrative review requires application scope."
+            )
+        # The publication locks the company stream and accepted model pointer. PostgreSQL
+        # requires UPDATE for SELECT FOR UPDATE; the service only inserts thesis records.
+        return {
+            **{
+                name: frozenset({"SELECT"})
+                for name in (
+                    "securities", "listings", "financial_model_revisions",
+                    "source_documents", "reported_fundamental_observations",
+                    "dcf_scenario_assumptions", "dcf_year_assumptions", "dcf_tail_growth_assumptions",
+                    "owner_cash_flow_scenarios", "owner_cash_flow_year_assumptions",
+                    "residual_income_scenarios", "source_scenario_assumptions",
+                    "company_metric_definitions", "financial_model_driver_projections",
+                    "research_trigger_publication_links",
+                )
+            },
+            "companies": frozenset({"SELECT", "UPDATE"}),
+            "financial_models": frozenset({"SELECT", "UPDATE"}),
+            "investment_thesis_revisions": frozenset({"SELECT", "INSERT"}),
+            "investment_thesis_claims": frozenset({"SELECT", "INSERT"}),
+            "investment_thesis_evidence": frozenset({"SELECT", "INSERT"}),
+        }
     if operation in {"scheduled_sec_ingestion", "scheduled_sec_archive"}:
         if operation_kind != "ingestion":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
@@ -790,10 +816,10 @@ def validate_database_write_target(
             and settings.model_proposal_review_write_id is not None
             and operation == f"model_proposal_review.{settings.model_proposal_review_write_id}"
         )
-        scoped_earnings = (
+        scoped_reviewer_publication = (
             settings.app_env == "production"
             and operation_kind == "application"
-            and operation == "reviewer_earnings_publication"
+            and operation in {"reviewer_earnings_publication", "reviewer_model_narrative"}
             and settings.model_proposal_reviewer_token is not None
             and bool(settings.model_proposal_reviewer_id)
         )
@@ -818,7 +844,7 @@ def validate_database_write_target(
         if not (
             settings.database_production_writes_authorized
             or scoped_review
-            or scoped_earnings
+            or scoped_reviewer_publication
             or scheduled_drafts
         ):
             raise DatabaseWriteTargetError(
