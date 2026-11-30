@@ -5,7 +5,7 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -57,6 +57,8 @@ class NarrativeAssumption(s.Contract):
     label: str
     value: s.FixedDecimal
     unit: str
+    metric_id: str | None = None
+    period_end: date | None = None
 
 
 class NarrativeCondition(s.Contract):
@@ -69,6 +71,8 @@ class NarrativeCondition(s.Contract):
     field: str
     label: str
     unit: str
+    metric_id: str | None = None
+    period_end: date | None = None
     bound_value: s.FixedDecimal | None
     current_value: s.FixedDecimal | None
     numeric_status: Literal["UNCHANGED", "CHANGED", "UNAVAILABLE"]
@@ -127,6 +131,7 @@ def _inputs(
         result[key] = NarrativeAssumption(
             scenario=driver.scenario, forecast_year=driver.forecast_year, field=field,
             label=label, value=driver.value, unit=unit,
+            metric_id=driver.metric_id, period_end=driver.period_end,
         )
     for key in duplicates:
         del result[key]
@@ -263,6 +268,8 @@ def read_narrative(
             forecast_year=binding.forecast_year, field=binding.field,
             label=original.label if original else binding.field, unit=original.unit if original else "",
             bound_value=original.value if original else None, current_value=latest_input.value if latest_input else None,
+            metric_id=original.metric_id if original else None,
+            period_end=original.period_end if original else None,
             numeric_status=status,
         ))
     result.assumptions.sort(key=lambda i: (i.scenario, i.forecast_year, i.label, i.field))
