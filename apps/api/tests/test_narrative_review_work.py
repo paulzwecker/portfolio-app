@@ -117,7 +117,8 @@ def test_withdrawal_refers_to_previously_known_assumption_without_reopening_twic
     stream = f"model-narrative:{model.id}:pricing"
     base = InvestmentThesisRevision(
         id=uuid4(), company_id=model.company_id, stream_key=stream, revision_number=1,
-        status="PUBLISHED", observed_at=REVIEW, recorded_at=REVIEW, thesis_statement="Pricing holds",
+        status="PUBLISHED", observed_at=REVIEW, recorded_at=REVIEW,
+        thesis_statement="Pricing holds",
         source_reference="https://issuer.example/pricing",
     )
     withdrawn = InvestmentThesisRevision(
