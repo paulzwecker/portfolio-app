@@ -29,48 +29,64 @@ import {
 import { ModelNarrativeForm } from "./model-narrative-form";
 import { ModelNarrativeProposal } from "./model-narrative-proposal";
 
-function ConditionSources({ evidence, reviewer }: { evidence: InvestmentThesisEvidence[]; reviewer:string }) {
+function ConditionSources({
+  evidence,
+  reviewer,
+}: {
+  evidence: InvestmentThesisEvidence[];
+  reviewer: string;
+}) {
   const sources = evidence.filter(
-    (e) => !e.external_identifier?.startsWith("model-assumption:") && !e.external_identifier?.startsWith("model-narrative-review:"),
+    (e) =>
+      !e.external_identifier?.startsWith("model-assumption:") &&
+      !e.external_identifier?.startsWith("model-narrative-review:"),
   );
-  const receipt = evidence.find(e=>e.external_identifier?.startsWith("model-narrative-review:"));
+  const receipt = evidence.find((e) =>
+    e.external_identifier?.startsWith("model-narrative-review:"),
+  );
   return (
-    <div><p className="text-xs text-muted-foreground">{receipt?.note && "Proposed by "+receipt.note+" · "}Reviewed by {reviewer}</p><ul className="mt-2 space-y-2">
-      {sources.map((e) => {
-        const url =
-          sourceLink(e.source_url) ??
-          sourceLink(e.source_document_url) ??
-          sourceLink(e.reported_fundamental?.source_url);
-        return (
-          <li key={e.id} className="break-words">
-            <span className="mr-2 text-xs text-muted-foreground">
-              {sourceRelationships[e.relationship]}
-            </span>
-            {url ? (
-              <a
-                href={url}
-                className={textLink}
-                rel="noreferrer"
-                target="_blank"
-              >
-                {e.source_name}
-              </a>
-            ) : (
-              e.source_name
-            )}
-            {e.published_at && (
-              <span className="text-xs text-muted-foreground">
-                {" "}
-                · {dateOnly(e.published_at)}
+    <div>
+      <p className="text-xs text-muted-foreground">
+        {receipt?.note && "Proposed by " + receipt.note + " · "}Reviewed by{" "}
+        {reviewer}
+      </p>
+      <ul className="mt-2 space-y-2">
+        {sources.map((e) => {
+          const url =
+            sourceLink(e.source_url) ??
+            sourceLink(e.source_document_url) ??
+            sourceLink(e.reported_fundamental?.source_url);
+          return (
+            <li key={e.id} className="break-words">
+              <span className="mr-2 text-xs text-muted-foreground">
+                {sourceRelationships[e.relationship]}
               </span>
-            )}
-            {(e.note || e.excerpt) && (
-              <p className="text-xs">{e.note ?? e.excerpt}</p>
-            )}
-          </li>
-        );
-      })}
-    </ul></div>
+              {url ? (
+                <a
+                  href={url}
+                  className={textLink}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  {e.source_name}
+                </a>
+              ) : (
+                e.source_name
+              )}
+              {e.published_at && (
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  · {dateOnly(e.published_at)}
+                </span>
+              )}
+              {(e.note || e.excerpt) && (
+                <p className="text-xs">{e.note ?? e.excerpt}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -145,7 +161,10 @@ function ConditionCard({
           Last reviewed {dateTime(revision.observed_at)} · Revision{" "}
           {revision.revision_number}
         </p>
-        <ConditionSources evidence={claim.evidence} reviewer={revision.author_id} />
+        <ConditionSources
+          evidence={claim.evidence}
+          reviewer={revision.author_id}
+        />
         {stream.history.length > 1 && (
           <details className="mt-3">
             <summary className="cursor-pointer">Previous reviews</summary>
@@ -159,7 +178,13 @@ function ConditionCard({
                     </p>
                     <p>{r.thesis_statement}</p>
                     <p className="text-xs">{r.rationale}</p>
-                    <ConditionSources evidence={r.claims.find((c) => c.claim_key === row.claim_key)?.evidence ?? []} reviewer={r.author_id} />
+                    <ConditionSources
+                      evidence={
+                        r.claims.find((c) => c.claim_key === row.claim_key)
+                          ?.evidence ?? []
+                      }
+                      reviewer={r.author_id}
+                    />
                   </li>
                 ))}
             </ul>
@@ -338,16 +363,26 @@ export function ModelNarrativeWorkspace({
           </Button>
           {!edit && model.assumptions.length > 0 && (
             <>
-            <Button type="button" size="sm" variant="outline" onClick={()=>{setMessage("");setEdit("proposal");}}>Review agent proposal</Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setMessage("");
-                setEdit("new");
-              }}
-            >
-              Add condition
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setMessage("");
+                  setEdit("proposal");
+                }}
+              >
+                Review agent proposal
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMessage("");
+                  setEdit("new");
+                }}
+              >
+                Add condition
+              </Button>
             </>
           )}
         </div>
@@ -359,7 +394,12 @@ export function ModelNarrativeWorkspace({
       )}
       <NarrativeSignals companyId={scope.companyId} modelId={scope.modelId} />
       {edit === "proposal" && (
-        <ModelNarrativeProposal model={model} streams={thesis.data.streams} onCancel={()=>setEdit(null)} onSaved={saved}/>
+        <ModelNarrativeProposal
+          model={model}
+          streams={thesis.data.streams}
+          onCancel={() => setEdit(null)}
+          onSaved={saved}
+        />
       )}
       {edit === "new" && (
         <ModelNarrativeForm

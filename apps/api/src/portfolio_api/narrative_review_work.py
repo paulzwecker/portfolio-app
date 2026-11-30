@@ -73,9 +73,7 @@ def _period_type(label: str) -> str | None:
     return None
 
 
-def _year_one_anchors(
-    session: Session, revisions: set[UUID], cutoff: datetime
-) -> dict[UUID, date]:
+def _year_one_anchors(session: Session, revisions: set[UUID], cutoff: datetime) -> dict[UUID, date]:
     # Only an unambiguous, sourced year-one fiscal anchor can date a native Y1 field.
     candidates: dict[UUID, set[date]] = {}
     capture = EarningsExpectationCapture
@@ -122,7 +120,8 @@ def _driver_sources(
     identities = {
         (item.metric_id, item.period_type, item.period_end)
         for item in conditions
-        if item.metric_id is not None and item.period_type is not None
+        if item.metric_id is not None
+        and item.period_type is not None
         and item.period_end is not None
     }
     sources: dict[tuple[str, str, date], list[s.ResearchQueueSource]] = {}
@@ -132,7 +131,8 @@ def _driver_sources(
     ends = {end for _, _, end in identities}
     definition = CompanyMetricDefinition
     tables: tuple[type[CompanyMetricObservation] | type[CompanyGuidanceObservation], ...] = (
-        CompanyMetricObservation, CompanyGuidanceObservation
+        CompanyMetricObservation,
+        CompanyGuidanceObservation,
     )
     for table in tables:
         for row, key in session.execute(
@@ -361,7 +361,8 @@ def narrative_work(
             fresh = _recent_documents(documents, thesis, cutoff)
             if item.metric_id and item.period_type and item.period_end:
                 fresh.extend(
-                    source for source in driver_sources.get(
+                    source
+                    for source in driver_sources.get(
                         (item.metric_id, item.period_type, item.period_end), []
                     )
                     if source.recorded_at is not None and source.recorded_at > thesis.recorded_at
@@ -415,8 +416,10 @@ def narrative_work(
         # They are never presented as evidence that any individual condition changed.
         unbound = sorted(
             (
-                row for row in evidence
-                if row.revision_id == narrative.revision_id and row.id not in assigned
+                row
+                for row in evidence
+                if row.revision_id == narrative.revision_id
+                and row.id not in assigned
                 and row.retrieved_at > reviewed_at
             ),
             key=lambda row: (row.retrieved_at, str(row.id)),

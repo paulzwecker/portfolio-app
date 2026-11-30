@@ -114,12 +114,15 @@ async function openNarrative(page: Page) {
     unit: assumption.unit,
     numeric_status: "CHANGED",
   };
-  await page.route(`**/financial-models/${scope.model_id}/narrative`, (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    return route.fulfill({
-      json: { ...scope, assumptions: [assumption], conditions: [condition] },
-    });
-  });
+  await page.route(
+    `**/financial-models/${scope.model_id}/narrative`,
+    (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill({
+        json: { ...scope, assumptions: [assumption], conditions: [condition] },
+      });
+    },
+  );
   await page.route(`**/companies/${scope.company_id}/thesis`, (route) =>
     route.fulfill({
       json: {
@@ -195,15 +198,18 @@ test("adding a condition submits its source and current model binding and leaves
   const url = "https://example.org/northline/field-service-report";
   let attempts = 0;
   let submitted: unknown;
-  await page.route(`**/api/research/financial-models/${scope.model_id}/narrative`, (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    attempts++;
-    submitted = route.request().postDataJSON();
-    return route.fulfill({
-      status: 409,
-      json: { detail: "Refresh the current review." },
-    });
-  });
+  await page.route(
+    `**/api/research/financial-models/${scope.model_id}/narrative`,
+    (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      attempts++;
+      submitted = route.request().postDataJSON();
+      return route.fulfill({
+        status: 409,
+        json: { detail: "Refresh the current review." },
+      });
+    },
+  );
   await page
     .getByRole("button", { name: "Add condition", exact: true })
     .click();
@@ -255,7 +261,12 @@ test("adding a condition submits its source and current model binding and leaves
 
 async function mockAcceptedReview(
   page: Page,
-  { scope, revision, assumption, condition }: Awaited<ReturnType<typeof openNarrative>>,
+  {
+    scope,
+    revision,
+    assumption,
+    condition,
+  }: Awaited<ReturnType<typeof openNarrative>>,
 ) {
   const nextId = "ca1f5a67-234a-41eb-914c-89955adf0420";
   const submissions: unknown[] = [];
@@ -268,13 +279,23 @@ async function mockAcceptedReview(
       const previousClaim = revision.claims[0];
       const inputClaim = body.claims[0];
       const evidence = inputClaim.evidence.map(
-        (entry: { external_identifier?: string; source_document_id?: string; source_url?: string }) => {
-          const previous = previousClaim.evidence.find((item) =>
-            (entry.external_identifier?.startsWith("model-assumption:") && item.external_identifier?.startsWith("model-assumption:")) ||
-            (entry.source_document_id && entry.source_document_id === item.source_document_id) ||
-            (entry.source_url && entry.source_url === item.source_url),
+        (entry: {
+          external_identifier?: string;
+          source_document_id?: string;
+          source_url?: string;
+        }) => {
+          const previous = previousClaim.evidence.find(
+            (item) =>
+              (entry.external_identifier?.startsWith("model-assumption:") &&
+                item.external_identifier?.startsWith("model-assumption:")) ||
+              (entry.source_document_id &&
+                entry.source_document_id === item.source_document_id) ||
+              (entry.source_url && entry.source_url === item.source_url),
           );
-          if (!previous) throw new Error("Missing synthetic readback for the submitted citation.");
+          if (!previous)
+            throw new Error(
+              "Missing synthetic readback for the submitted citation.",
+            );
           return { ...previous, ...entry };
         },
       );
@@ -394,8 +415,10 @@ test("an agent proposal must match the accepted model and is only saved after ex
   const fixture = await openNarrative(page);
   const { scope, revision, data } = fixture;
   const submissions = await mockAcceptedReview(page, fixture);
-  const statement = "Renewals remain strong enough to support first-year service growth.";
-  const rationale = "Renewal rates remained above the floor assumed in the model.";
+  const statement =
+    "Renewals remain strong enough to support first-year service growth.";
+  const rationale =
+    "Renewal rates remained above the floor assumed in the model.";
   const citation = {
     relationship: "SUPPORTS",
     source_name: "Northline quarterly report",
@@ -425,38 +448,69 @@ test("an agent proposal must match the accepted model and is only saved after ex
     confidence: "MEDIUM",
     rationale,
     uncertainty: revision.uncertainty,
-    claims: [{
-      claim_key: key,
-      claim_type: "GROWTH_DRIVER",
-      status: "ACTIVE",
-      statement,
-      confidence: "MEDIUM",
-      uncertainty: revision.uncertainty,
-      evidence: [citation, binding],
-    }],
+    claims: [
+      {
+        claim_key: key,
+        claim_type: "GROWTH_DRIVER",
+        status: "ACTIVE",
+        statement,
+        confidence: "MEDIUM",
+        uncertainty: revision.uncertainty,
+        evidence: [citation, binding],
+      },
+    ],
   };
   const stale = {
     ...candidate,
-    claims: [{
-      ...candidate.claims[0],
-      evidence: [citation, { ...binding, external_identifier: `model-assumption:${priorRevision}:BASE:1:revenue_growth` }],
-    }],
+    claims: [
+      {
+        ...candidate.claims[0],
+        evidence: [
+          citation,
+          {
+            ...binding,
+            external_identifier: `model-assumption:${priorRevision}:BASE:1:revenue_growth`,
+          },
+        ],
+      },
+    ],
   };
-  await page.getByRole("button", { name: "Review agent proposal", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review agent proposal", exact: true })
+    .click();
   const proposal = page.getByLabel("Proposal JSON", { exact: true });
   await proposal.fill(JSON.stringify(stale));
-  await page.getByRole("button", { name: "Preview proposal", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Preview proposal", exact: true })
+    .click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Accept proposal", exact: true })).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Accept proposal", exact: true }),
+  ).not.toBeVisible();
   expect(submissions).toHaveLength(0);
   await proposal.fill(JSON.stringify(candidate));
-  await page.getByRole("button", { name: "Preview proposal", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Review proposed condition", exact: true })).toBeVisible();
-  await expect(page.getByText(statement, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(rationale, { exact: true }).first()).toBeVisible();
+  await page
+    .getByRole("button", { name: "Preview proposal", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Review proposed condition",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(statement, { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(rationale, { exact: true }).first(),
+  ).toBeVisible();
   expect(submissions).toHaveLength(0);
-  await page.getByRole("button", { name: "Accept proposal", exact: true }).click();
-  await expect(page.getByRole("article").getByRole("heading", { name: statement })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Accept proposal", exact: true })
+    .click();
+  await expect(
+    page.getByRole("article").getByRole("heading", { name: statement }),
+  ).toBeVisible();
   expect(submissions).toEqual([candidate]);
   expect(data.writes).toEqual([]);
 });

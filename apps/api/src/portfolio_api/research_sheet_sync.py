@@ -661,9 +661,13 @@ def preview_research_candidate(
             assert isinstance(value, s.InvestmentThesisRevisionPublishContract)
             # The savepoint is always rolled back. Reserved contracts can be validated
             # here, but a durable publication still needs the model's authenticated reviewer.
-            narrative_preview = value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX)
+            narrative_preview = value.stream_key.casefold().startswith(
+                model_narrative.STREAM_PREFIX
+            )
             canonical_thesis, publish_result = publish_investment_thesis_revision(
-                session, value, narrative_reviewer="preview" if narrative_preview else None,
+                session,
+                value,
+                narrative_reviewer="preview" if narrative_preview else None,
             )
             revision_number = canonical_thesis.revision_number
             canonical_revision_id = canonical_thesis.id

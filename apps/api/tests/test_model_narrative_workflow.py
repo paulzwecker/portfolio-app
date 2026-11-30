@@ -18,7 +18,10 @@ from test_investment_thesis import contract
 from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import transition_lifecycle
-from portfolio_api.investment_thesis import company_investment_thesis, publish_investment_thesis_revision
+from portfolio_api.investment_thesis import (
+    company_investment_thesis,
+    publish_investment_thesis_revision,
+)
 from portfolio_api.research_agent_operations import deliver_agent_work, record_agent_acknowledgment
 from portfolio_api.research_queue import complete_research_queue_task, get_research_queue
 from portfolio_api.settings import Settings
@@ -163,7 +166,9 @@ def test_changed_narrative_and_input_require_separate_review_receipts(
         assert first.task_id not in {t.task_id for t in linked_tasks(db, model)}
 
         update, _ = publish_investment_thesis_revision(
-            db, condition(model, listing.security_id, initial.id), narrative_reviewer="fixture-reviewer"
+            db,
+            condition(model, listing.security_id, initial.id),
+            narrative_reviewer="fixture-reviewer",
         )
         reopened = next(t for t in linked_tasks(db, model) if t.task_type == "MODEL_REUNDERWRITE")
         assert reopened.task_id == first.task_id
@@ -199,28 +204,37 @@ def test_changed_narrative_and_input_require_separate_review_receipts(
 
 @pytest.mark.integration
 def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
-    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch,
+    postgres_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with Session(postgres_engine) as db, db.begin():
         model = seed(db)
         listing = db.get(m.Listing, model.valuation_listing_id)
         assert listing is not None
-        model_id, company_id, original_revision = model.id, model.company_id, model.current_revision_id
-        proposal = condition(model, listing.security_id).model_copy(update={
-            "source_id": "scheduled-model-research",
-            "author_id": "fixture-research-agent",
-            "external_revision_id": "synthetic-run-42-renewals",
-        })
-    settings = fixture_settings().model_copy(update={
-        "app_env": "production",
-        "database_target_environment": "production",
-        "database_production_writes_authorized": False,
-        "api_access_token": SecretStr("fixture-server-token"),
-        "model_proposal_reviewer_id": "fixture-human-reviewer",
-        "model_proposal_reviewer_token": SecretStr("fixture-reviewer-token"),
-        "model_proposal_agent_id": "fixture-research-agent",
-        "model_proposal_agent_token": SecretStr("fixture-agent-token"),
-    })
+        model_id, company_id, original_revision = (
+            model.id,
+            model.company_id,
+            model.current_revision_id,
+        )
+        proposal = condition(model, listing.security_id).model_copy(
+            update={
+                "source_id": "scheduled-model-research",
+                "author_id": "fixture-research-agent",
+                "external_revision_id": "synthetic-run-42-renewals",
+            }
+        )
+    settings = fixture_settings().model_copy(
+        update={
+            "app_env": "production",
+            "database_target_environment": "production",
+            "database_production_writes_authorized": False,
+            "api_access_token": SecretStr("fixture-server-token"),
+            "model_proposal_reviewer_id": "fixture-human-reviewer",
+            "model_proposal_reviewer_token": SecretStr("fixture-reviewer-token"),
+            "model_proposal_agent_id": "fixture-research-agent",
+            "model_proposal_agent_token": SecretStr("fixture-agent-token"),
+        }
+    )
     operations: list[str] = []
 
     def fixture_writer(scoped_settings: Settings, *, write_operation: str) -> Engine:
@@ -243,9 +257,13 @@ def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
         assert approved.status_code == 201, approved.text
         revision = approved.json()["revision"]
         assert revision["author_id"] == "fixture-human-reviewer"
-        submitted = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        submitted = json.dumps(
+            body, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        ).encode()
         receipt_id = "model-narrative-review:" + hashlib.sha256(submitted).hexdigest()
-        receipts = [e for e in revision["claims"][0]["evidence"] if e["external_identifier"] == receipt_id]
+        receipts = [
+            e for e in revision["claims"][0]["evidence"] if e["external_identifier"] == receipt_id
+        ]
         assert len(receipts) == 1
         assert receipts[0]["relationship"] == "CONTEXT"
         assert receipts[0]["note"] == "fixture-research-agent"
@@ -261,7 +279,9 @@ def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
         replay = client.post(path, headers=reviewer_headers, json=body)
         assert replay.status_code == 200 and replay.json()["result"] == "ALREADY_PUBLISHED"
         assert replay.json()["revision"]["id"] == revision["id"]
-        conflict = client.post(path, headers=reviewer_headers, json={**body, "author_id": "another-agent"})
+        conflict = client.post(
+            path, headers=reviewer_headers, json={**body, "author_id": "another-agent"}
+        )
         assert conflict.status_code == 409
         assert operations == ["reviewer_model_narrative"] * 3
 
