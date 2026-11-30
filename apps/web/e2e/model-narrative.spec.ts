@@ -148,6 +148,7 @@ test("adding a condition submits its source and current model binding and leaves
   await page.getByRole("button", { name: "Add condition", exact: true }).click();
   await page.getByLabel("What has to hold true?", { exact: true }).fill(statement);
   await page.getByLabel("Why it matters", { exact: true }).fill("Service sales underpin expected growth.");
+  await page.getByLabel("What would challenge it?", { exact: true }).fill("Two quarters of falling renewal rates.");
   await page.getByLabel("Source name", { exact: true }).fill("Northline interim report");
   await page.getByLabel("Source URL", { exact: true }).fill(url);
   await page.getByLabel("Evidence locator", { exact: true }).fill("Page 12, service sales");
