@@ -7,6 +7,8 @@ const claim = "Recurring service renewals support sustained revenue growth.";
 const observation = "Service agreements renewed at 92% during the quarter.";
 const recorded = "2026-10-15T16:00:00Z";
 const key = "retention";
+const documentId = "3932859a-f60c-43bf-94fb-5ece76cadbad";
+const filingUrl = "https://example.org/northline/q3-filing";
 
 async function openNarrative(page: Page) {
   const data = await modelExplorerFixture(page);
@@ -83,6 +85,17 @@ async function openNarrative(page: Page) {
             excerpt: null,
             note: null,
           },
+          {
+            ...citation,
+            id: "c791a1ac-c5e8-4844-8d34-081099249e37",
+            source_document_id: documentId,
+            source_document_title: "Northline quarterly filing",
+            source_document_type: "10-Q",
+            source_document_url: filingUrl,
+            source_name: "Northline quarterly filing",
+            source_url: null,
+            note: "Note 3, contract revenue",
+          },
         ],
       },
     ],
@@ -101,11 +114,12 @@ async function openNarrative(page: Page) {
     unit: assumption.unit,
     numeric_status: "CHANGED",
   };
-  await page.route(`**/financial-models/${scope.model_id}/narrative`, (route) =>
-    route.fulfill({
+  await page.route(`**/financial-models/${scope.model_id}/narrative`, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
       json: { ...scope, assumptions: [assumption], conditions: [condition] },
-    }),
-  );
+    });
+  });
   await page.route(`**/companies/${scope.company_id}/thesis`, (route) =>
     route.fulfill({
       json: {
@@ -181,7 +195,8 @@ test("adding a condition submits its source and current model binding and leaves
   const url = "https://example.org/northline/field-service-report";
   let attempts = 0;
   let submitted: unknown;
-  await page.route("**/api/research/investment-thesis-revisions", (route) => {
+  await page.route(`**/api/research/financial-models/${scope.model_id}/narrative`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
     attempts++;
     submitted = route.request().postDataJSON();
     return route.fulfill({
@@ -248,8 +263,9 @@ test("reviewing a condition advances its own revision and shows the refreshed as
   const nextId = "ca1f5a67-234a-41eb-914c-89955adf0420";
   let submission: unknown;
   await page.route(
-    "**/api/research/investment-thesis-revisions",
+    `**/api/research/financial-models/${scope.model_id}/narrative`,
     async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
       const body = route.request().postDataJSON();
       submission = body;
       const updated = {
@@ -271,14 +287,16 @@ test("reviewing a condition advances its own revision and shows the refreshed as
                 ...revision.claims[0].evidence[1],
                 external_identifier: `model-assumption:${scope.revision_id}:BASE:1:revenue_growth`,
               },
+              revision.claims[0].evidence[2],
             ],
           },
         ],
       };
       await page.route(
         `**/financial-models/${scope.model_id}/narrative`,
-        (read) =>
-          read.fulfill({
+        (read) => {
+          if (read.request().method() !== "GET") return read.fallback();
+          return read.fulfill({
             json: {
               ...scope,
               assumptions: [assumption],
@@ -293,7 +311,8 @@ test("reviewing a condition advances its own revision and shows the refreshed as
                 },
               ],
             },
-          }),
+          });
+        },
       );
       await page.route(`**/companies/${scope.company_id}/thesis`, (read) =>
         read.fulfill({
@@ -321,6 +340,9 @@ test("reviewing a condition advances its own revision and shows the refreshed as
     .getByRole("button", { name: "Review condition", exact: true })
     .click();
   await expect(
+    page.getByRole("link", { name: "Northline quarterly filing" }),
+  ).toHaveAttribute("href", filingUrl);
+  await expect(
     page.getByLabel("What has to hold true?", { exact: true }),
   ).toHaveValue(claim);
   await page
@@ -341,6 +363,11 @@ test("reviewing a condition advances its own revision and shows the refreshed as
         statement,
         evidence: expect.arrayContaining([
           expect.objectContaining({ source_url: data.sourceUrl }),
+          expect.objectContaining({
+            source_document_id: documentId,
+            source_url: null,
+            note: "Note 3, contract revenue",
+          }),
           expect.objectContaining({
             external_identifier: `model-assumption:${scope.revision_id}:BASE:1:revenue_growth`,
           }),
