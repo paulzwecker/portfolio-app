@@ -1,8 +1,9 @@
 """Point-in-time research work connecting sourced conditions to accepted model inputs."""
 
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
+    EarningsExpectationCapture,
     FinancialModel,
     FinancialModelRevision,
     InvestmentThesisClaim,
@@ -22,6 +24,7 @@ from portfolio_api.domain.models import (
 from portfolio_api.model_narrative import (
     BINDING_PREFIX,
     STREAM_PREFIX,
+    NarrativeCondition,
     parse_binding,
     read_narrative,
 )
@@ -38,28 +41,75 @@ class NarrativeWork:
     sources: list[s.ResearchQueueSource]
 
 
-def _recent_sources(
-    revisions: set[UUID],
-    evidence: Sequence[ModelInputEvidence],
-    documents: Sequence[SourceDocument],
-    reviewed: InvestmentThesisRevision,
-    cutoff: datetime,
-) -> list[s.ResearchQueueSource]:
-    result = [
-        s.ResearchQueueSource(
-            source_type="MODEL_INPUT_EVIDENCE",
-            source_record_id=str(row.id),
-            title=(
-                f"{row.publisher} · {row.kind} · {row.metric} · {row.fiscal_period}: "
-                f"{row.value} {row.unit} ({row.basis}) · {row.locator}"
-            ),
-            source_url=row.source_url,
-            published_at=row.as_of,
-            recorded_at=row.retrieved_at,
+def _evidence_source(row: ModelInputEvidence) -> s.ResearchQueueSource:
+    return s.ResearchQueueSource(
+        source_type="MODEL_INPUT_EVIDENCE",
+        source_record_id=str(row.id),
+        title=(
+            f"{row.publisher} · {row.kind} · {row.metric} · {row.fiscal_period}: "
+            f"{row.value} {row.unit} ({row.basis}) · {row.locator}"
+        ),
+        source_url=row.source_url,
+        published_at=row.as_of,
+        recorded_at=row.retrieved_at,
+    )
+
+
+def _metric_key(metric: str) -> str:
+    return re.sub(r"[\s_-]+", "_", metric.strip().casefold())
+
+
+def _period_type(label: str) -> str | None:
+    text = label.strip().upper()
+    if re.fullmatch(r"(?:FY\s*\d{4}|\d{4}\s*FY)", text):
+        return "FY"
+    if re.fullmatch(r"(?:Q[1-4]\s*(?:FY\s*)?\d{4}|(?:FY\s*)?\d{4}\s*Q[1-4])", text):
+        return "QUARTER"
+    return None
+
+
+def _year_one_anchors(
+    session: Session, revisions: set[UUID], cutoff: datetime
+) -> dict[UUID, date]:
+    # Only an unambiguous, sourced year-one fiscal anchor can date a native Y1 field.
+    candidates: dict[UUID, set[date]] = {}
+    capture = EarningsExpectationCapture
+    for revision_id, snapshot in session.execute(
+        select(capture.revision_id, capture.snapshot).where(
+            capture.revision_id.in_(revisions), capture.captured_at <= cutoff
         )
-        for row in evidence
-        if row.revision_id in revisions and reviewed.recorded_at < row.retrieved_at <= cutoff
-    ]
+    ):
+        anchor = snapshot.get("year_one_anchor")
+        if isinstance(anchor, dict) and anchor.get("source_url") and anchor.get("locator"):
+            try:
+                period_end = date.fromisoformat(str(anchor.get("period_end")))
+            except ValueError:
+                continue
+            candidates.setdefault(revision_id, set()).add(period_end)
+    return {key: next(iter(dates)) for key, dates in candidates.items() if len(dates) == 1}
+
+
+def _matches_input(
+    item: NarrativeCondition, row: ModelInputEvidence, anchors: dict[UUID, date]
+) -> bool:
+    if item.metric_id is not None:
+        metric, end, period = item.metric_id, item.period_end, item.period_type
+    elif item.forecast_year == 1:
+        metric, end, period = item.field, anchors.get(row.revision_id), "FY"
+    else:
+        return False
+    return (
+        _metric_key(row.metric) == _metric_key(metric)
+        and end == row.period_end
+        and period is not None
+        and _period_type(row.fiscal_period) == period
+    )
+
+
+def _recent_documents(
+    documents: Sequence[SourceDocument], reviewed: InvestmentThesisRevision, cutoff: datetime
+) -> list[s.ResearchQueueSource]:
+    result: list[s.ResearchQueueSource] = []
     for document in documents:
         published = document.filed_at or document.published_at
         if (
@@ -118,9 +168,15 @@ def _withdrawals(
         )
         binding = parse_binding(evidence)
         revision = session.get(FinancialModelRevision, binding.revision_id) if binding else None
-        if binding is None or revision is None or revision.model_id != model.id:
+        if (
+            binding is None
+            or revision is None
+            or revision.model_id != model.id
+            or max(revision.recorded_at, revision.effective_at) > previous.observed_at
+        ):
             continue
-        coordinate = f"{binding.scenario} year {binding.forecast_year} {binding.field}"
+        horizon = f"Y{binding.forecast_year}" if binding.forecast_year else "scenario"
+        coordinate = f"{binding.scenario} {horizon} {binding.field}"
         sources = [
             *model_sources,
             s.ResearchQueueSource(
@@ -203,6 +259,8 @@ def narrative_work(
                 ModelInputEvidence.retrieved_at > min(row.recorded_at for row in eligible.values()),
             )
         ).all()
+        anchors = _year_one_anchors(session, revisions, cutoff) if evidence else {}
+        assigned: set[UUID] = set()
         for item in narrative.conditions:
             thesis = eligible[item.thesis_revision_id]
             horizon = f"Y{item.forecast_year}" if item.forecast_year else "scenario"
@@ -211,7 +269,7 @@ def narrative_work(
             thesis_source = s.ResearchQueueSource(
                 source_type="INVESTMENT_THESIS_REVISION",
                 source_record_id=str(thesis.id),
-                title=f"{item.claim_key} · {claim}",
+                title=f"Accepted condition · {item.claim_key}",
                 source_url=thesis.source_reference,
                 effective_at=thesis.observed_at,
                 recorded_at=thesis.recorded_at,
@@ -231,8 +289,16 @@ def narrative_work(
                 f"{claim} Review the evidence before retaining or proposing a different input.",
                 sources,
             )
-            fresh = _recent_sources(
-                {item.model_revision_id, narrative.revision_id}, evidence, documents, thesis, cutoff
+            fresh = _recent_documents(documents, thesis, cutoff)
+            for row in evidence:
+                if row.revision_id not in {item.model_revision_id, narrative.revision_id}:
+                    continue
+                if _matches_input(item, row, anchors):
+                    assigned.add(row.id)
+                    if row.retrieved_at > thesis.recorded_at:
+                        fresh.append(_evidence_source(row))
+            fresh.sort(
+                key=lambda src: (src.recorded_at or cutoff, src.source_record_id), reverse=True
             )
             changed = item.numeric_status != "UNCHANGED"
             if not changed and not fresh:
@@ -268,4 +334,27 @@ def narrative_work(
                 f"Reassess the condition behind {assumption}",
                 " ".join(reasons) + f" Does the evidence still support this condition? {claim}",
                 review_sources,
+            )
+        # Unknown or incompatible measures are one discovery item for the current model.
+        # They are never presented as evidence that any individual condition changed.
+        reviewed_at = min(eligible[c.thesis_revision_id].recorded_at for c in narrative.conditions)
+        unbound = sorted(
+            (
+                row for row in evidence
+                if row.revision_id == narrative.revision_id and row.id not in assigned
+                and row.retrieved_at > reviewed_at
+            ),
+            key=lambda row: (row.retrieved_at, str(row.id)),
+            reverse=True,
+        )
+        if unbound:
+            yield NarrativeWork(
+                model.company_id,
+                ResearchQueueTaskType.THESIS_REVIEW,
+                f"model-input-triage:{model.id}",
+                (str(narrative.revision_id), *(str(row.id) for row in unbound)),
+                "Check new evidence without a matching model condition",
+                f"{len(unbound)} observation(s) lack an exact linked metric and fiscal period. "
+                "Check the period, basis and scope before proposing a new link.",
+                [identity, listing, current_model, *(_evidence_source(row) for row in unbound[:5])],
             )
