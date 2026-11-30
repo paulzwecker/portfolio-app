@@ -1256,7 +1256,8 @@ export interface paths {
         /** Get Model Narrative */
         get: operations["get_model_narrative_v1_financial_models__model_id__narrative_get"];
         put?: never;
-        post?: never;
+        /** Post Model Narrative */
+        post: operations["post_model_narrative_v1_financial_models__model_id__narrative_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12021,6 +12022,8 @@ export interface components {
             metric_id?: string | null;
             /** Period End */
             period_end?: string | null;
+            /** Period Type */
+            period_type?: string | null;
             /** Scenario */
             scenario: string;
             /** Unit */
@@ -12056,6 +12059,8 @@ export interface components {
             numeric_status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
             /** Period End */
             period_end?: string | null;
+            /** Period Type */
+            period_type?: string | null;
             /** Scenario */
             scenario: string;
             /** Stream Key */
@@ -19158,6 +19163,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelNarrativeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_model_narrative_v1_financial_models__model_id__narrative_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestmentThesisRevisionPublishContract"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
                 };
             };
             /** @description Validation Error */
