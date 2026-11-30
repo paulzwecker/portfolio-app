@@ -483,7 +483,13 @@ test("an agent proposal must match the accepted model and is only saved after ex
   await page
     .getByRole("button", { name: "Preview proposal", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Agent proposal review" })
+      .getByRole("alert"),
+  ).toHaveText(
+    "The accepted assumption or model revision changed. Request an updated proposal.",
+  );
   await expect(
     page.getByRole("button", { name: "Accept proposal", exact: true }),
   ).not.toBeVisible();
