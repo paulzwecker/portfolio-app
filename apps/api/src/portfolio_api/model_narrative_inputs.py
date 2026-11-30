@@ -30,8 +30,8 @@ def _source_values(inputs: SourceScenarioInput) -> Values:
         cells = inputs.cells
         coordinates = {(0, "probability"): f"BA{7 + i}"}
         if inputs.profile in ("P-AMD", "P-SPGI"):
-            terminal = "remainco_terminal_growth" if inputs.profile == "P-SPGI" else "terminal_growth"
-            coordinates[0, terminal] = column + "205"
+            field = "remainco_terminal_growth" if inputs.profile == "P-SPGI" else "terminal_growth"
+            coordinates[0, field] = column + "205"
             for year, col in enumerate(("EFGHI", "JKLMN", "OPQRS")[i], 1):
                 for row, field in enumerate(
                     (
