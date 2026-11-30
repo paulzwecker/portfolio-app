@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-model-narrative-01c2eefca5e82bb0e5f73ac866a68b5a217626ed
+  group: verify-model-narrative-4d3bde9063289cb5d7e8804e34423fee16c11770
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 01c2eefca5e82bb0e5f73ac866a68b5a217626ed
+          ref: 4d3bde9063289cb5d7e8804e34423fee16c11770
           fetch-depth: 0
           persist-credentials: false
           filter: blob:none
@@ -75,7 +75,7 @@ jobs:
       - name: Generate contract and format feature changes
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "01c2eefca5e82bb0e5f73ac866a68b5a217626ed"
+          test "$(git rev-parse HEAD)" = "4d3bde9063289cb5d7e8804e34423fee16c11770"
           git merge-base --is-ancestor e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD
           git diff --name-only --diff-filter=AM e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf HEAD -- apps/api/src apps/api/tests apps/web/src apps/web/e2e scripts tools/google-sheets ROADMAP.md > /tmp/narrative-files
           mapfile -t pyfiles < <(grep -E '\.py$' /tmp/narrative-files || true)
@@ -148,7 +148,7 @@ jobs:
       - name: Exercise changed API contracts on PostgreSQL
         if: always() && !cancelled()
         run: |
-          mapfile -t testfiles < <(grep -E '^apps/api/tests/test_.*\.py$' /tmp/narrative-files || true)
+          mapfile -t testfiles < <({ grep -E '^apps/api/tests/test_.*\.py$' /tmp/narrative-files || true; printf '%s\n' apps/api/tests/test_{investment_thesis,research_sheet_sync,research_queue,research_agent_operations,company_agent_context,candidate_pipeline,research_triggers}.py; } | sort -u)
           if (( ${#testfiles[@]} )); then
             apps/api/.venv/bin/python -m pytest -q -m 'not source_data' "${testfiles[@]}"
           fi
