@@ -7,10 +7,10 @@ import {
   type InvestmentThesisRevision,
 } from "@/lib/domain-contracts";
 import {
-  claimStatuses, conditionTypes, fieldKey, sourceLink, sourceRelationships, yearLabel,
+  assumptionAmount, claimStatuses, conditionTypes, fieldKey, sourceLink, sourceRelationships, yearLabel,
   type ModelNarrative, type NarrativeCondition,
 } from "@/lib/model-narrative";
-import { control, evidenceAmount, postReview } from "./earnings-expectations/capture-form";
+import { control, postReview } from "./earnings-expectations/capture-form";
 
 type Props = {
   model: ModelNarrative;
@@ -42,6 +42,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const sending = useRef(false);
+  const base = useRef(previous?.id ?? null);
+  const stale = base.current !== (previous?.id ?? null);
   const key = useRef<string | null>(null);
   const last = useRef<{fingerprint:string;external_revision_id:string;observed_at:string} | null>(null);
 
@@ -53,7 +55,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (sending.current || !selected) return;
+    if (sending.current || stale || !selected) return;
     const source = sourceLink(url.trim());
     if (!source || !name.trim() || !locator.trim() || !reason.trim() || !breaker.trim() || !statement.trim()) {
       setError("Enter the condition, review trigger and a cited HTTPS source.");
@@ -98,7 +100,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
       <label className="sm:col-span-2">What has to hold true?<textarea className={control} maxLength={8000} required value={statement} onChange={e=>setStatement(e.target.value)}/></label>
       <label>Scenario<select className={control} value={scenario} onChange={e=>{const rows=model.assumptions.filter(a=>a.scenario===e.target.value); choosePeriod(e.target.value, rows.some(a=>a.forecast_year===year)?year:rows[0].forecast_year);}}>{[...new Set(model.assumptions.map(a=>a.scenario))].map(s=><option key={s}>{s}</option>)}</select></label>
       <label>Forecast period<select className={control} value={year} onChange={e=>choosePeriod(scenario,Number(e.target.value))}>{[...new Set(inScenario.map(a=>a.forecast_year))].sort((a,b)=>a-b).map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}</select></label>
-      <label className="sm:col-span-2">Model assumption<select className={control} required value={field} onChange={e=>setField(e.target.value)}><option value="">Select an assumption</option>{fields.map(a=><option key={a.field} value={a.field}>{a.label} · {evidenceAmount(a.value,a.unit)}</option>)}</select></label>
+      <label className="sm:col-span-2">Model assumption<select className={control} required value={field} onChange={e=>setField(e.target.value)}><option value="">Select an assumption</option>{fields.map(a=><option key={a.field} value={a.field}>{a.label} · {assumptionAmount(a.value,a.unit)}</option>)}</select></label>
       <label>Why it matters<textarea className={control} required maxLength={8000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <label>What would challenge it?<textarea className={control} required maxLength={2000} value={breaker} onChange={e=>setBreaker(e.target.value)}/></label>
       <label>Source name<input className={control} required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
@@ -107,7 +109,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
       <label>Published on (if known)<input className={control} type="date" value={published} onChange={e=>setPublished(e.target.value)}/></label>
       <label className="sm:col-span-2">Evidence locator<input className={control} required maxLength={2000} value={locator} placeholder="Page, section or table" onChange={e=>setLocator(e.target.value)}/></label>
     </fieldset>
+    {stale && <p role="alert" className="text-sm text-warning">A newer review was saved. Close this form and open the latest condition before saving.</p>}
     {error && <p role="alert" className="text-sm text-warning">{error}</p>}
-    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || !selected}>{busy ? "Saving…" : "Save condition"}</Button><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button></div>
+    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || stale || !selected}>{busy ? "Saving…" : "Save condition"}</Button><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button></div>
   </form>;
 }
