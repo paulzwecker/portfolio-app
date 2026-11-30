@@ -62,12 +62,17 @@ test("published ledger ownership is visible with exact readback and source-safe 
   await expect(page.getByText("Confirm holdings", { exact: true })).toHaveCount(
     0,
   );
+  await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByRole("link", { name: "Holdings", exact: true })
+    .click();
   const heading = page.getByRole("heading", {
     name: "Ledger-owned holdings",
     exact: true,
   });
   await expect(heading).toBeVisible();
   await heading.scrollIntoViewIfNeeded();
+  await page.getByText("Publication details", { exact: true }).click();
   await expect(
     page.getByText(`Publication ${before.publication_id}`, { exact: true }),
   ).toBeVisible();

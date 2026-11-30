@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,11 +61,12 @@ export function CandidatePipelinePanel({
   const visible = (candidates ?? []).filter((item) =>
     item.company.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const effectiveSelectedId = visible.some(
+  const candidatePage = useListPage(visible, search);
+  const effectiveSelectedId = candidatePage.items.some(
     (item) => item.company.id === selectedId,
   )
     ? selectedId
-    : (visible[0]?.company.id ?? "");
+    : (candidatePage.items[0]?.company.id ?? "");
   const detail = useResearch(
     effectiveSelectedId
       ? "companies/" +
@@ -126,7 +128,7 @@ export function CandidatePipelinePanel({
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(240px,0.72fr)_minmax(0,1.6fr)]">
           <div className="space-y-2" aria-label="Candidate companies">
-            {visible.map((item) => (
+            {candidatePage.items.map((item) => (
               <button
                 key={item.company.id}
                 type="button"
@@ -155,13 +157,9 @@ export function CandidatePipelinePanel({
                     <span>{item.candidate_tier} tier</span>
                   )}
                 </span>
-                {item.research_rank_reason && (
-                  <span className="mt-2 block text-xs text-muted-foreground">
-                    {item.research_rank_reason}
-                  </span>
-                )}
               </button>
             ))}
+            <ListPagination list={candidatePage} label="candidates" />
           </div>
           {effectiveSelectedId && (
             <CandidateDetail
@@ -235,34 +233,45 @@ function CandidateDetail({
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
+              {detail.queue_entry.research_rank_reason && (
+                <p className="text-sm text-muted-foreground">
+                  {detail.queue_entry.research_rank_reason}
+                </p>
+              )}
               {latest ? (
                 <>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {latest.gates.map((gate) => (
-                      <div
-                        key={gate.id}
-                        className="rounded-md border p-3 text-sm"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium">
-                            {readable(gate.gate)}
-                          </span>
-                          <StatusIndicator status={gate.outcome} />
+                  <details className="rounded-lg border p-3">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      Research checks · {latest.gates.length}
+                    </summary>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {latest.gates.map((gate) => (
+                        <div
+                          key={gate.id}
+                          className="rounded-md border p-3 text-sm"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">
+                              {readable(gate.gate)}
+                            </span>
+                            <StatusIndicator status={gate.outcome} />
+                          </div>
+                          {gate.rationale && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              {gate.rationale}
+                            </p>
+                          )}
+                          {(gate.evidence ?? []).length > 0 && (
+                            <p className="mt-2 text-xs">
+                              {(gate.evidence ?? []).length} linked evidence
+                              item
+                              {(gate.evidence ?? []).length === 1 ? "" : "s"}
+                            </p>
+                          )}
                         </div>
-                        {gate.rationale && (
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {gate.rationale}
-                          </p>
-                        )}
-                        {(gate.evidence ?? []).length > 0 && (
-                          <p className="mt-2 text-xs">
-                            {(gate.evidence ?? []).length} linked evidence item
-                            {(gate.evidence ?? []).length === 1 ? "" : "s"}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  </details>
                   <div className="grid gap-3 border-t pt-3 text-sm sm:grid-cols-2">
                     <p>
                       <span className="text-muted-foreground">
@@ -315,11 +324,18 @@ function CandidateDetail({
               )}
             </CardContent>
           </Card>
-          <CandidateRevisionForm
-            key={(latest?.id ?? "new") + ":" + detail.history.length}
-            detail={detail}
-            onRecorded={onRecorded}
-          />
+          <details className="rounded-lg border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Update candidate research
+            </summary>
+            <div className="mt-3">
+              <CandidateRevisionForm
+                key={(latest?.id ?? "new") + ":" + detail.history.length}
+                detail={detail}
+                onRecorded={onRecorded}
+              />
+            </div>
+          </details>
         </>
       )}
     </div>

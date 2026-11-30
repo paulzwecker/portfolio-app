@@ -139,7 +139,7 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
   await control(true);
   await page.goto(`/company/${before.company_id}?view=history`);
   await expect(
-    page.getByRole("img", { name: "Exact-listing price history for AMZN" }),
+    page.getByRole("slider", { name: "Exact-listing price history for AMZN" }),
   ).toBeVisible();
   await expect(
     page.getByText(/EODHD test-drive data is indicative/),
@@ -209,7 +209,7 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
     ),
   ).toBe(true);
   expect(overview.companies[0].positions[0].portfolio_weight).not.toBeNull();
-  await page.goto("/portfolio#portfolio-holdings");
+  await page.goto("/portfolio");
   await expect(
     page
       .getByText(formatCurrency(before.expected.portfolio_eur, "EUR", 2), {
@@ -217,12 +217,21 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
       })
       .first(),
   ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByRole("link", { name: "Holdings", exact: true })
+    .click();
   await expect(
     page
       .getByText(/Indicative test-drive data/)
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await page
+    .getByLabel(/^Position details for /)
+    .filter({ hasText: "Indicative test-drive data" })
+    .first()
+    .click();
   await expect(
     page
       .getByText("Unadjusted native close", { exact: false })

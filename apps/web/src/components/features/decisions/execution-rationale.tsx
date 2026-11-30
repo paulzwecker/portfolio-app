@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { ArrowUpRight, CircleAlert, Clock3 } from "lucide-react";
 import Link from "next/link";
 import { PageSection } from "@/components/app/page-section";
@@ -30,21 +32,45 @@ export function ExecutionRationale({
       null,
   }));
 
+  const [filter, setFilter] = useState("all");
+  const groups = decisions.filter(
+    ({ entry }) =>
+      filter === "all" ||
+      (filter === "review"
+        ? entry?.decision?.decision_status === "REVIEW"
+        : !entry),
+  );
+  const page = useListPage(groups, filter, 4);
+
   return (
     <PageSection
       id="decision-execution"
       title="Execution Pace"
       description="Timing context for moving toward accepted strategic targets. Pace states are not trade orders, order sizes, or target changes."
     >
-      {decisions.length === 0 ? (
+      {decisions.length > 0 && (
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          Timing reviews
+          <select
+            className="rounded-md border bg-background px-3 py-2 text-sm"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          >
+            <option value="all">All companies</option>
+            <option value="review">Review required</option>
+            <option value="missing">No recorded run</option>
+          </select>
+        </label>
+      )}
+      {groups.length === 0 ? (
         <Card className="shadow-none">
           <CardContent className="py-6 text-sm text-muted-foreground">
-            No Portfolio company rows are available for execution review.
+            No companies match this timing view.
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
-          {decisions.map(({ row, entry }) => {
+          {page.items.map(({ row, entry }) => {
             const decision = entry?.decision;
             const blockers = decision?.input_snapshot.context_notes ?? [];
             return (
@@ -156,6 +182,7 @@ export function ExecutionRationale({
           })}
         </div>
       )}
+      <ListPagination list={page} label="timing reviews" />
     </PageSection>
   );
 }

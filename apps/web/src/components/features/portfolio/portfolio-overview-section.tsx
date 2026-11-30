@@ -37,37 +37,81 @@ export function PortfolioSnapshotCard({
     Math.abs(
       exposures.reduce((sum, item) => sum + Number(item.weight), 0) - 1,
     ) < 0.001;
-  const segments = top.map((item, i) => ({
-    ...item,
-    start: top
-      .slice(0, i)
-      .reduce((sum, preceding) => sum + Number(preceding.weight) * 100, 0),
-    length: Number(item.weight) * 100,
-    color: `var(--chart-${i + 1})`,
-  }));
+  const segments = [];
+  let start = 0;
+  for (const [index, item] of exposures.entries()) {
+    const length = Number(item.weight) * 100;
+    segments.push({
+      ...item,
+      start,
+      length,
+      color: `var(--chart-${(index % 5) + 1})`,
+    });
+    start += length;
+  }
   const cashCount = overview.snapshot?.cash_positions.length ?? 0;
+  const portfolioValue = currency(
+    overview.base_market_value,
+    overview.valuation_currency,
+  );
   return (
-    <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[1fr_1fr]">
-      <div className="flex min-w-0 flex-col justify-center gap-2 p-5 sm:p-7">
-        <p className="text-sm font-medium text-muted-foreground">
-          Portfolio value · {overview.valuation_currency}
-        </p>
-        <p className="break-words text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
-          {currency(overview.base_market_value, overview.valuation_currency)}
-        </p>
-        <p className="text-xs text-muted-foreground">
+    <div className="grid overflow-hidden rounded-xl border bg-card md:grid-cols-2">
+      <div className="flex min-w-0 flex-col justify-center gap-3 p-5 sm:p-6">
+        <div
+          className={
+            plotAvailable
+              ? "relative mx-auto aspect-[2/1] w-full max-w-80"
+              : "py-4"
+          }
+        >
+          {plotAvailable && (
+            <svg
+              viewBox="0 0 200 100"
+              className="absolute inset-0 h-full w-full"
+              aria-hidden="true"
+            >
+              {segments.map((segment) => {
+                const gap = Math.min(0.35, segment.length * 0.12);
+                return (
+                  <path
+                    key={segment.key}
+                    d="M 7 98 A 93 93 0 0 1 193 98"
+                    pathLength="100"
+                    fill="none"
+                    stroke={segment.color}
+                    strokeWidth="12"
+                    strokeDasharray={`0 ${segment.start + gap / 2} ${segment.length - gap} 101`}
+                  />
+                );
+              })}
+            </svg>
+          )}
+          <div
+            className={
+              plotAvailable ? "absolute inset-x-[8%] bottom-0 text-center" : ""
+            }
+          >
+            <p className="text-xs font-medium text-muted-foreground">
+              Portfolio value · {overview.valuation_currency}
+            </p>
+            <p className="mt-1 break-words text-3xl font-semibold tracking-tight tabular-nums lg:text-4xl">
+              {portfolioValue}
+            </p>
+          </div>
+        </div>
+        <p className="text-center text-xs text-muted-foreground">
           {overview.valuation_status === "VALUED"
             ? `Valued ${dateTime(overview.valuation_as_of)}`
             : `Portfolio total ${statusLabel(overview.valuation_status).toLowerCase()}`}
         </p>
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t pt-3 text-sm">
+        <div className="flex flex-wrap justify-center gap-x-3 border-t pt-3 text-sm">
           <span>
-            <strong className="tabular-nums">
+            <strong className="font-semibold tabular-nums">
               {overview.snapshot?.positions.length ?? "—"}
             </strong>{" "}
             holdings
           </span>
-          <span>
+          <span className="text-muted-foreground">
             {!overview.snapshot
               ? "No accepted holdings snapshot"
               : cashCount
@@ -76,77 +120,41 @@ export function PortfolioSnapshotCard({
           </span>
         </div>
       </div>
-      <div className="min-w-0 border-t bg-muted/35 p-5 sm:p-7 lg:border-l lg:border-t-0">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex min-w-0 flex-col justify-center border-t bg-muted/25 p-5 sm:p-6 md:border-t-0 md:border-l">
+        <div className="flex items-baseline justify-between gap-2">
           <h3 className="font-semibold">
-            {overview.valuation_status === "VALUED" &&
-            overview.snapshot?.completeness === "COMPLETE"
-              ? "Largest exposures"
-              : "Available exposures"}
+            {plotAvailable ? "Largest exposures" : "Available exposures"}
           </h3>
           <a
-            className="text-xs font-semibold text-primary hover:underline"
             href={allocationHref}
+            className="shrink-0 text-xs font-semibold text-primary hover:underline"
           >
             Full allocation →
           </a>
         </div>
         {!top.length ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             Allocation weights are unavailable.
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-4">
-            {plotAvailable && (
-              <svg
-                viewBox="0 0 170 92"
-                aria-hidden="true"
-                className="w-28 shrink-0 sm:w-36"
+          <ul className="mt-3 divide-y">
+            {segments.slice(0, 3).map((item) => (
+              <li
+                key={item.key}
+                className="flex items-center gap-2 py-2 text-sm"
               >
-                <path
-                  d="M 8 84 A 77 77 0 0 1 162 84"
-                  fill="none"
-                  stroke="var(--border)"
-                  strokeWidth="15"
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: item.color }}
                 />
-                {segments.map((item) => (
-                  <path
-                    key={item.key}
-                    d="M 8 84 A 77 77 0 0 1 162 84"
-                    pathLength="100"
-                    fill="none"
-                    stroke={item.color}
-                    strokeWidth="15"
-                    strokeDasharray={`0 ${item.start} ${item.length} 101`}
-                  />
-                ))}
-              </svg>
-            )}
-            <ul className="min-w-0 flex-1 basis-36 space-y-1.5 text-sm">
-              {segments.map((item) => (
-                <li className="flex items-center gap-2" key={item.key}>
-                  <span
-                    aria-hidden="true"
-                    style={{ background: item.color }}
-                    className="size-2 shrink-0 rounded-full"
-                  />
-                  <span className="min-w-0 flex-1 break-words">
-                    {item.name}
-                  </span>
-                  <span className="tabular-nums">{percent(item.weight)}</span>
-                </li>
-              ))}
-              {plotAvailable && exposures.length > top.length && (
-                <li className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-2 rounded-full bg-border"
-                  />
-                  Other positions
-                </li>
-              )}
-            </ul>
-          </div>
+                <span className="min-w-0 flex-1 break-words">{item.name}</span>
+                <strong className="font-medium tabular-nums">
+                  {percent(item.weight)}
+                </strong>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>
@@ -176,24 +184,22 @@ export function PortfolioOverviewSection({
     >
       <PortfolioSnapshotCard overview={overview} />
       <details className="group rounded-lg border bg-card">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-          Valuation details{" "}
-          {staleHolding && (
-            <span className="ml-2 text-warning">
-              · Holdings need confirmation
-            </span>
-          )}
-          {missingTargets.length > 0 && (
-            <span className="ml-2 text-warning">· Targets need review</span>
-          )}
-          {unresolvedCount > 0 && (
-            <span className="ml-2 text-warning">
-              · {unresolvedCount} missing inputs
-            </span>
-          )}
-          {overview.snapshot?.completeness === "PARTIAL" && (
-            <span className="ml-2 text-warning">· Incomplete holdings</span>
-          )}
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+          Valuation details
+          <span className="mt-1 block font-normal text-muted-foreground">
+            {[
+              staleHolding && "Holdings need confirmation",
+              unresolvedCount > 0 &&
+                countNote(unresolvedCount, "missing valuation input"),
+              overview.snapshot?.completeness === "PARTIAL" &&
+                "Incomplete holdings",
+              missingTargets.length > 0 &&
+                `${missingTargets.length} ${missingTargets.length === 1 ? "company needs" : "companies need"} a target`,
+            ]
+              .filter(Boolean)
+              .join(" · ") ||
+              "Pricing dates, cash balances and valuation sources"}
+          </span>
         </summary>
         <div className="space-y-3 border-t p-3">
           <p className="text-sm text-muted-foreground">
@@ -286,8 +292,7 @@ export function PortfolioOverviewSection({
                     overview.holdings_age_days === undefined
                       ? "Holdings snapshot age is unknown."
                       : `Holdings snapshot is ${overview.holdings_age_days} days old.`}{" "}
-                    Current marks may be useful for context, while rank and
-                    Execution Pace can remain in review.
+                    Confirm the positions before reviewing allocation decisions.
                   </p>
                 )}
                 {missingTargets.length > 0 && (
@@ -508,9 +513,8 @@ export function PortfolioOverviewSection({
                   Quote provider provenance
                 </dt>
                 <dd className="mt-1 text-muted-foreground">
-                  Provider identity is not part of the portfolio overview
-                  contract. Listing quote details are available through the
-                  company market-data view and Operations.
+                  Open a holding’s details to see its price source and market
+                  session.
                 </dd>
               </div>
             </dl>

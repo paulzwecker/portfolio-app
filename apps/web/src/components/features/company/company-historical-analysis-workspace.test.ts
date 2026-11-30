@@ -1,8 +1,11 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   buildHistoricalTimelineEvents,
   comparableExpectationPoints,
   expectedReturnLabel,
+  ExpectationChart,
   filterByHistoricalRange,
 } from "./company-historical-analysis-workspace";
 import type { ExpectedReturnHistoryPoint } from "@/lib/domain-contracts";
@@ -173,4 +176,24 @@ describe("company historical analysis", () => {
     expect(events.map((event) => event.kind)).toEqual(["ESTIMATE", "MODEL"]);
     expect(events[1].detail).toContain("Native method output");
   });
+});
+
+it("shows a single dated comparison as labeled values and a time axis when the next date arrives", () => {
+  const first = point();
+  const single = renderToStaticMarkup(
+    createElement(ExpectationChart, { points: [first] }),
+  );
+  expect(single).toContain("Dated model comparison");
+  expect(single).toContain("$100.00");
+  expect(single).toContain("$83.00");
+  expect(single).not.toContain("<svg");
+  const later = point({
+    point_id: "later",
+    effective_at: "2026-10-18T12:00:00Z",
+  });
+  const series = renderToStaticMarkup(
+    createElement(ExpectationChart, { points: [first, later] }),
+  );
+  expect(series).toContain("Fair value and comparable price history");
+  expect(series).toContain("<svg");
 });

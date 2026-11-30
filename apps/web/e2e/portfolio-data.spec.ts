@@ -340,15 +340,14 @@ test("Portfolio data investigation reaches Operations without writes", async ({
       .getByRole("region", { name: "Portfolio at a glance" })
       .getByText("cash:USD", { exact: true }),
   ).toBeVisible();
-  const holding = page
-    .getByText("T02 · NASDAQ · USD")
-    .filter({ visible: true })
-    .first()
-    .locator(
-      testInfo.project.name === "mobile"
-        ? "xpath=ancestor::dl[1]"
-        : "xpath=ancestor::tr[1]",
-    );
+  await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByRole("link", { name: "Holdings", exact: true })
+    .click();
+  await page.getByRole("searchbox", { name: "Find a position" }).fill("T02");
+  const position = page.getByLabel("Position details for T02 NASDAQ");
+  await position.click();
+  const holding = position.locator("..");
   await expect(
     holding.getByRole("link", {
       name: "Review global price and FX status, from T02 NASDAQ",
@@ -358,7 +357,11 @@ test("Portfolio data investigation reaches Operations without writes", async ({
     path: testInfo.outputPath("portfolio-data-after.png"),
     scale: "css",
   });
-  await page.getByRole("link", { name: "Review prices and FX" }).click();
+  await holding
+    .getByRole("link", {
+      name: "Review global price and FX status, from T02 NASDAQ",
+    })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Data and integration status" }),
   ).toBeVisible();
@@ -371,6 +374,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     panel.getByText("Waiting for the retry cooldown.", { exact: false }),
   ).toBeVisible();
+  await page.getByText("Request a data refresh", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();

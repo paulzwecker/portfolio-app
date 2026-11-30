@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { DataFreshnessIndicator } from "@/components/app/data-freshness-indicator";
 import { DemoNotice } from "@/components/app/demo-notice";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -76,30 +76,66 @@ function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
   );
 }
 
+const sections = [
+  ["decision-allocation", "Allocation"],
+  ["decision-opportunity", "Opportunity"],
+  ["decision-execution", "Execution"],
+] as const;
+
+function subscribeToSection(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+function selectedSection() {
+  return (
+    sections.find(([id]) => "#" + id === window.location.hash)?.[0] ??
+    "decision-allocation"
+  );
+}
+
 export function DecisionsWorkspace({ id }: { id: string }) {
+  const section = useSyncExternalStore(
+    subscribeToSection,
+    selectedSection,
+    () => "decision-allocation",
+  );
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(
+    null,
+  );
+  const needsOpportunity =
+    section === "decision-opportunity" || selectedCompanyId !== null;
+  const needsTiming =
+    section === "decision-execution" || selectedCompanyId !== null;
   const overviewView = useResearch(`portfolios/${id}/overview`, isOverview);
   const rankingView = useResearch(
     "universe/ranking-summary",
     isUniverseRankingSummary,
+    0,
+    needsOpportunity,
   );
   const paceView = useResearch(
     "universe/execution-pace-summary",
     isUniverseExecutionPaceSummary,
+    0,
+    needsTiming,
   );
   const modelView = useResearch(
     "universe/model-output-summary",
     isUniverseModelOutputSummary,
+    0,
+    needsOpportunity,
   );
   const scoreView = useResearch(
     "universe/score-summary",
     isUniverseScoreSummary,
+    0,
+    needsOpportunity,
   );
   const returnMethodsView = useResearch(
     "return-methodologies",
     isReturnMethodologies,
-  );
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(
-    null,
+    0,
+    section === "decision-opportunity",
   );
   const overview = overviewView.data;
 
@@ -219,28 +255,17 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         />
       </MetricGroup>
 
-      <nav
-        aria-label="Decision sections"
-        className="flex flex-wrap gap-2 border-b pb-3 text-sm"
-      >
-        <a
-          href="#decision-allocation"
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Allocation
-        </a>
-        <a
-          href="#decision-opportunity"
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Opportunity
-        </a>
-        <a
-          href="#decision-execution"
-          className="rounded-md px-3 py-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Execution
-        </a>
+      <nav aria-label="Decision sections" className="flex gap-2 border-b">
+        {sections.map(([id, label]) => (
+          <a
+            key={id}
+            href={"#" + id}
+            aria-current={section === id ? "page" : undefined}
+            className={`min-h-11 border-b-2 px-3 py-2.5 text-sm ${section === id ? "border-primary font-semibold" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            {label}
+          </a>
+        ))}
       </nav>
 
       {serviceIssues.length > 0 && (
@@ -270,42 +295,57 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         </Card>
       )}
 
-      <AllocationComparison
-        overview={overview}
-        rows={companies}
-        onSelect={setSelectedCompanyId}
-      />
-
-      <section id="decision-opportunity" className="scroll-mt-6 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">Opportunity</h2>
-          <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">
-            Compare expected returns within the same valuation method and price
-            basis. Each group shows when those estimates were ranked.
-          </p>
-        </div>
-        {returnMethodsView.data && (
-          <ReturnPolicy rules={returnMethodsView.data.rules} />
-        )}
-        <ReturnComparison
-          title="Portfolio Rank"
-          description="Where additional capital ranks among your portfolio companies."
-          rows={portfolioOpportunities}
+      {section === "decision-allocation" && (
+        <AllocationComparison
+          overview={overview}
+          rows={companies}
           onSelect={setSelectedCompanyId}
         />
-        <ReturnComparison
-          title="Watchlist Rank"
-          description="How potential investments rank among companies on your watchlist."
-          rows={watchlistOpportunities}
-          onSelect={setSelectedCompanyId}
-        />
-      </section>
+      )}
 
-      <ExecutionRationale
-        rows={companies}
-        paceRows={paceView.data}
-        onSelect={setSelectedCompanyId}
-      />
+      {section === "decision-opportunity" && (
+        <section id="decision-opportunity" className="scroll-mt-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Opportunity</h2>
+            <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">
+              Compare expected returns within the same valuation method and
+              price basis. Each group shows when those estimates were ranked.
+            </p>
+          </div>
+          {returnMethodsView.data && (
+            <ReturnPolicy rules={returnMethodsView.data.rules} />
+          )}
+          {!rankingView.data && !rankingView.error ? (
+            <PendingOrError retry={rankingView.retry} />
+          ) : (
+            <>
+              <ReturnComparison
+                title="Portfolio Rank"
+                description="Where additional capital ranks among your portfolio companies."
+                rows={portfolioOpportunities}
+                onSelect={setSelectedCompanyId}
+              />
+              <ReturnComparison
+                title="Watchlist Rank"
+                description="How potential investments rank among companies on your watchlist."
+                rows={watchlistOpportunities}
+                onSelect={setSelectedCompanyId}
+              />
+            </>
+          )}
+        </section>
+      )}
+
+      {section === "decision-execution" &&
+        (!paceView.data ? (
+          <PendingOrError error={paceView.error} retry={paceView.retry} />
+        ) : (
+          <ExecutionRationale
+            rows={companies}
+            paceRows={paceView.data}
+            onSelect={setSelectedCompanyId}
+          />
+        ))}
 
       <details className="rounded-lg border bg-card p-4">
         <summary className="cursor-pointer text-sm font-semibold">
@@ -358,6 +398,12 @@ export function DecisionsWorkspace({ id }: { id: string }) {
 
       <DecisionDetailDrawer
         opportunity={selectedOpportunity}
+        loading={
+          selectedCompanyId !== null &&
+          [rankingView, paceView, modelView, scoreView].some(
+            (view) => !view.data && !view.error,
+          )
+        }
         open={selectedOpportunity !== null}
         onOpenChange={(open) => {
           if (!open) setSelectedCompanyId(null);

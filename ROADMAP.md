@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+A second investor UX pass gives portfolio and company views focused summaries and on-demand evidence. The [view-by-view design review](docs/design/investor-workspace-review.md) records the friction, design decisions and remaining product opportunities. Next, review the populated mobile workflows before release.
+
 The investor workspace redesign spans portfolio oversight, company research, financial statements, analyst evidence and model review. The review branch builds on the sourced-estimates view. Review the desktop and phone workflows in both themes before release. [Visual and responsive conventions](docs/design/design-system-and-frontend-architecture-11b.md).
 
 Company Financials now surfaces dated, source-linked estimates and reported actuals for current model revisions. Verify the released view against staged production evidence.

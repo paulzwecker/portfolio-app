@@ -1,4 +1,5 @@
 "use client";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { ReleaseCheckPanel } from "./release-check-panel";
 import { EarningsPublicationForm } from "./earnings-publication-form";
 import Link from "next/link";
@@ -19,6 +20,11 @@ export function EarningsInboxPanel() {
     isEarningsInbox,
     0,
     Boolean(id),
+  );
+  const earningsPage = useListPage(
+    (inbox.data?.rows ?? []).filter((row) => row.url),
+    id,
+    4,
   );
   if (!portfolios.data)
     return <PendingOrError error={portfolios.error} retry={portfolios.retry} />;
@@ -58,74 +64,73 @@ export function EarningsInboxPanel() {
               No earnings publications recorded for these holdings yet.
             </p>
           )}
-          {data.rows
-            .filter((r) => r.url)
-            .map((r, i) => (
-              <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
-                <CardContent className="space-y-3 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <h3 className="font-semibold">{r.company}</h3>
-                    <span className="text-xs text-muted-foreground">
-                      {r.listing}
-                    </span>
-                    <Badge variant="outline">
-                      {r.outcome.replaceAll("_", " ")}
-                    </Badge>
-                  </div>
-                  <p>
-                    <a
-                      className="underline"
-                      href={r.url!}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {r.title}
-                    </a>{" "}
-                    <span className="block text-xs text-muted-foreground">
-                      {[r.period, r.published_at?.slice(0, 10)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </p>
-                  {r.passage && (
-                    <blockquote className="border-l-2 pl-3 text-sm">
-                      {r.passage}
-                    </blockquote>
-                  )}
-                  {r.comparison && <p>{r.comparison}</p>}
-                  {r.rationale && <p className="text-sm">{r.rationale}</p>}
-                  {r.impact_bps != null ? (
-                    <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
-                      Enterprise IRR {(Number(r.irr_before) * 100).toFixed(2)}%
-                      → {(Number(r.irr_after) * 100).toFixed(2)}% (
-                      {Number(r.impact_bps).toFixed(2)} bp)
-                      {r.crosses_hurdle && " · Crosses 15% hurdle"}
-                      {r.comparison_price_date &&
-                        ` · Price as of ${r.comparison_price_date}`}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {r.revision_number == null
-                        ? "No accepted DCF for this listing"
-                        : r.proposal_id
-                          ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
-                          : r.outcome === "RETAIN"
-                            ? "Accepted assumption retained"
-                            : "No valuation comparison recorded"}
-                    </p>
-                  )}
-                  {r.decision_note && (
-                    <p className="text-sm">Reviewer note · {r.decision_note}</p>
-                  )}
-                  <Link
-                    className="text-sm underline"
-                    href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
+          {earningsPage.items.map((r, i) => (
+            <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
+              <CardContent className="space-y-3 p-4 sm:p-5">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <h3 className="font-semibold">{r.company}</h3>
+                  <span className="text-xs text-muted-foreground">
+                    {r.listing}
+                  </span>
+                  <Badge variant="outline">
+                    {r.outcome.replaceAll("_", " ")}
+                  </Badge>
+                </div>
+                <p>
+                  <a
+                    className="underline"
+                    href={r.url!}
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    {r.proposal_id ? "Open proposal" : "Open valuation"}
-                  </Link>
-                </CardContent>
-              </Card>
-            ))}
+                    {r.title}
+                  </a>{" "}
+                  <span className="block text-xs text-muted-foreground">
+                    {[r.period, r.published_at?.slice(0, 10)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </p>
+                {r.passage && (
+                  <blockquote className="border-l-2 pl-3 text-sm">
+                    {r.passage}
+                  </blockquote>
+                )}
+                {r.comparison && <p>{r.comparison}</p>}
+                {r.rationale && <p className="text-sm">{r.rationale}</p>}
+                {r.impact_bps != null ? (
+                  <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
+                    Enterprise IRR {(Number(r.irr_before) * 100).toFixed(2)}% →{" "}
+                    {(Number(r.irr_after) * 100).toFixed(2)}% (
+                    {Number(r.impact_bps).toFixed(2)} bp)
+                    {r.crosses_hurdle && " · Crosses 15% hurdle"}
+                    {r.comparison_price_date &&
+                      ` · Price as of ${r.comparison_price_date}`}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {r.revision_number == null
+                      ? "No accepted DCF for this listing"
+                      : r.proposal_id
+                        ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
+                        : r.outcome === "RETAIN"
+                          ? "Accepted assumption retained"
+                          : "No valuation comparison recorded"}
+                  </p>
+                )}
+                {r.decision_note && (
+                  <p className="text-sm">Reviewer note · {r.decision_note}</p>
+                )}
+                <Link
+                  className="text-sm underline"
+                  href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
+                >
+                  {r.proposal_id ? "Open proposal" : "Open valuation"}
+                </Link>
+              </CardContent>
+            </Card>
+          ))}
+          <ListPagination list={earningsPage} label="earnings reports" />
           {data.rows.some((r) => !r.url) && (
             <details className="rounded-md border p-3">
               <summary>

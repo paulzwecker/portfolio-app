@@ -1,13 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useId, useState, type PointerEvent } from "react";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { EmptyState } from "@/components/app/empty-state";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import type { ListingMarketData } from "@/lib/domain-contracts";
-import { dateTime, marketDate } from "@/lib/display";
+import { marketDate } from "@/lib/display";
 
 import { formatPrice } from "./company-formatters";
 
@@ -48,11 +46,24 @@ export function PriceHistoryChart({
     .filter(({ time }) => Number.isFinite(time))
     .sort((a, b) => a.time - b.time);
   const available = ordered.filter((point) => point.value !== null);
-  if (available.length < 2) {
+  if (available.length === 1) {
+    const point = available[0];
+    return (
+      <dl className="rounded-xl bg-muted/50 p-4">
+        <dt className="text-xs font-medium text-muted-foreground">
+          Closing price · {marketDate(point.item.market_date)}
+        </dt>
+        <dd className="mt-2 text-2xl font-semibold tabular-nums">
+          {formatPrice(point.raw ?? null, point.item.currency)}
+        </dd>
+      </dl>
+    );
+  }
+  if (available.length === 0) {
     return (
       <EmptyState
         title="Price history is unavailable"
-        description="A price chart needs at least two closing prices for this listing."
+        description="No closing price is available for this listing in the selected period."
       />
     );
   }
@@ -88,25 +99,74 @@ export function PriceHistoryChart({
       segment.endX = px;
     }
   });
+  function inspectPointer(event: PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const px = ((event.clientX - rect.left) / rect.width) * width;
+    const nearest = available.reduce((closest, point) =>
+      Math.abs(x(closest.time) - px) <= Math.abs(x(point.time) - px)
+        ? closest
+        : point,
+    );
+    setPointId(nearest.item.id);
+  }
+  const latest = available[available.length - 1];
+  const tooltipWidth = Math.min(width - 8, 152);
+  const tooltipX = Math.max(
+    4,
+    Math.min(x(selected.time) - tooltipWidth / 2, width - tooltipWidth - 4),
+  );
+  const tooltipY =
+    y(selected.value!) < top + 57
+      ? y(selected.value!) + 9
+      : y(selected.value!) - 53;
   return (
     <div ref={containerRef} className="min-w-0">
+      <p className="text-2xl font-semibold tracking-tight tabular-nums">
+        {formatPrice(latest.raw ?? null, latest.item.currency)}
+      </p>
+      <p className="mb-2 text-xs text-muted-foreground">
+        {marketDate(latest.item.market_date)}
+      </p>
+      <span id={`${fillId}-help`} className="sr-only">
+        Use the arrow keys to inspect closing prices. Home and End select the
+        first and last close.
+      </span>
       <svg
-        role="img"
+        role="slider"
+        tabIndex={0}
         aria-label={
           label ?? `Exact-listing price history for ${market.listing.ticker}`
         }
+        aria-describedby={`${fillId}-help`}
+        aria-valuemin={1}
+        aria-valuemax={available.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={`${marketDate(selected.item.market_date)} · ${formatPrice(selected.raw ?? null, selected.item.currency)}`}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full cursor-crosshair"
-        onPointerDown={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (!rect.width) return;
-          const px = ((event.clientX - rect.left) / rect.width) * width;
-          const nearest = available.reduce((closest, point) =>
-            Math.abs(x(closest.time) - px) <= Math.abs(x(point.time) - px)
-              ? closest
-              : point,
-          );
-          setPointId(nearest.item.id);
+        className="h-auto w-full cursor-crosshair touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        onPointerMove={inspectPointer}
+        onPointerDown={inspectPointer}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setPointId(null);
+        }}
+        onPointerCancel={() => setPointId(null)}
+        onBlur={() => setPointId(null)}
+        onFocus={() => setPointId(selected.item.id)}
+        onKeyDown={(event) => {
+          let next = index;
+          if (event.key === "ArrowLeft" || event.key === "ArrowDown")
+            next = Math.max(0, index - 1);
+          else if (event.key === "ArrowRight" || event.key === "ArrowUp")
+            next = Math.min(available.length - 1, index + 1);
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = available.length - 1;
+          else if (event.key === "Escape") {
+            setPointId(null);
+            return;
+          } else return;
+          event.preventDefault();
+          setPointId(available[next].item.id);
         }}
       >
         <defs>
@@ -143,16 +203,14 @@ export function PriceHistoryChart({
           strokeLinejoin="round"
           strokeLinecap="round"
         />
-        {available.map(({ item, raw, time, value }) => (
+        {available.map(({ item, time, value }) => (
           <circle
             key={item.id}
             cx={x(time)}
             cy={y(value!)}
             r={available.length > 48 ? 1.8 : 3.5}
             fill="var(--chart-1)"
-          >
-            <title>{`${marketDate(item.market_date)} · ${formatPrice(raw ?? null, item.currency)} · observed ${dateTime(item.observed_at)}`}</title>
-          </circle>
+          />
         ))}
         <line
           x1={x(selected.time)}
@@ -171,37 +229,33 @@ export function PriceHistoryChart({
           stroke="var(--card)"
           strokeWidth={2}
         />
+        {pointId !== null && (
+          <g
+            aria-hidden="true"
+            pointerEvents="none"
+            transform={`translate(${tooltipX}, ${tooltipY})`}
+          >
+            <rect
+              width={tooltipWidth}
+              height={44}
+              rx={8}
+              fill="var(--popover)"
+              stroke="var(--border)"
+            />
+            <text x={10} y={16} fontSize={11} className="fill-muted-foreground">
+              {marketDate(selected.item.market_date)}
+            </text>
+            <text
+              x={10}
+              y={34}
+              fontSize={14}
+              className="fill-foreground font-semibold"
+            >
+              {formatPrice(selected.raw ?? null, selected.item.currency)}
+            </text>
+          </g>
+        )}
       </svg>
-      <div className="mt-2 flex min-w-0 items-center justify-between gap-2 border-t pt-2">
-        <output className="text-xs text-muted-foreground">
-          {marketDate(selected.item.market_date)}{" "}
-          <strong className="ml-2 text-sm font-semibold tabular-nums text-foreground">
-            {formatPrice(selected.raw ?? null, selected.item.currency)}
-          </strong>
-        </output>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            className="size-9 p-0"
-            aria-label="Previous closing price"
-            disabled={index === 0}
-            onClick={() => setPointId(available[index - 1].item.id)}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="size-9 p-0"
-            aria-label="Next closing price"
-            disabled={index === available.length - 1}
-            onClick={() => setPointId(available[index + 1].item.id)}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

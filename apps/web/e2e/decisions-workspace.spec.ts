@@ -476,6 +476,7 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await expect(
     allocation.getByText("No target", { exact: true }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Comparable cohort · UFCF EQUITY" }),
   ).toBeVisible();
@@ -485,10 +486,12 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await expect(
     page.getByText("IRR Unavailable").filter({ visible: true }).first(),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Execution", exact: true }).click();
   await expect(
     page.getByText("Review required; no timing pace is available.").first(),
   ).toBeVisible();
 
+  await page.getByRole("link", { name: "Allocation", exact: true }).click();
   await page
     .getByRole("button", {
       name: "Inspect Fixture held zero target decision context",
@@ -511,9 +514,11 @@ test("Decisions remains usable on mobile without horizontal overflow", async ({
   await page.goto("/decisions");
 
   await expect(page.getByRole("heading", { name: "Allocation" })).toBeVisible();
+  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Opportunity" }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Execution", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Execution Pace" }),
   ).toBeVisible();
@@ -525,4 +530,89 @@ test("Decisions remains usable on mobile without horizontal overflow", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("allocation pages keep the entire portfolio searchable and support linked timing reviews", async ({
+  page,
+}) => {
+  const overview = overviewFixture();
+  const template = overview.companies[0];
+  for (let index = 4; index <= 9; index++) {
+    overview.companies.push({
+      ...template,
+      company: {
+        ...template.company,
+        id: uuid(index),
+        name: "Additional company " + index,
+      },
+    });
+  }
+  await mockDecisionData(page);
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: overview }),
+  );
+  await page.goto("/decisions#decision-execution");
+  await expect(
+    page.getByRole("heading", { name: "Execution Pace" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Allocation", exact: true }).click();
+  const pagination = page.getByRole("navigation", {
+    name: "allocation companies pages",
+  });
+  await expect(pagination).toContainText("1–6 of 9");
+  await page.getByRole("button", { name: "Next allocation companies" }).click();
+  await expect(pagination).toContainText("7–9 of 9");
+  await page
+    .getByLabel("Find a company", { exact: true })
+    .fill("missing target");
+  await expect(
+    page
+      .getByRole("button", {
+        name: "Inspect Fixture missing target decision context",
+      })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(pagination).toHaveCount(0);
+});
+
+test("holding decisions expose every company through pagination and evidence filters", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 7 }, (_, index) => ({
+    company_id: uuid(index + 1),
+    name: "Holding " + (index + 1),
+    actual_weight: null,
+    target_weight: null,
+    gap: null,
+    positions: [],
+    models: [],
+    reasons:
+      index === 6
+        ? [
+            {
+              title: "Recent filing",
+              priority: 1,
+              evidence: "Filed annual report",
+              date: null,
+            },
+          ]
+        : [],
+  }));
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/decisions`,
+    (route) => route.fulfill({ json: rows }),
+  );
+  await page.goto(`/portfolio/${portfolioId}/decisions`);
+  await expect(page.getByRole("article")).toHaveCount(5);
+  await page.getByRole("button", { name: "Next holdings to review" }).click();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "With evidence to review" }).check();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Holding 7" })).toBeVisible();
+  await expect(page.getByText("Valuation unavailable")).toBeVisible();
+  await page
+    .getByRole("searchbox", { name: "Find a holding" })
+    .fill("unmatched");
+  await expect(page.getByText("No holdings match this view.")).toBeVisible();
 });

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { PageHeader } from "@/components/app/page-header";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
@@ -154,6 +155,18 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
 }
 export function PortfolioDecisions({ id }: { id: string }) {
   const state = useResearch(`portfolios/${id}/decisions`, isHoldingDecisions);
+  const [company, setCompany] = useState("");
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const holdings = (state.data ?? []).filter(
+    (row) =>
+      (!reviewOnly || row.reasons.length > 0) &&
+      row.name.toLowerCase().includes(company.trim().toLowerCase()),
+  );
+  const page = useListPage(
+    holdings,
+    JSON.stringify([company, reviewOnly, id]),
+    5,
+  );
   return (
     <>
       <Link className="text-sm underline" href="/portfolio">
@@ -172,6 +185,28 @@ export function PortfolioDecisions({ id }: { id: string }) {
             {state.data.filter((r) => r.reasons.length > 0).length} with
             evidence to review
           </p>
+          {Boolean(state.data.length) && (
+            <div className="mb-3 flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-xs font-medium">
+                Find a holding
+                <input
+                  type="search"
+                  className="min-h-10 rounded-md border bg-background px-3 text-sm"
+                  value={company}
+                  onChange={(event) => setCompany(event.target.value)}
+                  placeholder="Company name"
+                />
+              </label>
+              <label className="flex min-h-10 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={reviewOnly}
+                  onChange={(event) => setReviewOnly(event.target.checked)}
+                />
+                With evidence to review
+              </label>
+            </div>
+          )}
           <div className="overflow-hidden rounded-xl border bg-card">
             <div className="hidden border-b bg-muted/65 px-5 py-3 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.2fr_1.5fr_1fr_1fr] md:gap-4">
               <span>Company</span>
@@ -184,10 +219,16 @@ export function PortfolioDecisions({ id }: { id: string }) {
                 There are no company holdings to review.
               </p>
             )}
-            {state.data.map((r) => (
+            {page.items.map((r) => (
               <DecisionRow key={r.company_id} row={r} />
             ))}
           </div>
+          {state.data.length > 0 && !holdings.length && (
+            <p className="rounded-md border border-dashed p-3 text-sm">
+              No holdings match this view.
+            </p>
+          )}
+          <ListPagination list={page} label="holdings to review" />
         </section>
       )}
     </>

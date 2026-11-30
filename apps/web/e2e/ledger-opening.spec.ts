@@ -368,7 +368,7 @@ test("guided opening balances reconcile, download and replay exact private input
       .getByRole("combobox", { name: "Appearance", exact: true })
       .selectOption(appearance);
     await page
-      .getByRole("heading", { name: "2. Review opening balances", exact: true })
+      .getByRole("heading", { name: "Review opening balances", exact: true })
       .scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(`opening-${appearance}.png`),

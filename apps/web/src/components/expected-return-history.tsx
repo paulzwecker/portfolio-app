@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
+import { ModelHistorySnapshot } from "@/components/features/company/model-history-snapshot";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -14,7 +15,13 @@ import {
   type CompanyExpectedReturnHistory,
   type ExpectedReturnHistoryPoint,
 } from "@/lib/domain-contracts";
-import { date, percent, quantity } from "@/lib/display";
+import {
+  date,
+  dateOnly,
+  formatCurrency,
+  percent,
+  quantity,
+} from "@/lib/display";
 
 type ChartField =
   | "weighted_fv"
@@ -106,6 +113,40 @@ function HistoryChart({
       </Card>
     );
 
+  const observed = dated.filter((point) =>
+    lines.some((line) => pointValue(point, line.field) !== null),
+  );
+  if (
+    new Set(observed.map((point) => dateOnly(point.effective_at!))).size === 1
+  ) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">{title}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ModelHistorySnapshot
+            snapshots={observed.map((point) => ({
+              id: point.point_id,
+              date: point.effective_at!,
+              values: lines.map((line) => {
+                const raw = pointValue(point, line.field);
+                return {
+                  label: line.label,
+                  value:
+                    raw === null
+                      ? "Unavailable"
+                      : ratio
+                        ? percent(raw)
+                        : formatCurrency(raw, point.model_currency),
+                };
+              }),
+            }))}
+          />
+        </CardContent>
+      </Card>
+    );
+  }
   const times = dated.map((point) => new Date(point.effective_at!).getTime());
   const minTime = Math.min(...times);
   const maxTime = Math.max(...times);

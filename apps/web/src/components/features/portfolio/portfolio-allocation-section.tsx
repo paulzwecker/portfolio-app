@@ -1,3 +1,6 @@
+"use client";
+
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { allocationItems } from "./portfolio-allocation-data";
 import Link from "next/link";
 import { ChartContainer } from "@/components/app/chart-container";
@@ -28,6 +31,7 @@ export function PortfolioAllocationSection({
   overview: Overview;
 }) {
   const items = allocationItems(overview);
+  const composition = useListPage(items, overview.portfolio.id, 8);
   const gaps = sortedByGap(overview.companies).filter(
     (row) => row.allocation_gap !== null,
   );
@@ -40,7 +44,7 @@ export function PortfolioAllocationSection({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
         <ChartContainer
           title="Current composition"
-          description="Share of the portfolio by holding and cash currency."
+          description="Portfolio weight by holding and cash currency."
           source={`Base currency · ${overview.valuation_currency}`}
         >
           {items.length === 0 ? (
@@ -50,7 +54,7 @@ export function PortfolioAllocationSection({
             />
           ) : (
             <div className="divide-y">
-              {items.map((item) => {
+              {composition.items.map((item, index) => {
                 const width = percentWidth(item.weight);
                 return (
                   <div
@@ -80,8 +84,11 @@ export function PortfolioAllocationSection({
                     >
                       {width && (
                         <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width }}
+                          className="h-full rounded-full"
+                          style={{
+                            width,
+                            background: `var(--chart-${((composition.start + index) % 5) + 1})`,
+                          }}
                         />
                       )}
                     </div>
@@ -98,6 +105,7 @@ export function PortfolioAllocationSection({
               })}
             </div>
           )}
+          <ListPagination list={composition} label="allocation" />
         </ChartContainer>
 
         <div className="space-y-4">

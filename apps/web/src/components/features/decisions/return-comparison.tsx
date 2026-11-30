@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useMemo, useState } from "react";
 import { PageSection } from "@/components/app/page-section";
 import {
@@ -207,10 +208,10 @@ export function ReturnComparison({
                   {cohortRows.length} companies · rank values as of each run
                 </span>
               </div>
-              <ResponsiveDataTable
+              <PagedReturns
+                scope={query}
                 caption={`${title}: ${statusLabel(cohort)}`}
                 rows={cohortRows}
-                getRowKey={(row) => row.company.id}
                 columns={columns}
               />
             </section>
@@ -228,10 +229,10 @@ export function ReturnComparison({
                   classified methodologies.
                 </p>
               </div>
-              <ResponsiveDataTable
+              <PagedReturns
+                scope={query}
                 caption={`${title}: no comparable cohort`}
                 rows={groups.unclassified}
-                getRowKey={(row) => row.company.id}
                 columns={columns}
               />
             </section>
@@ -239,5 +240,30 @@ export function ReturnComparison({
         </div>
       )}
     </PageSection>
+  );
+}
+
+function PagedReturns({
+  rows,
+  columns,
+  caption,
+  scope,
+}: {
+  rows: DecisionOpportunity[];
+  columns: ResponsiveColumn<DecisionOpportunity>[];
+  caption: string;
+  scope: string;
+}) {
+  const page = useListPage(rows, scope, 5);
+  return (
+    <>
+      <ResponsiveDataTable
+        caption={caption}
+        rows={page.items}
+        columns={columns}
+        getRowKey={(row) => row.company.id}
+      />
+      <ListPagination list={page} label={caption} />
+    </>
   );
 }

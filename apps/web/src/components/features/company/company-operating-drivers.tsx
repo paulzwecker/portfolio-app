@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyDisclosure } from "./company-disclosure";
 import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -451,7 +452,7 @@ export function OperatingDriversPanel({
 }: {
   context: CompanyAgentContext;
 }) {
-  const [selectedMetric, setSelectedMetric] = useState("ALL");
+  const [metricChoice, setSelectedMetric] = useState("");
   const reviewSignals = useMemo(
     () => operatingBaseReviewSignals(context),
     [context],
@@ -464,6 +465,11 @@ export function OperatingDriversPanel({
       a.display_name.localeCompare(b.display_name),
     );
   }, [context.metric_definitions]);
+  const selectedMetric =
+    metricChoice === "ALL" ||
+    metrics.some((metric) => metric.metric_id === metricChoice)
+      ? metricChoice
+      : (metrics[0]?.metric_id ?? "ALL");
   const displayed =
     selectedMetric === "ALL"
       ? metrics
@@ -520,16 +526,24 @@ export function OperatingDriversPanel({
           </select>
         </label>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Coverage label="KPI history" status={context.metrics_status} />
-        <Coverage label="Guidance" status={context.guidance_status} />
-        <Coverage label="Native models" status={context.native_models_status} />
-        <Coverage label="Consensus" status={context.consensus_status} />
-        <span className="text-xs text-muted-foreground">
-          {currentActuals} actuals · {currentGuidance} guidance entries ·{" "}
-          {acceptedDrivers} driver points
-        </span>
-      </div>
+      <CompanyDisclosure
+        title="Source coverage"
+        description={`${metrics.length} tracked metrics · ${currentActuals} reported values · ${currentGuidance} guidance entries`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Coverage label="KPI history" status={context.metrics_status} />
+          <Coverage label="Guidance" status={context.guidance_status} />
+          <Coverage
+            label="Native models"
+            status={context.native_models_status}
+          />
+          <Coverage label="Consensus" status={context.consensus_status} />
+          <span className="text-xs text-muted-foreground">
+            {currentActuals} actuals · {currentGuidance} guidance entries ·{" "}
+            {acceptedDrivers} driver points
+          </span>
+        </div>
+      </CompanyDisclosure>
       {(context.metrics_status.truncated ||
         context.guidance_status.truncated ||
         context.native_models_status.truncated ||
@@ -590,8 +604,7 @@ export function OperatingDriversPanel({
         <Card>
           <CardContent className="py-6 text-sm text-muted-foreground">
             No accepted operating metric definitions are available for this
-            company. No operating forecasts are inferred from revenue or
-            earnings.
+            company.
           </CardContent>
         </Card>
       )}
@@ -672,53 +685,60 @@ export function OperatingDriversPanel({
           </Card>
         );
       })}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Selected analyst consensus — financial metrics only
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Provider: {context.consensus_provider_id ?? "Not selected"} ·{" "}
-            {context.consensus_continuity_status}. Revenue and EPS estimates are
-            not interchangeable with company operating KPIs.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {context.consensus_periods.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No selected provider consensus available.
+      <CompanyDisclosure
+        title="Analyst estimates for financial metrics"
+        description={`${context.consensus_periods.length} forecast periods`}
+      >
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Selected analyst consensus — financial metrics only
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Provider: {context.consensus_provider_id ?? "Not selected"} ·{" "}
+              {context.consensus_continuity_status}. Revenue and EPS estimates
+              are not interchangeable with company operating KPIs.
             </p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {context.consensus_periods.map((period) => (
-                <li
-                  key={`${period.metric}:${period.forecast_period}`}
-                  className="flex flex-wrap items-center justify-between gap-3 py-2"
-                >
-                  <span>
-                    {period.metric} · {period.forecast_period} ·{" "}
-                    {period.period_end ?? "period unavailable"}
-                  </span>
-                  <span className="font-medium">
-                    {period.current_observation
-                      ? `${formatDecimal(period.current_observation.value)} ${period.currency ?? period.unit}`
-                      : "No observation"}
-                    {" · "}
-                    {period.current_observation?.data_quality ?? "not verified"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-      <p className="text-xs text-muted-foreground">
-        Exact comparability requires the same period, scope, currency, scale and
-        unit, one unambiguous verified actual and a known issuer-result
-        publication time. Same-time or later expectations, qualified values and
-        conflicting quality never produce a performance verdict. A difference
-        prompts re-underwriting, not an automatic model or portfolio change.
-      </p>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {context.consensus_periods.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No selected provider consensus available.
+              </p>
+            ) : (
+              <ul className="divide-y text-sm">
+                {context.consensus_periods.map((period) => (
+                  <li
+                    key={`${period.metric}:${period.forecast_period}`}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2"
+                  >
+                    <span>
+                      {period.metric} · {period.forecast_period} ·{" "}
+                      {period.period_end ?? "period unavailable"}
+                    </span>
+                    <span className="font-medium">
+                      {period.current_observation
+                        ? `${formatDecimal(period.current_observation.value)} ${period.currency ?? period.unit}`
+                        : "No observation"}
+                      {" · "}
+                      {period.current_observation?.data_quality ??
+                        "not verified"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+        <p className="text-xs text-muted-foreground">
+          Exact comparability requires the same period, scope, currency, scale
+          and unit, one unambiguous verified actual and a known issuer-result
+          publication time. Same-time or later expectations, qualified values
+          and conflicting quality never produce a performance verdict. A
+          difference prompts re-underwriting, not an automatic model or
+          portfolio change.
+        </p>
+      </CompanyDisclosure>
     </div>
   );
 }

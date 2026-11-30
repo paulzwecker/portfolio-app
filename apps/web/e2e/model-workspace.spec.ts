@@ -222,6 +222,7 @@ test("model proposal review previews and requires an explicit confirmed decision
   });
 
   await page.goto(`/company/${companyId}?view=valuation`);
+  await page.getByText("Model proposals", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Agent model proposals" }),
   ).toBeVisible();
@@ -234,7 +235,11 @@ test("model proposal review previews and requires an explicit confirmed decision
 
   await page.getByRole("button", { name: "Preview changes" }).click();
   await expect(page.getByText("Recalculated output changes")).toBeVisible();
-  await expect(page.getByText("weighted_fv", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Recalculated output changes" })
+      .getByText("Weighted fair value", { exact: true }),
+  ).toBeVisible();
   await expect(accept).toBeDisabled();
 
   await page
@@ -257,6 +262,7 @@ test("model proposal review previews and requires an explicit confirmed decision
   await page.getByRole("button", { name: "Confirm acceptance" }).click();
   await expect(page.getByText(/Acceptance recorded/)).toBeVisible();
   await page.reload();
+  await page.getByText("Model proposals", { exact: true }).click();
   await expect(page.getByText(/Acceptance recorded/)).toBeVisible();
   const impact = page.getByRole("region", {
     name: "Valuation impact at the comparison price",
@@ -268,6 +274,9 @@ test("model proposal review previews and requires an explicit confirmed decision
     page.getByText("Reviewer note: Reviewed synthetic proposal."),
   ).toBeVisible();
   expect(acceptRequests).toBe(2);
+  await page
+    .getByText("Submission and revision details", { exact: true })
+    .click();
   await expect(page.getByText(acceptedRevisionId)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Accept revision" }),

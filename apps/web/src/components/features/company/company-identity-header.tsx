@@ -47,7 +47,7 @@ export function CompanyIdentityHeader({
   const movement = return3m == null ? null : Number(return3m);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link
           className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
@@ -65,12 +65,12 @@ export function CompanyIdentityHeader({
         )}
       </div>
       <header className="min-w-0 overflow-hidden rounded-2xl border bg-card">
-        <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-7">
+        <div className="grid gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary"
+                className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary"
               >
                 {listing?.ticker ? (
                   listing.ticker.slice(0, 2)
@@ -79,7 +79,7 @@ export function CompanyIdentityHeader({
                 )}
               </span>
               <div className="min-w-0">
-                <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+                <h1 className="break-words text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
                   {detail.company.name}
                 </h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -97,7 +97,7 @@ export function CompanyIdentityHeader({
                 </div>
               </div>
             </div>
-            <div className="mt-4">
+            <div className="mt-2">
               {detail.listings.length > 0 ? (
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span className="sr-only">Select exact listing</span>
@@ -105,7 +105,7 @@ export function CompanyIdentityHeader({
                     aria-label="Select exact listing"
                     value={listingId}
                     onChange={(event) => onListingChange(event.target.value)}
-                    className="h-10 max-w-full rounded-md border bg-background px-2 text-xs sm:text-sm"
+                    className="h-8 max-w-full rounded-md border bg-background px-2 text-xs"
                   >
                     {detail.listings.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -122,18 +122,18 @@ export function CompanyIdentityHeader({
               )}
             </div>
           </div>
-          <div className="min-w-0 border-t pt-4 sm:border-t-0 sm:pt-0 sm:text-right">
-            <p className="text-xs text-muted-foreground">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 border-t pt-2 sm:block sm:border-t-0 sm:pt-0 sm:text-right">
+            <p className="col-span-2 text-xs text-muted-foreground">
               {native ? "Unadjusted native close" : "Split-adjusted close"} ·{" "}
               {currency ?? "Unknown"}
             </p>
-            <p className="mt-1 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+            <p className="mt-0.5 break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
               {shownPrice == null
                 ? "Unavailable"
                 : formatCurrency(shownPrice, currency, 2)}
             </p>
             {quote && (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-right text-xs text-muted-foreground">
                 <time dateTime={quote.market_date}>
                   {marketDate(quote.market_date)}
                 </time>
@@ -145,7 +145,7 @@ export function CompanyIdentityHeader({
               </p>
             )}
             {movement != null && Number.isFinite(movement) && (
-              <p className="mt-2 text-sm">
+              <p className="mt-0.5 text-sm">
                 <span
                   className={
                     movement < 0
@@ -164,7 +164,7 @@ export function CompanyIdentityHeader({
               </p>
             )}
             <Link
-              className="mt-2 inline-flex text-xs font-medium text-primary underline-offset-4 hover:underline"
+              className="mt-0.5 inline-flex justify-end text-xs font-medium text-primary underline-offset-4 hover:underline"
               href={companyResearchHref(detail.company.id, {
                 listingId,
                 fromPortfolio,
@@ -183,8 +183,8 @@ export function CompanyIdentityHeader({
             )}
           </div>
         </div>
-        <details className="border-t px-5 text-sm sm:px-7">
-          <summary className="w-fit cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">
+        <details className="border-t px-4 text-sm sm:px-5">
+          <summary className="w-fit cursor-pointer py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
             Data &amp; refresh
           </summary>
           <div className="space-y-4 pb-4">

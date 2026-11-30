@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { AnalystEvidencePanel } from "../analyst-evidence-panel";
 import { FinancialStatementsWorkspace } from "./financial-statements-workspace";
 
 const state = vi.hoisted(() => ({
@@ -71,7 +72,7 @@ it("keeps coverage and evidence access while hiding empty charts and selectors",
     <FinancialStatementsWorkspace companyId={base.company_id} />,
   );
   expect(html).toContain("No aligned financial periods");
-  expect(html).toContain("SEC coverage remains accessible");
+  expect(html).toContain(">Filings</button>");
   expect(html).toContain("Sources &amp; alignment");
   expect(html).not.toContain("Chart is available");
   expect(html).not.toContain("Financial statement category");
@@ -98,7 +99,7 @@ it("treats canonical placeholder-only rows as empty without hiding coverage", ()
   );
   expect(html).toContain("No aligned financial periods");
   expect(html).toContain("Sources &amp; alignment");
-  expect(html).toContain("SEC coverage remains accessible");
+  expect(html).toContain(">Filings</button>");
   expect(html).not.toContain("Financial statement category");
   expect(html).not.toContain("Financial statement coverage");
   expect(html).not.toContain("Chart is available");
@@ -292,7 +293,7 @@ it("shows sourced estimates and reported actuals when the aligned statement has 
     },
   ];
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <AnalystEvidencePanel companyId={base.company_id} />,
   );
   for (const label of [
     "Analyst consensus",

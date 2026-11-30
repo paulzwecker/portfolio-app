@@ -24,8 +24,10 @@ export function gapDirection(gap: string) {
 
 export function AllocationGapChart({
   rows,
+  onSelect,
 }: {
   rows: CompanyPortfolioContext[];
+  onSelect?: (id: string) => void;
 }) {
   const gaps = allocationGaps(rows)
     .filter((row) => Number(row.allocation_gap) !== 0)
@@ -60,7 +62,20 @@ export function AllocationGapChart({
           return (
             <li key={row.company.id}>
               <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm">
-                <span className="font-medium">{row.company.name}</span>
+                {onSelect ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(row.company.id)}
+                    className="rounded text-left font-medium text-primary hover:underline"
+                    aria-label={
+                      "Inspect allocation gap for " + row.company.name
+                    }
+                  >
+                    {row.company.name}
+                  </button>
+                ) : (
+                  <span className="font-medium">{row.company.name}</span>
+                )}
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {formatPercent(row.current_weight, 2)} held ·{" "}
                   {formatPercent(row.target_weight, 2)} target

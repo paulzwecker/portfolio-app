@@ -1,7 +1,8 @@
 "use client";
 
+import { CompanyDisclosure } from "./company-disclosure";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -869,6 +870,29 @@ export function CompanyValuationWorkspace({
   const [newMethod, setNewMethod] = useState<ModelMethod | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    function revealAudit() {
+      if (
+        ["#model-migration-status", "#model-output-history"].includes(
+          window.location.hash,
+        )
+      ) {
+        setAuditOpen(true);
+        frame = window.requestAnimationFrame(() => {
+          document
+            .getElementById(window.location.hash.slice(1))
+            ?.scrollIntoView({ block: "start" });
+        });
+      }
+    }
+    revealAudit();
+    window.addEventListener("hashchange", revealAudit);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", revealAudit);
+    };
+  }, []);
 
   const descriptors = useMemo(
     () =>
@@ -1046,13 +1070,16 @@ export function CompanyValuationWorkspace({
                 </div>
               </details>
             )}
-            <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
+            <div className="grid min-w-0 items-start gap-3">
               <ScenarioComparison descriptor={activeDescriptor} />
-              <Card className="min-w-0 shadow-none">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Method & evidence</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
+              <CompanyDisclosure
+                title="Method & evidence"
+                description={
+                  activeDescriptor.output?.methodology?.title ??
+                  methodDisplay(activeDescriptor.method)
+                }
+              >
+                <div className="space-y-3 text-sm">
                   <dl className="space-y-2">
                     <div className="flex flex-wrap justify-between gap-2 border-b pb-2">
                       <dt className="text-muted-foreground">Methodology</dt>
@@ -1134,8 +1161,8 @@ export function CompanyValuationWorkspace({
                       {activeDescriptor.rationale}
                     </p>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </CompanyDisclosure>
             </div>
           </div>
         ) : (
@@ -1172,7 +1199,9 @@ export function CompanyValuationWorkspace({
           />
         )}
 
-      <ModelRevisionProposalReview companyId={companyId} />
+      <CompanyDisclosure title="Model proposals">
+        <ModelRevisionProposalReview companyId={companyId} />
+      </CompanyDisclosure>
 
       {partialErrors.length > 0 && !loading && (
         <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-xs text-muted-foreground">
@@ -1182,83 +1211,88 @@ export function CompanyValuationWorkspace({
       )}
 
       {!loading && (
-        <PageSection
-          title="Model family"
-          description="Select a valuation method for this company."
-          id="canonical-model-selector"
+        <CompanyDisclosure
+          title="Model methods and assumptions"
+          aliases="canonical-models canonical-model-archetypes canonical-model-selector"
+          description={activeDescriptor?.name}
         >
-          <MethodSelector
-            descriptors={descriptors}
-            selected={selectedMethod}
-            selectedModelKey={resolvedSelectedKey}
-            onSelect={chooseMethod}
-            disabled={editorOpen}
-          />
-        </PageSection>
-      )}
+          <PageSection
+            title="Model family"
+            description="Select a valuation method for this company."
+            id="canonical-model-selector"
+          >
+            <MethodSelector
+              descriptors={descriptors}
+              selected={selectedMethod}
+              selectedModelKey={resolvedSelectedKey}
+              onSelect={chooseMethod}
+              disabled={editorOpen}
+            />
+          </PageSection>
 
-      {!loading && selectedMethod && (
-        <Card className="min-w-0 border-primary/20 shadow-none">
-          <CardHeader className="gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <CardTitle className="text-base">
-                {nativeSelected
-                  ? "Draft assumptions & deterministic preview"
-                  : `Start ${methodLabels[selectedMethod]} model`}
-              </CardTitle>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Preview how a change affects valuation before accepting a
-                revision.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {nativeSelected ||
-              selectedDescriptor?.native === false ||
-              !activeDescriptor ? (
-                <Button
-                  type="button"
-                  variant={editorOpen ? "secondary" : "default"}
-                  onClick={() => setEditorOpen((open) => !open)}
-                >
-                  {editorOpen
-                    ? "Close editor"
-                    : nativeSelected
-                      ? "Edit accepted assumptions"
-                      : `Start ${selectedMethodLabel} model`}
-                </Button>
-              ) : null}
-            </div>
-          </CardHeader>
-          {editorOpen && (
-            <CardContent className="space-y-4 border-t pt-4">
-              {selectedMethod === "UFCF_DCF_10Y_FADE" && (
-                <CanonicalDcfExplorer
-                  companyId={companyId}
-                  listings={editorListings}
-                  focusedModelId={nativeSelected?.modelId ?? undefined}
-                />
+          {selectedMethod && (
+            <Card className="min-w-0 border-primary/20 shadow-none">
+              <CardHeader className="gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">
+                    {nativeSelected
+                      ? "Draft assumptions & deterministic preview"
+                      : `Start ${methodLabels[selectedMethod]} model`}
+                  </CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Preview how a change affects valuation before accepting a
+                    revision.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {nativeSelected ||
+                  selectedDescriptor?.native === false ||
+                  !activeDescriptor ? (
+                    <Button
+                      type="button"
+                      variant={editorOpen ? "secondary" : "default"}
+                      onClick={() => setEditorOpen((open) => !open)}
+                    >
+                      {editorOpen
+                        ? "Close editor"
+                        : nativeSelected
+                          ? "Edit accepted assumptions"
+                          : `Start ${selectedMethodLabel} model`}
+                    </Button>
+                  ) : null}
+                </div>
+              </CardHeader>
+              {editorOpen && (
+                <CardContent className="space-y-4 border-t pt-4">
+                  {selectedMethod === "UFCF_DCF_10Y_FADE" && (
+                    <CanonicalDcfExplorer
+                      companyId={companyId}
+                      listings={editorListings}
+                      focusedModelId={nativeSelected?.modelId ?? undefined}
+                    />
+                  )}
+                  {selectedMethod === "OWNER_CASH_FLOW_10Y" && (
+                    <CanonicalArchetypeExplorer
+                      companyId={companyId}
+                      listings={editorListings}
+                      focusedKind="owner-cash-flow"
+                      focusedModelId={nativeSelected?.modelId ?? undefined}
+                    />
+                  )}
+                  {selectedMethod === "RESIDUAL_INCOME_10Y_FADE" && (
+                    <CanonicalArchetypeExplorer
+                      companyId={companyId}
+                      listings={editorListings}
+                      focusedKind="residual-income"
+                      focusedModelId={nativeSelected?.modelId ?? undefined}
+                    />
+                  )}
+                </CardContent>
               )}
-              {selectedMethod === "OWNER_CASH_FLOW_10Y" && (
-                <CanonicalArchetypeExplorer
-                  companyId={companyId}
-                  listings={editorListings}
-                  focusedKind="owner-cash-flow"
-                  focusedModelId={nativeSelected?.modelId ?? undefined}
-                />
-              )}
-              {selectedMethod === "RESIDUAL_INCOME_10Y_FADE" && (
-                <CanonicalArchetypeExplorer
-                  companyId={companyId}
-                  listings={editorListings}
-                  focusedKind="residual-income"
-                  focusedModelId={nativeSelected?.modelId ?? undefined}
-                />
-              )}
-            </CardContent>
+            </Card>
           )}
-        </Card>
+        </CompanyDisclosure>
       )}
-
       <div className="rounded-xl border bg-card">
         <button
           type="button"
@@ -1282,12 +1316,12 @@ export function CompanyValuationWorkspace({
                 setSelectedKey(activeDescriptor.key);
                 setNewMethod(activeDescriptor.method);
                 setEditorOpen(true);
-                document
-                  .getElementById("canonical-model-selector")
-                  ?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  });
+                const control = document.getElementById(
+                  "canonical-model-selector",
+                );
+                const disclosure = control?.closest("details");
+                if (disclosure) disclosure.open = true;
+                control?.scrollIntoView({ block: "start" });
               }}
             />
             <ModelMigrationStatus companyId={companyId} />

@@ -271,16 +271,14 @@ export function PortfolioLedgerWorkspace({
         }
       />
       <p className="rounded-lg border bg-muted/40 p-4 text-sm">
-        Start with your opening balances, add settled transactions, then check
-        the ending balance against your statement. Publication is a separate
-        review step.
+        Publishing reviewed balances requires a separate confirmation.
       </p>
       {!verified ? (
         <PendingOrError error={anchor.error} retry={anchor.retry} />
       ) : (
         <>
           <PageSection
-            title="1. Verify the opening anchor"
+            title="Starting holdings"
             description="Download the starting positions and cash balances for this review."
           >
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm">
@@ -305,7 +303,7 @@ export function PortfolioLedgerWorkspace({
             </div>
           </PageSection>
           <PageSection
-            title="2. Review opening balances"
+            title="Review opening balances"
             description="Enter each account’s opening balances from your statements. The combined balances are checked against your starting holdings."
           >
             <LedgerOpeningBuilder
@@ -368,8 +366,8 @@ export function PortfolioLedgerWorkspace({
               </PageSection>
             )}
           <PageSection
-            title="3. Validate a private ledger file"
-            description="Choose a UTF-8 portfolio-ledger-preview-v1 or v2 JSON file containing evidenced accounts, opening balances, activity and optional ending observations. Use v2 for observed income and paired internal cash or same-listing security transfers. Maximum 1 MB."
+            title="Reconcile a saved review"
+            description="Choose your saved ledger review file (JSON, up to 1 MB)."
           >
             <label
               className="block text-sm font-medium"
@@ -387,8 +385,8 @@ export function PortfolioLedgerWorkspace({
               />
             </label>
             <p className="mt-2 text-xs text-muted-foreground">
-              Selecting a file keeps its contents in this page. Validation sends
-              the exact text to the authenticated application API.
+              The file stays in your browser until you select Validate and
+              reconcile.
             </p>
             {file && (
               <p className="mt-3 break-words text-sm">
@@ -397,8 +395,8 @@ export function PortfolioLedgerWorkspace({
             )}
             {file && !matchesAnchor && (
               <p role="alert" className="mt-3 text-sm text-warning">
-                This file belongs to a different or stale anchor. Review its
-                snapshot ID/hash before validation.
+                This file uses a different set of starting holdings. Check its
+                snapshot ID and fingerprint before validating.
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-2">

@@ -145,6 +145,18 @@ describe("Portfolio presentation data", () => {
     ).toBeNull();
   });
 
+  it("sorts company and standalone listings by the name shown to the investor", () => {
+    const overview = fixture(3);
+    overview.standalone_positions[0].security_name = "All-world fund";
+    const rows = portfolioHoldingRows(overview);
+    expect(
+      sortPortfolioRows(rows, "company", "ascending").map((row) => row.ticker),
+    ).toEqual(["SPYY", "T01", "T02"]);
+    expect(
+      sortPortfolioRows(rows, "company", "descending").map((row) => row.ticker),
+    ).toEqual(["T02", "T01", "SPYY"]);
+  });
+
   it("preserves stale and missing valuation states while sorting available API values", () => {
     const rows = portfolioHoldingRows(fixture());
     expect(rows[1].priceFreshness).toBe("STALE");

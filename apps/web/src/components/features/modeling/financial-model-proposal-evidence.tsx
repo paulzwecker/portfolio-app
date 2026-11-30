@@ -89,8 +89,10 @@ export function FinancialModelProposalEvidence({
                   </p>
                 )}
                 {item.trigger_references?.length ? (
-                  <div className="mt-2 border-t pt-2">
-                    <p className="text-[11px] font-medium">Trigger lineage</p>
+                  <details className="mt-2 border-t pt-2">
+                    <summary className="cursor-pointer text-xs font-medium">
+                      Related source changes
+                    </summary>
                     <ul className="mt-1 space-y-1">
                       {item.trigger_references.map((trigger) => (
                         <li key={trigger.trigger_id} className="text-xs">
@@ -104,20 +106,25 @@ export function FinancialModelProposalEvidence({
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </details>
                 ) : null}
                 {item.resolution_issue && (
                   <p className="mt-1 text-xs text-destructive">
                     {item.resolution_issue}
                   </p>
                 )}
-                <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">
-                  {item.reference_id}
-                  {item.author_id ? ` · ${item.author_id}` : ""}
-                  {item.recorded_at
-                    ? ` · recorded ${date(item.recorded_at)}`
-                    : ""}
-                </p>
+                <details className="mt-1 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer">
+                    Evidence reference
+                  </summary>
+                  <p className="mt-1 break-all">
+                    {item.reference_id}
+                    {item.author_id ? ` · ${item.author_id}` : ""}
+                    {item.recorded_at
+                      ? ` · recorded ${date(item.recorded_at)}`
+                      : ""}
+                  </p>
+                </details>
               </div>
               {item.source_reference && (
                 <a

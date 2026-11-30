@@ -61,7 +61,7 @@ describe("historical market coverage notice", () => {
       />,
     );
     expect(chart).toContain("Price series needs review");
-    expect(chart).not.toContain('role="img"');
+    expect(chart).not.toContain('role="slider"');
   });
 
   it("discloses the source streams and duplicate dates without inventing prices", () => {
@@ -331,7 +331,7 @@ describe("unadjusted native history", () => {
     const chart = renderToStaticMarkup(
       <PriceHistoryChart market={market} observations={observations} native />,
     );
-    expect(chart).toContain('role="img"');
+    expect(chart).toContain('role="slider"');
     const original = renderToStaticMarkup(
       <PriceHistoryChart market={market} observations={observations} />,
     );
@@ -353,7 +353,7 @@ describe("unadjusted native history", () => {
       <PriceHistoryChart market={market} observations={history} native />,
     );
     expect(html).toContain("Closing price · USD");
-    expect(html).toContain("Previous closing price");
+    expect(html).toContain("Use the arrow keys to inspect closing prices.");
     expect(html).toContain("Nov 14, 2026");
     const line = html.match(
       /<path d="([^"]+)" fill="none" stroke="var\(--chart-1\)"/,
@@ -370,6 +370,6 @@ describe("unadjusted native history", () => {
       />,
     );
     expect(chart).toContain("Price series needs review");
-    expect(chart).not.toContain('role="img"');
+    expect(chart).not.toContain('role="slider"');
   });
 });

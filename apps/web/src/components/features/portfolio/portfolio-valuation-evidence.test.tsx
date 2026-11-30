@@ -5,8 +5,16 @@ import { portfolioHoldingRows } from "./portfolio-data";
 import { PortfolioHoldingsSection } from "./portfolio-holdings-section";
 import { PortfolioOverviewSection } from "./portfolio-overview-section";
 
+function positionDisclosures(html: string) {
+  return (
+    html.match(
+      /<details\b[^>]*>(?=<summary\b[^>]*aria-label="Position details for )[\s\S]*?<\/details>/g,
+    ) ?? []
+  );
+}
+
 describe("Portfolio valuation evidence", () => {
-  it("shows reviewed net return and its cutoff in desktop and mobile holdings", () => {
+  it("keeps one responsive row with signed net return, cutoff and a single drilldown", () => {
     const overview = portfolioFixture();
     overview.companies[0].positions[0].reviewed_return = {
       through: "2024-12-31",
@@ -27,8 +35,13 @@ describe("Portfolio valuation evidence", () => {
         onConfirmed={() => {}}
       />,
     );
-    expect(html.match(/Holding return 27.5%/g)).toHaveLength(2);
-    expect(html.match(/Cash dividends/g)).toHaveLength(2);
+    const disclosure = positionDisclosures(html).find((row) =>
+      row.includes("T01"),
+    );
+    expect(disclosure).toContain("+27.5%");
+    expect(disclosure).toContain("Dec 31, 2024");
+    expect(disclosure?.match(/<summary /g)).toHaveLength(1);
+    expect(html.match(/Cash dividends/g)).toHaveLength(1);
   });
   it("discloses a native mark and indicative source without recomputing valuation", () => {
     const overview = portfolioFixture();
@@ -50,7 +63,7 @@ describe("Portfolio valuation evidence", () => {
     expect(html).toContain("EODHD_DEMO");
   });
 
-  it("labels listing disclosures and company-level targets", () => {
+  it("renders the first twelve listings while retaining the total for pagination", () => {
     const overview = portfolioFixture();
     const html = renderToStaticMarkup(
       <PortfolioHoldingsSection
@@ -59,9 +72,25 @@ describe("Portfolio valuation evidence", () => {
         onConfirmed={() => {}}
       />,
     );
-    expect(html).toContain('aria-label="FX details for T02 NASDAQ"');
+    expect(positionDisclosures(html)).toHaveLength(12);
+    expect(html).toContain('aria-label="Next holdings"');
+    expect(html).toContain("1–12 of 22");
+  });
+  it("labels listing disclosures and company-level targets", () => {
+    const overview = portfolioFixture();
+    const html = renderToStaticMarkup(
+      <PortfolioHoldingsSection
+        overview={overview}
+        rows={portfolioHoldingRows(overview).filter(
+          (row) => row.ticker === "T01" || row.ticker === "T02",
+        )}
+        onConfirmed={() => {}}
+      />,
+    );
+    expect(html).toContain('aria-label="Position details for T02 NASDAQ"');
     expect(html).toContain("Listing weight");
-    expect(html).toContain("Company target / gap");
+    expect(html).toContain("Company target");
+    expect(html).toContain("Gap to company target");
     expect(html).toContain("FX effective and quote observation times differ");
     expect(html).not.toContain("non-synchronous close");
   });
@@ -77,11 +106,13 @@ describe("Portfolio valuation evidence", () => {
     const html = renderToStaticMarkup(
       <PortfolioHoldingsSection
         overview={overview}
-        rows={portfolioHoldingRows(overview)}
+        rows={portfolioHoldingRows(overview).filter(
+          (row) => row.ticker === "T01" || row.ticker === "T02",
+        )}
         onConfirmed={() => {}}
       />,
     );
-    const rows = html.match(/<tr [^>]*>.*?<\/tr>/g) ?? [];
+    const rows = positionDisclosures(html);
     const firstRow = rows.find((row) => row.includes("T01"));
     const secondRow = rows.find((row) => row.includes("T02"));
     expect(firstRow).toContain("7%");
@@ -219,11 +250,13 @@ describe("Portfolio valuation evidence", () => {
     const html = renderToStaticMarkup(
       <PortfolioHoldingsSection
         overview={overview}
-        rows={portfolioHoldingRows(overview)}
+        rows={portfolioHoldingRows(overview).filter(
+          (row) => row.valuationStatus !== "VALUED",
+        )}
         onConfirmed={() => {}}
       />,
     );
-    const rows = html.match(/<tr [^>]*>.*?<\/tr>/g) ?? [];
+    const rows = positionDisclosures(html);
     const price = rows.find((row) => row.includes("T01"));
     const fx = rows.find((row) => row.includes("T02"));
     const quantity = rows.find((row) => row.includes("T03"));

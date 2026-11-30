@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { RefreshCw } from "lucide-react";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { MetricCard } from "@/components/app/metric-card";
@@ -92,6 +94,10 @@ type IntegrationSummary = {
 };
 
 export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
+  const [openedWorkbooks, setOpenedWorkbooks] = useState<boolean>();
+  const [openedReceipts, setOpenedReceipts] = useState<boolean>();
+  const [openedRefresh, setOpenedRefresh] = useState<boolean>();
+  const [openedHistory, setOpenedHistory] = useState<boolean>();
   const recurring = useResearch(
     "recurring-operations/status",
     isRecurringOperationsStatus,
@@ -99,6 +105,8 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   const modelSync = useResearch(
     "google-sheets-sync/status",
     isGoogleSheetsSyncStatus,
+    0,
+    openedWorkbooks !== undefined,
   );
   const modelCandidates = useResearch(
     "google-sheets-sync/candidates",
@@ -107,6 +115,8 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   const researchSync = useResearch(
     "google-sheets-research-sync/status",
     isGoogleSheetsResearchSyncStatus,
+    0,
+    openedWorkbooks !== undefined,
   );
   const researchCandidates = useResearch(
     "google-sheets-research-sync/candidates",
@@ -115,6 +125,8 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   const riskSync = useResearch(
     "google-sheets-risk-sync/status",
     isGoogleSheetsRiskSyncStatus,
+    0,
+    openedWorkbooks !== undefined,
   );
   const riskCandidates = useResearch(
     "google-sheets-risk-sync/candidates",
@@ -123,7 +135,10 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   const agentEvents = useResearch(
     "research-agent-operations/events?limit=12",
     isRecentAgentEvents,
+    0,
+    openedReceipts !== undefined,
   );
+  const eventPage = useListPage(agentEvents.data ?? [], "", 4);
 
   const retryAll = () => {
     recurring.retry();
@@ -460,79 +475,130 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
           holding.
         </p>
       </PageSection>
-      <details className="rounded-lg border bg-card p-4">
+      <details
+        className="rounded-lg border bg-card p-4"
+        open={openedHistory === true}
+        onToggle={(event) => setOpenedHistory(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer text-sm font-medium">
           Price coverage and historical imports
         </summary>
-        <div className="mt-3 space-y-4">
-          <MarketScopePreview />
-          <HistoricalBootstrapPanel />
-        </div>
-      </details>
-
-      <ManualRefreshPanel
-        workerEnabled={data.enabled}
-        manualRunnerEnabled={data.manual_operations_enabled}
-        workbookSyncEnabled={data.workbook_sync_enabled}
-        workbookSourceConfigured={data.portfolio_workbook_source_configured}
-        workbookCredentialsAvailable={
-          data.portfolio_workbook_credentials_available
-        }
-      />
-
-      <PageSection
-        title="Workbook synchronization and proposal intake"
-        description="Review new proposals and check when each workbook was last read."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/research?view=reviews">Review proposals</Link>
-          </Button>
-        }
-      >
-        <div className="grid gap-4 xl:grid-cols-3">
-          {integrationCards.map((integration) => (
-            <IntegrationCard
-              key={integration.title}
-              integration={integration}
-            />
-          ))}
-        </div>
-      </PageSection>
-
-      <PageSection
-        title="Agent delivery and acknowledgments"
-        description="See which research requests have reached an agent."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/research?view=changes">Open research changes</Link>
-          </Button>
-        }
-      >
-        {agentEvents.error ? (
-          <InlineUnavailable message="Agent event history is unavailable. Check the API and worker connection, then refresh." />
-        ) : agentEvents.data?.length ? (
-          <ol
-            aria-label="Recent agent delivery and acknowledgment events"
-            className="space-y-3"
-          >
-            {agentEvents.data.map((event) => (
-              <AgentEventRow key={event.id} event={event} />
-            ))}
-          </ol>
-        ) : agentEvents.data ? (
-          <EmptyState
-            title="No agent receipts recorded"
-            description="Recent deliveries and acknowledgments will appear here."
-          />
-        ) : (
-          <div
-            role="status"
-            className="rounded-md border p-4 text-sm text-muted-foreground"
-          >
-            Loading agent event history…
+        {openedHistory !== undefined && (
+          <div className="mt-3 space-y-4">
+            <MarketScopePreview />
+            <HistoricalBootstrapPanel />
           </div>
         )}
-      </PageSection>
+      </details>
+
+      <details
+        className="rounded-lg border bg-card p-4"
+        open={openedRefresh === true}
+        onToggle={(event) => setOpenedRefresh(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-semibold">
+          Request a data refresh
+        </summary>
+        {openedRefresh !== undefined && (
+          <div className="mt-3">
+            {" "}
+            <ManualRefreshPanel
+              workerEnabled={data.enabled}
+              manualRunnerEnabled={data.manual_operations_enabled}
+              workbookSyncEnabled={data.workbook_sync_enabled}
+              workbookSourceConfigured={
+                data.portfolio_workbook_source_configured
+              }
+              workbookCredentialsAvailable={
+                data.portfolio_workbook_credentials_available
+              }
+            />
+          </div>
+        )}
+      </details>
+
+      <details
+        className="rounded-lg border bg-card p-4"
+        open={openedWorkbooks === true}
+        onToggle={(event) => setOpenedWorkbooks(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-semibold">
+          Workbook connections and proposals
+        </summary>
+        {openedWorkbooks !== undefined && (
+          <div className="mt-3">
+            <PageSection
+              title="Workbook synchronization and proposal intake"
+              description="Review new proposals and check when each workbook was last read."
+              actions={
+                <Button asChild variant="outline">
+                  <Link href="/research?view=reviews">Review proposals</Link>
+                </Button>
+              }
+            >
+              <div className="grid gap-4 xl:grid-cols-3">
+                {integrationCards.map((integration) => (
+                  <IntegrationCard
+                    key={integration.title}
+                    integration={integration}
+                  />
+                ))}
+              </div>
+            </PageSection>
+          </div>
+        )}
+      </details>
+
+      <details
+        className="rounded-lg border bg-card p-4"
+        open={openedReceipts === true}
+        onToggle={(event) => setOpenedReceipts(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-semibold">
+          Research delivery history
+        </summary>
+        {openedReceipts !== undefined && (
+          <div className="mt-3">
+            <PageSection
+              title="Agent delivery and acknowledgments"
+              description="See which research requests have reached an agent."
+              actions={
+                <Button asChild variant="outline">
+                  <Link href="/research?view=changes">
+                    Open research changes
+                  </Link>
+                </Button>
+              }
+            >
+              {agentEvents.error ? (
+                <InlineUnavailable message="Agent event history is unavailable. Check the API and worker connection, then refresh." />
+              ) : agentEvents.data?.length ? (
+                <ol
+                  aria-label="Recent agent delivery and acknowledgment events"
+                  className="space-y-3"
+                >
+                  {eventPage.items.map((event) => (
+                    <AgentEventRow key={event.id} event={event} />
+                  ))}
+                </ol>
+              ) : agentEvents.data ? (
+                <EmptyState
+                  title="No agent receipts recorded"
+                  description="Recent deliveries and acknowledgments will appear here."
+                />
+              ) : (
+                <div
+                  role="status"
+                  className="rounded-md border p-4 text-sm text-muted-foreground"
+                >
+                  Loading agent event history…
+                </div>
+              )}
+              <ListPagination list={eventPage} label="research deliveries" />
+            </PageSection>
+          </div>
+        )}
+      </details>
     </div>
   );
 }
