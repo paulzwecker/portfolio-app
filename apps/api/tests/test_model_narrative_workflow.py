@@ -5,6 +5,9 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
+from browser_server import fixture_application, fixture_settings
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from test_earnings_expectations import seed
@@ -13,9 +16,10 @@ from test_investment_thesis import contract
 from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import transition_lifecycle
-from portfolio_api.investment_thesis import publish_investment_thesis_revision
+from portfolio_api.investment_thesis import company_investment_thesis, publish_investment_thesis_revision
 from portfolio_api.research_agent_operations import deliver_agent_work, record_agent_acknowledgment
 from portfolio_api.research_queue import complete_research_queue_task, get_research_queue
+from portfolio_api.settings import Settings
 
 
 def condition(
@@ -189,3 +193,71 @@ def test_changed_narrative_and_input_require_separate_review_receipts(
         assert item.delivery_id not in {i.delivery_id for i in remaining.items}
         assert model.current_revision_id == approved_revision_id
         assert update.supersedes_revision_id == initial.id
+
+
+@pytest.mark.integration
+def test_agent_proposal_requires_reviewer_and_preserves_receipt_on_readback(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with Session(postgres_engine) as db, db.begin():
+        model = seed(db)
+        listing = db.get(m.Listing, model.valuation_listing_id)
+        assert listing is not None
+        model_id, company_id, original_revision = model.id, model.company_id, model.current_revision_id
+        proposal = condition(model, listing.security_id).model_copy(update={
+            "source_id": "scheduled-model-research",
+            "author_id": "fixture-research-agent",
+            "external_revision_id": "synthetic-run-42-renewals",
+        })
+    settings = fixture_settings().model_copy(update={
+        "app_env": "production",
+        "database_target_environment": "production",
+        "database_production_writes_authorized": False,
+        "api_access_token": SecretStr("fixture-server-token"),
+        "model_proposal_reviewer_id": "fixture-human-reviewer",
+        "model_proposal_reviewer_token": SecretStr("fixture-reviewer-token"),
+        "model_proposal_agent_id": "fixture-research-agent",
+        "model_proposal_agent_token": SecretStr("fixture-agent-token"),
+    })
+    operations: list[str] = []
+
+    def fixture_writer(scoped_settings: Settings, *, write_operation: str) -> Engine:
+        assert scoped_settings is settings
+        assert not scoped_settings.database_production_writes_authorized
+        operations.append(write_operation)
+        return postgres_engine
+
+    monkeypatch.setattr("portfolio_api.domain.routes.create_database_engine", fixture_writer)
+    path = f"/v1/financial-models/{model_id}/narrative"
+    read_headers = {"X-API-Access-Token": "fixture-server-token"}
+    agent_headers = {**read_headers, "X-Model-Proposal-Token": "fixture-agent-token"}
+    reviewer_headers = {**read_headers, "X-Model-Proposal-Token": "fixture-reviewer-token"}
+    with TestClient(fixture_application(postgres_engine, settings)) as client:
+        body = proposal.model_dump(mode="json")
+        assert client.get(path, headers=read_headers).json()["conditions"] == []
+        assert client.post(path, headers=agent_headers, json=body).status_code == 401
+        assert operations == []
+        approved = client.post(path, headers=reviewer_headers, json=body)
+        assert approved.status_code == 201, approved.text
+        revision = approved.json()["revision"]
+        assert revision["author_id"] == "fixture-human-reviewer"
+        assert revision["source_id"] == proposal.source_id
+        assert revision["external_revision_id"] == proposal.external_revision_id
+        assert revision["source_reference"] == proposal.source_reference
+        assert revision["claims"][0]["uncertainty"] == proposal.claims[0].uncertainty
+        citation = next(e for e in revision["claims"][0]["evidence"] if e["source_url"])
+        assert citation["relationship"] == "SUPPORTS"
+        assert citation["source_url"] == "https://issuer.example/renewals"
+        assert citation["excerpt"] == proposal.thesis_statement
+        replay = client.post(path, headers=reviewer_headers, json=body)
+        assert replay.status_code == 200 and replay.json()["result"] == "ALREADY_PUBLISHED"
+        assert replay.json()["revision"]["id"] == revision["id"]
+        assert operations == ["reviewer_model_narrative", "reviewer_model_narrative"]
+
+    with Session(postgres_engine) as db:
+        model_now = db.get(m.FinancialModel, model_id)
+        assert model_now is not None and model_now.current_revision_id == original_revision
+        archive = company_investment_thesis(db, company_id)
+        assert len(archive.streams) == 1
+        assert len(archive.streams[0].history) == 1
+        assert archive.streams[0].current_revision.model_dump(mode="json") == revision
