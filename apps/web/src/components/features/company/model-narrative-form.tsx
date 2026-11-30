@@ -49,8 +49,8 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const sending = useRef(false);
-  const base = useRef(previous?.id ?? null);
-  const stale = base.current !== (previous?.id ?? null);
+  const base = useRef({revision:model.revision_id, condition:previous?.id ?? null});
+  const stale = base.current.revision !== model.revision_id || base.current.condition !== (previous?.id ?? null);
   const key = useRef<string | null>(null);
   const last = useRef<{fingerprint:string;external_revision_id:string;observed_at:string} | null>(null);
 
@@ -62,7 +62,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (sending.current || stale || !selected) return;
+    if (sending.current || stale || !selected || !model.revision_id) return;
     const source = editSource ? sourceLink(url.trim()) : null;
     if ((editSource && (!source || !name.trim() || !locator.trim())) || (!editSource && !original) || !reason.trim() || !breaker.trim() || !statement.trim()) {
       setError("Enter the condition, review trigger and a cited HTTPS source.");
@@ -97,7 +97,7 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
       const fingerprint = JSON.stringify(body);
       if (last.current?.fingerprint !== fingerprint) last.current={fingerprint,external_revision_id:crypto.randomUUID(),observed_at:new Date().toISOString()};
       const {external_revision_id,observed_at}=last.current;
-      const result = await postReview("investment-thesis-revisions",{...body,external_revision_id,observed_at},isInvestmentThesisPublicationResult);
+      const result = await postReview(`financial-models/${model.model_id}/narrative`,{...body,external_revision_id,observed_at},isInvestmentThesisPublicationResult);
       if(result.revision.company_id !== model.company_id || result.revision.stream_key !== stream || result.revision.external_revision_id !== external_revision_id) throw new Error("The saved condition could not be verified. Reload the model before retrying.");
       onSaved();
     } catch (e) {
@@ -130,6 +130,6 @@ export function ModelNarrativeForm({model, condition, previous, onClose, onSaved
     </fieldset>
     {stale && <p role="alert" className="text-sm text-warning">A newer review was saved. Close this form and open the latest condition before saving.</p>}
     {error && <p role="alert" className="text-sm text-warning">{error}</p>}
-    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || stale || !selected}>{busy ? "Saving…" : "Save condition"}</Button><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button></div>
+    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || stale || !selected || !model.revision_id}>{busy ? "Saving…" : "Save condition"}</Button><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button></div>
   </form>;
 }
