@@ -26,6 +26,8 @@ import { PortfolioAllocationSection } from "@/components/features/portfolio/port
 import { PortfolioPerformanceSection } from "./portfolio-performance-section";
 import { PortfolioHoldingsSection } from "@/components/features/portfolio/portfolio-holdings-section";
 import { PortfolioOverviewSection } from "@/components/features/portfolio/portfolio-overview-section";
+import { PortfolioExposures } from "@/components/features/portfolio-exposures";
+import { isPortfolioExposures } from "@/lib/portfolio-exposures";
 import {
   portfolioHoldingRows,
   portfolioCoverageTone,
@@ -304,6 +306,20 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       {(section === "overview" || section === "performance") && (
         <PortfolioPerformanceSection overview={view} />
       )}
+      {section === "overview" &&
+        (isPortfolioExposures(view.exposures) ? (
+          <PortfolioExposures
+            country={view.exposures.country}
+            technology={view.exposures.technology}
+            currency={view.valuation_currency}
+          />
+        ) : (
+          <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+            {view.snapshot?.completeness === "COMPLETE"
+              ? "Revenue and technology exposure data is unavailable."
+              : "Portfolio exposure requires a complete holdings snapshot."}
+          </p>
+        ))}
       <div hidden={section !== "holdings"}>
         <PortfolioHoldingsSection
           overview={view}

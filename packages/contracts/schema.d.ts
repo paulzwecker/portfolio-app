@@ -6869,6 +6869,36 @@ export interface components {
             /** Venue */
             venue: string | null;
         };
+        /** ExposureBreakdown */
+        ExposureBreakdown: {
+            /** Coverage */
+            coverage: number;
+            /** Slices */
+            slices: components["schemas"]["ExposureSlice"][];
+            /** Total Value */
+            total_value: number;
+            /** Unvalued Count */
+            unvalued_count: number;
+        };
+        /** ExposureContributor */
+        ExposureContributor: {
+            /** Basis */
+            basis: string;
+            /** Holding Share */
+            holding_share?: number | null;
+            /** Name */
+            name: string;
+            /** Period */
+            period?: string | null;
+            /** Source Label */
+            source_label?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Ticker */
+            ticker: string;
+            /** Weight */
+            weight: number;
+        };
         /** ExposureCoverage */
         ExposureCoverage: {
             /**
@@ -6938,6 +6968,19 @@ export interface components {
             tickers: string[];
             /** Weight */
             weight: string | null;
+        };
+        /** ExposureSlice */
+        ExposureSlice: {
+            /** Contributors */
+            contributors: components["schemas"]["ExposureContributor"][];
+            /** Label */
+            label: string;
+            /** Unknown */
+            unknown: boolean;
+            /** Value */
+            value: number;
+            /** Weight */
+            weight: number;
         };
         /** ExposureTheme */
         ExposureTheme: {
@@ -12997,6 +13040,11 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PortfolioExposures */
+        PortfolioExposures: {
+            country: components["schemas"]["ExposureBreakdown"];
+            technology: components["schemas"]["ExposureBreakdown"];
+        };
         /** PortfolioLedgerAnchorRead */
         PortfolioLedgerAnchorRead: {
             /** Anchor Sha256 */
@@ -13139,6 +13187,7 @@ export interface components {
             cash_valuations: components["schemas"]["CashValuation"][];
             /** Companies */
             companies: components["schemas"]["CompanyPortfolioContext"][];
+            exposures?: components["schemas"]["PortfolioExposures"] | null;
             /** Fx Data Through */
             fx_data_through?: string | null;
             /** Holdings Age Days */

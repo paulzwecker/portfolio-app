@@ -397,7 +397,39 @@ class HoldingsAuthorityRead(Contract):
         return self
 
 
+class ExposureContributor(Contract):
+    name: str
+    ticker: str
+    weight: float = Field(ge=0, le=1)
+    holding_share: float | None = None
+    period: str | None = None
+    source_url: str | None = None
+    source_label: str | None = None
+    basis: str
+
+
+class ExposureSlice(Contract):
+    label: str
+    weight: float = Field(ge=0, le=1)
+    value: float = Field(ge=0)
+    unknown: bool
+    contributors: list[ExposureContributor]
+
+
+class ExposureBreakdown(Contract):
+    total_value: float = Field(ge=0)
+    coverage: float = Field(ge=0, le=1)
+    unvalued_count: int = Field(ge=0)
+    slices: list[ExposureSlice]
+
+
+class PortfolioExposures(Contract):
+    country: ExposureBreakdown
+    technology: ExposureBreakdown
+
+
 class PortfolioOverview(Contract):
+    exposures: PortfolioExposures | None = None
     holdings_authority: HoldingsAuthorityRead | None = None
     portfolio: PortfolioRead
     snapshot: SnapshotRead | None

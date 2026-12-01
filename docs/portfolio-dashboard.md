@@ -13,14 +13,26 @@ The page structure and interaction rationale are recorded in
 1. **Overview** leads with the canonical current portfolio value, position
    count, cash currencies, largest company exposure, valuation cutoff, holdings
    confirmation age, market/FX dates and important valuation or target gaps.
+   The revenue-by-country and technology charts use the marked value of positive
+   holdings in the portfolio currency. Cash is excluded. Each country receives
+   the holding value multiplied by its share of issuer-reported annual revenue.
+   Billing, ship-to and other attribution bases appear with the filing and fiscal
+   year-end in the slice detail. Regional totals, incomparable disclosures and
+   securities without look-through contribute to **Country unallocated**.
+   The technology chart assigns each company to one primary business category.
+   Selecting a slice shows its holdings, weights and sources. Coverage uses the
+   full value of priced holdings, including unclassified positions. The page also
+   identifies positions missing a valuation. The current-view API uses reviewed
+   issuer profiles in `exposure_geographies.json` and `exposure_technologies.json`.
+   New filings and new company classifications require a catalog review.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
    value, current weight and company target/gap where the API supplies them. The
    table sorts display rows only. Cash remains shown by original currency.
 3. **Allocation and exposure** shows API-provided company, standalone-listing
    and cash weights in one composition view, the largest accepted target gaps,
-   and source target revision. Sector, geography and business-model grouping
-   remain unavailable until canonical classifications support them.
+   and source target revision. Portfolio Overview provides the country and
+   primary-business breakdowns for invested securities.
 4. **Performance** is available on Home Overview, Portfolio Overview and the
    Portfolio Performance tab. The same interactive chart supports date inspection
    by touch, pointer and keyboard. Gain / loss, Return, Value and Drawdown have

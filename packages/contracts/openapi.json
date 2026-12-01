@@ -12987,6 +12987,117 @@
         "title": "ExpectedReturnMarketPriceRead",
         "type": "object"
       },
+      "ExposureBreakdown": {
+        "additionalProperties": false,
+        "properties": {
+          "coverage": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage",
+            "type": "number"
+          },
+          "slices": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureSlice"
+            },
+            "title": "Slices",
+            "type": "array"
+          },
+          "total_value": {
+            "minimum": 0.0,
+            "title": "Total Value",
+            "type": "number"
+          },
+          "unvalued_count": {
+            "minimum": 0.0,
+            "title": "Unvalued Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_value",
+          "coverage",
+          "unvalued_count",
+          "slices"
+        ],
+        "title": "ExposureBreakdown",
+        "type": "object"
+      },
+      "ExposureContributor": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "holding_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holding Share"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "ticker",
+          "weight",
+          "basis"
+        ],
+        "title": "ExposureContributor",
+        "type": "object"
+      },
       "ExposureCoverage": {
         "additionalProperties": false,
         "properties": {
@@ -13181,6 +13292,46 @@
           "evidence"
         ],
         "title": "ExposureHolding",
+        "type": "object"
+      },
+      "ExposureSlice": {
+        "additionalProperties": false,
+        "properties": {
+          "contributors": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureContributor"
+            },
+            "title": "Contributors",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "boolean"
+          },
+          "value": {
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "weight",
+          "value",
+          "unknown",
+          "contributors"
+        ],
+        "title": "ExposureSlice",
         "type": "object"
       },
       "ExposureTheme": {
@@ -31478,6 +31629,23 @@
         "title": "PortfolioCreate",
         "type": "object"
       },
+      "PortfolioExposures": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "$ref": "#/components/schemas/ExposureBreakdown"
+          },
+          "technology": {
+            "$ref": "#/components/schemas/ExposureBreakdown"
+          }
+        },
+        "required": [
+          "country",
+          "technology"
+        ],
+        "title": "PortfolioExposures",
+        "type": "object"
+      },
       "PortfolioLedgerAnchorRead": {
         "additionalProperties": false,
         "properties": {
@@ -31889,6 +32057,16 @@
             },
             "title": "Companies",
             "type": "array"
+          },
+          "exposures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioExposures"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fx_data_through": {
             "anyOf": [

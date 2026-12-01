@@ -1,0 +1,209 @@
+{
+  "AMS:ADYEN": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://investors.adyen.com/financials/2025",
+    "sourceLabel": "Adyen annual report, geographical breakdown, p. 167",
+    "basis": "Merchant billing location for non-interest revenue from customer contracts. The Netherlands accounts for €199,144k of €2,646,897k. The separate net-revenue measure is disclosed by region.",
+    "shares": {
+      "Netherlands": 0.0752367773
+    }
+  },
+  "AMS:ASML": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/937966/000162828026011378/asml-20251231.htm",
+    "sourceLabel": "ASML annual report, geographical information, p. 287",
+    "basis": "Total net sales by customer facility. Of €32,667.3m, China accounted for €9,519.7m, Taiwan €8,337.9m, South Korea €8,159.6m, the US €4,089.1m, Japan €1,420.9m, Singapore €608.4m and the Netherlands €4.7m.",
+    "shares": {
+      "China": 0.2914137379,
+      "Taiwan": 0.2552368883,
+      "South Korea": 0.2497788308,
+      "United States": 0.1251741038,
+      "Japan": 0.0434960955,
+      "Singapore": 0.0186241287,
+      "Netherlands": 0.0001438748
+    }
+  },
+  "CPH:NOVO-B": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://annualreport.novonordisk.com/2025/_assets/downloads/novo-nordisk-annual-report-2025.pdf#page=89",
+    "sourceLabel": "Novo Nordisk annual report, geographical areas, p. 89",
+    "basis": "Net sales by customer location. US sales were DKK 173,166m of DKK 309,064m. The issuer reports 99.1% outside Denmark, implying approximately 0.9% in Denmark. Region China includes mainland China, Hong Kong and Taiwan.",
+    "shares": {
+      "United States": 0.5602917195,
+      "Denmark": 0.009
+    }
+  },
+  "NASDAQ:AMD": {
+    "period": "2025-12-27",
+    "sourceUrl": "https://ir.amd.com/financial-information/sec-filings/content/0000002488-26-000018/0000002488-26-000018.pdf#page=75",
+    "sourceLabel": "AMD Form 10-K, geographic sales, Note 4",
+    "basis": "Customer billing location. Of $34,639m, $11,363m was billed in the US, $7,751m in China including Hong Kong, $5,186m in Taiwan and $4,284m in Singapore.",
+    "shares": {
+      "United States": 0.3280406478,
+      "China": 0.2237651202,
+      "Taiwan": 0.1497156384,
+      "Singapore": 0.1236756257
+    }
+  },
+  "NASDAQ:AMZN": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+    "sourceLabel": "Amazon Form 10-K, net sales by country, p. 69",
+    "basis": "Country-specific stores and the selling entity for AWS. Of $716,924m, the US accounted for $489,657m, Germany $45,900m, the UK $43,212m and Japan $30,688m.",
+    "shares": {
+      "United States": 0.682997082,
+      "Germany": 0.0640235227,
+      "United Kingdom": 0.0602741713,
+      "Japan": 0.0428050951
+    }
+  },
+  "NASDAQ:BKNG": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1075531/000130817926000312/bkng015295_ars.pdf#page=84",
+    "sourceLabel": "Booking Holdings annual report, Note 17",
+    "basis": "The geographic disclosure follows the group entity processing the booking. It can classify a US guest booking a US hotel as non-US. Customer and destination countries cannot be allocated using this table.",
+    "shares": {}
+  },
+  "NASDAQ:CELH": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000024/celh-20251231.htm",
+    "sourceLabel": "Celsius Form 10-K, geographic revenue, Note 4",
+    "basis": "Reported geographic revenue groups the United States and Canada into North America. The other regions also span multiple countries.",
+    "shares": {}
+  },
+  "NASDAQ:CPRT": {
+    "period": "2026-07-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/900075/000119312526405731/cprt-20260731.htm",
+    "sourceLabel": "Copart Form 10-K, geographic segments, Note 14",
+    "basis": "US and international figures identify the operating segment selling a vehicle or providing services. Cross-border buyers prevent a customer-country allocation from this table.",
+    "shares": {}
+  },
+  "NASDAQ:DLO": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1846832/000207097926000113/dlo-20251231.htm",
+    "sourceLabel": "dLocal Form 20-F, disaggregated revenue, pp. F-25–26",
+    "basis": "Country in which end users made payments. Of $1,093,587k, Brazil accounted for $207,187k, Mexico $183,036k, Argentina $161,091k and Egypt $59,737k.",
+    "shares": {
+      "Brazil": 0.1894563487,
+      "Mexico": 0.1673721432,
+      "Argentina": 0.1473051527,
+      "Egypt": 0.0546248264
+    }
+  },
+  "NASDAQ:GOOGL": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm",
+    "sourceLabel": "Alphabet Form 10-K, revenue, Note 2",
+    "basis": "Customer addresses. US revenue was $194,229m of $402,836m consolidated revenue. The other geographic categories are regions.",
+    "shares": {
+      "United States": 0.4821540279
+    }
+  },
+  "NASDAQ:ISRG": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000010/isrg-20251231.htm",
+    "sourceLabel": "Intuitive Surgical Form 10-K, revenue, Note 5",
+    "basis": "External customer location. US revenue was $6,815.8m of $10,064.7m.",
+    "shares": {
+      "United States": 0.6771985255
+    }
+  },
+  "NASDAQ:MELI": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000006/meli-20251231.htm",
+    "sourceLabel": "MercadoLibre Form 10-K, revenue by country, p. 109",
+    "basis": "Commerce and fintech revenues including financial income by geographic reporting segment. Brazil accounted for $15,201m, Mexico $6,475m and Argentina $5,962m of $28,893m.",
+    "shares": {
+      "Brazil": 0.5261135915,
+      "Mexico": 0.2241027238,
+      "Argentina": 0.2063475582
+    }
+  },
+  "NASDAQ:MORN": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000013/morn-20251231.htm",
+    "sourceLabel": "Morningstar Form 10-K, geographic area information, p. 84",
+    "basis": "Geography of the sale contract. Of $2,445.5m, the US accounted for $1,754.9m, the UK $189.8m, Canada $154.9m and Australia $65.3m.",
+    "shares": {
+      "United States": 0.717603762,
+      "United Kingdom": 0.0776119403,
+      "Canada": 0.0633408301,
+      "Australia": 0.0267021059
+    }
+  },
+  "NASDAQ:MSFT": {
+    "period": "2026-06-30",
+    "sourceUrl": "https://www.microsoft.com/investor/reports/ar26/",
+    "sourceLabel": "Microsoft annual report, geographic revenue",
+    "basis": "Customer location. The $170,794m US figure includes OEM and certain multinational billings whose origin Microsoft cannot establish. Worldwide revenue was $331,839m.",
+    "shares": {
+      "United States": 0.5146893524
+    }
+  },
+  "NYSE:HIMS": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000022/hims-20251231.htm",
+    "sourceLabel": "Hims & Hers Form 10-K, revenue by geography",
+    "basis": "The issuer assigns geographic revenue by operating jurisdiction of consolidated legal entities. This table does not identify customer countries.",
+    "shares": {}
+  },
+  "NYSE:MA": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000013/ma-20251231.htm",
+    "sourceLabel": "Mastercard Form 10-K, geographic markets, Note 22",
+    "basis": "Mastercard attributed approximately 29% of net revenue to the US, based on the location of the card issuer, merchant acquirer or service customer.",
+    "shares": {
+      "United States": 0.29
+    }
+  },
+  "NYSE:MSCI": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000011/msci-20251231.htm",
+    "sourceLabel": "MSCI Form 10-K, operating revenues by geography, p. 94",
+    "basis": "Primarily the ultimate customer's shipping address. Of $3,134,459k, the US accounted for $1,267,406k, the UK $543,481k and Japan $127,611k.",
+    "shares": {
+      "United States": 0.4043460131,
+      "United Kingdom": 0.173389092,
+      "Japan": 0.0407122888
+    }
+  },
+  "NYSE:RDDT": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000022/rddt-20251231.htm",
+    "sourceLabel": "Reddit Form 10-K, revenue, Note 3",
+    "basis": "Customer billing address. US revenue was $1,785,554k of $2,202,506k. Advertising customers can serve audiences in other countries.",
+    "shares": {
+      "United States": 0.8106920027
+    }
+  },
+  "NYSE:SPGI": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000013/spgi-20251231.htm",
+    "sourceLabel": "S&P Global Form 10-K, geographic information, p. 121",
+    "basis": "The geographic table describes reporting operations and eliminates intercompany sales. It does not specify a customer-country basis.",
+    "shares": {}
+  },
+  "NYSE:TSM": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://investor.tsmc.com/sites/ir/financial-report/2025/TSMC%202025Q4%20Consolidated%20Financial%20Statements_E_1.pdf#page=56",
+    "sourceLabel": "TSMC consolidated financial statements, net revenue, Note 21",
+    "basis": "Primarily the headquarters of the customer. Of NT$3,809,054,272k, the US accounted for NT$2,834,692,138k, China NT$327,502,739k, Taiwan NT$299,445,782k and Japan NT$150,427,931k.",
+    "shares": {
+      "United States": 0.7441984114,
+      "China": 0.0859800663,
+      "Taiwan": 0.0786142073,
+      "Japan": 0.0394921994
+    }
+  },
+  "NYSE:UBER": {
+    "period": "2025-12-31",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1543151/000155278126000148/e26089_uber-ars.pdf#page=119",
+    "sourceLabel": "Uber annual report, geographic information, Note 13",
+    "basis": "Trip, shipment or meal-delivery location. Of $52,017m, the US accounted for $23,771m and the UK $10,609m. Canada's $2,698m is the US and Canada total ($26,469m) less the US.",
+    "shares": {
+      "United States": 0.4569852164,
+      "United Kingdom": 0.203952554,
+      "Canada": 0.0518676587
+    }
+  }
+}

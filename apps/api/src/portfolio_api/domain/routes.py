@@ -122,6 +122,7 @@ from portfolio_api.market_data_ingestion import CROSSWALK_PATH
 from portfolio_api.market_expectations import MarketExpectationsResult
 from portfolio_api.model_migration_status import company_model_migration_status
 from portfolio_api.portfolio_decisions import HoldingDecision, portfolio_decisions
+from portfolio_api.portfolio_exposures import portfolio_exposures
 from portfolio_api.portfolio_sheet_sync import (
     PortfolioSheetPublishError,
     publish_portfolio_state,
@@ -2735,7 +2736,10 @@ def get_overview(
     ] = None,
 ) -> s.PortfolioOverview:
     _validate_market_cutoffs(as_of, None)
-    return q.overview(db, portfolio_id, as_of)
+    overview = q.overview(db, portfolio_id, as_of)
+    if as_of is None and overview.snapshot and overview.snapshot.completeness == "COMPLETE":
+        overview.exposures = portfolio_exposures(overview)
+    return overview
 
 
 @router.get("/portfolios/{portfolio_id}/holding-snapshots", response_model=list[s.SnapshotRead])

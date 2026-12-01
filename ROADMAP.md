@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+Portfolio Overview now shows revenue by country and primary technology or business exposure. Each chart links position-value contributions to issuer disclosures and identifies undisclosed revenue, unclassified securities and missing valuations. The next coverage update is a review of newer annual geographic disclosures. [Portfolio dashboard](docs/portfolio-dashboard.md)
+
 The December 1 [portfolio update](docs/portfolio-dashboard.md) brings the performance chart to Overview and Portfolio. It distinguishes gains, value, relative returns and maximum observed drawdown for covered securities and the whole account. Holdings confirmation accepts decimal commas, uses the API clock, and keeps edits visible after a rejected submission. Desktop and mobile tests cover both workflows. After release, verify an investor-confirmed snapshot and the dated security history against its reviewed publication. Cash-inclusive returns require reconciled account values and external flows.
 
 The [in-app investor agents](docs/investor-agents.md) connect an accepted model to price-implied growth and margin, and connect positive holdings to shared economic dependencies. Their first manual run enrolls a model or portfolio for automatic updates. The combined milestone includes an append-only result history and a guarded PostgreSQL migration. Release verification starts with Adyen and the semiconductor exposure view, then checks a changed-source receipt on each.
