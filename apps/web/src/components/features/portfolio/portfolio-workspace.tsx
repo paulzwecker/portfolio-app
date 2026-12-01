@@ -301,7 +301,9 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       )}
       {section === "models" && <PortfolioModels id={id} />}
       {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
-      {section === "performance" && <PortfolioPerformanceSection id={id} />}
+      {(section === "overview" || section === "performance") && (
+        <PortfolioPerformanceSection overview={view} />
+      )}
       <div hidden={section !== "holdings"}>
         <PortfolioHoldingsSection
           overview={view}

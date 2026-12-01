@@ -29,6 +29,69 @@
         "title": "AcceptedAssumption",
         "type": "object"
       },
+      "AccountPerformancePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Return"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "net_gain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Gain"
+          },
+          "portfolio_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Value"
+          }
+        },
+        "required": [
+          "day",
+          "portfolio_value",
+          "net_gain",
+          "cumulative_return",
+          "drawdown"
+        ],
+        "title": "AccountPerformancePoint",
+        "type": "object"
+      },
       "Actor": {
         "enum": [
           "LOCAL_USER",
@@ -17934,6 +17997,13 @@
       "GainHistory": {
         "additionalProperties": false,
         "properties": {
+          "account_points": {
+            "items": {
+              "$ref": "#/components/schemas/AccountPerformancePoint"
+            },
+            "title": "Account Points",
+            "type": "array"
+          },
           "closed_positions": {
             "minimum": 0.0,
             "title": "Closed Positions",
@@ -17955,7 +18025,6 @@
             "items": {
               "$ref": "#/components/schemas/GainPoint"
             },
-            "minItems": 1,
             "title": "Points",
             "type": "array"
           },
@@ -17986,6 +18055,39 @@
       "GainPoint": {
         "additionalProperties": false,
         "properties": {
+          "covered_cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Cumulative Return"
+          },
+          "covered_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Drawdown"
+          },
+          "covered_market_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Market Value"
+          },
           "day": {
             "format": "date",
             "title": "Day",
@@ -18001,6 +18103,28 @@
               }
             ],
             "title": "Gain"
+          },
+          "gain_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Drawdown"
+          },
+          "return_on_purchases": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return On Purchases"
           }
         },
         "required": [
@@ -41488,72 +41612,6 @@
         "title": "SharedExposuresResult",
         "type": "object"
       },
-      "SnapshotCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "actor": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "cash_positions": {
-            "items": {
-              "$ref": "#/components/schemas/CashInput-Input"
-            },
-            "maxItems": 100,
-            "title": "Cash Positions",
-            "type": "array"
-          },
-          "completeness": {
-            "enum": [
-              "COMPLETE",
-              "PARTIAL",
-              "UNAVAILABLE"
-            ],
-            "title": "Completeness",
-            "type": "string"
-          },
-          "effective_at": {
-            "format": "date-time",
-            "title": "Effective At",
-            "type": "string"
-          },
-          "positions": {
-            "items": {
-              "$ref": "#/components/schemas/PositionInput-Input"
-            },
-            "maxItems": 1000,
-            "title": "Positions",
-            "type": "array"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source"
-          }
-        },
-        "required": [
-          "actor",
-          "reason",
-          "effective_at",
-          "completeness",
-          "positions"
-        ],
-        "title": "SnapshotCreate",
-        "type": "object"
-      },
       "SnapshotRead": {
         "additionalProperties": false,
         "properties": {
@@ -41636,6 +41694,81 @@
           "recorded_at"
         ],
         "title": "SnapshotRead",
+        "type": "object"
+      },
+      "SnapshotRecordRequest": {
+        "additionalProperties": false,
+        "description": "A confirmation made now uses API time; dated observations keep their original instant.",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "cash_positions": {
+            "items": {
+              "$ref": "#/components/schemas/CashInput-Input"
+            },
+            "maxItems": 100,
+            "title": "Cash Positions",
+            "type": "array"
+          },
+          "completeness": {
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Completeness",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "const": "now",
+                "type": "string"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionInput-Input"
+            },
+            "maxItems": 1000,
+            "title": "Positions",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "actor",
+          "reason",
+          "effective_at",
+          "completeness",
+          "positions"
+        ],
+        "title": "SnapshotRecordRequest",
         "type": "object"
       },
       "SourceDocumentCreate": {
@@ -53037,7 +53170,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SnapshotCreate"
+                "$ref": "#/components/schemas/SnapshotRecordRequest"
               }
             }
           },

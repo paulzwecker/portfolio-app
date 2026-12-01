@@ -2710,21 +2710,11 @@ def post_portfolio(value: s.PortfolioCreate, db: Db) -> s.PortfolioRead:
 
 @router.get("/portfolios/{portfolio_id}/gain-history", response_model=s.GainHistory | None)
 def get_gain_history(portfolio_id: UUID, db: Db) -> s.GainHistory | None:
-    from portfolio_api.domain.models import PortfolioGainHistory
+    from portfolio_api.portfolio_performance import performance_history
 
-    operations.portfolio(db, portfolio_id)
-    row = db.scalar(
-        select(PortfolioGainHistory)
-        .where(PortfolioGainHistory.portfolio_id == portfolio_id)
-        .order_by(PortfolioGainHistory.recorded_at.desc())
-        .limit(1)
+    return performance_history(
+        db, portfolio_id, operations.portfolio(db, portfolio_id).base_currency
     )
-    if row is None:
-        return None
-    history = s.GainHistory.model_validate(row.report)
-    if history.portfolio_id != portfolio_id:
-        raise ValueError("Published history identity mismatch")
-    return history
 
 
 @router.get("/portfolios/{portfolio_id}/decisions", response_model=list[HoldingDecision])
@@ -2908,7 +2898,7 @@ def post_ledger_publication(
 @router.post(
     "/portfolios/{portfolio_id}/holding-snapshots", response_model=s.SnapshotRead, status_code=201
 )
-def post_snapshot(portfolio_id: UUID, value: s.SnapshotCreate, db: Db) -> s.SnapshotRead:
+def post_snapshot(portfolio_id: UUID, value: s.SnapshotRecordRequest, db: Db) -> s.SnapshotRead:
     return q.snapshot_read(db, operations.record_holdings(db, portfolio_id, value))
 
 

@@ -3346,13 +3346,40 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
     array(v.provisional, string) &&
     array(v.excluded, string) &&
     Array.isArray(v.points) &&
-    v.points.length > 0 &&
+    (v.points.length > 0 ||
+      (Array.isArray(v.account_points) && v.account_points.length > 0)) &&
     v.points.every(
       (point: unknown) =>
         isRecord(point) &&
         timestamp(point.day) &&
-        nullableSignedDecimal(point.gain),
-    )
+        nullableSignedDecimal(point.gain) &&
+        (point.covered_market_value === undefined ||
+          nullableDecimal(point.covered_market_value)) &&
+        (point.return_on_purchases === undefined ||
+          nullableSignedDecimal(point.return_on_purchases)) &&
+        (point.covered_cumulative_return === undefined ||
+          nullableSignedDecimal(point.covered_cumulative_return)) &&
+        (point.covered_drawdown === undefined ||
+          (nullableSignedDecimal(point.covered_drawdown) &&
+            (point.covered_drawdown === null ||
+              Number(point.covered_drawdown) <= 0))) &&
+        (point.gain_drawdown === undefined ||
+          (nullableSignedDecimal(point.gain_drawdown) &&
+            (point.gain_drawdown === null ||
+              Number(point.gain_drawdown) <= 0))),
+    ) &&
+    (v.account_points === undefined ||
+      array(
+        v.account_points,
+        (point) =>
+          isRecord(point) &&
+          timestamp(point.day) &&
+          nullableSignedDecimal(point.portfolio_value) &&
+          nullableSignedDecimal(point.net_gain) &&
+          nullableSignedDecimal(point.cumulative_return) &&
+          nullableSignedDecimal(point.drawdown) &&
+          (point.drawdown === null || Number(point.drawdown) <= 0),
+      ))
   );
 }
 

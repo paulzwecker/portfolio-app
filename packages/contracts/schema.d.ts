@@ -3097,6 +3097,22 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** AccountPerformancePoint */
+        AccountPerformancePoint: {
+            /** Cumulative Return */
+            cumulative_return: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Drawdown */
+            drawdown: string | null;
+            /** Net Gain */
+            net_gain: string | null;
+            /** Portfolio Value */
+            portfolio_value: string | null;
+        };
         /**
          * Actor
          * @enum {string}
@@ -8432,6 +8448,8 @@ export interface components {
         };
         /** GainHistory */
         GainHistory: {
+            /** Account Points */
+            account_points?: components["schemas"]["AccountPerformancePoint"][];
             /** Closed Positions */
             closed_positions: number;
             /** Excluded */
@@ -8450,6 +8468,12 @@ export interface components {
         };
         /** GainPoint */
         GainPoint: {
+            /** Covered Cumulative Return */
+            covered_cumulative_return?: string | null;
+            /** Covered Drawdown */
+            covered_drawdown?: string | null;
+            /** Covered Market Value */
+            covered_market_value?: string | null;
             /**
              * Day
              * Format: date
@@ -8457,6 +8481,10 @@ export interface components {
             day: string;
             /** Gain */
             gain: string | null;
+            /** Gain Drawdown */
+            gain_drawdown?: string | null;
+            /** Return On Purchases */
+            return_on_purchases?: string | null;
         };
         /** GoogleSheetsAgentWorkPublishRead */
         GoogleSheetsAgentWorkPublishRead: {
@@ -16118,28 +16146,6 @@ export interface components {
             /** Valuation As Of */
             valuation_as_of: string | null;
         };
-        /** SnapshotCreate */
-        SnapshotCreate: {
-            actor: components["schemas"]["Actor"];
-            /** Cash Positions */
-            cash_positions?: components["schemas"]["CashInput-Input"][];
-            /**
-             * Completeness
-             * @enum {string}
-             */
-            completeness: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
-            /**
-             * Effective At
-             * Format: date-time
-             */
-            effective_at: string;
-            /** Positions */
-            positions: components["schemas"]["PositionInput-Input"][];
-            /** Reason */
-            reason: string;
-            /** Source */
-            source?: string | null;
-        };
         /** SnapshotRead */
         SnapshotRead: {
             actor: components["schemas"]["Actor"];
@@ -16174,6 +16180,28 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /** Source */
+            source?: string | null;
+        };
+        /**
+         * SnapshotRecordRequest
+         * @description A confirmation made now uses API time; dated observations keep their original instant.
+         */
+        SnapshotRecordRequest: {
+            actor: components["schemas"]["Actor"];
+            /** Cash Positions */
+            cash_positions?: components["schemas"]["CashInput-Input"][];
+            /**
+             * Completeness
+             * @enum {string}
+             */
+            completeness: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+            /** Effective At */
+            effective_at: string | "now";
+            /** Positions */
+            positions: components["schemas"]["PositionInput-Input"][];
+            /** Reason */
+            reason: string;
             /** Source */
             source?: string | null;
         };
@@ -21890,7 +21918,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SnapshotCreate"];
+                "application/json": components["schemas"]["SnapshotRecordRequest"];
             };
         };
         responses: {

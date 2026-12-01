@@ -228,6 +228,17 @@ class SnapshotCreate(AuditInput):
         return self
 
 
+class SnapshotRecordRequest(SnapshotCreate):
+    """A confirmation made now uses API time; dated observations keep their original instant."""
+
+    @field_validator(
+        "effective_at", mode="before", json_schema_input_type=datetime | Literal["now"]
+    )
+    @classmethod
+    def confirmation_time(cls, value: object) -> object:
+        return datetime.now(UTC) if value == "now" else value
+
+
 class SnapshotRead(SnapshotCreate):
     cash_positions: list[CashInput] = Field(...)
     id: UUID
@@ -265,6 +276,19 @@ class TargetRead(TargetCreate):
 class GainPoint(Contract):
     day: date
     gain: FixedDecimal | None
+    gain_drawdown: FixedDecimal | None = None
+    covered_market_value: FixedDecimal | None = None
+    return_on_purchases: FixedDecimal | None = None
+    covered_cumulative_return: FixedDecimal | None = None
+    covered_drawdown: FixedDecimal | None = None
+
+
+class AccountPerformancePoint(Contract):
+    day: date
+    portfolio_value: FixedDecimal | None
+    net_gain: FixedDecimal | None
+    cumulative_return: FixedDecimal | None
+    drawdown: FixedDecimal | None
 
 
 class GainHistory(Contract):
@@ -273,13 +297,14 @@ class GainHistory(Contract):
     closed_positions: int = Field(ge=0)
     provisional: list[str]
     excluded: list[str]
-    points: list[GainPoint] = Field(min_length=1)
+    points: list[GainPoint]
+    account_points: list[AccountPerformancePoint] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def ordered(self) -> Self:
-        days = [p.day for p in self.points]
-        if days != sorted(set(days)):
-            raise ValueError("Expected unique chronological gain points")
+        for days in ([p.day for p in self.points], [p.day for p in self.account_points]):
+            if days != sorted(set(days)):
+                raise ValueError("Expected unique chronological performance points")
         return self
 
 
