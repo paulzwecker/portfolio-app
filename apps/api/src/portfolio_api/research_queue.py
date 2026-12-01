@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from portfolio_api import narrative_review_work
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.lifecycle_history import lifecycle_events_at
 from portfolio_api.domain.models import (
@@ -408,8 +409,13 @@ def _derive_tasks(
             )
         )
     )
+    # Linked model conditions have their own bounded scope. One such condition
+    # cannot stand in for the company's overall investment thesis.
+    narrative_rows = [row for row in thesis_rows if row.stream_key.startswith("model-narrative:")]
     thesis_current: dict[tuple[UUID, str], InvestmentThesisRevision] = {}
     for thesis_revision in thesis_rows:
+        if thesis_revision.stream_key.startswith("model-narrative:"):
+            continue
         thesis_current.setdefault(
             (thesis_revision.company_id, thesis_revision.stream_key), thesis_revision
         )
@@ -1416,6 +1422,22 @@ def _derive_tasks(
                     recorded_at=trigger.source_recorded_at,
                 )
             ],
+        )
+
+    for work in narrative_review_work.narrative_work(
+        session, cutoff, active_models, narrative_rows, docs
+    ):
+        add(
+            work.company_id,
+            work.task_type,
+            work.stream,
+            work.condition,
+            title=work.title,
+            reason=work.reason,
+            trigger_rule="Reassess the model condition when its sources or linked input change.",
+            judgment_required=True,
+            owner_workflow="RESEARCH_AGENT",
+            sources=work.sources,
         )
 
     return list(tasks.values()), companies

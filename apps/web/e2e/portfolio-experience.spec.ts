@@ -33,10 +33,41 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
           excluded: [],
           provisional: ["TEST"],
           points: [
-            { day: "2023-09-20", gain: "-12.50" },
-            { day: "2024-01-01", gain: "-2.50" },
-            { day: "2024-01-02", gain: null },
-            { day: "2024-01-03", gain: "5.00" },
+            { day: "2023-09-20", gain: "-12.50", gain_drawdown: "-12.50" },
+            { day: "2024-01-01", gain: "-2.50", gain_drawdown: "-2.50" },
+            { day: "2024-01-02", gain: null, gain_drawdown: null },
+            {
+              day: "2024-01-03",
+              gain: "5.00",
+              gain_drawdown: "0",
+              return_on_purchases: "0.0025",
+              covered_cumulative_return: "0.11",
+              covered_drawdown: "-0.03",
+              covered_market_value: "1035",
+            },
+          ],
+          account_points: [
+            {
+              day: "2024-01-01",
+              portfolio_value: "1200",
+              net_gain: "200",
+              cumulative_return: "0.20",
+              drawdown: "0",
+            },
+            {
+              day: "2024-01-02",
+              portfolio_value: "1080",
+              net_gain: "80",
+              cumulative_return: "0.08",
+              drawdown: "-0.10",
+            },
+            {
+              day: "2024-01-03",
+              portfolio_value: "1140",
+              net_gain: "140",
+              cumulative_return: "0.14",
+              drawdown: "-0.05",
+            },
           ],
         },
       }),
@@ -100,14 +131,74 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     sections.getByRole("link", { name: "Overview", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByRole("heading", { name: "Cumulative security gain / loss" }),
-  ).toHaveCount(0);
+    page.getByRole("heading", { name: "Portfolio performance" }),
+  ).toBeVisible();
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  await chart.getByRole("button", { name: "Account €", exact: true }).click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /€140\.00/,
+  );
+  await chart.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /14%/,
+  );
+  await chart
+    .getByRole("button", { name: "Securities %", exact: true })
+    .click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /11%/,
+  );
+  await chart
+    .getByRole("button", { name: "Gain on purchases %", exact: true })
+    .click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /0\.25%/,
+  );
+  await chart.getByRole("button", { name: "Value", exact: true }).click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /€1,140\.00/,
+  );
+  await chart
+    .getByRole("button", { name: "Securities €", exact: true })
+    .click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /€1,035\.00/,
+  );
+  await chart.getByRole("button", { name: "Drawdown", exact: true }).click();
+  await expect(
+    chart.getByRole("button", { name: "Account %", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByText("-10%", { exact: true }).first()).toBeVisible();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /-5%/,
+  );
+  await chart
+    .getByRole("button", { name: "Securities %", exact: true })
+    .click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /-3%/,
+  );
+  await chart
+    .getByRole("button", { name: "Security gains €", exact: true })
+    .click();
+  await expect(
+    chart.getByText("-€12.50", { exact: true }).first(),
+  ).toBeVisible();
   await sections
     .getByRole("link", { name: "Performance", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Cumulative security gain / loss" }),
+    page.getByRole("heading", { name: "Portfolio performance" }),
   ).toBeVisible();
+  await chart.getByRole("button", { name: "Gain / loss", exact: true }).click();
   const slider = page.getByRole("slider", {
     name: "Inspect a performance date",
   });

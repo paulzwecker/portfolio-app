@@ -4753,7 +4753,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
     valuation_gaps: [],
   };
   let currentOverview = overview;
-  const postedHoldings: { value?: Record<string, unknown> } = {};
+  const postedHoldings: Record<string, unknown>[] = [];
   const confirmedSnapshotId = "dddddddd-dddd-4ddd-8ddd-ddddddddddde";
   const emptyRanks = () =>
     companyRankingCurrent.current.map((rank) => ({
@@ -4797,12 +4797,20 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
         return;
       }
       const body = route.request().postDataJSON() as Record<string, unknown>;
-      postedHoldings.value = body;
+      postedHoldings.push(body);
+      if (postedHoldings.length === 1) {
+        await route.fulfill({
+          status: 422,
+          json: { detail: "Check the quantity in position 1." },
+        });
+        return;
+      }
       const confirmedSnapshot = {
         ...currentOverview.snapshot,
         id: confirmedSnapshotId,
         ...body,
-        recorded_at: new Date().toISOString(),
+        effective_at: currentTime,
+        recorded_at: currentTime,
       } as NonNullable<Overview["snapshot"]>;
       currentOverview = {
         ...currentOverview,
@@ -4970,20 +4978,41 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   await expect(page.getByLabel("Quantity for EXM")).toHaveValue("10");
   await expect(page.getByLabel("Quantity for AMD")).toHaveValue("2");
   await expect(page.getByLabel("Cash balance in USD")).toHaveValue("100");
-  await page.getByLabel("Quantity for EXM").fill("12");
+  await page.clock.setFixedTime(new Date("2040-01-02T12:00:00Z"));
+  const confirm = page.getByLabel(
+    /I have reviewed these share quantities and currency balances/,
+  );
+  const append = page.getByRole("button", {
+    name: "Append confirmed snapshot",
+  });
+  await page.getByLabel("Quantity for EXM").fill("12,125");
   await page.getByLabel("Cash balance in USD").fill("125");
-  await page
-    .getByLabel(/I have reviewed these share quantities and currency balances/)
-    .check();
-  await page.getByRole("button", { name: "Append confirmed snapshot" }).click();
+  await confirm.check();
+  await append.click();
+  await expect(
+    page.locator("#holdings-confirmation").getByRole("alert"),
+  ).toContainText("Check the quantity in position 1.");
+  expect(postedHoldings[0]).toMatchObject({
+    effective_at: "now",
+    positions: [
+      { listing_id: listingId, quantity: "12.125" },
+      { listing_id: untargetedListingId, quantity: "2" },
+    ],
+  });
+  await expect(page.getByLabel("Quantity for EXM")).toHaveValue("12,125");
+  await expect(page.getByLabel("Cash balance in USD")).toHaveValue("125");
+  await page.getByLabel("Quantity for EXM").fill("12");
+  await expect(append).toBeDisabled();
+  await confirm.check();
+  await append.click();
   await expect(
     page.getByRole("status").filter({ hasText: "Holdings confirmed." }),
   ).toBeVisible();
-  const savedPayload = postedHoldings.value;
-  expect(savedPayload).not.toBeNull();
-  if (!savedPayload) throw new Error("Holdings request was not captured.");
+  expect(postedHoldings).toHaveLength(2);
+  const savedPayload = postedHoldings[1];
   expect(savedPayload).toMatchObject({
     completeness: "COMPLETE",
+    effective_at: "now",
     positions: [
       { listing_id: listingId, quantity: "12" },
       { listing_id: untargetedListingId, quantity: "2" },

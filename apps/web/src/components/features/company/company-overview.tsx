@@ -15,11 +15,11 @@ import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyExecutionPace,
   isCompanyExpectedReturnHistory,
-  isCompanyInvestmentThesis,
   isCompanyModelOutputsCurrent,
   isScoreCurrents,
   lifecycleStates,
@@ -151,10 +151,7 @@ export function CompanyOverview({
     `companies/${encodeURIComponent(companyId)}/scores/current`,
     isScoreCurrents,
   );
-  const thesis = useResearch(
-    `companies/${encodeURIComponent(companyId)}/thesis`,
-    isCompanyInvestmentThesis,
-  );
+  const thesis = useCompanyThesis(companyId);
   const expectedState = useResearch(
     `companies/${encodeURIComponent(companyId)}/expected-return-history`,
     isCompanyExpectedReturnHistory,

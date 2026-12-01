@@ -1,0 +1,128 @@
+{
+  "AMS:ADYEN": {
+    "category": "Payments",
+    "sourceUrl": "https://www.adyen.com/press-and-media/adyen-publishes-q3-2026-business-update-6r9vz0",
+    "sourceLabel": "Adyen Q3 2026 business update",
+    "basis": "Adyen provides merchant payment processing and acquiring through its financial technology platform."
+  },
+  "NASDAQ:AMD": {
+    "category": "Semiconductors & equipment",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+    "sourceLabel": "AMD September 2026 Form 10-Q",
+    "basis": "AMD supplies processors and accelerators for data centers, PCs and embedded systems."
+  },
+  "NASDAQ:AMZN": {
+    "category": "Commerce & marketplaces",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm",
+    "sourceLabel": "Amazon September 2026 Form 10-Q, net sales by group",
+    "basis": "Online stores and third-party seller services anchor this classification. AWS and advertising are additional businesses."
+  },
+  "AMS:ASML": {
+    "category": "Semiconductors & equipment",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+    "sourceLabel": "ASML Q3 2026 financial results",
+    "basis": "ASML sells lithography systems and supports the installed equipment used in chip manufacturing."
+  },
+  "NASDAQ:BKNG": {
+    "category": "Travel & mobility platforms",
+    "sourceUrl": "https://www.bookingholdings.com/about/factsheet/",
+    "sourceLabel": "Booking Holdings corporate factsheet, overview",
+    "basis": "Booking.com and the group's other online travel brands connect travelers with accommodation and travel services."
+  },
+  "NASDAQ:CELH": {
+    "category": "Beverages",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000062/celh-20260930.htm",
+    "sourceLabel": "Celsius September 2026 Form 10-Q, business overview",
+    "basis": "Celsius markets and distributes energy drinks and other beverages."
+  },
+  "NASDAQ:CPRT": {
+    "category": "Commerce & marketplaces",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/900075/000119312526387902/cprt-ex99_1.htm",
+    "sourceLabel": "Copart FY2026 results, About Copart",
+    "basis": "Copart operates online vehicle auctions and provides the associated physical remarketing services."
+  },
+  "NASDAQ:DLO": {
+    "category": "Payments",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000037/ex_991-dlocalxearningsxres.htm",
+    "sourceLabel": "dLocal Q3 2026 results",
+    "basis": "dLocal processes merchant payments and payouts across emerging markets."
+  },
+  "NASDAQ:GOOGL": {
+    "category": "Digital advertising & media",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
+    "sourceLabel": "Alphabet September 2026 Form 10-Q, revenues",
+    "basis": "Google Search and YouTube advertising anchor this classification. Google Cloud is a separate business."
+  },
+  "NYSE:HIMS": {
+    "category": "Health technology",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000246/hims-20260930.htm",
+    "sourceLabel": "Hims & Hers September 2026 Form 10-Q, business overview",
+    "basis": "Hims & Hers offers healthcare through a digital platform connecting customers with providers and personalized treatment."
+  },
+  "NASDAQ:ISRG": {
+    "category": "Health technology",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000071/isrg-20260930.htm",
+    "sourceLabel": "Intuitive September 2026 Form 10-Q, business overview",
+    "basis": "Intuitive sells robotic surgical systems, instruments and services for minimally invasive procedures."
+  },
+  "NYSE:MA": {
+    "category": "Payments",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000124/ma-20260930.htm",
+    "sourceLabel": "Mastercard September 2026 Form 10-Q, net revenue",
+    "basis": "Mastercard operates a payments network and sells related services to its participants."
+  },
+  "NASDAQ:MELI": {
+    "category": "Commerce & marketplaces",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000029/meli-20260930.htm",
+    "sourceLabel": "MercadoLibre September 2026 Form 10-Q, commerce and fintech revenues",
+    "basis": "MercadoLibre runs a commerce marketplace, logistics services and Mercado Pago. The single category represents its commerce business."
+  },
+  "NASDAQ:MORN": {
+    "category": "Financial data & analytics",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000054/morn-20260930.htm",
+    "sourceLabel": "Morningstar September 2026 Form 10-Q, segment results",
+    "basis": "Morningstar supplies investment data, research and decision software through platforms including Morningstar Direct."
+  },
+  "NYSE:MSCI": {
+    "category": "Financial data & analytics",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000056/msci-20260930.htm",
+    "sourceLabel": "MSCI September 2026 Form 10-Q, segment results",
+    "basis": "MSCI supplies investment indexes and portfolio analytics to investors and asset managers."
+  },
+  "NASDAQ:MSFT": {
+    "category": "Software & cloud",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm",
+    "sourceLabel": "Microsoft September 2026 Form 10-Q, segment results",
+    "basis": "Microsoft sells productivity software and cloud infrastructure alongside devices, gaming and other products."
+  },
+  "CPH:NOVO-B": {
+    "category": "Biopharmaceuticals",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/353278/000162828026069805/caq32026.htm",
+    "sourceLabel": "Novo Nordisk nine-month 2026 results, sales by therapy area",
+    "basis": "Novo Nordisk develops and sells medicines for diabetes, obesity and other chronic conditions."
+  },
+  "NYSE:RDDT": {
+    "category": "Digital advertising & media",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000116/rddt-20260930.htm",
+    "sourceLabel": "Reddit September 2026 Form 10-Q, revenue",
+    "basis": "Reddit earns advertising revenue from its online community platform and also licenses data."
+  },
+  "NYSE:SPGI": {
+    "category": "Financial data & analytics",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000058/spgi-20260930.htm",
+    "sourceLabel": "S&P Global September 2026 Form 10-Q, segment results",
+    "basis": "S&P Global provides credit ratings, market intelligence, benchmarks and indexes."
+  },
+  "NYSE:TSM": {
+    "category": "Semiconductors & equipment",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000726/a3q26e_withguidancexfinal.htm",
+    "sourceLabel": "TSMC Q3 2026 results, wafer revenue by technology",
+    "basis": "TSMC manufactures semiconductor wafers for customers across multiple process technologies."
+  },
+  "NYSE:UBER": {
+    "category": "Travel & mobility platforms",
+    "sourceUrl": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx",
+    "sourceLabel": "Uber Q3 2026 results, segment results",
+    "basis": "Uber operates mobility and delivery marketplaces and a freight platform."
+  }
+}

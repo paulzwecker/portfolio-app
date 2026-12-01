@@ -1,5 +1,13 @@
 # Capability roadmap and execution ledger
 
+Portfolio Overview now shows revenue by country and primary technology or business exposure. Each chart links position-value contributions to issuer disclosures and identifies undisclosed revenue, unclassified securities and missing valuations. The next coverage update is a review of newer annual geographic disclosures. [Portfolio dashboard](docs/portfolio-dashboard.md)
+
+The December 1 [portfolio update](docs/portfolio-dashboard.md) brings the performance chart to Overview and Portfolio. It distinguishes gains, value, relative returns and maximum observed drawdown for covered securities and the whole account. Holdings confirmation accepts decimal commas, uses the API clock, and keeps edits visible after a rejected submission. Desktop and mobile tests cover both workflows. After release, verify an investor-confirmed snapshot and the dated security history against its reviewed publication. Cash-inclusive returns require reconciled account values and external flows.
+
+The [in-app investor agents](docs/investor-agents.md) connect an accepted model to price-implied growth and margin, and connect positive holdings to shared economic dependencies. Their first manual run enrolls a model or portfolio for automatic updates. The combined milestone includes an append-only result history and a guarded PostgreSQL migration. Release verification starts with Adyen and the semiconductor exposure view, then checks a changed-source receipt on each.
+
+The [model narrative](docs/model-narrative.md) links a sourced investment condition to a specific assumption on an accepted revision. A change to either side gives the investor a reason to revisit the other. Release verification includes both directions and the reviewer’s decision.
+
 [Broker screenshot capture](docs/portfolio-ledger.md#capture-a-broker-transaction) adds a reviewed activity inbox for trades, dividends, cash movements, fees and taxes. An approved receipt can be brought into ledger reconciliation. Production rollout requires the earnings schema first, followed by the new receipt table and schema readback.
 
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.

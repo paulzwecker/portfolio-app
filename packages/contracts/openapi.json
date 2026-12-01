@@ -29,6 +29,69 @@
         "title": "AcceptedAssumption",
         "type": "object"
       },
+      "AccountPerformancePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Return"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "net_gain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Gain"
+          },
+          "portfolio_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Value"
+          }
+        },
+        "required": [
+          "day",
+          "portfolio_value",
+          "net_gain",
+          "cumulative_return",
+          "drawdown"
+        ],
+        "title": "AccountPerformancePoint",
+        "type": "object"
+      },
       "Actor": {
         "enum": [
           "LOCAL_USER",
@@ -744,6 +807,13 @@
         "title": "AgentContextSecIdentity",
         "type": "object"
       },
+      "AgentKind": {
+        "enum": [
+          "MARKET_EXPECTATIONS",
+          "SHARED_EXPOSURES"
+        ],
+        "type": "string"
+      },
       "AgentOwnerCashFlowProposalMethod-Input": {
         "additionalProperties": false,
         "properties": {
@@ -819,6 +889,13 @@
         ],
         "title": "AgentResidualIncomeProposalMethod",
         "type": "object"
+      },
+      "AgentTrigger": {
+        "enum": [
+          "MANUAL",
+          "INPUT_CHANGE"
+        ],
+        "type": "string"
       },
       "AgentUfcfDcfProposalMethod-Input": {
         "additionalProperties": false,
@@ -9222,6 +9299,13 @@
         "title": "DecisionSignalEvaluationRead",
         "type": "object"
       },
+      "Disposition": {
+        "enum": [
+          "CREATED",
+          "UNCHANGED"
+        ],
+        "type": "string"
+      },
       "DividendBooking-Input": {
         "additionalProperties": false,
         "properties": {
@@ -9492,6 +9576,14 @@
         ],
         "title": "DraftDecision",
         "type": "object"
+      },
+      "DriverField": {
+        "enum": [
+          "revenue_growth",
+          "ebit_margin",
+          "owner_cash_flow_margin"
+        ],
+        "type": "string"
       },
       "EarningsAssessment-Input": {
         "additionalProperties": false,
@@ -12893,6 +12985,397 @@
           "reason"
         ],
         "title": "ExpectedReturnMarketPriceRead",
+        "type": "object"
+      },
+      "ExposureBreakdown": {
+        "additionalProperties": false,
+        "properties": {
+          "coverage": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage",
+            "type": "number"
+          },
+          "slices": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureSlice"
+            },
+            "title": "Slices",
+            "type": "array"
+          },
+          "total_value": {
+            "minimum": 0.0,
+            "title": "Total Value",
+            "type": "number"
+          },
+          "unvalued_count": {
+            "minimum": 0.0,
+            "title": "Unvalued Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_value",
+          "coverage",
+          "unvalued_count",
+          "slices"
+        ],
+        "title": "ExposureBreakdown",
+        "type": "object"
+      },
+      "ExposureContributor": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "holding_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holding Share"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "ticker",
+          "weight",
+          "basis"
+        ],
+        "title": "ExposureContributor",
+        "type": "object"
+      },
+      "ExposureCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "review_leads": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureEvidence"
+            },
+            "title": "Review Leads",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "SEARCHED",
+              "NO_EVIDENCE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "name",
+          "status",
+          "reason",
+          "review_leads"
+        ],
+        "title": "ExposureCoverage",
+        "type": "object"
+      },
+      "ExposureEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Key"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ACCEPTED_CONDITION",
+              "ISSUER_DISCLOSURE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Revision Id"
+          },
+          "published_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published On"
+          },
+          "relationship": {
+            "default": "CONTEXT",
+            "enum": [
+              "SUPPORTS",
+              "CONTRADICTS",
+              "CONTEXT"
+            ],
+            "title": "Relationship",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "excerpt",
+          "locator",
+          "url",
+          "published_on"
+        ],
+        "title": "ExposureEvidence",
+        "type": "object"
+      },
+      "ExposureHolding": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "enum": [
+              "REVIEWED_CONDITION",
+              "ISSUER_STATEMENT"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "basis",
+          "company_id",
+          "name",
+          "tickers",
+          "weight",
+          "evidence"
+        ],
+        "title": "ExposureHolding",
+        "type": "object"
+      },
+      "ExposureSlice": {
+        "additionalProperties": false,
+        "properties": {
+          "contributors": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureContributor"
+            },
+            "title": "Contributors",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "boolean"
+          },
+          "value": {
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "weight",
+          "value",
+          "unknown",
+          "contributors"
+        ],
+        "title": "ExposureSlice",
+        "type": "object"
+      },
+      "ExposureTheme": {
+        "additionalProperties": false,
+        "properties": {
+          "company_count": {
+            "title": "Company Count",
+            "type": "integer"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureHolding"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "portfolio_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Weight"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "company_count",
+          "portfolio_weight",
+          "holdings"
+        ],
+        "title": "ExposureTheme",
         "type": "object"
       },
       "ExtendedFinancialModelRead": {
@@ -17665,6 +18148,13 @@
       "GainHistory": {
         "additionalProperties": false,
         "properties": {
+          "account_points": {
+            "items": {
+              "$ref": "#/components/schemas/AccountPerformancePoint"
+            },
+            "title": "Account Points",
+            "type": "array"
+          },
           "closed_positions": {
             "minimum": 0.0,
             "title": "Closed Positions",
@@ -17686,7 +18176,6 @@
             "items": {
               "$ref": "#/components/schemas/GainPoint"
             },
-            "minItems": 1,
             "title": "Points",
             "type": "array"
           },
@@ -17717,6 +18206,39 @@
       "GainPoint": {
         "additionalProperties": false,
         "properties": {
+          "covered_cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Cumulative Return"
+          },
+          "covered_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Drawdown"
+          },
+          "covered_market_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Market Value"
+          },
           "day": {
             "format": "date",
             "title": "Day",
@@ -17732,6 +18254,28 @@
               }
             ],
             "title": "Gain"
+          },
+          "gain_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Drawdown"
+          },
+          "return_on_purchases": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return On Purchases"
           }
         },
         "required": [
@@ -21368,6 +21912,76 @@
         "title": "HoldingsAuthorityRead",
         "type": "object"
       },
+      "ImpliedDriver": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "string"
+          },
+          "field": {
+            "$ref": "#/components/schemas/DriverField"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lower": {
+            "title": "Lower",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "status": {
+            "enum": [
+              "SOLVED",
+              "NO_SOLUTION",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "upper": {
+            "title": "Upper",
+            "type": "string"
+          },
+          "years": {
+            "title": "Years",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "years",
+          "status",
+          "accepted",
+          "lower",
+          "upper"
+        ],
+        "title": "ImpliedDriver",
+        "type": "object"
+      },
       "Inbox": {
         "additionalProperties": false,
         "properties": {
@@ -22284,6 +22898,229 @@
           "history"
         ],
         "title": "InvestmentThesisStreamRead",
+        "type": "object"
+      },
+      "InvestorAgentHistory_MarketExpectationsResult_": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "disposition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Disposition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/InvestorAgentRunSummary"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestorAgentRunRead_MarketExpectationsResult_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestorAgentRunRead_MarketExpectationsResult_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "subject_id",
+          "latest",
+          "previous",
+          "history"
+        ],
+        "title": "InvestorAgentHistory[MarketExpectationsResult]",
+        "type": "object"
+      },
+      "InvestorAgentHistory_SharedExposuresResult_": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "disposition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Disposition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/InvestorAgentRunSummary"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestorAgentRunRead_SharedExposuresResult_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestorAgentRunRead_SharedExposuresResult_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "subject_id",
+          "latest",
+          "previous",
+          "history"
+        ],
+        "title": "InvestorAgentHistory[SharedExposuresResult]",
+        "type": "object"
+      },
+      "InvestorAgentRunRead_MarketExpectationsResult_": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MarketExpectationsResult"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AgentTrigger"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "completed_at",
+          "input_fingerprint",
+          "result"
+        ],
+        "title": "InvestorAgentRunRead[MarketExpectationsResult]",
+        "type": "object"
+      },
+      "InvestorAgentRunRead_SharedExposuresResult_": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SharedExposuresResult"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AgentTrigger"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "completed_at",
+          "input_fingerprint",
+          "result"
+        ],
+        "title": "InvestorAgentRunRead[SharedExposuresResult]",
+        "type": "object"
+      },
+      "InvestorAgentRunSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AgentTrigger"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "completed_at",
+          "input_fingerprint"
+        ],
+        "title": "InvestorAgentRunSummary",
+        "type": "object"
+      },
+      "InvestorAgentStart": {
+        "additionalProperties": false,
+        "description": "The authenticated caller selects the subject in the path; inputs come from the app.",
+        "properties": {},
+        "title": "InvestorAgentStart",
         "type": "object"
       },
       "KPIObservationBatchV1-Input": {
@@ -26486,6 +27323,262 @@
         "title": "MarketBootstrapWindowRead",
         "type": "object"
       },
+      "MarketEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "comparison": {
+            "title": "Comparison",
+            "type": "string"
+          },
+          "difference_from_required": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference From Required"
+          },
+          "fiscal_period": {
+            "title": "Fiscal Period",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ANALYST_CONSENSUS",
+              "ANALYST_ESTIMATE",
+              "REPORTED_ACTUAL",
+              "MANAGEMENT_GUIDANCE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "metric",
+          "kind",
+          "period_end",
+          "fiscal_period",
+          "as_of",
+          "value",
+          "unit",
+          "basis",
+          "publisher",
+          "source_url",
+          "locator",
+          "retrieved_at",
+          "comparison"
+        ],
+        "title": "MarketEvidence",
+        "type": "object"
+      },
+      "MarketExpectationsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Return"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/ImpliedDriver"
+            },
+            "title": "Drivers",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/MarketEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "market_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpectedReturnMarketPriceRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "methodology": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Methodology"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_type": {
+            "title": "Model Type",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "required_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Return"
+          },
+          "return_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ENTERPRISE",
+                  "SHAREHOLDER"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Basis"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "status": {
+            "default": "UNAVAILABLE",
+            "enum": [
+              "AVAILABLE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "model_id",
+          "revision_id",
+          "listing_id",
+          "model_name",
+          "model_type",
+          "currency",
+          "drivers",
+          "evidence"
+        ],
+        "title": "MarketExpectationsResult",
+        "type": "object"
+      },
       "MarketRefreshAttemptRead": {
         "additionalProperties": false,
         "properties": {
@@ -27303,6 +28396,68 @@
           "locator"
         ],
         "title": "ModelInputEvidenceRead",
+        "type": "object"
+      },
+      "ModelNarrativeRead": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeAssumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeCondition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "security_id": {
+            "format": "uuid",
+            "title": "Security Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "company_id",
+          "listing_id",
+          "security_id",
+          "revision_id",
+          "assumptions",
+          "conditions"
+        ],
+        "title": "ModelNarrativeRead",
         "type": "object"
       },
       "ModelOutputCurrentModelRead": {
@@ -28402,6 +29557,203 @@
           "replayed"
         ],
         "title": "ModelRevisionProposalSubmissionRead",
+        "type": "object"
+      },
+      "NarrativeAssumption": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "forecast_year": {
+            "title": "Forecast Year",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Id"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Type"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "forecast_year",
+          "field",
+          "label",
+          "value",
+          "unit"
+        ],
+        "title": "NarrativeAssumption",
+        "type": "object"
+      },
+      "NarrativeCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "bound_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Value"
+          },
+          "claim_key": {
+            "title": "Claim Key",
+            "type": "string"
+          },
+          "current_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Value"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "forecast_year": {
+            "title": "Forecast Year",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Id"
+          },
+          "model_revision_id": {
+            "format": "uuid",
+            "title": "Model Revision Id",
+            "type": "string"
+          },
+          "numeric_status": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED",
+              "UNAVAILABLE"
+            ],
+            "title": "Numeric Status",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Type"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "stream_key": {
+            "title": "Stream Key",
+            "type": "string"
+          },
+          "thesis_revision_id": {
+            "format": "uuid",
+            "title": "Thesis Revision Id",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stream_key",
+          "thesis_revision_id",
+          "claim_key",
+          "model_revision_id",
+          "scenario",
+          "forecast_year",
+          "field",
+          "label",
+          "unit",
+          "bound_value",
+          "current_value",
+          "numeric_status"
+        ],
+        "title": "NarrativeCondition",
         "type": "object"
       },
       "NetDividendBooking-Input": {
@@ -30277,6 +31629,23 @@
         "title": "PortfolioCreate",
         "type": "object"
       },
+      "PortfolioExposures": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "$ref": "#/components/schemas/ExposureBreakdown"
+          },
+          "technology": {
+            "$ref": "#/components/schemas/ExposureBreakdown"
+          }
+        },
+        "required": [
+          "country",
+          "technology"
+        ],
+        "title": "PortfolioExposures",
+        "type": "object"
+      },
       "PortfolioLedgerAnchorRead": {
         "additionalProperties": false,
         "properties": {
@@ -30688,6 +32057,16 @@
             },
             "title": "Companies",
             "type": "array"
+          },
+          "exposures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioExposures"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fx_data_through": {
             "anyOf": [
@@ -40303,70 +41682,112 @@
         "title": "SecurityRead",
         "type": "object"
       },
-      "SnapshotCreate": {
+      "SharedExposuresResult": {
         "additionalProperties": false,
         "properties": {
-          "actor": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "cash_positions": {
+          "coverage": {
             "items": {
-              "$ref": "#/components/schemas/CashInput-Input"
+              "$ref": "#/components/schemas/ExposureCoverage"
             },
-            "maxItems": 100,
-            "title": "Cash Positions",
+            "title": "Coverage",
             "type": "array"
           },
-          "completeness": {
-            "enum": [
-              "COMPLETE",
-              "PARTIAL",
-              "UNAVAILABLE"
-            ],
-            "title": "Completeness",
-            "type": "string"
+          "holding_count": {
+            "title": "Holding Count",
+            "type": "integer"
           },
-          "effective_at": {
-            "format": "date-time",
-            "title": "Effective At",
-            "type": "string"
-          },
-          "positions": {
-            "items": {
-              "$ref": "#/components/schemas/PositionInput-Input"
-            },
-            "maxItems": 1000,
-            "title": "Positions",
-            "type": "array"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "source": {
+          "holdings_as_of": {
             "anyOf": [
               {
-                "maxLength": 1000,
-                "minLength": 1,
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Source"
+            "title": "Holdings As Of"
+          },
+          "holdings_freshness": {
+            "title": "Holdings Freshness",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "reviewed_count": {
+            "title": "Reviewed Count",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "standalone_count": {
+            "title": "Standalone Count",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "READY",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureTheme"
+            },
+            "title": "Themes",
+            "type": "array"
+          },
+          "valuation_as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation As Of"
           }
         },
         "required": [
-          "actor",
-          "reason",
-          "effective_at",
-          "completeness",
-          "positions"
+          "portfolio_id",
+          "snapshot_id",
+          "holdings_as_of",
+          "valuation_as_of",
+          "holdings_freshness",
+          "status",
+          "holding_count",
+          "reviewed_count",
+          "standalone_count",
+          "themes",
+          "coverage",
+          "limitations"
         ],
-        "title": "SnapshotCreate",
+        "title": "SharedExposuresResult",
         "type": "object"
       },
       "SnapshotRead": {
@@ -40451,6 +41872,81 @@
           "recorded_at"
         ],
         "title": "SnapshotRead",
+        "type": "object"
+      },
+      "SnapshotRecordRequest": {
+        "additionalProperties": false,
+        "description": "A confirmation made now uses API time; dated observations keep their original instant.",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "cash_positions": {
+            "items": {
+              "$ref": "#/components/schemas/CashInput-Input"
+            },
+            "maxItems": 100,
+            "title": "Cash Positions",
+            "type": "array"
+          },
+          "completeness": {
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Completeness",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "const": "now",
+                "type": "string"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionInput-Input"
+            },
+            "maxItems": 1000,
+            "title": "Positions",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "actor",
+          "reason",
+          "effective_at",
+          "completeness",
+          "positions"
+        ],
+        "title": "SnapshotRecordRequest",
         "type": "object"
       },
       "SourceDocumentCreate": {
@@ -47681,6 +49177,110 @@
         ]
       }
     },
+    "/v1/financial-models/{model_id}/agents/market-expectations": {
+      "get": {
+        "operationId": "get_market_expectations_history_v1_financial_models__model_id__agents_market_expectations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAgentHistory_MarketExpectationsResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Market Expectations History",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "run_market_expectations_analyst_v1_financial_models__model_id__agents_market_expectations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorAgentStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAgentHistory_MarketExpectationsResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Market Expectations Analyst",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/financial-models/{model_id}/contract": {
       "get": {
         "operationId": "get_financial_model_contract_v1_financial_models__model_id__contract_get",
@@ -47996,6 +49596,110 @@
           }
         },
         "summary": "Releases",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/financial-models/{model_id}/narrative": {
+      "get": {
+        "operationId": "get_model_narrative_v1_financial_models__model_id__narrative_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelNarrativeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Model Narrative",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "post_model_narrative_v1_financial_models__model_id__narrative_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestmentThesisRevisionPublishContract"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestmentThesisPublicationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Model Narrative",
         "tags": [
           "Portfolio research"
         ]
@@ -50994,6 +52698,110 @@
         ]
       }
     },
+    "/v1/portfolios/{portfolio_id}/agents/shared-exposures": {
+      "get": {
+        "operationId": "get_shared_exposures_history_v1_portfolios__portfolio_id__agents_shared_exposures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAgentHistory_SharedExposuresResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Shared Exposures History",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "run_shared_exposure_analyst_v1_portfolios__portfolio_id__agents_shared_exposures_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorAgentStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAgentHistory_SharedExposuresResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Shared Exposure Analyst",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/portfolios/{portfolio_id}/decisions": {
       "get": {
         "operationId": "get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get",
@@ -51540,7 +53348,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SnapshotCreate"
+                "$ref": "#/components/schemas/SnapshotRecordRequest"
               }
             }
           },

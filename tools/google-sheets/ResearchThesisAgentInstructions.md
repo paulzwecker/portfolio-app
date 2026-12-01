@@ -88,3 +88,9 @@ reference the accepted research or thesis revision in the model contract's
 supporting evidence. Do not modify holdings, targets, lifecycle, scores, or accepted
 model state. Publication only creates a candidate. A human reviewer decides
 whether to accept or reject it.
+
+## Model-linked investment conditions
+
+When the investor's explanation depends on a specific accepted input, read the [model narrative](../../docs/model-narrative.md) for that exact model and use the binding supplied by the application. Bind the scenario, fiscal period or forecast year, unit and measurement basis. State what evidence would challenge the claim. An independent public source supports the business judgment; the model revision supplies the numerical baseline.
+
+For incoming model changes, determine whether the explanation still holds. For new business evidence, identify the individual assumption worth reviewing, even when the outcome is to keep it. Use the existing thesis or model proposal inbox and the delivered work identity. A stale base or missing publication permission belongs in the run report with the affected model and source. Keep a pending proposal distinct from an accepted revision.

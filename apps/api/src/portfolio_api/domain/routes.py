@@ -36,6 +36,8 @@ from portfolio_api import earnings_inbox as earnings
 from portfolio_api import earnings_release_review as release_review
 from portfolio_api import holding_earnings_publication as earnings_publication
 from portfolio_api import (
+    investor_agents,
+    model_narrative,
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
@@ -50,7 +52,10 @@ from portfolio_api.attention import attention_feed
 from portfolio_api.company_sec_coverage import company_sec_coverage
 from portfolio_api.data_universe_public_evidence import filing_html_text
 from portfolio_api.database import create_database_engine
-from portfolio_api.database_write_target import DatabaseWriteTargetError
+from portfolio_api.database_write_target import (
+    INVESTOR_AGENT_WRITE_OPERATION,
+    DatabaseWriteTargetError,
+)
 from portfolio_api.dcf_sensitivity import model_dcf_sensitivity
 from portfolio_api.decision_evaluation import company_decision_evaluation
 from portfolio_api.domain import queries as q
@@ -114,8 +119,10 @@ from portfolio_api.market_data_bootstrap import (
     preview_market_data_bootstrap,
 )
 from portfolio_api.market_data_ingestion import CROSSWALK_PATH
+from portfolio_api.market_expectations import MarketExpectationsResult
 from portfolio_api.model_migration_status import company_model_migration_status
 from portfolio_api.portfolio_decisions import HoldingDecision, portfolio_decisions
+from portfolio_api.portfolio_exposures import portfolio_exposures
 from portfolio_api.portfolio_sheet_sync import (
     PortfolioSheetPublishError,
     publish_portfolio_state,
@@ -181,6 +188,7 @@ from portfolio_api.risk_assessments import (
     test_risk_sync_connection,
 )
 from portfolio_api.settings import Settings
+from portfolio_api.shared_exposures_agent import SharedExposuresResult
 from portfolio_api.source_documents import create_company_source_document
 from portfolio_api.temporal_alignment import company_temporal_alignment
 from portfolio_api.thesis_watch_sheet_sync import publish_thesis_watch_feed
@@ -1554,7 +1562,19 @@ def post_investment_thesis_revision(
     db: Db,
     response: Response,
 ) -> s.InvestmentThesisPublicationResult:
-    revision, result = publish_investment_thesis_revision(db, value)
+    return _publish_thesis_result(db, value, response)
+
+
+def _publish_thesis_result(
+    db: Session,
+    value: s.InvestmentThesisRevisionPublishContract,
+    response: Response,
+    *,
+    narrative_reviewer: str | None = None,
+) -> s.InvestmentThesisPublicationResult:
+    revision, result = publish_investment_thesis_revision(
+        db, value, narrative_reviewer=narrative_reviewer
+    )
     if result == "ALREADY_PUBLISHED":
         response.status_code = 200
     return s.InvestmentThesisPublicationResult(
@@ -2380,6 +2400,143 @@ def post_financial_model_initial_calculation_preview(
     return operations.preview_financial_model_initial_calculation(db, company_id, value)
 
 
+@router.get(
+    "/financial-models/{model_id}/narrative", response_model=model_narrative.ModelNarrativeRead
+)
+def get_model_narrative(model_id: UUID, db: LedgerDb) -> model_narrative.ModelNarrativeRead:
+    return model_narrative.read_narrative(db, model_id)
+
+
+def investor_agent_session(
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[Session]:
+    settings = cast(Settings, request.app.state.settings)
+    app_production = settings.app_env == "production"
+    target_production = settings.database_target_environment == "production"
+    if app_production != target_production:
+        raise HTTPException(
+            403, "The investor agent write target is not configured for production."
+        )
+    engine = (
+        create_database_engine(settings, write_operation=INVESTOR_AGENT_WRITE_OPERATION)
+        if app_production
+        else cast(Engine | None, request.app.state.database_engine)
+    )
+    try:
+        # Bind the accepted revision, receipt baseline and source rows to one database snapshot.
+        stable = (
+            engine.execution_options(isolation_level="REPEATABLE READ")
+            if engine is not None
+            else None
+        )
+        yield from _transaction(stable)
+    except DatabaseWriteTargetError:
+        raise HTTPException(403, "The investor agent write target could not be verified.") from None
+    finally:
+        if app_production and engine is not None:
+            engine.dispose()
+
+
+AgentDb = Annotated[Session, Depends(investor_agent_session, scope="function")]
+
+
+@router.get("/financial-models/{model_id}/agents/market-expectations")
+def get_market_expectations_history(
+    model_id: UUID,
+    db: LedgerDb,
+) -> investor_agents.InvestorAgentHistory[MarketExpectationsResult]:
+    return investor_agents.investor_agent_history(
+        db, "MARKET_EXPECTATIONS", model_id, MarketExpectationsResult
+    )
+
+
+@router.post("/financial-models/{model_id}/agents/market-expectations")
+def run_market_expectations_analyst(
+    model_id: UUID,
+    value: investor_agents.InvestorAgentStart,
+    db: AgentDb,
+) -> investor_agents.InvestorAgentHistory[MarketExpectationsResult]:
+    disposition = investor_agents.run_investor_agent(
+        db, "MARKET_EXPECTATIONS", model_id, trigger="MANUAL"
+    )
+    return investor_agents.investor_agent_history(
+        db,
+        "MARKET_EXPECTATIONS",
+        model_id,
+        MarketExpectationsResult,
+        disposition=disposition,
+    )
+
+
+@router.get("/portfolios/{portfolio_id}/agents/shared-exposures")
+def get_shared_exposures_history(
+    portfolio_id: UUID,
+    db: LedgerDb,
+) -> investor_agents.InvestorAgentHistory[SharedExposuresResult]:
+    return investor_agents.investor_agent_history(
+        db, "SHARED_EXPOSURES", portfolio_id, SharedExposuresResult
+    )
+
+
+@router.post("/portfolios/{portfolio_id}/agents/shared-exposures")
+def run_shared_exposure_analyst(
+    portfolio_id: UUID,
+    value: investor_agents.InvestorAgentStart,
+    db: AgentDb,
+) -> investor_agents.InvestorAgentHistory[SharedExposuresResult]:
+    disposition = investor_agents.run_investor_agent(
+        db, "SHARED_EXPOSURES", portfolio_id, trigger="MANUAL"
+    )
+    return investor_agents.investor_agent_history(
+        db,
+        "SHARED_EXPOSURES",
+        portfolio_id,
+        SharedExposuresResult,
+        disposition=disposition,
+    )
+
+
+def narrative_review_session(
+    request: Request, reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)]
+) -> Iterator[Session]:
+    settings = cast(Settings, request.app.state.settings)
+    if settings.app_env != "production" and settings.database_target_environment != "production":
+        yield from session_for(request)
+        return
+    if settings.app_env != "production" or settings.database_target_environment != "production":
+        raise HTTPException(
+            403, "The model narrative review target is not configured for production."
+        )
+    engine = create_database_engine(settings, write_operation="reviewer_model_narrative")
+    try:
+        yield from _transaction(engine)
+    except DatabaseWriteTargetError:
+        raise HTTPException(
+            403, "The production narrative write target could not be verified."
+        ) from None
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+@router.post(
+    "/financial-models/{model_id}/narrative",
+    response_model=s.InvestmentThesisPublicationResult,
+    status_code=201,
+)
+def post_model_narrative(
+    model_id: UUID,
+    value: s.InvestmentThesisRevisionPublishContract,
+    response: Response,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: Annotated[Session, Depends(narrative_review_session, scope="function")],
+) -> s.InvestmentThesisPublicationResult:
+    if not value.stream_key.startswith(f"{model_narrative.STREAM_PREFIX}{model_id}:"):
+        raise HTTPException(422, "The condition must belong to this model.")
+    return _publish_thesis_result(db, value, response, narrative_reviewer=reviewer_id)
+
+
 @router.get("/financial-models/{model_id}", response_model=s.FinancialModelRead)
 def get_financial_model(model_id: UUID, db: Db) -> s.FinancialModelRead:
     return q.financial_model(db, model_id)
@@ -2554,21 +2711,11 @@ def post_portfolio(value: s.PortfolioCreate, db: Db) -> s.PortfolioRead:
 
 @router.get("/portfolios/{portfolio_id}/gain-history", response_model=s.GainHistory | None)
 def get_gain_history(portfolio_id: UUID, db: Db) -> s.GainHistory | None:
-    from portfolio_api.domain.models import PortfolioGainHistory
+    from portfolio_api.portfolio_performance import performance_history
 
-    operations.portfolio(db, portfolio_id)
-    row = db.scalar(
-        select(PortfolioGainHistory)
-        .where(PortfolioGainHistory.portfolio_id == portfolio_id)
-        .order_by(PortfolioGainHistory.recorded_at.desc())
-        .limit(1)
+    return performance_history(
+        db, portfolio_id, operations.portfolio(db, portfolio_id).base_currency
     )
-    if row is None:
-        return None
-    history = s.GainHistory.model_validate(row.report)
-    if history.portfolio_id != portfolio_id:
-        raise ValueError("Published history identity mismatch")
-    return history
 
 
 @router.get("/portfolios/{portfolio_id}/decisions", response_model=list[HoldingDecision])
@@ -2589,7 +2736,10 @@ def get_overview(
     ] = None,
 ) -> s.PortfolioOverview:
     _validate_market_cutoffs(as_of, None)
-    return q.overview(db, portfolio_id, as_of)
+    overview = q.overview(db, portfolio_id, as_of)
+    if as_of is None and overview.snapshot and overview.snapshot.completeness == "COMPLETE":
+        overview.exposures = portfolio_exposures(overview)
+    return overview
 
 
 @router.get("/portfolios/{portfolio_id}/holding-snapshots", response_model=list[s.SnapshotRead])
@@ -2752,7 +2902,7 @@ def post_ledger_publication(
 @router.post(
     "/portfolios/{portfolio_id}/holding-snapshots", response_model=s.SnapshotRead, status_code=201
 )
-def post_snapshot(portfolio_id: UUID, value: s.SnapshotCreate, db: Db) -> s.SnapshotRead:
+def post_snapshot(portfolio_id: UUID, value: s.SnapshotRecordRequest, db: Db) -> s.SnapshotRead:
     return q.snapshot_read(db, operations.record_holdings(db, portfolio_id, value))
 
 

@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
+import { MarketExpectations } from "../investor-agents/market-expectations";
+import { ModelNarrativeWorkspace } from "./model-narrative-workspace";
 import { SelectedModelEvidence } from "./selected-model-evidence";
 import { EarningsExpectations } from "./earnings-expectations/workspace";
 import { AcceptedModelProjections } from "@/components/features/modeling/accepted-model-projections";
@@ -139,8 +141,10 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
 
 export function ValuationSummary({
   descriptor,
+  onOpenNarrative,
 }: {
   descriptor: ModelDescriptor;
+  onOpenNarrative?: () => void;
 }) {
   const accepted = descriptor.output;
   const current = descriptor.currentOutput;
@@ -237,6 +241,16 @@ export function ValuationSummary({
             </dd>
           </div>
         </dl>
+        {onOpenNarrative && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenNarrative}
+          >
+            What supports this valuation?
+          </Button>
+        )}
         {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
           <p className="border-t pt-2 text-xs text-muted-foreground">
             {quote?.priceReason ?? quote?.irrReason}
@@ -687,6 +701,11 @@ export function CompanyValuationWorkspace({
     return null;
   }
 
+  const openNarrative =
+    active?.native && active.modelId && active.listingId && active.revisionId
+      ? () => updateDesk("narrative", active.key, active.listingId)
+      : undefined;
+
   return (
     <section
       id="valuation-workspace"
@@ -795,7 +814,10 @@ export function CompanyValuationWorkspace({
           {section === "overview" &&
             (active ? (
               <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
-                <ValuationSummary descriptor={active} />
+                <ValuationSummary
+                  descriptor={active}
+                  onOpenNarrative={openNarrative}
+                />
                 <ScenarioComparison key={active.key} descriptor={active} />
               </div>
             ) : (
@@ -812,6 +834,54 @@ export function CompanyValuationWorkspace({
                       ? "The requested model is unavailable for this listing."
                       : "No accepted valuation is mapped to this listing."
                 }
+              />
+            ))}
+          {section === "market-expectations" &&
+            (active?.native &&
+            active.modelId &&
+            active.listingId &&
+            active.revisionId ? (
+              <MarketExpectations
+                key={active.key + active.revisionId}
+                modelId={active.modelId}
+                companyId={companyId}
+                listingId={active.listingId}
+                revisionId={active.revisionId}
+              />
+            ) : (
+              <EmptyState
+                title={
+                  active
+                    ? "Price analysis unavailable"
+                    : "Select an accepted model"
+                }
+                description={
+                  active
+                    ? "This analysis needs an accepted model revision tied to the selected listing."
+                    : "Choose a model and listing to investigate the assumptions behind its price."
+                }
+              />
+            ))}
+          {section === "narrative" &&
+            (active?.native &&
+            active.modelId &&
+            active.listingId &&
+            active.revisionId ? (
+              <ModelNarrativeWorkspace
+                key={active.key + active.revisionId}
+                scope={{
+                  companyId,
+                  modelId: active.modelId,
+                  listingId: active.listingId,
+                  revisionId: active.revisionId,
+                }}
+                openAssumptions={() => updateDesk("assumptions")}
+                openValuation={() => updateDesk("overview")}
+              />
+            ) : (
+              <EmptyState
+                title="Select an accepted model"
+                description="A narrative links sourced conditions to a specific listing and model revision."
               />
             ))}
           {section === "assumptions" && (
@@ -884,6 +954,16 @@ export function CompanyValuationWorkspace({
                     )}
                   </CardContent>
                 </Card>
+              )}
+              {openNarrative && !editorOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={openNarrative}
+                >
+                  Review the conditions behind these inputs
+                </Button>
               )}
               {actualModel && !editorOpen && (
                 <AcceptedModelProjections model={actualModel} />
@@ -1177,6 +1257,8 @@ export function CompanyValuationWorkspace({
 
 const deskSections = [
   { id: "overview", label: "Overview" },
+  { id: "market-expectations", label: "What’s priced in?" },
+  { id: "narrative", label: "Narrative" },
   { id: "assumptions", label: "Assumptions" },
   { id: "what-if", label: "What-if" },
   { id: "reviews", label: "Reviews" },

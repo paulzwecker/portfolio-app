@@ -1,3 +1,5 @@
+import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
+import { isModelNarrative } from "@/lib/model-narrative";
 import {
   isCaptureRequest,
   isDecisionRequest,
@@ -136,6 +138,7 @@ import {
   isCompanyCandidatePipeline,
   isCandidatePipelinePublicationResult,
   isResearchPublicationResult,
+  isRecord,
   isCompanyInvestmentThesis,
   isInvestmentThesisPublicationResult,
   isResearchQueue,
@@ -185,7 +188,15 @@ const comparisonPath = new RegExp(
   `^financial-models/${expectationUuid}/expectations/${expectationUuid}/(comparisons|releases|cross-checks)$`,
   "i",
 );
+const narrativePath = new RegExp(
+  `^financial-models/${expectationUuid}/narrative$`,
+  "i",
+);
 const exactUuid = new RegExp(`^${expectationUuid}$`, "i");
+const holdingSnapshotsPath = new RegExp(
+  `^portfolios/${expectationUuid}/holding-snapshots$`,
+  "i",
+);
 const activitiesPath = new RegExp(
   `^portfolios/${expectationUuid}/activity-captures$`,
   "i",
@@ -234,7 +245,63 @@ const writable = new RegExp(
   `^(portfolios/${id}/earnings-inbox/(check/${id}|drafts/${id}/publish|preview|publish)|operations/job-requests|operations/job-requests/${id}/retry|research-queue/${digest}/complete|research-triggers/refresh|research-revisions|investment-thesis-revisions|model-revision-proposals/${id}/(preview|accept|reject)|company-observation-proposals/${id}/(preview|accept|reject)|companies/${id}/(candidate-pipeline-revisions|lifecycle-transitions|score-assessments|source-documents|financial-models|financial-models/preview|canonical-financial-models/(owner-cash-flow|residual-income)(/preview)?)|financial-models/${id}/(revisions|revisions/preview|contract/(preview|import))|canonical-financial-models/${id}/(owner-cash-flow|residual-income)/revisions(/preview)?|canonical-financial-models/${id}/contract/(preview|import)|google-sheets-agent-operations/(DATA_UNIVERSE_STEWARD|PORTFOLIO_THESIS_SENTINEL|MODEL_ALLOCATION_STEWARD)/work/publish|google-sheets-sync/(connection-test|check|thesis-watch/publish|portfolio-state/publish|candidates/${id}/(preview|accept|reject))|google-sheets-risk-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|google-sheets-research-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|ranking-runs|execution-pace-runs|fx-observations|portfolios/${id}/holding-snapshots|portfolios/${id}/ledger/(preview|candidates(?:/${id}/(?:review|publish))?))$`,
 );
 
+function snapshotValidationMessage(data: unknown): string {
+  const issues = isRecord(data) ? data.detail : null;
+  const loc =
+    Array.isArray(issues) && isRecord(issues[0]) ? issues[0].loc : null;
+  if (Array.isArray(loc) && loc[0] === "body") {
+    const [, field, index] = loc;
+    if (Number.isSafeInteger(index) && index >= 0 && index < 1000) {
+      if (field === "positions")
+        return `Check the listing and quantity in position ${index + 1}.`;
+      if (field === "cash_positions")
+        return `Check the currency and balance in cash row ${index + 1}.`;
+    }
+    if (field === "reason")
+      return "Enter a confirmation reason of up to 1,000 characters.";
+    if (field === "effective_at")
+      return "The API rejected the confirmation time. Refresh the app before confirming again.";
+  }
+  return "Check that every listing and cash currency appears once and has a non-negative balance or quantity.";
+}
+
+function legacySnapshotInstant(
+  data: unknown,
+  dateHeader: string | null,
+): string | null {
+  const issues = isRecord(data) ? data.detail : null;
+  if (!Array.isArray(issues) || issues.length !== 1 || !dateHeader) return null;
+  const issue = issues[0];
+  if (
+    !isRecord(issue) ||
+    issue.type !== "datetime_from_date_parsing" ||
+    issue.input !== "now" ||
+    !Array.isArray(issue.loc) ||
+    issue.loc.length !== 2 ||
+    issue.loc[0] !== "body" ||
+    issue.loc[1] !== "effective_at"
+  )
+    return null;
+  const instant = new Date(dateHeader);
+  if (
+    !Number.isFinite(instant.getTime()) ||
+    instant.toUTCString() !== dateHeader ||
+    Math.abs(Date.now() - instant.getTime()) > 60_000
+  )
+    return null;
+  return instant.toISOString();
+}
+
 function validWrite(path: string, data: unknown): boolean {
+  if (investorAgentPath.test(path))
+    return (
+      isScopedAgentHistory(path, data) &&
+      isRecord(data) &&
+      data.latest != null &&
+      (data.disposition === "CREATED" || data.disposition === "UNCHANGED")
+    );
+  if (narrativePath.test(path))
+    return isInvestmentThesisPublicationResult(data);
   if (activityPreviewPath.test(path)) return isActivityPreview(data);
   if (activitiesPath.test(path))
     return (
@@ -365,13 +432,22 @@ function validWrite(path: string, data: unknown): boolean {
   if (path.endsWith("/revisions")) return isFinancialModelRevisionDetail(data);
   if (path === "ranking-runs") return isRankingRun(data);
   if (path === "execution-pace-runs") return isExecutionPaceRun(data);
-  if (/^portfolios\/[0-9a-fA-F-]{36}\/holding-snapshots$/.test(path))
-    return isSnapshotRead(data);
+  if (holdingSnapshotsPath.test(path))
+    return (
+      isSnapshotRead(data) &&
+      data.portfolio_id === path.split("/")[1].toLowerCase()
+    );
   if (path === "fx-observations") return isFxObservation(data);
   return isEvent(data);
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (investorAgentPath.test(path)) return isScopedAgentHistory(path, data);
+  if (narrativePath.test(path))
+    return (
+      isModelNarrative(data) &&
+      data.model_id === path.split("/")[1].toLowerCase()
+    );
   if (activityReceiptPath.test(path))
     return (
       isActivityReceipt(data) &&
@@ -634,6 +710,8 @@ async function proxy(request: Request, path: string[]) {
   const joined = path.join("/");
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
+    !narrativePath.test(joined) &&
+    !investorAgentPath.test(joined) &&
     !activitiesPath.test(joined) &&
     !(request.method === "GET" && activityReceiptPath.test(joined)) &&
     !(request.method === "POST" && activityPreviewPath.test(joined)) &&
@@ -659,6 +737,16 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (investorAgentPath.test(joined) && search.size)
+      return Response.json(
+        { detail: "Unexpected analyst filter." },
+        { status: 400, headers },
+      );
+    if (narrativePath.test(joined) && search.size)
+      return Response.json(
+        { detail: "Unexpected narrative filter." },
+        { status: 400, headers },
+      );
     if (activitiesPath.test(joined) && request.method === "GET") {
       for (const [key, value] of search.entries()) {
         const bounded =
@@ -1054,7 +1142,9 @@ async function proxy(request: Request, path: string[]) {
           joined.includes("candidate-pipeline") ||
           joined.startsWith("research-queue/")
             ? 500_000
-            : 5_000)
+            : holdingSnapshotsPath.test(joined)
+              ? 128_000
+              : 5_000)
       )
         return Response.json(
           { detail: "Request is too large" },
@@ -1063,6 +1153,28 @@ async function proxy(request: Request, path: string[]) {
       if (body !== undefined) {
         try {
           submitted = JSON.parse(body);
+          if (
+            investorAgentPath.test(joined) &&
+            (!isRecord(submitted) ||
+              Array.isArray(submitted) ||
+              Object.keys(submitted).length !== 0)
+          )
+            return Response.json(
+              { detail: "Run the analysis using the current inputs." },
+              { status: 422, headers },
+            );
+          if (
+            narrativePath.test(joined) &&
+            (!isRecord(submitted) ||
+              typeof submitted.stream_key !== "string" ||
+              !submitted.stream_key.startsWith(
+                "model-narrative:" + joined.split("/")[1].toLowerCase() + ":",
+              ))
+          )
+            return Response.json(
+              { detail: "Select the condition's own model before saving." },
+              { status: 422, headers },
+            );
           if (
             (activityPreviewPath.test(joined) && !isActivityDraft(submitted)) ||
             (activitiesPath.test(joined) && !isActivityApproval(submitted))
@@ -1089,6 +1201,8 @@ async function proxy(request: Request, path: string[]) {
     }
     const apiAccessToken = process.env.API_ACCESS_TOKEN;
     const modelProposalReview =
+      (request.method === "POST" &&
+        (narrativePath.test(joined) || investorAgentPath.test(joined))) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
@@ -1124,7 +1238,7 @@ async function proxy(request: Request, path: string[]) {
         { status: 503, headers },
       );
     }
-    const response = await fetch(url, {
+    const fetchOptions: RequestInit = {
       method: request.method,
       body,
       headers: {
@@ -1140,15 +1254,67 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        releaseCheck.test(joined)
+        releaseCheck.test(joined) ||
+          (investorAgentPath.test(joined) && request.method === "POST")
           ? 90000
           : earningsBatchPath.test(joined) || joined.endsWith("/decisions")
             ? 30000
             : 6000,
       ),
-    });
-    const data: unknown = await response.json();
+    };
+    let response = await fetch(url, fetchOptions);
+    let data: unknown = await response.json();
+    // Older APIs reject "now" before entering the write handler. Only this
+    // precise pre-write rejection may be resubmitted using the API's own clock.
+    if (
+      request.method === "POST" &&
+      holdingSnapshotsPath.test(joined) &&
+      response.status === 422 &&
+      isRecord(submitted) &&
+      submitted.effective_at === "now"
+    ) {
+      const effectiveAt = legacySnapshotInstant(
+        data,
+        response.headers.get("date"),
+      );
+      if (effectiveAt) {
+        response = await fetch(url, {
+          ...fetchOptions,
+          body: JSON.stringify({ ...submitted, effective_at: effectiveAt }),
+        });
+        data = await response.json();
+      }
+    }
     if (!response.ok) {
+      if (investorAgentPath.test(joined)) {
+        const statuses = [400, 401, 403, 404, 409, 422, 503];
+        return Response.json(
+          { detail: "The agent analysis could not be completed." },
+          {
+            status: statuses.includes(response.status) ? response.status : 503,
+            headers,
+          },
+        );
+      }
+      if (request.method === "POST" && narrativePath.test(joined)) {
+        const messages: Record<number, string> = {
+          401: "Research reviewer sign-in is required.",
+          403: "Research reviewer access is required.",
+          404: "The selected model or record is unavailable.",
+          409: "The model or condition changed. Refresh the review.",
+          422: "Check the evidence, review trigger and model assumption.",
+        };
+        return Response.json(
+          {
+            detail:
+              messages[response.status] ?? "The review could not be saved.",
+          },
+          {
+            status: messages[response.status] ? response.status : 503,
+            headers,
+          },
+        );
+      }
       if (
         modelProposalReview &&
         !earningsBatchPath.test(joined) &&
@@ -1221,8 +1387,8 @@ async function proxy(request: Request, path: string[]) {
                           ? "Check the ranking type and run reason."
                           : joined === "fx-observations"
                             ? "Check the currencies, positive rate, effective timestamp and source."
-                            : joined.endsWith("holding-snapshots")
-                              ? "Check the timezone, non-negative exact listing quantities, cash balances and confirmation reason."
+                            : holdingSnapshotsPath.test(joined)
+                              ? snapshotValidationMessage(data)
                               : joined.includes("financial-models")
                                 ? "Check the model inputs, all three scenarios, probabilities, currency and revision base."
                                 : "Check the lifecycle selection, reason and effective timestamp."
@@ -1248,6 +1414,15 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (request.method === "POST" &&
+        narrativePath.test(joined) &&
+        (!isRecord(submitted) ||
+          !isInvestmentThesisPublicationResult(data) ||
+          data.revision.stream_key !== submitted.stream_key ||
+          data.revision.company_id !== submitted.company_id ||
+          data.revision.security_id !== submitted.security_id ||
+          data.revision.external_revision_id !==
+            submitted.external_revision_id)) ||
       (activityPreviewPath.test(joined) &&
         (!isActivityDraft(submitted) ||
           !isActivityPreview(data) ||

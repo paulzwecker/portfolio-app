@@ -53,3 +53,27 @@ def measurement_unit(unit: str) -> tuple[str, Decimal]:
     else:
         base, scale = match[1], match[2]
     return base, Decimal({None: 1, "thousand": 1000, "million": 10**6, "billion": 10**9}[scale])
+
+
+# A verified metric name alone does not establish equivalence to a model assumption.
+# Use explicit accounting/share basis. New bases require a reviewed mapping.
+_FIELDS = {
+    ("revenue_growth", "consolidated reported nominal revenue growth year over year"): (
+        "UFCF_DCF_10Y_FADE",
+        "OWNER_CASH_FLOW_10Y",
+    ),
+    ("ebit_margin", "consolidated reported ebit divided by reported revenue"): (
+        "UFCF_DCF_10Y_FADE",
+    ),
+    ("capex_to_revenue", "cash additions to property and equipment divided by reported revenue"): (
+        "UFCF_DCF_10Y_FADE",
+    ),
+    ("diluted_shares", "annual diluted common share count used for owner cash flow per share"): (
+        "OWNER_CASH_FLOW_10Y",
+    ),
+}
+
+
+def matches_model_field(metric: str, basis: str, model_type: str) -> bool:
+    field = label_key(metric).replace(" ", "_")
+    return model_type in _FIELDS.get((field, label_key(basis)), ())

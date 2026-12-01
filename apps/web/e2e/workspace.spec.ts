@@ -22,9 +22,62 @@ test("overview links dated portfolio figures and exposures to their detail views
   await page.route(
     `**/api/research/portfolios/${portfolioId}/gain-history`,
     (route) =>
-      route.fulfill({ status: 404, json: { detail: "No published series" } }),
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          open_positions: 1,
+          closed_positions: 0,
+          excluded: [],
+          provisional: [],
+          points: [],
+          account_points: [
+            {
+              day: "2024-01-04",
+              portfolio_value: "1000",
+              net_gain: "0",
+              cumulative_return: "0",
+              drawdown: "0",
+            },
+            {
+              day: "2024-01-05",
+              portfolio_value: "2500",
+              net_gain: "0",
+              cumulative_return: "0",
+              drawdown: "0",
+            },
+            {
+              day: "2024-01-06",
+              portfolio_value: "2375",
+              net_gain: "-125",
+              cumulative_return: "-0.05",
+              drawdown: "-0.05",
+            },
+          ],
+        },
+      }),
   );
   await page.goto("/");
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  const modes = chart.getByRole("group", { name: "Performance metric" });
+  const inspect = chart.getByRole("slider", {
+    name: "Inspect a performance date",
+  });
+  await expect(
+    modes.getByRole("button", { name: "Value", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await modes.getByRole("button", { name: "Gain / loss" }).click();
+  await expect(
+    chart.getByRole("button", { name: "Account €" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(inspect).toHaveAttribute("aria-valuetext", /-€125\.00$/);
+  await modes.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(inspect).toHaveAttribute("aria-valuetext", /-5%$/);
+  await inspect.press("ArrowLeft");
+  await expect(inspect).toHaveAttribute("aria-valuetext", /, 0%$/);
+  await modes.getByRole("button", { name: "Value", exact: true }).click();
+  await expect(inspect).toHaveAttribute("aria-valuetext", /€2,375\.00$/);
+  await modes.getByRole("button", { name: "Drawdown", exact: true }).click();
+  await expect(inspect).toHaveAttribute("aria-valuetext", /-5%$/);
   const summary = page.getByRole("region", { name: "Portfolio snapshot" });
   await expect(
     summary.getByRole("link", { name: /Portfolio value/ }),
@@ -54,6 +107,59 @@ test("overview links dated portfolio figures and exposures to their detail views
   await leaders.getByRole("link", { name: "Allocation" }).click();
   await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
   await expect(page.locator("#portfolio-allocation")).toBeVisible();
+});
+
+test("overview keeps published gain history usable when other performance inputs are missing", async ({
+  page,
+}) => {
+  const snapshot = portfolioFixture();
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [snapshot.portfolio] }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: snapshot }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/gain-history`,
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          open_positions: 1,
+          closed_positions: 0,
+          excluded: [],
+          provisional: [],
+          points: [
+            { day: "2024-01-02", gain: "0.00" },
+            { day: "2024-01-03", gain: "7.12" },
+          ],
+        },
+      }),
+  );
+  await page.goto("/");
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  const modes = chart.getByRole("group", { name: "Performance metric" });
+  const inspect = chart.getByRole("slider", {
+    name: "Inspect a performance date",
+  });
+  await expect(inspect).toHaveAttribute("aria-valuetext", /€7\.12$/);
+  for (const mode of ["Return", "Value", "Drawdown"]) {
+    const button = modes.getByRole("button", { name: mode, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(chart.getByRole("status")).toBeVisible();
+    await expect(inspect).toHaveCount(0);
+  }
+  await modes.getByRole("button", { name: "Gain / loss" }).click();
+  await inspect.focus();
+  await inspect.press("Home");
+  await expect(inspect).toHaveAttribute("aria-valuetext", /€0\.00$/);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("empty workspace is usable without horizontal overflow", async ({

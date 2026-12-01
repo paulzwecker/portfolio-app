@@ -1,10 +1,10 @@
-name: Reviewed portfolio activity migration
+name: Reviewed investor agent migration
 
 on:
   workflow_dispatch:
     inputs:
       expected_checkout_sha:
-        description: Full reviewed main commit containing migration aa72d8c31e50
+        description: Full reviewed main commit containing migration e723f4c18b90
         required: true
         type: string
       recovery_branch:
@@ -70,7 +70,7 @@ jobs:
           APP_ENV: development
           DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
-          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/f8194e6c2ad0->aa72d8c31e50
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/aa72d8c31e50->e723f4c18b90
         run: |
           set -euo pipefail
           preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight)
@@ -85,7 +85,7 @@ jobs:
               echo "Verified pre-migration inventory SHA-256: \`$digest\`." >> "$GITHUB_STEP_SUMMARY"
               DATABASE_PRODUCTION_WRITES_AUTHORIZED=true npm run db:migrate
               "${preflight[@]}" schema-check --prior-inventory "$digest"
-              echo "Applied the reviewed migration. The new activity table was empty and all original table counts were preserved." >> "$GITHUB_STEP_SUMMARY"
+              echo "Applied the reviewed migration. The new agent run table was empty and all original table counts were preserved." >> "$GITHUB_STEP_SUMMARY"
               ;;
             false)
               if [[ -n "$PRIOR_INVENTORY" ]]; then

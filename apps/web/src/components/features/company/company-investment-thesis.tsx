@@ -11,9 +11,9 @@ import { SourceReference } from "@/components/app/source-reference";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
 import {
-  isCompanyInvestmentThesis,
   isResearchQueue,
   type InvestmentThesisClaim,
   type InvestmentThesisEvidence,
@@ -808,15 +808,21 @@ export function CompanyInvestmentThesis({
   companyId: string;
   companyName?: string;
 }) {
-  const state = useResearch(
-    `companies/${encodeURIComponent(companyId)}/thesis`,
-    isCompanyInvestmentThesis,
-  );
+  const state = useCompanyThesis(companyId);
   const queue = useResearch("research-queue", isResearchQueue);
 
   return (
     <section id="investment-thesis" className="scroll-mt-5">
       <PageSection title="Investment thesis">
+        {state.hasPublishedModelConditions && (
+          <Link
+            className="mb-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
+            href={`/company/${encodeURIComponent(companyId)}?view=valuation&desk=narrative`}
+          >
+            View model conditions{" "}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        )}
         {!state.data ? (
           <PendingOrError {...state} />
         ) : state.data.streams.length === 0 ? (

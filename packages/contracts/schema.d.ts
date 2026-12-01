@@ -1144,6 +1144,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-models/{model_id}/agents/market-expectations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Market Expectations History */
+        get: operations["get_market_expectations_history_v1_financial_models__model_id__agents_market_expectations_get"];
+        put?: never;
+        /** Run Market Expectations Analyst */
+        post: operations["run_market_expectations_analyst_v1_financial_models__model_id__agents_market_expectations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-models/{model_id}/contract": {
         parameters: {
             query?: never;
@@ -1240,6 +1258,24 @@ export interface paths {
         get: operations["releases_v1_financial_models__model_id__expectations__capture_id__releases_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-models/{model_id}/narrative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Model Narrative */
+        get: operations["get_model_narrative_v1_financial_models__model_id__narrative_get"];
+        put?: never;
+        /** Post Model Narrative */
+        post: operations["post_model_narrative_v1_financial_models__model_id__narrative_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2190,6 +2226,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/agents/shared-exposures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Shared Exposures History */
+        get: operations["get_shared_exposures_history_v1_portfolios__portfolio_id__agents_shared_exposures_get"];
+        put?: never;
+        /** Run Shared Exposure Analyst */
+        post: operations["run_shared_exposure_analyst_v1_portfolios__portfolio_id__agents_shared_exposures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/decisions": {
         parameters: {
             query?: never;
@@ -3043,6 +3097,22 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** AccountPerformancePoint */
+        AccountPerformancePoint: {
+            /** Cumulative Return */
+            cumulative_return: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Drawdown */
+            drawdown: string | null;
+            /** Net Gain */
+            net_gain: string | null;
+            /** Portfolio Value */
+            portfolio_value: string | null;
+        };
         /**
          * Actor
          * @enum {string}
@@ -3312,6 +3382,8 @@ export interface components {
              */
             status: "MAPPED" | "UNMAPPED" | "AMBIGUOUS" | "INVALID";
         };
+        /** @enum {string} */
+        AgentKind: "MARKET_EXPECTATIONS" | "SHARED_EXPOSURES";
         /** AgentOwnerCashFlowProposalMethod */
         "AgentOwnerCashFlowProposalMethod-Input": {
             inputs: components["schemas"]["OwnerCashFlowInput-Input"];
@@ -3348,6 +3420,8 @@ export interface components {
              */
             methodology: "RESIDUAL_INCOME_10Y_FADE";
         };
+        /** @enum {string} */
+        AgentTrigger: "MANUAL" | "INPUT_CHANGE";
         /** AgentUfcfDcfProposalMethod */
         "AgentUfcfDcfProposalMethod-Input": {
             inputs: components["schemas"]["DcfCalculationInput-Input"];
@@ -5807,6 +5881,8 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** @enum {string} */
+        Disposition: "CREATED" | "UNCHANGED";
         /** DividendBooking */
         "DividendBooking-Input": {
             /** Account Label */
@@ -5903,6 +5979,8 @@ export interface components {
              */
             snapshot_id: string;
         };
+        /** @enum {string} */
+        DriverField: "revenue_growth" | "ebit_margin" | "owner_cash_flow_margin";
         /** EarningsAssessment */
         "EarningsAssessment-Input": {
             /** Accepted Base Year One */
@@ -6790,6 +6868,132 @@ export interface components {
             ticker: string | null;
             /** Venue */
             venue: string | null;
+        };
+        /** ExposureBreakdown */
+        ExposureBreakdown: {
+            /** Coverage */
+            coverage: number;
+            /** Slices */
+            slices: components["schemas"]["ExposureSlice"][];
+            /** Total Value */
+            total_value: number;
+            /** Unvalued Count */
+            unvalued_count: number;
+        };
+        /** ExposureContributor */
+        ExposureContributor: {
+            /** Basis */
+            basis: string;
+            /** Holding Share */
+            holding_share?: number | null;
+            /** Name */
+            name: string;
+            /** Period */
+            period?: string | null;
+            /** Source Label */
+            source_label?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Ticker */
+            ticker: string;
+            /** Weight */
+            weight: number;
+        };
+        /** ExposureCoverage */
+        ExposureCoverage: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+            /** Review Leads */
+            review_leads: components["schemas"]["ExposureEvidence"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "MATCHED" | "SEARCHED" | "NO_EVIDENCE";
+        };
+        /** ExposureEvidence */
+        ExposureEvidence: {
+            /** Claim Key */
+            claim_key?: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ACCEPTED_CONDITION" | "ISSUER_DISCLOSURE";
+            /** Locator */
+            locator: string;
+            /** Model Id */
+            model_id?: string | null;
+            /** Model Revision Id */
+            model_revision_id?: string | null;
+            /** Published On */
+            published_on: string | null;
+            /**
+             * Relationship
+             * @default CONTEXT
+             * @enum {string}
+             */
+            relationship: "SUPPORTS" | "CONTRADICTS" | "CONTEXT";
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** ExposureHolding */
+        ExposureHolding: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "REVIEWED_CONDITION" | "ISSUER_STATEMENT";
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Evidence */
+            evidence: components["schemas"]["ExposureEvidence"][];
+            /** Name */
+            name: string;
+            /** Tickers */
+            tickers: string[];
+            /** Weight */
+            weight: string | null;
+        };
+        /** ExposureSlice */
+        ExposureSlice: {
+            /** Contributors */
+            contributors: components["schemas"]["ExposureContributor"][];
+            /** Label */
+            label: string;
+            /** Unknown */
+            unknown: boolean;
+            /** Value */
+            value: number;
+            /** Weight */
+            weight: number;
+        };
+        /** ExposureTheme */
+        ExposureTheme: {
+            /** Company Count */
+            company_count: number;
+            /** Holdings */
+            holdings: components["schemas"]["ExposureHolding"][];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Portfolio Weight */
+            portfolio_weight: string | null;
         };
         /** ExtendedFinancialModelRead */
         ExtendedFinancialModelRead: {
@@ -8287,6 +8491,8 @@ export interface components {
         };
         /** GainHistory */
         GainHistory: {
+            /** Account Points */
+            account_points?: components["schemas"]["AccountPerformancePoint"][];
             /** Closed Positions */
             closed_positions: number;
             /** Excluded */
@@ -8305,6 +8511,12 @@ export interface components {
         };
         /** GainPoint */
         GainPoint: {
+            /** Covered Cumulative Return */
+            covered_cumulative_return?: string | null;
+            /** Covered Drawdown */
+            covered_drawdown?: string | null;
+            /** Covered Market Value */
+            covered_market_value?: string | null;
             /**
              * Day
              * Format: date
@@ -8312,6 +8524,10 @@ export interface components {
             day: string;
             /** Gain */
             gain: string | null;
+            /** Gain Drawdown */
+            gain_drawdown?: string | null;
+            /** Return On Purchases */
+            return_on_purchases?: string | null;
         };
         /** GoogleSheetsAgentWorkPublishRead */
         GoogleSheetsAgentWorkPublishRead: {
@@ -9409,6 +9625,29 @@ export interface components {
              */
             source: "OBSERVED_SNAPSHOT" | "ACCEPTED_LEDGER";
         };
+        /** ImpliedDriver */
+        ImpliedDriver: {
+            /** Accepted */
+            accepted: string;
+            field: components["schemas"]["DriverField"];
+            /** Label */
+            label: string;
+            /** Lower */
+            lower: string;
+            /** Reason */
+            reason?: string | null;
+            /** Required */
+            required?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SOLVED" | "NO_SOLUTION" | "UNAVAILABLE";
+            /** Upper */
+            upper: string;
+            /** Years */
+            years: number;
+        };
         /** Inbox */
         Inbox: {
             /** Effective At */
@@ -9684,6 +9923,89 @@ export interface components {
             /** Stream Key */
             stream_key: string;
         };
+        /** InvestorAgentHistory[MarketExpectationsResult] */
+        InvestorAgentHistory_MarketExpectationsResult_: {
+            agent: components["schemas"]["AgentKind"];
+            disposition?: components["schemas"]["Disposition"] | null;
+            /** History */
+            history: components["schemas"]["InvestorAgentRunSummary"][];
+            latest: components["schemas"]["InvestorAgentRunRead_MarketExpectationsResult_"] | null;
+            previous: components["schemas"]["InvestorAgentRunRead_MarketExpectationsResult_"] | null;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+        };
+        /** InvestorAgentHistory[SharedExposuresResult] */
+        InvestorAgentHistory_SharedExposuresResult_: {
+            agent: components["schemas"]["AgentKind"];
+            disposition?: components["schemas"]["Disposition"] | null;
+            /** History */
+            history: components["schemas"]["InvestorAgentRunSummary"][];
+            latest: components["schemas"]["InvestorAgentRunRead_SharedExposuresResult_"] | null;
+            previous: components["schemas"]["InvestorAgentRunRead_SharedExposuresResult_"] | null;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+        };
+        /** InvestorAgentRunRead[MarketExpectationsResult] */
+        InvestorAgentRunRead_MarketExpectationsResult_: {
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            result: components["schemas"]["MarketExpectationsResult"];
+            trigger: components["schemas"]["AgentTrigger"];
+        };
+        /** InvestorAgentRunRead[SharedExposuresResult] */
+        InvestorAgentRunRead_SharedExposuresResult_: {
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            result: components["schemas"]["SharedExposuresResult"];
+            trigger: components["schemas"]["AgentTrigger"];
+        };
+        /** InvestorAgentRunSummary */
+        InvestorAgentRunSummary: {
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            trigger: components["schemas"]["AgentTrigger"];
+        };
+        /**
+         * InvestorAgentStart
+         * @description The authenticated caller selects the subject in the path; inputs come from the app.
+         */
+        InvestorAgentStart: Record<string, never>;
         /** KPIObservationBatchV1 */
         "KPIObservationBatchV1-Input": {
             /**
@@ -11326,6 +11648,106 @@ export interface components {
              */
             start: string;
         };
+        /** MarketEvidence */
+        MarketEvidence: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Basis */
+            basis: string;
+            /** Comparison */
+            comparison: string;
+            /** Difference From Required */
+            difference_from_required?: string | null;
+            /** Fiscal Period */
+            fiscal_period: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ANALYST_CONSENSUS" | "ANALYST_ESTIMATE" | "REPORTED_ACTUAL" | "MANAGEMENT_GUIDANCE";
+            /** Locator */
+            locator: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Publisher */
+            publisher: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Source Url */
+            source_url: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
+        /** MarketExpectationsResult */
+        MarketExpectationsResult: {
+            /** Accepted Return */
+            accepted_return?: string | null;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Currency */
+            currency: string;
+            /** Drivers */
+            drivers: components["schemas"]["ImpliedDriver"][];
+            /** Evidence */
+            evidence: components["schemas"]["MarketEvidence"][];
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            market_price?: components["schemas"]["ExpectedReturnMarketPriceRead"] | null;
+            /** Methodology */
+            methodology?: string | null;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** Model Type */
+            model_type: string;
+            /** Reason */
+            reason?: string | null;
+            /** Required Return */
+            required_return?: string | null;
+            /** Return Basis */
+            return_basis?: ("ENTERPRISE" | "SHAREHOLDER") | null;
+            /** Revision Id */
+            revision_id: string | null;
+            /**
+             * Status
+             * @default UNAVAILABLE
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "PARTIAL" | "UNAVAILABLE";
+        };
         /** MarketRefreshAttemptRead */
         MarketRefreshAttemptRead: {
             /** Attempt Number */
@@ -11643,6 +12065,35 @@ export interface components {
             unit: string;
             /** Value */
             value: string;
+        };
+        /** ModelNarrativeRead */
+        ModelNarrativeRead: {
+            /** Assumptions */
+            assumptions: components["schemas"]["NarrativeAssumption"][];
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Conditions */
+            conditions: components["schemas"]["NarrativeCondition"][];
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Revision Id */
+            revision_id: string | null;
+            /**
+             * Security Id
+             * Format: uuid
+             */
+            security_id: string;
         };
         /** ModelOutputCurrentModelRead */
         ModelOutputCurrentModelRead: {
@@ -11962,6 +12413,69 @@ export interface components {
             proposal: components["schemas"]["ModelRevisionProposalRead"];
             /** Replayed */
             replayed: boolean;
+        };
+        /** NarrativeAssumption */
+        NarrativeAssumption: {
+            /** Field */
+            field: string;
+            /** Forecast Year */
+            forecast_year: number;
+            /** Label */
+            label: string;
+            /** Metric Id */
+            metric_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Type */
+            period_type?: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
+        /** NarrativeCondition */
+        NarrativeCondition: {
+            /** Bound Value */
+            bound_value: string | null;
+            /** Claim Key */
+            claim_key: string;
+            /** Current Value */
+            current_value: string | null;
+            /** Field */
+            field: string;
+            /** Forecast Year */
+            forecast_year: number;
+            /** Label */
+            label: string;
+            /** Metric Id */
+            metric_id?: string | null;
+            /**
+             * Model Revision Id
+             * Format: uuid
+             */
+            model_revision_id: string;
+            /**
+             * Numeric Status
+             * @enum {string}
+             */
+            numeric_status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
+            /** Period End */
+            period_end?: string | null;
+            /** Period Type */
+            period_type?: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Stream Key */
+            stream_key: string;
+            /**
+             * Thesis Revision Id
+             * Format: uuid
+             */
+            thesis_revision_id: string;
+            /** Unit */
+            unit: string;
         };
         /** NetDividendBooking */
         "NetDividendBooking-Input": {
@@ -12526,6 +13040,11 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PortfolioExposures */
+        PortfolioExposures: {
+            country: components["schemas"]["ExposureBreakdown"];
+            technology: components["schemas"]["ExposureBreakdown"];
+        };
         /** PortfolioLedgerAnchorRead */
         PortfolioLedgerAnchorRead: {
             /** Anchor Sha256 */
@@ -12668,6 +13187,7 @@ export interface components {
             cash_valuations: components["schemas"]["CashValuation"][];
             /** Companies */
             companies: components["schemas"]["CompanyPortfolioContext"][];
+            exposures?: components["schemas"]["PortfolioExposures"] | null;
             /** Fx Data Through */
             fx_data_through?: string | null;
             /** Holdings Age Days */
@@ -15642,27 +16162,38 @@ export interface components {
             /** Underlying Security Id */
             underlying_security_id: string | null;
         };
-        /** SnapshotCreate */
-        SnapshotCreate: {
-            actor: components["schemas"]["Actor"];
-            /** Cash Positions */
-            cash_positions?: components["schemas"]["CashInput-Input"][];
+        /** SharedExposuresResult */
+        SharedExposuresResult: {
+            /** Coverage */
+            coverage: components["schemas"]["ExposureCoverage"][];
+            /** Holding Count */
+            holding_count: number;
+            /** Holdings As Of */
+            holdings_as_of: string | null;
+            /** Holdings Freshness */
+            holdings_freshness: string;
+            /** Limitations */
+            limitations: string[];
             /**
-             * Completeness
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Reviewed Count */
+            reviewed_count: number;
+            /** Snapshot Id */
+            snapshot_id: string | null;
+            /** Standalone Count */
+            standalone_count: number;
+            /**
+             * Status
              * @enum {string}
              */
-            completeness: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
-            /**
-             * Effective At
-             * Format: date-time
-             */
-            effective_at: string;
-            /** Positions */
-            positions: components["schemas"]["PositionInput-Input"][];
-            /** Reason */
-            reason: string;
-            /** Source */
-            source?: string | null;
+            status: "READY" | "PARTIAL" | "UNAVAILABLE";
+            /** Themes */
+            themes: components["schemas"]["ExposureTheme"][];
+            /** Valuation As Of */
+            valuation_as_of: string | null;
         };
         /** SnapshotRead */
         SnapshotRead: {
@@ -15698,6 +16229,28 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /** Source */
+            source?: string | null;
+        };
+        /**
+         * SnapshotRecordRequest
+         * @description A confirmation made now uses API time; dated observations keep their original instant.
+         */
+        SnapshotRecordRequest: {
+            actor: components["schemas"]["Actor"];
+            /** Cash Positions */
+            cash_positions?: components["schemas"]["CashInput-Input"][];
+            /**
+             * Completeness
+             * @enum {string}
+             */
+            completeness: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+            /** Effective At */
+            effective_at: string | "now";
+            /** Positions */
+            positions: components["schemas"]["PositionInput-Input"][];
+            /** Reason */
+            reason: string;
             /** Source */
             source?: string | null;
         };
@@ -18838,6 +19391,74 @@ export interface operations {
             };
         };
     };
+    get_market_expectations_history_v1_financial_models__model_id__agents_market_expectations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestorAgentHistory_MarketExpectationsResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_market_expectations_analyst_v1_financial_models__model_id__agents_market_expectations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestorAgentStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestorAgentHistory_MarketExpectationsResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_financial_model_contract_v1_financial_models__model_id__contract_get: {
         parameters: {
             query?: never;
@@ -19022,6 +19643,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_narrative_v1_financial_models__model_id__narrative_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelNarrativeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_model_narrative_v1_financial_models__model_id__narrative_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestmentThesisRevisionPublishContract"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
                 };
             };
             /** @description Validation Error */
@@ -20892,6 +21581,74 @@ export interface operations {
             };
         };
     };
+    get_shared_exposures_history_v1_portfolios__portfolio_id__agents_shared_exposures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestorAgentHistory_SharedExposuresResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_shared_exposure_analyst_v1_portfolios__portfolio_id__agents_shared_exposures_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestorAgentStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestorAgentHistory_SharedExposuresResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get: {
         parameters: {
             query?: never;
@@ -21210,7 +21967,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SnapshotCreate"];
+                "application/json": components["schemas"]["SnapshotRecordRequest"];
             };
         };
         responses: {

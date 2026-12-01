@@ -45,7 +45,12 @@ def test_latest_history_is_scoped_to_portfolio() -> None:
     engine = create_engine("sqlite://")
     tables = Base.metadata.tables
     Base.metadata.create_all(
-        engine, tables=[tables["portfolios"], tables["portfolio_gain_histories"]]
+        engine,
+        tables=[
+            tables["portfolios"],
+            tables["portfolio_gain_histories"],
+            tables["holding_snapshots"],
+        ],
     )
     with Session(engine) as session:
         p = Portfolio(name="Test", base_currency="EUR")

@@ -7,114 +7,70 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { isGainHistory, type GainHistory } from "@/lib/domain-contracts";
-import { marketDate } from "@/lib/display";
+import {
+  isGainHistory,
+  type GainHistory,
+  type Overview,
+} from "@/lib/domain-contracts";
+import { formatCurrency, marketDate } from "@/lib/display";
 import { ChartContainer } from "@/components/app/chart-container";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 
-const euros = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-});
+import {
+  bases,
+  basisLabel,
+  dayInMs,
+  firstMetric,
+  initialMetric,
+  metrics,
+  metricTabs,
+  metricText,
+  performanceWindow,
+  periods,
+  securityMetric,
+  tabFor,
+  type Metric,
+  type Period,
+} from "./performance-plot";
 
-const axisEuros = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-  notation: "compact",
-  maximumFractionDigits: 2,
-});
-const dayInMs = 86_400_000;
-const periods = ["30D", "YTD", "1Y", "All"] as const;
-type Period = (typeof periods)[number];
-
-function gainWindow(history: GainHistory, period: Period) {
-  const series = history.points
-    .map((point) => ({
-      day: point.day,
-      time: Date.parse(point.day),
-      gain: point.gain === null ? null : Number(point.gain),
-    }))
-    .sort((left, right) => left.time - right.time);
-  const end = series[series.length - 1].time;
-  const lastYear = new Date(end);
-  lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
-  const starts: Record<Period, number> = {
-    "30D": end - 29 * dayInMs,
-    YTD: Date.UTC(new Date(end).getUTCFullYear(), 0, 1),
-    "1Y": lastYear.getTime(),
-    All: series[0].time,
-  };
-  const points = series.filter((point) => point.time >= starts[period]);
-  const start = points[0].time;
-  const duration = end - start;
-  const x = (time: number) =>
-    duration ? (1000 * (time - start)) / duration : 500;
-  const amounts = points.flatMap((point) =>
-    point.gain === null ? [] : [point.gain],
-  );
-  const minGain = Math.min(0, ...amounts);
-  const maxGain = Math.max(0, ...amounts);
-  const roughStep = (maxGain - minGain) / 4;
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep || 1));
-  const step =
-    ([1, 2, 5, 10].find((size) => size * magnitude >= roughStep) ?? 10) *
-    magnitude;
-  const bottomTick = Math.floor(minGain / step);
-  const topTick = Math.ceil(maxGain / step);
-  const low = bottomTick * step;
-  const high = topTick * step;
-  const ticks = Array.from(
-    { length: amounts.length ? topTick - bottomTick + 1 : 0 },
-    (_, i) => (topTick - i) * step,
-  );
-  const y = (amount: number) =>
-    high === low ? 100 : 8 + (184 * (high - amount)) / (high - low);
-  const segments: Array<Array<{ x: number; y: number }>> = [];
-  points.forEach((entry, i) => {
-    if (entry.gain === null) return;
-    if (!i || points[i - 1].gain === null) segments.push([]);
-    segments[segments.length - 1].push({ x: x(entry.time), y: y(entry.gain) });
-  });
-  const axisDate = new Intl.DateTimeFormat(
-    "en-GB",
-    duration > 120 * dayInMs
-      ? { month: "short", year: "2-digit", timeZone: "UTC" }
-      : { day: "numeric", month: "short", timeZone: "UTC" },
-  );
-  const paths = segments.map((segment) => {
-    const first = segment[0];
-    const last = segment[segment.length - 1];
-    const command = segment
-      .map(
-        (p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`,
-      )
-      .join(" ");
-    return {
-      firstX: first.x,
-      area: `${command} L${last.x},${y(0)} L${first.x},${y(0)} Z`,
-      // A single valued day still gets a visible rounded mark.
-      line: segment.length === 1 ? `${command} l0.01,0` : command,
-    };
-  });
-  return { points, start, end, duration, x, y, paths, axisDate, ticks };
-}
-
-function gainText(gain: number | null) {
-  return gain === null ? "Mark unavailable" : euros.format(gain);
-}
-
-function GainChart({ history }: { history: GainHistory }) {
+function GainChart({
+  history,
+  overview,
+}: {
+  history: GainHistory;
+  overview: Overview;
+}) {
   const chartId = useId();
+  const [metric, setMetric] = useState<Metric>(() => initialMetric(history));
   const [period, setPeriod] = useState<Period>("All");
   const [selected, setSelected] = useState<number | null>(null);
-  const { points, start, end, duration, x, y, paths, axisDate, ticks } =
-    useMemo(() => gainWindow(history, period), [history, period]);
-  const index = Math.min(selected ?? points.length - 1, points.length - 1);
+  const { points, start, end, duration, x, y, paths, axisDate, ticks, trough } =
+    useMemo(
+      () => performanceWindow(history, metric, period),
+      [history, metric, period],
+    );
+  const index = Math.max(
+    0,
+    Math.min(selected ?? points.length - 1, points.length - 1),
+  );
   const point = points[index];
   const latest = points[points.length - 1];
-  const pointX = x(point.time) / 10;
-  const pointY = point.gain === null ? 0 : y(point.gain) / 2;
+  const headline = trough ?? latest;
+  const pointX = point ? x(point.time) / 10 : 0;
+  const pointY = point?.value == null ? 0 : y(point.value) / 2;
+  const currentValueAvailable =
+    metric === "portfolio_value" &&
+    overview.valuation_status === "VALUED" &&
+    overview.snapshot?.completeness === "COMPLETE" &&
+    overview.base_market_value !== null &&
+    overview.valuation_as_of;
+  const tab = tabFor(metric);
+  const valueMetric = tab === "portfolio_value";
+  function chooseMetric(option: Metric) {
+    setMetric(option);
+    setSelected(null);
+  }
 
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return;
@@ -171,277 +127,397 @@ function GainChart({ history }: { history: GainHistory }) {
   }
 
   return (
-    <ChartContainer
-      title="Cumulative security gain / loss"
-      description={`${history.open_positions} current and ${history.closed_positions} exited positions`}
-    >
+    <ChartContainer title="Portfolio performance">
+      <div
+        role="group"
+        aria-label="Performance metric"
+        className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 min-[360px]:grid-cols-4"
+      >
+        {metricTabs.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={tab === option}
+            className="min-h-10 rounded-md px-1 text-xs font-medium text-muted-foreground min-[480px]:px-2 min-[480px]:text-sm aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+            onClick={() => {
+              if (option !== tab) chooseMetric(firstMetric(option, history));
+            }}
+          >
+            {metrics[option].label}
+          </button>
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label={`${tab === "gain" ? "Gain" : metrics[tab].label} basis`}
+        className="mb-3 flex flex-wrap gap-1"
+      >
+        {bases[tab].map((basis) => (
+          <button
+            key={basis}
+            type="button"
+            aria-pressed={metric === basis}
+            onClick={() => chooseMetric(basis)}
+            className="min-h-9 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground"
+          >
+            {basisLabel[basis]}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
+          <p className="text-xs font-medium text-muted-foreground">
+            {tab === "drawdown"
+              ? "Maximum observed drawdown in view"
+              : metrics[metric].axis}
+          </p>
           <p
-            className={`text-3xl font-semibold tracking-tight tabular-nums ${latest.gain === null || latest.gain === 0 ? "" : latest.gain > 0 ? "text-positive" : "text-negative"}`}
+            className={`text-3xl font-semibold tracking-tight tabular-nums ${headline?.value == null || headline.value === 0 || valueMetric ? "" : headline.value > 0 ? "text-positive" : "text-negative"}`}
           >
-            {gainText(latest.gain)}
+            {headline?.value != null
+              ? metricText(headline.value, metric)
+              : "Unavailable"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            As of {marketDate(latest.day)}
-          </p>
+          {headline && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {trough ? "On" : "As of"} {marketDate(headline.day)}
+            </p>
+          )}
         </div>
-        <div
-          role="group"
-          aria-label="Performance chart period"
-          className="flex gap-0.5 rounded-lg bg-muted p-1"
-        >
-          {periods.map((option) => (
-            <button
-              type="button"
-              key={option}
-              aria-pressed={period === option}
-              onClick={() => {
-                setPeriod(option);
-                setSelected(null);
-              }}
-              className="min-h-8 rounded-md px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mt-5">
-        <div className="mb-2 text-xs font-medium text-muted-foreground">
-          Gain / loss · EUR
-        </div>
-        <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
+        {points.length > 0 && (
           <div
-            aria-hidden="true"
-            className="relative h-48 text-right text-xs text-muted-foreground tabular-nums sm:h-56"
+            role="group"
+            aria-label="Performance chart period"
+            className="flex gap-0.5 rounded-lg bg-muted p-1"
           >
-            <span className="invisible">
-              {
-                ticks
-                  .map((tick) => axisEuros.format(tick))
-                  .sort((a, b) => b.length - a.length)[0]
-              }
-            </span>
-            {ticks.map((tick) => (
-              <span
-                key={tick}
-                style={{ top: `${y(tick) / 2}%` }}
-                className="absolute right-0 -translate-y-1/2"
+            {periods.map((option) => (
+              <button
+                type="button"
+                key={option}
+                aria-pressed={period === option}
+                onClick={() => {
+                  setPeriod(option);
+                  setSelected(null);
+                }}
+                className="min-h-9 rounded-md px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
               >
-                {axisEuros.format(tick)}
-              </span>
+                {option}
+              </button>
             ))}
           </div>
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label="Inspect a performance date"
-            aria-describedby={`${chartId}-help`}
-            aria-valuemin={0}
-            aria-valuemax={points.length - 1}
-            aria-valuenow={index}
-            aria-valuetext={`${marketDate(point.day)}, ${gainText(point.gain)}`}
-            className="relative h-48 min-w-0 cursor-crosshair touch-pan-y select-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-56"
-            onKeyDown={inspectKey}
-            onFocus={() =>
-              setSelected((previous) => previous ?? points.length - 1)
-            }
-            onBlur={() => setSelected(null)}
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0) return;
-              event.currentTarget.focus({ preventScroll: true });
-              event.currentTarget.setPointerCapture(event.pointerId);
-              inspectPointer(event);
-            }}
-            onPointerMove={inspectPointer}
-            onPointerUp={(event) => {
-              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                inspectPointer(event);
-                event.currentTarget.releasePointerCapture(event.pointerId);
-              }
-            }}
-            onPointerLeave={(event) => {
-              if (
-                event.pointerType === "mouse" &&
-                !event.currentTarget.hasPointerCapture(event.pointerId)
-              )
-                setSelected(null);
-            }}
-            onPointerCancel={() => setSelected(null)}
-          >
-            <span id={`${chartId}-help`} className="sr-only">
-              Use the arrow keys to inspect each day. Home and End select the
-              first and last day.
-            </span>
-            <svg
-              viewBox="0 0 1000 200"
-              preserveAspectRatio="none"
-              className="h-full w-full"
+        )}
+      </div>
+      {paths.length > 0 ? (
+        <div className="mt-5">
+          {tab === "drawdown" && (
+            <div className="mb-2 text-xs font-medium text-muted-foreground">
+              {metrics[metric].axis}
+            </div>
+          )}
+          <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
+            <div
               aria-hidden="true"
+              className="relative h-48 text-right text-xs text-muted-foreground tabular-nums sm:h-56"
             >
-              <defs>
-                <linearGradient
-                  id={chartId}
-                  x1="0"
-                  x2="0"
-                  y1="0"
-                  y2="200"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop
-                    offset={y(0) / 200}
-                    stopColor={
-                      ticks.length === 1
-                        ? "var(--muted-foreground)"
-                        : "var(--positive)"
-                    }
-                  />
-                  <stop
-                    offset={y(0) / 200}
-                    stopColor={
-                      ticks.length === 1
-                        ? "var(--muted-foreground)"
-                        : "var(--negative)"
-                    }
-                  />
-                </linearGradient>
-              </defs>
+              <span className="invisible">
+                {
+                  ticks
+                    .map((tick) => metricText(tick, metric, true))
+                    .sort((a, b) => b.length - a.length)[0]
+                }
+              </span>
               {ticks.map((tick) => (
-                <line
+                <span
                   key={tick}
-                  x1="0"
-                  x2="1000"
-                  y1={y(tick)}
-                  y2={y(tick)}
-                  stroke="var(--border)"
-                  strokeDasharray="4 5"
-                  vectorEffect="non-scaling-stroke"
-                />
+                  style={{ top: `${y(tick) / 2}%` }}
+                  className="absolute right-0 -translate-y-1/2"
+                >
+                  {metricText(tick, metric, true)}
+                </span>
               ))}
-              {paths.length > 0 && (
-                <line
-                  x1="0"
-                  x2="1000"
-                  y1={y(0)}
-                  y2={y(0)}
-                  stroke="var(--muted-foreground)"
-                  opacity=".55"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {paths.map((path) => (
-                <g key={path.firstX}>
-                  <path
-                    d={path.area}
-                    fill={`url(#${chartId})`}
-                    fillOpacity=".13"
-                  />
-                  <path
-                    d={path.line}
-                    fill="none"
-                    stroke={`url(#${chartId})`}
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+            </div>
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Inspect a performance date"
+              aria-describedby={`${chartId}-help`}
+              aria-valuemin={0}
+              aria-valuemax={points.length - 1}
+              aria-valuenow={index}
+              aria-valuetext={`${marketDate(point.day)}, ${metricText(point.value, metric)}`}
+              className="relative h-48 min-w-0 cursor-crosshair touch-pan-y select-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-56"
+              onKeyDown={inspectKey}
+              onFocus={() =>
+                setSelected((previous) => previous ?? points.length - 1)
+              }
+              onBlur={() => setSelected(null)}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                event.currentTarget.focus({ preventScroll: true });
+                event.currentTarget.setPointerCapture(event.pointerId);
+                inspectPointer(event);
+              }}
+              onPointerMove={inspectPointer}
+              onPointerUp={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  inspectPointer(event);
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                }
+              }}
+              onPointerLeave={(event) => {
+                if (
+                  event.pointerType === "mouse" &&
+                  !event.currentTarget.hasPointerCapture(event.pointerId)
+                )
+                  setSelected(null);
+              }}
+              onPointerCancel={() => setSelected(null)}
+            >
+              <span id={`${chartId}-help`} className="sr-only">
+                Use the arrow keys to inspect each day. Home and End select the
+                first and last day.
+              </span>
+              <svg
+                viewBox="0 0 1000 200"
+                preserveAspectRatio="none"
+                className="h-full w-full"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient
+                    id={chartId}
+                    x1="0"
+                    x2="0"
+                    y1="0"
+                    y2="200"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop
+                      offset={y(0) / 200}
+                      stopColor={
+                        ticks.length === 1
+                          ? "var(--muted-foreground)"
+                          : valueMetric
+                            ? "var(--primary)"
+                            : "var(--positive)"
+                      }
+                    />
+                    <stop
+                      offset={y(0) / 200}
+                      stopColor={
+                        ticks.length === 1
+                          ? "var(--muted-foreground)"
+                          : "var(--negative)"
+                      }
+                    />
+                  </linearGradient>
+                </defs>
+                {ticks.map((tick) => (
+                  <line
+                    key={tick}
+                    x1="0"
+                    x2="1000"
+                    y1={y(tick)}
+                    y2={y(tick)}
+                    stroke="var(--border)"
+                    strokeDasharray="4 5"
                     vectorEffect="non-scaling-stroke"
                   />
-                </g>
-              ))}
-              {selected !== null && (
-                <line
-                  x1={x(point.time)}
-                  x2={x(point.time)}
-                  y1="0"
-                  y2="200"
-                  stroke="var(--muted-foreground)"
-                  opacity=".7"
-                  strokeDasharray="3 4"
-                  vectorEffect="non-scaling-stroke"
+                ))}
+                {paths.length > 0 && (
+                  <line
+                    x1="0"
+                    x2="1000"
+                    y1={y(0)}
+                    y2={y(0)}
+                    stroke="var(--muted-foreground)"
+                    opacity=".55"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+                {paths.map((path) => (
+                  <g key={path.firstX}>
+                    <path
+                      d={path.area}
+                      fill={`url(#${chartId})`}
+                      fillOpacity=".13"
+                    />
+                    <path
+                      d={path.line}
+                      fill="none"
+                      stroke={`url(#${chartId})`}
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                ))}
+                {selected !== null && (
+                  <line
+                    x1={x(point.time)}
+                    x2={x(point.time)}
+                    y1="0"
+                    y2="200"
+                    stroke="var(--muted-foreground)"
+                    opacity=".7"
+                    strokeDasharray="3 4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+              </svg>
+              {point.value !== null && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
+                  style={{ left: `${pointX}%`, top: `${pointY}%` }}
                 />
               )}
-            </svg>
-            {paths.length === 0 && (
-              <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground">
-                No valued observations in this period.
-              </p>
-            )}
-            {point.gain !== null && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
-                style={{ left: `${pointX}%`, top: `${pointY}%` }}
-              />
-            )}
-            {selected !== null && (
-              <div
-                role="tooltip"
-                className="pointer-events-none absolute z-10 w-32 max-w-full rounded-md border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-md"
-                style={{
-                  left: `clamp(0px, calc(${pointX}% - 4rem), max(0px, calc(100% - 8rem)))`,
-                  top: `${pointY}%`,
-                  transform:
-                    pointY > 50
-                      ? "translateY(calc(-100% - 8px))"
-                      : "translateY(8px)",
-                }}
-              >
-                <span className="block text-muted-foreground">
-                  {marketDate(point.day)}
-                </span>
-                <strong className="block tabular-nums">
-                  {gainText(point.gain)}
-                </strong>
-              </div>
-            )}
-          </div>
-          <div
-            className={`col-start-2 mt-2 flex text-xs text-muted-foreground ${duration ? "justify-between" : "justify-center"}`}
-          >
-            <span>{axisDate.format(start)}</span>
-            {duration > 2 * dayInMs && (
-              <span>{axisDate.format((start + end) / 2)}</span>
-            )}
-            {duration > 0 && <span>{axisDate.format(end)}</span>}
+              {selected !== null && (
+                <div
+                  role="tooltip"
+                  className="pointer-events-none absolute z-10 w-32 max-w-full rounded-md border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-md"
+                  style={{
+                    left: `clamp(0px, calc(${pointX}% - 4rem), max(0px, calc(100% - 8rem)))`,
+                    top: `${pointY}%`,
+                    transform:
+                      pointY > 50
+                        ? "translateY(calc(-100% - 8px))"
+                        : "translateY(8px)",
+                  }}
+                >
+                  <span className="block text-muted-foreground">
+                    {marketDate(point.day)}
+                  </span>
+                  <strong className="block tabular-nums">
+                    {metricText(point.value, metric)}
+                  </strong>
+                </div>
+              )}
+            </div>
+            <div
+              className={`col-start-2 mt-2 flex text-xs text-muted-foreground ${duration ? "justify-between" : "justify-center"}`}
+            >
+              <span>{axisDate.format(start)}</span>
+              {duration > 2 * dayInMs && (
+                <span>{axisDate.format((start + end) / 2)}</span>
+              )}
+              {duration > 0 && <span>{axisDate.format(end)}</span>}
+            </div>
           </div>
         </div>
-      </div>
-      {history.provisional.length > 0 && (
-        <p className="mt-3 text-xs text-warning">
-          Provisional · dividend review open for{" "}
-          {history.provisional.join(", ")}.
+      ) : (
+        <p
+          role="status"
+          className="mt-4 rounded-lg bg-muted/50 px-3 py-4 text-sm text-muted-foreground"
+        >
+          {metric === "portfolio_value"
+            ? "No historical portfolio valuations in this period."
+            : metric === "net_gain" ||
+                metric === "cumulative_return" ||
+                metric === "drawdown"
+              ? "This period needs verified daily portfolio valuations and dated external cash flows."
+              : metric === "return_on_purchases"
+                ? "No reconciled cumulative purchase costs are available for this period."
+                : metric === "covered_market_value"
+                  ? "No reconciled security market values are available for this period."
+                  : metric === "covered_cumulative_return" ||
+                      metric === "covered_drawdown"
+                    ? "This period needs dated trades and reconciled security market values."
+                    : "No valued observations in this period."}
         </p>
       )}
+      {currentValueAvailable && (
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+          <span className="text-muted-foreground">
+            Current valuation · {marketDate(currentValueAvailable)}
+          </span>
+          <strong className="tabular-nums">
+            {formatCurrency(
+              overview.base_market_value,
+              overview.valuation_currency,
+            )}
+          </strong>
+        </div>
+      )}
+      {securityMetric(metric) &&
+        metric !== "covered_market_value" &&
+        history.provisional.length > 0 && (
+          <p className="mt-3 text-xs text-warning">
+            Dividend review open for {history.provisional.length}{" "}
+            {history.provisional.length === 1 ? "position" : "positions"}.
+          </p>
+        )}
       <details className="mt-3 border-t pt-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer font-medium">
           What this chart includes
         </summary>
         <p className="mt-2 leading-relaxed">
-          Cumulative gains include recorded net dividends and trade costs.
-          Excludes cash balances, interest and account transfers
-          {history.excluded.length
-            ? `, plus ${history.excluded.join(", ")}`
-            : ""}
-          . Reference closes and FX carry forward for up to seven calendar days.
-          Gaps indicate unavailable marks.
+          {metric === "gain" && (
+            <>
+              {history.open_positions} current and {history.closed_positions}{" "}
+              exited positions. Includes recorded net dividends and trade costs.
+              Excludes cash balances, interest and account transfers
+              {history.excluded.length
+                ? `, plus ${history.excluded.join(", ")}`
+                : ""}
+              . Reference closes and FX carry forward for up to seven calendar
+              days.
+              {history.provisional.length > 0 &&
+                ` Open dividend reviews: ${history.provisional.join(", ")}.`}
+            </>
+          )}
+          {metric === "return_on_purchases" &&
+            "Cumulative EUR security gain, including net dividends and trade costs, divided by total EUR purchases including fees through that date. Reinvested proceeds count as new purchases. The ratio covers the securities included in the gain history and excludes cash."}
+          {(metric === "covered_cumulative_return" ||
+            metric === "covered_drawdown") &&
+            "Linked daily returns of the covered securities since their first verified close. Purchases enter at the start of each day, and sales and dividends settle at the end. Cash balances and excluded securities are outside this measure."}
+          {metric === "covered_drawdown" &&
+            " Each drawdown is the percentage decline of this series from its prior peak, which may precede the selected window."}
+          {metric === "covered_market_value" &&
+            "The EUR value of the open securities included in the gain history. Cash balances and excluded securities are outside this measure."}
+          {metric === "portfolio_value" &&
+            "The value of securities and cash, expressed in euros. Deposits and withdrawals change portfolio value."}
+          {metric === "net_gain" &&
+            "The change in total portfolio value since its verified opening valuation, after subtracting net deposits. Deposits and withdrawals use their euro value on the flow date."}
+          {metric === "cumulative_return" &&
+            "Cumulative return since the start of the verified series. Daily returns treat deposits and withdrawals as end-of-day cash flows. The date window selects the observations shown."}
+          {metric === "drawdown" &&
+            "Each point shows the percentage decline of the cash-flow-adjusted return index from its previous high. The headline identifies the deepest observed decline in the selected window. A previous high may fall before the window."}
+          {metric === "gain_drawdown" &&
+            "Each point measures how far cumulative security gains fell below their previous observed peak in euros. The peak starts at €0 and may fall before the selected window. Cash balances and account transfers are excluded."}
+          {securityMetric(metric) &&
+            metric !== "gain" &&
+            history.excluded.length > 0 &&
+            ` Excluded: ${history.excluded.join(", ")}.`}
+          {securityMetric(metric) &&
+            metric !== "gain" &&
+            metric !== "covered_market_value" &&
+            history.provisional.length > 0 &&
+            ` Open dividend reviews: ${history.provisional.join(", ")}.`}
         </p>
       </details>
     </ChartContainer>
   );
 }
 
-export function PortfolioPerformanceSection({ id }: { id: string }) {
+export function PortfolioPerformanceSection({
+  overview,
+}: {
+  overview: Overview;
+}) {
+  const id = overview.portfolio.id;
   const state = useResearch(`portfolios/${id}/gain-history`, isGainHistory);
   return (
     <section id="portfolio-performance">
       {state.data === undefined ? (
         <PendingOrError error={state.error} retry={state.retry} />
       ) : state.data?.portfolio_id === id ? (
-        <GainChart history={state.data} />
+        <GainChart key={id} history={state.data} overview={overview} />
       ) : (
         <EmptyState
           title="Historical portfolio performance is unavailable"
-          description="A reconciled securities history has yet to be published for this portfolio."
+          description="No reconciled security gains or dated account valuations are available for this portfolio."
         />
       )}
     </section>

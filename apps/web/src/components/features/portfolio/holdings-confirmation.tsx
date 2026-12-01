@@ -6,10 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HoldingSnapshot, Overview } from "@/lib/domain-contracts";
-import { isSnapshotRead } from "@/lib/domain-contracts";
+import { isRecord, isSnapshotRead } from "@/lib/domain-contracts";
 import { date, quantity } from "@/lib/display";
 
 const decimalInput = /^\d{1,18}(?:\.\d{1,10})?$/;
+const exactInput = (value: string | undefined) =>
+  (value ?? "").trim().replace(",", ".");
 
 export function HoldingsConfirmation({
   overview,
@@ -109,10 +111,10 @@ export function HoldingsConfirmation({
   const invalidValues =
     completeSnapshot.positions.some(
       (position) =>
-        !decimalInput.test(positionQuantities[position.listing_id] ?? ""),
+        !decimalInput.test(exactInput(positionQuantities[position.listing_id])),
     ) ||
     completeSnapshot.cash_positions.some(
-      (cash) => !decimalInput.test(cashBalances[cash.currency] ?? ""),
+      (cash) => !decimalInput.test(exactInput(cashBalances[cash.currency])),
     );
 
   function changed() {
@@ -134,31 +136,40 @@ export function HoldingsConfirmation({
             actor: "LOCAL_USER",
             reason: reason.trim(),
             source: "web-holdings-confirmation",
-            effective_at: new Date().toISOString(),
+            effective_at: "now",
             completeness: "COMPLETE",
             positions: completeSnapshot.positions.map((position) => ({
               listing_id: position.listing_id,
-              quantity: positionQuantities[position.listing_id]?.trim(),
+              quantity: exactInput(positionQuantities[position.listing_id]),
             })),
             cash_positions: completeSnapshot.cash_positions.map((cash) => ({
               currency: cash.currency,
-              balance: cashBalances[cash.currency]?.trim(),
+              balance: exactInput(cashBalances[cash.currency]),
             })),
           }),
         },
       );
       const result: unknown = await response.json();
-      if (!response.ok || !isSnapshotRead(result)) {
-        throw new Error(
-          "The confirmation was not saved. Check the exact quantities and cash balances, then retry.",
-        );
+      if (
+        !response.ok &&
+        response.status < 500 &&
+        isRecord(result) &&
+        typeof result.detail === "string"
+      ) {
+        setError(result.detail);
+        return;
+      }
+      if (
+        !response.ok ||
+        !isSnapshotRead(result) ||
+        result.portfolio_id !== overview.portfolio.id
+      ) {
+        throw new Error("Unverified confirmation");
       }
       onSaved(result);
-    } catch (failure) {
+    } catch {
       setError(
-        failure instanceof Error
-          ? failure.message
-          : "The holdings confirmation could not be saved.",
+        "Could not verify the save. Refresh the portfolio and check the latest confirmation before submitting again.",
       );
     } finally {
       setPending(false);
@@ -306,8 +317,8 @@ export function HoldingsConfirmation({
         </label>
         {invalidValues && (
           <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">
-            Enter non-negative decimal values with at most 10 decimal places;
-            use 0 for an exited position or empty cash balance.
+            Enter a non-negative number with up to 10 decimal places. Use a
+            comma or a point for decimals and leave out thousands separators.
           </p>
         )}
         {error && (

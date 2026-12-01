@@ -191,7 +191,7 @@ function PortfolioSummary({ id }: { id: string }) {
       </section>
       <InvestmentGaps overview={data} />
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(16rem,1fr)]">
-        <PortfolioPerformanceSection id={id} />
+        <PortfolioPerformanceSection overview={data} />
         <section
           aria-label="Largest exposures"
           className="rounded-xl border bg-card p-4"

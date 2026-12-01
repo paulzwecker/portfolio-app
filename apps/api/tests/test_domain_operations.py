@@ -1351,6 +1351,64 @@ def test_latest_snapshot_is_effective_time_not_import_time(postgres_engine: Engi
         assert current.snapshot is not None and current.snapshot.completeness == "COMPLETE"
 
 
+def test_web_confirmation_uses_api_time_and_preserves_exact_amounts(
+    postgres_engine: Engine,
+) -> None:
+    with Session(postgres_engine) as db, db.begin():
+        portfolio_id = seed(db)
+        security_id = db.scalars(select(Security.id)).first()
+        listings = [
+            Listing(security_id=security_id, venue="X-TEST", ticker=f"FIX{i}", currency="USD")
+            for i in range(22)
+        ]
+        db.add_all(listings)
+        db.flush()
+        positions = [
+            {"listing_id": str(listing.id), "quantity": quantity}
+            for listing, quantity in zip(
+                listings, ["0.0000000000", "7.1234567890", *(["12.0000000000"] * 20)], strict=True
+            )
+        ]
+    payload = {
+        "actor": "LOCAL_USER",
+        "reason": "Investor confirmed current positions and cash.",
+        "source": "web-holdings-confirmation",
+        "effective_at": "now",
+        "completeness": "COMPLETE",
+        "positions": positions,
+        "cash_positions": [
+            {"currency": "EUR", "balance": "325.71"},
+            {"currency": "USD", "balance": "100.0100000000"},
+        ],
+    }
+    url = f"/v1/portfolios/{portfolio_id}/holding-snapshots"
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
+        TestClient(create_app(Settings(database_url=None))) as client,
+    ):
+        previous = client.get(url).json()
+        fast_device_time = datetime.now(UTC) + timedelta(minutes=1)
+        rejected = client.post(url, json={**payload, "effective_at": fast_device_time.isoformat()})
+        assert rejected.status_code == 422
+        assert rejected.json()["detail"][0]["loc"] == ["body", "effective_at"]
+        assert client.get(url).json() == previous
+
+        before = datetime.now(UTC)
+        confirmed = client.post(url, json=payload)
+        assert confirmed.status_code == 201
+        receipt = confirmed.json()
+        assert before <= datetime.fromisoformat(receipt["effective_at"]) <= datetime.now(UTC)
+        stored = client.get(url).json()
+        assert stored == [receipt, *previous]
+        assert {p["listing_id"]: Decimal(p["quantity"]) for p in receipt["positions"]} == {
+            p["listing_id"]: Decimal(p["quantity"]) for p in positions
+        }
+        assert {c["currency"]: Decimal(c["balance"]) for c in receipt["cash_positions"]} == {
+            "EUR": Decimal("325.71"),
+            "USD": Decimal("100.01"),
+        }
+
+
 def test_confirmed_holdings_append_new_snapshot_and_preserve_prior_state(
     postgres_engine: Engine,
 ) -> None:

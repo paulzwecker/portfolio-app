@@ -40,10 +40,10 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# One reviewed additive release at a time. Refuse to skip its earnings-schema prerequisite.
-PRODUCTION_BASE_REVISION = "f8194e6c2ad0"
-RELEASE_HEAD = "aa72d8c31e50"
-ACTIVITY_CAPTURE_TABLE = "portfolio_activity_captures"
+# One reviewed additive release at a time. The investor agents require the reviewed activity schema.
+PRODUCTION_BASE_REVISION = "aa72d8c31e50"
+RELEASE_HEAD = "e723f4c18b90"
+AGENT_RUN_TABLE = "investor_agent_runs"
 EARNINGS_TABLE_TRIGGERS = {
     "earnings_expectation_captures": "immutable_earnings_expectation_capture",
     "expectation_review_decisions": "immutable_expectation_review_decision",
@@ -187,9 +187,9 @@ def _database_inventory(
 
 
 def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
-    if counts.get(ACTIVITY_CAPTURE_TABLE) != 0:
-        raise ProductionMigrationPreflightError("activity_capture_table_missing_or_populated")
-    original = {name: count for name, count in counts.items() if name != ACTIVITY_CAPTURE_TABLE}
+    if counts.get(AGENT_RUN_TABLE) != 0:
+        raise ProductionMigrationPreflightError("agent_run_table_missing_or_populated")
+    original = {name: count for name, count in counts.items() if name != AGENT_RUN_TABLE}
     if _inventory_fingerprint(original) != previous_fingerprint:
         raise ProductionMigrationPreflightError("original_table_counts_changed")
 

@@ -974,47 +974,148 @@ it("validates Execution Pace reads and forwards a documented append-only run", a
   expect(mock.mock.calls[1]![1]).toMatchObject({ method: "POST" });
 });
 
-it("forwards only a validated holdings confirmation to the portfolio snapshot endpoint", async () => {
-  const snapshot = {
-    id,
-    portfolio_id: id,
-    completeness: "COMPLETE",
-    actor: "LOCAL_USER",
-    reason: "Investor confirmed positions and cash.",
-    source: "web-holdings-confirmation",
-    effective_at: "2026-10-16T10:00:00Z",
-    recorded_at: "2026-10-16T10:00:01Z",
-    positions: [{ listing_id: id, quantity: "12.5" }],
-    cash_positions: [{ currency: "USD", balance: "100.25" }],
-  };
+const snapshotReceipt = {
+  id,
+  portfolio_id: id,
+  completeness: "COMPLETE",
+  actor: "LOCAL_USER",
+  reason: "Investor confirmed positions and cash.",
+  source: "web-holdings-confirmation",
+  effective_at: "2026-10-16T10:00:00Z",
+  recorded_at: "2026-10-16T10:00:01Z",
+  positions: [{ listing_id: id, quantity: "12.5" }],
+  cash_positions: [{ currency: "USD", balance: "100.25" }],
+};
+const snapshotBody = {
+  actor: "LOCAL_USER",
+  reason: snapshotReceipt.reason,
+  source: snapshotReceipt.source,
+  effective_at: "now",
+  completeness: "COMPLETE",
+  positions: snapshotReceipt.positions,
+  cash_positions: snapshotReceipt.cash_positions,
+};
+function confirmHoldings(body = snapshotBody) {
+  const path = ["portfolios", id, "holding-snapshots"];
+  return POST(
+    new Request(`http://localhost/api/research/${path.join("/")}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    context(path),
+  );
+}
+it("forwards a complete holdings confirmation once and validates its receipt", async () => {
+  const positions = Array.from({ length: 100 }, (_, i) => ({
+    listing_id: `22222222-2222-4222-8222-${String(i).padStart(12, "0")}`,
+    quantity: "1.0123456789",
+  }));
+  const snapshot = { ...snapshotReceipt, positions };
   const mock = vi
     .fn()
     .mockResolvedValue(Response.json(snapshot, { status: 201 }));
   vi.stubGlobal("fetch", mock);
-  const path = ["portfolios", id, "holding-snapshots"];
-  const result = await POST(
-    new Request(`http://localhost/api/research/${path.join("/")}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actor: "LOCAL_USER",
-        reason: snapshot.reason,
-        source: snapshot.source,
-        effective_at: snapshot.effective_at,
-        completeness: "COMPLETE",
-        positions: snapshot.positions,
-        cash_positions: snapshot.cash_positions,
-      }),
-    }),
-    context(path),
-  );
-
+  const body = { ...snapshotBody, positions };
+  const result = await confirmHoldings(body);
   expect(result.status).toBe(201);
   expect(await result.json()).toEqual(snapshot);
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mock.mock.calls[0]![1].body)).toEqual(body);
   expect(mock.mock.calls[0]![0].toString()).toBe(
     `http://127.0.0.1:8000/v1/portfolios/${id}/holding-snapshots`,
   );
 });
+
+const oldApiTimeIssue = {
+  type: "datetime_from_date_parsing",
+  loc: ["body", "effective_at"],
+  input: "now",
+};
+it("uses the older API's own HTTP date only after it rejected the time sentinel before writing", async () => {
+  const serverDate = new Date(Date.now() - 2_000).toUTCString();
+  const receipt = {
+    ...snapshotReceipt,
+    effective_at: new Date(serverDate).toISOString(),
+  };
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json(
+        { detail: [oldApiTimeIssue] },
+        { status: 422, headers: { Date: serverDate } },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json(receipt, { status: 201 }));
+  vi.stubGlobal("fetch", mock);
+  const result = await confirmHoldings();
+  expect(result.status).toBe(201);
+  expect(await result.json()).toEqual(receipt);
+  expect(mock).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(mock.mock.calls[1]![1].body)).toEqual({
+    ...snapshotBody,
+    effective_at: receipt.effective_at,
+  });
+});
+
+it.each([
+  {
+    label: "field validation",
+    issues: [
+      { loc: ["body", "positions", 2, "quantity"], input: "private-value" },
+    ],
+    upstream: 422,
+    status: 422,
+    expected: "Check the listing and quantity in position 3.",
+  },
+  {
+    label: "multiple issues",
+    issues: [oldApiTimeIssue, { loc: ["body", "positions"] }],
+    upstream: 422,
+    status: 422,
+  },
+  {
+    label: "stale date",
+    issues: [oldApiTimeIssue],
+    upstream: 422,
+    date: "Thu, 01 Jan 1970 00:00:00 GMT",
+    status: 422,
+  },
+  {
+    label: "uncertain upstream failure",
+    issues: [oldApiTimeIssue],
+    upstream: 500,
+    status: 503,
+  },
+  {
+    label: "receipt for a different portfolio",
+    issues: [],
+    upstream: 201,
+    status: 503,
+  },
+])(
+  "avoids resubmission following $label",
+  async ({ issues, upstream, status, date, expected }) => {
+    const data =
+      upstream === 201
+        ? {
+            ...snapshotReceipt,
+            portfolio_id: "22222222-2222-4222-8222-222222222222",
+          }
+        : { detail: issues };
+    const mock = vi.fn().mockResolvedValue(
+      Response.json(data, {
+        status: upstream,
+        headers: { Date: date ?? new Date().toUTCString() },
+      }),
+    );
+    vi.stubGlobal("fetch", mock);
+    const result = await confirmHoldings();
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe(status);
+    if (expected) expect(await result.json()).toEqual({ detail: expected });
+  },
+);
 
 it.each([
   {

@@ -13,27 +13,58 @@ The page structure and interaction rationale are recorded in
 1. **Overview** leads with the canonical current portfolio value, position
    count, cash currencies, largest company exposure, valuation cutoff, holdings
    confirmation age, market/FX dates and important valuation or target gaps.
+   The revenue-by-country and technology charts use the marked value of positive
+   holdings in the portfolio currency. Cash is excluded. Each country receives
+   the holding value multiplied by its share of issuer-reported annual revenue.
+   Billing, ship-to and other attribution bases appear with the filing and fiscal
+   year-end in the slice detail. Regional totals, incomparable disclosures and
+   securities without look-through contribute to **Country unallocated**.
+   The technology chart assigns each company to one primary business category.
+   Selecting a slice shows its holdings, weights and sources. Coverage uses the
+   full value of priced holdings, including unclassified positions. The page also
+   identifies positions missing a valuation. The current-view API uses reviewed
+   issuer profiles in `exposure_geographies.json` and `exposure_technologies.json`.
+   New filings and new company classifications require a catalog review.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
    value, current weight and company target/gap where the API supplies them. The
    table sorts display rows only. Cash remains shown by original currency.
 3. **Allocation and exposure** shows API-provided company, standalone-listing
    and cash weights in one composition view, the largest accepted target gaps,
-   and source target revision. Sector, geography and business-model grouping
-   remain unavailable until canonical classifications support them.
-4. **Performance** displays the latest private retrospective security gain history for
-   this portfolio, or an empty state until one has been published. Dated net EUR
-   buys, sales and dividend settlements are combined with marked open shares.
-   Trades and dividend-unadjusted closes share a common split basis. Reference
-   prices and quote-units-per-EUR FX can carry for seven calendar days. Missing
-   marks break the entire line. Exits retain their realized gain, including later
-   dividend receipts. The chart reports included and excluded securities and
-   pending dividend reconciliations. Cash interest and transfers are out of scope.
-   The newest report is served by `GET /portfolios/{id}/gain-history`.
-   For publication, verify private source identity, ending quantities and reviewed
-   per-listing cutoff gains before appending the validated GainHistory JSON and
-   its matching portfolio ID to `portfolio_gain_histories` in a guarded release.
-   Prior reports remain available for recovery. Runtime access requires SELECT.
+   and source target revision. Portfolio Overview provides the country and
+   primary-business breakdowns for invested securities.
+4. **Performance** is available on Home Overview, Portfolio Overview and the
+   Portfolio Performance tab. The same interactive chart supports date inspection
+   by touch, pointer and keyboard. Gain / loss, Return, Value and Drawdown have
+   independent observation dates and units. Window controls select dates to
+   display. A drawdown uses the prior historical peak even when that peak lies
+   before the window, and the headline identifies the deepest observed point
+   inside the window.
+   - Security gains in EUR include net buys, sales, dividends and trade costs.
+     Closed positions retain realized gains. The chart discloses excluded
+     securities and open dividend reviews. Security-gain drawdown is the fall in
+     cumulative gains from their running peak in EUR. Reports with reconciled
+     purchase costs can also show security gain divided by cumulative EUR
+     purchases including fees. Reports with dated market marks can show the
+     market value of covered securities, excluding cash and uncovered positions.
+     Where consecutive values and dated trades reconcile, the covered securities
+     also have a linked return and percentage drawdown. Their daily return uses
+     the change in security gain divided by prior market value plus gross buys,
+     with purchases at the start of the day and sales and dividends at the end.
+   - Total account value includes securities and cash. Complete dated
+     snapshots with eligible prices and FX can supply isolated marks. The
+     separately dated current valuation is shown under Value when complete.
+   - Account gain in EUR subtracts net external contributions since the opening
+     value. Account return compounds daily returns with deposits and withdrawals
+     treated as end-of-day flows. Percentage drawdown measures the linked return
+     index against its running peak. These series require sourced cash-flow
+     and valuation coverage. Missing marks appear as gaps.
+   - The read-only endpoint is `GET /portfolios/{id}/gain-history`. It serves
+     the latest private report and historical account marks. Existing
+     securities reports use a common split basis for trades and
+     dividend-unadjusted closes and a seven-calendar-day carry for closes and FX.
+     Publication retains the source identity, reconciled quantities and reviewed
+     per-listing cutoff gains. Prior reports remain available for recovery.
 
 5. **Decision context** is provided in the dedicated `/decisions` workspace,
    which compares allocation and targets, separates return comparability
@@ -42,9 +73,41 @@ The page structure and interaction rationale are recorded in
    confirmation and does not duplicate the comparison workspace.
 6. **Confirm holdings** starts from the latest complete snapshot and lets the
    investor verify or edit exact listing quantities and cash by currency.
-   Explicit confirmation appends a complete snapshot with actor, reason and
-   effective time. It does not rewrite the source snapshot or market marks. Zero
-   represents an exited listing.
+   The form accepts a decimal point or comma. Explicit confirmation appends a
+   complete snapshot with the API's effective time, actor and reason. Older
+   snapshots and market marks retain their original values. Zero represents an exited listing.
+
+## Performance publication and calculation
+
+Each append to `portfolio_gain_histories` carries the portfolio ID and the
+original dated security gain series. Two optional private objects extend that
+same report. The API computes returns on read. A publication should contain the
+source inputs and should preserve the previous report for recovery.
+
+- `security_capital_history` uses methodology `covered-securities-eur-purchases-v1`,
+  a reviewed `source_ref`, `gain_points_sha256` from `gain_points_digest`, and dated
+  `marks` with `day`, `covered_market_value` and `cumulative_purchases`. The two
+  EUR amounts cover the same securities as the original gain series. Purchases
+  include fees and accumulate across sales and reinvestment. Verify ending
+  positions and replay the daily gains against the published series before
+  attaching a capital history. `apply_security_capital` validates the binding.
+- The covered-securities return index starts at the first positive reviewed
+  closing value. For each succeeding day it divides the change in security gains
+  by the previous covered market value plus that day's gross purchases. This
+  approximates the timing of purchases at the opening and payouts at the close.
+  Compounding those daily returns gives the cumulative return. Drawdown divides
+  that index by its highest observed level and subtracts one. A sale transfers
+  value out of the securities sleeve. Missing inputs or an unexplained negative
+  payout beyond cent rounding break the chain. Gain divided by cumulative gross
+  purchases is a separate, unannualized return on purchases.
+- `account_history` uses methodology `whole-account-eur-eod-v1`, a reviewed
+  `source_ref`, and dated `marks` with `day`, `closing_nav` (including cash) and
+  `net_external_flow`. Enter a zero flow only after reconciling that day. Both
+  fields accept a decimal string in EUR or null. The first closing NAV sets the
+  opening baseline. A missing mark on a confirmed zero-flow day can be bridged at
+  the next observed value. A missing date, unknown transfer amount or transfer at
+  an unvalued boundary prevents calculation of the since-opening return.
+  Independently valued holdings snapshots supply dated account values only.
 
 ## Source and missing-data behavior
 
@@ -97,8 +160,9 @@ for thresholds and coverage limits.
   holdings confirmation is not fresh or the valuation is incomplete. The UI
   explains the blocker; it does not silently create a run or modify holdings,
   target weights, lifecycle or model assumptions.
-- Historical portfolio performance remains unavailable until transaction and
-  cash-flow history supports a genuine return series. The page does not label a
-  historical-price series on today's holdings as realized portfolio return.
+- Cash-flow-adjusted historical returns require a verified opening valuation,
+  successive account marks and dated net external flows. When that history is
+  incomplete, available security gains and individual account values can still
+  be inspected in their own modes.
 - The page shows the latest recorded runs and revisions supplied by the
   canonical domains; it does not infer missing historical state.

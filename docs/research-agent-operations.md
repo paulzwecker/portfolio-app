@@ -98,6 +98,24 @@ turning those failures into successful delivery receipts.
   `ResearchRevisionContractV1` 1.0.0 or 1.1.0, `InvestmentThesisContractV1` 1.0.0 or 1.1.0, and
   `RiskAssessmentContractV1` 1.0.0. Their domain validators remain authoritative.
 
+## Reviewing the investment case alongside the model
+
+Each published condition links an investor's statement, review trigger and independent source to one accepted model revision, scenario, year and assumption. The model workspace shows the value at review and the current value. The research queue tests the same link as of the requested cutoff.
+
+| Event | Agent work | Investor decision |
+| --- | --- | --- |
+| A linked input changes or becomes unavailable | The Thesis Sentinel reviews the original condition and current model revision. | Confirm, revise or withdraw the condition with a source. |
+| A new filing, relevant operating report, guidance update or staged estimate arrives | The Sentinel checks whether the disclosure supports or challenges the condition. An unmatched staged metric enters one separate review for the model. | Keep the existing condition, publish a sourced revision or record the unresolved question. |
+| An investor publishes, revises or withdraws a linked condition | The Model Allocation Steward reviews the affected assumption, its prior binding and the valuation listing. | Retain the current number or review a proposed model revision. |
+
+For a driver, the task matches metric identity, fiscal period type and end date. A native first-year assumption needs an explicit sourced fiscal anchor. Review currency, scale, accounting basis, scope and source quality before comparing values. A whole-company filing is a prompt to inspect its relevance. The work feed includes source record IDs and available public links. A role-scoped portfolio request uses the positive listings in its point-in-time holdings overview for condition tasks.
+
+For a proposed narrative change, attach a full portable `InvestmentThesisContractV1` JSON draft to the private research report. The draft identifies the company, security, model and current accepted revision. Preserve its actual author, source, observation time and stable external revision ID on replay. An update carries the existing stream and claim keys plus the current `supersedes_revision_id`. Include the exact scenario, year and assumption field in the model context evidence. A published condition also needs independently sourced evidence with a locator and the claim's review trigger. A withdrawal identifies the prior accepted revision and gives its rationale.
+
+The investor opens the model's **Narrative → Review agent proposal**, inspects the full draft and explicitly approves it. A pending workbook preview may supply the same portable contract. Preserve the draft for later review if the source, scope or accepted revision has changed. Only a readback from the narrative endpoint establishes acceptance.
+
+Use the existing model inbox for a proposed numerical change. Check the work fingerprint and pending candidates before submitting. Read back the candidate status, then publish the agent acknowledgment if its transport is available. Distinguish the dated private draft, agent acknowledgment, analyst queue completion and accepted revision in the report. The weekday evidence collector can follow the same steps on its existing schedule.
+
 ## Cadence and operation
 
 Data checks follow source publication and the documented ingestion cadence; thesis work is

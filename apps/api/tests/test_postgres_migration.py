@@ -180,6 +180,8 @@ def test_every_mapped_application_table_has_a_migration_group() -> None:
     }
     assert ledger_history <= set(TABLE_GROUPS["portfolio_state"])
     assert ledger_history.isdisjoint(EXCLUDED_ARCHIVE_TABLES)
+    assert "investor_agent_runs" in TABLE_GROUPS["research_thesis_risk_and_evidence"]
+    assert "investor_agent_runs" not in EXCLUDED_ARCHIVE_TABLES
 
 
 @pytest.mark.integration

@@ -32,11 +32,11 @@ import {
 import { SourceReference } from "@/components/app/source-reference";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { TableSearch } from "@/components/app/table-search";
+import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyEstimateMomentum,
   isCompanyExpectedReturnHistory,
-  isCompanyInvestmentThesis,
   isCompanyRankings,
   isCompanyTemporalAlignment,
   isCompanyExecutionPace,
@@ -1614,10 +1614,8 @@ export function CompanyHistoricalAnalysisWorkspace({
     0,
     section === "forecasts",
   );
-  const thesisState = useResearch(
-    `companies/${encodeURIComponent(companyId)}/thesis`,
-    isCompanyInvestmentThesis,
-    0,
+  const thesisState = useCompanyThesis(
+    companyId,
     section === "decisions" || section === "timeline",
   );
   const events = useMemo(

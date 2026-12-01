@@ -1,0 +1,358 @@
+"""Private published performance and individually evidenced EUR account values."""
+
+import hashlib
+import json
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BeforeValidator, Field, model_validator
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from portfolio_api.domain import queries
+from portfolio_api.domain import schemas as s
+from portfolio_api.domain.models import (
+    CashPosition,
+    CorporateAction,
+    HoldingPosition,
+    HoldingSnapshot,
+    Listing,
+    MarketDataBatch,
+    PortfolioGainHistory,
+    PriceObservation,
+    now,
+)
+
+Money = Annotated[Decimal, BeforeValidator(s.exact), Field(max_digits=30, decimal_places=12)]
+
+
+class DailyAccountMark(s.Contract):
+    day: date
+    closing_nav: Money | None = Field(ge=0)
+    net_external_flow: Money | None
+
+
+class PublishedAccountMarks(s.Contract):
+    methodology: Literal["whole-account-eur-eod-v1"]
+    source_ref: str = Field(min_length=1)
+    marks: list[DailyAccountMark] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        days = [p.day for p in self.marks]
+        if days != sorted(set(days)):
+            raise ValueError("Expected unique chronological whole-account marks")
+        return self
+
+
+class SecurityCapitalMark(s.Contract):
+    day: date
+    covered_market_value: Money | None = Field(ge=0)
+    cumulative_purchases: Money | None = Field(ge=0)
+
+
+class PublishedSecurityCapital(s.Contract):
+    methodology: Literal["covered-securities-eur-purchases-v1"]
+    source_ref: str = Field(min_length=1)
+    gain_points_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    marks: list[SecurityCapitalMark] = Field(min_length=1)
+
+
+def gain_points_digest(points: list[s.GainPoint]) -> str:
+    values = [
+        [p.day.isoformat(), format(p.gain, "f") if p.gain is not None else None] for p in points
+    ]
+    return hashlib.sha256(json.dumps(values, separators=(",", ":")).encode()).hexdigest()
+
+
+def _security_growth(
+    prior: SecurityCapitalMark, current: SecurityCapitalMark, gain_change: Decimal
+) -> Decimal | None:
+    # Purchases enter at the start of the day; sale proceeds and dividends leave
+    # at its end. Δgain is already net of fees, and realized gains persist after exit.
+    if (
+        prior.cumulative_purchases is None
+        or current.cumulative_purchases is None
+        or prior.covered_market_value is None
+        or current.covered_market_value is None
+        or current.day - prior.day != timedelta(days=1)
+    ):
+        return None
+    invested = (
+        prior.covered_market_value + current.cumulative_purchases - prior.cumulative_purchases
+    )
+    ending_with_payouts = invested + gain_change
+    # The published EUR gains and market values are rounded to cents individually.
+    if ending_with_payouts < 0 or current.covered_market_value - ending_with_payouts > Decimal(
+        "0.02"
+    ):
+        return None
+    if invested == 0:
+        return Decimal(1) if gain_change == 0 and current.covered_market_value == 0 else None
+    return ending_with_payouts / invested
+
+
+def apply_security_capital(history: s.GainHistory, capital: PublishedSecurityCapital) -> None:
+    if gain_points_digest(history.points) != capital.gain_points_sha256:
+        raise ValueError("Security capital belongs to a different gain history")
+    by_day = {p.day: p for p in history.points}
+    previous_mark: SecurityCapitalMark | None = None
+    previous_gain: Decimal | None = None
+    index: Decimal | None = None
+    peak = Decimal(1)
+    started = False
+    previous_purchases: Decimal | None = None
+    for mark in capital.marks:
+        point = by_day.get(mark.day)
+        if point is None or (previous_mark is not None and mark.day <= previous_mark.day):
+            raise ValueError(
+                "Expected chronological capital marks within the covered gain calendar"
+            )
+        purchases = mark.cumulative_purchases
+        if purchases is not None:
+            if previous_purchases is not None and purchases < previous_purchases:
+                raise ValueError("Cumulative gross purchases cannot decrease")
+            previous_purchases = purchases
+        point.covered_market_value = mark.covered_market_value
+        if point.gain is not None and purchases is not None and purchases > 0:
+            point.return_on_purchases = round(point.gain / purchases, 10)
+        if not started:
+            if point.gain is not None and purchases and mark.covered_market_value:
+                index = Decimal(1)
+                started = True
+        elif index is not None and previous_mark is not None:
+            factor = (
+                _security_growth(previous_mark, mark, point.gain - previous_gain)
+                if point.gain is not None and previous_gain is not None
+                else None
+            )
+            index = index * factor if factor is not None else None
+        if index is not None:
+            peak = max(index, peak)
+            point.covered_cumulative_return = round(index - 1, 10)
+            point.covered_drawdown = round(index / peak - 1, 10)
+        previous_gain = point.gain
+        previous_mark = mark
+
+
+def account_performance(marks: list[DailyAccountMark]) -> dict[date, s.AccountPerformancePoint]:
+    """Approximate daily TWR with external flows settled after the day's return.
+
+    Each explicit zero is a reconciled zero-flow day. A missing flow or a flow
+    at an unvalued boundary breaks the linked index.
+    """
+    if not marks:
+        return {}
+    opening = marks[0].closing_nav
+    flows: Decimal | None = Decimal(0)
+    index: Decimal | None = Decimal(1) if opening is not None and opening > 0 else None
+    peak = Decimal(1)
+    result = {}
+    previous_day = marks[0].day
+    previous_nav = opening
+    for i, current in enumerate(marks):
+        nav = current.closing_nav
+        if i:
+            consecutive = current.day - previous_day == timedelta(days=1)
+            flow = current.net_external_flow
+            flows = flows + flow if consecutive and flows is not None and flow is not None else None
+            if not consecutive or flow is None or previous_nav is None or previous_nav <= 0:
+                index = None
+            elif nav is None:
+                # A confirmed no-flow day can be bridged at the next observed NAV.
+                # A flow at an unvalued boundary makes the since-opening chain unknown.
+                if flow != 0:
+                    index = None
+            elif index is not None:
+                index = index * (nav - flow) / previous_nav if nav >= flow else None
+        observed_index = index if nav is not None else None
+        if observed_index is not None:
+            peak = max(peak, observed_index)
+        result[current.day] = s.AccountPerformancePoint(
+            day=current.day,
+            portfolio_value=nav,
+            net_gain=nav - opening - flows
+            if nav is not None and opening is not None and flows is not None
+            else None,
+            cumulative_return=round(observed_index - 1, 10) if observed_index is not None else None,
+            drawdown=round(observed_index / peak - 1, 10) if observed_index is not None else None,
+        )
+        previous_day = current.day
+        if nav is not None:
+            previous_nav = nav
+    return result
+
+
+def _unlinked_value(day: date, value: Decimal | None) -> s.AccountPerformancePoint:
+    return s.AccountPerformancePoint(
+        day=day, portfolio_value=value, net_gain=None, cumulative_return=None, drawdown=None
+    )
+
+
+def _snapshot_value(db: Session, snapshot: HoldingSnapshot) -> Decimal | None:
+    """Value this observed snapshot using only daily marks available by its effective instant."""
+    cutoff = snapshot.effective_at.astimezone(UTC)
+    positions = db.execute(
+        select(HoldingPosition.quantity, Listing)
+        .join(Listing, Listing.id == HoldingPosition.listing_id)
+        .where(HoldingPosition.snapshot_id == snapshot.id)
+    ).all()
+    if any(quantity is None for quantity, _ in positions):
+        return None
+    positions = [position for position in positions if position.quantity != 0]
+    cash = db.scalars(select(CashPosition).where(CashPosition.snapshot_id == snapshot.id)).all()
+    by_currency: dict[str, Decimal] = defaultdict(Decimal)
+    for balance in cash:
+        if balance.balance is None:
+            return None
+        by_currency[balance.currency] += balance.balance
+    if positions:
+        recent = db.scalars(
+            select(PriceObservation)
+            .where(
+                PriceObservation.listing_id.in_([listing.id for _, listing in positions]),
+                PriceObservation.price_kind == "DAILY_CLOSE",
+                PriceObservation.market_date.between(
+                    datetime.combine(
+                        cutoff.date() - timedelta(days=queries.FRESH_DAYS), datetime.min.time(), UTC
+                    ),
+                    cutoff,
+                ),
+                PriceObservation.recorded_at <= cutoff,
+                or_(PriceObservation.observed_at.is_(None), PriceObservation.observed_at <= cutoff),
+            )
+            .order_by(PriceObservation.market_date.desc(), *queries._price_ordering())
+        )
+        by_listing: dict[UUID, list[PriceObservation]] = defaultdict(list)
+        for mark in recent:
+            latest = by_listing[mark.listing_id]
+            if not latest or latest[0].market_date == mark.market_date:
+                latest.append(mark)
+        # A pre-split close cannot value a post-split quantity. Withhold until
+        # a compatible close has been observed, including for native-only prices.
+        split_rows = db.execute(
+            select(CorporateAction.listing_id, CorporateAction.effective_date)
+            .join(MarketDataBatch, MarketDataBatch.id == CorporateAction.batch_id)
+            .where(
+                CorporateAction.listing_id.in_(by_listing),
+                CorporateAction.action_type.in_(("SPLIT", "STOCK_SPLIT", "REVERSE_SPLIT")),
+                CorporateAction.effective_date <= cutoff,
+                MarketDataBatch.recorded_at <= cutoff,
+                or_(CorporateAction.observed_at.is_(None), CorporateAction.observed_at <= cutoff),
+            )
+            .order_by(CorporateAction.effective_date)
+        )
+        splits = {listing_id: effective for listing_id, effective in split_rows}
+        for quantity, listing in positions:
+            candidates = by_listing[listing.id]
+            superseded = {mark.supersedes_observation_id for mark in candidates}
+            live = [mark for mark in candidates if mark.id not in superseded]
+            if not live or quantity is None or listing.currency is None:
+                return None
+            mark = live[0]
+            split = splits.get(listing.id)
+            if split is not None and split.date() > mark.market_date.date():
+                return None
+            if mark.currency != listing.currency or mark.data_quality not in {
+                "PASS",
+                "PASS_VERIFIED_FALLBACK",
+            }:
+                return None
+            value = mark.split_adjusted_close
+            if value is None:
+                # The canonical quote policy refuses conflicting native streams on one date.
+                native = [m for m in live if m.adjustment_basis == "UNADJUSTED_NATIVE_CLOSE"]
+                values = {
+                    (
+                        m.provider,
+                        m.provider_symbol,
+                        queries._native_close(m, listing.currency, cutoff),
+                    )
+                    for m in native
+                }
+                if mark not in native or len(values) != 1:
+                    return None
+                value = next(iter(values))[2]
+            if value is None:
+                return None
+            by_currency[listing.currency] += quantity * value
+    total = Decimal(0)
+    for currency, subtotal in by_currency.items():
+        if subtotal:
+            rate, _ = queries._fx_rate_details(db, currency, "EUR", cutoff, known_at=cutoff)
+            if rate is None:
+                return None
+            total += subtotal * rate
+    return round(total, 2)
+
+
+def performance_history(
+    db: Session, portfolio_id: UUID, base_currency: str
+) -> s.GainHistory | None:
+    row = db.scalar(
+        select(PortfolioGainHistory)
+        .where(PortfolioGainHistory.portfolio_id == portfolio_id)
+        .order_by(PortfolioGainHistory.recorded_at.desc())
+        .limit(1)
+    )
+    account: dict[date, s.AccountPerformancePoint] = {}
+    if row:
+        report = dict(row.report)
+        published = report.pop("account_history", None)
+        capital = report.pop("security_capital_history", None)
+        if report.pop("account_points", []):
+            raise ValueError("Publish sourced whole-account marks, not calculated returns")
+        history = s.GainHistory.model_validate(report)
+        if history.portfolio_id != portfolio_id:
+            raise ValueError("Published history identity mismatch")
+        peak = Decimal(0)
+        for point in history.points:
+            point.gain_drawdown = None
+            point.return_on_purchases = None
+            point.covered_market_value = None
+            point.covered_cumulative_return = None
+            point.covered_drawdown = None
+            if point.gain is not None:
+                peak = max(peak, point.gain)
+                point.gain_drawdown = point.gain - peak
+        if capital is not None:
+            apply_security_capital(history, PublishedSecurityCapital.model_validate(capital))
+        if published is not None:
+            account = account_performance(PublishedAccountMarks.model_validate(published).marks)
+    else:
+        history = s.GainHistory(
+            portfolio_id=portfolio_id,
+            open_positions=0,
+            closed_positions=0,
+            provisional=[],
+            excluded=[],
+            points=[],
+        )
+    if base_currency == "EUR":
+        cutoff = now()
+        snapshots = db.scalars(
+            select(HoldingSnapshot)
+            .where(
+                HoldingSnapshot.portfolio_id == portfolio_id,
+                HoldingSnapshot.effective_at <= cutoff,
+                HoldingSnapshot.recorded_at <= cutoff,
+            )
+            .order_by(HoldingSnapshot.effective_at)
+        )
+        daily = {snap.effective_at.astimezone(UTC).date(): snap for snap in snapshots}
+        for day, snapshot in daily.items():
+            if day not in account:
+                value = (
+                    _snapshot_value(db, snapshot) if snapshot.completeness == "COMPLETE" else None
+                )
+                account[day] = _unlinked_value(day, value)
+    for day in sorted(account):
+        if history.account_points and day - history.account_points[-1].day > timedelta(days=1):
+            history.account_points.append(
+                _unlinked_value(history.account_points[-1].day + timedelta(days=1), None)
+            )
+        history.account_points.append(account[day])
+    return history if history.points or history.account_points else None

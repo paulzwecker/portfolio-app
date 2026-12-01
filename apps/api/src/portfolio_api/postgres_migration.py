@@ -158,6 +158,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "research_triggers",
         "research_trigger_publication_links",
         "research_agent_work_events",
+        "investor_agent_runs",
         "investment_thesis_revisions",
         "investment_thesis_claims",
         "investment_thesis_evidence",

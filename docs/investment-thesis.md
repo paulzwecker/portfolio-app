@@ -126,8 +126,9 @@ coverage visible during historical review.
 
 The Company Explorer presents the current thesis, keyed claims, confidence,
 uncertainty, supporting/contradicting/contextual evidence and source facts. Prior
-snapshots are expandable. There is no thesis editor in the web UI in this slice;
-publication is intended for the external research workflow.
+snapshots are expandable. Company-wide thesis revisions use the external research workflow. For a condition
+bound to a specific accepted model input, use the [model Narrative tab](model-narrative.md)
+or submit a sourced proposal through the same review inbox.
 
 The API follows the existing private-service trust boundary and adds no new
 authentication or authorization system. Expose it to a Sheets research agent only

@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     google_sheets_poll_seconds: int = 0
     google_sheets_request_timeout_seconds: int = 20
     recurring_operations_enabled: bool = False
+    investor_agent_refresh_enabled: bool = True
     manual_operations_enabled: bool = False
     workbook_sync_enabled: bool = False
     fmp_consensus_ingestion_enabled: bool = False

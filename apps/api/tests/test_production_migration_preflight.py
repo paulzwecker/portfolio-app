@@ -364,6 +364,7 @@ def test_release_at_repository_head_skips_migration() -> None:
     [
         (set(), {RELEASE_HEAD}),
         ({"b16d4f8a2c91"}, {RELEASE_HEAD}),
+        ({"f8194e6c2ad0"}, {RELEASE_HEAD}),
         ({PRODUCTION_BASE_REVISION}, {"another-head"}),
         ({"unreviewed"}, {RELEASE_HEAD}),
     ],
@@ -383,7 +384,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/f8194e6c2ad0->aa72d8c31e50"
+        "ep-floral-cake-bae16liy/neondb/aa72d8c31e50->e723f4c18b90"
     )
 
 
@@ -675,8 +676,8 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "f8194e6c2ad0"
-    assert RELEASE_HEAD == "aa72d8c31e50"
+    assert PRODUCTION_BASE_REVISION == "aa72d8c31e50"
+    assert RELEASE_HEAD == "e723f4c18b90"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
@@ -696,15 +697,15 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
     [
         ({"companies": 3}, "missing_or_populated"),
         (
-            {"companies": 3, "portfolio_activity_captures": 1},
+            {"companies": 3, "investor_agent_runs": 1},
             "missing_or_populated",
         ),
         (
-            {"companies": 2, "portfolio_activity_captures": 0},
+            {"companies": 2, "investor_agent_runs": 0},
             "original_table_counts_changed",
         ),
         (
-            {"other": 3, "portfolio_activity_captures": 0},
+            {"other": 3, "investor_agent_runs": 0},
             "original_table_counts_changed",
         ),
     ],
@@ -714,6 +715,17 @@ def test_additive_readback_detects_changed_inventory(
 ) -> None:
     with pytest.raises(ProductionMigrationPreflightError, match=error):
         _verify_additive_inventory(post_counts, _inventory_fingerprint({"companies": 3}))
+
+
+def test_agent_migration_preserves_existing_broker_receipts() -> None:
+    original = {"companies": 3, "portfolio_activity_captures": 2}
+    fingerprint = _inventory_fingerprint(original)
+    _verify_additive_inventory({**original, "investor_agent_runs": 0}, fingerprint)
+    with pytest.raises(ProductionMigrationPreflightError, match="original_table_counts_changed"):
+        _verify_additive_inventory(
+            {"companies": 3, "portfolio_activity_captures": 1, "investor_agent_runs": 0},
+            fingerprint,
+        )
 
 
 def test_release_requires_a_populated_recovery_before_contacting_neon(
@@ -731,7 +743,7 @@ def test_release_requires_a_populated_recovery_before_contacting_neon(
 
 
 @pytest.mark.integration
-def test_additive_activity_transition_preserves_populated_inventory_and_is_retryable(
+def test_additive_agent_transition_preserves_populated_inventory_and_is_retryable(
     postgres_engine: Engine,
 ) -> None:
     config = alembic_config()
