@@ -84,7 +84,7 @@ export function LedgerSettledActivityBuilder({
       setError(
         failure instanceof Error
           ? failure.message
-          : "Could not add screenshot.",
+          : "Could not add the transaction.",
       );
     }
   };
@@ -229,7 +229,7 @@ export function LedgerSettledActivityBuilder({
               </legend>
               {entry.approvedCapture && (
                 <p className="text-sm text-muted-foreground">
-                  Approved screenshot · {entry.approvedCapture.account_label}
+                  Saved transaction · {entry.approvedCapture.account_label}
                   {entry.approvedCapture.broker_reference &&
                     ` · ${entry.approvedCapture.broker_reference}`}
                   . Match the account and add the booking time with its UTC

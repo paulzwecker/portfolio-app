@@ -4790,7 +4790,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
     (route) => route.fulfill({ json: currentOverview }),
   );
   await page.route(
-    `**/api/research/portfolios/${portfolioId}/holding-snapshots`,
+    `**/api/research/portfolios/${portfolioId}/holding-confirmations`,
     async (route) => {
       if (route.request().method() !== "POST") {
         await route.fulfill({ status: 405 });
@@ -4993,7 +4993,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
     page.locator("#holdings-confirmation").getByRole("alert"),
   ).toContainText("Check the quantity in position 1.");
   expect(postedHoldings[0]).toMatchObject({
-    effective_at: "now",
+    expected_snapshot_id: overview.snapshot?.id,
     positions: [
       { listing_id: listingId, quantity: "12.125" },
       { listing_id: untargetedListingId, quantity: "2" },
@@ -5001,6 +5001,41 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   });
   await expect(page.getByLabel("Quantity for EXM")).toHaveValue("12,125");
   await expect(page.getByLabel("Cash balance in USD")).toHaveValue("125");
+  const newListingId = "e9c57c38-c7a4-4d81-9051-e009b7584ec1";
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/ledger/listings?ticker=NEW`,
+    (route) =>
+      route.fulfill({
+        json: {
+          results: [
+            {
+              listing_id: newListingId,
+              security_id: securityId,
+              company_id: id,
+              ticker: "NEW",
+              venue: "XLON",
+              currency: "GBP",
+              security_type: "COMMON_STOCK",
+              identity_source_ref: null,
+              security_name: "Synthetic listing",
+              share_class: null,
+              company_name: "Synthetic issuer",
+              is_demo: true,
+            },
+          ],
+          truncated: false,
+          unsupported_results: false,
+        },
+      }),
+  );
+  await page.getByRole("button", { name: "Add position", exact: true }).click();
+  await page.getByLabel("Exact listing ticker").fill("NEW");
+  await page.getByRole("button", { name: "Search listings" }).click();
+  await page.getByRole("button", { name: "Use this listing" }).click();
+  await page.getByLabel("Quantity for NEW").fill("0,025");
+  await page.getByLabel("New cash currency").fill("gbp");
+  await page.getByRole("button", { name: "Add currency" }).click();
+  await page.getByLabel("Cash balance in GBP").fill("0,01");
   await page.getByLabel("Quantity for EXM").fill("12");
   await expect(append).toBeDisabled();
   await confirm.check();
@@ -5011,16 +5046,19 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   expect(postedHoldings).toHaveLength(2);
   const savedPayload = postedHoldings[1];
   expect(savedPayload).toMatchObject({
-    completeness: "COMPLETE",
-    effective_at: "now",
+    expected_snapshot_id: overview.snapshot?.id,
     positions: [
       { listing_id: listingId, quantity: "12" },
       { listing_id: untargetedListingId, quantity: "2" },
+      { listing_id: newListingId, quantity: "0.025" },
     ],
-    cash_positions: [{ currency: "USD", balance: "125" }],
+    cash_positions: [
+      { currency: "USD", balance: "125" },
+      { currency: "GBP", balance: "0.01" },
+    ],
   });
-  expect(savedPayload.actor).toBe("LOCAL_USER");
-  expect(savedPayload.source).toBe("web-holdings-confirmation");
+  expect(savedPayload).not.toHaveProperty("actor");
+  expect(savedPayload).not.toHaveProperty("effective_at");
 
   await sections.getByRole("link", { name: "Review", exact: true }).click();
   await page.getByText("Quality, model and decision evidence").first().click();

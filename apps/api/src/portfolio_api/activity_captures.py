@@ -1,11 +1,12 @@
 """Private, explicitly approved broker booking receipts. Balances have separate ownership."""
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import StringConstraints, TypeAdapter, ValidationError, model_validator
+from pydantic import StrictBool, StringConstraints, TypeAdapter, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ Label = Annotated[
 
 class Booking(Contract):
     source_sha256: Digest
+    source_method: Literal["SCREENSHOT", "MANUAL"] = "SCREENSHOT"
     account_label: Label
     broker_reference: Label | None = None
     booking_date: date
@@ -60,6 +62,7 @@ class NetDividendBooking(Booking):
 
 
 class TradeBooking(SecurityBooking):
+    settlement_currency_confirmed: StrictBool = False
     kind: Literal["BUY", "SELL"]
     quantity: PositiveQuantity
     trade_date: date | None = None
@@ -91,6 +94,9 @@ class CaptureReview(Contract):
 class CapturePreview(CaptureReview):
     existing_id: UUID | None
     possible_duplicate_id: UUID | None
+    possible_duplicate_origin: (
+        Literal["ACCEPTED_LEDGER", "BROKER_HISTORY", "AMENDED_CAPTURE"] | None
+    ) = None
 
 
 class CaptureApproval(Contract):
@@ -100,6 +106,7 @@ class CaptureApproval(Contract):
 
 
 class CaptureReceipt(CaptureReview):
+    revision: int = 0
     id: UUID
     portfolio_id: UUID
     approved_at: datetime
@@ -112,6 +119,11 @@ class CaptureHistory(Contract):
 
 def _canonical(draft: ActivityDraft) -> dict[str, object]:
     result = draft.model_dump(mode="json")
+    if isinstance(draft, TradeBooking) and not draft.settlement_currency_confirmed:
+        result.pop("settlement_currency_confirmed")
+    # Existing screenshot receipts predate this field. Retain their persisted hash.
+    if draft.source_method == "SCREENSHOT":
+        result.pop("source_method")
     # Equivalent printed precision does not distinguish two broker bookings.
     for field, value in draft:
         if isinstance(value, Decimal):
@@ -128,7 +140,14 @@ def _normalized_label(value: str) -> str:
 
 def _booking_digest(draft: ActivityDraft) -> str:
     fields = _canonical(draft)
-    for key in ("source_sha256", "broker_reference", "trade_date", "settlement_date"):
+    fields.pop("settlement_currency_confirmed", None)
+    for key in (
+        "source_sha256",
+        "source_method",
+        "broker_reference",
+        "trade_date",
+        "settlement_date",
+    ):
         fields.pop(key, None)
     if isinstance(draft, (DividendBooking, NetDividendBooking)):
         with localcontext() as ctx:
@@ -207,6 +226,33 @@ def _receipt(row: PortfolioActivityCapture) -> CaptureReceipt:
     )
 
 
+def review_draft(
+    session: Session, portfolio_id: UUID, draft: ActivityDraft, *, lock: bool = False
+) -> CaptureReview:
+    if draft.booking_date > datetime.now(timezone(timedelta(hours=14))).date():
+        raise services.DomainError("A future booking cannot be confirmed as settled", status=422)
+    listing = None
+    if isinstance(draft, (SecurityBooking, NetDividendBooking)):
+        if lock:
+            # Keep the reviewed security, listing and settlement currency stable through commit.
+            session.execute(
+                select(Listing.id, Security.id)
+                .join(Security, Listing.security_id == Security.id)
+                .where(Listing.id == draft.listing_id)
+                .with_for_update(read=True)
+            ).all()
+        listing = ledger._listing_identities(session, {draft.listing_id})[draft.listing_id]
+        if (
+            isinstance(draft, TradeBooking)
+            and draft.currency != listing.currency
+            and not draft.settlement_currency_confirmed
+        ):
+            raise services.DomainError(
+                "Confirm that the broker settled this trade in the selected currency", status=422
+            )
+    return _review(portfolio_id, draft, listing)
+
+
 def preview_capture(
     session: Session, portfolio_id: UUID, draft: ActivityDraft, *, lock: bool = False
 ) -> CapturePreview:
@@ -221,7 +267,7 @@ def preview_capture(
         receipt = _receipt(exact)
         if _canonical(draft) != _canonical(receipt.draft):
             raise services.DomainError(
-                "This screenshot already has a different approved booking", status=409
+                "This source already has a different approved booking", status=409
             )
         return CapturePreview(
             **receipt.model_dump(include=set(CaptureReview.model_fields)),
@@ -229,25 +275,7 @@ def preview_capture(
             possible_duplicate_id=None,
         )
 
-    if draft.booking_date > datetime.now(timezone(timedelta(hours=14))).date():
-        raise services.DomainError("A future booking cannot be confirmed as settled", status=422)
-    listing = None
-    if isinstance(draft, (SecurityBooking, NetDividendBooking)):
-        if lock:
-            # Keep the reviewed security, listing and settlement currency stable through commit.
-            session.execute(
-                select(Listing.id, Security.id)
-                .join(Security, Listing.security_id == Security.id)
-                .where(Listing.id == draft.listing_id)
-                .with_for_update(read=True)
-            ).all()
-        listing = ledger._listing_identities(session, {draft.listing_id})[draft.listing_id]
-        if isinstance(draft, TradeBooking) and draft.currency != listing.currency:
-            raise services.DomainError(
-                "Trade amounts must be in the exact listing currency", status=422
-            )
-    review = _review(portfolio_id, draft, listing)
-    booking_key = _booking_digest(draft)
+    review = review_draft(session, portfolio_id, draft, lock=lock)
     reference = _reference_digest(draft)
     same_reference = (
         session.scalar(base.where(PortfolioActivityCapture.reference_sha256 == reference))
@@ -258,27 +286,23 @@ def preview_capture(
         original = _receipt(same_reference)
         reviewed = _canonical(draft)
         stored = _canonical(original.draft)
-        for key in ("account_label", "source_sha256", "broker_reference"):
-            reviewed.pop(key)
-            stored.pop(key)
+        for key in ("account_label", "source_sha256", "source_method", "broker_reference"):
+            reviewed.pop(key, None)
+            stored.pop(key, None)
         if reviewed != stored:
             raise services.DomainError(
                 "This broker reference already has a different approved booking", status=409
             )
-    similar_id = None
-    if same_reference is None:
-        similar = session.scalar(
-            base.where(PortfolioActivityCapture.booking_sha256 == booking_key)
-            .order_by(
-                PortfolioActivityCapture.approved_at.desc(), PortfolioActivityCapture.id.desc()
-            )
-            .limit(1)
-        )
-        similar_id = similar.id if similar else None
+    from portfolio_api.activity_duplicates import possible_duplicate
+
+    similar_id, origin = (
+        (None, None) if same_reference else possible_duplicate(session, portfolio_id, review)
+    )
     return CapturePreview(
         **review.model_dump(),
         existing_id=same_reference.id if same_reference else None,
         possible_duplicate_id=similar_id,
+        possible_duplicate_origin=origin,
     )
 
 
@@ -345,6 +369,7 @@ def validate_ledger_sources(
         )
     if not rows:
         return
+    effective = _effective_receipts(session, rows)
     by_id = {row.id: row for row in rows}
     by_source = {row.source_sha256: row for row in rows}
     for item in packet.activity:
@@ -358,14 +383,42 @@ def validate_ledger_sources(
             continue
         if not source and not row:
             continue
-        if (
-            not row
-            or (source and row.id != source.id)
-            or not _matches_ledger_item(_receipt(row), item)
-        ):
-            raise services.DomainError(
-                "Ledger booking differs from its approved screenshot receipt", status=422
-            )
+        if row and (not source or row.id == source.id):
+            receipt = effective[row.id]
+            if _matches_ledger_item(receipt, item) or _retained_net_dividend(
+                session, portfolio_id, receipt, item
+            ):
+                continue
+        raise services.DomainError(
+            "Ledger booking differs from its approved transaction receipt", status=422
+        )
+
+
+def _retained_net_dividend(
+    session: Session,
+    portfolio_id: UUID,
+    receipt: CaptureReceipt,
+    item: c.LedgerCashActivity | c.LedgerTrade | c.LedgerDividend,
+) -> bool:
+    # Before separate statement evidence was enforced, the accepted ledger could bind a
+    # net-only dividend to the original document. Preserve only an already accepted exact item.
+    from portfolio_api import portfolio_ledger_reviews as reviews
+
+    if (
+        not isinstance(item, c.LedgerDividend)
+        or not isinstance(receipt.draft, NetDividendBooking)
+        or receipt.revision
+        or receipt.draft.source_method != "SCREENSHOT"
+        or item.evidence.source_sha256 != receipt.draft.source_sha256
+    ):
+        return False
+    current = reviews._current(session, portfolio_id)
+    if current is None:
+        return False
+    candidate = reviews._candidate(session, portfolio_id, current.candidate_id)
+    reviews._review_read(candidate, current)
+    packet, _ = reviews._stored(candidate)
+    return any(prior == item for prior in packet.activity)
 
 
 def _matches_ledger_item(
@@ -373,9 +426,31 @@ def _matches_ledger_item(
 ) -> bool:
     draft = receipt.draft
     if (
+        isinstance(draft, TradeBooking)
+        and receipt.listing
+        and draft.currency != receipt.listing.currency
+    ):
+        # The ledger requires separately evidenced trading-currency amounts and cash conversions.
+        return False
+    if (
         item.kind != draft.kind
         or item.currency != draft.currency
         or item.effective_at.date() != draft.booking_date
+    ):
+        return False
+    independent_source = (
+        draft.source_method == "MANUAL"
+        or receipt.revision > 0
+        or isinstance(draft, NetDividendBooking)
+    )
+    if independent_source:
+        if item.evidence.source_sha256 == draft.source_sha256 or item.evidence.source_record_id != (
+            draft.broker_reference or f"booking:{receipt.id}"
+        ):
+            return False
+    elif (
+        item.evidence.source_sha256 != draft.source_sha256
+        or item.evidence.source_record_id != "booking"
     ):
         return False
     if isinstance(draft, NetDividendBooking) and isinstance(item, c.LedgerDividend):
@@ -384,14 +459,7 @@ def _matches_ledger_item(
             return (
                 item.listing_id == draft.listing_id
                 and item.gross_cash - item.fees - item.taxes == draft.net_cash
-                and item.evidence.source_record_id
-                == (draft.broker_reference or f"booking:{receipt.id}")
             )
-    if (
-        item.evidence.source_sha256 != draft.source_sha256
-        or item.evidence.source_record_id != "booking"
-    ):
-        return False
     if isinstance(draft, CashBooking) and isinstance(item, c.LedgerCashActivity):
         return draft.amount == item.amount
     if not isinstance(draft, SecurityBooking) or not isinstance(
@@ -414,6 +482,43 @@ def _matches_ledger_item(
     return isinstance(draft, DividendBooking) and isinstance(item, c.LedgerDividend)
 
 
+def _effective_receipts(
+    session: Session, rows: Sequence[PortfolioActivityCapture]
+) -> dict[UUID, CaptureReceipt]:
+    from portfolio_api import transaction_history as journal
+    from portfolio_api.domain.models import PortfolioTransactionCorrection
+
+    effective = {row.id: _receipt(row) for row in rows}
+    if not rows:
+        return effective
+    edits = session.scalars(
+        select(PortfolioTransactionCorrection)
+        .where(
+            PortfolioTransactionCorrection.portfolio_id == rows[0].portfolio_id,
+            PortfolioTransactionCorrection.transaction_id.in_(effective.keys()),
+        )
+        .order_by(
+            PortfolioTransactionCorrection.transaction_id, PortfolioTransactionCorrection.revision
+        )
+    )
+    for edit in edits:
+        receipt = effective[edit.transaction_id]
+        row = journal._editable_row(
+            receipt.portfolio_id, receipt.id, receipt.revision, receipt.draft, receipt.listing
+        )
+        amended = journal._amend(row, edit)
+        assert not isinstance(amended.draft, (dict, journal.HistoricBooking))
+        review = _review(receipt.portfolio_id, amended.draft, amended.listing)
+        effective[receipt.id] = CaptureReceipt(
+            **review.model_dump(),
+            id=receipt.id,
+            portfolio_id=receipt.portfolio_id,
+            approved_at=receipt.approved_at,
+            revision=amended.revision,
+        )
+    return effective
+
+
 def history(session: Session, portfolio_id: UUID, limit: int, offset: int) -> CaptureHistory:
     services.portfolio(session, portfolio_id)
     rows = session.scalars(
@@ -423,4 +528,7 @@ def history(session: Session, portfolio_id: UUID, limit: int, offset: int) -> Ca
         .limit(limit + 1)
         .offset(offset)
     ).all()
-    return CaptureHistory(items=[_receipt(row) for row in rows[:limit]], has_more=len(rows) > limit)
+    effective = _effective_receipts(session, rows[:limit])
+    return CaptureHistory(
+        items=[effective[row.id] for row in rows[:limit]], has_more=len(rows) > limit
+    )

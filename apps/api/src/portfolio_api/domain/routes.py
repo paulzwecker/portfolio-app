@@ -34,25 +34,29 @@ from portfolio_api import company_observations as company_observation_ops
 from portfolio_api import earnings_expectations as expectations
 from portfolio_api import earnings_inbox as earnings
 from portfolio_api import earnings_release_review as release_review
-from portfolio_api import holding_earnings_publication as earnings_publication
 from portfolio_api import (
+    holding_confirmations,
     investor_agents,
     model_narrative,
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
 )
+from portfolio_api import holding_earnings_publication as earnings_publication
 from portfolio_api import model_revision_proposals as proposal_operations
 from portfolio_api import portfolio_ledger as ledger
 from portfolio_api import portfolio_ledger_contracts as ledger_contracts
 from portfolio_api import portfolio_ledger_publication as ledger_publication
 from portfolio_api import portfolio_ledger_reviews as ledger_reviews
+from portfolio_api import transaction_history as journal
 from portfolio_api.agent_work_sheet_sync import publish_agent_work_feed
 from portfolio_api.attention import attention_feed
 from portfolio_api.company_sec_coverage import company_sec_coverage
 from portfolio_api.data_universe_public_evidence import filing_html_text
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import (
+    ACTIVITY_WRITE_OPERATION,
+    HOLDINGS_CONFIRMATION_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
     DatabaseWriteTargetError,
 )
@@ -275,6 +279,43 @@ def ledger_write_session_for(request: Request) -> Iterator[Session]:
 
 
 LedgerWriteDb = Annotated[Session, Depends(ledger_write_session_for, scope="function")]
+
+
+def _owner_portfolio_session(request: Request, token: str, operation: str) -> Iterator[Session]:
+    settings = cast(Settings, request.app.state.settings)
+    if settings.app_env != "production" and settings.database_target_environment != "production":
+        yield from session_for(request)
+        return
+    if settings.app_env != "production" or settings.database_target_environment != "production":
+        raise HTTPException(
+            403, "The owner portfolio write target is not configured for production."
+        )
+    model_proposal_auth.require_reviewer(request, token)
+    engine = create_database_engine(settings, write_operation=operation)
+    try:
+        yield from _transaction(engine)
+    except DatabaseWriteTargetError:
+        raise HTTPException(
+            403, "The owner portfolio write target could not be verified."
+        ) from None
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+def holdings_confirmation_session_for(
+    request: Request, token: str = Header(default="", alias="X-Model-Proposal-Token")
+) -> Iterator[Session]:
+    yield from _owner_portfolio_session(request, token, HOLDINGS_CONFIRMATION_WRITE_OPERATION)
+
+
+def activity_write_session_for(
+    request: Request, token: str = Header(default="", alias="X-Model-Proposal-Token")
+) -> Iterator[Session]:
+    yield from _owner_portfolio_session(request, token, ACTIVITY_WRITE_OPERATION)
+
+
+ActivityWriteDb = Annotated[Session, Depends(activity_write_session_for, scope="function")]
 
 
 def model_proposal_agent_identity(
@@ -2780,7 +2821,7 @@ def preview_activity_capture(
 
 @router.post("/portfolios/{portfolio_id}/activity-captures", response_model=captures.CaptureReceipt)
 def approve_activity_capture(
-    portfolio_id: UUID, value: captures.CaptureApproval, db: LedgerWriteDb
+    portfolio_id: UUID, value: captures.CaptureApproval, db: ActivityWriteDb
 ) -> captures.CaptureReceipt:
     return captures.approve_capture(db, portfolio_id, value)
 
@@ -2793,6 +2834,50 @@ def get_activity_capture(
     portfolio_id: UUID, receipt_id: UUID, db: LedgerDb
 ) -> captures.CaptureReceipt:
     return captures.get_receipt(db, portfolio_id, receipt_id)
+
+
+@router.get("/portfolios/{portfolio_id}/transactions", response_model=journal.TransactionPage)
+def get_transactions(
+    portfolio_id: UUID,
+    db: LedgerDb,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=2_147_483_647),
+    kind: str | None = Query(
+        default=None,
+        pattern="^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
+    ),
+) -> journal.TransactionPage:
+    return journal.page(db, portfolio_id, limit, offset, kind)
+
+
+@router.get(
+    "/portfolios/{portfolio_id}/transactions/{transaction_id}",
+    response_model=journal.TransactionDetail,
+)
+def get_transaction(
+    portfolio_id: UUID, transaction_id: UUID, db: LedgerDb
+) -> journal.TransactionDetail:
+    return journal.detail(db, portfolio_id, transaction_id)
+
+
+@router.post(
+    "/portfolios/{portfolio_id}/transactions/{transaction_id}/corrections/preview",
+    response_model=captures.CapturePreview,
+)
+def preview_transaction_correction(
+    portfolio_id: UUID, transaction_id: UUID, value: journal.CorrectionPreview, db: LedgerDb
+) -> captures.CapturePreview:
+    return journal.preview_correction(db, portfolio_id, transaction_id, value)
+
+
+@router.post(
+    "/portfolios/{portfolio_id}/transactions/{transaction_id}/corrections",
+    response_model=journal.TransactionDetail,
+)
+def correct_transaction(
+    portfolio_id: UUID, transaction_id: UUID, value: journal.CorrectionCreate, db: ActivityWriteDb
+) -> journal.TransactionDetail:
+    return journal.correct(db, portfolio_id, transaction_id, value)
 
 
 @router.get(
@@ -2904,6 +2989,19 @@ def post_ledger_publication(
 )
 def post_snapshot(portfolio_id: UUID, value: s.SnapshotRecordRequest, db: Db) -> s.SnapshotRead:
     return q.snapshot_read(db, operations.record_holdings(db, portfolio_id, value))
+
+
+@router.post(
+    "/portfolios/{portfolio_id}/holding-confirmations",
+    response_model=s.SnapshotRead,
+    status_code=201,
+)
+def confirm_holdings(
+    portfolio_id: UUID,
+    value: holding_confirmations.HoldingsConfirmation,
+    db: Annotated[Session, Depends(holdings_confirmation_session_for, scope="function")],
+) -> s.SnapshotRead:
+    return holding_confirmations.confirm(db, portfolio_id, value)
 
 
 @router.get("/portfolios/{portfolio_id}/target-revisions", response_model=list[s.TargetRead])

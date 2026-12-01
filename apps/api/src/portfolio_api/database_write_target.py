@@ -37,6 +37,8 @@ _API_BASE = "https://console.neon.tech/api/v2"
 _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
 INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
+HOLDINGS_CONFIRMATION_WRITE_OPERATION = "reviewer_holdings_confirmation"
+ACTIVITY_WRITE_OPERATION = "reviewer_portfolio_activity"
 CLOUD_MARKET_WRITE_OPERATION = "cloud_tracked_market_ingestion"
 BOOKING_MODEL_INPUT_WRITE_OPERATION = "native_model_input_import_bkng"
 ACCEPTED_MODEL_PRICE_WRITE_OPERATION = "market_data_provider_accepted_model_price"
@@ -87,6 +89,35 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation in {HOLDINGS_CONFIRMATION_WRITE_OPERATION, ACTIVITY_WRITE_OPERATION}:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch",
+                "Owner portfolio writes require application scope.",
+            )
+        # PostgreSQL requires UPDATE for the portfolio row lock, which serializes
+        # owner edits. The reviewed operations append observations or receipts.
+        permissions = {
+            "portfolios": frozenset({"SELECT", "UPDATE"}),
+            "listings": frozenset({"SELECT"}),
+        }
+        if operation == HOLDINGS_CONFIRMATION_WRITE_OPERATION:
+            permissions["portfolio_ledger_publications"] = frozenset({"SELECT"})
+            for name in ("holding_snapshots", "holding_positions", "holding_cash_positions"):
+                permissions[name] = frozenset({"SELECT", "INSERT"})
+        else:
+            # Approval takes FOR SHARE on the submitted listing and security.
+            for name in ("listings", "securities"):
+                permissions[name] = frozenset({"SELECT", "UPDATE"})
+            for name in (
+                "holding_return_reviews",
+                "portfolio_ledger_reviews",
+                "portfolio_ledger_candidates",
+            ):
+                permissions[name] = frozenset({"SELECT"})
+            for name in ("portfolio_activity_captures", "portfolio_transaction_corrections"):
+                permissions[name] = frozenset({"SELECT", "INSERT"})
+        return permissions
     if operation == INVESTOR_AGENT_WRITE_OPERATION:
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
@@ -845,6 +876,8 @@ def validate_database_write_target(
                 "reviewer_earnings_publication",
                 "reviewer_model_narrative",
                 INVESTOR_AGENT_WRITE_OPERATION,
+                HOLDINGS_CONFIRMATION_WRITE_OPERATION,
+                ACTIVITY_WRITE_OPERATION,
             }
             and settings.model_proposal_reviewer_token is not None
             and bool(settings.model_proposal_reviewer_id)
@@ -1311,7 +1344,10 @@ def _read_live_identity(
                     required = required_write_privileges[table_name]
                 elif read_only:
                     required = frozenset({"SELECT"})
-                elif table_name == "portfolio_activity_captures":
+                elif table_name in {
+                    "portfolio_activity_captures",
+                    "portfolio_transaction_corrections",
+                }:
                     required = frozenset({"SELECT", "INSERT"})
                 else:
                     required = frozenset(granted)

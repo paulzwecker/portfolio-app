@@ -618,6 +618,29 @@ class PortfolioActivityCapture(Base):
     listing: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
 
 
+class PortfolioTransactionCorrection(Base):
+    """Owner-reviewed journal amendments, preserving originals and reconciled releases."""
+
+    __tablename__ = "portfolio_transaction_corrections"
+    __table_args__ = (
+        UniqueConstraint(
+            "portfolio_id", "transaction_id", "revision", name="uq_transaction_revision"
+        ),
+        CheckConstraint("revision > 0", name="positive_revision"),
+        CheckConstraint("length(previous_version_sha256) = 64", name="previous_version_sha256"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id", ondelete="RESTRICT"))
+    transaction_id: Mapped[UUID] = mapped_column()
+    revision: Mapped[int] = mapped_column()
+    previous_version_sha256: Mapped[str] = mapped_column(String(64))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reason: Mapped[str] = mapped_column(String(500))
+    original_draft: Mapped[dict[str, object]] = mapped_column(JSON)
+    draft: Mapped[dict[str, object]] = mapped_column(JSON)
+    listing: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+
+
 class PortfolioLedgerCandidate(Base):
     """Immutable candidate packet and replay, separate from canonical holdings."""
 
@@ -4239,6 +4262,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         HoldingPosition,
         CashPosition,
         PortfolioActivityCapture,
+        PortfolioTransactionCorrection,
         InvestorAgentRun,
         PortfolioLedgerCandidate,
         PortfolioLedgerReview,

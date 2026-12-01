@@ -37,7 +37,12 @@ export function LedgerCaptureFields({
     if (!file) return;
     try {
       const digest = await hashOpeningStatement(file);
-      if (version === hashVersion.current) update({ sourceSha256: digest });
+      if (version !== hashVersion.current) return;
+      if (digest === source.source_sha256) {
+        setError("Choose an independent statement that confirms this booking.");
+        return;
+      }
+      update({ sourceSha256: digest });
     } catch (failure) {
       if (version === hashVersion.current)
         setError(
@@ -82,10 +87,13 @@ export function LedgerCaptureFields({
             </label>
           ),
         )}
-      {source.net_cash != null && (
+      {entry.needsStatement && (
         <>
           <label className="text-sm md:col-span-2">
-            Itemized dividend statement (up to 10 MiB)
+            {source.net_cash != null
+              ? "Itemized dividend statement"
+              : "Broker statement"}{" "}
+            (up to 10 MiB)
             <input
               className={field}
               type="file"
@@ -94,8 +102,7 @@ export function LedgerCaptureFields({
               }
             />
             <span className="text-xs text-muted-foreground">
-              The file stays on this device. Enter the breakdown in{" "}
-              {source.currency}.
+              The file stays on this device.
             </span>
           </label>
           {error && (
@@ -103,25 +110,26 @@ export function LedgerCaptureFields({
               {error}
             </p>
           )}
-          {(
-            [
-              ["Gross dividend cash", "grossCash"],
-              ["Fees", "fees"],
-              ["Taxes withheld", "taxes"],
-            ] as const
-          ).map(([label, key]) => (
-            <label key={key} className="text-sm">
-              {label}
-              <input
-                className={field}
-                inputMode="decimal"
-                value={entry[key] ?? ""}
-                onChange={(event) => update({ [key]: event.target.value })}
-              />
-            </label>
-          ))}
         </>
       )}
+      {source.net_cash != null &&
+        (
+          [
+            ["Gross dividend cash", "grossCash"],
+            ["Fees", "fees"],
+            ["Taxes withheld", "taxes"],
+          ] as const
+        ).map(([label, key]) => (
+          <label key={key} className="text-sm">
+            {label}
+            <input
+              className={field}
+              inputMode="decimal"
+              value={entry[key] ?? ""}
+              onChange={(event) => update({ [key]: event.target.value })}
+            />
+          </label>
+        ))}
     </>
   );
 }

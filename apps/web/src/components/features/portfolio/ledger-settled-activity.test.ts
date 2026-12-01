@@ -726,3 +726,48 @@ it("requires itemized evidence and an exact gross-to-net match for a net-only di
     ).sourceRecordId,
   ).toBe("SYN-123");
 });
+
+it.each(["manual", "corrected"] as const)(
+  "requires independent evidence for a %s transaction entering the ledger",
+  (mode) => {
+    const receipt: ActivityReceipt = {
+      ...dividendReceipt,
+      revision: mode === "corrected" ? 1 : 0,
+      draft: {
+        ...dividendReceipt.draft,
+        source_method: mode === "manual" ? "MANUAL" : "SCREENSHOT",
+        broker_reference: "broker-123",
+      },
+    };
+    const entry = {
+      ...draftFromApprovedCapture(receipt, []),
+      accountId: ledgerAccountId,
+      effectiveAt: "2026-01-15T00:01:00+09:00",
+    };
+    expect(entry.sourceSha256).toBe("");
+    expect(entry.sourceRecordId).toBe("broker-123");
+    expect(() =>
+      buildSettledActivityReview(ledgerAnchor, base, cutoff, [entry]),
+    ).toThrow(/independent broker statement/);
+    expect(() =>
+      buildSettledActivityReview(ledgerAnchor, base, cutoff, [
+        { ...entry, sourceSha256: receipt.draft.source_sha256 },
+      ]),
+    ).toThrow(/independent broker statement/);
+  },
+);
+
+it("keeps a trade settled in a different currency out of a listing-currency ledger", () => {
+  const receipt: ActivityReceipt = {
+    ...dividendReceipt,
+    draft: {
+      ...dividendReceipt.draft,
+      kind: "BUY",
+      quantity: "1",
+      currency: dividendReceipt.listing?.currency === "EUR" ? "USD" : "EUR",
+    },
+  };
+  expect(() => draftFromApprovedCapture(receipt, [])).toThrow(
+    /listing currency/,
+  );
+});

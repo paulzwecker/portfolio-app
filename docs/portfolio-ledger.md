@@ -9,17 +9,25 @@ have independent ownership.
 
 ## Capture a broker transaction
 
-Open **Portfolio → Add activity** and select or paste a PNG or JPEG showing one settled transaction. Crop a transaction list to the individual booking first. The browser reads English and German text on the device. Keep the original confirmation for your records.
+Open **Portfolio → Add transaction**. Choose **Manual** to enter a booking or **Screenshot (OCR)** to read a cropped broker confirmation in German or English. The browser processes the image locally. Compare the extracted fields with the original before approving.
 
-Review the extracted fields beside the image. Choose the broker account and, for a trade or dividend, the exact exchange listing. Compare gross cash, fees, withholding and the final signed credit or debit with the confirmation. For a dividend showing only the final credit, choose **Net credit only** and its settlement currency. Its gross amount and deductions stay unknown. Enter an explicit zero only when the evidence supports it. Cash deposits and withdrawals use the amount in the account currency. Internal transfers need the paired records described below.
+- For a **cash deposit** or **cash withdrawal**, select the account, booking date and currency. Enter a positive amount. The preview shows the deposit as a credit or the withdrawal as a debit. An internal movement between your own accounts uses the ledger's paired transfer workflow.
+- For a **buy** or **sell**, choose the exact security listing and enter the quantity. Review the booked gross cash, costs and resulting cash movement. When broker settlement and listing currencies differ, use the actual currency and amounts shown by the broker and confirm that basis.
+- For a **dividend**, record the received currency and either the itemized gross amount, fees and withholding or the documented net credit. The net-only option leaves the breakdown unknown. Fees and taxes can also be recorded separately when they represent their own bookings.
 
-Preview is read-only. Approval saves the structured transaction, its screenshot fingerprint and a receipt in this portfolio’s activity history. The screenshot and its full extracted text stay on the device. Reusing an identical source returns the saved receipt. A conflicting source or reference needs review, and a similar booking with a different source can be confirmed as a distinct transaction.
+Preview checks the transaction against portfolio history. An exact replay returns its saved receipt. A conflicting broker reference needs correction. When two bookings have similar economics, inspect the existing transaction and approve a distinct entry only if your records show both.
 
-To include an approved transaction in portfolio balances, open **Portfolio → Ledger**, build the evidenced opening and select the receipt in **Settled activity**. Complete the account mapping and any statement details still required. For a net-only dividend, supply the itemized statement and a gross, fee and tax breakdown that reconciles to the saved credit. Review the projected balances against the ending statement and use the existing publication flow. Approving a screenshot alone leaves the published snapshot in place.
+Open **Portfolio → Transaction history** to filter by type and inspect individual bookings. A correction records the reason, the original entry and the revised values. Concurrent edits require a fresh review. For imported history the revision updates the journal. Published performance and accepted ledger balances have their own review and reconciliation. Use the ledger correction workflow for a reconciled booking.
+
+### Updating balances
+
+**Confirm holdings** records today's share quantities and account currency balances, including a zero for a closed position. Review the latest snapshot before saving. If another edit has changed it, reload the new balances before confirming. A repeated submission of the same confirmation returns its receipt. A portfolio with a published authoritative ledger uses **Review ledger** to update balances.
+
+Saving a transaction creates a journal receipt. To include it in a reconciled balance, open **Ledger reconciliation → Settled activity → Add from saved transactions**, select the receipt, and compare the projected balances with the ending broker statement. A manual entry or amended receipt needs independent statement evidence. A net-only dividend also needs an itemized breakdown. Trades booked in a different settlement currency can be recorded in the journal. Direct ledger reconciliation requires documented cash in the listing currency.
 
 ### Release
 
-Complete the preceding earnings migration and verify its production attestation at `f8194e6c2ad0` before merging the screenshot release. The manually dispatched **Reviewed portfolio activity migration** advances that exact schema to `aa72d8c31e50`. Follow the [guarded release procedure](deployment-and-migrations.md#schema-aware-release-check) with a fresh populated recovery point. Verify the empty `portfolio_activity_captures` table, preserved original inventory and unchanged earnings guards before promoting the attestation. The existing application runtime needs SELECT and INSERT on the new table. Keep its existing authenticated ledger write authorization and account/listing permissions. The capture uses an application-generated UUID. Downgrading a populated receipt table requires reviewed recovery.
+The transaction journal requires the additive corrections migration after `e723f4c18b90`. See [Release transaction corrections](deployment-and-migrations.md#release-transaction-corrections) for the guarded migration and attestation steps.
 
 ## Contract and scope
 

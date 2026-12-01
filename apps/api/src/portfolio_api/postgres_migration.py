@@ -82,6 +82,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "portfolio_ledger_reviews",
         "portfolio_ledger_publications",
         "portfolio_activity_captures",
+        "portfolio_transaction_corrections",
         "target_allocation_revisions",
         "target_allocations",
     ),

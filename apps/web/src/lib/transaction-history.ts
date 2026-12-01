@@ -1,0 +1,283 @@
+import {
+  activityKinds,
+  exactDecimal,
+  isActivityDraft,
+  sameActivityDraft,
+  type ActivityDraft,
+} from "@/lib/activity-capture-contracts";
+import { isLedgerListing, isRecord } from "@/lib/domain-contracts";
+import type { LedgerListing } from "@/lib/ledger-listing-contracts";
+
+export const transactionKinds = {
+  ...activityKinds,
+  SPLIT: "Stock split",
+  CASH_TRANSFER: "Cash transfer",
+  SECURITY_TRANSFER: "Security transfer",
+};
+export type ImportedDraft = {
+  kind: "BUY" | "SELL" | "DIVIDEND" | "SPLIT";
+  booking_date: string;
+  currency: string;
+  listing_id: string;
+  amount: string;
+  quantity: string | null;
+};
+type LedgerDraft = {
+  kind: Exclude<keyof typeof transactionKinds, "SPLIT">;
+  booking_date: string;
+  account_id: string;
+  currency?: string;
+  listing_id?: string;
+  amount?: string;
+  quantity?: string;
+  gross_cash?: string;
+  fees?: string;
+  taxes?: string;
+  trade_date?: string;
+  settlement_date?: string;
+  evidence?: { source_record_id: string };
+  destination?: { account_id: string; evidence: { source_record_id: string } };
+};
+export type EditableDraft = ActivityDraft | ImportedDraft;
+export type TransactionDraft = EditableDraft | LedgerDraft;
+type Source = "CAPTURE" | "IMPORTED" | "LEDGER";
+type Version = {
+  revision: number;
+  recorded_at: string;
+  reason: string;
+  draft: TransactionDraft;
+};
+export type Transaction = {
+  id: string;
+  portfolio_id: string;
+  source: Source;
+  source_superseded?: boolean;
+  revision: number;
+  version_sha256: string;
+  draft: TransactionDraft;
+  listing: LedgerListing | null;
+  cash_effect: string | null;
+  quantity_effect: string | null;
+};
+export type TransactionAudit = {
+  original: TransactionDraft;
+  revisions: Version[];
+};
+export type TransactionDetail = Transaction &
+  TransactionAudit & { capture_history?: TransactionAudit | null };
+
+const uuid = (v: unknown): v is string =>
+  typeof v === "string" &&
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const digest = (v: unknown): v is string =>
+  typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const decimal = (v: unknown): v is string =>
+  typeof v === "string" && /^\d+(?:\.\d+)?$/.test(v);
+const signed = (v: unknown): v is string =>
+  typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v);
+const day = (v: unknown): v is string =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const currency = (v: unknown): v is string =>
+  typeof v === "string" && /^[A-Z]{3}$/.test(v);
+
+export function isImportedDraft(v: unknown): v is ImportedDraft {
+  if (
+    !isRecord(v) ||
+    !["BUY", "SELL", "DIVIDEND", "SPLIT"].includes(String(v.kind)) ||
+    !Object.keys(v).every((k) =>
+      [
+        "kind",
+        "booking_date",
+        "currency",
+        "listing_id",
+        "amount",
+        "quantity",
+      ].includes(k),
+    )
+  )
+    return false;
+  return (
+    day(v.booking_date) &&
+    currency(v.currency) &&
+    uuid(v.listing_id) &&
+    decimal(v.amount) &&
+    (v.kind === "BUY" || v.kind === "SELL"
+      ? decimal(v.quantity)
+      : v.quantity === null)
+  );
+}
+function isLedgerDraft(v: unknown): v is LedgerDraft {
+  if (
+    !isRecord(v) ||
+    typeof v.kind !== "string" ||
+    !Object.hasOwn(transactionKinds, v.kind) ||
+    v.kind === "SPLIT" ||
+    !day(v.booking_date) ||
+    !uuid(v.account_id)
+  )
+    return false;
+  const trade = v.kind === "BUY" || v.kind === "SELL";
+  const security =
+    trade || v.kind === "DIVIDEND" || v.kind === "SECURITY_TRANSFER";
+  const transfer = v.kind === "SECURITY_TRANSFER" || v.kind === "CASH_TRANSFER";
+  const evidence = (value: unknown) =>
+    isRecord(value) &&
+    typeof value.source_record_id === "string" &&
+    digest(value.source_sha256);
+  return (
+    (v.kind === "SECURITY_TRANSFER"
+      ? v.currency === undefined
+      : currency(v.currency)) &&
+    (security ? uuid(v.listing_id) : v.listing_id === undefined) &&
+    (trade || v.kind === "SECURITY_TRANSFER"
+      ? decimal(v.quantity)
+      : v.quantity === undefined) &&
+    (trade
+      ? day(v.trade_date) && day(v.settlement_date)
+      : v.trade_date === undefined && v.settlement_date === undefined) &&
+    (trade || v.kind === "DIVIDEND"
+      ? [v.gross_cash, v.fees, v.taxes].every(decimal)
+      : v.kind === "SECURITY_TRANSFER" || decimal(v.amount)) &&
+    evidence(v.evidence) &&
+    (transfer
+      ? isRecord(v.destination) &&
+        uuid(v.destination.account_id) &&
+        evidence(v.destination.evidence)
+      : v.destination === undefined)
+  );
+}
+function sourceDraft(
+  source: unknown,
+  draft: unknown,
+): draft is TransactionDraft {
+  return source === "CAPTURE"
+    ? isActivityDraft(draft)
+    : source === "IMPORTED"
+      ? isImportedDraft(draft)
+      : source === "LEDGER" && isLedgerDraft(draft);
+}
+export function sameEditableDraft(a: EditableDraft, b: unknown) {
+  if (isActivityDraft(a)) return isActivityDraft(b) && sameActivityDraft(a, b);
+  return (
+    isImportedDraft(b) &&
+    a.kind === b.kind &&
+    a.booking_date === b.booking_date &&
+    a.listing_id === b.listing_id &&
+    a.currency === b.currency &&
+    exactDecimal(a.amount) === exactDecimal(b.amount) &&
+    (a.quantity === b.quantity ||
+      (a.quantity !== null &&
+        b.quantity !== null &&
+        exactDecimal(a.quantity) === exactDecimal(b.quantity)))
+  );
+}
+function isTransaction(v: unknown): v is Transaction {
+  if (
+    !isRecord(v) ||
+    !uuid(v.id) ||
+    !uuid(v.portfolio_id) ||
+    !sourceDraft(v.source, v.draft) ||
+    !(
+      v.source_superseded === undefined ||
+      typeof v.source_superseded === "boolean"
+    ) ||
+    !digest(v.version_sha256) ||
+    !Number.isSafeInteger(v.revision) ||
+    Number(v.revision) < 0
+  )
+    return false;
+  return (
+    (v.draft.listing_id
+      ? isLedgerListing(v.listing) &&
+        v.listing.listing_id === v.draft.listing_id
+      : v.listing === null) &&
+    (v.cash_effect === null || signed(v.cash_effect)) &&
+    (v.quantity_effect === null || signed(v.quantity_effect))
+  );
+}
+export function isTransactionPage(
+  v: unknown,
+): v is { items: Transaction[]; has_more: boolean } {
+  return (
+    isRecord(v) &&
+    typeof v.has_more === "boolean" &&
+    Array.isArray(v.items) &&
+    v.items.length <= 100 &&
+    v.items.every(isTransaction) &&
+    new Set(v.items.map((t) => t.id)).size === v.items.length
+  );
+}
+function isTransactionAudit(
+  value: unknown,
+  source: Source,
+): value is TransactionAudit {
+  return (
+    isRecord(value) &&
+    sourceDraft(source, value.original) &&
+    Array.isArray(value.revisions) &&
+    value.revisions.every(
+      (r, i) =>
+        isRecord(r) &&
+        r.revision === i + 1 &&
+        typeof r.reason === "string" &&
+        typeof r.recorded_at === "string" &&
+        Number.isFinite(Date.parse(r.recorded_at)) &&
+        sourceDraft(source, r.draft),
+    )
+  );
+}
+export function isTransactionDetail(v: unknown): v is TransactionDetail {
+  if (
+    !isRecord(v) ||
+    !isTransaction(v) ||
+    !isTransactionAudit(v, v.source) ||
+    v.revision !== v.revisions.length
+  )
+    return false;
+  if (
+    "capture_history" in v &&
+    v.capture_history != null &&
+    (v.source !== "LEDGER" || !isTransactionAudit(v.capture_history, "CAPTURE"))
+  )
+    return false;
+  return v.source === "LEDGER"
+    ? v.revision === 0
+    : (isActivityDraft(v.draft) || isImportedDraft(v.draft)) &&
+        sameEditableDraft(v.draft, v.revisions.at(-1)?.draft ?? v.original);
+}
+type CorrectionRequest = { expected_version_sha256: string; reason: string } & (
+  | { draft: ActivityDraft; expected_review_sha256: string }
+  | { draft: ImportedDraft; expected_review_sha256?: never }
+);
+export function isCorrectionRequest(v: unknown): v is CorrectionRequest {
+  return (
+    isRecord(v) &&
+    Object.keys(v).every((k) =>
+      [
+        "expected_version_sha256",
+        "reason",
+        "draft",
+        "expected_review_sha256",
+      ].includes(k),
+    ) &&
+    digest(v.expected_version_sha256) &&
+    typeof v.reason === "string" &&
+    !!v.reason.trim() &&
+    v.reason.length <= 500 &&
+    (isActivityDraft(v.draft)
+      ? digest(v.expected_review_sha256)
+      : isImportedDraft(v.draft) && !("expected_review_sha256" in v))
+  );
+}
+export function isCorrectionPreviewRequest(
+  v: unknown,
+): v is { expected_version_sha256: string; draft: ActivityDraft } {
+  return (
+    isRecord(v) &&
+    Object.keys(v).every((k) =>
+      ["expected_version_sha256", "draft"].includes(k),
+    ) &&
+    digest(v.expected_version_sha256) &&
+    isActivityDraft(v.draft)
+  );
+}

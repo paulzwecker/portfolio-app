@@ -64,6 +64,19 @@ it("checks all reviewed draft fields, the approval digest and portfolio on respo
   for (const [response, body, parts, status] of [
     [preview, draft, [...path, "preview"], 200],
     [
+      { ...preview, draft: { ...review.draft, source_method: "SCREENSHOT" } },
+      draft,
+      [...path, "preview"],
+      200,
+    ],
+    [
+      { ...preview, draft: { ...review.draft, source_method: "MANUAL" } },
+      { ...draft, source_method: "MANUAL" },
+      [...path, "preview"],
+      200,
+    ],
+    [preview, { ...draft, source_method: "MANUAL" }, [...path, "preview"], 503],
+    [
       { ...preview, draft: { ...draft, currency: "DKK" } },
       draft,
       [...path, "preview"],

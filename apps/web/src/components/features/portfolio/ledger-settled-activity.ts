@@ -44,7 +44,19 @@ export type SettledActivityDraft = {
   destinationQuantity?: string;
   basisUnavailable?: boolean;
   approvedCapture?: ActivityReceipt["draft"];
+  needsStatement?: boolean;
 };
+
+export function hasDifferentSettlementCurrency(
+  receipt: ActivityReceipt,
+): boolean {
+  const { draft, listing } = receipt;
+  return (
+    (draft.kind === "BUY" || draft.kind === "SELL") &&
+    listing !== null &&
+    draft.currency !== listing.currency
+  );
+}
 
 export function hasCaptureInReview(
   entries: readonly SettledActivityDraft[],
@@ -64,14 +76,22 @@ export function draftFromApprovedCapture(
   receipt: ActivityReceipt,
   entries: readonly SettledActivityDraft[],
 ): SettledActivityDraft {
+  if (hasDifferentSettlementCurrency(receipt))
+    throw new Error(
+      "Reconcile this trade from a broker statement showing cash in its listing currency.",
+    );
   if (hasCaptureInReview(entries, receipt))
-    throw new Error("This screenshot is already in the review.");
+    throw new Error("This transaction is already in the review.");
   const sequences = new Set(entries.map((entry) => entry.sequence));
   let next = 1;
   while (sequences.has(String(next))) next += 1;
   if (entries.length >= 1000)
     throw new Error("This review already contains 1,000 records.");
   const source = receipt.draft;
+  const needsStatement =
+    source.source_method === "MANUAL" ||
+    (receipt.revision ?? 0) > 0 ||
+    source.net_cash != null;
   const trade = source.kind === "BUY" || source.kind === "SELL";
   return {
     id: receipt.id,
@@ -81,11 +101,11 @@ export function draftFromApprovedCapture(
     effectiveAt: source.booking_date + "T",
     currency: source.currency,
     amount: source.amount ?? "",
-    sourceSha256: source.net_cash != null ? "" : source.source_sha256,
-    sourceRecordId:
-      source.net_cash != null
-        ? source.broker_reference || `booking:${receipt.id}`
-        : "booking",
+    sourceSha256: needsStatement ? "" : source.source_sha256,
+    needsStatement,
+    sourceRecordId: needsStatement
+      ? source.broker_reference || `booking:${receipt.id}`
+      : "booking",
     ...(trade || source.kind === "DIVIDEND"
       ? {
           listingId: source.listing_id ?? "",
@@ -357,7 +377,17 @@ export function buildSettledActivityReview(
       entry.effectiveAt.slice(0, 10) !== entry.approvedCapture.booking_date
     )
       throw new Error(
-        `${label} must use the booking date on the approved screenshot.`,
+        `${label} must use the booking date of the saved transaction.`,
+      );
+    if (
+      entry.needsStatement &&
+      (!entry.sourceSha256 ||
+        entry.sourceSha256 === entry.approvedCapture?.source_sha256)
+    )
+      throw new Error(
+        entry.approvedCapture?.net_cash != null
+          ? `${label} needs an independent itemized dividend statement.`
+          : `${label} needs an independent broker statement for this transaction.`,
       );
     const securityTransfer = entry.kind === "SECURITY_TRANSFER";
     if (!securityTransfer && !/^[A-Z]{3}$/.test(entry.currency))
@@ -444,8 +474,6 @@ export function buildSettledActivityReview(
         );
       const netCash = entry.approvedCapture?.net_cash;
       if (netCash != null) {
-        if (!entry.sourceSha256)
-          throw new Error(`${label} needs the itemized dividend statement.`);
         if (
           !amount.test(netCash) ||
           scaledAmount(entry.grossCash) -

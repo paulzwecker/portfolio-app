@@ -263,7 +263,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
             <Button asChild>
               <Link href={`/portfolio/activity?portfolio=${id}`}>
                 <Plus aria-hidden="true" />
-                Add activity
+                Add transaction
               </Link>
             </Button>
             <a
@@ -296,6 +296,12 @@ export function PortfolioWorkspace({ id }: { id: string }) {
             {label}
           </a>
         ))}
+        <Link
+          href={`/portfolio/activity?portfolio=${id}#transaction-history`}
+          className="shrink-0 px-2 py-3 font-medium text-muted-foreground hover:text-foreground sm:px-3"
+        >
+          Transaction history
+        </Link>
       </nav>
 
       {section === "overview" && (

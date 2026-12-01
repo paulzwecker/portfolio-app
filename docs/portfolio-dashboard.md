@@ -73,9 +73,11 @@ The page structure and interaction rationale are recorded in
    confirmation and does not duplicate the comparison workspace.
 6. **Confirm holdings** starts from the latest complete snapshot and lets the
    investor verify or edit exact listing quantities and cash by currency.
-   The form accepts a decimal point or comma. Explicit confirmation appends a
-   complete snapshot with the API's effective time, actor and reason. Older
-   snapshots and market marks retain their original values. Zero represents an exited listing.
+   The form accepts a decimal point or comma, allows new listings and cash
+   currencies, and treats zero as a closed position. Saving appends a dated
+   confirmation to the reviewed snapshot. A concurrent change prompts a fresh
+   review. An identical retry returns the saved confirmation. For individual
+   purchases, sales, dividends and cash movements use [Transactions](portfolio-ledger.md#capture-a-broker-transaction).
 
 ## Performance publication and calculation
 

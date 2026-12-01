@@ -73,15 +73,10 @@ export function LedgerListingSearch({
   };
   return (
     <div className="space-y-3 rounded-lg border p-3">
-      <p className="text-sm font-medium">
-        Find a listing outside the opening snapshot
-      </p>
+      <p className="text-sm font-medium">Find a security listing</p>
       <p className="text-xs text-muted-foreground">
-        Search an exact ticker, then compare the venue, security, share class
-        and currency with your source. A ticker alone does not identify a
-        holding. The API verifies the listing identity again during preview;
-        names and share class are descriptive context and are not bound to the
-        review hash.
+        Search the ticker and match its exchange, share class and currency to
+        your statement.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-sm">

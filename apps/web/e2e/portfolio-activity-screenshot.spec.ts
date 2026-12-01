@@ -8,6 +8,12 @@ import type {
 import { ledgerAnchor } from "./fixtures/ledger";
 import { portfolioFixture } from "./fixtures/portfolio";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/research/portfolios/*/transactions?*", (route) =>
+    route.fulfill({ json: { items: [], has_more: false } }),
+  );
+});
+
 // Draw an original receipt for each browser. The browser has to recognize real
 // pixels, including the decimal point and the hyphen in the broker reference.
 async function brokerScreenshot(page: Page, lines: string[], dark = false) {
@@ -84,6 +90,8 @@ test("a broker image stays local, can be corrected before approval, and reopens 
     return route.fulfill({ json: saved });
   });
   await page.goto("/portfolio/activity");
+  await page.getByRole("button", { name: "Screenshot (OCR)" }).click();
+  const screenshot = page.getByRole("region", { name: "Screenshot entry" });
   const input = page.getByLabel("Broker screenshot", { exact: true });
   const image = await brokerScreenshot(page, [
     "Cash deposit",
@@ -106,18 +114,20 @@ test("a broker image stays local, can be corrected before approval, and reopens 
     if (req.method() === "POST") postedBodies.push(req.postData() ?? "");
   });
   await input.setInputFiles(image);
-  const amount = page.getByLabel("Cash amount", { exact: true });
+  const amount = screenshot.getByLabel("Cash amount", { exact: true });
   await expect(amount).toHaveValue(/^125\.4(?:0)?$/, { timeout: 60_000 });
-  await expect(page.getByLabel("Broker account", { exact: true })).toHaveValue(
-    "Fictional Account",
-  );
+  await expect(
+    screenshot.getByLabel("Broker account", { exact: true }),
+  ).toHaveValue("Fictional Account");
   await expect(
     page.getByRole("combobox", { name: "Activity type", exact: true }),
   ).toHaveValue("DEPOSIT");
-  await expect(page.getByLabel("Booking date", { exact: true })).toHaveValue(
-    "2026-11-30",
+  await expect(
+    screenshot.getByLabel("Booking date", { exact: true }),
+  ).toHaveValue("2026-11-30");
+  await expect(screenshot.getByLabel("Currency", { exact: true })).toHaveValue(
+    "EUR",
   );
-  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
   expect(previews).toHaveLength(0);
   expect(approvals).toHaveLength(0);
   await amount.fill("126.40");
@@ -157,9 +167,7 @@ test("a broker image stays local, can be corrected before approval, and reopens 
     expected_review_sha256: "c".repeat(64),
   });
   await page.reload();
-  await expect(
-    page.getByText("Fictional Account", { exact: false }).first(),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Screenshot (OCR)" }).click();
   await input.setInputFiles(image);
   await expect(amount).toHaveValue(/^125\.4(?:0)?$/, { timeout: 60_000 });
   await amount.fill("126.40");
@@ -220,6 +228,8 @@ test("a pasted net dividend preserves the unknown breakdown and requires an exac
     });
   });
   await page.goto("/portfolio/activity");
+  await page.getByRole("button", { name: "Screenshot (OCR)" }).click();
+  const screenshot = page.getByRole("region", { name: "Screenshot entry" });
   await expect(
     page.getByRole("button", { name: "Choose screenshot" }),
   ).toBeVisible();
@@ -249,10 +259,9 @@ test("a pasted net dividend preserves the unknown breakdown and requires an exac
       }),
     );
   }, image.buffer.toString("base64"));
-  await expect(page.getByLabel("Net credit", { exact: true })).toHaveValue(
-    "12.35",
-    { timeout: 60_000 },
-  );
+  await expect(
+    screenshot.getByLabel("Net credit", { exact: true }),
+  ).toHaveValue("12.35", { timeout: 60_000 });
   await expect(
     page.getByRole("combobox", { name: "Listing", exact: true }),
   ).toHaveValue("");
@@ -289,7 +298,7 @@ test("an unknown portfolio requires a choice before any booking history opens", 
     route.fulfill({ json: [portfolio, second] }),
   );
   await page.route(
-    "**/api/research/portfolios/*/activity-captures**",
+    /\/api\/research\/portfolios\/[^/]+\/(?:activity-captures|transactions)(?:\?.*)?$/,
     (route) => {
       histories.push(new URL(route.request().url()).pathname);
       return route.fulfill({ json: { items: [], has_more: false } });
@@ -302,12 +311,226 @@ test("an unknown portfolio requires a choice before any booking history opens", 
   expect(histories).toEqual([]);
   await choice.click();
   await expect(
-    page.getByRole("heading", { name: "Import a broker screenshot" }),
+    page.getByRole("heading", { name: "Transaction details" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("No approved activity on this page."),
-  ).toBeVisible();
+  await expect.poll(() => histories.length).toBeGreaterThanOrEqual(2);
   expect(new Set(histories)).toEqual(
-    new Set([`/api/research/portfolios/${second.id}/activity-captures`]),
+    new Set([
+      `/api/research/portfolios/${second.id}/activity-captures`,
+      `/api/research/portfolios/${second.id}/transactions`,
+    ]),
   );
+});
+
+test("cash deposits and withdrawals can be reviewed and historical matches need explicit approval", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = `**/api/research/portfolios/${portfolio.id}`;
+  const previews: ActivityDraft[] = [];
+  const approvals: ActivityApproval[] = [];
+  const duplicateId = "78900000-0000-4000-8000-000000000022";
+  const historicalReceiptGets: string[] = [];
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [portfolio] }),
+  );
+  await page.route(`${base}/transactions/${duplicateId}`, (route) => {
+    const draft = {
+      account_id: "78900000-0000-4000-8000-000000000033",
+      evidence: {
+        source_record_id: "Synthetic withdrawal",
+        source_sha256: "c".repeat(64),
+      },
+      kind: "WITHDRAWAL",
+      booking_date: "2026-12-01",
+      amount: "34.51",
+      currency: "EUR",
+    };
+    return route.fulfill({
+      json: {
+        id: duplicateId,
+        portfolio_id: portfolio.id,
+        source: "LEDGER",
+        draft,
+        original: draft,
+        revisions: [],
+        revision: 0,
+        version_sha256: "a".repeat(64),
+        listing: null,
+        cash_effect: "-34.51",
+        quantity_effect: null,
+      },
+    });
+  });
+  await page.route(`${base}/activity-captures**`, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      if (new URL(req.url()).pathname.endsWith(duplicateId))
+        historicalReceiptGets.push(req.url());
+      return route.fulfill({ json: { items: [], has_more: false } });
+    }
+    const reviewing = new URL(req.url()).pathname.endsWith("/preview");
+    const body = req.postDataJSON();
+    const draft: ActivityDraft = reviewing ? body : body.draft;
+    const reviewed = {
+      draft,
+      listing: null,
+      cash_effect: (draft.kind === "WITHDRAWAL" ? "-" : "") + draft.amount,
+      quantity_effect: null,
+      review_sha256: "c".repeat(64),
+    };
+    if (reviewing) {
+      previews.push(draft);
+      return route.fulfill({
+        json: {
+          ...reviewed,
+          existing_id: null,
+          possible_duplicate_id:
+            draft.kind === "WITHDRAWAL" ? duplicateId : null,
+          possible_duplicate_origin:
+            draft.kind === "WITHDRAWAL" ? "ACCEPTED_LEDGER" : null,
+        },
+      });
+    }
+    approvals.push(body);
+    return route.fulfill({
+      json: {
+        ...reviewed,
+        id: "78900000-0000-4000-8000-000000000023",
+        portfolio_id: portfolio.id,
+        approved_at: "2026-12-01T10:00:00Z",
+      },
+    });
+  });
+  await page.goto("/portfolio/activity");
+  const manual = page.getByRole("region", { name: "Manual entry" });
+  const kind = manual.getByRole("combobox", { name: "Activity type" });
+  await expect(
+    page.getByRole("button", { name: "Manual", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await kind.selectOption("DEPOSIT");
+  await manual
+    .getByLabel("Broker account", { exact: true })
+    .fill("Synthetic account");
+  await manual.getByLabel("Currency", { exact: true }).fill("EUR");
+  await manual.getByLabel("Cash amount", { exact: true }).fill("34,51");
+  await expect(manual.getByRole("combobox", { name: "Listing" })).toHaveCount(
+    0,
+  );
+  await manual.getByRole("button", { name: "Review transaction" }).click();
+  await expect(manual.getByText("+34.51 EUR")).toBeVisible();
+  expect(previews[0]).toMatchObject({
+    kind: "DEPOSIT",
+    amount: "34.51",
+    source_method: "MANUAL",
+  });
+  expect(approvals).toHaveLength(0);
+  await manual.getByRole("button", { name: "Edit fields" }).click();
+  await kind.selectOption("WITHDRAWAL");
+  await manual.getByLabel("Cash amount", { exact: true }).fill("34,51");
+  await manual.getByRole("button", { name: "Review transaction" }).click();
+  await expect(
+    manual.getByText("−34.51 EUR", { exact: true }).first(),
+  ).toBeVisible();
+  expect(previews[1]).toMatchObject({
+    kind: "WITHDRAWAL",
+    source_sha256: previews[0].source_sha256,
+  });
+  expect(previews[1].source_sha256).toMatch(/^[a-f0-9]{64}$/);
+  expect(previews[1]).not.toHaveProperty("listing_id");
+  const approve = manual.getByRole("button", { name: "Save transaction" });
+  await expect(approve).toBeDisabled();
+  await expect(manual.getByText("Matching booked transaction")).toBeVisible();
+  await manual.getByRole("checkbox", { name: /separate booking/ }).check();
+  await approve.click();
+  await expect(
+    page.getByRole("heading", { name: "Activity saved" }),
+  ).toBeVisible();
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({
+    draft: previews[1],
+    acknowledged_duplicate_id: duplicateId,
+  });
+  expect(historicalReceiptGets).toEqual([]);
+});
+
+test("a manual trade uses the chosen listing and previews its booked total and fees", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = `**/api/research/portfolios/${portfolio.id}`;
+  const listing = ledgerAnchor.listings[0];
+  const previews: ActivityDraft[] = [];
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [portfolio] }),
+  );
+  await page.route(`${base}/ledger/anchor`, (route) =>
+    route.fulfill({
+      json: {
+        ...ledgerAnchor,
+        portfolio_id: portfolio.id,
+        snapshot: { ...ledgerAnchor.snapshot, portfolio_id: portfolio.id },
+      },
+    }),
+  );
+  await page.route(`${base}/activity-captures**`, (route) =>
+    route.fulfill({ json: { items: [], has_more: false } }),
+  );
+  await page.route(`${base}/activity-captures/preview`, (route) => {
+    const draft: ActivityDraft = route.request().postDataJSON();
+    previews.push(draft);
+    return route.fulfill({
+      json: {
+        draft,
+        listing,
+        review_sha256: "d".repeat(64),
+        cash_effect: "-25.93",
+        quantity_effect: "2.5",
+        existing_id: null,
+        possible_duplicate_id: null,
+      },
+    });
+  });
+  await page.goto("/portfolio/activity");
+  const form = page.getByRole("region", { name: "Manual entry" });
+  await form
+    .getByLabel("Broker account", { exact: true })
+    .fill("Synthetic account");
+  await form
+    .getByRole("combobox", { name: "Listing", exact: true })
+    .selectOption(listing.listing_id);
+  await expect(
+    form.getByLabel("Settlement currency", { exact: true }),
+  ).toHaveValue(listing.currency);
+  const bookedCurrency = listing.currency === "EUR" ? "USD" : "EUR";
+  await form
+    .getByLabel("Settlement currency", { exact: true })
+    .fill(bookedCurrency);
+  await form.getByLabel("Quantity", { exact: true }).fill("2,5");
+  await form.getByRole("textbox", { name: /^Price per share/ }).fill("10,25");
+  await expect(form.getByText("25.63 " + bookedCurrency)).toBeVisible();
+  await form.getByText("Fees and taxes · 0").click();
+  await form.getByLabel("Fees", { exact: true }).fill("0,30");
+  await page.getByRole("button", { name: "Screenshot (OCR)" }).click();
+  await page.getByRole("button", { name: "Manual", exact: true }).click();
+  await expect(form.getByLabel("Fees", { exact: true })).toHaveValue("0,30");
+  await form.getByRole("button", { name: "Review transaction" }).click();
+  expect(previews).toHaveLength(0);
+  await form
+    .getByRole("checkbox", { name: /I confirm the broker booked/ })
+    .check();
+  await form.getByRole("button", { name: "Review transaction" }).click();
+  await expect(form.getByText("−25.93 " + bookedCurrency)).toBeVisible();
+  expect(previews).toHaveLength(1);
+  expect(previews[0]).toMatchObject({
+    kind: "BUY",
+    listing_id: listing.listing_id,
+    quantity: "2.5",
+    gross_cash: "25.63",
+    fees: "0.30",
+    taxes: "0",
+    source_method: "MANUAL",
+    settlement_currency_confirmed: true,
+    currency: bookedCurrency,
+  });
 });
