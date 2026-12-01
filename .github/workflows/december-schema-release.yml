@@ -1,0 +1,74 @@
+name: Reviewed December schema catch-up
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_checkout_sha:
+        description: Full reviewed commit currently on main
+        required: true
+        type: string
+      maintenance_window:
+        description: App writers, collectors and deployments are frozen and in-flight writes have drained
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production-tracked-market
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production-migration
+    timeout-minutes: 75
+    steps:
+      - name: Confirm the reviewed commit and maintenance window
+        env:
+          REVIEWED_SHA: ${{ inputs.expected_checkout_sha }}
+          WINDOW_OPEN: ${{ inputs.maintenance_window }}
+        run: |
+          set -euo pipefail
+          test "$WINDOW_OPEN" = true
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Prepare the three clean release checkouts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/deployment/release-december-schema.sh prepare
+      - name: Confirm that production collection and migration jobs have drained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for workflow in holdings-close.yml tracked-market.yml scheduled-sec.yml earnings-releases.yml holding-return-migration.yml; do
+            for state in in_progress queued waiting pending requested; do
+              count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&status=$state&per_page=1" --jq .total_count)
+              if [[ "$count" != 0 ]]; then
+                echo "::error::$workflow has unfinished work. Keep the freeze in place and inspect the run."
+                exit 1
+              fi
+            done
+          done
+      - name: Apply each reviewed transition and verify the original inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          RECOVERY_DATABASE_URL: ${{ secrets.RECOVERY_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: bash scripts/deployment/release-december-schema.sh apply
