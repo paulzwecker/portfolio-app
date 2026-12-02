@@ -268,7 +268,7 @@ def _reported_fact(
 def test_filing_trigger_is_idempotent_temporally_honest_and_queue_linked(
     postgres_engine: Engine,
 ) -> None:
-    now = (datetime.now(UTC) + timedelta(seconds=1)).replace(microsecond=0)
+    now = datetime.now(UTC) + timedelta(seconds=1)
     with Session(postgres_engine) as session, session.begin():
         company_id = _active_company(session, "Trigger filing issuer")
         document = _source_document(
@@ -771,7 +771,7 @@ def test_sec_warning_changes_agent_delivery_identity_once_for_safety(
 
 @pytest.mark.integration
 def test_open_trigger_offset_pages_after_derived_state_filter(postgres_engine: Engine) -> None:
-    cutoff = (datetime.now(UTC) + timedelta(seconds=1)).replace(microsecond=0)
+    cutoff = datetime.now(UTC) + timedelta(seconds=1)
     with Session(postgres_engine) as session, session.begin():
         company_id = _active_company(session, "Trigger page issuer")
         rows = []
@@ -813,7 +813,7 @@ def test_open_trigger_offset_pages_after_derived_state_filter(postgres_engine: E
 def test_reported_fundamental_corrections_append_and_supersede_prior_trigger(
     postgres_engine: Engine,
 ) -> None:
-    now = (datetime.now(UTC) + timedelta(seconds=1)).replace(microsecond=0)
+    now = datetime.now(UTC) + timedelta(seconds=1)
     with Session(postgres_engine) as session, session.begin():
         company_id = _active_company(session, "Trigger corrected fact issuer")
         batch = ReportedFundamentalBatch(
@@ -878,7 +878,7 @@ def test_reported_fundamental_corrections_append_and_supersede_prior_trigger(
 def test_backfilled_future_record_is_excluded_from_historical_trigger_refresh(
     postgres_engine: Engine,
 ) -> None:
-    now = (datetime.now(UTC) + timedelta(seconds=1)).replace(microsecond=0)
+    now = datetime.now(UTC) + timedelta(seconds=1)
     historical_cutoff = now - timedelta(days=2)
     with Session(postgres_engine) as session, session.begin():
         company_id = _active_company(
@@ -919,7 +919,7 @@ def test_backfilled_future_record_is_excluded_from_historical_trigger_refresh(
 def test_superseding_filing_keeps_history_and_removes_old_open_trigger(
     postgres_engine: Engine,
 ) -> None:
-    now = (datetime.now(UTC) + timedelta(seconds=1)).replace(microsecond=0)
+    now = datetime.now(UTC) + timedelta(seconds=1)
     with Session(postgres_engine) as session, session.begin():
         company_id = _active_company(session, "Trigger superseding filing issuer")
         original = _source_document(
