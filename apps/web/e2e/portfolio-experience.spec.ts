@@ -33,11 +33,11 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
           excluded: [],
           provisional: ["TEST"],
           points: [
-            { day: "2023-09-20", gain: "-12.50", gain_drawdown: "-12.50" },
-            { day: "2024-01-01", gain: "-2.50", gain_drawdown: "-2.50" },
-            { day: "2024-01-02", gain: null, gain_drawdown: null },
+            { day: "2025-09-20", gain: "-12.50", gain_drawdown: "-12.50" },
+            { day: "2026-01-01", gain: "-2.50", gain_drawdown: "-2.50" },
+            { day: "2026-01-02", gain: null, gain_drawdown: null },
             {
-              day: "2024-01-03",
+              day: "2026-01-03",
               gain: "5.00",
               gain_drawdown: "0",
               return_on_purchases: "0.0025",
@@ -48,21 +48,21 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
           ],
           account_points: [
             {
-              day: "2024-01-01",
+              day: "2026-01-01",
               portfolio_value: "1200",
               net_gain: "200",
               cumulative_return: "0.20",
               drawdown: "0",
             },
             {
-              day: "2024-01-02",
+              day: "2026-01-02",
               portfolio_value: "1080",
               net_gain: "80",
               cumulative_return: "0.08",
               drawdown: "-0.10",
             },
             {
-              day: "2024-01-03",
+              day: "2026-01-03",
               portfolio_value: "1140",
               net_gain: "140",
               cumulative_return: "0.14",
@@ -158,6 +158,15 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     "aria-valuetext",
     /0\.25%/,
   );
+  await expect(
+    chart.getByText("One observed date in this period."),
+  ).toBeVisible();
+  await chart.getByRole("button", { name: "30D", exact: true }).click();
+  await expect(
+    chart.getByText(/Last observation .*outside this period/),
+  ).toBeVisible();
+  await expect(chart.getByRole("slider")).toHaveCount(0);
+  await chart.getByRole("button", { name: "Show all history" }).click();
   await chart.getByRole("button", { name: "Value", exact: true }).click();
   await expect(chart.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
@@ -315,4 +324,98 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     page.getByRole("button", { name: "Append confirmed snapshot" }),
   ).toBeDisabled();
   expect(writeRequests).toEqual([]);
+});
+
+test("Overview and Portfolio distinguish dated estimates from account history", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: overview }),
+  );
+  const empty = {
+    portfolio_value: null,
+    net_gain: null,
+    cumulative_return: null,
+    drawdown: null,
+  };
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/gain-history`,
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          open_positions: 1,
+          closed_positions: 0,
+          provisional: [],
+          excluded: [],
+          points: [],
+          account_points: [
+            { ...empty, day: "2026-10-10", portfolio_value: "1000" },
+            {
+              ...empty,
+              day: "2026-10-15",
+              confirmed_holdings_value: "1030",
+              holdings_confirmed_day: "2026-10-10",
+              estimated_portfolio_value: "1030",
+              estimated_net_gain: "30",
+              estimated_cumulative_return: "0.03",
+              estimated_drawdown: "0",
+              estimated_since: "2026-10-10",
+            },
+            {
+              ...empty,
+              day: "2026-10-16",
+              estimated_portfolio_value: "1230",
+              estimated_net_gain: "30",
+              estimated_cumulative_return: "0.03",
+              estimated_drawdown: "0",
+              estimated_since: "2026-10-10",
+            },
+            { ...empty, day: "2026-10-17" },
+          ],
+        },
+      }),
+  );
+  for (const url of ["/", "/portfolio"]) {
+    await page.goto(url);
+    const chart = page.getByRole("figure", { name: "Portfolio performance" });
+    await chart.getByRole("button", { name: "Value", exact: true }).click();
+    await expect(
+      chart.getByRole("button", { name: "Estimated account €", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(chart.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /€1,230\.00/,
+    );
+    await chart.getByRole("button", { name: "Account €", exact: true }).click();
+    await expect(
+      chart.getByText("As of Oct 10, 2026", { exact: true }),
+    ).toBeVisible();
+    await chart.getByRole("button", { name: "Repriced holdings €" }).click();
+    await expect(
+      chart.getByText("As of Oct 15, 2026 · Holdings confirmed Oct 10, 2026"),
+    ).toBeVisible();
+    await expect(
+      chart.getByText("One observed date in this period."),
+    ).toBeVisible();
+    await chart.getByRole("button", { name: "Return", exact: true }).click();
+    await expect(
+      chart.getByText("As of Oct 16, 2026 · Estimate since Oct 10, 2026"),
+    ).toBeVisible();
+    await expect(chart.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /3%/,
+    );
+    await chart.getByRole("button", { name: "Account %", exact: true }).click();
+    await expect(chart.getByText("Unavailable", { exact: true })).toBeVisible();
+    await expect(chart.getByText(/^As of/)).toHaveCount(0);
+    await expect(
+      chart.getByRole("link", { name: "Review holdings and cash activity" }),
+    ).toHaveAttribute("href", `/portfolio/ledger?portfolio=${portfolioId}`);
+  }
 });

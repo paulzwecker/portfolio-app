@@ -36,6 +36,7 @@ from portfolio_api.external_ingestion import (
     run_scheduled,
 )
 from portfolio_api.health import check_readiness
+from portfolio_api.holdings_close_history import record_close_inputs
 from portfolio_api.market_data_bootstrap import (
     MarketDataBootstrapError,
     _load_crosswalk,
@@ -77,6 +78,7 @@ def run_cloud_incremental_refresh(
     company_id: UUID | None = None,
     portfolio_id: UUID | None = None,
     holdings_fx_only: bool = False,
+    close_cycle: int | None = None,
     refresh_slot: str | None = None,
     history_start: date | None = None,
     include_fx: bool = True,
@@ -108,6 +110,7 @@ def run_cloud_incremental_refresh(
         raise MarketDataBootstrapError("A historical market refresh requires a single company.")
     start = history_start or end - timedelta(days=CLOUD_CORRECTION_DAYS - 1)
     window_days = (end - start).days + 1
+    snapshot: HoldingSnapshot | None = None
     if portfolio_id is not None:
         if company_id is not None or history_start is not None:
             raise MarketDataBootstrapError(
@@ -169,7 +172,7 @@ def run_cloud_incremental_refresh(
                 return {"status": "NOT_APPLICABLE"}
             if not pairs.issubset(ECB_PAIRS):
                 return {"status": "BLOCKED", "failure_code": "UNSUPPORTED_HELD_FX_PAIR"}
-            return run_scheduled(
+            fx_result = run_scheduled(
                 session,
                 settings,
                 domains=[ExternalDataDomain.FX],
@@ -179,6 +182,11 @@ def run_cloud_incremental_refresh(
                 lookback_days=7,
                 market_refresh_slot=refresh_slot,
             )
+            if close_cycle is not None:
+                fx_result["close_history"] = record_close_inputs(
+                    session, fx_result, snapshot, close_cycle, "FX", at, datetime.now(UTC)
+                )
+            return fx_result
         if not listing_ids:
             return {"status": "NOT_APPLICABLE", "phase": "PREFLIGHT_EMPTY"}
     else:
@@ -255,6 +263,10 @@ def run_cloud_incremental_refresh(
         frozen_yahoo_crosswalk=(crosswalk, digest),
         retry_failed=True,
     )
+    if close_cycle is not None and snapshot is not None:
+        result["close_history"] = record_close_inputs(
+            session, result, snapshot, close_cycle, "MARKET_DATA", at, datetime.now(UTC)
+        )
     return {
         **result,
         "phase": "INGESTION",
@@ -420,6 +432,7 @@ def run_startup_refresh(
     company_id: UUID | None = None,
     portfolio_id: UUID | None = None,
     holdings_fx_only: bool = False,
+    close_cycle: int | None = None,
     refresh_slot: str | None = None,
     history_start: date | None = None,
 ) -> dict[str, object]:
@@ -464,6 +477,7 @@ def run_startup_refresh(
                                 company_id=company_id,
                                 portfolio_id=portfolio_id,
                                 holdings_fx_only=holdings_fx_only,
+                                close_cycle=close_cycle,
                                 refresh_slot=refresh_slot,
                                 history_start=history_start,
                             )

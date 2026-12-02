@@ -29,10 +29,12 @@ Adyen published cumulative half-year figures. Its standalone second quarter is l
 
 ## ASML
 
-| Metric | Unit | [FY2026 Q1 · 2026-03-31](https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/pressreleasefinancialresul.htm) | [FY2026 Q2 · 2026-06-30](https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/pressreleasefinancialresul.htm) | [FY2026 Q3 · 2026-09-30](https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm) |
+| Metric | Unit | [FY2026 Q1 · 2026-03-29](https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/pressreleasefinancialresul.htm) | [FY2026 Q2 · 2026-06-28](https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/pressreleasefinancialresul.htm) | [FY2026 Q3 · 2026-09-27](https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm) |
 |---|---|---:|---:|---:|
 | New lithography systems sold | systems | 67 | 86 | 113 |
 | Installed Base Management sales | EUR million | 2,488 | 2,762 | 3,289 |
+
+ASML uses its reported fiscal quarter dates. [US GAAP quarterly statements, page 6](https://investor.asml.com/static-files/d310262b-d037-485d-83b5-92c93cc462f0)
 
 ## CELH
 

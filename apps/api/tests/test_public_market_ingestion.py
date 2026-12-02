@@ -79,11 +79,17 @@ def _patch_source(monkeypatch: pytest.MonkeyPatch) -> list[ProviderQuery]:
     ) -> list[RawProviderRecord]:
         calls.append(query)
         currency = query.subjects[0].base_currency
-        assert currency in {"USD", "DKK"}
+        reference_rates = {
+            "USD": ("1.25", "1.28"),
+            "DKK": ("7.45", "7.46"),
+            "GBP": ("0.84", "0.85"),
+            "AUD": ("1.56", "1.57"),
+        }
+        assert currency is not None and currency in reference_rates
         assert query.start_date is not None and query.end_date is not None
         rows = [
-            ("2026-11-09", "1.25" if currency == "USD" else "7.45"),
-            ("2026-11-10", "1.28" if currency == "USD" else "7.46"),
+            ("2026-11-09", reference_rates[currency][0]),
+            ("2026-11-10", reference_rates[currency][1]),
         ]
         return [
             _raw(
@@ -153,9 +159,12 @@ def test_ecb_scheduled_persistence_replay_incremental_and_provider_identity(
 
 
 @pytest.mark.integration
-def test_ecb_unavailable_pair_blocks_without_provider_fallback(
+@pytest.mark.parametrize(("currency", "supported"), [("GBP", True), ("AUD", True), ("CHF", False)])
+def test_ecb_scope_fetches_only_the_reviewed_requested_pair(
     postgres_engine: Engine,
     monkeypatch: pytest.MonkeyPatch,
+    currency: str,
+    supported: bool,
 ) -> None:
     calls = _patch_source(monkeypatch)
     with Session(postgres_engine) as session:
@@ -163,12 +172,26 @@ def test_ecb_unavailable_pair_blocks_without_provider_fallback(
             session,
             _settings(),
             domains=[ExternalDataDomain.FX],
-            fx_pair_filter={("GBP", "EUR")},
+            fx_pair_filter={(currency, "EUR")},
+            start_date=date(2026, 11, 9),
             end_date=date(2026, 11, 9),
         )
-        assert report["status"] == "BLOCKED", report
-        assert not calls
-        assert session.scalar(select(func.count()).select_from(FxObservation)) == 0
+        assert report["status"] == ("COMPLETE" if supported else "BLOCKED"), report
+        assert [query.subjects[0].base_currency for query in calls] == (
+            [currency] if supported else []
+        )
+        stored = (
+            session.execute(
+                select(
+                    FxObservation.base_currency,
+                    FxObservation.quote_currency,
+                    FxObservation.provider,
+                )
+            )
+            .tuples()
+            .all()
+        )
+        assert stored == ([(currency, "EUR", ECB_PROVIDER_ID)] if supported else [])
 
 
 @pytest.mark.integration

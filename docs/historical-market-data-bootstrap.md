@@ -24,6 +24,40 @@ Production requests require a reconciled canonical portfolio bootstrap receipt.
 See [the shared production ingestion runbook](production-data-ingestion-operations.md)
 for target gating, bounded execution, reconciliation and historical coverage caveats.
 
+## Official ECB historical EUR conversions
+
+The historical ECB command accepts one explicit USD, DKK, GBP or AUD window against
+EUR, up to 366 closed calendar dates. Run with the configured target and schema
+guards using the market worker. A preview retrieves the official ECB EXR source
+and compares its dated observations with PostgreSQL. It prints a digest, available
+dates count and missing count without storing rows. For example:
+
+```bash
+python -m portfolio_api.historical_ecb --currency USD --start 2021-01-21 --end 2021-12-31
+```
+
+Add `--apply-digest <digest-from-preview>` for an authorized append. The writer
+rechecks the raw source fingerprint, uses the market worker's transaction lock
+and existing batch importer, and retains the original CSV and retrieval time.
+Existing conflicting same-provider rates stop the operation for review. Exact
+replay returns zero inserted rows. In production, use the same verified direct
+connection, target identity, permission and cloud-ingestion settings as the held
+market worker. Select currency windows from reconciled ownership and actual cash
+activity. FX marks alone do not establish balances, trades or external flows.
+
+### A close from a second provider
+
+Before publishing a historical fallback, compare the listing's price history
+and analytics before and after the candidate using the API version serving
+production. Check the latest close, chart dates, moving averages and drawdown.
+Keep the original provider, venue, currency, adjustment basis and evidence with
+the observation. A native-only close can be inspected on its trading date.
+Combining an alternate close with the split-adjusted stream requires two original
+source receipts and agreement with the primary closes on either side. An
+eligible primary observation subsequently received for the same date takes
+precedence. Verify both the investor-facing history and the source receipt after
+the append.
+
 ## Frozen source and identity scope
 
 The stage selects canonical listings whose company lifecycle is `PORTFOLIO` or

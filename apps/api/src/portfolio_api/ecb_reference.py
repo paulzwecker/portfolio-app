@@ -40,7 +40,7 @@ from portfolio_api.yahoo_finance import YahooFxFact, YahooFxFacts
 
 ECB_PROVIDER_ID = "ECB_REFERENCE"
 ECB_SCHEMA_VERSION = "ecb-exr-sdmx-csv-v1"
-ECB_PAIRS = frozenset({("USD", "EUR"), ("DKK", "EUR")})
+ECB_PAIRS = frozenset({("USD", "EUR"), ("DKK", "EUR"), ("GBP", "EUR"), ("AUD", "EUR")})
 MAX_WINDOW_DAYS = 366
 MAX_RESPONSE_BYTES = 2_000_000
 Transport = Callable[[str], bytes]
@@ -106,7 +106,7 @@ class EcbReferenceProvider:
             or not pairs.issubset(ECB_PAIRS)
             or any(subject.kind != CanonicalSubjectKind.CURRENCY_PAIR for subject in query.subjects)
         ):
-            raise ValueError("ECB supports only exact, distinct USD/EUR and DKK/EUR subjects")
+            raise ValueError("ECB requires distinct reviewed currency pairs quoted in EUR")
         records = []
         for base, quote in sorted(pairs):
             query_string = urllib.parse.urlencode(
@@ -295,7 +295,7 @@ async def build_ecb_fx_report(
             )
         )
         start = start_date or (
-            latest.date() - timedelta(days=3)
+            max(latest.date() - timedelta(days=3), end_date - timedelta(days=MAX_WINDOW_DAYS - 1))
             if latest
             else end_date - timedelta(days=min(max(lookback_days, 1), 365) - 1)
         )

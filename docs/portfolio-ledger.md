@@ -11,6 +11,13 @@ have independent ownership.
 
 Open **Portfolio → Add transaction**. Choose **Manual** to enter a booking or **Screenshot (OCR)** to read a cropped broker confirmation in German or English. The browser processes the image locally. Compare the extracted fields with the original before approving.
 
+On the Manual tab, **Load prepared bookings** opens a private JSON file for
+the selected portfolio. Choose **Review first draft**, check its fields, then
+use **Review transaction** and **Save transaction**. After a receipt is saved,
+**Review next draft** opens the next entry. Loading a file leaves the journal
+unchanged. Incomplete drafts can carry source notes while dates, quantities
+or other required fields await confirmation.
+
 - For a **cash deposit** or **cash withdrawal**, select the account, booking date and currency. Enter a positive amount. The preview shows the deposit as a credit or the withdrawal as a debit. An internal movement between your own accounts uses the ledger's paired transfer workflow.
 - For a **buy** or **sell**, choose the exact security listing and enter the quantity. Review the booked gross cash, costs and resulting cash movement. When broker settlement and listing currencies differ, use the actual currency and amounts shown by the broker and confirm that basis.
 - For a **dividend**, record the received currency and either the itemized gross amount, fees and withholding or the documented net credit. The net-only option leaves the breakdown unknown. Fees and taxes can also be recorded separately when they represent their own bookings.
@@ -23,7 +30,9 @@ Open **Portfolio → Transaction history** to filter by type and inspect individ
 
 **Confirm holdings** records today's share quantities and account currency balances, including a zero for a closed position. Review the latest snapshot before saving. If another edit has changed it, reload the new balances before confirming. A repeated submission of the same confirmation returns its receipt. A portfolio with a published authoritative ledger uses **Review ledger** to update balances.
 
-Saving a transaction creates a journal receipt. To include it in a reconciled balance, open **Ledger reconciliation → Settled activity → Add from saved transactions**, select the receipt, and compare the projected balances with the ending broker statement. A manual entry or amended receipt needs independent statement evidence. A net-only dividend also needs an itemized breakdown. Trades booked in a different settlement currency can be recorded in the journal. Direct ledger reconciliation requires documented cash in the listing currency.
+Saving a transaction creates a journal receipt. Home and Portfolio use the current booking and any saved corrections in [estimated account performance](portfolio-dashboard.md#estimated-account-performance). For a late entry, use its actual booking date and amounts. A prior holdings confirmation can already include the transaction. Preserve it as the observed balance for that date.
+
+To include the receipt in a statement-reconciled balance, open **Ledger reconciliation → Settled activity → Add from saved transactions**, select the receipt, and compare the projected balances with the ending broker statement. A manual entry or amended receipt needs independent statement evidence. A net-only dividend also needs an itemized breakdown. Trades booked in a different settlement currency can be recorded in the journal. Direct ledger reconciliation requires documented cash in the listing currency.
 
 ### Release
 
@@ -445,3 +454,28 @@ Production cutover requires separately reviewed account/basis/source scope, zero
 unexplained reconciliation differences, ownership policy, schema/write authorization
 and a verified current-state recovery procedure. A successful preview grants no
 production or investment authority.
+
+### Account performance from a published statement
+
+On the publication form, **Include in account performance** confirms that the
+statement covers every account and every settled booking between its opening
+and ending controls, including days with no external flows. It is optional and
+bound to the publication receipt. The gain-history endpoint then rebuilds
+account values and external flows from the accepted packet on read. Later paired
+close and FX observations can populate additional valuation dates in that interval.
+
+The opening allocation and ending statement must reconcile in every account.
+Only deposits and withdrawals are external flows. A non-EUR flow uses the eligible
+EUR rate known at its settlement instant. Trades, distributions, taxes, fees and
+internal transfers affect balances according to the existing booking rules.
+Linked daily securities valuations use complete prices and EUR rates for the
+ledger's actual settled balances. A day with a booking after the pricing instant,
+an intraday boundary outside the close, or missing inputs cannot establish a
+closing valuation. Observed snapshots can still show individual account values.
+The first priced mark starts a linked series. An unvalued external-flow boundary
+breaks the return chain. A prior published account series extends only across an
+overlapping, matching closing value and consistent observations.
+
+A replacement publication confirms its own statement interval. A later
+uncertified extension can retain an earlier certified interval only while its
+entire opening allocation and all bookings through that cutoff still agree.

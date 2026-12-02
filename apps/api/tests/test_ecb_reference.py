@@ -9,14 +9,19 @@ import os
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from portfolio_api.ecb_reference import (
     ECB_PROVIDER_ID,
     ECB_SCHEMA_VERSION,
     EcbFxNormalizer,
     EcbReferenceProvider,
+    build_ecb_fx_report,
 )
 from portfolio_api.external_data import (
     CanonicalSubjectKind,
@@ -112,6 +117,8 @@ def test_reciprocal_retains_reference_date_retrieval_provenance_and_identity() -
     [
         ("USD", "1.15", "0.86956521739130"),
         ("DKK", "7.45", "0.13422818791946"),
+        ("GBP", "0.85", "1.17647058823529"),
+        ("AUD", "1.66", "0.60240963855422"),
     ],
 )
 def test_explicit_pair_rate_direction(currency: str, rate: str, expected: str) -> None:
@@ -186,12 +193,36 @@ def test_provider_rejects_unbounded_or_unknown_scope_before_transport() -> None:
     provider = EcbReferenceProvider(transport=transport)
     for invalid in [
         query(start_date=None),
-        query("GBP"),
+        query("NZD"),
         query(start_date=date(2025, 1, 1)),
         query(end_date=date(2026, 12, 1)),
     ]:
         with pytest.raises(ValueError):
             asyncio.run(provider.fetch(invalid))
+
+
+def test_old_historical_rate_does_not_block_current_held_pairs() -> None:
+    session = Mock(spec=Session)
+    session.scalar.side_effect = [datetime(2021, 1, 21, tzinfo=UTC), CAPTURED]
+    windows: dict[str, list[str]] = {}
+
+    def fetch(url: str) -> bytes:
+        parsed = urlsplit(url)
+        currency = parsed.path.rsplit("/", 1)[1].split(".")[1]
+        windows[currency] = parse_qs(parsed.query)["startPeriod"]
+        return (HEADER + row(day="2026-11-17", currency=currency)).encode()
+
+    result = asyncio.run(
+        build_ecb_fx_report(
+            session,
+            start_date=None,
+            end_date=date(2026, 11, 17),
+            fx_pairs={("GBP", "EUR"), ("USD", "EUR")},
+            provider=EcbReferenceProvider(transport=fetch),
+        )
+    )
+    assert windows == {"GBP": ["2025-11-17"], "USD": ["2026-11-12"]}
+    assert len(result["plans"]) == 2 and not result["fx_fetch_failures"]
 
 
 @pytest.mark.source_data
@@ -256,3 +287,46 @@ def test_private_official_capture_and_incremental_reconcile_without_network() ->
                     else:
                         new_dates += 1
                 assert new_dates == 4
+
+
+@pytest.mark.integration
+def test_historical_preview_changed_source_and_idempotent_replay(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import func, select
+
+    import portfolio_api.ecb_reference as ecb
+    from portfolio_api.domain.models import FxObservation
+    from portfolio_api.historical_ecb import backfill
+
+    payload = (HEADER + row()).encode()
+    original_provider = EcbReferenceProvider
+    monkeypatch.setattr(
+        ecb, "EcbReferenceProvider", lambda: original_provider(transport=lambda url: payload)
+    )
+    with Session(postgres_engine) as session:
+        preview = backfill(session, currency="USD", start=START, end=END, apply_digest=None)
+        assert preview["missing_rows"] == 1
+        assert session.scalar(select(func.count()).select_from(FxObservation)) == 0
+        with pytest.raises(ValueError, match="Source changed"):
+            backfill(session, currency="USD", start=START, end=END, apply_digest="wrong")
+        applied = backfill(
+            session,
+            currency="USD",
+            start=START,
+            end=END,
+            apply_digest=str(preview["source_digest"]),
+        )
+        session.commit()
+        assert applied["inserted"] == 1
+        replay = backfill(
+            session,
+            currency="USD",
+            start=START,
+            end=END,
+            apply_digest=str(preview["source_digest"]),
+        )
+        assert replay["inserted"] == 0 and replay["status"] == "ALREADY_APPLIED"
+        payload = (HEADER + row(rate="1.28")).encode()
+        with pytest.raises(ValueError, match="Conflicting"):
+            backfill(session, currency="USD", start=START, end=END, apply_digest=None)

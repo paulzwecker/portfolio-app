@@ -32,6 +32,17 @@
       "AccountPerformancePoint": {
         "additionalProperties": false,
         "properties": {
+          "confirmed_holdings_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Holdings Value"
+          },
           "cumulative_return": {
             "anyOf": [
               {
@@ -58,6 +69,74 @@
               }
             ],
             "title": "Drawdown"
+          },
+          "estimated_cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cumulative Return"
+          },
+          "estimated_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Drawdown"
+          },
+          "estimated_net_gain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Net Gain"
+          },
+          "estimated_portfolio_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Portfolio Value"
+          },
+          "estimated_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Since"
+          },
+          "holdings_confirmed_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings Confirmed Day"
           },
           "net_gain": {
             "anyOf": [
@@ -3762,6 +3841,43 @@
           "history"
         ],
         "title": "CompanyExpectedReturnHistoryRead",
+        "type": "object"
+      },
+      "CompanyFilingPage": {
+        "additionalProperties": false,
+        "properties": {
+          "filings": {
+            "items": {
+              "$ref": "#/components/schemas/FilingDocumentLink"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "latest_results": {
+            "items": {
+              "$ref": "#/components/schemas/FilingDocumentLink"
+            },
+            "title": "Latest Results",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "filings",
+          "latest_results",
+          "next_cursor"
+        ],
+        "title": "CompanyFilingPage",
         "type": "object"
       },
       "CompanyFinancialModelMigrationItemRead": {
@@ -13649,6 +13765,54 @@
           "history"
         ],
         "title": "ExtendedFinancialModelRead",
+        "type": "object"
+      },
+      "FilingDocumentLink": {
+        "additionalProperties": false,
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "filed": {
+            "format": "date",
+            "title": "Filed",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "review_required": {
+            "title": "Review Required",
+            "type": "boolean"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "form",
+          "filed",
+          "period_end",
+          "source_url",
+          "review_required"
+        ],
+        "title": "FilingDocumentLink",
         "type": "object"
       },
       "FilingInspectionRead": {
@@ -25822,6 +25986,18 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "statement_activity_complete": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Activity Complete"
           },
           "whole_portfolio_scope_reviewed": {
             "const": true,
@@ -41212,7 +41388,9 @@
             "enum": [
               "NYSE",
               "NASDAQ",
-              "XETRA"
+              "XETRA",
+              "AMS",
+              "CPH"
             ],
             "title": "Venue",
             "type": "string"
@@ -47275,6 +47453,66 @@
           }
         },
         "summary": "Get Company Expected Return History",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/filing-documents": {
+      "get": {
+        "operationId": "get_filing_documents_v1_companies__company_id__filing_documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyFilingPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Filing Documents",
         "tags": [
           "Portfolio research"
         ]

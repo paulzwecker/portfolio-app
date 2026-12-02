@@ -58,7 +58,7 @@ jobs:
           : "${PORTFOLIO_ID:?Configure the portfolio UUID}"
           : "${DATABASE_URL:?Missing worker connection}"
           : "${NEON_API_KEY:?Missing target verification key}"
-          args=(--scope market-data --portfolio-id "$PORTFOLIO_ID")
+          args=(--scope market-data --portfolio-id "$PORTFOLIO_ID" --close-cycle "$GITHUB_RUN_ID")
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             args+=(--refresh-slot "holdings-dispatch-${GITHUB_RUN_ID}")
           elif [[ "$REFRESH_SCOPE" == prices ]]; then

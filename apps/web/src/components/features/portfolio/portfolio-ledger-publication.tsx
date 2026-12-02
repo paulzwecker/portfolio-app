@@ -247,6 +247,9 @@ function PublicationPlan({
       whole_portfolio_scope_reviewed: true,
       current_state_recovery_verified: true,
       holdings_confirmation: true,
+      ...(checks.statement_activity_complete
+        ? { statement_activity_complete: true as const }
+        : {}),
     };
     let failureMessage =
       "Publication outcome is unknown. Read-only state is being reloaded. Check for a receipt before another attempt.";
@@ -457,6 +460,27 @@ function PublicationPlan({
                 <span className="min-w-0 break-words">{label}</span>
               </label>
             ))}
+            <label className="flex min-h-11 items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1 shrink-0"
+                checked={Boolean(checks.statement_activity_complete)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setChecks((previous) => ({
+                    ...previous,
+                    statement_activity_complete: checked,
+                  }));
+                  setConfirming(false);
+                }}
+              />
+              <span>
+                Include in account performance. I verified all settled activity
+                for every account from the opening through the ending statement,
+                including external deposits and withdrawals and days with no
+                external flows.
+              </span>
+            </label>
             <label className="block text-sm">
               Type the exact publication confirmation
               <span className="my-2 block select-all break-all font-mono text-xs">

@@ -111,6 +111,134 @@ source inputs and should preserve the previous report for recovery.
   an unvalued boundary prevents calculation of the since-opening return.
   Independently valued holdings snapshots supply dated account values only.
 
+### Rebuilding an extended securities history
+
+Reconstruct the proposed series offline from one complete EUR-reporting broker
+activity export, the reference market ZIP archive and the existing publication.
+Use a broker statement through the new cutoff to independently reconcile the
+per-listing closing shares and net EUR gains (including realized gains on exits).
+The statement supplies the review cutoff even when the last trade was earlier.
+
+From `apps/api` run:
+
+```sh
+uv run python -m portfolio_api.rebuild_securities_history \
+  --broker "$BROKER_EXPORT" --archive "$MARKET_ZIP" --review "$STATEMENT_REVIEW" \
+  --previous "$PRIOR_REPORT" --output "$PRIVATE_CANDIDATE"
+```
+
+The statement review is a private JSON object. The following example illustrates
+its fields. Use the actual broker ISIN, exact provider listing and native quote
+unit for each covered instrument. Include sold positions with zero ending shares.
+For open positions specify the last verified closing session and the reference FX
+date for each held foreign currency. The reviewed exclusion map associates broker
+identifiers with the exclusions in the published history.
+
+```json
+{
+  "portfolio_id": "00000000-0000-4000-8000-000000000001",
+  "through": "2026-01-02",
+  "statement_ref": "private:ending-statement-and-return-reconciliation",
+  "positions": {
+    "example-identifier": {
+      "symbol": "EXAMPLE.L",
+      "quote_unit": "GBp",
+      "shares": "2",
+      "gain_eur": "3.00",
+      "last_close": "2026-01-02"
+    }
+  },
+  "excluded": {},
+  "provisional": [],
+  "last_fx": { "GBP": "2026-01-02" },
+  "supplemental_dividends": []
+}
+```
+
+The broker CSV uses semicolon-separated `date` (DD.MM.YYYY), `time`, `identifier`,
+`type`, `shares`, `amount`, `tax`, `fee` and reporting `currency`. The archive
+uses `daily_prices.csv` (ISIN, symbol, quote unit and dividend-unadjusted
+reference close), `daily_fx.csv` (foreign units per EUR) and `corporate_actions.csv`
+(dated split ratios). Optional `supplemental_dividends` require an ISIN, day,
+net EUR amount (`net_eur`) and an independently reviewed `source_ref`. The input
+file hashes travel with the candidate. Deposits, withdrawals and cash interest
+are outside this securities calculation. Source-free days can carry the last
+eligible reference price and FX for up to seven calendar days under the
+retrospective gain methodology. The original acquisition and split dates, trade
+charges, pence conversion, terminal checks and full overlap are verified before
+writing a candidate into a new private file. The next step previews that file
+against the latest database publication.
+
+### Publishing reconciled inputs
+
+Use a private report containing the portfolio ID, original gain series and scope,
+plus at least one of the source objects above. First reconcile quantities,
+per-listing gains and external cash flows, as applicable, to the broker sources.
+Preview the file on the target using the project's configured read-only connection.
+From `apps/api` run:
+
+```sh
+uv run python -m portfolio_api.performance_publication --report "$PRIVATE_REPORT" --portfolio-id "$PORTFOLIO_ID"
+```
+
+The preview prints only hashes, dates and counts of usable chart points. With the
+same verified target, apply the reviewed digest using the existing database write
+target settings and the `portfolio_performance_publication` import operation:
+
+```sh
+uv run python -m portfolio_api.performance_publication --report "$PRIVATE_REPORT" --portfolio-id "$PORTFOLIO_ID" --apply --expected-sha256 "$REPORT_SHA256"
+```
+
+Apply checks the latest version under a portfolio-scoped transaction lock. A
+matching replay returns `already_published`. A changed preview requires a fresh
+review. Each append retains earlier versions, sibling histories and populated
+source marks. An extension requires a dated covered market value and cumulative
+purchases for each new non-null gain. Every overlapping day and gain must match. An old file can supply previously missing marks without
+truncating subsequent gains. Review the four security metric counts and inspect
+the gain-history endpoint after committing. Keep private source files outside Git.
+
+### Closing values of the last confirmed holdings
+
+The existing holdings-close workflow passes its GitHub run ID to the price and
+FX jobs. A completed domain records the frozen snapshot, market date, knowledge
+time and IDs of its qualifying public observations in the private ingestion
+ledger. An independent corporate-action review can leave a price job partial
+while its completed price domain supplies closes. Missing inputs retain a reason
+in the worker summary. Replaying a ready receipt for the same run and snapshot
+reuses it.
+
+The private history response pairs the required domains from the same run, date
+and snapshot. EUR-only holdings need only the price domain. The recorded
+quantities and cash are repriced from the identified close and FX observations.
+`confirmed_holdings_value` and `holdings_confirmed_day` expose this indicative
+series in Value. Account gain, return and drawdown require reconciled account
+inputs. The New York close determines the valuation day. Reviewed venue closures
+can use the preceding session's mark. An intervening split requires a new
+holdings confirmation. Operator logs show domain outcomes and omit the private
+holdings and amounts.
+
+### Estimated account performance
+
+On Home or Portfolio, choose **Estimated account** in Gain / loss, Return, Value
+or Drawdown to follow the account between statements. The estimate starts with
+confirmed quantities and currency balances and applies the current version of
+saved bookings on their booking dates. Days without entries carry balances
+forward. Deposits and withdrawals change invested capital. Gains and percentage
+returns exclude their external cash flows, while trades, dividends, fees and
+taxes affect the account through their recorded quantities and cash amounts.
+A corrected booking can therefore change an earlier estimate.
+
+Each estimate shows its starting date. A later confirmation can continue the
+series when the reconstructed balances match. An unexplained balance change
+starts a new interval. Missing prices, exchange rates or an ambiguous booking
+can leave a gap. The statement-reconciled account series remains available
+under its own chart selection.
+
+The scheduled collector prices the listings and currencies in the confirmed
+holdings. If a booking introduces a new listing or currency, the estimate can
+also use an eligible close or FX rate already collected for it. To include a
+new holding in the regular collection, confirm the updated holdings and cash.
+
 ## Source and missing-data behavior
 
 The dashboard consumes `GET /portfolios/{id}/overview`,

@@ -75,7 +75,7 @@ XETRA_2026_HOLIDAYS = frozenset(
 
 @dataclass(frozen=True)
 class PublishedSchedule:
-    venue: Literal["NYSE", "NASDAQ", "XETRA"]
+    venue: Literal["NYSE", "NASDAQ", "XETRA", "AMS", "CPH"]
     schedule_id: str
     source_url: str
     source_sha256: str
@@ -85,6 +85,52 @@ class PublishedSchedule:
 
 
 SCHEDULES = {
+    "AMS": (
+        PublishedSchedule(
+            "AMS",
+            "AMS-2026-observed-2026-12-02-v1",
+            "https://www.euronext.com/en/trading/trading-hours-holidays",
+            "ef6c5cd49f616ade8ac9b5412468f81dbd5a13e181549a1f5bc8cb7ed0645c8f",
+            None,
+            datetime.fromisoformat("2026-12-02T18:36:16.657739+00:00"),
+            frozenset(
+                date.fromisoformat(day)
+                for day in (
+                    "2026-01-01",
+                    "2026-04-03",
+                    "2026-04-06",
+                    "2026-05-01",
+                    "2026-12-25",
+                )
+            ),
+        ),
+    ),
+    "CPH": (
+        PublishedSchedule(
+            "CPH",
+            "CPH-2026-observed-2026-12-02-v1",
+            "https://www.nasdaq.com/da/european-market-activity/trading-hours",
+            "c205b6249cb963a9e43e34f04d1ca6197308bc4cab899c379e55941665b37220",
+            None,
+            datetime.fromisoformat("2026-12-02T18:36:17.222284+00:00"),
+            frozenset(
+                date.fromisoformat(day)
+                for day in (
+                    "2026-01-01",
+                    "2026-04-02",
+                    "2026-04-03",
+                    "2026-04-06",
+                    "2026-05-14",
+                    "2026-05-15",
+                    "2026-05-25",
+                    "2026-06-05",
+                    "2026-12-24",
+                    "2026-12-25",
+                    "2026-12-31",
+                )
+            ),
+        ),
+    ),
     "NYSE": (
         PublishedSchedule(
             "NYSE",
@@ -123,6 +169,12 @@ SCHEDULES = {
 # Reviewers must retain these pins and add a new ID/pin for each revision.
 # They protect the interpreted holiday set as well as the raw source identity.
 SCHEDULE_FINGERPRINTS = {
+    "AMS-2026-observed-2026-12-02-v1": (
+        "be69c5993d0ed1dce2c76937b46ad3a1d8346bbcebf433759186c4e13b217d1f"
+    ),
+    "CPH-2026-observed-2026-12-02-v1": (
+        "94f56f1741d9dfba52314367e315e020b42311f5a64347d4ca75d196028f3b99"
+    ),
     "NYSE-2026-asof-2025-12-10-observed-2026-11-08-v1": (
         "7c7ebf9ac233d1f850adbc70aa3e16245fcf2b38cf34d9922295db9775fe4283"
     ),
@@ -183,8 +235,9 @@ def scheduled_session_review(
     window_end: date | None = None,
 ) -> ScheduledSessionReviewRead | None:
     """Compare selected series dates with the exact venue's published schedule."""
-    # XETR is the ISO 10383 MIC of Deutsche Börse Xetra. It is not XFRA.
-    schedule_venue = "XETRA" if venue == "XETR" else venue or ""
+    # Include the repository crosswalk aliases and their exact exchange MICs.
+    aliases = {"ETR": "XETRA", "XETR": "XETRA", "XAMS": "AMS", "XCSE": "CPH"}
+    schedule_venue = aliases.get(venue or "", venue or "")
     versions = SCHEDULES.get(schedule_venue, ())
     schedule = schedule_at(versions, known_at)
     if schedule is None or schedule.venue != schedule_venue or not observed_dates:

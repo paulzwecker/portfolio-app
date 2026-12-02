@@ -333,3 +333,41 @@ def test_overlapping_cloud_cycle_does_not_stop_the_active_worker_heartbeat(
         assert state.status == "RUNNING"
         assert state.last_heartbeat_at == at
         assert state.stopped_at is None
+
+
+@pytest.mark.parametrize(
+    ("report", "code", "reason"),
+    [
+        ({"status": "SKIPPED"}, 1, "CLOSE_INPUTS_NOT_RECORDED"),
+        ({"status": "NOT_APPLICABLE"}, 0, "NO_HELD_INPUTS_REQUIRED"),
+        (
+            {"status": "COMPLETE", "report": {"close_history": "MISSING_HELD_ECB_RATE"}},
+            1,
+            "MISSING_HELD_ECB_RATE",
+        ),
+    ],
+)
+def test_close_workflow_reports_propagation_gaps(
+    cloud_enabled: None,
+    capsys: pytest.CaptureFixture[str],
+    report: dict[str, object],
+    code: int,
+    reason: str,
+) -> None:
+    with patch("portfolio_api.cloud_cron.run_startup_refresh", return_value=report):
+        assert (
+            main(
+                [
+                    "--scope",
+                    "market-data",
+                    "--portfolio-id",
+                    "00000000-0000-0000-0000-000000000001",
+                    "--close-cycle",
+                    "123",
+                ]
+            )
+            == code
+        )
+    assert (
+        json.loads(capsys.readouterr().out)["operations"]["market_data"]["close_history"] == reason
+    )

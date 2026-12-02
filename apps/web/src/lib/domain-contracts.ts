@@ -1046,7 +1046,7 @@ function isPriceRegime(v: unknown): v is PriceRegime {
 function isScheduledSessionReview(v: unknown): boolean {
   return (
     isRecord(v) &&
-    ["NYSE", "NASDAQ", "XETRA"].includes(v.venue as string) &&
+    ["NYSE", "NASDAQ", "XETRA", "AMS", "CPH"].includes(v.venue as string) &&
     string(v.schedule_id) &&
     string(v.source_sha256) &&
     /^[a-f0-9]{64}$/.test(v.source_sha256) &&
@@ -1054,9 +1054,15 @@ function isScheduledSessionReview(v: unknown): boolean {
       v.schedule_fingerprint === null ||
       (string(v.schedule_fingerprint) &&
         /^[a-f0-9]{64}$/.test(v.schedule_fingerprint))) &&
-    ((v.venue === "NYSE" &&
+    ((v.venue === "AMS" &&
       v.source_url ===
-        "https://www.nyse.com/publicdocs/nyse/ICE_NYSE_2026_Yearly_Trading_Calendar.pdf") ||
+        "https://www.euronext.com/en/trading/trading-hours-holidays") ||
+      (v.venue === "CPH" &&
+        v.source_url ===
+          "https://www.nasdaq.com/da/european-market-activity/trading-hours") ||
+      (v.venue === "NYSE" &&
+        v.source_url ===
+          "https://www.nyse.com/publicdocs/nyse/ICE_NYSE_2026_Yearly_Trading_Calendar.pdf") ||
       (v.venue === "NASDAQ" &&
         v.source_url === "https://nasdaqtrader.com/Trader.aspx?id=Calendar") ||
       (v.venue === "XETRA" &&
@@ -3375,6 +3381,28 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
           isRecord(point) &&
           timestamp(point.day) &&
           nullableSignedDecimal(point.portfolio_value) &&
+          (point.estimated_since == null ||
+            (dateOnly(point.estimated_since) &&
+              String(point.estimated_since) <= String(point.day))) &&
+          [
+            point.estimated_portfolio_value,
+            point.estimated_net_gain,
+            point.estimated_cumulative_return,
+            point.estimated_drawdown,
+          ].every(
+            (value) =>
+              value == null ||
+              (signedDecimal(value) && point.estimated_since != null),
+          ) &&
+          (point.estimated_drawdown == null ||
+            Number(point.estimated_drawdown) <= 0) &&
+          (point.confirmed_holdings_value === undefined ||
+            nullableSignedDecimal(point.confirmed_holdings_value)) &&
+          (point.holdings_confirmed_day == null ||
+            (dateOnly(point.holdings_confirmed_day) &&
+              String(point.holdings_confirmed_day) <= String(point.day))) &&
+          (point.confirmed_holdings_value == null ||
+            point.holdings_confirmed_day != null) &&
           nullableSignedDecimal(point.net_gain) &&
           nullableSignedDecimal(point.cumulative_return) &&
           nullableSignedDecimal(point.drawdown) &&

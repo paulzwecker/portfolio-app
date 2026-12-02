@@ -12,7 +12,7 @@ import {
   isExpectationDecisions,
 } from "@/lib/earnings-expectations";
 import { isHoldingDecisions } from "@/lib/portfolio-decisions";
-import { isFilingHistory } from "@/lib/filing-history";
+import { isFilingHistory, isFilingPage } from "@/lib/filing-history";
 import {
   isEarningsInbox,
   isEarningsBatch,
@@ -262,7 +262,7 @@ const releasePublish = new RegExp(
 );
 const draftList = new RegExp(`^portfolios/${id}/earnings-inbox/drafts$`);
 const readable = new RegExp(
-  `^(portfolios/${id}/earnings-inbox/drafts|attention|candidate-pipeline|research-queue|research-queue/history|research-triggers|research-agent-operations/events|market-data/status|market-data/bootstrap-scope|market-data/historical-bootstrap|recurring-operations/status|operations/job-requests|operations/job-requests/${id}|universe|universe/score-summary|universe/ranking-summary|universe/execution-pace-summary|universe/market-summary|universe/estimate-momentum-summary|universe/model-output-summary|score-definitions|ranking-definitions|ranking-runs|ranking-runs/${id}|execution-pace-runs|execution-pace-runs/${id}|reported-fundamental-definitions|model-revision-proposals|model-revision-proposals/${id}|company-observation-proposals|company-observation-proposals/${id}|google-sheets-sync/(status|runs|candidates|candidates/${id})|google-sheets-risk-sync/(status|runs|candidates|candidates/${id})|google-sheets-research-sync/(status|runs|candidates|candidates/${id})|portfolios|research-revisions|investment-thesis-revisions|companies/${id}|companies/${id}/(agent-context|candidate-pipeline|research|thesis|risk-assessments|market-data|filing-history|model-input-evidence|sec-coverage|refresh-options|job-requests|reported-fundamentals|financial-statements|source-documents|consensus-estimates|estimate-momentum|execution-pace|expected-return-history|expected-return-attribution|temporal-alignment|forecast-accuracy|decision-evaluation|scores/(current|history)|rankings|model-outputs/(current|history)|model-migration-status|financial-models|canonical-financial-models)|financial-models/${id}(/sensitivity|/return-hurdle|/contract|/revisions(/${id})?)?|canonical-financial-models/${id}(/contract(/(preview|import))?|/revisions/${id})?|listings/${id}/(market-data|corporate-actions)|fx-observations|portfolios/${id}/(earnings-inbox|decisions|overview|gain-history|risk-assessments|ledger/anchor|ledger/listings|ledger/ownership|ledger/candidates(?:/${id}(?:/publication-preview)?)?))$`,
+  `^(portfolios/${id}/earnings-inbox/drafts|attention|candidate-pipeline|research-queue|research-queue/history|research-triggers|research-agent-operations/events|market-data/status|market-data/bootstrap-scope|market-data/historical-bootstrap|recurring-operations/status|operations/job-requests|operations/job-requests/${id}|universe|universe/score-summary|universe/ranking-summary|universe/execution-pace-summary|universe/market-summary|universe/estimate-momentum-summary|universe/model-output-summary|score-definitions|ranking-definitions|ranking-runs|ranking-runs/${id}|execution-pace-runs|execution-pace-runs/${id}|reported-fundamental-definitions|model-revision-proposals|model-revision-proposals/${id}|company-observation-proposals|company-observation-proposals/${id}|google-sheets-sync/(status|runs|candidates|candidates/${id})|google-sheets-risk-sync/(status|runs|candidates|candidates/${id})|google-sheets-research-sync/(status|runs|candidates|candidates/${id})|portfolios|research-revisions|investment-thesis-revisions|companies/${id}|companies/${id}/(agent-context|candidate-pipeline|research|thesis|risk-assessments|market-data|filing-history|filing-documents|model-input-evidence|sec-coverage|refresh-options|job-requests|reported-fundamentals|financial-statements|source-documents|consensus-estimates|estimate-momentum|execution-pace|expected-return-history|expected-return-attribution|temporal-alignment|forecast-accuracy|decision-evaluation|scores/(current|history)|rankings|model-outputs/(current|history)|model-migration-status|financial-models|canonical-financial-models)|financial-models/${id}(/sensitivity|/return-hurdle|/contract|/revisions(/${id})?)?|canonical-financial-models/${id}(/contract(/(preview|import))?|/revisions/${id})?|listings/${id}/(market-data|corporate-actions)|fx-observations|portfolios/${id}/(earnings-inbox|decisions|overview|gain-history|risk-assessments|ledger/anchor|ledger/listings|ledger/ownership|ledger/candidates(?:/${id}(?:/publication-preview)?)?))$`,
 );
 const earningsBatchPath = new RegExp(
   `^portfolios/${id}/earnings-inbox/(preview|publish)$`,
@@ -712,6 +712,8 @@ function validRead(path: string, data: unknown): boolean {
     return isCompanyReportedFundamentals(data);
   if (path.startsWith("companies/") && path.endsWith("/refresh-options"))
     return isCompanyRefreshOptions(data);
+  if (path.startsWith("companies/") && path.endsWith("/filing-documents"))
+    return isFilingPage(data);
   if (path.startsWith("companies/") && path.endsWith("/filing-history"))
     return isFilingHistory(data);
   if (path.startsWith("companies/") && path.endsWith("/model-input-evidence"))
@@ -907,6 +909,18 @@ async function proxy(request: Request, path: string[]) {
           );
         url.searchParams.set(key, entries[0].toLowerCase());
       }
+    }
+    if (joined.endsWith("/filing-documents") && search.size) {
+      const cursor = search.get("cursor") ?? "";
+      if (
+        search.size !== 1 ||
+        !/^\d{4}-\d{2}-\d{2}\|[0-9]{10}-[0-9]{2}-[0-9]{6}$/.test(cursor)
+      )
+        return Response.json(
+          { detail: "Invalid filing page." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("cursor", cursor);
     }
     if (joined.endsWith("/filing-history") && search.has("accession")) {
       const accession = search.get("accession") ?? "";

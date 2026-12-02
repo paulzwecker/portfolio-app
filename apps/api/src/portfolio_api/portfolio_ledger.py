@@ -265,6 +265,18 @@ def canonical_ledger_packet(value: c.PortfolioLedgerPreviewCreate) -> dict[str, 
     return payload
 
 
+def booked_cash_delta(
+    item: c.LedgerTrade | c.LedgerDividend | c.LedgerCashActivity | c.LedgerCashTransfer,
+) -> Decimal:
+    """Net settled change in the source account, denominated in its booking currency."""
+    if isinstance(item, c.LedgerTrade):
+        gross = -item.gross_cash if item.kind == "BUY" else item.gross_cash
+        return gross - item.fees - item.taxes
+    if isinstance(item, c.LedgerDividend):
+        return item.gross_cash - item.fees - item.taxes
+    return item.amount if item.kind == "DEPOSIT" else -item.amount
+
+
 def project_ledger(
     anchor: c.PortfolioLedgerAnchorRead,
     value: c.PortfolioLedgerPreviewCreate,
@@ -404,8 +416,6 @@ def project_ledger(
                     account_positions[item.listing_id] = (
                         account_positions.get(item.listing_id, Decimal(0)) + quantity
                     )
-                    amount = -item.gross_cash if item.kind == "BUY" else item.gross_cash
-                    amount -= item.fees + item.taxes
                     if account_positions[item.listing_id] < 0:
                         issues.append(
                             c.LedgerIssueRead(
@@ -415,17 +425,14 @@ def project_ledger(
                                 asset_key=str(item.listing_id),
                             )
                         )
-                elif isinstance(item, c.LedgerDividend):
-                    amount = item.gross_cash - item.fees - item.taxes
                 elif isinstance(item, c.LedgerCashTransfer):
                     destination = cash[item.destination.account_id]
                     destination[item.currency] = (
                         destination.get(item.currency, Decimal(0)) + item.destination.amount
                     )
-                    amount = -item.amount
-                else:
-                    amount = item.amount if item.kind == "DEPOSIT" else -item.amount
-                account_cash[item.currency] = account_cash.get(item.currency, Decimal(0)) + amount
+                account_cash[item.currency] = account_cash.get(
+                    item.currency, Decimal(0)
+                ) + booked_cash_delta(item)
                 if account_cash[item.currency] < 0:
                     issues.append(
                         c.LedgerIssueRead(

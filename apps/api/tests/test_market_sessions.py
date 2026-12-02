@@ -271,3 +271,20 @@ def test_fingerprint_binds_source_metadata_and_is_independent_of_holiday_order()
 def test_wrong_venue_catalog_does_not_fall_back(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sessions.SCHEDULES, "NYSE", sessions.SCHEDULES["NASDAQ"])
     assert scheduled_session_review("NYSE", [date(2026, 7, 2)], KNOWN) is None
+
+
+def test_current_portfolio_venue_aliases_and_independent_european_holidays() -> None:
+    known = datetime(2026, 12, 3, tzinfo=UTC)
+    dates = [date(2026, 5, 13), date(2026, 5, 18)]
+    assert scheduled_session_review("ETR", dates, known) == scheduled_session_review(
+        "XETRA", dates, known
+    )
+    for venue, mic, missing in (
+        ("AMS", "XAMS", [date(2026, 5, 14), date(2026, 5, 15)]),
+        ("CPH", "XCSE", []),
+    ):
+        result = scheduled_session_review(venue, dates, known)
+        assert result is not None
+        assert result == scheduled_session_review(mic, dates, known)
+        assert result.absent_scheduled_dates == missing
+        assert scheduled_session_review(venue, dates, KNOWN) is None

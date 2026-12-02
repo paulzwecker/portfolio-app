@@ -284,6 +284,13 @@ class GainPoint(Contract):
 
 
 class AccountPerformancePoint(Contract):
+    estimated_portfolio_value: FixedDecimal | None = None
+    estimated_net_gain: FixedDecimal | None = None
+    estimated_cumulative_return: FixedDecimal | None = None
+    estimated_drawdown: FixedDecimal | None = None
+    estimated_since: date | None = None
+    confirmed_holdings_value: FixedDecimal | None = None
+    holdings_confirmed_day: date | None = None
     day: date
     portfolio_value: FixedDecimal | None
     net_gain: FixedDecimal | None
@@ -964,7 +971,7 @@ class PriceHistorySourceStreamRead(Contract):
 
 
 class ScheduledSessionReviewRead(Contract):
-    venue: Literal["NYSE", "NASDAQ", "XETRA"]
+    venue: Literal["NYSE", "NASDAQ", "XETRA", "AMS", "CPH"]
     schedule_id: str
     source_url: str
     source_sha256: str
@@ -5308,6 +5315,21 @@ class GoogleSheetsSyncReviewRequest(Contract):
 class GoogleSheetsSyncRejectRequest(Contract):
     reviewer: Annotated[str, Field(min_length=1, max_length=160)]
     decision_note: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class FilingDocumentLink(Contract):
+    accession: str
+    form: str
+    filed: date
+    period_end: date | None
+    source_url: str
+    review_required: bool
+
+
+class CompanyFilingPage(Contract):
+    filings: list[FilingDocumentLink]
+    latest_results: list[FilingDocumentLink]
+    next_cursor: str | None
 
 
 class FilingNumericOccurrence(Contract):

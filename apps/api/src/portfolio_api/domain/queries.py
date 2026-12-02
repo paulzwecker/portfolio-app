@@ -7,7 +7,7 @@ from typing import Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from portfolio_api.domain import schemas as s
@@ -86,6 +86,7 @@ from portfolio_api.model_revision_evidence import (
     resolve_model_evidence_reference,
     stored_evidence_reference,
 )
+from portfolio_api.price_history_comparability import comparable_streams
 from portfolio_api.reported_fundamentals import fiscal_period_identity, resolve_fundamental_period
 from portfolio_api.sec_identity import fact_cik_matches, mapping_known_at, reviewed_cik
 
@@ -580,14 +581,32 @@ def _fx_rate_details(
         return None, None
     effective_cutoff = min(as_of, cutoff)
     oldest_date = as_of.date() - timedelta(days=FRESH_DAYS)
+    replacement = aliased(FxObservation)
+    replacement_batch = aliased(MarketDataBatch)
+    superseded = (
+        select(replacement.id)
+        .outerjoin(replacement_batch, replacement_batch.id == replacement.batch_id)
+        .where(
+            replacement.supersedes_observation_id == FxObservation.id,
+            replacement.effective_at <= effective_cutoff,
+            replacement.recorded_at <= cutoff,
+            or_(replacement.observed_at.is_(None), replacement.observed_at <= cutoff),
+            or_(replacement.batch_id.is_(None), replacement_batch.recorded_at <= cutoff),
+        )
+        .correlate(FxObservation)
+        .exists()
+    )
     fx = session.scalar(
         select(FxObservation)
+        .outerjoin(MarketDataBatch, MarketDataBatch.id == FxObservation.batch_id)
         .where(
             FxObservation.effective_at <= effective_cutoff,
             FxObservation.effective_at >= datetime.combine(oldest_date, time.min, UTC),
             FxObservation.recorded_at <= cutoff,
             or_(FxObservation.observed_at.is_(None), FxObservation.observed_at <= cutoff),
             FxObservation.data_quality == "PASS",
+            or_(FxObservation.batch_id.is_(None), MarketDataBatch.recorded_at <= cutoff),
+            ~superseded,
             or_(
                 and_(
                     FxObservation.base_currency == source,
@@ -660,6 +679,7 @@ def market_refresh_status(session: Session) -> s.MarketRefreshStatusRead:
     """Expose latest persisted market/FX refreshes without authorizing provider retries."""
 
     from portfolio_api.external_ingestion import cloud_retry_eligible_at
+    from portfolio_api.holdings_close_history import provider_report
 
     latest = {
         domain: session.scalar(
@@ -763,7 +783,7 @@ def market_refresh_status(session: Session) -> s.MarketRefreshStatusRead:
                 failure_code=run.failure_code,
                 failure_message=run.failure_message,
                 request_scope=run.request_scope,
-                report=run.report,
+                report=provider_report(run.report),
                 attempts=[
                     s.MarketRefreshAttemptRead(
                         attempt_number=attempt.attempt_number,
@@ -880,22 +900,16 @@ def listing_market_data(
     input_issues: list[s.PriceHistoryInputIssue] = []
     if len(market_dates) != observation_count:
         input_issues.append("DUPLICATE_MARKET_DATE")
-    if len({(row.provider, row.provider_symbol, row.currency) for row in ordered_analytics}) > 1:
+    streams_for_metrics, bases_for_metrics, reviewed_mix = comparable_streams(
+        session, ordered_analytics, knowledge_cutoff
+    )
+    if len(streams_for_metrics) > 1:
         input_issues.append("MULTIPLE_SOURCE_STREAMS")
     if any(
         not row.adjustment_basis or not row.adjustment_basis.strip() for row in ordered_analytics
     ):
         input_issues.append("ADJUSTMENT_BASIS_UNVERIFIED")
-    if (
-        len(
-            {
-                row.adjustment_basis
-                for row in ordered_analytics
-                if row.adjustment_basis and row.adjustment_basis.strip()
-            }
-        )
-        > 1
-    ):
+    if len(bases_for_metrics) > 1:
         input_issues.append("ADJUSTMENT_BASIS_MISMATCH")
     if ordered_analytics and listing.currency is None:
         input_issues.append("LISTING_CURRENCY_UNVERIFIED")
@@ -905,7 +919,7 @@ def listing_market_data(
         input_issues.append("LISTING_CURRENCY_MISMATCH")
     source_streams: list[s.PriceHistorySourceStreamRead] = []
     duplicate_market_dates: list[date] = []
-    if input_issues:
+    if input_issues or reviewed_mix:
         dates_by_stream: dict[tuple[str, str, str, str], list[date]] = defaultdict(list)
         for row in ordered_analytics:
             basis = (

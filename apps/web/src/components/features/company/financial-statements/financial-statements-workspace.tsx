@@ -13,6 +13,7 @@ import {
 } from "@/lib/domain-contracts";
 import { dateTime, statusLabel } from "@/lib/display";
 import { FinancialPeriodControls } from "./financial-period-controls";
+import { FilingIndex } from "../filing-index";
 import { FilingHistory } from "../filing-history";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
@@ -462,6 +463,7 @@ export function FinancialStatementsWorkspace({
         )}
         {section === "filings" && (
           <>
+            <FilingIndex key={companyId} companyId={companyId} />
             <FilingHistory companyId={companyId} />
             <CompanySecCoveragePanel companyId={companyId} />
           </>

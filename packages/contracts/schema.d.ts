@@ -528,6 +528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/filing-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Filing Documents */
+        get: operations["get_filing_documents_v1_companies__company_id__filing_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/filing-history": {
         parameters: {
             query?: never;
@@ -3184,6 +3201,8 @@ export interface components {
         };
         /** AccountPerformancePoint */
         AccountPerformancePoint: {
+            /** Confirmed Holdings Value */
+            confirmed_holdings_value?: string | null;
             /** Cumulative Return */
             cumulative_return: string | null;
             /**
@@ -3193,6 +3212,18 @@ export interface components {
             day: string;
             /** Drawdown */
             drawdown: string | null;
+            /** Estimated Cumulative Return */
+            estimated_cumulative_return?: string | null;
+            /** Estimated Drawdown */
+            estimated_drawdown?: string | null;
+            /** Estimated Net Gain */
+            estimated_net_gain?: string | null;
+            /** Estimated Portfolio Value */
+            estimated_portfolio_value?: string | null;
+            /** Estimated Since */
+            estimated_since?: string | null;
+            /** Holdings Confirmed Day */
+            holdings_confirmed_day?: string | null;
             /** Net Gain */
             net_gain: string | null;
             /** Portfolio Value */
@@ -4392,6 +4423,15 @@ export interface components {
              * @enum {string}
              */
             status: "AVAILABLE" | "PARTIAL" | "NO_HISTORY";
+        };
+        /** CompanyFilingPage */
+        CompanyFilingPage: {
+            /** Filings */
+            filings: components["schemas"]["FilingDocumentLink"][];
+            /** Latest Results */
+            latest_results: components["schemas"]["FilingDocumentLink"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** CompanyFinancialModelMigrationItemRead */
         CompanyFinancialModelMigrationItemRead: {
@@ -7174,6 +7214,24 @@ export interface components {
             /** Source Model Key */
             source_model_key: string | null;
             valuation_listing: components["schemas"]["ListingRead"];
+        };
+        /** FilingDocumentLink */
+        FilingDocumentLink: {
+            /** Accession */
+            accession: string;
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /** Form */
+            form: string;
+            /** Period End */
+            period_end: string | null;
+            /** Review Required */
+            review_required: boolean;
+            /** Source Url */
+            source_url: string;
         };
         /** FilingInspectionRead */
         FilingInspectionRead: {
@@ -11109,6 +11167,8 @@ export interface components {
             ownership_transfer_reviewed: true;
             /** Reason */
             reason: string;
+            /** Statement Activity Complete */
+            statement_activity_complete?: true | null;
             /**
              * Whole Portfolio Scope Reviewed
              * @constant
@@ -16116,7 +16176,7 @@ export interface components {
              * Venue
              * @enum {string}
              */
-            venue: "NYSE" | "NASDAQ" | "XETRA";
+            venue: "NYSE" | "NASDAQ" | "XETRA" | "AMS" | "CPH";
         };
         /** ScoreAssessmentCreate */
         ScoreAssessmentCreate: {
@@ -18382,6 +18442,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyExpectedReturnHistoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_filing_documents_v1_companies__company_id__filing_documents_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyFilingPage"];
                 };
             };
             /** @description Validation Error */

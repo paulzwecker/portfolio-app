@@ -2046,3 +2046,41 @@ it("forwards only corporate action read parameters and validates the listing of 
   expect((await GET(request(), context(path))).status).toBe(503);
   expect((await GET(request(), context(path))).status).toBe(503);
 });
+
+it("forwards filing pages and accepts only public SEC archive links", async () => {
+  const accession = "0001628280-26-065813";
+  const cursor = `2026-10-14|${accession}`;
+  const source = {
+    form: "6-K",
+    accession,
+    filed: "2026-10-14",
+    period_end: "2026-09-27",
+    source_url:
+      "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+    review_required: false,
+  };
+  const page = { filings: [source], latest_results: [], next_cursor: null };
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(page))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...page,
+        filings: [{ ...source, source_url: "https://example.com/report" }],
+      }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const path = ["companies", id, "filing-documents"];
+  const request = new Request(
+    `https://app.example/api/research/${path.join("/")}?cursor=${encodeURIComponent(cursor)}`,
+  );
+  expect((await GET(request, context(path))).status).toBe(200);
+  expect(new URL(fetcher.mock.calls[0]![0]).searchParams.get("cursor")).toBe(
+    cursor,
+  );
+  expect((await GET(request, context(path))).status).toBe(503);
+  expect(
+    (await GET(new Request(request.url + "&cursor=bad"), context(path))).status,
+  ).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
