@@ -281,7 +281,36 @@ SHA before native deployments and authenticated readback. Manual deployments kee
 the same gates. Ordinary same-schema changes retain the fast native workflow.
 Database guards, readiness and investment acceptance remain independent.
 
-### Release the in-app investor agents after the earnings and activity schemas
+### Release transaction corrections
+
+The protected, manually dispatched **Reviewed portfolio transaction migration** applies
+one additive revision, `e723f4c18b90` → `f091ba712c63`. It creates
+`portfolio_transaction_corrections` for reviewed edits to historical transactions.
+Existing cash, holdings, ledger publications, broker receipts and agent runs are
+part of the required pre-migration inventory.
+
+1. For the owner-approved release, record the exact merged `main` SHA and inspect
+   the live revision and schema attestation. Hold deployments and writers, drain
+   active jobs and record which collectors to resume. Create a populated recovery
+   branch of the exact primary and verify its direct compute within the four-hour
+   recovery window. Use the existing protected environment for the project
+   `blue-pond-96398788`, branch `br-square-butterfly-bacw0rn5`, endpoint
+   `ep-floral-cake-bae16liy` and database `neondb`.
+2. Run `holding-return-migration.yml` on `main` with that SHA and the recovery
+   branch/endpoint IDs. The job compares primary and recovery inventories,
+   records the pre-migration digest, applies the reviewed revision and checks
+   schema parity, the empty corrections table and every original table count.
+   Check the applying run before any retry. If DDL already committed, use its
+   original digest in `prior_inventory` to complete read-only verification.
+3. Independently read back the release head, a sample of retained holdings and
+   transaction receipts, and the empty corrections table. Verify the app role's
+   effective read and insert access for correction history. Preserve the digest
+   and readback in the private receipt. Promote the attestation in a separate
+   reviewed commit. Deploy its green `main` SHA, verify readiness and restore
+   the previously active collectors. After corrections exist, preserve their
+   audit history through any rollback.
+
+### Historical December earnings, activity and investor agent release
 
 The agent run receipt is added by `e723f4c18b90`, whose only predecessor is `aa72d8c31e50`. Read the actual Neon revision and current attestation at the start of the release window. Resolve discrepancies against the original migration receipts before selecting a step. Keep application writers, collectors and deployments frozen throughout the schema changes.
 
@@ -289,9 +318,9 @@ The agent run receipt is added by `e723f4c18b90`, whose only predecessor is `aa7
 | -------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `4c9adf7e1632`             | Earnings captures and decisions → `f8194e6c2ad0` | [#88 migration workflow at its merged commit](https://github.com/paulzwecker/portfolio-app/blob/fd41c6ee4624e7f0ca02c92b083c55b153e34fce/.github/workflows/holding-return-migration.yml) |
 | `f8194e6c2ad0`             | Approved broker receipts → `aa72d8c31e50`        | [#89 migration workflow at its merged commit](https://github.com/paulzwecker/portfolio-app/blob/e47f5133a6771da4ab95a7ebcea1a79fbedeb1bf/.github/workflows/holding-return-migration.yml) |
-| `aa72d8c31e50`             | Investor agent run receipts → `e723f4c18b90`     | Manually dispatch **Reviewed investor agent migration** for the exact merged `main` SHA containing this migration.                                                                       |
+| `aa72d8c31e50`             | Investor agent run receipts → `e723f4c18b90`     | [#90 migration workflow at its merged commit](https://github.com/paulzwecker/portfolio-app/blob/31bf9d874c2a79b9f4859bddd5728647d6d8b252/.github/workflows/holding-return-migration.yml) |
 
-The current manual workflow verifies the current `main` SHA and applies exactly the last transition in the table. To complete an outstanding earlier transition after `main` has advanced, use its linked immutable workflow as the operator procedure. Verify that the linked commit is an ancestor of current `main`. Use a separate clean local clone whose local `main` is at that exact historical commit, set `EXPECTED_CHECKOUT_SHA` to that SHA, and execute that commit’s guarded steps with the authorized release connection. This preserves the historical script, confirmation string and checked Alembic head without moving remote `main` or deploying an intermediate app version.
+These historical workflows each verify one transition. To inspect an earlier transition after `main` has advanced, use its linked immutable workflow and the applying run's receipt. Verify that the linked commit is an ancestor of current `main`. Use a separate clean local clone whose local `main` is at that exact historical commit, set `EXPECTED_CHECKOUT_SHA` to that SHA, and execute that commit’s guarded steps with the authorized release connection. This preserves the historical script, confirmation string and checked Alembic head without moving remote `main` or deploying an intermediate app version.
 
 At each step verify the confirmed target and a fresh populated recovery copy of the exact starting state; carry the preflight inventory digest into `schema-check --prior-inventory`. Keep the post-check and private release receipt before advancing. When resuming an already-applied step, use the digest from the applying run. After the final step verify the new agent table is empty, the original table inventory (including any broker receipts) is intact, and the earnings immutability triggers are present. Promote the actual verified schema attestation through the normal owner review and deploy the app only after the release commit passes its checks.
 
@@ -331,12 +360,10 @@ ownership transfers during migration. Publication is a separately authorized dat
 operation. Once publication history exists, its downgrade fails closed. Code that
 predates the ownership guard cannot safely become a writer after ledger cutover.
 
-The current read-only release preflight is pinned to the existing production
+The historical ledger release preflight was pinned to the existing production
 project `blue-pond-96398788`, primary `br-square-butterfly-bacw0rn5`, direct endpoint
 `ep-floral-cake-bae16liy`, database `neondb`, and migration range
-`9f2a6d4c81b7` → `b59f16c8a203`. These pins are a reviewable release plan. Fresh
-live identity, inventory and recovery verification remain mandatory before owner
-authorization. Earlier target/revision approvals grant no authority for this range.
+`9f2a6d4c81b7` → `b59f16c8a203`. The current release uses the transaction correction range above.
 
 ## Initial activation on a new, empty Neon database
 

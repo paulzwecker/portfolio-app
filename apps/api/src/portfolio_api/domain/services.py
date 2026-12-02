@@ -2084,16 +2084,24 @@ def require_observed_holdings_authority(session: Session, portfolio_id: UUID) ->
 
 
 def _record_holdings(
-    session: Session, portfolio_id: UUID, value: s.SnapshotCreate
+    session: Session,
+    portfolio_id: UUID,
+    value: s.SnapshotCreate,
+    *,
+    snapshot_id: UUID | None = None,
 ) -> HoldingSnapshot:
     """Insert only after the caller has locked and verified its source authority."""
-    for position in value.positions:
-        if session.get(Listing, position.listing_id) is None:
-            raise DomainError("A held listing was not found", 404)
+    listing_ids = {position.listing_id for position in value.positions}
+    if listing_ids and listing_ids != set(
+        session.scalars(select(Listing.id).where(Listing.id.in_(listing_ids)))
+    ):
+        raise DomainError("A held listing was not found", 404)
     snapshot = HoldingSnapshot(
         portfolio_id=portfolio_id,
         **value.model_dump(exclude={"positions", "cash_positions"}),
     )
+    if snapshot_id is not None:
+        snapshot.id = snapshot_id
     session.add(snapshot)
     session.flush()
     session.info["new_snapshot_ids"] = {snapshot.id}

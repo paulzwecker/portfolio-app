@@ -14,12 +14,14 @@ export type ActivityKind = keyof typeof activityKinds;
 
 export type ActivityDraft = {
   source_sha256: string;
+  source_method?: "MANUAL" | "SCREENSHOT";
   account_label: string;
   broker_reference?: string | null;
   kind: ActivityKind;
   booking_date: string;
   trade_date?: string | null;
   settlement_date?: string | null;
+  settlement_currency_confirmed?: boolean;
   currency: string;
   amount?: string | null;
   listing_id?: string | null;
@@ -39,11 +41,14 @@ type ReviewedActivity = {
 export type ActivityPreview = ReviewedActivity & {
   existing_id: string | null;
   possible_duplicate_id: string | null;
+  possible_duplicate_origin?:
+    "ACCEPTED_LEDGER" | "BROKER_HISTORY" | "AMENDED_CAPTURE" | null;
 };
 export type ActivityReceipt = ReviewedActivity & {
   id: string;
   portfolio_id: string;
   approved_at: string;
+  revision?: number;
 };
 export type ActivityHistory = { items: ActivityReceipt[]; has_more: boolean };
 export type ActivityApproval = {
@@ -75,12 +80,14 @@ const decimalKeys = [
 ] as const;
 const draftKeys = [
   "source_sha256",
+  "source_method",
   "account_label",
   "broker_reference",
   "kind",
   "booking_date",
   "trade_date",
   "settlement_date",
+  "settlement_currency_confirmed",
   "currency",
   "listing_id",
   ...decimalKeys,
@@ -92,6 +99,11 @@ export function isActivityDraft(v: unknown): v is ActivityDraft {
       (draftKeys as readonly string[]).includes(key),
     ) ||
     !hash(v.source_sha256) ||
+    !(
+      v.source_method === undefined ||
+      v.source_method === "MANUAL" ||
+      v.source_method === "SCREENSHOT"
+    ) ||
     typeof v.account_label !== "string" ||
     !v.account_label.trim() ||
     !(v.broker_reference == null || typeof v.broker_reference === "string") ||
@@ -125,6 +137,8 @@ export function isActivityDraft(v: unknown): v is ActivityDraft {
         v.taxes == null &&
         decimal(v.amount)) &&
     (trade ? decimal(v.quantity) : v.quantity == null) &&
+    (v.settlement_currency_confirmed === undefined ||
+      (trade && typeof v.settlement_currency_confirmed === "boolean")) &&
     [v.trade_date, v.settlement_date].every(
       (d) => d == null || (trade && date(d)),
     )
@@ -152,6 +166,10 @@ export function exactDecimal(value: string) {
 }
 export function sameActivityDraft(a: ActivityDraft, b: ActivityDraft) {
   return draftKeys.every((key) => {
+    if (key === "settlement_currency_confirmed")
+      return (a[key] ?? false) === (b[key] ?? false);
+    if (key === "source_method")
+      return (a[key] ?? "SCREENSHOT") === (b[key] ?? "SCREENSHOT");
     const left = a[key] ?? null,
       right = b[key] ?? null;
     if (left === right) return true;
@@ -173,7 +191,11 @@ function isReviewed(v: Record<string, unknown>) {
   const { listing_id, kind } = v.draft;
   return (
     (listing_id
-      ? isLedgerListing(v.listing) && v.listing.listing_id === listing_id
+      ? isLedgerListing(v.listing) &&
+        v.listing.listing_id === listing_id &&
+        ((kind !== "BUY" && kind !== "SELL") ||
+          v.draft.currency === v.listing.currency ||
+          v.draft.settlement_currency_confirmed === true)
       : v.listing === null) &&
     (kind === "BUY" || kind === "SELL"
       ? signed(v.quantity_effect)
@@ -185,7 +207,12 @@ export function isActivityPreview(v: unknown): v is ActivityPreview {
     isRecord(v) &&
     isReviewed(v) &&
     nullableId(v.existing_id) &&
-    nullableId(v.possible_duplicate_id)
+    nullableId(v.possible_duplicate_id) &&
+    (v.possible_duplicate_origin == null ||
+      (uuid(v.possible_duplicate_id) &&
+        ["ACCEPTED_LEDGER", "BROKER_HISTORY", "AMENDED_CAPTURE"].includes(
+          String(v.possible_duplicate_origin),
+        )))
   );
 }
 export function isActivityReceipt(v: unknown): v is ActivityReceipt {
@@ -194,6 +221,10 @@ export function isActivityReceipt(v: unknown): v is ActivityReceipt {
     isReviewed(v) &&
     uuid(v.id) &&
     uuid(v.portfolio_id) &&
+    (v.revision === undefined ||
+      (typeof v.revision === "number" &&
+        Number.isSafeInteger(v.revision) &&
+        v.revision >= 0)) &&
     typeof v.approved_at === "string" &&
     Number.isFinite(Date.parse(v.approved_at))
   );

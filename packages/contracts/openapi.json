@@ -2125,6 +2125,41 @@
         "title": "CaptureApproval",
         "type": "object"
       },
+      "CaptureAudit": {
+        "additionalProperties": false,
+        "properties": {
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Output"
+              }
+            ],
+            "title": "Original"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionRead"
+            },
+            "title": "Revisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "original",
+          "revisions"
+        ],
+        "title": "CaptureAudit",
+        "type": "object"
+      },
       "CaptureHistory": {
         "additionalProperties": false,
         "properties": {
@@ -2204,6 +2239,22 @@
               }
             ],
             "title": "Possible Duplicate Id"
+          },
+          "possible_duplicate_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ACCEPTED_LEDGER",
+                  "BROKER_HISTORY",
+                  "AMENDED_CAPTURE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Possible Duplicate Origin"
           },
           "quantity_effect": {
             "anyOf": [
@@ -2298,6 +2349,11 @@
             "pattern": "^[a-f0-9]{64}$",
             "title": "Review Sha256",
             "type": "string"
+          },
+          "revision": {
+            "default": 0,
+            "title": "Revision",
+            "type": "integer"
           }
         },
         "required": [
@@ -2463,6 +2519,15 @@
             "title": "Kind",
             "type": "string"
           },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
+            "type": "string"
+          },
           "source_sha256": {
             "pattern": "^[a-f0-9]{64}$",
             "title": "Source Sha256",
@@ -2530,6 +2595,15 @@
               "TAX"
             ],
             "title": "Kind",
+            "type": "string"
+          },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
             "type": "string"
           },
           "source_sha256": {
@@ -6241,6 +6315,98 @@
         "title": "CorporateActionRead",
         "type": "object"
       },
+      "CorrectionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Input"
+              }
+            ],
+            "title": "Draft"
+          },
+          "expected_review_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Review Sha256"
+          },
+          "expected_version_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Version Sha256",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version_sha256",
+          "draft",
+          "reason"
+        ],
+        "title": "CorrectionCreate",
+        "type": "object"
+      },
+      "CorrectionPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Input"
+              }
+            ],
+            "title": "Draft"
+          },
+          "expected_version_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Version Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version_sha256",
+          "draft"
+        ],
+        "title": "CorrectionPreview",
+        "type": "object"
+      },
       "CoverageGap": {
         "additionalProperties": false,
         "properties": {
@@ -9381,6 +9547,15 @@
             "title": "Listing Id",
             "type": "string"
           },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
+            "type": "string"
+          },
           "source_sha256": {
             "pattern": "^[a-f0-9]{64}$",
             "title": "Source Sha256",
@@ -9473,6 +9648,15 @@
           "listing_id": {
             "format": "uuid",
             "title": "Listing Id",
+            "type": "string"
+          },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
             "type": "string"
           },
           "source_sha256": {
@@ -21154,6 +21338,146 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HistoricBooking-Input": {
+        "additionalProperties": false,
+        "description": "Net settled base-currency cash; splits instead report new shares per old share.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 16,
+            "gt": 0,
+            "max_digits": 30,
+            "title": "Amount"
+          },
+          "booking_date": {
+            "format": "date",
+            "title": "Booking Date",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "BUY",
+              "SELL",
+              "DIVIDEND",
+              "SPLIT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 10,
+                "ge": 0,
+                "gt": 0,
+                "max_digits": 28
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "kind",
+          "booking_date",
+          "currency",
+          "listing_id",
+          "amount"
+        ],
+        "title": "HistoricBooking",
+        "type": "object"
+      },
+      "HistoricBooking-Output": {
+        "additionalProperties": false,
+        "description": "Net settled base-currency cash; splits instead report new shares per old share.",
+        "properties": {
+          "amount": {
+            "decimal_places": 16,
+            "gt": 0,
+            "max_digits": 30,
+            "title": "Amount",
+            "type": "string"
+          },
+          "booking_date": {
+            "format": "date",
+            "title": "Booking Date",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "BUY",
+              "SELL",
+              "DIVIDEND",
+              "SPLIT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "decimal_places": 10,
+                "ge": 0,
+                "gt": 0,
+                "max_digits": 28,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "kind",
+          "booking_date",
+          "currency",
+          "listing_id",
+          "amount"
+        ],
+        "title": "HistoricBooking",
+        "type": "object"
+      },
       "HistoricalBootstrapCheckpointDiagnosticsRead": {
         "additionalProperties": false,
         "properties": {
@@ -21910,6 +22234,46 @@
           "cutover_at"
         ],
         "title": "HoldingsAuthorityRead",
+        "type": "object"
+      },
+      "HoldingsConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_positions": {
+            "items": {
+              "$ref": "#/components/schemas/CashInput-Input"
+            },
+            "maxItems": 100,
+            "title": "Cash Positions",
+            "type": "array"
+          },
+          "expected_snapshot_id": {
+            "format": "uuid",
+            "title": "Expected Snapshot Id",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionInput-Input"
+            },
+            "maxItems": 1000,
+            "title": "Positions",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_snapshot_id",
+          "reason",
+          "positions",
+          "cash_positions"
+        ],
+        "title": "HoldingsConfirmation",
         "type": "object"
       },
       "ImpliedDriver": {
@@ -29815,6 +30179,15 @@
             "max_digits": 28,
             "title": "Net Cash"
           },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
+            "type": "string"
+          },
           "source_sha256": {
             "pattern": "^[a-f0-9]{64}$",
             "title": "Source Sha256",
@@ -29882,6 +30255,15 @@
             "ge": 0,
             "max_digits": 28,
             "title": "Net Cash",
+            "type": "string"
+          },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
             "type": "string"
           },
           "source_sha256": {
@@ -39945,6 +40327,52 @@
         "title": "Review",
         "type": "object"
       },
+      "RevisionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Output"
+              }
+            ],
+            "title": "Draft"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "recorded_at",
+          "reason",
+          "draft"
+        ],
+        "title": "RevisionRead",
+        "type": "object"
+      },
       "RiskAssessmentEvidenceRead": {
         "additionalProperties": false,
         "properties": {
@@ -43416,6 +43844,11 @@
             "max_digits": 28,
             "title": "Quantity"
           },
+          "settlement_currency_confirmed": {
+            "default": false,
+            "title": "Settlement Currency Confirmed",
+            "type": "boolean"
+          },
           "settlement_date": {
             "anyOf": [
               {
@@ -43427,6 +43860,15 @@
               }
             ],
             "title": "Settlement Date"
+          },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
+            "type": "string"
           },
           "source_sha256": {
             "pattern": "^[a-f0-9]{64}$",
@@ -43546,6 +43988,11 @@
             "title": "Quantity",
             "type": "string"
           },
+          "settlement_currency_confirmed": {
+            "default": false,
+            "title": "Settlement Currency Confirmed",
+            "type": "boolean"
+          },
           "settlement_date": {
             "anyOf": [
               {
@@ -43557,6 +44004,15 @@
               }
             ],
             "title": "Settlement Date"
+          },
+          "source_method": {
+            "default": "SCREENSHOT",
+            "enum": [
+              "SCREENSHOT",
+              "MANUAL"
+            ],
+            "title": "Source Method",
+            "type": "string"
           },
           "source_sha256": {
             "pattern": "^[a-f0-9]{64}$",
@@ -43596,6 +44052,285 @@
           "quantity"
         ],
         "title": "TradeBooking",
+        "type": "object"
+      },
+      "TransactionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureAudit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash_effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Effect"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Output"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Draft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerListingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Output"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Original"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "quantity_effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Effect"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionRead"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "CAPTURE",
+              "IMPORTED",
+              "LEDGER"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_superseded": {
+            "default": false,
+            "title": "Source Superseded",
+            "type": "boolean"
+          },
+          "version_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "id",
+          "source",
+          "revision",
+          "version_sha256",
+          "draft",
+          "listing",
+          "cash_effect",
+          "quantity_effect",
+          "original",
+          "revisions"
+        ],
+        "title": "TransactionDetail",
+        "type": "object"
+      },
+      "TransactionPage": {
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "title": "TransactionPage",
+        "type": "object"
+      },
+      "TransactionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Effect"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/DividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/NetDividendBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/TradeBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/HistoricBooking-Output"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Draft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerListingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "quantity_effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Effect"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "CAPTURE",
+              "IMPORTED",
+              "LEDGER"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_superseded": {
+            "default": false,
+            "title": "Source Superseded",
+            "type": "boolean"
+          },
+          "version_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "id",
+          "source",
+          "revision",
+          "version_sha256",
+          "draft",
+          "listing",
+          "cash_effect",
+          "quantity_effect"
+        ],
+        "title": "TransactionRead",
         "type": "object"
       },
       "UniverseEstimateMomentumRead": {
@@ -52538,6 +53273,16 @@
               "title": "Portfolio Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -53279,6 +54024,69 @@
           }
         },
         "summary": "Get Gain History",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/holding-confirmations": {
+      "post": {
+        "operationId": "confirm_holdings_v1_portfolios__portfolio_id__holding_confirmations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldingsConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Holdings",
         "tags": [
           "Portfolio research"
         ]
@@ -54191,6 +54999,279 @@
           }
         },
         "summary": "Post Accept",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions": {
+      "get": {
+        "operationId": "get_transactions_v1_portfolios__portfolio_id__transactions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Transactions",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions/{transaction_id}": {
+      "get": {
+        "operationId": "get_transaction_v1_portfolios__portfolio_id__transactions__transaction_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Transaction",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions/{transaction_id}/corrections": {
+      "post": {
+        "operationId": "correct_transaction_v1_portfolios__portfolio_id__transactions__transaction_id__corrections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Transaction",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions/{transaction_id}/corrections/preview": {
+      "post": {
+        "operationId": "preview_transaction_correction_v1_portfolios__portfolio_id__transactions__transaction_id__corrections_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Transaction Correction",
         "tags": [
           "Portfolio research"
         ]

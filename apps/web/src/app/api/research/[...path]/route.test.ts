@@ -1027,6 +1027,59 @@ it("forwards a complete holdings confirmation once and validates its receipt", a
   );
 });
 
+it("forwards the owner credential only server-side and binds the holdings receipt to the edit", async () => {
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "test-owner-secret");
+  const path = ["portfolios", id, "holding-confirmations"];
+  const payload = {
+    expected_snapshot_id: "22222222-2222-4222-8222-222222222222",
+    reason: snapshotReceipt.reason,
+    positions: snapshotReceipt.positions,
+    cash_positions: snapshotReceipt.cash_positions,
+  };
+  const submit = () =>
+    POST(
+      new Request(`http://localhost/api/research/${path.join("/")}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Model-Proposal-Token": "untrusted",
+        },
+        body: JSON.stringify(payload),
+      }),
+      context(path),
+    );
+  const upstream = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          ...snapshotReceipt,
+          cash_positions: [{ currency: "USD", balance: "100.2500000000" }],
+        },
+        { status: 201 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        { ...snapshotReceipt, cash_positions: [] },
+        { status: 201 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ detail: "private row data" }, { status: 409 }),
+    );
+  vi.stubGlobal("fetch", upstream);
+  expect((await submit()).status).toBe(201);
+  expect(upstream.mock.calls[0][1].headers["X-Model-Proposal-Token"]).toBe(
+    "test-owner-secret",
+  );
+  expect((await submit()).ok).toBe(false);
+  const stale = await submit();
+  expect(stale.status).toBe(409);
+  expect(await stale.text()).toContain("Refresh and review");
+  expect(upstream).toHaveBeenCalledTimes(3);
+});
+
 const oldApiTimeIssue = {
   type: "datetime_from_date_parsing",
   loc: ["body", "effective_at"],

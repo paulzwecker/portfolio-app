@@ -177,6 +177,21 @@ def target_read(session: Session, revision: TargetRevision) -> s.TargetRead:
     )
 
 
+def current_holdings_snapshot(
+    session: Session, portfolio_id: UUID, cutoff: datetime
+) -> HoldingSnapshot | None:
+    return session.scalar(
+        select(HoldingSnapshot)
+        .where(
+            HoldingSnapshot.portfolio_id == portfolio_id,
+            HoldingSnapshot.effective_at <= cutoff,
+            HoldingSnapshot.recorded_at <= cutoff,
+        )
+        .order_by(HoldingSnapshot.effective_at.desc(), HoldingSnapshot.recorded_at.desc())
+        .limit(1)
+    )
+
+
 def overview(
     session: Session, portfolio_id: UUID, as_of: datetime | None = None
 ) -> s.PortfolioOverview:
@@ -197,16 +212,7 @@ def overview(
             .order_by(HoldingReturnReview.through)
         )
     }
-    snapshot = session.scalar(
-        select(HoldingSnapshot)
-        .where(
-            HoldingSnapshot.portfolio_id == portfolio_id,
-            HoldingSnapshot.effective_at <= cutoff,
-            HoldingSnapshot.recorded_at <= cutoff,
-        )
-        .order_by(HoldingSnapshot.effective_at.desc(), HoldingSnapshot.recorded_at.desc())
-        .limit(1)
-    )
+    snapshot = current_holdings_snapshot(session, portfolio_id, cutoff)
     authority = session.scalar(
         select(PortfolioLedgerPublication)
         .where(

@@ -402,7 +402,47 @@ export function parseBrokerActivity(text: string): BrokerActivityDraft {
       uniqueValue(field(labels.isin));
   }
   const currencyConflict = currencies.size > 1 || currencies.has("?");
-  if (currencyConflict || (dividend && (conversion || netAmounts.length > 1))) {
+  const differentPriceCurrency = field(
+    /(?:execution |trade |unit )?price(?: per share)?|preis(?: pro aktie)?|ausführungskurs|kurs/,
+  )
+    .map(money)
+    .some((quote) => quote?.token && !currencies.has(quote.currency));
+  if (
+    (draft.kind === "BUY" || draft.kind === "SELL") &&
+    (currencyConflict || conversion || differentPriceCurrency)
+  ) {
+    // When the page has two currency legs, only figures explicitly marked in
+    // the broker's settlement currency can be combined. Never convert a quote.
+    const settlement = currencyCode(
+      uniqueValue(field(/settlement currency|abrechnungswährung/)),
+    );
+    const inSettlement = (candidates: string[], extracted: string) =>
+      settlement &&
+      candidates.length === 1 &&
+      money(candidates[0])?.currency === settlement
+        ? extracted
+        : "";
+    const fees = field(labels.totalFees);
+    const taxes = field(labels.totalTaxes);
+    draft.currency = settlement;
+    draft.grossCash = inSettlement(field(labels.gross), draft.grossCash);
+    draft.fees = inSettlement(
+      fees.length ? fees : field(labels.fees),
+      draft.fees,
+    );
+    draft.taxes = inSettlement(
+      taxes.length ? taxes : field(labels.taxes),
+      draft.taxes,
+    );
+    draft.amount = inSettlement(netAmounts, draft.amount);
+    if (!draft.amount) draft.netDirection = "";
+    warnings.add(
+      "The receipt includes a currency conversion or conflicting currency labels. Check all amounts against the broker’s settlement currency.",
+    );
+  } else if (
+    currencyConflict ||
+    (dividend && (conversion || netAmounts.length > 1))
+  ) {
     // A foreign gross dividend and its converted net deposit describe different
     // currency legs. Only the single explicitly denominated payment can stand alone.
     const retainNet =

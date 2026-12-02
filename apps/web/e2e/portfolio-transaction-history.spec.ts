@@ -1,0 +1,198 @@
+import { expect, test } from "@playwright/test";
+import { portfolioFixture } from "./fixtures/portfolio";
+import type { ActivityDraft } from "../src/lib/activity-capture-contracts";
+import { ledgerAnchor } from "./fixtures/ledger";
+
+test("inspect without writes and correct a historical deposit to a withdrawal", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = "**/api/research/portfolios/" + portfolio.id;
+  const id = "20000000-0000-4000-8000-000000000001";
+  const original: ActivityDraft = {
+    source_sha256: "a".repeat(64),
+    source_method: "MANUAL",
+    kind: "DEPOSIT",
+    account_label: "Synthetic account",
+    booking_date: "2026-11-25",
+    amount: "48.25",
+    currency: "EUR",
+  };
+  let draft = original;
+  const saves: {
+    draft: ActivityDraft;
+    reason: string;
+    expected_version_sha256: string;
+    expected_review_sha256: string;
+  }[] = [];
+  const revision = () => saves.length;
+  const row = () => ({
+    portfolio_id: portfolio.id,
+    id,
+    source: "CAPTURE",
+    revision: revision(),
+    version_sha256: (revision() ? "c" : "b").repeat(64),
+    draft,
+    listing: null,
+    cash_effect: revision() ? "-48.25" : "48.25",
+    quantity_effect: null,
+  });
+  const detail = () => ({
+    ...row(),
+    original,
+    revisions: saves.map((s, i) => ({
+      draft: s.draft,
+      reason: s.reason,
+      revision: i + 1,
+      recorded_at: "2026-12-01T10:00:00Z",
+    })),
+  });
+  await page.route("**/api/research/portfolios", (r) =>
+    r.fulfill({ json: [portfolio] }),
+  );
+  await page.route(base + "/activity-captures**", (r) =>
+    r.fulfill({ json: { items: [], has_more: false } }),
+  );
+  await page.route(base + "/ledger/anchor", (r) =>
+    r.fulfill({ json: { ...ledgerAnchor, portfolio_id: portfolio.id } }),
+  );
+  await page.route(base + "/transactions**", (r) => {
+    const req = r.request(),
+      url = new URL(req.url());
+    if (req.method() === "GET")
+      return r.fulfill({
+        json: url.pathname.endsWith("/" + id)
+          ? detail()
+          : { items: [row()], has_more: false },
+      });
+    const body = req.postDataJSON();
+    if (url.pathname.endsWith("/corrections/preview"))
+      return r.fulfill({
+        json: {
+          draft: body.draft,
+          review_sha256: "d".repeat(64),
+          listing: null,
+          cash_effect: "-48.25",
+          quantity_effect: null,
+          existing_id: null,
+          possible_duplicate_id: null,
+        },
+      });
+    expect(url.pathname.endsWith("/" + id + "/corrections")).toBe(true);
+    saves.push(body);
+    draft = body.draft;
+    return r.fulfill({ json: detail() });
+  });
+  await page.goto(
+    "/portfolio/activity?portfolio=" + portfolio.id + "#transaction-history",
+  );
+  const history = page.getByRole("region", { name: "Transaction history" });
+  await expect(history.getByText("+48.25 EUR")).toBeVisible();
+  await history.getByRole("button", { name: /^Inspect Cash deposit/ }).click();
+  await expect(history.getByText("Synthetic account")).toBeVisible();
+  expect(saves).toHaveLength(0);
+  await history.getByRole("button", { name: "Edit transaction" }).click();
+  await history
+    .getByLabel("Reason for correction")
+    .fill("Broker confirmed cash out");
+  await history
+    .getByRole("combobox", { name: "Activity type" })
+    .selectOption("WITHDRAWAL");
+  await history.getByLabel("Cash amount", { exact: true }).fill("48.25");
+  await history.getByRole("button", { name: "Review changes" }).click();
+  await expect(history.getByText("−48.25 EUR")).toBeVisible();
+  expect(saves).toHaveLength(0);
+  await history.getByRole("button", { name: "Save correction" }).click();
+  await expect(
+    history.getByText(/Correction saved · Revision 1/),
+  ).toBeVisible();
+  expect(saves).toHaveLength(1);
+  expect(saves[0]).toMatchObject({
+    expected_version_sha256: "b".repeat(64),
+    expected_review_sha256: "d".repeat(64),
+    reason: "Broker confirmed cash out",
+    draft: {
+      kind: "WITHDRAWAL",
+      source_sha256: original.source_sha256,
+      amount: "48.25",
+    },
+  });
+  await history.getByText("Correction history · 1").click();
+  await expect(history.getByText("Broker confirmed cash out")).toBeVisible();
+  await history.getByText("Original transaction").click();
+  await expect(
+    history.locator("dd").filter({ hasText: /^Cash deposit$/ }),
+  ).toBeVisible();
+});
+
+test("imported bookings preserve their identity and stop on a conflicting correction", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = "**/api/research/portfolios/" + portfolio.id;
+  const id = "20000000-0000-4000-8000-000000000002";
+  const listing = ledgerAnchor.listings[0];
+  const draft = {
+    kind: "BUY",
+    booking_date: "2026-10-01",
+    listing_id: listing.listing_id,
+    currency: "EUR",
+    amount: "200.10",
+    quantity: "2",
+  };
+  const row = {
+    portfolio_id: portfolio.id,
+    id,
+    source: "IMPORTED",
+    revision: 0,
+    version_sha256: "a".repeat(64),
+    draft,
+    listing,
+    cash_effect: "-200.10",
+    quantity_effect: "2",
+  };
+  const writes: unknown[] = [];
+  await page.route("**/api/research/portfolios", (r) =>
+    r.fulfill({ json: [portfolio] }),
+  );
+  await page.route(base + "/activity-captures**", (r) =>
+    r.fulfill({ json: { items: [], has_more: false } }),
+  );
+  await page.route(base + "/transactions**", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({
+        json: new URL(r.request().url()).pathname.endsWith("/" + id)
+          ? { ...row, original: draft, revisions: [] }
+          : { items: [row], has_more: false },
+      });
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 409, json: { detail: "Conflict" } });
+  });
+  await page.goto("/portfolio/activity?portfolio=" + portfolio.id);
+  const history = page.getByRole("region", { name: "Transaction history" });
+  await history.getByRole("button", { name: /^Inspect Buy/ }).click();
+  await history.getByRole("button", { name: "Edit transaction" }).click();
+  await history
+    .getByLabel("Reason for correction")
+    .fill("Correct settled cash");
+  await history.getByLabel("Net cash amount · EUR").fill("210,35");
+  await history.getByRole("button", { name: "Review changes" }).click();
+  await expect(history.getByText("210.35 EUR")).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await history.getByRole("button", { name: "Save correction" }).click();
+  await expect(
+    history.getByRole("button", { name: "Reload transaction" }),
+  ).toBeVisible();
+  expect(writes).toEqual([
+    {
+      expected_version_sha256: row.version_sha256,
+      reason: "Correct settled cash",
+      draft: { ...draft, amount: "210.35" },
+    },
+  ]);
+  await history.getByRole("button", { name: "Reload transaction" }).click();
+  await expect(
+    history.getByRole("button", { name: "Edit transaction" }),
+  ).toBeVisible();
+  expect(writes).toHaveLength(1);
+});

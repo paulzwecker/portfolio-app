@@ -10,6 +10,7 @@ import {
 } from "@/lib/activity-capture-contracts";
 import {
   hasCaptureInReview,
+  hasDifferentSettlementCurrency,
   type SettledActivityDraft,
 } from "./ledger-settled-activity";
 
@@ -46,7 +47,7 @@ export function LedgerCapturePicker({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer text-sm font-medium">
-        Add from approved screenshots
+        Add from saved transactions
       </summary>
       {open &&
         (wrongPortfolio || history.error ? (
@@ -54,14 +55,14 @@ export function LedgerCapturePicker({
             role="alert"
             className="flex items-center gap-2 text-sm text-warning"
           >
-            Could not verify approved screenshots for this portfolio.
+            Could not load this portfolio’s saved transactions.
             <Button type="button" variant="outline" onClick={history.retry}>
               Try again
             </Button>
           </div>
         ) : !items ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Loading screenshots…
+            Loading transactions…
           </p>
         ) : (
           <>
@@ -83,7 +84,9 @@ export function LedgerCapturePicker({
                         <option
                           key={receipt.id}
                           value={receipt.id}
-                          disabled={used}
+                          disabled={
+                            used || hasDifferentSettlementCurrency(receipt)
+                          }
                         >
                           {draft.booking_date} · {draft.kind.toLowerCase()} ·{" "}
                           {receipt.cash_effect} {draft.currency}
@@ -93,6 +96,8 @@ export function LedgerCapturePicker({
                           {draft.broker_reference &&
                             ` · ${draft.broker_reference}`}
                           {used && " · In this review"}
+                          {hasDifferentSettlementCurrency(receipt) &&
+                            " · Needs listing-currency statement"}
                         </option>
                       );
                     })}
@@ -104,6 +109,7 @@ export function LedgerCapturePicker({
                   disabled={
                     disabled ||
                     !selected ||
+                    hasDifferentSettlementCurrency(selected) ||
                     hasCaptureInReview(entries, selected)
                   }
                   onClick={() => {
@@ -120,7 +126,7 @@ export function LedgerCapturePicker({
               <p className="text-sm text-muted-foreground">
                 {offset
                   ? "No older transactions."
-                  : "No approved screenshot transactions yet."}
+                  : "No saved transactions yet."}
               </p>
             )}
             <div className="flex items-center gap-3 text-sm">
@@ -130,7 +136,7 @@ export function LedgerCapturePicker({
                 rel="noopener noreferrer"
                 className="underline underline-offset-4"
               >
-                Capture a screenshot in a new tab
+                Add a transaction in a new tab
               </Link>
               <Button
                 type="button"

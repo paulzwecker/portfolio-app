@@ -2381,9 +2381,7 @@ test("approved screenshot enters a reconciled ledger review without retyping the
   await page
     .getByRole("button", { name: "Add settled activity", exact: true })
     .click();
-  await page
-    .getByText("Add from approved screenshots", { exact: true })
-    .click();
+  await page.getByText("Add from saved transactions", { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Approved transaction", exact: true })
     .selectOption(receipt.id);

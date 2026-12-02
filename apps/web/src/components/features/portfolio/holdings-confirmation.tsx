@@ -8,8 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HoldingSnapshot, Overview } from "@/lib/domain-contracts";
 import { isRecord, isSnapshotRead } from "@/lib/domain-contracts";
 import { date, quantity } from "@/lib/display";
+import { LedgerListingSearch } from "./ledger-listing-search";
+import type { LedgerListingSearchItem } from "./ledger-listings";
 
 const decimalInput = /^\d{1,18}(?:\.\d{1,10})?$/;
+const editValue = (value: string | null) =>
+  value?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1") ?? "";
 const exactInput = (value: string | undefined) =>
   (value ?? "").trim().replace(",", ".");
 
@@ -29,7 +33,7 @@ export function HoldingsConfirmation({
     Object.fromEntries(
       (snapshot?.positions ?? []).map((position) => [
         position.listing_id,
-        position.quantity ?? "",
+        editValue(position.quantity),
       ]),
     ),
   );
@@ -37,10 +41,15 @@ export function HoldingsConfirmation({
     Object.fromEntries(
       (snapshot?.cash_positions ?? []).map((cash) => [
         cash.currency,
-        cash.balance ?? "",
+        editValue(cash.balance),
       ]),
     ),
   );
+  const [addedListings, setAddedListings] = useState<LedgerListingSearchItem[]>(
+    [],
+  );
+  const [showListingSearch, setShowListingSearch] = useState(false);
+  const [newCurrency, setNewCurrency] = useState("");
   const [reason, setReason] = useState(
     "Investor confirmation of current positions and cash.",
   );
@@ -107,13 +116,27 @@ export function HoldingsConfirmation({
   const details = [
     ...overview.companies.flatMap((company) => company.positions),
     ...overview.standalone_positions,
+    ...addedListings,
   ];
+  const positions = [
+    ...completeSnapshot.positions,
+    ...addedListings.map((item) => ({
+      listing_id: item.listing_id,
+      quantity: null,
+    })),
+  ];
+  const cashPositions = Object.keys(cashBalances).map((currency) => ({
+    currency,
+    balance:
+      completeSnapshot.cash_positions.find((row) => row.currency === currency)
+        ?.balance ?? null,
+  }));
   const invalidValues =
-    completeSnapshot.positions.some(
+    positions.some(
       (position) =>
         !decimalInput.test(exactInput(positionQuantities[position.listing_id])),
     ) ||
-    completeSnapshot.cash_positions.some(
+    cashPositions.some(
       (cash) => !decimalInput.test(exactInput(cashBalances[cash.currency])),
     );
 
@@ -128,21 +151,18 @@ export function HoldingsConfirmation({
     setError("");
     try {
       const response = await fetch(
-        `/api/research/portfolios/${encodeURIComponent(overview.portfolio.id)}/holding-snapshots`,
+        `/api/research/portfolios/${encodeURIComponent(overview.portfolio.id)}/holding-confirmations`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            actor: "LOCAL_USER",
+            expected_snapshot_id: completeSnapshot.id,
             reason: reason.trim(),
-            source: "web-holdings-confirmation",
-            effective_at: "now",
-            completeness: "COMPLETE",
-            positions: completeSnapshot.positions.map((position) => ({
+            positions: positions.map((position) => ({
               listing_id: position.listing_id,
               quantity: exactInput(positionQuantities[position.listing_id]),
             })),
-            cash_positions: completeSnapshot.cash_positions.map((cash) => ({
+            cash_positions: cashPositions.map((cash) => ({
               currency: cash.currency,
               balance: exactInput(cashBalances[cash.currency]),
             })),
@@ -152,8 +172,8 @@ export function HoldingsConfirmation({
       const result: unknown = await response.json();
       if (
         !response.ok &&
-        response.status < 500 &&
         isRecord(result) &&
+        (response.status < 500 || result.code === "OWNER_ACCESS_UNAVAILABLE") &&
         typeof result.detail === "string"
       ) {
         setError(result.detail);
@@ -169,7 +189,7 @@ export function HoldingsConfirmation({
       onSaved(result);
     } catch {
       setError(
-        "Could not verify the save. Refresh the portfolio and check the latest confirmation before submitting again.",
+        "Could not verify the save. Your edits are still here. Retry the same confirmation to check its receipt.",
       );
     } finally {
       setPending(false);
@@ -196,7 +216,7 @@ export function HoldingsConfirmation({
             : "Confirmation needed"}
         </Badge>
       </summary>
-      <div className="border-t p-4 sm:p-5">
+      <fieldset disabled={pending} className="min-w-0 border-t p-4 sm:p-5">
         <p className="mb-4 max-w-4xl text-xs leading-5 text-muted-foreground">
           Confirm the quantity of each security and the cash balance in each
           currency. Enter 0 for a position you have closed. Saving records a
@@ -206,7 +226,7 @@ export function HoldingsConfirmation({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Security positions
           </h3>
-          {snapshot.positions.map((position) => {
+          {positions.map((position) => {
             const detail = details.find(
               (item) => item.listing_id === position.listing_id,
             );
@@ -214,16 +234,33 @@ export function HoldingsConfirmation({
               ? `${detail.security_name} · ${detail.ticker} (${detail.venue}) · ${detail.currency ?? "Currency unknown"}`
               : `Unresolved listing ${position.listing_id}`;
             return (
-              <label
+              <div
                 key={position.listing_id}
                 className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(150px,220px)] sm:items-center"
               >
                 <span className="min-w-0">
                   <span className="block font-medium">{label}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Exact listing ID {position.listing_id} · recorded{" "}
-                    {quantity(position.quantity)} shares
+                    {position.quantity === null
+                      ? "New position"
+                      : `Recorded ${quantity(position.quantity)} shares`}
                   </span>
+                  {position.quantity === null && (
+                    <button
+                      type="button"
+                      className="mt-1 text-xs underline"
+                      onClick={() => {
+                        setAddedListings((listings) =>
+                          listings.filter(
+                            (row) => row.listing_id !== position.listing_id,
+                          ),
+                        );
+                        changed();
+                      }}
+                    >
+                      Remove new position
+                    </button>
+                  )}
                 </span>
                 <span>
                   <span className="sr-only">Quantity for {label}</span>
@@ -241,13 +278,37 @@ export function HoldingsConfirmation({
                     className="h-10 w-full rounded-md border bg-background px-3 text-right tabular-nums"
                   />
                 </span>
-              </label>
+              </div>
             );
           })}
-          {snapshot.positions.length === 0 && (
-            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              No security positions were recorded in this complete snapshot.
-            </p>
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={showListingSearch}
+            onClick={() => setShowListingSearch(!showListingSearch)}
+          >
+            {showListingSearch ? "Close listing search" : "Add position"}
+          </Button>
+          {showListingSearch && (
+            <LedgerListingSearch
+              portfolioId={overview.portfolio.id}
+              disabled={pending}
+              onSelect={(item) => {
+                if (
+                  positions.some((row) => row.listing_id === item.listing_id)
+                ) {
+                  setError("This listing already has a quantity field.");
+                  return;
+                }
+                setAddedListings((rows) => [...rows, item]);
+                setPositionQuantities((rows) => ({
+                  ...rows,
+                  [item.listing_id]: "",
+                }));
+                setShowListingSearch(false);
+                changed();
+              }}
+            />
           )}
         </div>
 
@@ -255,16 +316,34 @@ export function HoldingsConfirmation({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Cash balances
           </h3>
-          {snapshot.cash_positions.map((cash) => (
-            <label
+          {cashPositions.map((cash) => (
+            <div
               key={cash.currency}
               className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(150px,220px)] sm:items-center"
             >
               <span>
                 <span className="block font-medium">{cash.currency} cash</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Recorded {quantity(cash.balance)} {cash.currency}
+                  {cash.balance === null
+                    ? "New balance"
+                    : `Recorded ${quantity(cash.balance)} ${cash.currency}`}
                 </span>
+                {cash.balance === null && (
+                  <button
+                    type="button"
+                    className="mt-1 text-xs underline"
+                    onClick={() => {
+                      setCashBalances((current) => {
+                        const next = { ...current };
+                        delete next[cash.currency];
+                        return next;
+                      });
+                      changed();
+                    }}
+                  >
+                    Remove new currency
+                  </button>
+                )}
               </span>
               <span>
                 <span className="sr-only">Cash balance in {cash.currency}</span>
@@ -282,13 +361,39 @@ export function HoldingsConfirmation({
                   className="h-10 w-full rounded-md border bg-background px-3 text-right tabular-nums"
                 />
               </span>
-            </label>
+            </div>
           ))}
-          {snapshot.cash_positions.length === 0 && (
-            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              No cash balances were recorded in this complete snapshot.
-            </p>
-          )}
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-sm">
+              New cash currency
+              <input
+                value={newCurrency}
+                placeholder="EUR"
+                maxLength={3}
+                className="mt-1 block h-10 w-24 rounded-md border bg-background px-3"
+                onChange={(event) =>
+                  setNewCurrency(event.target.value.toUpperCase())
+                }
+              />
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                !/^[A-Z]{3}$/.test(newCurrency) || newCurrency in cashBalances
+              }
+              onClick={() => {
+                setCashBalances((current) => ({
+                  ...current,
+                  [newCurrency]: "",
+                }));
+                setNewCurrency("");
+                changed();
+              }}
+            >
+              Add currency
+            </Button>
+          </div>
         </div>
 
         <label className="mt-5 block text-xs font-medium">
@@ -334,7 +439,7 @@ export function HoldingsConfirmation({
         >
           {pending ? "Saving confirmation…" : "Append confirmed snapshot"}
         </Button>
-      </div>
+      </fieldset>
     </details>
   );
 }

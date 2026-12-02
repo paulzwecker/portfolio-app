@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ImagePlus, LockKeyhole, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ImagePlus,
+  LockKeyhole,
+  PencilLine,
+  X,
+} from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,10 +40,13 @@ type Source = {
 export function ActivityCaptureWorkspace({
   portfolioId,
   portfolioName,
+  baseCurrency,
 }: {
   portfolioId: string;
   portfolioName: string;
+  baseCurrency?: string;
 }) {
+  const [mode, setMode] = useState<"MANUAL" | "SCREENSHOT">("MANUAL");
   const [source, setSource] = useState<Source | null>(null);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -49,6 +59,7 @@ export function ActivityCaptureWorkspace({
   const controller = useRef<AbortController | null>(null);
   const image = useRef<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [manualVersion, setManualVersion] = useState(0);
   const accounts = useResearch(
     `portfolios/${portfolioId}/activity-captures`,
     isActivityHistory,
@@ -126,7 +137,7 @@ export function ActivityCaptureWorkspace({
   );
 
   useEffect(() => {
-    if (source || reading || locked || receipt) return;
+    if (mode !== "SCREENSHOT" || source || reading || locked || receipt) return;
     const paste = (event: ClipboardEvent) => {
       const files = Array.from(event.clipboardData?.items ?? []).filter(
         (item) => item.kind === "file" && item.type.startsWith("image/"),
@@ -142,165 +153,215 @@ export function ActivityCaptureWorkspace({
     };
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
-  }, [source, reading, locked, receipt, read]);
+  }, [mode, source, reading, locked, receipt, read]);
 
+  const accountNames = [
+    ...new Set(
+      accounts.data?.items.map((item) => item.draft.account_label) ?? [],
+    ),
+  ];
+  function onSaved(result: ActivityReceipt, existing: boolean) {
+    setPreviouslySaved(existing);
+    if (mode === "SCREENSHOT") clear();
+    else setManualVersion((previous) => previous + 1);
+    setReceipt(result);
+    setHistoryVersion((value) => value + 1);
+    accounts.retry();
+  }
   return (
     <div className="space-y-7">
       <PageHeader
-        title="Add activity"
+        title="Transactions"
         eyebrow={portfolioName}
         actions={
-          <Button asChild variant="ghost" size="sm">
-            <Link href={`/portfolio?portfolio=${portfolioId}`}>
-              <ArrowLeft aria-hidden="true" />
-              Portfolio
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-1">
+            <Button asChild variant="outline" size="sm">
+              <a href="#transaction-history">View history</a>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/portfolio?portfolio=${portfolioId}`}>
+                <ArrowLeft aria-hidden="true" />
+                Portfolio
+              </Link>
+            </Button>
+          </div>
         }
       />
-      {!source && !reading && !receipt && (
-        <Card
-          className={`border-dashed p-6 text-center sm:p-10 ${dragging ? "border-primary bg-primary/5" : ""}`}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            if (event.dataTransfer.files.length === 1)
-              void read(event.dataTransfer.files[0]);
-            else setError("Choose one screenshot per transaction.");
-          }}
+      <div hidden={Boolean(receipt)} className="space-y-3">
+        <div
+          role="group"
+          aria-label="Transaction entry method"
+          className="inline-flex max-w-full gap-1 rounded-xl border bg-muted/50 p-1"
         >
-          <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <ImagePlus className="size-6" aria-hidden="true" />
-          </div>
-          <h2 className="mt-4 text-xl font-semibold">
-            Import a broker screenshot
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Choose, paste or drop a confirmation for one settled trade, dividend
-            or cash movement.
-          </p>
-          <input
-            ref={fileInput}
-            type="file"
-            accept={activityScreenshotAccept}
-            aria-label="Broker screenshot"
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void read(file);
-            }}
-          />
-          <Button className="mt-4" onClick={() => fileInput.current?.click()}>
+          <Button
+            size="sm"
+            variant={mode === "MANUAL" ? "default" : "ghost"}
+            disabled={locked || reading}
+            aria-pressed={mode === "MANUAL"}
+            onClick={() => setMode("MANUAL")}
+          >
+            <PencilLine aria-hidden="true" />
+            Manual
+          </Button>
+          <Button
+            size="sm"
+            variant={mode === "SCREENSHOT" ? "default" : "ghost"}
+            disabled={locked || reading}
+            aria-pressed={mode === "SCREENSHOT"}
+            onClick={() => setMode("SCREENSHOT")}
+          >
             <ImagePlus aria-hidden="true" />
-            Choose screenshot
+            Screenshot (OCR)
           </Button>
-          <p className="mt-2 text-xs text-muted-foreground">
-            PNG or JPEG · Up to 10 MB
-          </p>
-          <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <LockKeyhole className="size-3.5" aria-hidden="true" />
-            Your image stays on this device.
-          </p>
-        </Card>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-warning">
-          {error}
-        </p>
-      )}
-      {reading && (
-        <Card className="space-y-3 p-5">
-          <p role="status" className="font-medium">
-            Reading your screenshot…
-          </p>
-          <progress
-            aria-label="Reading screenshot"
-            max={1}
-            value={progress || undefined}
-            className="block h-2 w-full accent-primary"
+        </div>
+        <section aria-label="Manual entry" hidden={mode !== "MANUAL"}>
+          <ActivityCaptureReview
+            key={manualVersion}
+            portfolioId={portfolioId}
+            baseCurrency={baseCurrency}
+            accounts={accountNames}
+            onLock={setLocked}
+            onSaved={onSaved}
           />
-          <Button variant="outline" size="sm" onClick={clear}>
-            Cancel
-          </Button>
-        </Card>
-      )}
-      {source && !receipt && (
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <Card className="min-w-0 overflow-hidden lg:sticky lg:top-4">
-            <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-              <h2 className="font-semibold">Original screenshot</h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={locked}
-                onClick={clear}
-              >
-                <X aria-hidden="true" />
-                Remove
-              </Button>
+        </section>
+      </div>
+      <section
+        aria-label="Screenshot entry"
+        hidden={mode !== "SCREENSHOT" || Boolean(receipt)}
+        className="space-y-4"
+      >
+        {!source && !reading && !receipt && (
+          <Card
+            className={`border-dashed p-6 text-center sm:p-10 ${dragging ? "border-primary bg-primary/5" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              if (event.dataTransfer.files.length === 1)
+                void read(event.dataTransfer.files[0]);
+              else setError("Choose one screenshot per transaction.");
+            }}
+          >
+            <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <ImagePlus className="size-6" aria-hidden="true" />
             </div>
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="View full-size broker screenshot on this device"
-              className="block bg-muted/40 p-2 focus-visible:outline-ring"
-            >
-              {/* Local object URL contains private image bytes and must bypass image optimization. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={source.url}
-                alt="Original broker confirmation"
-                className="mx-auto max-h-48 w-auto max-w-full object-contain sm:max-h-72 lg:max-h-[65vh]"
-              />
-            </a>
-          </Card>
-          {source.fields.multiple || source.fields.unsupported ? (
-            <Card className="space-y-3 p-5">
-              <h2 className="text-lg font-semibold">
-                Choose a settled transaction
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {source.fields.multiple
-                  ? "This image contains several transactions. Crop the broker confirmation to a single booking."
-                  : "This confirmation describes an unsupported or unsettled transaction. Use its final booking confirmation."}
-              </p>
-              <Button variant="outline" onClick={clear}>
-                Choose another screenshot
-              </Button>
-            </Card>
-          ) : (
-            <ActivityCaptureReview
-              key={source.hash}
-              portfolioId={portfolioId}
-              hash={source.hash}
-              initial={source.fields}
-              confidence={source.confidence}
-              accounts={[
-                ...new Set(
-                  accounts.data?.items.map(
-                    (item) => item.draft.account_label,
-                  ) ?? [],
-                ),
-              ]}
-              onLock={setLocked}
-              onSaved={(result, existing) => {
-                setPreviouslySaved(existing);
-                clear();
-                setReceipt(result);
-                setHistoryVersion((value) => value + 1);
-                accounts.retry();
+            <h2 className="mt-4 text-xl font-semibold">
+              Import a broker screenshot
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+              Choose, paste or drop a confirmation for one settled trade,
+              dividend or cash movement.
+            </p>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={activityScreenshotAccept}
+              aria-label="Broker screenshot"
+              className="sr-only"
+              tabIndex={-1}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void read(file);
               }}
             />
-          )}
-        </div>
-      )}
+            <Button className="mt-4" onClick={() => fileInput.current?.click()}>
+              <ImagePlus aria-hidden="true" />
+              Choose screenshot
+            </Button>
+            <p className="mt-2 text-xs text-muted-foreground">
+              PNG or JPEG · Up to 10 MB
+            </p>
+            <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <LockKeyhole className="size-3.5" aria-hidden="true" />
+              Your image stays on this device.
+            </p>
+          </Card>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-warning">
+            {error}
+          </p>
+        )}
+        {reading && (
+          <Card className="space-y-3 p-5">
+            <p role="status" className="font-medium">
+              Reading your screenshot…
+            </p>
+            <progress
+              aria-label="Reading screenshot"
+              max={1}
+              value={progress || undefined}
+              className="block h-2 w-full accent-primary"
+            />
+            <Button variant="outline" size="sm" onClick={clear}>
+              Cancel
+            </Button>
+          </Card>
+        )}
+        {source && (
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+            <Card className="min-w-0 overflow-hidden lg:sticky lg:top-4">
+              <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+                <h2 className="font-semibold">Original screenshot</h2>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={locked}
+                  onClick={clear}
+                >
+                  <X aria-hidden="true" />
+                  Remove
+                </Button>
+              </div>
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="View full-size broker screenshot on this device"
+                className="block bg-muted/40 p-2 focus-visible:outline-ring"
+              >
+                {/* Local object URL contains private image bytes and must bypass image optimization. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={source.url}
+                  alt="Original broker confirmation"
+                  className="mx-auto max-h-48 w-auto max-w-full object-contain sm:max-h-72 lg:max-h-[65vh]"
+                />
+              </a>
+            </Card>
+            {source.fields.multiple || source.fields.unsupported ? (
+              <Card className="space-y-3 p-5">
+                <h2 className="text-lg font-semibold">
+                  Choose a settled transaction
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {source.fields.multiple
+                    ? "This image contains several transactions. Crop the broker confirmation to a single booking."
+                    : "This confirmation describes an unsupported or unsettled transaction. Use its final booking confirmation."}
+                </p>
+                <Button variant="outline" onClick={clear}>
+                  Choose another screenshot
+                </Button>
+              </Card>
+            ) : (
+              <ActivityCaptureReview
+                key={source.hash}
+                portfolioId={portfolioId}
+                hash={source.hash}
+                initial={source.fields}
+                confidence={source.confidence}
+                accounts={accountNames}
+                onLock={setLocked}
+                onSaved={onSaved}
+              />
+            )}
+          </div>
+        )}
+      </section>
       {receipt && (
         <Card className="space-y-3 p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
@@ -311,16 +372,27 @@ export function ActivityCaptureWorkspace({
             <ReceiptRow receipt={receipt} />
           </div>
           <p className="text-sm text-muted-foreground">
-            Saved for ledger reconciliation. Your portfolio balances update when
-            you publish a reconciled ledger.
+            {receipt.draft.settlement_currency_confirmed &&
+            receipt.listing?.currency !== receipt.draft.currency
+              ? "The cash movement is recorded in the broker’s settlement currency. Direct ledger import requires a matching listing currency. Confirm the current holdings and cash to update the snapshot."
+              : "This booking is ready for reconciliation. Publish the reconciled ledger or confirm your current holdings and cash to update the portfolio snapshot."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={clear}>Add another screenshot</Button>
+            <Button onClick={() => setReceipt(null)}>
+              Add another transaction
+            </Button>
             <Button asChild variant="outline">
               <Link
                 href={`/portfolio/ledger?portfolio=${portfolioId}#ledger-openings`}
               >
                 Open ledger
+              </Link>
+            </Button>
+            <Button asChild variant="ghost">
+              <Link
+                href={`/portfolio?portfolio=${portfolioId}#holdings-confirmation`}
+              >
+                Confirm holdings &amp; cash
               </Link>
             </Button>
           </div>

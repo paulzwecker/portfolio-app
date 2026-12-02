@@ -157,6 +157,14 @@ import {
   isActivityReceipt,
   sameActivityDraft,
 } from "@/lib/activity-capture-contracts";
+import {
+  isCorrectionPreviewRequest,
+  isCorrectionRequest,
+  isTransactionPage,
+  isTransactionDetail,
+  sameEditableDraft,
+  transactionKinds,
+} from "@/lib/transaction-history";
 import { webAccessRejection } from "@/lib/server-access";
 
 export const dynamic = "force-dynamic";
@@ -197,6 +205,10 @@ const holdingSnapshotsPath = new RegExp(
   `^portfolios/${expectationUuid}/holding-snapshots$`,
   "i",
 );
+const holdingConfirmationPath = new RegExp(
+  `^portfolios/${expectationUuid}/holding-confirmations$`,
+  "i",
+);
 const activitiesPath = new RegExp(
   `^portfolios/${expectationUuid}/activity-captures$`,
   "i",
@@ -207,6 +219,20 @@ const activityReceiptPath = new RegExp(
 );
 const activityPreviewPath = new RegExp(
   `^portfolios/${expectationUuid}/activity-captures/preview$`,
+  "i",
+);
+const transactionBase = `^portfolios/${expectationUuid}/transactions`;
+const transactionsPath = new RegExp(transactionBase + "$", "i");
+const transactionPath = new RegExp(
+  transactionBase + `/${expectationUuid}$`,
+  "i",
+);
+const correctionPath = new RegExp(
+  transactionBase + `/${expectationUuid}/corrections$`,
+  "i",
+);
+const correctionPreviewPath = new RegExp(
+  transactionBase + `/${expectationUuid}/corrections/preview$`,
   "i",
 );
 const ledgerPreviewPath = new RegExp(`^portfolios/${id}/ledger/preview$`);
@@ -265,6 +291,70 @@ function snapshotValidationMessage(data: unknown): string {
   return "Check that every listing and cash currency appears once and has a non-negative balance or quantity.";
 }
 
+function matchesOwnerConfirmation(
+  submitted: unknown,
+  receipt: unknown,
+): boolean {
+  if (
+    !isRecord(submitted) ||
+    !isSnapshotRead(receipt) ||
+    receipt.id === submitted.expected_snapshot_id ||
+    receipt.actor !== "LOCAL_USER" ||
+    receipt.source !== "web-holdings-confirmation" ||
+    receipt.completeness !== "COMPLETE" ||
+    typeof submitted.reason !== "string" ||
+    receipt.reason !== submitted.reason.trim()
+  )
+    return false;
+  function rowsMatch(
+    expected: unknown,
+    saved: unknown[],
+    key: string,
+    amount: string,
+  ) {
+    if (!Array.isArray(expected) || expected.length !== saved.length)
+      return false;
+    const values = new Map<string, string>();
+    for (const row of saved) {
+      if (
+        !isRecord(row) ||
+        typeof row[key] !== "string" ||
+        typeof row[amount] !== "string"
+      )
+        return false;
+      const value = normalizedDecimalText(row[amount]);
+      if (value === null || values.has(row[key].toLowerCase())) return false;
+      values.set(row[key].toLowerCase(), value);
+    }
+    for (const row of expected) {
+      if (
+        !isRecord(row) ||
+        typeof row[key] !== "string" ||
+        typeof row[amount] !== "string" ||
+        values.get(row[key].toLowerCase()) !==
+          normalizedDecimalText(row[amount]) ||
+        !values.delete(row[key].toLowerCase())
+      )
+        return false;
+    }
+    return true;
+  }
+  return (
+    rowsMatch(
+      submitted.positions,
+      receipt.positions,
+      "listing_id",
+      "quantity",
+    ) &&
+    rowsMatch(
+      submitted.cash_positions,
+      receipt.cash_positions,
+      "currency",
+      "balance",
+    )
+  );
+}
+
 function legacySnapshotInstant(
   data: unknown,
   dateHeader: string | null,
@@ -302,7 +392,14 @@ function validWrite(path: string, data: unknown): boolean {
     );
   if (narrativePath.test(path))
     return isInvestmentThesisPublicationResult(data);
-  if (activityPreviewPath.test(path)) return isActivityPreview(data);
+  if (correctionPath.test(path))
+    return (
+      isTransactionDetail(data) &&
+      data.id === path.split("/")[3].toLowerCase() &&
+      data.portfolio_id === path.split("/")[1].toLowerCase()
+    );
+  if (correctionPreviewPath.test(path) || activityPreviewPath.test(path))
+    return isActivityPreview(data);
   if (activitiesPath.test(path))
     return (
       isActivityReceipt(data) &&
@@ -432,7 +529,7 @@ function validWrite(path: string, data: unknown): boolean {
   if (path.endsWith("/revisions")) return isFinancialModelRevisionDetail(data);
   if (path === "ranking-runs") return isRankingRun(data);
   if (path === "execution-pace-runs") return isExecutionPaceRun(data);
-  if (holdingSnapshotsPath.test(path))
+  if (holdingSnapshotsPath.test(path) || holdingConfirmationPath.test(path))
     return (
       isSnapshotRead(data) &&
       data.portfolio_id === path.split("/")[1].toLowerCase()
@@ -447,6 +544,19 @@ function validRead(path: string, data: unknown): boolean {
     return (
       isModelNarrative(data) &&
       data.model_id === path.split("/")[1].toLowerCase()
+    );
+  if (transactionsPath.test(path))
+    return (
+      isTransactionPage(data) &&
+      data.items.every(
+        (row) => row.portfolio_id === path.split("/")[1].toLowerCase(),
+      )
+    );
+  if (transactionPath.test(path))
+    return (
+      isTransactionDetail(data) &&
+      data.id === path.split("/")[3].toLowerCase() &&
+      data.portfolio_id === path.split("/")[1].toLowerCase()
     );
   if (activityReceiptPath.test(path))
     return (
@@ -713,6 +823,15 @@ async function proxy(request: Request, path: string[]) {
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
     !activitiesPath.test(joined) &&
+    !(request.method === "POST" && holdingConfirmationPath.test(joined)) &&
+    !(
+      request.method === "GET" &&
+      (transactionsPath.test(joined) || transactionPath.test(joined))
+    ) &&
+    !(
+      request.method === "POST" &&
+      (correctionPath.test(joined) || correctionPreviewPath.test(joined))
+    ) &&
     !(request.method === "GET" && activityReceiptPath.test(joined)) &&
     !(request.method === "POST" && activityPreviewPath.test(joined)) &&
     !capturePath.test(joined) &&
@@ -747,12 +866,29 @@ async function proxy(request: Request, path: string[]) {
         { detail: "Unexpected narrative filter." },
         { status: 400, headers },
       );
-    if (activitiesPath.test(joined) && request.method === "GET") {
+    if (
+      (transactionPath.test(joined) ||
+        correctionPath.test(joined) ||
+        correctionPreviewPath.test(joined)) &&
+      search.size
+    ) {
+      return Response.json(
+        { detail: "Unexpected transaction filter." },
+        { status: 400, headers },
+      );
+    }
+    if (
+      (activitiesPath.test(joined) || transactionsPath.test(joined)) &&
+      request.method === "GET"
+    ) {
       for (const [key, value] of search.entries()) {
         const bounded =
           key === "limit"
             ? /^[1-9]\d?$|^100$/.test(value)
-            : key === "offset" && /^(?:0|[1-9]\d{0,7})$/.test(value);
+            : (key === "offset" && /^(?:0|[1-9]\d{0,7})$/.test(value)) ||
+              (transactionsPath.test(joined) &&
+                key === "kind" &&
+                Object.hasOwn(transactionKinds, value));
         if (!bounded || search.getAll(key).length !== 1)
           return Response.json(
             { detail: "Invalid activity page." },
@@ -1142,7 +1278,8 @@ async function proxy(request: Request, path: string[]) {
           joined.includes("candidate-pipeline") ||
           joined.startsWith("research-queue/")
             ? 500_000
-            : holdingSnapshotsPath.test(joined)
+            : holdingSnapshotsPath.test(joined) ||
+                holdingConfirmationPath.test(joined)
               ? 128_000
               : 5_000)
       )
@@ -1176,6 +1313,9 @@ async function proxy(request: Request, path: string[]) {
               { status: 422, headers },
             );
           if (
+            (correctionPreviewPath.test(joined) &&
+              !isCorrectionPreviewRequest(submitted)) ||
+            (correctionPath.test(joined) && !isCorrectionRequest(submitted)) ||
             (activityPreviewPath.test(joined) && !isActivityDraft(submitted)) ||
             (activitiesPath.test(joined) && !isActivityApproval(submitted))
           )
@@ -1200,6 +1340,11 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     const apiAccessToken = process.env.API_ACCESS_TOKEN;
+    const ownerPortfolioWrite =
+      request.method === "POST" &&
+      (holdingConfirmationPath.test(joined) ||
+        activitiesPath.test(joined) ||
+        correctionPath.test(joined));
     const modelProposalReview =
       (request.method === "POST" &&
         (narrativePath.test(joined) || investorAgentPath.test(joined))) ||
@@ -1226,6 +1371,19 @@ async function proxy(request: Request, path: string[]) {
     if (process.env.NODE_ENV === "production" && !apiAccessToken) {
       throw new Error("API_ACCESS_TOKEN is missing.");
     }
+    if (
+      ownerPortfolioWrite &&
+      process.env.NODE_ENV === "production" &&
+      !modelProposalReviewerToken
+    ) {
+      return Response.json(
+        {
+          code: "OWNER_ACCESS_UNAVAILABLE",
+          detail: "Portfolio owner access is not configured on the web server.",
+        },
+        { status: 503, headers },
+      );
+    }
     if (modelProposalReview && !modelProposalReviewerToken) {
       return Response.json(
         { detail: "Model proposal reviewer access is not configured." },
@@ -1244,7 +1402,8 @@ async function proxy(request: Request, path: string[]) {
       headers: {
         "Content-Type": "application/json",
         ...(apiAccessToken ? { "X-API-Access-Token": apiAccessToken } : {}),
-        ...(modelProposalReview && modelProposalReviewerToken
+        ...((modelProposalReview || ownerPortfolioWrite) &&
+        modelProposalReviewerToken
           ? { "X-Model-Proposal-Token": modelProposalReviewerToken }
           : {}),
         ...(observationProposalReview && observationReviewerToken
@@ -1257,7 +1416,9 @@ async function proxy(request: Request, path: string[]) {
         releaseCheck.test(joined) ||
           (investorAgentPath.test(joined) && request.method === "POST")
           ? 90000
-          : earningsBatchPath.test(joined) || joined.endsWith("/decisions")
+          : ownerPortfolioWrite ||
+              earningsBatchPath.test(joined) ||
+              joined.endsWith("/decisions")
             ? 30000
             : 6000,
       ),
@@ -1286,6 +1447,43 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     if (!response.ok) {
+      if (holdingConfirmationPath.test(joined)) {
+        if (
+          response.status === 503 &&
+          isRecord(data) &&
+          data.detail ===
+            "Model proposal reviewer authentication is not configured."
+        ) {
+          return Response.json(
+            {
+              code: "OWNER_ACCESS_UNAVAILABLE",
+              detail: "Portfolio owner access is not configured on the API.",
+            },
+            { status: 503, headers },
+          );
+        }
+        const messages: Record<number, string> = {
+          401: "The API rejected the app’s owner credentials. Check the server-side access configuration.",
+          403: "The production holdings write target could not be verified. Your changes have been kept in this form.",
+          404:
+            isRecord(data) && data.detail === "Not Found"
+              ? "Holdings confirmation is unavailable on the active API release."
+              : "The portfolio or a listing is unavailable. Refresh and review the current positions.",
+          409: "Holdings or their source changed. Refresh and review the current positions before confirming again.",
+          422: snapshotValidationMessage(data),
+        };
+        return Response.json(
+          {
+            detail:
+              messages[response.status] ??
+              "Could not verify the save. You can retry the same confirmation.",
+          },
+          {
+            status: response.status in messages ? response.status : 503,
+            headers,
+          },
+        );
+      }
       if (investorAgentPath.test(joined)) {
         const statuses = [400, 401, 403, 404, 409, 422, 503];
         return Response.json(
@@ -1347,6 +1545,26 @@ async function proxy(request: Request, path: string[]) {
               ? "The release window closed or the accepted model changed. Refresh this review."
               : "The evidence, accepted model or previous decision changed. Refresh this review.";
         return Response.json({ detail }, { status: response.status, headers });
+      }
+      if (
+        (correctionPath.test(joined) || correctionPreviewPath.test(joined)) &&
+        response.status === 409
+      ) {
+        const upstream = isRecord(data) ? data.detail : null;
+        const duplicate =
+          upstream ===
+            "This broker reference already belongs to another transaction" ||
+          upstream ===
+            "This correction matches another transaction. Review transaction history";
+        return Response.json(
+          {
+            code: duplicate ? "DUPLICATE" : "RELOAD",
+            detail: duplicate
+              ? "This correction matches another saved transaction."
+              : "Reload the transaction to review its latest version.",
+          },
+          { status: 409, headers },
+        );
       }
       if (activitiesPath.test(joined) || activityPreviewPath.test(joined)) {
         const messages: Record<number, string> = {
@@ -1414,6 +1632,8 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (holdingConfirmationPath.test(joined) &&
+        !matchesOwnerConfirmation(submitted, data)) ||
       (request.method === "POST" &&
         narrativePath.test(joined) &&
         (!isRecord(submitted) ||
@@ -1423,6 +1643,23 @@ async function proxy(request: Request, path: string[]) {
           data.revision.security_id !== submitted.security_id ||
           data.revision.external_revision_id !==
             submitted.external_revision_id)) ||
+      (transactionsPath.test(joined) &&
+        (!isTransactionPage(data) ||
+          data.items.length > Number(url.searchParams.get("limit") ?? 100) ||
+          (search.has("kind") &&
+            data.items.some(
+              (row) => row.draft.kind !== search.get("kind"),
+            )))) ||
+      (correctionPreviewPath.test(joined) &&
+        (!isCorrectionPreviewRequest(submitted) ||
+          !isActivityPreview(data) ||
+          !sameActivityDraft(submitted.draft, data.draft))) ||
+      (correctionPath.test(joined) &&
+        (!isCorrectionRequest(submitted) ||
+          !isTransactionDetail(data) ||
+          data.version_sha256 === submitted.expected_version_sha256 ||
+          data.revisions.at(-1)?.reason !== submitted.reason.trim() ||
+          !sameEditableDraft(submitted.draft, data.draft))) ||
       (activityPreviewPath.test(joined) &&
         (!isActivityDraft(submitted) ||
           !isActivityPreview(data) ||

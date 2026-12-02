@@ -12,6 +12,8 @@ from test_database_write_target import (
 )
 
 from portfolio_api.database_write_target import (
+    ACTIVITY_WRITE_OPERATION,
+    HOLDINGS_CONFIRMATION_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
     DatabaseWriteTargetError,
     WriteOperationKind,
@@ -22,7 +24,15 @@ from portfolio_api.database_write_target import (
 OPERATION = "reviewer_model_narrative"
 
 
-@pytest.mark.parametrize("operation", [OPERATION, INVESTOR_AGENT_WRITE_OPERATION])
+@pytest.mark.parametrize(
+    "operation",
+    [
+        OPERATION,
+        INVESTOR_AGENT_WRITE_OPERATION,
+        HOLDINGS_CONFIRMATION_WRITE_OPERATION,
+        ACTIVITY_WRITE_OPERATION,
+    ],
+)
 def test_reviewed_operation_requires_exact_production_target_and_scope(
     monkeypatch: pytest.MonkeyPatch,
     operation: str,

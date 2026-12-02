@@ -1,16 +1,17 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
+from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
 from pydantic import SecretStr
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.engine import Engine
 
-from portfolio_api.domain.models import Company
+from portfolio_api.domain.models import Company, Portfolio, PortfolioTransactionCorrection
 from portfolio_api.migrations import alembic_config, expected_heads
 from portfolio_api.production_migration_preflight import (
     PRODUCTION_BASE_REVISION,
@@ -365,6 +366,7 @@ def test_release_at_repository_head_skips_migration() -> None:
         (set(), {RELEASE_HEAD}),
         ({"b16d4f8a2c91"}, {RELEASE_HEAD}),
         ({"f8194e6c2ad0"}, {RELEASE_HEAD}),
+        ({"aa72d8c31e50"}, {RELEASE_HEAD}),
         ({PRODUCTION_BASE_REVISION}, {"another-head"}),
         ({"unreviewed"}, {RELEASE_HEAD}),
     ],
@@ -384,7 +386,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/aa72d8c31e50->e723f4c18b90"
+        "ep-floral-cake-bae16liy/neondb/e723f4c18b90->f091ba712c63"
     )
 
 
@@ -676,8 +678,8 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "aa72d8c31e50"
-    assert RELEASE_HEAD == "e723f4c18b90"
+    assert PRODUCTION_BASE_REVISION == "e723f4c18b90"
+    assert RELEASE_HEAD == "f091ba712c63"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
@@ -697,15 +699,15 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
     [
         ({"companies": 3}, "missing_or_populated"),
         (
-            {"companies": 3, "investor_agent_runs": 1},
+            {"companies": 3, "portfolio_transaction_corrections": 1},
             "missing_or_populated",
         ),
         (
-            {"companies": 2, "investor_agent_runs": 0},
+            {"companies": 2, "portfolio_transaction_corrections": 0},
             "original_table_counts_changed",
         ),
         (
-            {"other": 3, "investor_agent_runs": 0},
+            {"other": 3, "portfolio_transaction_corrections": 0},
             "original_table_counts_changed",
         ),
     ],
@@ -717,15 +719,15 @@ def test_additive_readback_detects_changed_inventory(
         _verify_additive_inventory(post_counts, _inventory_fingerprint({"companies": 3}))
 
 
-def test_agent_migration_preserves_existing_broker_receipts() -> None:
-    original = {"companies": 3, "portfolio_activity_captures": 2}
+@pytest.mark.parametrize("changed_table", ["portfolio_activity_captures", "investor_agent_runs"])
+def test_transaction_migration_preserves_existing_receipts(changed_table: str) -> None:
+    original = {"companies": 3, "portfolio_activity_captures": 2, "investor_agent_runs": 4}
     fingerprint = _inventory_fingerprint(original)
-    _verify_additive_inventory({**original, "investor_agent_runs": 0}, fingerprint)
+    after = {**original, "portfolio_transaction_corrections": 0}
+    _verify_additive_inventory(after, fingerprint)
+    after[changed_table] -= 1
     with pytest.raises(ProductionMigrationPreflightError, match="original_table_counts_changed"):
-        _verify_additive_inventory(
-            {"companies": 3, "portfolio_activity_captures": 1, "investor_agent_runs": 0},
-            fingerprint,
-        )
+        _verify_additive_inventory(after, fingerprint)
 
 
 def test_release_requires_a_populated_recovery_before_contacting_neon(
@@ -743,7 +745,7 @@ def test_release_requires_a_populated_recovery_before_contacting_neon(
 
 
 @pytest.mark.integration
-def test_additive_agent_transition_preserves_populated_inventory_and_is_retryable(
+def test_transaction_correction_migration_preserves_populated_inventory_and_is_retryable(
     postgres_engine: Engine,
 ) -> None:
     config = alembic_config()
@@ -775,3 +777,36 @@ def test_additive_agent_transition_preserves_populated_inventory_and_is_retryabl
         )
         with pytest.raises(ProductionMigrationPreflightError, match="immutability_triggers"):
             _check_earnings_triggers(connection)
+
+
+@pytest.mark.integration
+def test_downgrade_preserves_recorded_transaction_corrections(postgres_engine: Engine) -> None:
+    with postgres_engine.begin() as connection:
+        portfolio_id = connection.execute(
+            insert(Portfolio)
+            .values(name="Synthetic account", base_currency="EUR")
+            .returning(Portfolio.id)
+        ).scalar_one()
+        correction_id = connection.execute(
+            insert(PortfolioTransactionCorrection)
+            .values(
+                portfolio_id=portfolio_id,
+                transaction_id=uuid4(),
+                revision=1,
+                previous_version_sha256="a" * 64,
+                reason="Synthetic deposit correction",
+                original_draft={"kind": "DEPOSIT", "amount": "5"},
+                draft={"kind": "DEPOSIT", "amount": "6"},
+            )
+            .returning(PortfolioTransactionCorrection.id)
+        ).scalar_one()
+    config = alembic_config()
+    with (
+        pytest.raises(RuntimeError, match="Transaction amendments remain"),
+        postgres_engine.begin() as connection,
+    ):
+        config.attributes["connection"] = connection
+        command.downgrade(config, PRODUCTION_BASE_REVISION)
+    assert _current_heads(postgres_engine) == {RELEASE_HEAD}
+    with postgres_engine.connect() as connection:
+        assert connection.scalar(select(PortfolioTransactionCorrection.id)) == correction_id

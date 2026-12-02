@@ -8,7 +8,7 @@ The [in-app investor agents](docs/investor-agents.md) connect an accepted model 
 
 The [model narrative](docs/model-narrative.md) links a sourced investment condition to a specific assumption on an accepted revision. A change to either side gives the investor a reason to revisit the other. Release verification includes both directions and the reviewer’s decision.
 
-[Broker screenshot capture](docs/portfolio-ledger.md#capture-a-broker-transaction) adds a reviewed activity inbox for trades, dividends, cash movements, fees and taxes. An approved receipt can be brought into ledger reconciliation. Production rollout requires the earnings schema first, followed by the new receipt table and schema readback.
+[Portfolio transactions and cash](docs/portfolio-ledger.md#capture-a-broker-transaction) pairs manual and screenshot entry with duplicate review, signed account cash movements and editable transaction history. The owner can also confirm current balances against a specific observed snapshot. Release requires the corrections schema and verification of authenticated readback.
 
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
 

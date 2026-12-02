@@ -282,3 +282,64 @@ describe("unresolved or incompatible inputs", () => {
     ).toMatchObject({ unsupported: true, kind: "", grossCash: "" });
   });
 });
+
+describe("broker trade settlement currency", () => {
+  it("keeps explicitly booked EUR amounts while withholding gross and charges on other legs", () => {
+    expect(
+      parseBrokerActivity(`Buy
+Booking date: 2026-12-01
+Settlement currency: EUR
+Trade price: USD 130.00
+Quantity: 2
+Gross amount: USD 260.00
+Fees: EUR 1.50
+Taxes: 0.00
+Net debit: EUR 251.50
+Exchange rate: 1.04`),
+    ).toMatchObject({
+      kind: "BUY",
+      activityDate: "2026-12-01",
+      quantity: "2",
+      currency: "EUR",
+      fees: "1.50",
+      grossCash: "",
+      taxes: "",
+      amount: "251.50",
+      netDirection: "DEBIT",
+    });
+  });
+  it("never relabels an unqualified gross when the price and booked cash currencies differ", () => {
+    expect(
+      parseBrokerActivity(`Buy
+Settlement currency: EUR
+Price per share: USD 130.00
+Gross amount: 260.00
+Fees: EUR 1.50
+Net debit: EUR 251.50`),
+    ).toMatchObject({
+      kind: "BUY",
+      currency: "EUR",
+      grossCash: "",
+      fees: "1.50",
+      amount: "251.50",
+    });
+  });
+  it("requires manual cash fields when there is a conversion without a settlement currency", () => {
+    expect(
+      parseBrokerActivity(`Sell
+Quantity: 2
+Gross amount: 260.00
+Fees: 1.50
+Net credit: EUR 251.50
+Exchange rate: 1.04`),
+    ).toMatchObject({
+      kind: "SELL",
+      quantity: "2",
+      currency: "",
+      grossCash: "",
+      fees: "",
+      amount: "",
+      netDirection: "",
+    });
+  });
+});

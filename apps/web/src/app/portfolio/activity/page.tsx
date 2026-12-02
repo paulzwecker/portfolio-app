@@ -7,10 +7,10 @@ import { PortfolioRoute } from "@/components/features/portfolio/portfolio-route"
 export default function ActivityPage() {
   return (
     <PortfolioRoute
-      title="Add activity"
+      title="Transactions"
       empty={
         <PageHeader
-          title="Add activity"
+          title="Transactions"
           description="Create a portfolio before recording broker activity."
         />
       }
@@ -20,6 +20,7 @@ export default function ActivityPage() {
           key={portfolio.id}
           portfolioId={portfolio.id}
           portfolioName={portfolio.name}
+          baseCurrency={portfolio.base_currency}
         />
       )}
     </PortfolioRoute>
