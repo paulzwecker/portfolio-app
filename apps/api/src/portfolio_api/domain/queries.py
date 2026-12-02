@@ -576,14 +576,15 @@ def _fx_rate_details(
     as_of = as_of.astimezone(UTC)
     cutoff = cutoff.astimezone(UTC)
     age_as_of = (cutoff.date() - as_of.date()).days
-    if age_as_of > 5:
+    if age_as_of > FRESH_DAYS:
         return None, None
     effective_cutoff = min(as_of, cutoff)
-    rows = session.scalars(
+    oldest_date = as_of.date() - timedelta(days=FRESH_DAYS)
+    fx = session.scalar(
         select(FxObservation)
         .where(
             FxObservation.effective_at <= effective_cutoff,
-            FxObservation.effective_at >= effective_cutoff - timedelta(days=FRESH_DAYS),
+            FxObservation.effective_at >= datetime.combine(oldest_date, time.min, UTC),
             FxObservation.recorded_at <= cutoff,
             or_(FxObservation.observed_at.is_(None), FxObservation.observed_at <= cutoff),
             FxObservation.data_quality == "PASS",
@@ -600,18 +601,12 @@ def _fx_rate_details(
         )
         .order_by(FxObservation.effective_at.desc(), FxObservation.recorded_at.desc())
         .limit(1)
-    ).all()
-    for fx in rows:
-        fx_effective_date = fx.effective_at.astimezone(UTC).date()
-        if (as_of.date() - fx_effective_date).days < 0 or (
-            as_of.date() - fx_effective_date
-        ).days > 5:
-            continue
-        if fx.base_currency == source and fx.quote_currency == target:
-            return fx.rate, fx.effective_at
-        if fx.base_currency == target and fx.quote_currency == source:
-            return Decimal(1) / fx.rate, fx.effective_at
-    return None, None
+    )
+    if fx is None:
+        return None, None
+    if fx.base_currency == source:
+        return fx.rate, fx.effective_at
+    return Decimal(1) / fx.rate, fx.effective_at
 
 
 def _valuation_sync_status(

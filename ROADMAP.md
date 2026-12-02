@@ -38,6 +38,11 @@ November 29 accepted all 22 listing responses. Corporate-action review is tracke
 independently. The v1 milestone adds a separate daily ECB job scoped to the same
 portfolio's held currencies and cash. See [market data](docs/market-data.md).
 
+The December 2 valuation check traced 20 missing inputs to two dated FX rates
+that expired early on their fifth calendar day. The correction aligns the
+valuation cutoff with the documented UTC date rule. A manual catch-up can run
+independently of the evening close. Verify both jobs against stored market dates.
+
 [Portfolio filing history](docs/portfolio-filing-history.md) covers three reporting periods for each of 21 companies. The staged backfill includes 63 reports, 54,521 numeric occurrences and 126 cited management passages. A PostgreSQL rehearsal imported 20,163 canonical SEC historical observations and verified rollback and replay. Production publication is part of the combined v1 release.
 
 The v1 branch adds Booking's March, June and September 2026 10-Q inspections.

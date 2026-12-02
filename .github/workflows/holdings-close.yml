@@ -59,11 +59,14 @@ jobs:
           : "${DATABASE_URL:?Missing worker connection}"
           : "${NEON_API_KEY:?Missing target verification key}"
           args=(--scope market-data --portfolio-id "$PORTFOLIO_ID")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--refresh-slot "holdings-dispatch-${GITHUB_RUN_ID}")
+          elif [[ "$REFRESH_SCOPE" == prices ]]; then
+            args+=(--refresh-slot holdings-close)
+          fi
           if [[ "$REFRESH_SCOPE" == fx ]]; then
             export FX_PROVIDER=ECB_REFERENCE
             args+=(--holdings-fx-only)
-          else
-            args+=(--refresh-slot holdings-close)
           fi
           apps/api/.venv/bin/python -m portfolio_api.cloud_cron "${args[@]}"
       - name: Wake the portfolio API for enrolled analyses

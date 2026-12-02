@@ -177,6 +177,7 @@ def run_cloud_incremental_refresh(
                 end_date=end,
                 run_date=end,
                 lookback_days=7,
+                market_refresh_slot=refresh_slot,
             )
         if not listing_ids:
             return {"status": "NOT_APPLICABLE", "phase": "PREFLIGHT_EMPTY"}

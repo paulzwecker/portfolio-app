@@ -119,18 +119,24 @@ def test_ecb_scheduled_persistence_replay_incremental_and_provider_identity(
         "fx_pair_filter": {("USD", "EUR"), ("DKK", "EUR")},
     }
     with Session(postgres_engine) as session:
-        initial = run_scheduled(session, settings, **options)
+        manual_slot = "holdings-dispatch-123"
+        initial = run_scheduled(session, settings, market_refresh_slot=manual_slot, **options)
         session.commit()
         assert initial["status"] == "COMPLETE", initial
         assert session.scalar(select(func.count()).select_from(FxObservation)) == 2
-        again = run_scheduled(session, settings, **options)
+        again = run_scheduled(session, settings, market_refresh_slot=manual_slot, **options)
         assert again["domains"][0]["idempotent_reuse"]
         assert len(calls) == 2
+        closing = run_scheduled(session, settings, **options)
+        assert closing["status"] == "COMPLETE"
+        assert not closing["domains"][0]["idempotent_reuse"]
+        assert len(calls) == 4
+        assert session.scalar(select(func.count()).select_from(FxObservation)) == 2
         options.update(start_date=None, end_date=date(2026, 11, 10), run_date=date(2026, 11, 10))
         incremental = run_scheduled(session, settings, **options)
         session.commit()
         assert incremental["status"] == "COMPLETE", incremental
-        assert len(calls) == 4
+        assert len(calls) == 6
         assert calls[-1].start_date == date(2026, 11, 6)
         assert session.scalar(select(func.count()).select_from(FxObservation)) == 4
         assert set(session.scalars(select(FxObservation.provider))) == {ECB_PROVIDER_ID}
