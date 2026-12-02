@@ -33,6 +33,7 @@ function migration(revision, parents = "None") {
   };
 }
 const files = [migration("base"), migration("next", '"base"')];
+const outsideActions = { ...process.env, GITHUB_ACTIONS: "false" };
 
 test("repository configuration cannot override the operator's Vercel release gate", () => {
   assert.doesNotThrow(() => validateVercelConfig({ framework: "nextjs" }));
@@ -202,6 +203,7 @@ test("CLI review and deploy use standard exit semantics without cloud access", (
     spawnSync(process.execPath, ["scripts/deployment/schema-gate.mjs", mode], {
       cwd: root,
       encoding: "utf8",
+      env: outsideActions,
     });
   const review = run("review");
   assert.equal(review.status, 0);
@@ -301,27 +303,55 @@ test("the actual Vercel hook and CI gate agree on missing, pending and promoted 
     const manifest = path.join(scriptDir, "production-schema.json");
     const config = path.join(web, "vercel.json");
     writeFileSync(config, JSON.stringify({ framework: "nextjs" }));
-    const ci = (mode) =>
+    const summary = path.join(temp, "actions-summary.md");
+    const runCI = (mode) =>
       spawnSync(
         process.execPath,
         [path.join(scriptDir, "schema-gate.mjs"), mode],
-        { cwd: temp },
-      ).status;
+        {
+          cwd: temp,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            GITHUB_ACTIONS: "true",
+            GITHUB_STEP_SUMMARY: summary,
+          },
+        },
+      );
+    const ci = (mode) => runCI(mode).status;
     const hook = (environment) =>
       spawnSync(shell, ["-c", command], {
         cwd: web,
-        env: { ...process.env, VERCEL_ENV: environment },
+        env: { ...outsideActions, VERCEL_ENV: environment },
       }).status;
     assert.equal(ci("review"), 1);
     assert.equal(ci("deploy"), 1);
     assert.equal(hook("production"), 0);
     assert.equal(hook("preview"), 1);
+    assert.equal(existsSync(summary), false);
     writeFileSync(manifest, JSON.stringify(attestation()));
-    assert.equal(ci("review"), 0);
-    assert.equal(ci("deploy"), 1);
+    for (const [mode, annotation, status] of [
+      ["review", "warning", 0],
+      ["deploy", "error", 1],
+    ]) {
+      writeFileSync(summary, "Previous summary\n");
+      const observed = runCI(mode);
+      assert.equal(observed.status, status);
+      assert.equal(JSON.parse(observed.stdout).status, "MIGRATION_REQUIRED");
+      assert.match(observed.stderr, new RegExp(`::${annotation} title=`));
+      const report = readFileSync(summary, "utf8");
+      assert.match(report, /^Previous summary\n/);
+      assert.match(report, /Attested: base\. Required: next\./);
+      assert.match(report, /Pending revisions: `next`/);
+      assert.match(report, /docs\/deployment-and-migrations\.md/);
+    }
     assert.equal(hook("production"), 0);
     writeFileSync(manifest, JSON.stringify(attestation("next")));
-    assert.equal(ci("deploy"), 0);
+    writeFileSync(summary, "");
+    const promoted = runCI("deploy");
+    assert.equal(promoted.status, 0);
+    assert.doesNotMatch(promoted.stderr, /::(warning|error)/);
+    assert.equal(readFileSync(summary, "utf8"), "");
     assert.equal(hook("production"), 1);
     writeFileSync(config, JSON.stringify({ ignoreCommand: "exit 1" }));
     assert.equal(ci("review"), 1);

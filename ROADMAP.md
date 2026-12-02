@@ -10,6 +10,11 @@ The [model narrative](docs/model-narrative.md) links a sourced investment condit
 
 [Portfolio transactions and cash](docs/portfolio-ledger.md#capture-a-broker-transaction) pairs manual and screenshot entry with duplicate review, signed account cash movements and editable transaction history. The owner can also confirm current balances against a specific observed snapshot. Release requires the corrections schema and verification of authenticated readback.
 
+PR #93 passed its three review checks. Its main push stopped at the schema gate
+with one pending migration for transaction correction history. Follow the
+[transaction corrections release procedure](docs/deployment-and-migrations.md#release-transaction-corrections)
+and verify the subsequent attestation commit on main.
+
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
 
 The financial-model workspace adds **Portfolio → Models** as a starting point for

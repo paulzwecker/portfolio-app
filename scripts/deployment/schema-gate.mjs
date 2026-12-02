@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -181,6 +181,38 @@ export function commandExitCode(mode, result) {
   return 1;
 }
 
+function reportPendingMigration(mode, result) {
+  if (
+    process.env.GITHUB_ACTIONS !== "true" ||
+    result.status !== "MIGRATION_REQUIRED"
+  )
+    return;
+
+  const review = mode === "review";
+  const message = review
+    ? "PR checks can pass while production still requires a verified schema release."
+    : "Production deployment is blocked until the schema is verified and its attestation is promoted.";
+  const revisions = `Attested: ${result.attested_revision}. Required: ${result.repository_head}.`;
+  process.stderr.write(
+    `::${review ? "warning" : "error"} title=Production schema release required::${message} ${revisions} See the job summary.\n`,
+  );
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const runbook =
+      "https://github.com/paulzwecker/portfolio-app/blob/main/docs/deployment-and-migrations.md#schema-aware-release-check";
+    try {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `### Production schema release required\n\n${message} ${revisions}\n\n` +
+          `Pending revisions: ${result.pending_revisions.map((id) => "`" + id + "`").join(", ")}.\n\n` +
+          `Follow the [schema release procedure](${runbook}). Check the live revision and any prior migration receipt. If a migration is needed, use the owner-approved workflow with fresh recovery. Verify production before promoting the attestation in a separate PR.\n\n`,
+      );
+    } catch {
+      // Summary delivery is best-effort. The gate still uses the verified result.
+      process.stderr.write("Could not write the schema release job summary.\n");
+    }
+  }
+}
+
 function main() {
   const mode = process.argv[2];
   if (!["review", "deploy"].includes(mode) || process.argv.length !== 3) {
@@ -206,6 +238,7 @@ function main() {
     );
     const result = evaluateSchema(files, attestation);
     process.stdout.write(`${JSON.stringify(result)}\n`);
+    reportPendingMigration(mode, result);
     return commandExitCode(mode, result);
   } catch {
     // No raw filesystem/JSON errors in provider logs.

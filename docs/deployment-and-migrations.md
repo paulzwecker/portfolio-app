@@ -189,20 +189,23 @@ metadata without importing migrations or contacting databases. It validates the
 single-head graph, including historical merges. The owner-reviewed
 [production schema attestation](../scripts/deployment/production-schema.json)
 records exact target, verified revision/time and SHA-256 of applied migration files,
-normalized to LF. Changes to applied history fail closed. The checked-in attestation
-records `b59f16c8a203`, verified on November 8 against the production target and
-the exact migrated main checkout. Reverify production after a restore or unexpected
-drift; the file does not query Neon.
+normalized to LF. The linked file gives the last verified production revision.
+Changes to applied history fail closed. Reverify production after a restore or
+unexpected drift.
 
 ```sh
 node scripts/deployment/schema-gate.mjs review
 node scripts/deployment/schema-gate.mjs deploy
 ```
 
-PR `review` validates history and reports the complete pending range while allowing
-synthetic checks. Main `deploy` fails the existing Quality check until repository
-head matches the attestation. Render must retain **After CI Checks Pass**. No
-production credential, migration or cloud request enters CI. The attestation is
+PR `review` validates history and allows the code tests to run with a pending
+migration. In GitHub Actions, a pending revision produces a warning on the PR
+and an error on the main push. The job summary lists the attested revision,
+repository head and pending revisions. On main this stops the Quality job
+before lint and build. A rerun checks the same committed attestation. After the
+guarded migration and independent readback, verify all three jobs on the main
+push that promotes the attestation before deploying that commit to Render.
+The gate runs offline without production credentials. The attestation is
 reviewed evidence, not a live monitor; cloud drift or restore requires new
 target-bound verification and a production freeze.
 
