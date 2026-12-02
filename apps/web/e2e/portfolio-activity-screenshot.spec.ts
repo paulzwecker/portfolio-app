@@ -534,3 +534,120 @@ test("a manual trade uses the chosen listing and previews its booked total and f
     currency: bookedCurrency,
   });
 });
+
+test("prepared bookings stay local until each manual entry is reviewed and saved", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = `**/api/research/portfolios/${portfolio.id}`;
+  const listing = ledgerAnchor.listings[0];
+  const previews: ActivityDraft[] = [];
+  const approvals: ActivityApproval[] = [];
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [portfolio] }),
+  );
+  await page.route(`${base}/ledger/anchor`, (route) =>
+    route.fulfill({
+      json: {
+        ...ledgerAnchor,
+        portfolio_id: portfolio.id,
+        snapshot: { ...ledgerAnchor.snapshot, portfolio_id: portfolio.id },
+      },
+    }),
+  );
+  await page.route(`${base}/activity-captures**`, (route) => {
+    const request = route.request();
+    if (request.method() === "GET")
+      return route.fulfill({ json: { items: [], has_more: false } });
+    const preview = new URL(request.url()).pathname.endsWith("/preview");
+    const body = request.postDataJSON();
+    const draft: ActivityDraft = preview ? body : body.draft;
+    const reviewed = {
+      draft,
+      listing: null,
+      review_sha256: "c".repeat(64),
+      cash_effect: draft.amount,
+      quantity_effect: null,
+    };
+    if (preview) {
+      previews.push(draft);
+      return route.fulfill({
+        json: { ...reviewed, existing_id: null, possible_duplicate_id: null },
+      });
+    }
+    approvals.push(body);
+    return route.fulfill({
+      json: {
+        ...reviewed,
+        portfolio_id: portfolio.id,
+        id: "78900000-0000-4000-8000-000000000024",
+        approved_at: "2026-10-12T12:00:00Z",
+      },
+    });
+  });
+  const deposit = {
+    kind: "DEPOSIT",
+    account_label: "Synthetic account",
+    booking_date: "2026-10-12",
+    currency: "EUR",
+    amount: "10",
+    broker_reference: "fixture-only",
+  };
+  const trade = {
+    kind: "BUY",
+    listing_id: listing.listing_id,
+    currency: listing.currency === "EUR" ? "USD" : "EUR",
+    unit_price: "20",
+    fees: "1",
+    source_note: "Check the executed shares.",
+  };
+  await page.goto("/portfolio/activity");
+  const manual = page.getByRole("region", { name: "Manual entry" });
+  await page.getByLabel("Load prepared bookings").setInputFiles({
+    name: "synthetic-bookings.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: "portfolio-manual-bookings-v1",
+        portfolio_id: portfolio.id,
+        bookings: [deposit, trade],
+      }),
+    ),
+  });
+  await page.getByRole("button", { name: "Review first draft" }).click();
+  await expect(manual.getByLabel("Cash amount", { exact: true })).toHaveValue(
+    "10",
+  );
+  expect(previews).toHaveLength(0);
+  expect(approvals).toHaveLength(0);
+  await manual.getByRole("button", { name: "Review transaction" }).click();
+  const save = manual.getByRole("button", { name: "Save transaction" });
+  await expect(save).toBeEnabled();
+  expect(previews).toHaveLength(1);
+  expect(previews[0]).toMatchObject({ ...deposit, source_method: "MANUAL" });
+  expect(approvals).toHaveLength(0);
+  await save.click();
+  await page.getByRole("button", { name: "Review next draft" }).click();
+  await expect(
+    manual.getByRole("combobox", { name: "Listing", exact: true }),
+  ).toHaveValue(listing.listing_id);
+  await expect(
+    manual.getByLabel("Settlement currency", { exact: true }),
+  ).toHaveValue(trade.currency);
+  await expect(
+    manual.getByRole("checkbox", { name: /I confirm the broker booked/ }),
+  ).not.toBeChecked();
+  for (const label of ["Broker account", "Booking date", "Quantity"]) {
+    await expect(manual.getByLabel(label, { exact: true })).toHaveValue("");
+  }
+  await expect(
+    manual.getByRole("textbox", { name: /^Price per share/ }),
+  ).toHaveValue("20");
+  await manual.getByText("Fees and taxes", { exact: true }).click();
+  await expect(manual.getByLabel("Fees", { exact: true })).toHaveValue("1");
+  await expect(manual.getByLabel("Taxes", { exact: true })).toHaveValue("");
+  await manual.getByRole("button", { name: "Review transaction" }).click();
+  expect(previews).toHaveLength(1);
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0].draft).toEqual(previews[0]);
+});

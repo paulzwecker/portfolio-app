@@ -29,6 +29,7 @@ import type { LedgerListing } from "@/lib/ledger-listing-contracts";
 import { dateOnly, quantity } from "@/lib/display";
 import type { BrokerActivityDraft } from "./broker-activity-parser";
 import { tradeGross, transactionFields } from "./manual-activity";
+import { preparedFields, type PreparedBooking } from "./prepared-bookings";
 import { LedgerListingSearch } from "./ledger-listing-search";
 import { CashEffect, ReceiptRow } from "./activity-capture-receipt";
 
@@ -71,20 +72,18 @@ function MoneyField({
 }
 function ListingChoice({
   portfolioId,
+  available,
   hint,
   listing,
   onChange,
 }: {
   portfolioId: string;
+  available: LedgerListing[];
   hint: string;
   listing: LedgerListing | null;
   onChange: (listing: LedgerListing | null) => void;
 }) {
-  const anchor = useResearch(
-    `portfolios/${portfolioId}/ledger/anchor`,
-    isPortfolioLedgerAnchor,
-  );
-  const options = [...(anchor.data?.listings ?? [])];
+  const options = [...available];
   if (listing && !options.some((row) => row.listing_id === listing.listing_id))
     options.push(listing);
   options.sort(
@@ -176,6 +175,7 @@ export function ActivityCaptureReview({
   hash,
   initial,
   confidence = null,
+  prepared,
   baseCurrency,
   accounts = [],
   onLock,
@@ -186,6 +186,7 @@ export function ActivityCaptureReview({
   hash?: string;
   initial?: BrokerActivityDraft;
   confidence?: number | null;
+  prepared?: { booking: PreparedBooking; sourceId: string };
   baseCurrency?: string;
   accounts?: string[];
   onLock?: (state: boolean) => void;
@@ -203,13 +204,33 @@ export function ActivityCaptureReview({
 }) {
   const manual = !initial && !edit;
   const [values, setValues] = useState(
-    () => initial ?? transactionFields(edit?.receipt.draft, baseCurrency),
+    () =>
+      initial ??
+      (prepared
+        ? preparedFields(prepared.booking)
+        : transactionFields(edit?.receipt.draft, baseCurrency)),
   );
-  const [listing, setListing] = useState<LedgerListing | null>(
-    edit?.receipt.listing ?? null,
+  const security =
+    values.kind === "BUY" ||
+    values.kind === "SELL" ||
+    values.kind === "DIVIDEND";
+  const anchor = useResearch(
+    `portfolios/${portfolioId}/ledger/anchor`,
+    isPortfolioLedgerAnchor,
+    0,
+    security,
   );
+  const [selectedListing, setListing] = useState<
+    LedgerListing | null | undefined
+  >(edit?.receipt.listing);
+  const listing =
+    selectedListing === undefined
+      ? (anchor.data?.listings.find(
+          (row) => row.listing_id === prepared?.booking.listing_id,
+        ) ?? null)
+      : selectedListing;
   const [netOnly, setNetOnly] = useState(
-    manual ||
+    (manual && (!prepared || prepared.booking.net_cash !== undefined)) ||
       Boolean(
         values.amount && !(values.grossCash && values.fees && values.taxes),
       ),
@@ -217,9 +238,15 @@ export function ActivityCaptureReview({
   const [settlementConfirmed, setSettlementConfirmed] = useState(
     edit?.receipt.draft.settlement_currency_confirmed === true,
   );
-  const currencyEntered = useRef(Boolean(initial || edit));
-  const [unitPrice, setUnitPrice] = useState("");
-  const [enterPrice, setEnterPrice] = useState(manual);
+  const currencyEntered = useRef(
+    Boolean(initial || edit || prepared?.booking.currency),
+  );
+  const [unitPrice, setUnitPrice] = useState(
+    prepared?.booking.unit_price ?? "",
+  );
+  const [enterPrice, setEnterPrice] = useState(
+    manual && (!prepared || prepared.booking.unit_price !== undefined),
+  );
   const sourceKey = useRef(hash ?? edit?.receipt.draft.source_sha256);
   const accountListId = useId();
   const [preview, setPreview] = useState<ActivityPreview | null>(null);
@@ -280,7 +307,6 @@ export function ActivityCaptureReview({
   const hasMatch = Boolean(origin ? matchedHistory : matchedReceipt);
   const duplicateConfirmed =
     !preview?.possible_duplicate_id || (ack && hasMatch);
-  const security = trade || values.kind === "DIVIDEND";
   const netDividend = values.kind === "DIVIDEND" && netOnly;
   const predictedNet =
     !manual && security && !netDividend ? decimal(values.amount) : "";
@@ -323,7 +349,7 @@ export function ActivityCaptureReview({
       if (!sourceKey.current) {
         const token = await crypto.subtle.digest(
           "SHA-256",
-          new TextEncoder().encode(crypto.randomUUID()),
+          new TextEncoder().encode(prepared?.sourceId ?? crypto.randomUUID()),
         );
         sourceKey.current = Array.from(new Uint8Array(token), (byte) =>
           byte.toString(16).padStart(2, "0"),
@@ -722,6 +748,7 @@ export function ActivityCaptureReview({
           {security && (
             <ListingChoice
               portfolioId={portfolioId}
+              available={anchor.data?.listings ?? []}
               hint={values.securityHint}
               listing={listing}
               onChange={(item) => {

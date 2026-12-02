@@ -179,25 +179,33 @@ def _fx_inputs(
             )
             .order_by(FxObservation.recorded_at.desc(), FxObservation.id.desc())
         ).all()
-        superseded = {obs.supersedes_observation_id for obs, _, _ in observations}
-        current = [obs for obs, _, _ in observations if obs.id not in superseded]
         linked = {
             obs.id
             for obs, provider, kind in observations
             if provider == obs.provider and kind == "PROVIDER_RESPONSE"
         }
-        if not current:
-            return "MISSING_HELD_ECB_RATE", []
-        if any(
-            rate.data_quality != "PASS" or rate.id not in linked or rate.observed_at is None
-            for rate in current
-        ):
-            return "UNVERIFIED_ECB_RATE", []
-        if len({rate.rate for rate in current}) != 1:
-            return "CONFLICTING_ECB_RATES", []
-        rate = current[0]
+        status, rate = _review_ecb_rate([obs for obs, _, _ in observations], linked)
+        if rate is None:
+            return status, []
         inputs.append(str(rate.id))
     return "READY", inputs
+
+
+def _review_ecb_rate(
+    candidates: list[FxObservation], linked: set[UUID]
+) -> tuple[str, FxObservation | None]:
+    superseded = {obs.supersedes_observation_id for obs in candidates}
+    current = [obs for obs in candidates if obs.id not in superseded]
+    if not current:
+        return "MISSING_HELD_ECB_RATE", None
+    if any(
+        obs.data_quality != "PASS" or obs.id not in linked or obs.observed_at is None
+        for obs in current
+    ):
+        return "UNVERIFIED_ECB_RATE", None
+    if len({obs.rate for obs in current}) != 1:
+        return "CONFLICTING_ECB_RATES", None
+    return "READY", current[0]
 
 
 def record_close_inputs(
@@ -425,11 +433,171 @@ def paired_close_quotes(
     return quotes
 
 
-def projected_values(
-    db: Session, snapshots: dict[UUID, HoldingSnapshot], quotes: dict[date, CloseQuotes]
-) -> dict[date, tuple[Decimal, date]]:
-    if not quotes:
-        return {}
+def estimated_close_quotes(
+    db: Session,
+    quotes: dict[date, CloseQuotes],
+    required_prices: dict[UUID, date],
+    required_rates: dict[str, date],
+    snapshots: dict[UUID, HoldingSnapshot],
+) -> dict[date, CloseQuotes]:
+    """Supplement a receipt for journal-only assets using facts known at that close run."""
+    price_needs = {
+        (day, listing_id)
+        for day, close in quotes.items()
+        for listing_id, first in required_prices.items()
+        if first <= day and listing_id not in close.prices
+    }
+    rate_needs = {
+        (day, currency)
+        for day, close in quotes.items()
+        for currency, first in required_rates.items()
+        if first <= day and currency not in close.rates and currency != "EUR"
+    }
+    if not price_needs and not rate_needs:
+        return quotes
+    result = {
+        day: CloseQuotes(close.snapshot_id, close.known_at, dict(close.prices), dict(close.rates))
+        for day, close in quotes.items()
+    }
+    if price_needs:
+        _add_journal_prices(db, result, price_needs, snapshots)
+    if rate_needs:
+        _add_journal_rates(db, result, rate_needs)
+    return result
+
+
+def _add_journal_prices(
+    db: Session,
+    quotes: dict[date, CloseQuotes],
+    needs: set[tuple[date, UUID]],
+    snapshots: dict[UUID, HoldingSnapshot],
+) -> None:
+    listings = {
+        row.id: row
+        for row in db.scalars(select(Listing).where(Listing.id.in_({i for _, i in needs})))
+    }
+    sessions = {
+        (day, ident): _listing_day(day, listings[ident].venue, quotes[day].known_at)
+        for day, ident in needs
+        if ident in listings
+    }
+    if not sessions:
+        return
+    first = datetime.combine(min(sessions.values()), time.min, UTC)
+    last = datetime.combine(max(sessions.values()), time.max, UTC)
+    observations = db.execute(
+        select(
+            PriceObservation,
+            MarketDataBatch.recorded_at,
+            MarketDataBatch.provider_id,
+            MarketDataBatch.source_kind,
+        )
+        .outerjoin(MarketDataBatch, MarketDataBatch.id == PriceObservation.batch_id)
+        .where(
+            PriceObservation.listing_id.in_(listings),
+            PriceObservation.price_kind == "DAILY_CLOSE",
+            PriceObservation.provider == "YAHOO_FINANCE",
+            PriceObservation.market_date.between(first, last),
+        )
+        .order_by(*queries._price_ordering())
+    )
+    by_session: dict[tuple[UUID, date], list[tuple[PriceObservation, datetime]]] = defaultdict(list)
+    linked: set[UUID] = set()
+    for row, batch_at, provider, kind in observations:
+        visible = max(
+            row.market_date,
+            row.recorded_at,
+            row.observed_at or row.recorded_at,
+            batch_at or row.recorded_at,
+        )
+        by_session[row.listing_id, row.market_date.astimezone(UTC).date()].append((row, visible))
+        if provider == row.provider and kind == "PROVIDER_RESPONSE":
+            linked.add(row.id)
+    splits: dict[UUID, list[tuple[datetime, datetime]]] = defaultdict(list)
+    for ident, effective, observed, recorded in db.execute(
+        select(
+            CorporateAction.listing_id,
+            CorporateAction.effective_date,
+            CorporateAction.observed_at,
+            MarketDataBatch.recorded_at,
+        )
+        .join(MarketDataBatch, MarketDataBatch.id == CorporateAction.batch_id)
+        .where(
+            CorporateAction.listing_id.in_(listings),
+            CorporateAction.action_type.in_(("SPLIT", "STOCK_SPLIT", "REVERSE_SPLIT")),
+            CorporateAction.effective_date > min(s.effective_at for s in snapshots.values()),
+            CorporateAction.effective_date
+            <= datetime.combine(max(d for d, _ in needs), time.max, UTC),
+        )
+    ):
+        splits[ident].append((effective, max(observed or recorded, recorded)))
+    for (day, ident), session_day in sessions.items():
+        close = quotes[day]
+        anchor = snapshots[close.snapshot_id]
+        if any(
+            anchor.effective_at < effective
+            and effective.astimezone(UTC).date() <= day
+            and visible <= close.known_at
+            for effective, visible in splits[ident]
+        ):
+            continue
+        candidates = [
+            row for row, visible in by_session[ident, session_day] if visible <= close.known_at
+        ]
+        selected = selected_close(candidates, listings[ident].currency, close.known_at)
+        if selected is not None and selected[0].id in linked:
+            close.prices[ident] = selected[1]
+
+
+def _add_journal_rates(
+    db: Session, quotes: dict[date, CloseQuotes], needs: set[tuple[date, str]]
+) -> None:
+    days = [day for day, _ in needs]
+    observations = db.execute(
+        select(
+            FxObservation,
+            MarketDataBatch.recorded_at,
+            MarketDataBatch.provider_id,
+            MarketDataBatch.source_kind,
+        )
+        .outerjoin(MarketDataBatch, MarketDataBatch.id == FxObservation.batch_id)
+        .where(
+            FxObservation.provider == "ECB_REFERENCE",
+            FxObservation.quote_currency == "EUR",
+            FxObservation.base_currency.in_({currency for _, currency in needs}),
+            FxObservation.effective_at.between(
+                datetime.combine(min(days), time.min, UTC),
+                datetime.combine(max(days), time.max, UTC),
+            ),
+        )
+        .order_by(FxObservation.recorded_at.desc(), FxObservation.id.desc())
+    )
+    by_day: dict[tuple[date, str], list[tuple[FxObservation, datetime]]] = defaultdict(list)
+    linked: set[UUID] = set()
+    for obs, batch_at, provider, kind in observations:
+        visible = max(
+            obs.effective_at,
+            obs.recorded_at,
+            obs.observed_at or obs.recorded_at,
+            batch_at or obs.recorded_at,
+        )
+        by_day[obs.effective_at.astimezone(UTC).date(), obs.base_currency].append((obs, visible))
+        if provider == obs.provider and kind == "PROVIDER_RESPONSE":
+            linked.add(obs.id)
+    for day, currency in needs:
+        close = quotes[day]
+        rows = [obs for obs, visible in by_day[day, currency] if visible <= close.known_at]
+        _, rate = _review_ecb_rate(rows, linked)
+        if rate is not None:
+            close.rates[currency] = rate.rate
+
+
+def snapshot_balances(
+    db: Session, snapshots: dict[UUID, HoldingSnapshot]
+) -> tuple[
+    dict[UUID, dict[UUID, tuple[Decimal | None, str | None]]],
+    dict[UUID, dict[str, Decimal | None]],
+]:
     quantities: dict[UUID, dict[UUID, tuple[Decimal | None, str | None]]] = defaultdict(dict)
     cash: dict[UUID, dict[str, Decimal | None]] = defaultdict(dict)
     for sid, lid, quantity, currency in db.execute(
@@ -446,6 +614,15 @@ def projected_values(
     ):
         if balance != 0:
             cash[sid][currency] = balance
+    return quantities, cash
+
+
+def projected_values(
+    db: Session, snapshots: dict[UUID, HoldingSnapshot], quotes: dict[date, CloseQuotes]
+) -> dict[date, tuple[Decimal, date]]:
+    if not quotes:
+        return {}
+    quantities, cash = snapshot_balances(db, snapshots)
     result = {}
     for day, close in quotes.items():
         value = _value(

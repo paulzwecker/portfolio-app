@@ -3212,6 +3212,16 @@ export interface components {
             day: string;
             /** Drawdown */
             drawdown: string | null;
+            /** Estimated Cumulative Return */
+            estimated_cumulative_return?: string | null;
+            /** Estimated Drawdown */
+            estimated_drawdown?: string | null;
+            /** Estimated Net Gain */
+            estimated_net_gain?: string | null;
+            /** Estimated Portfolio Value */
+            estimated_portfolio_value?: string | null;
+            /** Estimated Since */
+            estimated_since?: string | null;
             /** Holdings Confirmed Day */
             holdings_confirmed_day?: string | null;
             /** Net Gain */

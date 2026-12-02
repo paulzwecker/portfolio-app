@@ -7,6 +7,22 @@ export const metrics = {
   net_gain: { label: "Account €", axis: "Net portfolio gain / loss · EUR" },
   cumulative_return: { label: "Return", axis: "Cumulative return · %" },
   portfolio_value: { label: "Value", axis: "Total portfolio value · EUR" },
+  estimated_portfolio_value: {
+    label: "Estimated account value",
+    axis: "Estimated account value · EUR",
+  },
+  estimated_net_gain: {
+    label: "Estimated account gain",
+    axis: "Estimated account gain / loss · EUR",
+  },
+  estimated_cumulative_return: {
+    label: "Estimated account return",
+    axis: "Estimated cumulative account return · %",
+  },
+  estimated_drawdown: {
+    label: "Estimated account drawdown",
+    axis: "Estimated decline from previous account peak · %",
+  },
   confirmed_holdings_value: {
     label: "Repriced holdings",
     axis: "Estimated value of last confirmed holdings and cash · EUR",
@@ -43,51 +59,79 @@ export const metricTabs = [
 export type MetricTab = (typeof metricTabs)[number];
 
 export function tabFor(metric: Metric): MetricTab {
-  if (metric === "net_gain") return "gain";
-  if (metric === "gain_drawdown" || metric === "covered_drawdown")
-    return "drawdown";
-  if (
-    metric === "return_on_purchases" ||
-    metric === "covered_cumulative_return"
-  )
-    return "cumulative_return";
-  if (
-    metric === "covered_market_value" ||
-    metric === "confirmed_holdings_value"
-  )
-    return "portfolio_value";
-  return metric;
+  return metricTabs.find((tab) =>
+    (bases[tab] as readonly Metric[]).includes(metric),
+  )!;
 }
 
 export function initialMetric(history: GainHistory): Metric {
-  if (history.points.some((p) => p.gain !== null)) return "gain";
-  if (history.account_points?.some((p) => p.portfolio_value !== null))
-    return "portfolio_value";
-  if (history.account_points?.some((p) => p.confirmed_holdings_value != null))
-    return "confirmed_holdings_value";
+  if (
+    history.points.some((p) => p.gain !== null) ||
+    history.account_points?.some((p) => p.estimated_net_gain != null)
+  )
+    return firstMetric("gain", history);
+  if (
+    history.account_points?.some(
+      (p) =>
+        p.portfolio_value != null ||
+        p.estimated_portfolio_value != null ||
+        p.confirmed_holdings_value != null,
+    )
+  )
+    return firstMetric("portfolio_value", history);
   return "gain";
 }
 
 export function firstMetric(tab: MetricTab, history: GainHistory): Metric {
-  return (
-    bases[tab].find((metric) =>
-      securityMetric(metric)
-        ? history.points.some((p) => p[metric] != null)
-        : history.account_points?.some((p) => p[metric] != null),
-    ) ?? tab
+  const options = bases[tab]
+    .map((metric) => ({
+      metric,
+      day: securityMetric(metric)
+        ? lastValuedDay(history.points, metric)
+        : lastValuedDay(history.account_points ?? [], metric),
+    }))
+    .filter((option) => option.day);
+  if (!options.length) return tab;
+  if (!options.some(({ metric }) => estimatedMetric(metric)))
+    return options[0].metric;
+  // Show the freshest available basis. Equal dates retain the tab's original priority.
+  return options.reduce((latest, option) =>
+    option.day > latest.day ? option : latest,
+  ).metric;
+}
+
+function lastValuedDay<T extends { day: string }>(
+  points: T[],
+  metric: keyof T,
+) {
+  return points.reduce(
+    (last, point) =>
+      point[metric] != null && point.day > last ? point.day : last,
+    "",
   );
 }
 
+export function estimatedMetric(metric: Metric) {
+  return metric.startsWith("estimated_");
+}
+
 export const bases = {
-  gain: ["gain", "net_gain"],
-  drawdown: ["drawdown", "covered_drawdown", "gain_drawdown"],
+  gain: ["gain", "net_gain", "estimated_net_gain"],
+  drawdown: [
+    "drawdown",
+    "estimated_drawdown",
+    "covered_drawdown",
+    "gain_drawdown",
+  ],
   portfolio_value: [
     "portfolio_value",
+    "estimated_portfolio_value",
     "covered_market_value",
     "confirmed_holdings_value",
   ],
   cumulative_return: [
     "cumulative_return",
+    "estimated_cumulative_return",
     "covered_cumulative_return",
     "return_on_purchases",
   ],
@@ -102,6 +146,10 @@ export const basisLabel = {
   net_gain: "Account €",
   portfolio_value: "Account €",
   confirmed_holdings_value: "Repriced holdings €",
+  estimated_net_gain: "Estimated account €",
+  estimated_portfolio_value: "Estimated account €",
+  estimated_cumulative_return: "Estimated account %",
+  estimated_drawdown: "Estimated account %",
   covered_market_value: "Securities €",
   cumulative_return: "Account %",
   return_on_purchases: "Gain on purchases %",
@@ -136,12 +184,10 @@ export const dayInMs = 86_400_000;
 
 export function metricText(value: number | null, metric: Metric, axis = false) {
   if (value === null) return "Mark unavailable";
+  const tab = tabFor(metric);
   if (
-    metric === "cumulative_return" ||
-    metric === "covered_cumulative_return" ||
-    metric === "covered_drawdown" ||
-    metric === "return_on_purchases" ||
-    metric === "drawdown"
+    tab === "cumulative_return" ||
+    (tab === "drawdown" && metric !== "gain_drawdown")
   )
     return percent.format(value);
   return (axis ? axisEuros : euros).format(value);
@@ -158,19 +204,22 @@ export function performanceWindow(
         day: point.day,
         amount: point[metric] ?? null,
         confirmationDay: null,
+        estimatedSince: null,
       }))
     : (history.account_points ?? []).map((point) => ({
         day: point.day,
         amount: point[metric] ?? null,
+        estimatedSince: estimatedMetric(metric) ? point.estimated_since : null,
         confirmationDay:
           metric === "confirmed_holdings_value"
             ? point.holdings_confirmed_day
             : null,
       }));
   const series = raw
-    .map(({ day, amount, confirmationDay }) => ({
+    .map(({ day, amount, confirmationDay, estimatedSince }) => ({
       day,
       confirmationDay,
+      estimatedSince,
       time: Date.parse(day),
       value: amount === null ? null : Number(amount),
     }))
@@ -229,6 +278,8 @@ export function performanceWindow(
     if (
       !previous ||
       previous.value === null ||
+      (metric !== "estimated_portfolio_value" &&
+        entry.estimatedSince !== previous.estimatedSince) ||
       entry.time - previous.time > dayInMs
     )
       segments.push([]);

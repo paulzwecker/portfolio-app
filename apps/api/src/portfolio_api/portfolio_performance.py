@@ -25,6 +25,7 @@ from portfolio_api.domain.models import (
     PriceObservation,
     now,
 )
+from portfolio_api.estimated_account_performance import estimated_segments
 from portfolio_api.holdings_close_history import (
     paired_close_quotes,
     projected_values,
@@ -348,6 +349,16 @@ def performance_history(
             daily_point = account.setdefault(day, _unlinked_value(day, None))
             daily_point.confirmed_holdings_value = value
             daily_point.holdings_confirmed_day = anchor
+        for segment in estimated_segments(db, portfolio_id, snapshot_map, close_quotes):
+            for day, estimate in account_performance(segment).items():
+                if estimate.portfolio_value is None:
+                    continue
+                daily_point = account.setdefault(day, _unlinked_value(day, None))
+                daily_point.estimated_portfolio_value = estimate.portfolio_value
+                daily_point.estimated_net_gain = estimate.net_gain
+                daily_point.estimated_cumulative_return = estimate.cumulative_return
+                daily_point.estimated_drawdown = estimate.drawdown
+                daily_point.estimated_since = segment[0].day
     for day in sorted(account):
         if history.account_points and day - history.account_points[-1].day > timedelta(days=1):
             history.account_points.append(

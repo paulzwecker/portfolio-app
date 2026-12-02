@@ -11,6 +11,13 @@ have independent ownership.
 
 Open **Portfolio → Add transaction**. Choose **Manual** to enter a booking or **Screenshot (OCR)** to read a cropped broker confirmation in German or English. The browser processes the image locally. Compare the extracted fields with the original before approving.
 
+On the Manual tab, **Load prepared bookings** opens a private JSON file for
+the selected portfolio. Choose **Review first draft**, check its fields, then
+use **Review transaction** and **Save transaction**. After a receipt is saved,
+**Review next draft** opens the next entry. Loading a file leaves the journal
+unchanged. Incomplete drafts can carry source notes while dates, quantities
+or other required fields await confirmation.
+
 - For a **cash deposit** or **cash withdrawal**, select the account, booking date and currency. Enter a positive amount. The preview shows the deposit as a credit or the withdrawal as a debit. An internal movement between your own accounts uses the ledger's paired transfer workflow.
 - For a **buy** or **sell**, choose the exact security listing and enter the quantity. Review the booked gross cash, costs and resulting cash movement. When broker settlement and listing currencies differ, use the actual currency and amounts shown by the broker and confirm that basis.
 - For a **dividend**, record the received currency and either the itemized gross amount, fees and withholding or the documented net credit. The net-only option leaves the breakdown unknown. Fees and taxes can also be recorded separately when they represent their own bookings.
@@ -23,7 +30,9 @@ Open **Portfolio → Transaction history** to filter by type and inspect individ
 
 **Confirm holdings** records today's share quantities and account currency balances, including a zero for a closed position. Review the latest snapshot before saving. If another edit has changed it, reload the new balances before confirming. A repeated submission of the same confirmation returns its receipt. A portfolio with a published authoritative ledger uses **Review ledger** to update balances.
 
-Saving a transaction creates a journal receipt. To include it in a reconciled balance, open **Ledger reconciliation → Settled activity → Add from saved transactions**, select the receipt, and compare the projected balances with the ending broker statement. A manual entry or amended receipt needs independent statement evidence. A net-only dividend also needs an itemized breakdown. Trades booked in a different settlement currency can be recorded in the journal. Direct ledger reconciliation requires documented cash in the listing currency.
+Saving a transaction creates a journal receipt. Home and Portfolio use the current booking and any saved corrections in [estimated account performance](portfolio-dashboard.md#estimated-account-performance). For a late entry, use its actual booking date and amounts. A prior holdings confirmation can already include the transaction. Preserve it as the observed balance for that date.
+
+To include the receipt in a statement-reconciled balance, open **Ledger reconciliation → Settled activity → Add from saved transactions**, select the receipt, and compare the projected balances with the ending broker statement. A manual entry or amended receipt needs independent statement evidence. A net-only dividend also needs an itemized breakdown. Trades booked in a different settlement currency can be recorded in the journal. Direct ledger reconciliation requires documented cash in the listing currency.
 
 ### Release
 

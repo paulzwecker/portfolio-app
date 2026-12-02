@@ -3381,6 +3381,21 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
           isRecord(point) &&
           timestamp(point.day) &&
           nullableSignedDecimal(point.portfolio_value) &&
+          (point.estimated_since == null ||
+            (dateOnly(point.estimated_since) &&
+              String(point.estimated_since) <= String(point.day))) &&
+          [
+            point.estimated_portfolio_value,
+            point.estimated_net_gain,
+            point.estimated_cumulative_return,
+            point.estimated_drawdown,
+          ].every(
+            (value) =>
+              value == null ||
+              (signedDecimal(value) && point.estimated_since != null),
+          ) &&
+          (point.estimated_drawdown == null ||
+            Number(point.estimated_drawdown) <= 0) &&
           (point.confirmed_holdings_value === undefined ||
             nullableSignedDecimal(point.confirmed_holdings_value)) &&
           (point.holdings_confirmed_day == null ||

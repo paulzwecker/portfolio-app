@@ -217,6 +217,28 @@ can use the preceding session's mark. An intervening split requires a new
 holdings confirmation. Operator logs show domain outcomes and omit the private
 holdings and amounts.
 
+### Estimated account performance
+
+On Home or Portfolio, choose **Estimated account** in Gain / loss, Return, Value
+or Drawdown to follow the account between statements. The estimate starts with
+confirmed quantities and currency balances and applies the current version of
+saved bookings on their booking dates. Days without entries carry balances
+forward. Deposits and withdrawals change invested capital. Gains and percentage
+returns exclude their external cash flows, while trades, dividends, fees and
+taxes affect the account through their recorded quantities and cash amounts.
+A corrected booking can therefore change an earlier estimate.
+
+Each estimate shows its starting date. A later confirmation can continue the
+series when the reconstructed balances match. An unexplained balance change
+starts a new interval. Missing prices, exchange rates or an ambiguous booking
+can leave a gap. The statement-reconciled account series remains available
+under its own chart selection.
+
+The scheduled collector prices the listings and currencies in the confirmed
+holdings. If a booking introduces a new listing or currency, the estimate can
+also use an eligible close or FX rate already collected for it. To include a
+new holding in the regular collection, confirm the updated holdings and cash.
+
 ## Source and missing-data behavior
 
 The dashboard consumes `GET /portfolios/{id}/overview`,

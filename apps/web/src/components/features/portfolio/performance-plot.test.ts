@@ -250,4 +250,77 @@ describe("performance chart", () => {
       }),
     ).toBe(false);
   });
+
+  it("shows a newer account estimate without filling verified history or joining restarted returns", () => {
+    const journalPoint = {
+      portfolio_value: null,
+      net_gain: null,
+      cumulative_return: null,
+      drawdown: null,
+      estimated_portfolio_value: "1020",
+      estimated_net_gain: "20",
+      estimated_cumulative_return: "0.02",
+      estimated_drawdown: "0",
+      estimated_since: "2026-01-03",
+    };
+    const history = {
+      ...accountHistory,
+      account_points: [
+        ...accountHistory.account_points,
+        { ...journalPoint, day: "2026-01-04" },
+        {
+          ...journalPoint,
+          day: "2026-01-05",
+          estimated_since: "2026-01-05",
+          estimated_cumulative_return: "0",
+        },
+        {
+          ...journalPoint,
+          day: "2026-01-06",
+          estimated_since: "2026-01-05",
+          estimated_cumulative_return: null,
+        },
+      ],
+    };
+    expect(isGainHistory(history)).toBe(true);
+    expect(initialMetric(history)).toBe("estimated_net_gain");
+    expect(firstMetric("drawdown", history)).toBe("estimated_drawdown");
+    expect(firstMetric("portfolio_value", history)).toBe(
+      "estimated_portfolio_value",
+    );
+    expect(firstMetric("cumulative_return", history)).toBe(
+      "estimated_cumulative_return",
+    );
+    const estimate = performanceWindow(
+      history,
+      "estimated_cumulative_return",
+      "All",
+    );
+    expect(estimate.paths).toHaveLength(2);
+    expect(estimate.latest).toMatchObject({
+      day: "2026-01-05",
+      estimatedSince: "2026-01-05",
+      value: 0,
+    });
+    expect(estimate.points.at(-1)?.value).toBeNull();
+    expect(
+      performanceWindow(history, "cumulative_return", "All").latest?.day,
+    ).toBe("2026-01-02");
+    expect(metricText(0.02, "estimated_cumulative_return")).toBe("2%");
+    expect(metricText(-0.02, "estimated_drawdown")).toBe("-2%");
+    expect(metricText(20, "estimated_net_gain")).toBe("€20.00");
+    for (const invalid of [
+      { estimated_since: null },
+      { estimated_since: "2026-01-07" },
+      { estimated_drawdown: "0.01" },
+      { estimated_net_gain: "20 EUR" },
+    ]) {
+      expect(
+        isGainHistory({
+          ...history,
+          account_points: [{ ...journalPoint, day: "2026-01-06", ...invalid }],
+        }),
+      ).toBe(false);
+    }
+  });
 });

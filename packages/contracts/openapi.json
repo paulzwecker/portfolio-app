@@ -70,6 +70,62 @@
             ],
             "title": "Drawdown"
           },
+          "estimated_cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cumulative Return"
+          },
+          "estimated_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Drawdown"
+          },
+          "estimated_net_gain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Net Gain"
+          },
+          "estimated_portfolio_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Portfolio Value"
+          },
+          "estimated_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Since"
+          },
           "holdings_confirmed_day": {
             "anyOf": [
               {

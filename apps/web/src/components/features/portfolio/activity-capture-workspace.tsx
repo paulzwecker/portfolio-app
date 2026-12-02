@@ -28,6 +28,7 @@ import {
   type BrokerActivityDraft,
 } from "./broker-activity-parser";
 import { hashOpeningStatement } from "./ledger-opening-draft";
+import { readPreparedBookings } from "./prepared-bookings";
 import { ActivityCaptureReview } from "./activity-capture-review";
 import { ActivityHistoryPanel, ReceiptRow } from "./activity-capture-history";
 
@@ -60,6 +61,16 @@ export function ActivityCaptureWorkspace({
   const image = useRef<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [manualVersion, setManualVersion] = useState(0);
+  const [prepared, setPrepared] = useState<Awaited<
+    ReturnType<typeof readPreparedBookings>
+  > | null>(null);
+  const [draftIndex, setDraftIndex] = useState<number | null>(null);
+  const [draftError, setDraftError] = useState("");
+  const draft =
+    draftIndex === null ? undefined : prepared?.bookings[draftIndex];
+  const stagedReceipt =
+    mode === "MANUAL" && draftIndex !== null && prepared !== null;
+  const nextDraft = stagedReceipt && draftIndex + 1 < prepared.bookings.length;
   const accounts = useResearch(
     `portfolios/${portfolioId}/activity-captures`,
     isActivityHistory,
@@ -168,6 +179,28 @@ export function ActivityCaptureWorkspace({
     setHistoryVersion((value) => value + 1);
     accounts.retry();
   }
+  async function loadDrafts(file: File) {
+    setReading(true);
+    setDraftError("");
+    try {
+      setPrepared(await readPreparedBookings(file, portfolioId));
+      setDraftIndex(null);
+    } catch (failure) {
+      setDraftError(
+        failure instanceof Error
+          ? failure.message
+          : "The booking file could not be opened.",
+      );
+    } finally {
+      setReading(false);
+    }
+  }
+  function showDraft(index: number | null) {
+    setDraftIndex(index);
+    setReceipt(null);
+    setManualVersion((previous) => previous + 1);
+    if (index === null) setPrepared(null);
+  }
   return (
     <div className="space-y-7">
       <PageHeader
@@ -206,7 +239,7 @@ export function ActivityCaptureWorkspace({
           <Button
             size="sm"
             variant={mode === "SCREENSHOT" ? "default" : "ghost"}
-            disabled={locked || reading}
+            disabled={locked || reading || draftIndex !== null}
             aria-pressed={mode === "SCREENSHOT"}
             onClick={() => setMode("SCREENSHOT")}
           >
@@ -215,10 +248,76 @@ export function ActivityCaptureWorkspace({
           </Button>
         </div>
         <section aria-label="Manual entry" hidden={mode !== "MANUAL"}>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            {!prepared && (
+              <label className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                Load prepared bookings
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={reading || locked}
+                  className="max-w-full text-xs file:mr-2 file:rounded-md file:border file:bg-background file:px-2 file:py-1.5 file:font-medium file:text-foreground"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void loadDrafts(file);
+                  }}
+                />
+              </label>
+            )}
+            {prepared && (
+              <>
+                <span>
+                  {draftIndex === null
+                    ? `${prepared.bookings.length} prepared booking${prepared.bookings.length === 1 ? "" : "s"}`
+                    : `Draft ${draftIndex + 1} of ${prepared.bookings.length}`}
+                </span>
+                {draftIndex === null && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={locked}
+                    onClick={() => showDraft(0)}
+                  >
+                    Review first draft
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={locked}
+                  onClick={() => {
+                    if (draftIndex !== null) showDraft(null);
+                    else setPrepared(null);
+                  }}
+                >
+                  Close draft file
+                </Button>
+              </>
+            )}
+            {draftError && (
+              <p role="alert" className="text-warning">
+                {draftError}
+              </p>
+            )}
+            {draft?.source_note && (
+              <p className="w-full break-words text-muted-foreground">
+                {draft.source_note}
+              </p>
+            )}
+          </div>
           <ActivityCaptureReview
             key={manualVersion}
             portfolioId={portfolioId}
             baseCurrency={baseCurrency}
+            prepared={
+              draft && prepared
+                ? {
+                    booking: draft,
+                    sourceId: `portfolio-manual-bookings-v1:${portfolioId}:${prepared.fileHash}:${draftIndex}`,
+                  }
+                : undefined
+            }
             accounts={accountNames}
             onLock={setLocked}
             onSaved={onSaved}
@@ -372,16 +471,30 @@ export function ActivityCaptureWorkspace({
             <ReceiptRow receipt={receipt} />
           </div>
           <p className="text-sm text-muted-foreground">
+            Estimated account performance applies saved transactions after the
+            opening confirmation.{" "}
             {receipt.draft.settlement_currency_confirmed &&
             receipt.listing?.currency !== receipt.draft.currency
-              ? "The cash movement is recorded in the broker’s settlement currency. Direct ledger import requires a matching listing currency. Confirm the current holdings and cash to update the snapshot."
-              : "This booking is ready for reconciliation. Publish the reconciled ledger or confirm your current holdings and cash to update the portfolio snapshot."}
+              ? "The cash movement uses the broker’s settlement currency. Direct ledger import requires a matching listing currency."
+              : "You can reconcile this booking against a broker statement in the ledger."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setReceipt(null)}>
-              Add another transaction
+            <Button
+              onClick={() => {
+                if (stagedReceipt) showDraft(nextDraft ? draftIndex + 1 : null);
+                else setReceipt(null);
+              }}
+            >
+              {nextDraft ? "Review next draft" : "Add another transaction"}
             </Button>
             <Button asChild variant="outline">
+              <Link
+                href={`/portfolio?portfolio=${portfolioId}#portfolio-performance`}
+              >
+                View performance
+              </Link>
+            </Button>
+            <Button asChild variant="ghost">
               <Link
                 href={`/portfolio/ledger?portfolio=${portfolioId}#ledger-openings`}
               >

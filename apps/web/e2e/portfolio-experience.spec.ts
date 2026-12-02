@@ -361,8 +361,22 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
               day: "2026-10-15",
               confirmed_holdings_value: "1030",
               holdings_confirmed_day: "2026-10-10",
+              estimated_portfolio_value: "1030",
+              estimated_net_gain: "30",
+              estimated_cumulative_return: "0.03",
+              estimated_drawdown: "0",
+              estimated_since: "2026-10-10",
             },
-            { ...empty, day: "2026-10-16" },
+            {
+              ...empty,
+              day: "2026-10-16",
+              estimated_portfolio_value: "1230",
+              estimated_net_gain: "30",
+              estimated_cumulative_return: "0.03",
+              estimated_drawdown: "0",
+              estimated_since: "2026-10-10",
+            },
+            { ...empty, day: "2026-10-17" },
           ],
         },
       }),
@@ -370,6 +384,15 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
   for (const url of ["/", "/portfolio"]) {
     await page.goto(url);
     const chart = page.getByRole("figure", { name: "Portfolio performance" });
+    await chart.getByRole("button", { name: "Value", exact: true }).click();
+    await expect(
+      chart.getByRole("button", { name: "Estimated account €", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(chart.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /€1,230\.00/,
+    );
+    await chart.getByRole("button", { name: "Account €", exact: true }).click();
     await expect(
       chart.getByText("As of Oct 10, 2026", { exact: true }),
     ).toBeVisible();
@@ -381,6 +404,14 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
       chart.getByText("One observed date in this period."),
     ).toBeVisible();
     await chart.getByRole("button", { name: "Return", exact: true }).click();
+    await expect(
+      chart.getByText("As of Oct 16, 2026 · Estimate since Oct 10, 2026"),
+    ).toBeVisible();
+    await expect(chart.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /3%/,
+    );
+    await chart.getByRole("button", { name: "Account %", exact: true }).click();
     await expect(chart.getByText("Unavailable", { exact: true })).toBeVisible();
     await expect(chart.getByText(/^As of/)).toHaveCount(0);
     await expect(

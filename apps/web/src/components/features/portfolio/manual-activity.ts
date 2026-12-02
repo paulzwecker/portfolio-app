@@ -2,7 +2,7 @@ import type { ActivityDraft } from "@/lib/activity-capture-contracts";
 import type { BrokerActivityDraft } from "./broker-activity-parser";
 
 export function transactionFields(
-  draft?: ActivityDraft,
+  draft?: Partial<ActivityDraft>,
   baseCurrency?: string,
 ): BrokerActivityDraft {
   const today = new Date();

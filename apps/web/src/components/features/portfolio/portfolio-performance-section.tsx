@@ -22,6 +22,7 @@ import {
   bases,
   basisLabel,
   dayInMs,
+  estimatedMetric,
   firstMetric,
   initialMetric,
   metrics,
@@ -50,6 +51,13 @@ const missingInputs: Record<Metric, string> = {
     "Needs a dated holdings and cash balance with closing prices and FX.",
   confirmed_holdings_value:
     "Needs confirmed positions and cash with eligible closing prices and FX.",
+  estimated_portfolio_value:
+    "Needs confirmed opening balances, plus closing prices and exchange rates for the account.",
+  estimated_net_gain:
+    "Needs account closing values and the cash amounts for recorded deposits and withdrawals.",
+  estimated_cumulative_return:
+    "Needs account closing values and the cash amounts for recorded deposits and withdrawals.",
+  estimated_drawdown: "Needs an estimated account return history.",
   net_gain:
     "Needs reconciled account values and dated deposits and withdrawals.",
   cumulative_return:
@@ -233,6 +241,8 @@ function GainChart({
                 ` · Latest observation ${marketDate(latest.day)}`}
               {headline.confirmationDay &&
                 ` · Holdings confirmed ${marketDate(headline.confirmationDay)}`}
+              {headline.estimatedSince &&
+                ` · Estimate since ${marketDate(headline.estimatedSince)}`}
             </p>
           )}
         </div>
@@ -473,6 +483,11 @@ function GainChart({
                       Holdings confirmed {marketDate(point.confirmationDay)}
                     </span>
                   )}
+                  {point.estimatedSince && (
+                    <span className="block text-muted-foreground">
+                      Estimate since {marketDate(point.estimatedSince)}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -512,9 +527,15 @@ function GainChart({
               {!securityMetric(metric) && (
                 <Link
                   className="mt-1 inline-flex min-h-9 items-center font-medium text-primary underline"
-                  href={ledgerHref}
+                  href={
+                    estimatedMetric(metric)
+                      ? `/portfolio/activity?portfolio=${overview.portfolio.id}`
+                      : ledgerHref
+                  }
                 >
-                  Review holdings and cash activity
+                  {estimatedMetric(metric)
+                    ? "Review transactions"
+                    : "Review holdings and cash activity"}
                 </Link>
               )}
             </>
@@ -574,6 +595,13 @@ function GainChart({
             "The value of securities and cash, expressed in euros. Deposits and withdrawals change portfolio value."}
           {metric === "confirmed_holdings_value" &&
             "Each estimate reprices the most recently confirmed positions and cash at closing prices and exchange rates. Later trades and cash movements require a new confirmation."}
+          {estimatedMetric(metric) &&
+            "The estimate carries confirmed balances forward and applies your recorded transactions on their effective dates. Each close uses available prices and exchange rates. A new series starts if a confirmation changes balances in a way the recorded transactions cannot explain."}
+          {(metric === "estimated_net_gain" ||
+            metric === "estimated_cumulative_return") &&
+            " Deposits and withdrawals are removed from account performance."}
+          {metric === "estimated_drawdown" &&
+            " Drawdown measures the decline from the estimated account return’s previous peak within the same series."}
           {metric === "net_gain" &&
             "The change in total portfolio value since its verified opening valuation, after subtracting net deposits. Deposits and withdrawals use their euro value on the flow date."}
           {metric === "cumulative_return" &&

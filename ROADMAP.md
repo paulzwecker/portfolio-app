@@ -1,5 +1,7 @@
 # Capability roadmap and execution ledger
 
+Home and Portfolio can now follow estimated whole-account performance from confirmed balances and dated journal entries. The estimate is recalculated when a booking changes and shows the start of its return history. A production check after release should compare a completed close and a real booking with the account chart. [Estimated account performance](docs/portfolio-dashboard.md#estimated-account-performance)
+
 The performance history workflow now connects reviewed broker inputs and held market closes to the charts on Home and Portfolio. A reviewed securities publication can be rebuilt, previewed and replayed. A settled ledger interval can support account returns after its cash flows are reconciled. The next production check is to compare the next scheduled close with the valuation available in the app and confirm the next scheduled SEC scan against its stored filings. [Portfolio performance and publication](docs/portfolio-dashboard.md#performance-publication-and-calculation)
 
 Portfolio Overview now shows revenue by country and primary technology or business exposure. Each chart links position-value contributions to issuer disclosures and identifies undisclosed revenue, unclassified securities and missing valuations. The next coverage update is a review of newer annual geographic disclosures. [Portfolio dashboard](docs/portfolio-dashboard.md)

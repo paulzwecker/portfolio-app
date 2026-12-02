@@ -20,7 +20,9 @@ from portfolio_api.domain.models import (
 )
 from portfolio_api.holdings_close_history import (
     RECEIPTS,
+    CloseQuotes,
     _close_day,
+    estimated_close_quotes,
     paired_close_quotes,
     projected_values,
     provider_report,
@@ -171,6 +173,24 @@ def test_market_receipts_pair_by_run_and_frozen_snapshot_without_creating_perfor
             db, snapmap, paired_close_quotes(db, portfolio.id, snapmap, known)
         ) == {date_price.date(): (Decimal("32.80"), stamp.date())}
         assert projected_values(db, snapmap, paired_close_quotes(db, uuid4(), snapmap, known)) == {}
+        # A booking can introduce a listing and currency outside the frozen snapshot.
+        day = known.date()
+        original = {day: CloseQuotes(snap.id, known, {}, {"EUR": Decimal(1)})}
+        supplemental = estimated_close_quotes(
+            db, original, {listed.id: day}, {"USD": day, "GBP": day}, snapmap
+        )
+        assert supplemental[day].prices == {listed.id: Decimal(12)}
+        assert supplemental[day].rates == {"EUR": Decimal(1), "USD": Decimal("0.8")}
+        assert original[day].prices == {} and set(original[day].rates) == {"EUR"}
+        assert (
+            estimated_close_quotes(db, original, {listed.id: day + timedelta(days=1)}, {}, snapmap)
+            == original
+        )
+        # Evidence first recorded after the qualifying receipt is ineligible.
+        earlier = {day: CloseQuotes(snap.id, known - timedelta(seconds=1), {}, {})}
+        assert (
+            estimated_close_quotes(db, earlier, {listed.id: day}, {"USD": day}, snapmap) == earlier
+        )
         from portfolio_api.domain.queries import market_refresh_status
 
         assert all(RECEIPTS not in run.report for run in market_refresh_status(db).runs)
@@ -423,6 +443,10 @@ def test_same_session_observations_with_distinct_instants_preserve_corrections_a
         db.flush()
         assert _snapshot_value(db, snaps[0]) == Decimal(20)
         assert _snapshot_value(db, snaps[1]) is None
+        borrowed = {day.date(): CloseQuotes(snaps[0].id, correction, {}, {"EUR": Decimal(1)})}
+        assert not estimated_close_quotes(
+            db, borrowed, {listed.id: day.date()}, {}, {snaps[0].id: snaps[0]}
+        )[day.date()].prices
         assert _price_inputs(db, snaps[0], [listed], day.date(), first) == ("READY", [str(good.id)])
         assert _price_inputs(db, snaps[1], [listed], day.date(), correction) == (
             "UNVERIFIED_HELD_CLOSE",

@@ -284,6 +284,11 @@ class GainPoint(Contract):
 
 
 class AccountPerformancePoint(Contract):
+    estimated_portfolio_value: FixedDecimal | None = None
+    estimated_net_gain: FixedDecimal | None = None
+    estimated_cumulative_return: FixedDecimal | None = None
+    estimated_drawdown: FixedDecimal | None = None
+    estimated_since: date | None = None
     confirmed_holdings_value: FixedDecimal | None = None
     holdings_confirmed_day: date | None = None
     day: date
