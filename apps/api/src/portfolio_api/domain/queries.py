@@ -7,7 +7,7 @@ from typing import Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from portfolio_api.domain import schemas as s
@@ -580,14 +580,32 @@ def _fx_rate_details(
         return None, None
     effective_cutoff = min(as_of, cutoff)
     oldest_date = as_of.date() - timedelta(days=FRESH_DAYS)
+    replacement = aliased(FxObservation)
+    replacement_batch = aliased(MarketDataBatch)
+    superseded = (
+        select(replacement.id)
+        .outerjoin(replacement_batch, replacement_batch.id == replacement.batch_id)
+        .where(
+            replacement.supersedes_observation_id == FxObservation.id,
+            replacement.effective_at <= effective_cutoff,
+            replacement.recorded_at <= cutoff,
+            or_(replacement.observed_at.is_(None), replacement.observed_at <= cutoff),
+            or_(replacement.batch_id.is_(None), replacement_batch.recorded_at <= cutoff),
+        )
+        .correlate(FxObservation)
+        .exists()
+    )
     fx = session.scalar(
         select(FxObservation)
+        .outerjoin(MarketDataBatch, MarketDataBatch.id == FxObservation.batch_id)
         .where(
             FxObservation.effective_at <= effective_cutoff,
             FxObservation.effective_at >= datetime.combine(oldest_date, time.min, UTC),
             FxObservation.recorded_at <= cutoff,
             or_(FxObservation.observed_at.is_(None), FxObservation.observed_at <= cutoff),
             FxObservation.data_quality == "PASS",
+            or_(FxObservation.batch_id.is_(None), MarketDataBatch.recorded_at <= cutoff),
+            ~superseded,
             or_(
                 and_(
                     FxObservation.base_currency == source,
@@ -660,6 +678,7 @@ def market_refresh_status(session: Session) -> s.MarketRefreshStatusRead:
     """Expose latest persisted market/FX refreshes without authorizing provider retries."""
 
     from portfolio_api.external_ingestion import cloud_retry_eligible_at
+    from portfolio_api.holdings_close_history import provider_report
 
     latest = {
         domain: session.scalar(
@@ -763,7 +782,7 @@ def market_refresh_status(session: Session) -> s.MarketRefreshStatusRead:
                 failure_code=run.failure_code,
                 failure_message=run.failure_message,
                 request_scope=run.request_scope,
-                report=run.report,
+                report=provider_report(run.report),
                 attempts=[
                     s.MarketRefreshAttemptRead(
                         attempt_number=attempt.attempt_number,

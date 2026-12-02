@@ -89,6 +89,10 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == "portfolio_performance_publication":
+        if operation_kind != "import":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected import.")
+        return {"portfolio_gain_histories": frozenset({"SELECT", "INSERT"})}
     if operation in {HOLDINGS_CONFIRMATION_WRITE_OPERATION, ACTIVITY_WRITE_OPERATION}:
         if operation_kind != "application":
             raise DatabaseWriteTargetError(

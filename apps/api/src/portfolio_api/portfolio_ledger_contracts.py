@@ -531,6 +531,7 @@ class LedgerPublicationCreate(Contract):
     whole_portfolio_scope_reviewed: Literal[True]
     current_state_recovery_verified: Literal[True]
     holdings_confirmation: Literal[True]
+    statement_activity_complete: Literal[True] | None = None
 
 
 class LedgerPublicationRead(Contract):

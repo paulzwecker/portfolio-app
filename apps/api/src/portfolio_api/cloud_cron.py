@@ -30,7 +30,19 @@ def _summary(report: dict[str, object]) -> dict[str, object]:
         value = report.get(field)
         if isinstance(value, str) and value.isidentifier() and len(value) <= 80:
             result[field] = value
-    domains = report.get("domains")
+    # run_startup_refresh nests the sanitized domain outcomes inside its report.
+    details = report.get("report", report)
+    if not isinstance(details, dict):
+        details = report
+    close_history = details.get("close_history")
+    if isinstance(close_history, str) and close_history.isidentifier() and len(close_history) <= 80:
+        result["close_history"] = close_history
+        if (
+            close_history not in {"READY", "ALREADY_RECORDED"}
+            and result["status"] in SUCCESS_STATUSES
+        ):
+            result["status"] = "PARTIAL"
+    domains = details.get("domains")
     if isinstance(domains, list):
         result["domains"] = {
             row["domain"]: row["status"]
@@ -113,8 +125,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Refresh ECB rates for the selected holdings snapshot.",
     )
+    parser.add_argument(
+        "--close-cycle", type=int, help="Record a workflow run’s dated held-market inputs."
+    )
     parser.add_argument("--history-start", type=date.fromisoformat)
     args = parser.parse_args(argv)
+    if args.close_cycle is not None and (
+        args.close_cycle < 1 or args.portfolio_id is None or args.scope != "market-data"
+    ):
+        parser.error(
+            "--close-cycle requires a positive run ID and --scope market-data --portfolio-id"
+        )
     if args.holdings_fx_only and (args.portfolio_id is None or args.scope != "market-data"):
         parser.error("--holdings-fx-only requires --portfolio-id and --scope market-data")
     if args.history_start and (args.company_id is None or args.scope != "market-data"):
@@ -143,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                 holdings_fx_only=args.holdings_fx_only,
                 refresh_slot=args.refresh_slot,
                 history_start=args.history_start,
+                **({"close_cycle": args.close_cycle} if args.close_cycle is not None else {}),
             )
         except Exception as error:
             reports["market_data"] = {"status": "FAILED", "error_type": type(error).__name__}
@@ -200,6 +222,15 @@ def main(argv: list[str] | None = None) -> int:
         name: _summary(report) if isinstance(report, dict) else {"status": "FAILED"}
         for name, report in reports.items()
     }
+    if args.close_cycle is not None:
+        market = summaries["market_data"]
+        if "close_history" not in market:
+            if market["status"] == "NOT_APPLICABLE":
+                market["close_history"] = "NO_HELD_INPUTS_REQUIRED"
+            else:
+                market["close_history"] = "CLOSE_INPUTS_NOT_RECORDED"
+                if market["status"] in SUCCESS_STATUSES:
+                    market["status"] = "PARTIAL"
     print(json.dumps({"scope": args.scope, "operations": summaries}, sort_keys=True), flush=True)
     return int(any(report["status"] not in SUCCESS_STATUSES for report in summaries.values()))
 

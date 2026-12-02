@@ -343,7 +343,7 @@
     "sources": [
       {
         "period_start": "2026-01-01",
-        "period_end": "2026-03-31",
+        "period_end": "2026-03-29",
         "fiscal_year": 2026,
         "fiscal_quarter": 1,
         "published": "2026-04-15",
@@ -364,8 +364,8 @@
         }
       },
       {
-        "period_start": "2026-04-01",
-        "period_end": "2026-06-30",
+        "period_start": "2026-03-30",
+        "period_end": "2026-06-28",
         "fiscal_year": 2026,
         "fiscal_quarter": 2,
         "published": "2026-07-15",
@@ -386,8 +386,8 @@
         }
       },
       {
-        "period_start": "2026-07-01",
-        "period_end": "2026-09-30",
+        "period_start": "2026-06-29",
+        "period_end": "2026-09-27",
         "fiscal_year": 2026,
         "fiscal_quarter": 3,
         "published": "2026-10-14",

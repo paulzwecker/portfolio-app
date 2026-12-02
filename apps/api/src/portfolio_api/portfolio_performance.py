@@ -5,10 +5,10 @@ import json
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -25,14 +25,14 @@ from portfolio_api.domain.models import (
     PriceObservation,
     now,
 )
-
-Money = Annotated[Decimal, BeforeValidator(s.exact), Field(max_digits=30, decimal_places=12)]
-
-
-class DailyAccountMark(s.Contract):
-    day: date
-    closing_nav: Money | None = Field(ge=0)
-    net_external_flow: Money | None
+from portfolio_api.holdings_close_history import (
+    paired_close_quotes,
+    projected_values,
+    selected_close,
+)
+from portfolio_api.ledger_account_performance import join_marks, ledger_marks
+from portfolio_api.performance_inputs import DailyAccountMark as DailyAccountMark
+from portfolio_api.performance_inputs import Money
 
 
 class PublishedAccountMarks(s.Contract):
@@ -229,7 +229,11 @@ def _snapshot_value(db: Session, snapshot: HoldingSnapshot) -> Decimal | None:
         by_listing: dict[UUID, list[PriceObservation]] = defaultdict(list)
         for mark in recent:
             latest = by_listing[mark.listing_id]
-            if not latest or latest[0].market_date == mark.market_date:
+            if (
+                not latest
+                or latest[0].market_date.astimezone(UTC).date()
+                == mark.market_date.astimezone(UTC).date()
+            ):
                 latest.append(mark)
         # A pre-split close cannot value a post-split quantity. Withhold until
         # a compatible close has been observed, including for native-only prices.
@@ -248,35 +252,12 @@ def _snapshot_value(db: Session, snapshot: HoldingSnapshot) -> Decimal | None:
         splits = {listing_id: effective for listing_id, effective in split_rows}
         for quantity, listing in positions:
             candidates = by_listing[listing.id]
-            superseded = {mark.supersedes_observation_id for mark in candidates}
-            live = [mark for mark in candidates if mark.id not in superseded]
-            if not live or quantity is None or listing.currency is None:
+            chosen = selected_close(candidates, listing.currency, cutoff)
+            if chosen is None or quantity is None or listing.currency is None:
                 return None
-            mark = live[0]
+            mark, value = chosen
             split = splits.get(listing.id)
             if split is not None and split.date() > mark.market_date.date():
-                return None
-            if mark.currency != listing.currency or mark.data_quality not in {
-                "PASS",
-                "PASS_VERIFIED_FALLBACK",
-            }:
-                return None
-            value = mark.split_adjusted_close
-            if value is None:
-                # The canonical quote policy refuses conflicting native streams on one date.
-                native = [m for m in live if m.adjustment_basis == "UNADJUSTED_NATIVE_CLOSE"]
-                values = {
-                    (
-                        m.provider,
-                        m.provider_symbol,
-                        queries._native_close(m, listing.currency, cutoff),
-                    )
-                    for m in native
-                }
-                if mark not in native or len(values) != 1:
-                    return None
-                value = next(iter(values))[2]
-            if value is None:
                 return None
             by_currency[listing.currency] += quantity * value
     total = Decimal(0)
@@ -299,6 +280,7 @@ def performance_history(
         .limit(1)
     )
     account: dict[date, s.AccountPerformancePoint] = {}
+    published_marks: list[DailyAccountMark] = []
     if row:
         report = dict(row.report)
         published = report.pop("account_history", None)
@@ -321,7 +303,8 @@ def performance_history(
         if capital is not None:
             apply_security_capital(history, PublishedSecurityCapital.model_validate(capital))
         if published is not None:
-            account = account_performance(PublishedAccountMarks.model_validate(published).marks)
+            published_marks = PublishedAccountMarks.model_validate(published).marks
+            account = account_performance(published_marks)
     else:
         history = s.GainHistory(
             portfolio_id=portfolio_id,
@@ -341,7 +324,7 @@ def performance_history(
                 HoldingSnapshot.recorded_at <= cutoff,
             )
             .order_by(HoldingSnapshot.effective_at)
-        )
+        ).all()
         daily = {snap.effective_at.astimezone(UTC).date(): snap for snap in snapshots}
         for day, snapshot in daily.items():
             if day not in account:
@@ -349,6 +332,22 @@ def performance_history(
                     _snapshot_value(db, snapshot) if snapshot.completeness == "COMPLETE" else None
                 )
                 account[day] = _unlinked_value(day, value)
+        snapshot_map = {snap.id: snap for snap in snapshots}
+        close_quotes = paired_close_quotes(db, portfolio_id, snapshot_map, cutoff)
+        statement_marks = ledger_marks(db, portfolio_id, snapshot_map, close_quotes)
+        if statement_marks:
+            linked, isolated = join_marks(published_marks, statement_marks)
+            for day, account_point in account_performance(linked).items():
+                if account_point.portfolio_value is None and day in account:
+                    account_point.portfolio_value = account[day].portfolio_value
+                account[day] = account_point
+            for mark in isolated:
+                if mark.day not in account or account[mark.day].portfolio_value is None:
+                    account[mark.day] = _unlinked_value(mark.day, mark.closing_nav)
+        for day, (value, anchor) in projected_values(db, snapshot_map, close_quotes).items():
+            daily_point = account.setdefault(day, _unlinked_value(day, None))
+            daily_point.confirmed_holdings_value = value
+            daily_point.holdings_confirmed_day = anchor
     for day in sorted(account):
         if history.account_points and day - history.account_points[-1].day > timedelta(days=1):
             history.account_points.append(

@@ -49,6 +49,14 @@ def _confirmation(portfolio_id: UUID, candidate_id: UUID, plan_sha256: str) -> s
     return f"PUBLISH LEDGER {portfolio_id}/{candidate_id}/{plan_sha256}"
 
 
+def _command_data(command: c.LedgerPublicationCreate) -> dict[str, object]:
+    # Preserve the canonical hashes and JSON of receipts from before the optional attestation.
+    data = command.model_dump(mode="json")
+    if command.statement_activity_complete is None:
+        del data["statement_activity_complete"]
+    return data
+
+
 def _request_hash(
     portfolio_id: UUID, candidate_id: UUID, command: c.LedgerPublicationCreate
 ) -> str:
@@ -56,7 +64,7 @@ def _request_hash(
         {
             "portfolio_id": str(portfolio_id),
             "candidate_id": str(candidate_id),
-            "command": command.model_dump(mode="json"),
+            "command": _command_data(command),
         }
     )
 
@@ -64,6 +72,14 @@ def _request_hash(
 def _read(
     session: Session, row: PortfolioLedgerPublication, *, replayed: bool = False
 ) -> c.LedgerPublicationRead:
+    receipt, _ = verified_publication(session, row, replayed=replayed)
+    return receipt
+
+
+def verified_publication(
+    session: Session, row: PortfolioLedgerPublication, *, replayed: bool = False
+) -> tuple[c.LedgerPublicationRead, c.LedgerCandidateRead]:
+    """Return the reviewed candidate with its fully validated publication receipt."""
     try:
         plan = c.LedgerPublicationPreviewRead.model_validate(row.plan_data)
         command = c.LedgerPublicationCreate.model_validate(row.command_data)
@@ -153,7 +169,7 @@ def _read(
         raise services.DomainError(
             "Stored ledger publication failed integrity validation", status=409
         )
-    return c.LedgerPublicationRead(
+    receipt = c.LedgerPublicationRead(
         id=row.id,
         portfolio_id=row.portfolio_id,
         candidate_id=row.candidate_id,
@@ -167,6 +183,7 @@ def _read(
         snapshot_sha256=row.snapshot_sha256,
         replayed=replayed,
     )
+    return receipt, candidate
 
 
 def ownership(session: Session, portfolio_id: UUID) -> c.LedgerOwnershipRead:
@@ -342,7 +359,7 @@ def publish(
         request_sha256=request_sha256,
         snapshot_sha256=ledger._digest(view.model_dump(mode="json")),
         plan_data=plan.model_dump(mode="json"),
-        command_data=command.model_dump(mode="json"),
+        command_data=_command_data(command),
     )
     session.add(row)
     session.flush()

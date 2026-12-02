@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useId,
   useMemo,
@@ -34,6 +35,28 @@ import {
   type Period,
 } from "./performance-plot";
 
+const missingInputs: Record<Metric, string> = {
+  gain: "Needs published daily securities gains.",
+  gain_drawdown: "Needs published daily securities gains.",
+  covered_market_value:
+    "Needs reconciled daily values for the covered securities.",
+  return_on_purchases:
+    "Needs the cumulative cost of purchases, including fees.",
+  covered_cumulative_return:
+    "Needs consecutive securities values and reconciled purchase costs.",
+  covered_drawdown:
+    "Needs consecutive securities values and reconciled purchase costs.",
+  portfolio_value:
+    "Needs a dated holdings and cash balance with closing prices and FX.",
+  confirmed_holdings_value:
+    "Needs confirmed positions and cash with eligible closing prices and FX.",
+  net_gain:
+    "Needs reconciled account values and dated deposits and withdrawals.",
+  cumulative_return:
+    "Needs reconciled account values and dated deposits and withdrawals.",
+  drawdown: "Needs a cash-flow-adjusted account return history.",
+};
+
 function GainChart({
   history,
   overview,
@@ -45,17 +68,31 @@ function GainChart({
   const [metric, setMetric] = useState<Metric>(() => initialMetric(history));
   const [period, setPeriod] = useState<Period>("All");
   const [selected, setSelected] = useState<number | null>(null);
-  const { points, start, end, duration, x, y, paths, axisDate, ticks, trough } =
-    useMemo(
-      () => performanceWindow(history, metric, period),
-      [history, metric, period],
-    );
+  const {
+    points,
+    start,
+    end,
+    duration,
+    x,
+    y,
+    paths,
+    axisDate,
+    ticks,
+    trough,
+    latest,
+    latestIndex,
+    lastRecorded,
+    observedDays,
+    calendarDays,
+  } = useMemo(
+    () => performanceWindow(history, metric, period, overview.valuation_as_of),
+    [history, metric, period, overview.valuation_as_of],
+  );
   const index = Math.max(
     0,
-    Math.min(selected ?? points.length - 1, points.length - 1),
+    Math.min(selected ?? latestIndex, points.length - 1),
   );
   const point = points[index];
-  const latest = points[points.length - 1];
   const headline = trough ?? latest;
   const pointX = point ? x(point.time) / 10 : 0;
   const pointY = point?.value == null ? 0 : y(point.value) / 2;
@@ -67,6 +104,10 @@ function GainChart({
     overview.valuation_as_of;
   const tab = tabFor(metric);
   const valueMetric = tab === "portfolio_value";
+  const hasRepricedValues = history.account_points?.some(
+    (p) => p.confirmed_holdings_value != null,
+  );
+  const ledgerHref = `/portfolio/ledger?portfolio=${overview.portfolio.id}`;
   function chooseMetric(option: Metric) {
     setMetric(option);
     setSelected(null);
@@ -152,17 +193,22 @@ function GainChart({
         aria-label={`${tab === "gain" ? "Gain" : metrics[tab].label} basis`}
         className="mb-3 flex flex-wrap gap-1"
       >
-        {bases[tab].map((basis) => (
-          <button
-            key={basis}
-            type="button"
-            aria-pressed={metric === basis}
-            onClick={() => chooseMetric(basis)}
-            className="min-h-9 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground"
-          >
-            {basisLabel[basis]}
-          </button>
-        ))}
+        {bases[tab]
+          .filter(
+            (basis) =>
+              basis !== "confirmed_holdings_value" || hasRepricedValues,
+          )
+          .map((basis) => (
+            <button
+              key={basis}
+              type="button"
+              aria-pressed={metric === basis}
+              onClick={() => chooseMetric(basis)}
+              className="min-h-9 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground"
+            >
+              {basisLabel[basis]}
+            </button>
+          ))}
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -180,11 +226,17 @@ function GainChart({
           </p>
           {headline && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {trough ? "On" : "As of"} {marketDate(headline.day)}
+              {trough ? "Low on" : "As of"} {marketDate(headline.day)}
+              {trough &&
+                latest &&
+                trough.day !== latest.day &&
+                ` · Latest observation ${marketDate(latest.day)}`}
+              {headline.confirmationDay &&
+                ` · Holdings confirmed ${marketDate(headline.confirmationDay)}`}
             </p>
           )}
         </div>
-        {points.length > 0 && (
+        {lastRecorded && (
           <div
             role="group"
             aria-label="Performance chart period"
@@ -209,6 +261,16 @@ function GainChart({
       </div>
       {paths.length > 0 ? (
         <div className="mt-5">
+          {observedDays === 1 ? (
+            <p className="mb-2 text-xs text-muted-foreground">
+              One observed date in this period.
+            </p>
+          ) : observedDays < calendarDays ? (
+            <p className="mb-2 text-xs text-muted-foreground">
+              {observedDays.toLocaleString("en-GB")} of{" "}
+              {calendarDays.toLocaleString("en-GB")} calendar days have a value.
+            </p>
+          ) : null}
           {tab === "drawdown" && (
             <div className="mb-2 text-xs font-medium text-muted-foreground">
               {metrics[metric].axis}
@@ -247,9 +309,7 @@ function GainChart({
               aria-valuetext={`${marketDate(point.day)}, ${metricText(point.value, metric)}`}
               className="relative h-48 min-w-0 cursor-crosshair touch-pan-y select-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-56"
               onKeyDown={inspectKey}
-              onFocus={() =>
-                setSelected((previous) => previous ?? points.length - 1)
-              }
+              onFocus={() => setSelected((previous) => previous ?? latestIndex)}
               onBlur={() => setSelected(null)}
               onPointerDown={(event) => {
                 if (!event.isPrimary || event.button !== 0) return;
@@ -335,24 +395,26 @@ function GainChart({
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
-                {paths.map((path) => (
-                  <g key={path.firstX}>
-                    <path
-                      d={path.area}
-                      fill={`url(#${chartId})`}
-                      fillOpacity=".13"
-                    />
-                    <path
-                      d={path.line}
-                      fill="none"
-                      stroke={`url(#${chartId})`}
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                ))}
+                {paths
+                  .filter((path) => path.singleY === null)
+                  .map((path) => (
+                    <g key={path.firstX}>
+                      <path
+                        d={path.area}
+                        fill={`url(#${chartId})`}
+                        fillOpacity=".13"
+                      />
+                      <path
+                        d={path.line}
+                        fill="none"
+                        stroke={`url(#${chartId})`}
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </g>
+                  ))}
                 {selected !== null && (
                   <line
                     x1={x(point.time)}
@@ -366,6 +428,20 @@ function GainChart({
                   />
                 )}
               </svg>
+              {paths.map(
+                (path) =>
+                  path.singleY !== null && (
+                    <span
+                      key={path.firstX}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-card"
+                      style={{
+                        left: `${path.firstX / 10}%`,
+                        top: `${path.singleY / 2}%`,
+                      }}
+                    />
+                  ),
+              )}
               {point.value !== null && (
                 <span
                   aria-hidden="true"
@@ -392,6 +468,11 @@ function GainChart({
                   <strong className="block tabular-nums">
                     {metricText(point.value, metric)}
                   </strong>
+                  {point.confirmationDay && (
+                    <span className="block text-muted-foreground">
+                      Holdings confirmed {marketDate(point.confirmationDay)}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -407,25 +488,38 @@ function GainChart({
           </div>
         </div>
       ) : (
-        <p
+        <div
           role="status"
           className="mt-4 rounded-lg bg-muted/50 px-3 py-4 text-sm text-muted-foreground"
         >
-          {metric === "portfolio_value"
-            ? "No historical portfolio valuations in this period."
-            : metric === "net_gain" ||
-                metric === "cumulative_return" ||
-                metric === "drawdown"
-              ? "This period needs verified daily portfolio valuations and dated external cash flows."
-              : metric === "return_on_purchases"
-                ? "No reconciled cumulative purchase costs are available for this period."
-                : metric === "covered_market_value"
-                  ? "No reconciled security market values are available for this period."
-                  : metric === "covered_cumulative_return" ||
-                      metric === "covered_drawdown"
-                    ? "This period needs dated trades and reconciled security market values."
-                    : "No valued observations in this period."}
-        </p>
+          {lastRecorded ? (
+            <>
+              <p>
+                Last observation {marketDate(lastRecorded.day)}, outside this
+                period.
+              </p>
+              <button
+                type="button"
+                className="mt-1 min-h-9 font-medium text-primary underline"
+                onClick={() => setPeriod("All")}
+              >
+                Show all history
+              </button>
+            </>
+          ) : (
+            <>
+              <p>{missingInputs[metric]}</p>
+              {!securityMetric(metric) && (
+                <Link
+                  className="mt-1 inline-flex min-h-9 items-center font-medium text-primary underline"
+                  href={ledgerHref}
+                >
+                  Review holdings and cash activity
+                </Link>
+              )}
+            </>
+          )}
+        </div>
       )}
       {currentValueAvailable && (
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
@@ -478,6 +572,8 @@ function GainChart({
             "The EUR value of the open securities included in the gain history. Cash balances and excluded securities are outside this measure."}
           {metric === "portfolio_value" &&
             "The value of securities and cash, expressed in euros. Deposits and withdrawals change portfolio value."}
+          {metric === "confirmed_holdings_value" &&
+            "Each estimate reprices the most recently confirmed positions and cash at closing prices and exchange rates. Later trades and cash movements require a new confirmation."}
           {metric === "net_gain" &&
             "The change in total portfolio value since its verified opening valuation, after subtracting net deposits. Deposits and withdrawals use their euro value on the flow date."}
           {metric === "cumulative_return" &&
@@ -518,6 +614,14 @@ export function PortfolioPerformanceSection({
         <EmptyState
           title="Historical portfolio performance is unavailable"
           description="No reconciled security gains or dated account valuations are available for this portfolio."
+          actions={
+            <Link
+              className="text-sm font-medium text-primary underline"
+              href={`/portfolio/ledger?portfolio=${id}`}
+            >
+              Review holdings and cash activity
+            </Link>
+          }
         />
       )}
     </section>

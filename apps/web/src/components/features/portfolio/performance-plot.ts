@@ -7,6 +7,10 @@ export const metrics = {
   net_gain: { label: "Account €", axis: "Net portfolio gain / loss · EUR" },
   cumulative_return: { label: "Return", axis: "Cumulative return · %" },
   portfolio_value: { label: "Value", axis: "Total portfolio value · EUR" },
+  confirmed_holdings_value: {
+    label: "Repriced holdings",
+    axis: "Estimated value of last confirmed holdings and cash · EUR",
+  },
   return_on_purchases: {
     label: "Gain on purchases",
     axis: "Security gain on cumulative purchases · %",
@@ -47,15 +51,21 @@ export function tabFor(metric: Metric): MetricTab {
     metric === "covered_cumulative_return"
   )
     return "cumulative_return";
-  if (metric === "covered_market_value") return "portfolio_value";
+  if (
+    metric === "covered_market_value" ||
+    metric === "confirmed_holdings_value"
+  )
+    return "portfolio_value";
   return metric;
 }
 
 export function initialMetric(history: GainHistory): Metric {
-  return !history.points.some((p) => p.gain !== null) &&
-    history.account_points?.some((p) => p.portfolio_value !== null)
-    ? "portfolio_value"
-    : "gain";
+  if (history.points.some((p) => p.gain !== null)) return "gain";
+  if (history.account_points?.some((p) => p.portfolio_value !== null))
+    return "portfolio_value";
+  if (history.account_points?.some((p) => p.confirmed_holdings_value != null))
+    return "confirmed_holdings_value";
+  return "gain";
 }
 
 export function firstMetric(tab: MetricTab, history: GainHistory): Metric {
@@ -71,7 +81,11 @@ export function firstMetric(tab: MetricTab, history: GainHistory): Metric {
 export const bases = {
   gain: ["gain", "net_gain"],
   drawdown: ["drawdown", "covered_drawdown", "gain_drawdown"],
-  portfolio_value: ["portfolio_value", "covered_market_value"],
+  portfolio_value: [
+    "portfolio_value",
+    "covered_market_value",
+    "confirmed_holdings_value",
+  ],
   cumulative_return: [
     "cumulative_return",
     "covered_cumulative_return",
@@ -87,6 +101,7 @@ export const basisLabel = {
   gain: "Securities €",
   net_gain: "Account €",
   portfolio_value: "Account €",
+  confirmed_holdings_value: "Repriced holdings €",
   covered_market_value: "Securities €",
   cumulative_return: "Account %",
   return_on_purchases: "Gain on purchases %",
@@ -136,40 +151,55 @@ export function performanceWindow(
   history: GainHistory,
   metric: Metric,
   period: Period,
+  asOf?: string | null,
 ) {
   const raw = securityMetric(metric)
     ? history.points.map((point) => ({
         day: point.day,
         amount: point[metric] ?? null,
+        confirmationDay: null,
       }))
     : (history.account_points ?? []).map((point) => ({
         day: point.day,
         amount: point[metric] ?? null,
+        confirmationDay:
+          metric === "confirmed_holdings_value"
+            ? point.holdings_confirmed_day
+            : null,
       }));
   const series = raw
-    .map(({ day, amount }) => ({
+    .map(({ day, amount, confirmationDay }) => ({
       day,
+      confirmationDay,
       time: Date.parse(day),
       value: amount === null ? null : Number(amount),
     }))
     .sort((left, right) => left.time - right.time);
-  const end = series.at(-1)?.time ?? 0;
+  const asOfTime = asOf ? Date.parse(asOf) : NaN;
+  const end = Math.max(
+    series.at(-1)?.time ?? 0,
+    Number.isFinite(asOfTime) ? Math.floor(asOfTime / dayInMs) * dayInMs : 0,
+  );
   const lastYear = new Date(end);
   lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
   const starts: Record<Period, number> = {
     "30D": end - 29 * dayInMs,
     YTD: Date.UTC(new Date(end).getUTCFullYear(), 0, 1),
     "1Y": lastYear.getTime(),
-    All: series[0]?.time ?? 0,
+    All: series[0]?.time ?? end,
   };
-  const points = series.filter((point) => point.time >= starts[period]);
-  const start = points[0]?.time ?? end;
+  const start = starts[period];
+  const points = series.filter((point) => point.time >= start);
   const duration = end - start;
   const x = (time: number) =>
     duration ? (1000 * (time - start)) / duration : 500;
   const valued = points.filter(
     (p): p is typeof p & { value: number } => p.value !== null,
   );
+  const latest = valued.at(-1);
+  const lastRecorded =
+    latest ?? series.findLast((point) => point.value !== null);
+  const calendarDays = Math.round(duration / dayInMs) + 1;
   const trough =
     tabFor(metric) === "drawdown" && valued.length
       ? valued.reduce((worst, p) => (p.value < worst.value ? p : worst))
@@ -220,9 +250,26 @@ export function performanceWindow(
       .join(" ");
     return {
       firstX: first.x,
+      singleY: segment.length === 1 ? first.y : null,
       area: `${command} L${last.x},${y(0)} L${first.x},${y(0)} Z`,
-      line: segment.length === 1 ? `${command} l0.01,0` : command,
+      line: command,
     };
   });
-  return { points, start, end, duration, x, y, paths, axisDate, ticks, trough };
+  return {
+    points,
+    start,
+    end,
+    duration,
+    x,
+    y,
+    paths,
+    axisDate,
+    ticks,
+    trough,
+    latest,
+    latestIndex: latest ? points.indexOf(latest) : -1,
+    lastRecorded,
+    observedDays: valued.length,
+    calendarDays,
+  };
 }

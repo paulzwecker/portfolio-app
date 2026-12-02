@@ -50,6 +50,7 @@ from portfolio_api.external_data import ExternalDataDomain
 from portfolio_api.external_ingestion import PROVIDERS, run_scheduled
 from portfolio_api.google_sheets_sync import run_sync_check
 from portfolio_api.health import check_readiness
+from portfolio_api.holdings_close_history import provider_report
 from portfolio_api.manual_operations import JOB_DOMAINS, SEC_COMPANY_JOBS
 from portfolio_api.market_data_ingestion import DEFAULT_LOOKBACK_DAYS, active_market_listings
 from portfolio_api.market_data_startup import (
@@ -413,7 +414,7 @@ def _run_sec_domain(
             ):
                 return {
                     "status": latest.status,
-                    "report": latest.report,
+                    "report": provider_report(latest.report),
                     "external_run_id": str(latest.id),
                     "idempotent_reuse": True,
                 }
@@ -441,7 +442,7 @@ def _run_sec_domain(
                 if not retryable or retry_at > now_utc:
                     return {
                         "status": latest.status,
-                        "report": latest.report,
+                        "report": provider_report(latest.report),
                         "external_run_id": str(latest.id),
                         "idempotent_reuse": True,
                         **(

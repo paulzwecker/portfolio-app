@@ -88,6 +88,7 @@ from portfolio_api.domain.models import (
 )
 from portfolio_api.execution_pace import create_execution_pace_run
 from portfolio_api.expected_return_attribution import company_expected_return_attribution
+from portfolio_api.filing_documents import filing_documents
 from portfolio_api.financial_statements import company_financial_statements
 from portfolio_api.forecast_accuracy import company_forecast_accuracy
 from portfolio_api.google_sheets_sync import (
@@ -1759,6 +1760,13 @@ def get_company_reported_fundamentals(
 ) -> s.CompanyReportedFundamentalsRead:
     _validate_market_cutoffs(as_of, known_at)
     return q.company_reported_fundamentals(db, company_id, period_type, as_of, known_at)
+
+
+@router.get("/companies/{company_id}/filing-documents")
+def get_filing_documents(
+    company_id: UUID, db: Db, cursor: Annotated[str | None, Query(max_length=32)] = None
+) -> s.CompanyFilingPage:
+    return filing_documents(db, company_id, cursor)
 
 
 @router.get("/companies/{company_id}/filing-history")

@@ -445,3 +445,28 @@ Production cutover requires separately reviewed account/basis/source scope, zero
 unexplained reconciliation differences, ownership policy, schema/write authorization
 and a verified current-state recovery procedure. A successful preview grants no
 production or investment authority.
+
+### Account performance from a published statement
+
+On the publication form, **Include in account performance** confirms that the
+statement covers every account and every settled booking between its opening
+and ending controls, including days with no external flows. It is optional and
+bound to the publication receipt. The gain-history endpoint then rebuilds
+account values and external flows from the accepted packet on read. Later paired
+close and FX observations can populate additional valuation dates in that interval.
+
+The opening allocation and ending statement must reconcile in every account.
+Only deposits and withdrawals are external flows. A non-EUR flow uses the eligible
+EUR rate known at its settlement instant. Trades, distributions, taxes, fees and
+internal transfers affect balances according to the existing booking rules.
+Linked daily securities valuations use complete prices and EUR rates for the
+ledger's actual settled balances. A day with a booking after the pricing instant,
+an intraday boundary outside the close, or missing inputs cannot establish a
+closing valuation. Observed snapshots can still show individual account values.
+The first priced mark starts a linked series. An unvalued external-flow boundary
+breaks the return chain. A prior published account series extends only across an
+overlapping, matching closing value and consistent observations.
+
+A replacement publication confirms its own statement interval. A later
+uncertified extension can retain an earlier certified interval only while its
+entire opening allocation and all bookings through that cutoff still agree.

@@ -225,7 +225,9 @@ export function isLedgerPublication(
     command.ownership_transfer_reviewed === true &&
     command.whole_portfolio_scope_reviewed === true &&
     command.current_state_recovery_verified === true &&
-    command.holdings_confirmation === true
+    command.holdings_confirmation === true &&
+    (command.statement_activity_complete == null ||
+      command.statement_activity_complete === true)
   );
 }
 export function isLedgerOwnership(value: unknown): value is LedgerOwnership {

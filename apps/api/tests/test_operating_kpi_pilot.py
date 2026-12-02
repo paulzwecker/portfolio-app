@@ -73,3 +73,16 @@ def test_issuer_accession_and_fiscal_columns() -> None:
     assert reviewed_value(tables, "", [0, 0, 3], "GMV") == "7001"
     with pytest.raises(ValueError, match="row"):
         reviewed_value(tables, "", [0, 0, 3], "TPV")
+
+
+def test_asml_2026_disclosures_use_reported_fiscal_quarters() -> None:
+    periods = [
+        (source["period_start"], source["period_end"])
+        for source in PLAN["ASML"]["sources"]
+        if source["fiscal_year"] == 2026 and source["fiscal_quarter"] <= 3
+    ]
+    assert periods == [
+        ("2026-01-01", "2026-03-29"),
+        ("2026-03-30", "2026-06-28"),
+        ("2026-06-29", "2026-09-27"),
+    ]

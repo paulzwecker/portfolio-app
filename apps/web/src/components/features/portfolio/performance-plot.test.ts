@@ -152,6 +152,88 @@ describe("performance chart", () => {
     expect(isGainHistory({ ...snapshots, account_points: [] })).toBe(false);
   });
 
+  it("uses the last valued day of the selected metric, including a real zero", () => {
+    const history = {
+      ...gainHistory,
+      points: [
+        { day: "2026-01-03", gain: "0" },
+        { day: "2026-01-04", gain: null },
+      ],
+    };
+    const window = performanceWindow(
+      history,
+      "gain",
+      "All",
+      "2026-01-07T18:00:00Z",
+    );
+    expect(window.latest).toMatchObject({ day: "2026-01-03", value: 0 });
+    expect(window.observedDays).toBe(1);
+    expect(window.calendarDays).toBe(5);
+    expect(window.paths[0].singleY).not.toBeNull();
+    expect(
+      performanceWindow(history, "return_on_purchases", "All").lastRecorded,
+    ).toBeUndefined();
+  });
+
+  it("keeps a past observation outside an empty recent window", () => {
+    const window = performanceWindow(
+      gainHistory,
+      "gain",
+      "30D",
+      "2026-03-16T18:00:00Z",
+    );
+    expect(window.observedDays).toBe(0);
+    expect(window.calendarDays).toBe(30);
+    expect(window.latest).toBeUndefined();
+    expect(window.lastRecorded?.day).toBe("2026-01-02");
+    expect(window.paths).toEqual([]);
+  });
+
+  it("keeps repriced holdings separate from reconciled account values and returns", () => {
+    const repriced = {
+      ...gainHistory,
+      points: [],
+      account_points: [
+        {
+          day: "2026-01-03",
+          portfolio_value: null,
+          net_gain: null,
+          cumulative_return: null,
+          drawdown: null,
+          confirmed_holdings_value: "1200.00",
+          holdings_confirmed_day: "2026-01-01",
+        },
+      ],
+    };
+    expect(initialMetric(repriced)).toBe("confirmed_holdings_value");
+    expect(isGainHistory(repriced)).toBe(true);
+    for (const holdings_confirmed_day of [null, "2026-01-04", "invalid"]) {
+      expect(
+        isGainHistory({
+          ...repriced,
+          account_points: [
+            { ...repriced.account_points[0], holdings_confirmed_day },
+          ],
+        }),
+      ).toBe(false);
+    }
+    expect(firstMetric("portfolio_value", repriced)).toBe(
+      "confirmed_holdings_value",
+    );
+    expect(
+      performanceWindow(repriced, "confirmed_holdings_value", "All").latest
+        ?.value,
+    ).toBe(1200);
+    for (const metric of [
+      "portfolio_value",
+      "net_gain",
+      "cumulative_return",
+      "drawdown",
+    ] as const) {
+      expect(performanceWindow(repriced, metric, "All").observedDays).toBe(0);
+    }
+  });
+
   it("rejects malformed or positive drawdowns at the proxy boundary", () => {
     for (const drawdown of ["0.01", 0, "4%"]) {
       expect(

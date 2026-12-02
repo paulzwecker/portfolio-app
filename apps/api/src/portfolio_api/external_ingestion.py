@@ -51,6 +51,7 @@ from portfolio_api.external_data import (
     ProviderTransportError,
     parse_retry_after_seconds,
 )
+from portfolio_api.holdings_close_history import provider_report
 from portfolio_api.market_data_ingestion import (
     CROSSWALK_PATH,
     DEFAULT_CORPORATE_ACTION_OVERLAP_DAYS,
@@ -1460,7 +1461,7 @@ def _run_result(session: Session, claim: RunClaim) -> dict[str, Any]:
         "attempt_count": run.attempt_count,
         "idempotent_reuse": not (claim.created or claim.retrying),
         "failure_code": run.failure_code,
-        "report": run.report,
+        "report": provider_report(run.report),
     }
 
 
@@ -2004,7 +2005,7 @@ def run_scheduled(
                     "attempt_count": existing.attempt_count,
                     "idempotent_reuse": True,
                     "failure_code": existing.failure_code,
-                    "report": existing.report,
+                    "report": provider_report(existing.report),
                 }
             )
     order_index = {domain.value: index for index, domain in enumerate(DAILY_DOMAINS)}
@@ -2113,7 +2114,7 @@ def status_report(session: Session, *, now_at: datetime | None = None) -> dict[s
                         ),
                         "attempt_count": latest.attempt_count,
                         "failure_code": latest.failure_code,
-                        "report": latest.report,
+                        "report": provider_report(latest.report),
                     }
                     if latest
                     else None
