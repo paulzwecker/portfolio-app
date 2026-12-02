@@ -86,6 +86,7 @@ from portfolio_api.model_revision_evidence import (
     resolve_model_evidence_reference,
     stored_evidence_reference,
 )
+from portfolio_api.price_history_comparability import comparable_streams
 from portfolio_api.reported_fundamentals import fiscal_period_identity, resolve_fundamental_period
 from portfolio_api.sec_identity import fact_cik_matches, mapping_known_at, reviewed_cik
 
@@ -899,22 +900,16 @@ def listing_market_data(
     input_issues: list[s.PriceHistoryInputIssue] = []
     if len(market_dates) != observation_count:
         input_issues.append("DUPLICATE_MARKET_DATE")
-    if len({(row.provider, row.provider_symbol, row.currency) for row in ordered_analytics}) > 1:
+    streams_for_metrics, bases_for_metrics, reviewed_mix = comparable_streams(
+        session, ordered_analytics, knowledge_cutoff
+    )
+    if len(streams_for_metrics) > 1:
         input_issues.append("MULTIPLE_SOURCE_STREAMS")
     if any(
         not row.adjustment_basis or not row.adjustment_basis.strip() for row in ordered_analytics
     ):
         input_issues.append("ADJUSTMENT_BASIS_UNVERIFIED")
-    if (
-        len(
-            {
-                row.adjustment_basis
-                for row in ordered_analytics
-                if row.adjustment_basis and row.adjustment_basis.strip()
-            }
-        )
-        > 1
-    ):
+    if len(bases_for_metrics) > 1:
         input_issues.append("ADJUSTMENT_BASIS_MISMATCH")
     if ordered_analytics and listing.currency is None:
         input_issues.append("LISTING_CURRENCY_UNVERIFIED")
@@ -924,7 +919,7 @@ def listing_market_data(
         input_issues.append("LISTING_CURRENCY_MISMATCH")
     source_streams: list[s.PriceHistorySourceStreamRead] = []
     duplicate_market_dates: list[date] = []
-    if input_issues:
+    if input_issues or reviewed_mix:
         dates_by_stream: dict[tuple[str, str, str, str], list[date]] = defaultdict(list)
         for row in ordered_analytics:
             basis = (
