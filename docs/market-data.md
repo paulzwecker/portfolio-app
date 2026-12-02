@@ -260,8 +260,9 @@ into an earlier as-of query.
 For each exact held listing, the API multiplies the accepted quantity by its fresh
 split-adjusted close to produce native-currency value. It then converts cross-
 currency positions and cash using the latest clean dated FX observation effective
-within five calendar days of the requested valuation cutoff and recorded/observed
-by that cutoff. Direct or explicitly observed reverse-pair rates are supported;
+on one of the five preceding UTC calendar dates or the valuation date itself.
+Its effective, recorded and observed timestamps must each be no later than the
+cutoff when present. Direct or explicitly observed reverse-pair rates are supported;
 no missing rate is supplied. FX and listing prices can be non-synchronous. For a
 current quote with a provider price timestamp, the API calls inputs
 `SYNCHRONOUS` only when the quote and FX effective timestamps match exactly;
@@ -419,6 +420,10 @@ identities and refreshes only those listings, using the existing provider
 correction window and normalized price kinds. A second job reads positive held listings and nonzero or unknown cash balances from
 the same portfolio as of its run. It requests the required currency pairs from the ECB,
 using its normal three-day correction overlap and a seven-day initial window.
+For a catch-up during the day, run **Holdings closing prices** once on the current
+`main` branch. A manual run has its own collection identity for both prices
+and FX. Retrying that run reuses its identity, and the scheduled evening close
+can still collect observations published later that day.
 The jobs run serially and have independent results. Corporate-action review can flag
 a partial price job even when every price observation was accepted.
 Verify the latest DAILY_CLOSE per listing against its exchange session after

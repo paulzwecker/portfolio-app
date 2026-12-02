@@ -137,7 +137,8 @@ def test_fresh_listing_prices_and_dated_fx_enable_current_weights_without_changi
                     reason="Explicit synthetic integration fixture rate",
                 )
             )
-        as_of = observed_date + timedelta(days=5)
+        # A daily rate effective at midnight stays eligible throughout its fifth UTC day.
+        as_of = observed_date + timedelta(days=6, microseconds=-1)
         after = q.overview(db, portfolio_id, as_of)
         assert after.valuation_status == "VALUED"
         assert after.base_market_value is not None and after.base_market_value > 0
@@ -156,6 +157,9 @@ def test_fresh_listing_prices_and_dated_fx_enable_current_weights_without_changi
             for row in after.companies
             if row.target_weight is not None
         )
+        next_day = q.overview(db, portfolio_id, as_of + timedelta(microseconds=1))
+        usd_cash = next(row for row in next_day.cash_valuations if row.currency == "USD")
+        assert usd_cash.valuation_status == "FX_UNAVAILABLE"
 
 
 def test_portfolio_current_mark_uses_newer_market_and_fx_without_rewriting_history(

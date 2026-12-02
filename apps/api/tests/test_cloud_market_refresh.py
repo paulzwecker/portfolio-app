@@ -660,8 +660,14 @@ def test_holdings_fx_freezes_listing_and_cash_currencies(
         Session(postgres_engine) as session,
     ):
         result = run_cloud_incremental_refresh(
-            session, settings, datetime.now(UTC), portfolio_id=portfolio_id, holdings_fx_only=True
+            session,
+            settings,
+            datetime.now(UTC),
+            portfolio_id=portfolio_id,
+            holdings_fx_only=True,
+            refresh_slot="holdings-dispatch-123",
         )
         assert result["status"] == "COMPLETE"
         assert scheduled.call_args.kwargs["domains"] == [ExternalDataDomain.FX]
         assert scheduled.call_args.kwargs["fx_pair_filter"] == {("USD", "EUR"), ("DKK", "EUR")}
+        assert scheduled.call_args.kwargs["market_refresh_slot"] == "holdings-dispatch-123"
