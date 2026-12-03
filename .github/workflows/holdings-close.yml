@@ -1,12 +1,24 @@
 name: Holdings closing prices
 on:
   workflow_dispatch:
+    inputs:
+      close_date:
+        description: Optional closed New York weekday (YYYY-MM-DD) to recover
+        type: string
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/holdings-close.yml
   schedule:
     - cron: "30 17 * * 1-5"
       timezone: America/New_York
+    # Tuesday through Saturday UTC checks the preceding weekday, including Friday.
+    - cron: "17 8 * * 2-6"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: production-tracked-market
@@ -39,9 +51,20 @@ jobs:
         run: |
           python -m pip install uv==0.12.23
           uv sync --locked --no-dev --project apps/api
+      - name: Resolve the closed market date
+        id: session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REQUESTED_DATE: ${{ inputs.close_date }}
+        run: |
+          created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          close_date=$(apps/api/.venv/bin/python scripts/holdings_close_date.py "$created_at" "$SCHEDULE" "$REQUESTED_DATE")
+          echo "close_date=$close_date" >> "$GITHUB_OUTPUT"
       - name: Refresh portfolio market data
         env:
           REFRESH_SCOPE: ${{ matrix.scope }}
+          CLOSE_DATE: ${{ steps.session.outputs.close_date }}
           PORTFOLIO_ID: ${{ vars.HOLDINGS_PORTFOLIO_ID }}
           DATABASE_URL: ${{ secrets.MARKET_DATABASE_URL }}
           NEON_API_KEY: ${{ secrets.MARKET_NEON_API_KEY }}
@@ -58,12 +81,8 @@ jobs:
           : "${PORTFOLIO_ID:?Configure the portfolio UUID}"
           : "${DATABASE_URL:?Missing worker connection}"
           : "${NEON_API_KEY:?Missing target verification key}"
-          args=(--scope market-data --portfolio-id "$PORTFOLIO_ID" --close-cycle "$GITHUB_RUN_ID")
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            args+=(--refresh-slot "holdings-dispatch-${GITHUB_RUN_ID}")
-          elif [[ "$REFRESH_SCOPE" == prices ]]; then
-            args+=(--refresh-slot holdings-close)
-          fi
+          args=(--scope market-data --portfolio-id "$PORTFOLIO_ID" --close-cycle "$GITHUB_RUN_ID"
+                --close-date "$CLOSE_DATE" --refresh-slot "holdings-close-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")
           if [[ "$REFRESH_SCOPE" == fx ]]; then
             export FX_PROVIDER=ECB_REFERENCE
             args+=(--holdings-fx-only)

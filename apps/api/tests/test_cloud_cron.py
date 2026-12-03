@@ -339,6 +339,33 @@ def test_overlapping_cloud_cycle_does_not_stop_the_active_worker_heartbeat(
     ("report", "code", "reason"),
     [
         ({"status": "SKIPPED"}, 1, "CLOSE_INPUTS_NOT_RECORDED"),
+        (
+            {
+                "status": "PARTIAL",
+                "report": {
+                    "close_history": "READY",
+                    "domains": [
+                        {
+                            "domain": "MARKET_DATA",
+                            "status": "COMPLETE",
+                            "report": {
+                                "domain_report": {
+                                    "held_close_coverage": {
+                                        "required": 2,
+                                        "received": 2,
+                                        "one_day_requests": 1,
+                                        "private_value": "fixture",
+                                    }
+                                }
+                            },
+                        },
+                        {"domain": "CORPORATE_ACTIONS", "status": "PARTIAL"},
+                    ],
+                },
+            },
+            0,
+            "READY",
+        ),
         ({"status": "NOT_APPLICABLE"}, 0, "NO_HELD_INPUTS_REQUIRED"),
         (
             {"status": "COMPLETE", "report": {"close_history": "MISSING_HELD_ECB_RATE"}},
@@ -368,6 +395,12 @@ def test_close_workflow_reports_propagation_gaps(
             )
             == code
         )
-    assert (
-        json.loads(capsys.readouterr().out)["operations"]["market_data"]["close_history"] == reason
-    )
+    summary = json.loads(capsys.readouterr().out)["operations"]["market_data"]
+    assert summary["close_history"] == reason
+    if reason == "READY":
+        assert summary["domains"]["CORPORATE_ACTIONS"] == "PARTIAL"
+        assert summary["close_price_coverage"] == {
+            "required": 2,
+            "received": 2,
+            "one_day_requests": 1,
+        }

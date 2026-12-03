@@ -18,23 +18,33 @@ from portfolio_api.domain.models import (
     PriceObservation,
     Security,
 )
+from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import (
     RECEIPTS,
     CloseQuotes,
-    _close_day,
     estimated_close_quotes,
     paired_close_quotes,
     projected_values,
     provider_report,
     record_close_inputs,
 )
+from portfolio_api.market_sessions import listing_close_session
 from portfolio_api.portfolio_performance import performance_history
 
 
 def test_before_market_close_and_weekend_use_previous_completed_weekday() -> None:
-    assert _close_day(datetime(2026, 12, 2, 13, tzinfo=UTC)).isoformat() == "2026-12-01"
-    assert _close_day(datetime(2026, 12, 2, 23, tzinfo=UTC)).isoformat() == "2026-12-02"
-    assert _close_day(datetime(2026, 12, 7, 1, tzinfo=UTC)).isoformat() == "2026-12-04"
+    assert latest_closed_weekday(datetime(2026, 12, 2, 13, tzinfo=UTC)).isoformat() == "2026-12-01"
+    assert latest_closed_weekday(datetime(2026, 12, 2, 23, tzinfo=UTC)).isoformat() == "2026-12-02"
+    assert latest_closed_weekday(datetime(2026, 12, 7, 1, tzinfo=UTC)).isoformat() == "2026-12-04"
+
+
+def test_all_venue_aliases_use_the_reviewed_local_holiday_calendar() -> None:
+    known = datetime(2026, 12, 24, 23, tzinfo=UTC)
+    expected = known.date() - timedelta(days=1)
+    for venue in ("ETR", "XETR", "XETRA", "CPH", "XCSE"):
+        assert listing_close_session(known.date(), venue, known) == expected
+    for venue in ("NYSE", "NASDAQ", "AMS", "XAMS", "UNKNOWN"):
+        assert listing_close_session(known.date(), venue, known) == known.date()
 
 
 @pytest.mark.integration

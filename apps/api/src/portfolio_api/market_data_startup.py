@@ -7,6 +7,7 @@ import json
 import time
 from collections.abc import MutableMapping
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock_time
 from uuid import UUID
 
 from sqlalchemy import func, select, text
@@ -36,7 +37,8 @@ from portfolio_api.external_ingestion import (
     run_scheduled,
 )
 from portfolio_api.health import check_readiness
-from portfolio_api.holdings_close_history import record_close_inputs
+from portfolio_api.holdings_close_dates import NEW_YORK, latest_closed_weekday
+from portfolio_api.holdings_close_history import record_close_inputs, reuse_close_inputs
 from portfolio_api.market_data_bootstrap import (
     MarketDataBootstrapError,
     _load_crosswalk,
@@ -79,6 +81,7 @@ def run_cloud_incremental_refresh(
     portfolio_id: UUID | None = None,
     holdings_fx_only: bool = False,
     close_cycle: int | None = None,
+    close_date: date | None = None,
     refresh_slot: str | None = None,
     history_start: date | None = None,
     include_fx: bool = True,
@@ -106,6 +109,18 @@ def run_cloud_incremental_refresh(
     if holdings_fx_only and (portfolio_id is None or settings.fx_provider != ECB_PROVIDER_ID):
         raise MarketDataBootstrapError("Portfolio FX requires a portfolio and the ECB provider.")
     end = at.astimezone(UTC).date()
+    snapshot_cutoff = at
+    if close_date is not None:
+        latest = latest_closed_weekday(at)
+        if (
+            close_cycle is None
+            or portfolio_id is None
+            or close_date.weekday() > 4
+            or not 0 <= (latest - close_date).days < CLOUD_CORRECTION_DAYS
+        ):
+            return {"status": "BLOCKED", "phase": "PREFLIGHT", "failure_code": "INVALID_CLOSE_DATE"}
+        end = close_date
+        snapshot_cutoff = datetime.combine(close_date, clock_time(16), NEW_YORK)
     if history_start is not None and company_id is None:
         raise MarketDataBootstrapError("A historical market refresh requires a single company.")
     start = history_start or end - timedelta(days=CLOUD_CORRECTION_DAYS - 1)
@@ -120,7 +135,7 @@ def run_cloud_incremental_refresh(
             select(HoldingSnapshot)
             .where(
                 HoldingSnapshot.portfolio_id == portfolio_id,
-                HoldingSnapshot.effective_at <= at,
+                HoldingSnapshot.effective_at <= snapshot_cutoff,
                 HoldingSnapshot.recorded_at <= at,
             )
             .order_by(HoldingSnapshot.effective_at.desc(), HoldingSnapshot.recorded_at.desc())
@@ -132,6 +147,17 @@ def run_cloud_incremental_refresh(
                 "phase": "PREFLIGHT",
                 "failure_code": "COMPLETE_SNAPSHOT_REQUIRED",
             }
+        if close_date is not None and close_cycle is not None:
+            reused = reuse_close_inputs(
+                session,
+                snapshot,
+                close_cycle,
+                "FX" if holdings_fx_only else "MARKET_DATA",
+                close_date,
+                at,
+            )
+            if reused is not None:
+                return reused
         positions = session.execute(
             select(HoldingPosition.listing_id, HoldingPosition.quantity).where(
                 HoldingPosition.snapshot_id == snapshot.id
@@ -184,7 +210,14 @@ def run_cloud_incremental_refresh(
             )
             if close_cycle is not None:
                 fx_result["close_history"] = record_close_inputs(
-                    session, fx_result, snapshot, close_cycle, "FX", at, datetime.now(UTC)
+                    session,
+                    fx_result,
+                    snapshot,
+                    close_cycle,
+                    "FX",
+                    at,
+                    datetime.now(UTC),
+                    close_date=close_date,
                 )
             return fx_result
         if not listing_ids:
@@ -231,7 +264,7 @@ def run_cloud_incremental_refresh(
             "failure_code": "AMBIGUOUS_CANONICAL_LISTING_KEYS",
         }
     pairs = {tuple(pair.split("/")) for pair in preview["required_fx_pairs"]}
-    if not include_fx or history_start is not None:
+    if not include_fx or history_start is not None or portfolio_id is not None:
         pairs.clear()
     subject_count = len(listing_keys) + len(pairs)
     if subject_count > CLOUD_MAX_SUBJECTS:
@@ -262,10 +295,18 @@ def run_cloud_incremental_refresh(
         fx_pair_filter=pairs,
         frozen_yahoo_crosswalk=(crosswalk, digest),
         retry_failed=True,
+        verify_held_close=close_date is not None,
     )
     if close_cycle is not None and snapshot is not None:
         result["close_history"] = record_close_inputs(
-            session, result, snapshot, close_cycle, "MARKET_DATA", at, datetime.now(UTC)
+            session,
+            result,
+            snapshot,
+            close_cycle,
+            "MARKET_DATA",
+            at,
+            datetime.now(UTC),
+            close_date=close_date,
         )
     return {
         **result,
@@ -276,7 +317,10 @@ def run_cloud_incremental_refresh(
         "subject_count": subject_count,
         "maximum_subjects": CLOUD_MAX_SUBJECTS,
         "correction_days": window_days,
-        "provider_http_attempt_upper_bound": subject_count * (DEFAULT_YAHOO_RETRIES + 1),
+        "provider_http_attempt_upper_bound": (
+            subject_count + (len(listing_keys) if close_date else 0)
+        )
+        * (DEFAULT_YAHOO_RETRIES + 1),
         "maximum_attempts_per_domain": MAX_ATTEMPTS,
         "retry_cooldown_seconds": int(CLOUD_RETRY_COOLDOWN.total_seconds()),
     }
@@ -433,6 +477,7 @@ def run_startup_refresh(
     portfolio_id: UUID | None = None,
     holdings_fx_only: bool = False,
     close_cycle: int | None = None,
+    close_date: date | None = None,
     refresh_slot: str | None = None,
     history_start: date | None = None,
 ) -> dict[str, object]:
@@ -478,6 +523,7 @@ def run_startup_refresh(
                                 portfolio_id=portfolio_id,
                                 holdings_fx_only=holdings_fx_only,
                                 close_cycle=close_cycle,
+                                close_date=close_date,
                                 refresh_slot=refresh_slot,
                                 history_start=history_start,
                             )

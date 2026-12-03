@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -142,6 +143,77 @@ test("activity migration requires an exact main dispatch and keeps replay read-o
   assert.equal((workflow.match(/db:migrate/g) ?? []).length, 1);
   assert.match(replay, /schema-check/);
   assert.doesNotMatch(replay, /WRITES_AUTHORIZED=true|db:migrate/);
+});
+
+test("the holdings close and recovery use one dated price and ECB cycle on enabled main", () => {
+  const workflow = read(".github/workflows/holdings-close.yml");
+  assert.match(
+    workflow,
+    /push:\s+branches: \[main\]\s+paths:\s+- \.github\/workflows\/holdings-close\.yml\s+schedule:/,
+  );
+  assert.doesNotMatch(workflow, /pull_request/);
+  assert.match(workflow, /"30 17 \* \* 1-5"\s+timezone: America\/New_York/);
+  assert.match(workflow, /- cron: "17 8 \* \* 2-6"\s+permissions:/);
+  assert.match(
+    workflow,
+    /github\.ref == 'refs\/heads\/main' && vars\.HOLDINGS_CLOSE_ENABLED == 'true'/,
+  );
+  assert.match(workflow, /scope: \[prices, fx\]/);
+  assert.match(workflow, /actions\/runs\/\$GITHUB_RUN_ID" --jq \.created_at/);
+  assert.match(
+    workflow,
+    /holdings_close_date\.py "\$created_at" "\$SCHEDULE" "\$REQUESTED_DATE"/,
+  );
+  assert.match(
+    workflow,
+    /--close-cycle "\$GITHUB_RUN_ID"\s+--close-date "\$CLOSE_DATE"/,
+  );
+  assert.match(
+    workflow,
+    /--refresh-slot "holdings-close-\$\{GITHUB_RUN_ID\}-\$\{GITHUB_RUN_ATTEMPT\}"/,
+  );
+  assert.match(
+    workflow,
+    /export FX_PROVIDER=ECB_REFERENCE\s+args\+=\(--holdings-fx-only\)/,
+  );
+});
+
+test("scheduled and manual holdings recoveries select completed New York weekdays", () => {
+  const primary = "30 17 * * 1-5";
+  const recovery = "17 8 * * 2-6";
+  function resolveDay(createdAt, schedule, requested = "") {
+    return execFileSync(
+      process.platform === "win32" ? "python" : "python3",
+      [
+        path.join(root, "scripts/holdings_close_date.py"),
+        createdAt,
+        schedule,
+        requested,
+      ],
+      {
+        env: { ...process.env, PYTHONPATH: path.join(root, "apps/api/src") },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ).trim();
+  }
+  for (const [createdAt, schedule, expected] of [
+    ["2026-03-09T21:30:00Z", primary, "2026-03-09"], // US already on DST
+    ["2026-12-02T22:30:00Z", primary, "2026-12-02"],
+    ["2026-12-03T11:00:00Z", primary, "2026-12-02"], // delayed primary
+    ["2026-12-03T08:17:00Z", recovery, "2026-12-02"],
+    ["2026-12-03T23:00:00Z", recovery, "2026-12-02"], // delayed past the next close
+    ["2026-12-05T08:17:00Z", recovery, "2026-12-04"], // Friday catch-up
+    ["2026-12-07T17:00:00Z", "", "2026-12-04"], // Monday push before US close
+    ["2026-12-07T21:01:00Z", "", "2026-12-07"],
+  ]) {
+    assert.equal(resolveDay(createdAt, schedule), expected);
+  }
+  const dispatch = "2026-12-07T17:00:00Z";
+  assert.equal(resolveDay(dispatch, "", "2026-12-02"), "2026-12-02");
+  for (const invalid of ["2026-12-07", "2026-12-05", "20261202"]) {
+    assert.throws(() => resolveDay(dispatch, "", invalid));
+  }
 });
 
 test("the bespoke multi-environment release pipeline has been removed", () => {

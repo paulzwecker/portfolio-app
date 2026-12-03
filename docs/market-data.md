@@ -410,21 +410,30 @@ bootstrap checkpoint as ECB. No migration or accepted-data change is included.
 
 ### Scheduled portfolio closing prices
 
-The Holdings closing prices workflow runs on weekdays at 17:30 New York time,
-including US holidays so European holdings can still refresh. Set repository
-variable `HOLDINGS_CLOSE_ENABLED=true` and set `HOLDINGS_PORTFOLIO_ID` to the
-target portfolio UUID in the tracked-market environment. It uses the same
-restricted market credentials as the tracked-company pilot. The latest effective
-snapshot must be complete. The worker freezes the positive listing quantities'
-identities and refreshes only those listings, using the existing provider
-correction window and normalized price kinds. A second job reads positive held listings and nonzero or unknown cash balances from
-the same portfolio as of its run. It requests the required currency pairs from the ECB,
-using its normal three-day correction overlap and a seven-day initial window.
-For a catch-up during the day, run **Holdings closing prices** once on the current
-`main` branch. A manual run has its own collection identity for both prices
-and FX. Retrying that run reuses its identity, and the scheduled evening close
-can still collect observations published later that day.
-The jobs run serially and have independent results. Corporate-action review can flag
-a partial price job even when every price observation was accepted.
-Verify the latest DAILY_CLOSE per listing against its exchange session after
-the first run. Disable the repository flag to pause the schedule.
+The **Holdings closing prices** workflow runs at 17:30 New York time on weekdays,
+including US holidays when European holdings may still trade. At 08:17 UTC
+Tuesday through Saturday a second run checks the preceding weekday. Both
+timers use GitHub Actions. A push to `main` that changes the workflow also
+checks the latest completed weekday. The run creation time fixes the target
+date for both jobs and for retries.
+
+Set the repository variable `HOLDINGS_CLOSE_ENABLED=true` and the
+tracked-market environment variable `HOLDINGS_PORTFOLIO_ID` to the portfolio
+UUID. The workflow uses the existing restricted market credentials. The price
+job selects the effective holdings at the target close and asks Yahoo for the
+positive held listings. A successful close requires a source-linked final
+daily price in the listing currency for each expected exchange session. When
+the correction-window response omits a final bar, the worker requests that
+listing and session alone from the same provider. A quote or a missing daily
+bar leaves the close incomplete. The corporate-action
+review reports its own outcome. The separate ECB job checks the required
+held and cash currency pairs for the target date.
+
+For a missing or late close, open **Holdings closing prices → Run workflow** on
+`main` and enter the closed weekday as `YYYY-MM-DD`. Leaving it blank selects
+the latest completed New York weekday. The worker accepts dates within its
+90-day recovery window. A later run can collect bars that were unavailable
+on its first attempt. Previously verified inputs can be reused for the new
+cycle without another provider fetch. Check the price and FX job summaries
+separately. A paired valuation requires every domain needed by the snapshot.
+Disable `HOLDINGS_CLOSE_ENABLED` to pause the workflow.

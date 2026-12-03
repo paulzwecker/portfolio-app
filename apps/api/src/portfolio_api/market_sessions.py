@@ -226,6 +226,24 @@ def schedule_at(
     return max(eligible, key=lambda item: item.observed_at)
 
 
+def venue_schedule_at(venue: str | None, known_at: datetime) -> PublishedSchedule | None:
+    # Include the repository crosswalk aliases and their exact exchange MICs.
+    aliases = {"ETR": "XETRA", "XETR": "XETRA", "XAMS": "AMS", "XCSE": "CPH"}
+    schedule_venue = aliases.get(venue or "", venue or "")
+    schedule = schedule_at(SCHEDULES.get(schedule_venue, ()), known_at)
+    return schedule if schedule and schedule.venue == schedule_venue else None
+
+
+def listing_close_session(day: date, venue: str, known: datetime) -> date:
+    # On a venue without a reviewed calendar only an actual same-date close qualifies.
+    if day.year == 2026:
+        schedule = venue_schedule_at(venue, known)
+        if schedule:
+            while day.year == 2026 and (day.weekday() > 4 or day in schedule.holidays):
+                day -= timedelta(days=1)
+    return day
+
+
 def scheduled_session_review(
     venue: str | None,
     observed_dates: list[date],
@@ -235,12 +253,8 @@ def scheduled_session_review(
     window_end: date | None = None,
 ) -> ScheduledSessionReviewRead | None:
     """Compare selected series dates with the exact venue's published schedule."""
-    # Include the repository crosswalk aliases and their exact exchange MICs.
-    aliases = {"ETR": "XETRA", "XETR": "XETRA", "XAMS": "AMS", "XCSE": "CPH"}
-    schedule_venue = aliases.get(venue or "", venue or "")
-    versions = SCHEDULES.get(schedule_venue, ())
-    schedule = schedule_at(versions, known_at)
-    if schedule is None or schedule.venue != schedule_venue or not observed_dates:
+    schedule = venue_schedule_at(venue, known_at)
+    if schedule is None or not observed_dates:
         return None
     if (window_start is None) != (window_end is None):
         return None
