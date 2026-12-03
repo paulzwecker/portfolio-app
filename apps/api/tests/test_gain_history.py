@@ -32,7 +32,7 @@ def test_portfolio_aggregation_preserves_gaps_and_realized_cash() -> None:
     assert [p.gain for p in points] == [D("1.12"), None, D(12), None]
 
 
-def test_latest_history_is_scoped_to_portfolio() -> None:
+def test_latest_publication_is_scoped_to_portfolio() -> None:
     from datetime import UTC, datetime
 
     from sqlalchemy import create_engine
@@ -57,7 +57,7 @@ def test_latest_history_is_scoped_to_portfolio() -> None:
         other = Portfolio(name="Other", base_currency="EUR")
         session.add_all([p, other])
         session.flush()
-        assert get_gain_history(p.id, session) is None
+        assert get_gain_history(p.id, session, "published") is None
         for day in (1, 2):
             session.add(
                 PortfolioGainHistory(
@@ -74,6 +74,6 @@ def test_latest_history_is_scoped_to_portfolio() -> None:
                 )
             )
         session.flush()
-        newest = get_gain_history(p.id, session)
+        newest = get_gain_history(p.id, session, "published")
         assert newest and newest.points[-1].gain == 2
-        assert get_gain_history(other.id, session) is None
+        assert get_gain_history(other.id, session, "published") is None

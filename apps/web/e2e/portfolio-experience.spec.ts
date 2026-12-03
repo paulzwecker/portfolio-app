@@ -419,3 +419,61 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
     ).toHaveAttribute("href", `/portfolio/ledger?portfolio=${portfolioId}`);
   }
 });
+
+test("Securities history identifies transaction coverage and can open the prior publication", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: overview }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/gain-history*`,
+    (route) => {
+      const published =
+        new URL(route.request().url()).searchParams.get("securities_basis") ===
+        "published";
+      return route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          securities_source: published ? "PUBLISHED" : "TRANSACTIONS",
+          has_published_securities: true,
+          quantity_differences: published ? [] : ["TEST"],
+          open_positions: 1,
+          closed_positions: published ? 2 : 1,
+          provisional: [],
+          excluded: [],
+          points: [{ day: "2026-10-10", gain: published ? "4.00" : "9.00" }],
+        },
+      });
+    },
+  );
+  await page.goto("/portfolio");
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  await expect(
+    chart.getByText(
+      "From recorded transactions · 1 open · 1 exited",
+    ),
+  ).toBeVisible();
+  await expect(
+    chart.getByText(
+      "Check recorded quantities against confirmed holdings for TEST.",
+    ),
+  ).toBeVisible();
+  await chart.getByRole("button", { name: "View published history" }).click();
+  await expect(
+    chart.getByText("From published securities history"),
+  ).toBeVisible();
+  await chart
+    .getByRole("button", { name: "Use recorded transactions" })
+    .click();
+  await expect(
+    chart.getByText(
+      "From recorded transactions · 1 open · 1 exited",
+    ),
+  ).toBeVisible();
+});

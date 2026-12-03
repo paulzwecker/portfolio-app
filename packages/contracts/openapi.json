@@ -18515,6 +18515,11 @@
             "title": "Excluded",
             "type": "array"
           },
+          "has_published_securities": {
+            "default": false,
+            "title": "Has Published Securities",
+            "type": "boolean"
+          },
           "open_positions": {
             "minimum": 0.0,
             "title": "Open Positions",
@@ -18538,6 +18543,22 @@
             },
             "title": "Provisional",
             "type": "array"
+          },
+          "quantity_differences": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quantity Differences",
+            "type": "array"
+          },
+          "securities_source": {
+            "default": "PUBLISHED",
+            "enum": [
+              "PUBLISHED",
+              "TRANSACTIONS"
+            ],
+            "title": "Securities Source",
+            "type": "string"
           }
         },
         "required": [
@@ -54227,6 +54248,20 @@
             "schema": {
               "format": "uuid",
               "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "securities_basis",
+            "required": false,
+            "schema": {
+              "default": "transactions",
+              "enum": [
+                "transactions",
+                "published"
+              ],
+              "title": "Securities Basis",
               "type": "string"
             }
           }

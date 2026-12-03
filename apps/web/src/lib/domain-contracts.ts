@@ -3338,13 +3338,24 @@ function isCompanyPortfolioContext(v: unknown): v is CompanyPortfolioContext {
     ].includes(v.allocation_status as string)
   );
 }
-export type GainHistory = components["schemas"]["GainHistory"];
+type GainHistoryResponse = components["schemas"]["GainHistory"];
+// A web deployment can briefly read the previous API version.
+type HistorySourceFields = "securities_source" | "has_published_securities";
+export type GainHistory = Omit<GainHistoryResponse, HistorySourceFields> &
+  Partial<Pick<GainHistoryResponse, HistorySourceFields>>;
 
 export function isGainHistory(v: unknown): v is GainHistory | null {
   if (v === null) return true;
   return (
     isRecord(v) &&
     uuid(v.portfolio_id) &&
+    (v.securities_source === undefined ||
+      v.securities_source === "TRANSACTIONS" ||
+      v.securities_source === "PUBLISHED") &&
+    (v.quantity_differences === undefined ||
+      array(v.quantity_differences, string)) &&
+    (v.has_published_securities === undefined ||
+      typeof v.has_published_securities === "boolean") &&
     Number.isInteger(v.open_positions) &&
     Number(v.open_positions) >= 0 &&
     Number.isInteger(v.closed_positions) &&

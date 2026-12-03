@@ -52,6 +52,29 @@ it.each([
   },
 );
 
+it("forwards the published history selection and rejects an ambiguous selection", async () => {
+  const mock = vi.fn().mockResolvedValue(Response.json(history));
+  vi.stubGlobal("fetch", mock);
+  const path = ["portfolios", id, "gain-history"];
+  const url =
+    "http://localhost/api/research/" +
+    path.join("/") +
+    "?securities_basis=published";
+  expect((await GET(new Request(url), context(path))).status).toBe(200);
+  expect(
+    (mock.mock.calls[0][0] as URL).searchParams.get("securities_basis"),
+  ).toBe("published");
+  expect(
+    (
+      await GET(
+        new Request(url + "&securities_basis=transactions"),
+        context(path),
+      )
+    ).status,
+  ).toBe(400);
+  expect(mock).toHaveBeenCalledTimes(1);
+});
+
 it("forwards only known read operations and query parameters without caching", async () => {
   const mock = vi.fn().mockResolvedValue(Response.json([company]));
   vi.stubGlobal("fetch", mock);

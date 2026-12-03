@@ -27,7 +27,10 @@ export function useResearch<T>(
           error: "Loading took longer than expected. Please retry.",
         });
       },
-      path.endsWith("/decisions") ? 35_000 : 10_000,
+      path.endsWith("/decisions") ||
+        path.split("?")[0].endsWith("/gain-history")
+        ? 35_000
+        : 10_000,
     );
 
     fetch(`/api/research/${path}`, {

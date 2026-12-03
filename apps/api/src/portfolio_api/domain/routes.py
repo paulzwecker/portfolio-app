@@ -2759,11 +2759,15 @@ def post_portfolio(value: s.PortfolioCreate, db: Db) -> s.PortfolioRead:
 
 
 @router.get("/portfolios/{portfolio_id}/gain-history", response_model=s.GainHistory | None)
-def get_gain_history(portfolio_id: UUID, db: Db) -> s.GainHistory | None:
+def get_gain_history(
+    portfolio_id: UUID,
+    db: LedgerDb,
+    securities_basis: Literal["transactions", "published"] = "transactions",
+) -> s.GainHistory | None:
     from portfolio_api.portfolio_performance import performance_history
 
     return performance_history(
-        db, portfolio_id, operations.portfolio(db, portfolio_id).base_currency
+        db, portfolio_id, operations.portfolio(db, portfolio_id).base_currency, securities_basis
     )
 
 
