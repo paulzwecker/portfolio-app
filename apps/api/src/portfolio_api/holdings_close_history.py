@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from itertools import batched
 from typing import Any, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, ValidationError
 from sqlalchemy import or_, select
@@ -28,10 +27,11 @@ from portfolio_api.domain.models import (
     Portfolio,
     PriceObservation,
 )
-from portfolio_api.market_sessions import SCHEDULES, schedule_at
+from portfolio_api.holdings_close_dates import NEW_YORK as NEW_YORK
+from portfolio_api.holdings_close_dates import latest_closed_weekday as _close_day
+from portfolio_api.market_sessions import listing_close_session as _listing_day
 
 RECEIPTS = "held_close_inputs_v1"
-NEW_YORK = ZoneInfo("America/New_York")
 
 
 class _ReadyInputs(BaseModel):
@@ -49,26 +49,6 @@ class CloseQuotes:
     known_at: datetime
     prices: dict[UUID, Decimal]
     rates: dict[str, Decimal]
-
-
-def _close_day(at: datetime) -> date:
-    local = at.astimezone(NEW_YORK)
-    day = local.date()
-    if local.time() < time(16):
-        day -= timedelta(days=1)
-    while day.weekday() > 4:
-        day -= timedelta(days=1)
-    return day
-
-
-def _listing_day(day: date, venue: str, known: datetime) -> date:
-    # On a venue without a reviewed calendar only an actual same-date close qualifies.
-    if day.year == 2026:
-        schedule = schedule_at(SCHEDULES.get("XETRA" if venue == "XETR" else venue, ()), known)
-        if schedule:
-            while day.year == 2026 and (day.weekday() > 4 or day in schedule.holidays):
-                day -= timedelta(days=1)
-    return day
 
 
 def selected_close(
@@ -216,12 +196,19 @@ def record_close_inputs(
     domain: str,
     requested_at: datetime,
     known: datetime,
+    *,
+    close_date: date | None = None,
 ) -> str:
     """Bind this invocation's successful domain to a snapshot, preserving provider receipts."""
     domain_row: dict[str, Any] = next(
         (r for r in result.get("domains", []) if isinstance(r, dict) and r.get("domain") == domain),
         {},
     )
+    if domain == "MARKET_DATA" and domain_row.get("status") == "PARTIAL":
+        details = domain_row.get("report", {}).get("domain_report", {})
+        coverage = details.get("held_close_coverage", {})
+        if coverage.get("received", 0) < coverage.get("required", 0):
+            return "MISSING_HELD_CLOSE"
     if domain not in {"MARKET_DATA", "FX"} or domain_row.get("status") != "COMPLETE":
         return "DOMAIN_INCOMPLETE"
     try:
@@ -241,7 +228,9 @@ def record_close_inputs(
     )
     if run is None:
         return "DOMAIN_INCOMPLETE"
-    day = _close_day(requested_at)
+    day = close_date or _close_day(requested_at)
+    if day > _close_day(requested_at) or day.weekday() > 4:
+        return "INVALID_CLOSE_DATE"
     close_at = datetime.combine(day, time(16), NEW_YORK)
     if snapshot.completeness != "COMPLETE" or snapshot.recorded_at > known:
         return "INCOMPLETE_BALANCES"
@@ -263,11 +252,10 @@ def record_close_inputs(
     if existing is not None and not isinstance(existing, dict):
         return "INVALID_CLOSE_RECEIPT"
     if existing and existing.get("status") == "READY":
-        return (
-            "ALREADY_RECORDED"
-            if existing.get("snapshot") == str(snapshot.id)
-            else "SNAPSHOT_CHANGED"
-        )
+        if existing.get("day") != day.isoformat():
+            return "CLOSE_DATE_CHANGED"
+        if existing.get("snapshot") != str(snapshot.id):
+            return "SNAPSHOT_CHANGED"
     listings = list(
         db.scalars(
             select(Listing)
@@ -298,6 +286,15 @@ def record_close_inputs(
         status, inputs = _price_inputs(db, snapshot, listings, day, known)
     else:
         status, inputs = _fx_inputs(db, currencies, day, known)
+    if existing and existing.get("status") == "READY":
+        if status != "READY":
+            return status
+        prior_inputs = existing.get("inputs")
+        if not isinstance(prior_inputs, list) or not all(isinstance(i, str) for i in prior_inputs):
+            return "INVALID_CLOSE_RECEIPT"
+        if sorted(inputs) != sorted(prior_inputs):
+            return "CLOSE_INPUTS_CHANGED"
+        return "ALREADY_RECORDED"
     receipts[key] = {
         "day": day.isoformat(),
         "snapshot": str(snapshot.id),
@@ -309,6 +306,48 @@ def record_close_inputs(
     run.report = {**run.report, RECEIPTS: {**stored, str(snapshot.portfolio_id): receipts}}
     db.commit()
     return status
+
+
+def reuse_close_inputs(
+    db: Session,
+    snapshot: HoldingSnapshot,
+    cycle: int,
+    domain: str,
+    day: date,
+    at: datetime,
+) -> dict[str, Any] | None:
+    """Attach previously collected inputs to this cycle after checking the exact session again."""
+    receipts = ExternalIngestionRun.report[RECEIPTS][str(snapshot.portfolio_id)]
+    runs = db.execute(
+        select(ExternalIngestionRun.id, receipts)
+        .where(
+            ExternalIngestionRun.domain == domain,
+            ExternalIngestionRun.provider_id
+            == ("YAHOO_FINANCE" if domain == "MARKET_DATA" else "ECB_REFERENCE"),
+            ExternalIngestionRun.status == "COMPLETE",
+            ExternalIngestionRun.request_scope["end_date"].as_string() == day.isoformat(),
+            receipts.as_string().is_not(None),
+        )
+        .order_by(ExternalIngestionRun.finished_at.desc(), ExternalIngestionRun.id.desc())
+    ).all()
+    for run_id, prior in runs:
+        if not isinstance(prior, dict) or not any(
+            isinstance(receipt, dict)
+            and receipt.get("day") == day.isoformat()
+            and receipt.get("snapshot") == str(snapshot.id)
+            and receipt.get("status") == "READY"
+            for receipt in prior.values()
+        ):
+            continue
+        result: dict[str, Any] = {
+            "status": "COMPLETE",
+            "domains": [{"domain": domain, "status": "COMPLETE", "run_id": str(run_id)}],
+        }
+        status = record_close_inputs(db, result, snapshot, cycle, domain, at, at, close_date=day)
+        if status in {"READY", "ALREADY_RECORDED"}:
+            return {**result, "close_history": status, "reused_provider_run": True}
+        break
+    return None
 
 
 def _value(

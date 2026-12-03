@@ -50,6 +50,7 @@ from portfolio_api.external_data import (
     raw_batch_fingerprint,
     raw_record_fingerprint,
 )
+from portfolio_api.market_sessions import listing_close_session
 from portfolio_api.settings import REPOSITORY_PATH, Settings
 from portfolio_api.yahoo_finance import (
     FX_SYMBOLS,
@@ -601,6 +602,7 @@ async def build_provider_import(
     corporate_action_overlap_days: int = DEFAULT_CORPORATE_ACTION_OVERLAP_DAYS,
     include_listing_ids: set[UUID] | None = None,
     exact_listing_ids: set[UUID] | None = None,
+    verify_held_close: bool = False,
 ) -> dict[str, Any]:
     selected, held_ids = active_market_listings(
         session,
@@ -691,14 +693,8 @@ async def build_provider_import(
     default_start = start_date or (end_date - timedelta(days=lookback_days))
     market_plans: list[dict[str, Any]] = []
     market_failures: list[dict[str, object]] = []
-    for start, listing_ids in _group_market_queries(
-        session,
-        listing_maps,
-        default_start=default_start,
-        end_date=end_date,
-        forced_start=start_date,
-        corporate_action_overlap_days=corporate_action_overlap_days,
-    ):
+
+    async def fetch_listings(start: date, end: date, listing_ids: list[UUID]) -> None:
         subjects = tuple(
             CanonicalSubjectRef(kind=CanonicalSubjectKind.LISTING, id=listing_id)
             for listing_id in listing_ids
@@ -707,7 +703,7 @@ async def build_provider_import(
             domain=ExternalDataDomain.MARKET_DATA,
             subjects=subjects,
             start_date=start,
-            end_date=end_date,
+            end_date=end,
             requested_at=datetime.now(UTC),
         )
         records = list(await provider.fetch(query))
@@ -726,11 +722,57 @@ async def build_provider_import(
             for listing_id in listing_ids
         }
         normalizer = YahooChartNormalizer(
-            mapping_by_record, requested_start=start, requested_end=end_date
+            mapping_by_record, requested_start=start, requested_end=end
         )
         plan = market_provider_batch_plan(query, records, normalizer)
         if plan:
             market_plans.append(plan)
+
+    for start, listing_ids in _group_market_queries(
+        session,
+        listing_maps,
+        default_start=default_start,
+        end_date=end_date,
+        forced_start=start_date,
+        corporate_action_overlap_days=corporate_action_overlap_days,
+    ):
+        await fetch_listings(start, end_date, listing_ids)
+
+    final_coverage: dict[str, int] = {}
+    if verify_held_close:
+        known = datetime.now(UTC)
+        expected = {
+            ident: listing_close_session(end_date, mapping.venue, known)
+            for ident, mapping in listing_maps.items()
+        }
+
+        def received_closes() -> set[UUID]:
+            return {
+                row["listing_id"]
+                for plan in market_plans
+                for row in plan["prices"]
+                if row["price_kind"] == "DAILY_CLOSE"
+                and row["market_date"].date() == expected[row["listing_id"]]
+            }
+
+        # A long Yahoo range can contain a null final bar while the one-day range already
+        # carries the exchange close. Only retry identity-validated responses; retain both.
+        accepted = {
+            UUID(item["listing_id"])
+            for plan in market_plans
+            for item in plan["report"]["mapped_listings"]
+        }
+        missing = accepted - received_closes()
+        by_session: dict[date, list[UUID]] = defaultdict(list)
+        for ident in sorted(missing):
+            by_session[expected[ident]].append(ident)
+        for day, identifiers in by_session.items():
+            await fetch_listings(day, day, identifiers)
+        final_coverage = {
+            "required": len(selected),
+            "received": len(received_closes()),
+            "one_day_requests": len(missing),
+        }
 
     if fx_pairs is None:
         base_currency, portfolio_pairs = portfolio_fx_requirements(session)
@@ -796,6 +838,7 @@ async def build_provider_import(
         "end_date": end_date.isoformat(),
         "lookback_start": default_start.isoformat(),
         "scope": scope,
+        **({"held_close_coverage": final_coverage} if verify_held_close else {}),
         "selection_issues": selection_issues,
         "active_company_count": len(active_companies),
         "active_company_with_listing_count": len(active_company_ids_with_listing),

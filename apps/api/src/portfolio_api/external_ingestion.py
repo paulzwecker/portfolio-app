@@ -1186,15 +1186,26 @@ def _domain_status_for_yahoo(
     if domain == ExternalDataDomain.MARKET_DATA:
         targeted = int(report.get("selected_listing_count", 0) or 0)
         mapped = int(report.get("verified_listing_mapping_count", 0) or 0)
+        close_coverage = report.get("held_close_coverage", {})
+        complete_closes = bool(close_coverage) and close_coverage["received"] == targeted
+        # Preserve all warnings in the report. An older sparse bar does not invalidate
+        # a separately extracted, dated final bar for every requested holding.
+        blocking_warnings = [
+            warning
+            for warning in market_warnings
+            if not (complete_closes and warning.get("code") == "PRICE_ROWS_WITHOUT_CLOSE")
+        ]
         issue_count = (
             len(unresolved)
             + len(active_without_listing)
             + len(market_failures)
             + market_rejected
-            + len(market_warnings)
+            + len(blocking_warnings)
+            + (targeted - close_coverage["received"] if close_coverage else 0)
         )
         accepted = market_accepted
         detail = {
+            **({"held_close_coverage": close_coverage} if close_coverage else {}),
             "requested_listing_count": targeted,
             "verified_listing_mapping_count": mapped,
             "accepted_listing_response_count": accepted,
@@ -1316,6 +1327,7 @@ def _yahoo_operation(
     fx_pairs: set[tuple[str, str]] | None,
     frozen_crosswalk: YahooListingCrosswalk | None = None,
     listing_scope: bool = False,
+    verify_held_close: bool = False,
     frozen_listing_ids: set[UUID] | None = None,
 ) -> dict[ExternalDataDomain, DomainOutcome]:
     crosswalk = frozen_crosswalk or load_yahoo_crosswalk(crosswalk_path)
@@ -1336,6 +1348,7 @@ def _yahoo_operation(
             lookback_days=lookback_days,
             scope=scope_kind,
             exact_listing_ids=frozen_listing_ids,
+            verify_held_close=verify_held_close,
             corporate_action_overlap_days=corporate_action_overlap_days,
             listing_keys=listing_keys,
             company_ids=company_ids,
@@ -1545,6 +1558,7 @@ def run_scheduled(
     frozen_listing_ids: set[UUID] | None = None,
     frozen_yahoo_crosswalk: tuple[YahooListingCrosswalk, str] | None = None,
     retry_failed: bool = False,
+    verify_held_close: bool = False,
     market_refresh_slot: str | None = None,
     sec_research_scope: bool = False,
 ) -> dict[str, Any]:
@@ -1561,6 +1575,10 @@ def run_scheduled(
     end_date = end_date or datetime.now(UTC).date()
     run_date = run_date or datetime.now(UTC).date()
     selected = _selected_domains(domains)
+    if verify_held_close and (
+        not retry_failed or not frozen_listing_ids or selected != YAHOO_MARKET_DOMAINS
+    ):
+        raise ValueError("Held close verification requires a frozen price-only listing scope")
     providers = {
         **PROVIDERS,
         ExternalDataDomain.CONSENSUS_ESTIMATES: settings.consensus_provider,
@@ -1730,6 +1748,8 @@ def run_scheduled(
                 )
                 if prior_scope is not None:
                     scope = prior_scope
+        if verify_held_close and domain in YAHOO_MARKET_DOMAINS:
+            scope["verify_held_close"] = True
         if domain in YAHOO_MARKET_DOMAINS and listing_key_filter is not None:
             scope["scope"] = "listings"
             if frozen_listing_ids is not None:
@@ -1817,6 +1837,7 @@ def run_scheduled(
                 fx_pairs=fx_pairs,
                 frozen_crosswalk=frozen_yahoo_crosswalk[0] if frozen_yahoo_crosswalk else None,
                 listing_scope=market_scope.get("scope") == "listings",
+                verify_held_close=market_scope.get("verify_held_close") is True,
                 frozen_listing_ids={UUID(item) for item in market_scope["listing_ids"]}
                 if "listing_ids" in market_scope
                 else None,

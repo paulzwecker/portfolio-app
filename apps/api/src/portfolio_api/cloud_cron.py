@@ -51,6 +51,21 @@ def _summary(report: dict[str, object]) -> dict[str, object]:
             and row.get("domain") in {"MARKET_DATA", "CORPORATE_ACTIONS", "FX"}
             and row.get("status") in KNOWN_STATUSES
         }
+        for row in domains:
+            if not isinstance(row, dict) or row.get("domain") != "MARKET_DATA":
+                continue
+            provider = row.get("report")
+            facts = provider.get("domain_report") if isinstance(provider, dict) else None
+            coverage = facts.get("held_close_coverage") if isinstance(facts, dict) else None
+            if isinstance(coverage, dict) and all(
+                type(coverage.get(key)) is int
+                for key in ("required", "received", "one_day_requests")
+            ):
+                result["close_price_coverage"] = {
+                    key: coverage[key] for key in ("required", "received", "one_day_requests")
+                }
+    if details.get("reused_provider_run") is True:
+        result["reused_provider_run"] = True
     jobs = report.get("jobs")
     if "jobs" in report:
         summaries: list[dict[str, object]] = []
@@ -128,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--close-cycle", type=int, help="Record a workflow run’s dated held-market inputs."
     )
+    parser.add_argument(
+        "--close-date", type=date.fromisoformat, help="Closed weekday to collect in New York."
+    )
     parser.add_argument("--history-start", type=date.fromisoformat)
     args = parser.parse_args(argv)
     if args.close_cycle is not None and (
@@ -136,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(
             "--close-cycle requires a positive run ID and --scope market-data --portfolio-id"
         )
+    if args.close_date is not None and args.close_cycle is None:
+        parser.error("--close-date requires --close-cycle")
     if args.holdings_fx_only and (args.portfolio_id is None or args.scope != "market-data"):
         parser.error("--holdings-fx-only requires --portfolio-id and --scope market-data")
     if args.history_start and (args.company_id is None or args.scope != "market-data"):
@@ -164,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
                 holdings_fx_only=args.holdings_fx_only,
                 refresh_slot=args.refresh_slot,
                 history_start=args.history_start,
+                **({"close_date": args.close_date} if args.close_date is not None else {}),
                 **({"close_cycle": args.close_cycle} if args.close_cycle is not None else {}),
             )
         except Exception as error:
@@ -224,6 +245,20 @@ def main(argv: list[str] | None = None) -> int:
     }
     if args.close_cycle is not None:
         market = summaries["market_data"]
+        if args.close_date is not None:
+            market["close_date"] = args.close_date.isoformat()
+        domains = market.get("domains")
+        # A reviewed corporate action can need follow-up even when every final price is present.
+        if (
+            not args.holdings_fx_only
+            and market["status"] == "PARTIAL"
+            and market.get("close_history") in {"READY", "ALREADY_RECORDED"}
+            and isinstance(domains, dict)
+            and domains.get("MARKET_DATA") == "COMPLETE"
+            and domains.get("CORPORATE_ACTIONS") == "PARTIAL"
+            and set(domains) == {"MARKET_DATA", "CORPORATE_ACTIONS"}
+        ):
+            market["status"] = "COMPLETE"
         if "close_history" not in market:
             if market["status"] == "NOT_APPLICABLE":
                 market["close_history"] = "NO_HELD_INPUTS_REQUIRED"

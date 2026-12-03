@@ -32,8 +32,10 @@ from portfolio_api.domain.models import (
     Company,
     CurrentLifecycle,
     ExternalIngestionRun,
+    ExternalRawPayload,
     FinancialModel,
     FinancialModelRevision,
+    HoldingPosition,
     HoldingSnapshot,
     LifecycleEvent,
     Listing,
@@ -43,6 +45,8 @@ from portfolio_api.domain.models import (
 )
 from portfolio_api.external_data import ExternalDataDomain
 from portfolio_api.external_ingestion import run_scheduled
+from portfolio_api.holdings_close_dates import NEW_YORK, latest_closed_weekday
+from portfolio_api.holdings_close_history import _listing_day
 from portfolio_api.main import create_app
 from portfolio_api.market_data_bootstrap import MarketDataBootstrapError
 from portfolio_api.market_data_startup import run_cloud_incremental_refresh, run_startup_refresh
@@ -671,3 +675,125 @@ def test_holdings_fx_freezes_listing_and_cash_currencies(
         assert scheduled.call_args.kwargs["domains"] == [ExternalDataDomain.FX]
         assert scheduled.call_args.kwargs["fx_pair_filter"] == {("USD", "EUR"), ("DKK", "EUR")}
         assert scheduled.call_args.kwargs["market_refresh_slot"] == "holdings-dispatch-123"
+
+
+@pytest.mark.integration
+def test_next_morning_close_recovers_missing_final_bar_then_reuses_verified_inputs(
+    postgres_engine: Engine, market_scope: Path
+) -> None:
+    now = datetime.now(UTC)
+    day = _listing_day(latest_closed_weekday(now - timedelta(days=1)), "NASDAQ", now)
+    close = datetime.combine(day, datetime.min.time().replace(hour=16), NEW_YORK)
+    with Session(postgres_engine) as db, db.begin():
+        portfolio_id = db.scalars(select(Portfolio.id)).one()
+        listing_id = db.scalars(select(Listing.id)).one()
+        stamp = close - timedelta(hours=2)
+        snapshot = HoldingSnapshot(
+            portfolio_id=portfolio_id,
+            actor="LOCAL_USER",
+            completeness="COMPLETE",
+            effective_at=stamp,
+            recorded_at=stamp,
+            reason="Synthetic balance confirmation",
+        )
+        later = HoldingSnapshot(
+            portfolio_id=portfolio_id,
+            actor="LOCAL_USER",
+            completeness="COMPLETE",
+            effective_at=close + timedelta(hours=2),
+            recorded_at=close + timedelta(hours=2),
+            reason="A later balance must not replace the target session's holdings",
+        )
+        db.add_all([snapshot, later])
+        db.flush()
+        db.info["new_snapshot_ids"] = {snapshot.id}
+        db.add(HoldingPosition(snapshot_id=snapshot.id, listing_id=listing_id, quantity=1))
+
+    settings = Settings(
+        _env_file=None, database_url=None, database_target_environment="development"
+    )
+    source = json.loads(source_payload("SYNTH", close + timedelta(days=1)))
+    bars = source["chart"]["result"][0]
+    bars["meta"]["regularMarketTime"] = int(close.timestamp())  # quote for the target session
+    # Reproduce Yahoo's long-range null even after its one-session response publishes the bar.
+    exact_available = False
+
+    def sparse_source(url: str) -> bytes:
+        params = parse_qs(urlsplit(url).query)
+        exact = int(params["period2"][0]) - int(params["period1"][0]) == 86_400
+        bars["indicators"]["quote"][0]["close"][-1] = 121.25 if exact and exact_available else None
+        return json.dumps(source).encode()
+
+    transport = Mock(side_effect=sparse_source)
+    with patch(
+        "portfolio_api.external_ingestion.YahooFinanceProvider",
+        side_effect=lambda cw: YahooFinanceProvider(cw, transport=transport, retries=0),
+    ):
+
+        def collect(cycle: int) -> dict[str, object]:
+            with Session(postgres_engine) as db:
+                return run_cloud_incremental_refresh(
+                    db,
+                    settings,
+                    datetime.now(UTC),
+                    portfolio_id=portfolio_id,
+                    close_cycle=cycle,
+                    close_date=day,
+                    refresh_slot=f"held-fixture-{cycle}",
+                )
+
+        first = collect(501)
+        assert first["close_history"] == "MISSING_HELD_CLOSE"
+        assert transport.call_count == 2
+        exact_available = True
+        second = collect(502)
+        assert second["close_history"] == "READY"
+        assert transport.call_count == 4
+        before = table_counts(postgres_engine)
+        third = collect(503)
+        assert third["close_history"] == "READY" and third["reused_provider_run"] is True
+        assert transport.call_count == 4
+        assert table_counts(postgres_engine) == before
+        with Session(postgres_engine) as db:
+            obtained = db.scalars(
+                select(PriceObservation).where(
+                    PriceObservation.price_kind == "DAILY_CLOSE",
+                    PriceObservation.market_date == datetime.combine(day, datetime.min.time(), UTC),
+                )
+            ).one()
+            assert obtained.listing_id == listing_id
+            raw = db.scalars(select(ExternalRawPayload)).all()
+            assert any(r.batch_id == obtained.batch_id for r in raw)
+            assert len({r.payload_sha256 for r in raw}) >= 2
+            successful = db.scalars(
+                select(ExternalIngestionRun).where(
+                    ExternalIngestionRun.domain == "MARKET_DATA",
+                    ExternalIngestionRun.status == "COMPLETE",
+                )
+            ).one()
+            details = successful.report["domain_report"]
+            assert details["held_close_coverage"] == {
+                "required": 1,
+                "received": 1,
+                "one_day_requests": 1,
+            }
+            assert any(
+                w["code"] == "PRICE_ROWS_WITHOUT_CLOSE" for w in details["normalization_warnings"]
+            )
+
+
+@pytest.mark.parametrize("offset", [-91, 1, 15])
+def test_close_date_refuses_open_or_unbounded_windows_before_provider_access(offset: int) -> None:
+    now = datetime(2026, 12, 3, 10, tzinfo=UTC)
+    session = Mock(spec=Session)
+    session.in_transaction.return_value = False
+    result = run_cloud_incremental_refresh(
+        session,
+        Settings(_env_file=None, database_target_environment="development"),
+        now,
+        portfolio_id=uuid4(),
+        close_cycle=123,
+        close_date=latest_closed_weekday(now) + timedelta(days=offset),
+    )
+    assert result["failure_code"] == "INVALID_CLOSE_DATE"
+    session.scalar.assert_not_called()
