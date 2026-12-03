@@ -263,7 +263,9 @@ def _accumulate(
         by_day[booking.day].append(booking)
     split_days = set(splits) | {r.day for r in bookings if r.split is not None}
     day = min(by_day)
-    quantity: Decimal | None = ZERO
+    # A dividend, sale or broker split before the first purchase implies an
+    # unknown opening position. A later purchase cannot establish its basis.
+    quantity: Decimal | None = ZERO if any(r.kind == "BUY" for r in by_day[day]) else None
     cash: Decimal | None = ZERO
     purchases: Decimal | None = ZERO
     at_anchor: Decimal | None = ZERO

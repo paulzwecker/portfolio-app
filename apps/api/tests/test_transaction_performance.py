@@ -178,3 +178,23 @@ def test_split_cash_fx_exit_and_unverified_session() -> None:
         None,
     )
     assert missing[split].market is None and missing[end].net_cash is None
+
+
+def test_dividend_before_first_purchase_requires_an_opening_position() -> None:
+    first, end = date(2026, 12, 1), date(2026, 12, 2)
+    totals: dict[date, DailyTotals] = {}
+    qty, _ = _accumulate(
+        totals,
+        [
+            Settlement(first, "DIVIDEND", "EUR", Decimal(3), Decimal(0), None),
+            Settlement(end, "BUY", "EUR", Decimal(-50), Decimal(1), None),
+        ],
+        {first: Decimal(49), end: Decimal(51)},
+        "EUR",
+        frozenset(),
+        {},
+        {},
+        end,
+        None,
+    )
+    assert qty is None and totals[first].market is None and totals[end].market is None
