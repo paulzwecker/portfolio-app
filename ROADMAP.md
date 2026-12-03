@@ -1,5 +1,10 @@
 # Capability roadmap and execution ledger
 
+Portfolio history now replays transactions across listing-specific exchange calendars
+and ECB reference days. The main chart offers account value, securities gain, return,
+drawdown and recorded net dividends. After release, check historical coverage and
+resolve missing source observations or bookings using their normal entry points.
+
 Home and Portfolio now derive EUR securities performance from recorded bookings
 and dated market observations. Isolated PostgreSQL tests cover transaction and
 price corrections on a subsequent read. After deployment, compare the signed-in
