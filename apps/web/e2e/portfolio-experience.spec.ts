@@ -134,6 +134,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     page.getByRole("heading", { name: "Portfolio performance" }),
   ).toBeVisible();
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  await chart.getByText("Other performance views", { exact: true }).click();
   await chart.getByRole("button", { name: "Account €", exact: true }).click();
   await expect(chart.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
@@ -384,6 +385,7 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
   for (const url of ["/", "/portfolio"]) {
     await page.goto(url);
     const chart = page.getByRole("figure", { name: "Portfolio performance" });
+    await chart.getByText("Other performance views", { exact: true }).click();
     await chart.getByRole("button", { name: "Value", exact: true }).click();
     await expect(
       chart.getByRole("button", { name: "Estimated account €", exact: true }),
@@ -447,7 +449,15 @@ test("Securities history identifies transaction coverage and can open the prior 
           closed_positions: published ? 2 : 1,
           provisional: [],
           excluded: [],
-          points: [{ day: "2026-10-10", gain: published ? "4.00" : "9.00" }],
+          points: [
+            {
+              day: "2026-10-10",
+              gain: published ? "4.00" : "9.00",
+              net_dividends: published ? null : "2.75",
+              covered_cumulative_return: "0.12",
+              covered_drawdown: "-0.04",
+            },
+          ],
         },
       });
     },
@@ -462,6 +472,30 @@ test("Securities history identifies transaction coverage and can open the prior 
       "Check recorded quantities against confirmed holdings for TEST.",
     ),
   ).toBeVisible();
+  const modes = chart.getByRole("group", { name: "Performance metric" });
+  await expect(modes.getByRole("button")).toHaveCount(5);
+  await expect(chart.getByRole("button", { name: "Account €" })).toHaveCount(0);
+  await modes.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /12%/,
+  );
+  await modes.getByRole("button", { name: "Drawdown", exact: true }).click();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /-4%/,
+  );
+  await modes.getByRole("button", { name: "Dividends", exact: true }).click();
+  for (const [period, label] of [
+    ["All", "2026"],
+    ["1Y", "Q4 2026"],
+    ["YTD", "Oct 2026"],
+  ]) {
+    await chart.getByRole("button", { name: period, exact: true }).click();
+    const bar = chart.getByRole("listitem").filter({ hasText: label });
+    await expect(bar).toContainText("€2.75");
+  }
+  await modes.getByRole("button", { name: "Gain / loss", exact: true }).click();
   await chart.getByRole("button", { name: "View published history" }).click();
   await expect(
     chart.getByText("From published securities history"),

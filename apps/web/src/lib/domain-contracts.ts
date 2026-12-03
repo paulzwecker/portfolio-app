@@ -3370,6 +3370,8 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
         isRecord(point) &&
         timestamp(point.day) &&
         nullableSignedDecimal(point.gain) &&
+        (point.net_dividends === undefined ||
+          nullableSignedDecimal(point.net_dividends)) &&
         (point.covered_market_value === undefined ||
           nullableDecimal(point.covered_market_value)) &&
         (point.return_on_purchases === undefined ||

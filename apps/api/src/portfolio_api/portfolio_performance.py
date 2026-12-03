@@ -151,7 +151,10 @@ def apply_security_marks(
                     previous_mark,
                     mark,
                     point.gain - previous_gain,
-                    bridge=settlement_days is not None,
+                    # A purchase enters at the start of its booking day. It
+                    # cannot earn the earlier part of an unobserved interval.
+                    bridge=settlement_days is not None
+                    and purchases == previous_mark.cumulative_purchases,
                 )
                 if point.gain is not None and previous_gain is not None
                 else None

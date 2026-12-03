@@ -18,13 +18,13 @@ import { ChartContainer } from "@/components/app/chart-container";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 
+import { DividendChart } from "./dividend-chart";
 import {
   bases,
   basisLabel,
   dayInMs,
   estimatedMetric,
   firstMetric,
-  initialMetric,
   metrics,
   metricTabs,
   metricText,
@@ -36,6 +36,13 @@ import {
   type Period,
 } from "./performance-plot";
 
+const primaryMetrics = {
+  gain: "gain",
+  portfolio_value: "portfolio_value",
+  drawdown: "covered_drawdown",
+  cumulative_return: "covered_cumulative_return",
+} as const;
+
 const missingInputs: Record<Metric, string> = {
   gain: "Needs recorded transactions, closing prices and exchange rates.",
   gain_drawdown:
@@ -45,9 +52,9 @@ const missingInputs: Record<Metric, string> = {
   return_on_purchases:
     "Needs the cumulative cost of purchases, including fees.",
   covered_cumulative_return:
-    "Needs consecutive securities values and reconciled purchase costs.",
+    "Needs dated securities values and purchase costs. A settlement during a pricing gap can interrupt the return history.",
   covered_drawdown:
-    "Needs consecutive securities values and reconciled purchase costs.",
+    "Needs dated securities values and purchase costs. A settlement during a pricing gap can interrupt the return history.",
   portfolio_value:
     "Needs a dated holdings and cash balance with closing prices and FX.",
   confirmed_holdings_value:
@@ -78,7 +85,11 @@ function GainChart({
   overview: Overview;
 }) {
   const chartId = useId();
-  const [metric, setMetric] = useState<Metric>(() => initialMetric(history));
+  const [metric, setMetric] = useState<Metric>(() =>
+    history.points.length ? "gain" : "portfolio_value",
+  );
+  const [dividends, setDividends] = useState(false);
+  const [otherViews, setOtherViews] = useState(false);
   const [period, setPeriod] = useState<Period>("All");
   const [selected, setSelected] = useState<number | null>(null);
   const {
@@ -98,8 +109,14 @@ function GainChart({
     observedDays,
     calendarDays,
   } = useMemo(
-    () => performanceWindow(history, metric, period, overview.valuation_as_of),
-    [history, metric, period, overview.valuation_as_of],
+    () =>
+      performanceWindow(
+        history,
+        dividends ? "gain" : metric,
+        period,
+        overview.valuation_as_of,
+      ),
+    [history, metric, dividends, period, overview.valuation_as_of],
   );
   const index = Math.max(
     0,
@@ -180,49 +197,96 @@ function GainChart({
     setSelected(Math.max(0, Math.min(points.length - 1, next)));
   }
 
+  const navigation = (
+    <div
+      role="group"
+      aria-label="Performance metric"
+      className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 min-[360px]:grid-cols-3 sm:grid-cols-5"
+    >
+      {metricTabs.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={!dividends && tab === option}
+          className="min-h-10 rounded-md px-1 text-xs font-medium text-muted-foreground min-[480px]:px-2 min-[480px]:text-sm aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+          onClick={() => {
+            setDividends(false);
+            chooseMetric(
+              otherViews
+                ? firstMetric(option, history)
+                : primaryMetrics[option],
+            );
+          }}
+        >
+          {metrics[option].label}
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-pressed={dividends}
+        className="min-h-10 rounded-md px-1 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground"
+        onClick={() => {
+          setDividends(true);
+          if (published) setPublished(false);
+        }}
+      >
+        Dividends
+      </button>
+    </div>
+  );
+  if (dividends) {
+    return (
+      <ChartContainer title="Portfolio performance">
+        {navigation}
+        <DividendChart
+          history={history}
+          period={period}
+          start={start}
+          end={end}
+          onPeriod={setPeriod}
+        />
+      </ChartContainer>
+    );
+  }
   return (
     <ChartContainer title="Portfolio performance">
-      <div
-        role="group"
-        aria-label="Performance metric"
-        className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 min-[360px]:grid-cols-4"
+      {navigation}
+      <details
+        className="mb-3 text-xs text-muted-foreground"
+        open={otherViews}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setOtherViews(open);
+          if (!open) {
+            chooseMetric(primaryMetrics[tab]);
+            if (published) setPublished(false);
+          }
+        }}
       >
-        {metricTabs.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={tab === option}
-            className="min-h-10 rounded-md px-1 text-xs font-medium text-muted-foreground min-[480px]:px-2 min-[480px]:text-sm aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-            onClick={() => {
-              if (option !== tab) chooseMetric(firstMetric(option, history));
-            }}
-          >
-            {metrics[option].label}
-          </button>
-        ))}
-      </div>
-      <div
-        role="group"
-        aria-label={`${tab === "gain" ? "Gain" : metrics[tab].label} basis`}
-        className="mb-3 flex flex-wrap gap-1"
-      >
-        {bases[tab]
-          .filter(
-            (basis) =>
-              basis !== "confirmed_holdings_value" || hasRepricedValues,
-          )
-          .map((basis) => (
-            <button
-              key={basis}
-              type="button"
-              aria-pressed={metric === basis}
-              onClick={() => chooseMetric(basis)}
-              className="min-h-9 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground"
-            >
-              {basisLabel[basis]}
-            </button>
-          ))}
-      </div>
+        <summary className="cursor-pointer">Other performance views</summary>
+        <div
+          role="group"
+          aria-label={`${tab === "gain" ? "Gain" : metrics[tab].label} basis`}
+          className="mb-3 flex flex-wrap gap-1"
+        >
+          {bases[tab]
+            .filter(
+              (basis) =>
+                basis !== "confirmed_holdings_value" || hasRepricedValues,
+            )
+            .map((basis) => (
+              <button
+                key={basis}
+                type="button"
+                aria-pressed={metric === basis}
+                onClick={() => chooseMetric(basis)}
+                className="min-h-9 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground"
+              >
+                {basisLabel[basis]}
+              </button>
+            ))}
+        </div>
+      </details>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">

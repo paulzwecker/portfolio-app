@@ -155,7 +155,7 @@ def test_split_cash_fx_exit_and_unverified_session() -> None:
         events,
         {first: D(55), split: D(30)},
         "USD",
-        frozenset(),
+        "NYSE",
         {"USD": {first: D("0.8"), split: D("0.9")}},
         {split: Split(D(2), True)},
         end,
@@ -164,14 +164,14 @@ def test_split_cash_fx_exit_and_unverified_session() -> None:
     assert (qty, anchor) == (D(0), D(4))
     assert totals[first] == DailyTotals(D(88), D(-80), D(80))
     assert totals[split] == DailyTotals(D(108), D(-80), D(80))
-    assert totals[end] == DailyTotals(D(0), D(48), D(80))
+    assert totals[end] == DailyTotals(D(0), D(48), D(80), D(3))
     missing: dict[date, DailyTotals] = {}
     _accumulate(
         missing,
         events,
         {first: D(55)},
         "USD",
-        frozenset(),
+        "NYSE",
         {},
         {split: Split(D(2), True)},
         end,
@@ -191,10 +191,69 @@ def test_dividend_before_first_purchase_requires_an_opening_position() -> None:
         ],
         {first: Decimal(49), end: Decimal(51)},
         "EUR",
-        frozenset(),
+        "NYSE",
         {},
         {},
         end,
         None,
     )
     assert qty is None and totals[first].market is None and totals[end].market is None
+
+
+def test_replay_independent_calendars_and_backdated_bookings() -> None:
+    # US Independence Day closes New York while Frankfurt continues trading.
+    wed, thu, fri = date(2024, 7, 3), date(2024, 7, 4), date(2024, 7, 5)
+    D = Decimal
+    eu = [Settlement(wed, "BUY", "EUR", D(-10), D(1), None)]
+    us = [
+        Settlement(wed, "BUY", "EUR", D(-20), D(1), None),
+        Settlement(thu, "DIVIDEND", "EUR", D(2), D(0), None),
+    ]
+    prices = {wed: D(10), thu: D(11), fri: D(12)}
+
+    def replay() -> dict[date, DailyTotals]:
+        totals: dict[date, DailyTotals] = {}
+        _accumulate(totals, eu, prices, "EUR", "ETR", {}, {}, fri, None)
+        _accumulate(totals, us, {wed: D(20), fri: D(21)}, "EUR", "NYSE", {}, {}, fri, None)
+        return totals
+
+    original = replay()
+    assert original[thu] == DailyTotals(D(31), D(-28), D(30), D(2))
+    eu.append(Settlement(thu, "BUY", "EUR", D(-11), D(1), None))
+    revised = replay()
+    assert revised[wed] == original[wed]
+    assert revised[thu] == DailyTotals(D(42), D(-39), D(41), D(2))
+    assert revised[fri] == DailyTotals(D(45), D(-39), D(41))
+    del prices[thu]
+    missing = replay()
+    assert missing[thu].market is None and missing[thu].dividends == 2
+    assert missing[fri] == revised[fri]
+
+
+def test_expected_price_and_fx_are_independent() -> None:
+    from portfolio_api.performance_sessions import closing_session, ecb_session
+    from portfolio_api.transaction_performance import _rate
+
+    thu, fri, sat = date(2024, 1, 25), date(2024, 1, 26), date(2024, 1, 27)
+    assert closing_session("ASX", fri) == closing_session("XASX", sat) == thu
+    assert closing_session("NYSE", fri) == fri
+    assert closing_session("UNKNOWN", sat) == sat
+    assert closing_session("ETR", date(2023, 1, 1)) == date(2022, 12, 30)
+    assert ecb_session(fri) == fri
+    assert ecb_session(date(2024, 4, 1)) == date(2024, 3, 28)
+    assert _rate({"AUD": {thu: Decimal("0.6")}}, "AUD", fri) is None
+    assert _rate({"AUD": {fri: Decimal("0.61")}}, "AUD", sat) == Decimal("0.61")
+
+    totals: dict[date, DailyTotals] = {}
+    _accumulate(
+        totals,
+        [Settlement(thu, "BUY", "EUR", Decimal(-9), Decimal(1), None)],
+        {thu: Decimal(9), fri: Decimal(10)},
+        "EUR",
+        "ASX",
+        {},
+        {},
+        sat,
+        None,
+    )
+    assert totals[fri].market is None and totals[sat].market is None

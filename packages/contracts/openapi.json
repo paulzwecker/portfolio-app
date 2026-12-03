@@ -18635,6 +18635,17 @@
             ],
             "title": "Gain Drawdown"
           },
+          "net_dividends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Dividends"
+          },
           "return_on_purchases": {
             "anyOf": [
               {

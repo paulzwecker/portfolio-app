@@ -274,6 +274,7 @@ class TargetRead(TargetCreate):
 
 
 class GainPoint(Contract):
+    net_dividends: FixedDecimal | None = None
     day: date
     gain: FixedDecimal | None
     gain_drawdown: FixedDecimal | None = None

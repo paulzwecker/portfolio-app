@@ -1,5 +1,6 @@
 """Read-time EUR securities performance from the effective journal and retained market facts."""
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from portfolio_api.domain.models import (
 from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import selected_close
 from portfolio_api.ledger_account_performance import MAX_PERFORMANCE_DAYS
-from portfolio_api.market_sessions import venue_schedule_at
+from portfolio_api.performance_sessions import closing_session, ecb_session
 from portfolio_api.portfolio_ledger_contracts import LedgerListingRead
 
 ZERO = Decimal(0)
@@ -228,12 +229,7 @@ def _rates(
 def _rate(rates: dict[str, dict[date, Decimal | None]], currency: str, day: date) -> Decimal | None:
     if currency == "EUR":
         return ONE
-    series = rates.get(currency, {})
-    for offset in range(8):
-        prior = day - offset * DAY
-        if prior in series:
-            return series[prior]
-    return None
+    return rates.get(currency, {}).get(ecb_session(day))
 
 
 @dataclass
@@ -241,6 +237,7 @@ class DailyTotals:
     market: Decimal | None = ZERO
     net_cash: Decimal | None = ZERO
     purchases: Decimal | None = ZERO
+    dividends: Decimal | None = ZERO
 
 
 def _add(a: Decimal | None, b: Decimal | None) -> Decimal | None:
@@ -252,12 +249,13 @@ def _accumulate(
     bookings: list[Settlement],
     closes: dict[date, Decimal],
     currency: str,
-    holidays: frozenset[date],
+    venue: str,
     rates: dict[str, dict[date, Decimal | None]],
     splits: dict[date, Split],
     through: date,
     anchor: date | None,
 ) -> tuple[Decimal | None, Decimal | None]:
+    close_days = sorted(closes)
     by_day: dict[date, list[Settlement]] = defaultdict(list)
     for booking in bookings:
         by_day[booking.day].append(booking)
@@ -278,6 +276,7 @@ def _accumulate(
             if not ratios and action and action.verified:
                 ratio = action.ratio
             quantity = quantity * ratio if ratio and (not action or ratio == action.ratio) else None
+        dividends: Decimal | None = ZERO
         for r in rows:
             if r.kind == "SPLIT":
                 continue
@@ -285,6 +284,8 @@ def _accumulate(
             fx = _rate(rates, r.currency, day)
             amount = r.cash * fx if r.cash is not None and fx is not None else None
             cash = _add(cash, amount)
+            if r.kind == "DIVIDEND":
+                dividends = _add(dividends, amount)
             if r.kind == "BUY":
                 purchases = _add(purchases, -amount if amount is not None else None)
         if quantity is not None and quantity < 0:
@@ -293,11 +294,14 @@ def _accumulate(
             at_anchor = quantity
         market: Decimal | None = ZERO
         if quantity != ZERO:
-            session = day
-            while session.weekday() > 4 or session in holidays:
-                session -= DAY
+            session = closing_session(venue, day)
             price = closes.get(session)
-            if session < day and any(session < d <= day for d in split_days):
+            if session < day and (
+                bisect_right(close_days, session) != bisect_right(close_days, day)
+                or any(session < d <= day for d in split_days)
+            ):
+                # A bar on a reported closure, or a change of share basis,
+                # makes the previous session price unsafe to carry forward.
                 price = None
             fx = _rate(rates, currency, day)
             market = (
@@ -306,6 +310,7 @@ def _accumulate(
                 else None
             )
         total = totals.setdefault(day, DailyTotals())
+        total.dividends = _add(total.dividends, dividends)
         total.market = _add(total.market, market)
         total.net_cash = _add(total.net_cash, cash)
         total.purchases = _add(total.purchases, purchases)
@@ -335,7 +340,7 @@ def transaction_securities(
         raise DomainError(
             "Recorded securities history exceeds the supported date range", status=422
         )
-    start = first - 7 * DAY
+    start = min(ecb_session(first), *(closing_session(v.venue, first) for v in listings.values()))
     currencies = {listing.currency for listing in listings.values()} | {
         r.currency for bookings in events.values() for r in bookings
     }
@@ -357,13 +362,12 @@ def transaction_securities(
         ticker for lid, (ticker, qty) in confirmed.items() if lid not in listings and qty != ZERO
     }
     for lid, listing in listings.items():
-        schedule = venue_schedule_at(listing.venue, known)
         quantity, at_anchor = _accumulate(
             totals,
             events[lid],
             prices.get(lid, {}),
             listing.currency,
-            schedule.holidays if schedule else frozenset(),
+            listing.venue,
             rates,
             actions.get(lid, {}),
             through,
@@ -393,6 +397,7 @@ def transaction_securities(
     for day, t in sorted(totals.items()):
         gain = _add(t.market, t.net_cash)
         point = s.GainPoint(day=day, gain=round(gain, 2) if gain is not None else None)
+        point.net_dividends = round(t.dividends, 2) if t.dividends is not None else None
         if point.gain is not None:
             peak = max(peak, point.gain)
             point.gain_drawdown = point.gain - peak

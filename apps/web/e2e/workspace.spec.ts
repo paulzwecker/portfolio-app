@@ -65,9 +65,10 @@ test("overview links dated portfolio figures and exposures to their detail views
   await expect(
     modes.getByRole("button", { name: "Value", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await chart.getByText("Other performance views", { exact: true }).click();
   await modes.getByRole("button", { name: "Gain / loss" }).click();
   await expect(
-    chart.getByRole("button", { name: "Account €" }),
+    chart.getByRole("button", { name: "Account €", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(inspect).toHaveAttribute("aria-valuetext", /-€125\.00$/);
   await modes.getByRole("button", { name: "Return", exact: true }).click();

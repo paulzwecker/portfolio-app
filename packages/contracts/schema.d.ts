@@ -8738,6 +8738,8 @@ export interface components {
             gain: string | null;
             /** Gain Drawdown */
             gain_drawdown?: string | null;
+            /** Net Dividends */
+            net_dividends?: string | null;
             /** Return On Purchases */
             return_on_purchases?: string | null;
         };

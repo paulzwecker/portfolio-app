@@ -308,3 +308,25 @@ for thresholds and coverage limits.
   be inspected in their own modes.
 - The page shows the latest recorded runs and revisions supplied by the
   canonical domains; it does not infer missing historical state.
+
+### Historical transaction chart inputs
+
+The transaction view replays the effective journal on each read. A new or corrected
+booking changes history from its effective day. Confirmed holdings are a separate
+reconciliation point. Account value includes cash and requires dated account evidence.
+
+For each nonzero position the replay uses its exact listing's expected closing
+session from the pinned exchange-calendars package. A closed exchange can reuse
+the preceding session's source-backed price while another venue trades. An unknown
+venue requires a same-date observation. Missing expected closes, contradictory
+closure bars and intervening splits leave gaps. FX independently uses the ECB
+publication calendar (working days except TARGET closing days). Both calendars
+apply to retrospective charts. Scheduled collection and its receipts use their
+existing point-in-time rules. [Exchange calendars](https://pypi.org/project/exchange-calendars/) · [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+
+The return index can bridge an unvalued interval with unchanged holdings and no
+cash settlements. A missing valuation at a cash settlement breaks the chain.
+Dividends use net settled journal cash translated on its booking date, including
+on days with a missing security valuation. The column chart groups the selected
+observations monthly for 30D and YTD, quarterly for 1Y and annually for All.
+Open dividend reviews indicate incomplete income coverage.
