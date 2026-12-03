@@ -37,8 +37,9 @@ import {
 } from "./performance-plot";
 
 const missingInputs: Record<Metric, string> = {
-  gain: "Needs published daily securities gains.",
-  gain_drawdown: "Needs published daily securities gains.",
+  gain: "Needs recorded transactions, closing prices and exchange rates.",
+  gain_drawdown:
+    "Needs recorded transactions, closing prices and exchange rates.",
   covered_market_value:
     "Needs reconciled daily values for the covered securities.",
   return_on_purchases:
@@ -68,7 +69,11 @@ const missingInputs: Record<Metric, string> = {
 function GainChart({
   history,
   overview,
+  published,
+  setPublished,
 }: {
+  published: boolean;
+  setPublished: (value: boolean) => void;
   history: GainHistory;
   overview: Overview;
 }) {
@@ -555,6 +560,34 @@ function GainChart({
           </strong>
         </div>
       )}
+      {securityMetric(metric) && (
+        <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+          <p>
+            {history.securities_source === "TRANSACTIONS"
+              ? `From recorded transactions · ${history.open_positions} open · ${history.closed_positions} exited`
+              : "From published securities history"}
+          </p>
+          {!!history.quantity_differences?.length && (
+            <p className="text-warning">
+              Check recorded quantities against confirmed holdings for{" "}
+              {history.quantity_differences.join(", ")}.
+            </p>
+          )}
+          {((history.securities_source === "TRANSACTIONS" &&
+            history.has_published_securities) ||
+            published) && (
+            <button
+              type="button"
+              className="min-h-8 font-medium text-primary underline"
+              onClick={() => setPublished(!published)}
+            >
+              {published
+                ? "Use recorded transactions"
+                : "View published history"}
+            </button>
+          )}
+        </div>
+      )}
       {securityMetric(metric) &&
         metric !== "covered_market_value" &&
         history.provisional.length > 0 && (
@@ -576,8 +609,10 @@ function GainChart({
               {history.excluded.length
                 ? `, plus ${history.excluded.join(", ")}`
                 : ""}
-              . Reference closes and FX carry forward for up to seven calendar
-              days.
+              .{" "}
+              {history.securities_source === "TRANSACTIONS"
+                ? "Quantities carry forward between bookings. Each open position needs its session close. Weekends and documented exchange holidays use the preceding session. ECB rates carry forward for up to seven calendar days."
+                : "Reference closes and FX carry forward for up to seven calendar days."}
               {history.provisional.length > 0 &&
                 ` Open dividend reviews: ${history.provisional.join(", ")}.`}
             </>
@@ -631,13 +666,23 @@ export function PortfolioPerformanceSection({
   overview: Overview;
 }) {
   const id = overview.portfolio.id;
-  const state = useResearch(`portfolios/${id}/gain-history`, isGainHistory);
+  const [published, setPublished] = useState(false);
+  const state = useResearch(
+    `portfolios/${id}/gain-history${published ? "?securities_basis=published" : ""}`,
+    isGainHistory,
+  );
   return (
     <section id="portfolio-performance">
       {state.data === undefined ? (
         <PendingOrError error={state.error} retry={state.retry} />
       ) : state.data?.portfolio_id === id ? (
-        <GainChart key={id} history={state.data} overview={overview} />
+        <GainChart
+          key={id}
+          history={state.data}
+          overview={overview}
+          published={published}
+          setPublished={setPublished}
+        />
       ) : (
         <EmptyState
           title="Historical portfolio performance is unavailable"

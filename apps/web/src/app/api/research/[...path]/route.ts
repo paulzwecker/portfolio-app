@@ -858,6 +858,18 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (joined.endsWith("/gain-history") && search.has("securities_basis")) {
+      const values = search.getAll("securities_basis");
+      if (
+        values.length !== 1 ||
+        !["published", "transactions"].includes(values[0])
+      )
+        return Response.json(
+          { detail: "Unknown securities history." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("securities_basis", values[0]);
+    }
     if (investorAgentPath.test(joined) && search.size)
       return Response.json(
         { detail: "Unexpected analyst filter." },
@@ -1432,6 +1444,7 @@ async function proxy(request: Request, path: string[]) {
           ? 90000
           : ownerPortfolioWrite ||
               earningsBatchPath.test(joined) ||
+              joined.endsWith("/gain-history") ||
               joined.endsWith("/decisions")
             ? 30000
             : 6000,

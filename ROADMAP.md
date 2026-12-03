@@ -1,5 +1,11 @@
 # Capability roadmap and execution ledger
 
+Home and Portfolio now derive EUR securities performance from recorded bookings
+and dated market observations. Isolated PostgreSQL tests cover transaction and
+price corrections on a subsequent read. After deployment, compare the signed-in
+chart with the transaction journal and investigate any quantity differences
+against the latest confirmed holdings. [Portfolio performance](docs/portfolio-dashboard.md#performance-publication-and-calculation)
+
 The first slice of the data-pipeline repair adds a second check for each
 [weekday portfolio close](docs/market-data.md#scheduled-portfolio-closing-prices)
 and a dated manual recovery. A price job succeeds when every held listing has

@@ -47,6 +47,14 @@ def _validate(raw: dict[str, Any], portfolio_id: UUID) -> ReviewedReport:
     report = ReviewedReport.model_validate(raw)
     if report.portfolio_id != portfolio_id:
         raise PublicationError("Portfolio does not match the selected portfolio.")
+    if (
+        report.securities_source == "TRANSACTIONS"
+        or report.quantity_differences
+        or report.has_published_securities
+    ):
+        raise PublicationError(
+            "A calculated securities response cannot be published as source evidence."
+        )
     if report.account_points or any(
         p.model_dump(exclude={"day", "gain"}, exclude_none=True) for p in report.points
     ):

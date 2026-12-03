@@ -59,8 +59,9 @@ The page structure and interaction rationale are recorded in
      treated as end-of-day flows. Percentage drawdown measures the linked return
      index against its running peak. These series require sourced cash-flow
      and valuation coverage. Missing marks appear as gaps.
-   - The read-only endpoint is `GET /portfolios/{id}/gain-history`. It serves
-     the latest private report and historical account marks. Existing
+   - The read-only endpoint is `GET /portfolios/{id}/gain-history`. It returns
+     transaction-derived securities history when available, alongside historical
+     account marks. Use `?securities_basis=published` to read the archive. Existing
      securities reports use a common split basis for trades and
      dividend-unadjusted closes and a seven-calendar-day carry for closes and FX.
      Publication retains the source identity, reconciled quantities and reviewed
@@ -80,6 +81,17 @@ The page structure and interaction rationale are recorded in
    purchases, sales, dividends and cash movements use [Transactions](portfolio-ledger.md#capture-a-broker-transaction).
 
 ## Performance publication and calculation
+
+For EUR portfolios with recorded securities activity, Home and Portfolio reconstruct
+the securities charts on each read. Buys, sales, net dividends and share splits come
+from the current transaction journal, including corrections. Prices come from
+source-linked daily closes in the listing currency. The calculation translates
+settled cash and market values to EUR using dated ECB rates. It carries quantities
+between bookings and keeps realized gains after exit. Missing session prices leave
+gaps. A return can bridge a gap when the journal shows no intervening settlement.
+The chart identifies quantity differences against the latest complete holdings
+confirmation. Published history remains available for comparison and for portfolios
+whose transactions have not been migrated.
 
 Each append to `portfolio_gain_histories` carries the portfolio ID and the
 original dated security gain series. Two optional private objects extend that

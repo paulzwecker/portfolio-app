@@ -8696,6 +8696,11 @@ export interface components {
             closed_positions: number;
             /** Excluded */
             excluded: string[];
+            /**
+             * Has Published Securities
+             * @default false
+             */
+            has_published_securities: boolean;
             /** Open Positions */
             open_positions: number;
             /** Points */
@@ -8707,6 +8712,14 @@ export interface components {
             portfolio_id: string;
             /** Provisional */
             provisional: string[];
+            /** Quantity Differences */
+            quantity_differences?: string[];
+            /**
+             * Securities Source
+             * @default PUBLISHED
+             * @enum {string}
+             */
+            securities_source: "PUBLISHED" | "TRANSACTIONS";
         };
         /** GainPoint */
         GainPoint: {
@@ -22334,7 +22347,9 @@ export interface operations {
     };
     get_gain_history_v1_portfolios__portfolio_id__gain_history_get: {
         parameters: {
-            query?: never;
+            query?: {
+                securities_basis?: "transactions" | "published";
+            };
             header?: never;
             path: {
                 portfolio_id: string;

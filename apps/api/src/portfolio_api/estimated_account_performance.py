@@ -197,6 +197,8 @@ def estimated_segments(
     portfolio_id: UUID,
     snapshots: dict[UUID, HoldingSnapshot],
     quotes: dict[date, CloseQuotes],
+    *,
+    journal_rows: Sequence[journal.TransactionRead] | None = None,
 ) -> list[list[DailyAccountMark]]:
     if not quotes:
         return []
@@ -241,7 +243,7 @@ def estimated_segments(
     bookings = []
     listing_starts: dict[UUID, date] = {}
     currency_starts: dict[str, date] = {}
-    for row in journal.transactions(db, portfolio_id):
+    for row in journal_rows if journal_rows is not None else journal.transactions(db, portfolio_id):
         if row.source_superseded:
             continue
         draft = row.draft

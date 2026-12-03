@@ -299,6 +299,9 @@ class AccountPerformancePoint(Contract):
 
 
 class GainHistory(Contract):
+    securities_source: Literal["PUBLISHED", "TRANSACTIONS"] = "PUBLISHED"
+    quantity_differences: list[str] = Field(default_factory=list)
+    has_published_securities: bool = False
     portfolio_id: UUID
     open_positions: int = Field(ge=0)
     closed_positions: int = Field(ge=0)

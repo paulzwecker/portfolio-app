@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, Self
@@ -12,6 +13,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from portfolio_api import transaction_history as journal
 from portfolio_api.domain import queries
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
@@ -26,6 +28,7 @@ from portfolio_api.domain.models import (
     now,
 )
 from portfolio_api.estimated_account_performance import estimated_segments
+from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import (
     paired_close_quotes,
     projected_values,
@@ -34,6 +37,7 @@ from portfolio_api.holdings_close_history import (
 from portfolio_api.ledger_account_performance import join_marks, ledger_marks
 from portfolio_api.performance_inputs import DailyAccountMark as DailyAccountMark
 from portfolio_api.performance_inputs import Money
+from portfolio_api.transaction_performance import transaction_securities
 
 
 class PublishedAccountMarks(s.Contract):
@@ -70,7 +74,11 @@ def gain_points_digest(points: list[s.GainPoint]) -> str:
 
 
 def _security_growth(
-    prior: SecurityCapitalMark, current: SecurityCapitalMark, gain_change: Decimal
+    prior: SecurityCapitalMark,
+    current: SecurityCapitalMark,
+    gain_change: Decimal,
+    *,
+    bridge: bool = False,
 ) -> Decimal | None:
     # Purchases enter at the start of the day; sale proceeds and dividends leave
     # at its end. Δgain is already net of fees, and realized gains persist after exit.
@@ -79,7 +87,7 @@ def _security_growth(
         or current.cumulative_purchases is None
         or prior.covered_market_value is None
         or current.covered_market_value is None
-        or current.day - prior.day != timedelta(days=1)
+        or (not bridge and current.day - prior.day != timedelta(days=1))
     ):
         return None
     invested = (
@@ -99,6 +107,15 @@ def _security_growth(
 def apply_security_capital(history: s.GainHistory, capital: PublishedSecurityCapital) -> None:
     if gain_points_digest(history.points) != capital.gain_points_sha256:
         raise ValueError("Security capital belongs to a different gain history")
+    apply_security_marks(history, capital.marks)
+
+
+def apply_security_marks(
+    history: s.GainHistory,
+    marks: list[SecurityCapitalMark],
+    *,
+    settlement_days: set[date] | None = None,
+) -> None:
     by_day = {p.day: p for p in history.points}
     previous_mark: SecurityCapitalMark | None = None
     previous_gain: Decimal | None = None
@@ -106,7 +123,7 @@ def apply_security_capital(history: s.GainHistory, capital: PublishedSecurityCap
     peak = Decimal(1)
     started = False
     previous_purchases: Decimal | None = None
-    for mark in capital.marks:
+    for mark in marks:
         point = by_day.get(mark.day)
         if point is None or (previous_mark is not None and mark.day <= previous_mark.day):
             raise ValueError(
@@ -120,13 +137,22 @@ def apply_security_capital(history: s.GainHistory, capital: PublishedSecurityCap
         point.covered_market_value = mark.covered_market_value
         if point.gain is not None and purchases is not None and purchases > 0:
             point.return_on_purchases = round(point.gain / purchases, 10)
+        # A missing valuation can be bridged at the next close when the journal
+        # confirms the holdings and settled cash were unchanged throughout the gap.
+        if settlement_days is not None and point.gain is None and mark.day not in settlement_days:
+            continue
         if not started:
             if point.gain is not None and purchases and mark.covered_market_value:
                 index = Decimal(1)
                 started = True
         elif index is not None and previous_mark is not None:
             factor = (
-                _security_growth(previous_mark, mark, point.gain - previous_gain)
+                _security_growth(
+                    previous_mark,
+                    mark,
+                    point.gain - previous_gain,
+                    bridge=settlement_days is not None,
+                )
                 if point.gain is not None and previous_gain is not None
                 else None
             )
@@ -272,7 +298,10 @@ def _snapshot_value(db: Session, snapshot: HoldingSnapshot) -> Decimal | None:
 
 
 def performance_history(
-    db: Session, portfolio_id: UUID, base_currency: str
+    db: Session,
+    portfolio_id: UUID,
+    base_currency: str,
+    securities_basis: Literal["transactions", "published"] = "transactions",
 ) -> s.GainHistory | None:
     row = db.scalar(
         select(PortfolioGainHistory)
@@ -282,41 +311,11 @@ def performance_history(
     )
     account: dict[date, s.AccountPerformancePoint] = {}
     published_marks: list[DailyAccountMark] = []
-    if row:
-        report = dict(row.report)
-        published = report.pop("account_history", None)
-        capital = report.pop("security_capital_history", None)
-        if report.pop("account_points", []):
-            raise ValueError("Publish sourced whole-account marks, not calculated returns")
-        history = s.GainHistory.model_validate(report)
-        if history.portfolio_id != portfolio_id:
-            raise ValueError("Published history identity mismatch")
-        peak = Decimal(0)
-        for point in history.points:
-            point.gain_drawdown = None
-            point.return_on_purchases = None
-            point.covered_market_value = None
-            point.covered_cumulative_return = None
-            point.covered_drawdown = None
-            if point.gain is not None:
-                peak = max(peak, point.gain)
-                point.gain_drawdown = point.gain - peak
-        if capital is not None:
-            apply_security_capital(history, PublishedSecurityCapital.model_validate(capital))
-        if published is not None:
-            published_marks = PublishedAccountMarks.model_validate(published).marks
-            account = account_performance(published_marks)
-    else:
-        history = s.GainHistory(
-            portfolio_id=portfolio_id,
-            open_positions=0,
-            closed_positions=0,
-            provisional=[],
-            excluded=[],
-            points=[],
-        )
+    cutoff = now()
+    bookings = None
+    snapshots: Sequence[HoldingSnapshot] = []
+    daily = {}
     if base_currency == "EUR":
-        cutoff = now()
         snapshots = db.scalars(
             select(HoldingSnapshot)
             .where(
@@ -327,6 +326,75 @@ def performance_history(
             .order_by(HoldingSnapshot.effective_at)
         ).all()
         daily = {snap.effective_at.astimezone(UTC).date(): snap for snap in snapshots}
+    history = None
+    if base_currency == "EUR" and securities_basis == "transactions":
+        bookings = journal.transactions(db, portfolio_id)
+        through = latest_closed_weekday(cutoff)
+        snapshot_anchor = next(
+            (
+                snap
+                for day, snap in reversed(daily.items())
+                if day <= through and snap.completeness == "COMPLETE"
+            ),
+            None,
+        )
+        confirmed = {}
+        if snapshot_anchor is not None and bookings:
+            confirmed = {
+                lid: (ticker, qty)
+                for lid, ticker, qty in db.execute(
+                    select(HoldingPosition.listing_id, Listing.ticker, HoldingPosition.quantity)
+                    .join(Listing, Listing.id == HoldingPosition.listing_id)
+                    .where(HoldingPosition.snapshot_id == snapshot_anchor.id)
+                )
+            }
+        provisional = row.report.get("provisional") if row else None
+        history = transaction_securities(
+            db,
+            portfolio_id,
+            cutoff,
+            bookings,
+            [ticker for ticker in provisional if isinstance(ticker, str)]
+            if isinstance(provisional, list)
+            else [],
+            snapshot_anchor.effective_at.astimezone(UTC).date() if snapshot_anchor else None,
+            confirmed,
+        )
+    if row:
+        report = dict(row.report)
+        if UUID(str(report.get("portfolio_id"))) != portfolio_id:
+            raise ValueError("Published history identity mismatch")
+        published = report.pop("account_history", None)
+        capital = report.pop("security_capital_history", None)
+        if report.pop("account_points", []):
+            raise ValueError("Publish sourced whole-account marks, not calculated returns")
+        if history is None:
+            history = s.GainHistory.model_validate(report)
+            peak = Decimal(0)
+            for point in history.points:
+                point.gain_drawdown = None
+                point.return_on_purchases = None
+                point.covered_market_value = None
+                point.covered_cumulative_return = None
+                point.covered_drawdown = None
+                if point.gain is not None:
+                    peak = max(peak, point.gain)
+                    point.gain_drawdown = point.gain - peak
+            if capital is not None:
+                apply_security_capital(history, PublishedSecurityCapital.model_validate(capital))
+        if published is not None:
+            published_marks = PublishedAccountMarks.model_validate(published).marks
+            account = account_performance(published_marks)
+    if history is None:
+        history = s.GainHistory(
+            portfolio_id=portfolio_id,
+            open_positions=0,
+            closed_positions=0,
+            provisional=[],
+            excluded=[],
+            points=[],
+        )
+    if base_currency == "EUR":
         for day, snapshot in daily.items():
             if day not in account:
                 value = (
@@ -349,7 +417,9 @@ def performance_history(
             daily_point = account.setdefault(day, _unlinked_value(day, None))
             daily_point.confirmed_holdings_value = value
             daily_point.holdings_confirmed_day = anchor
-        for segment in estimated_segments(db, portfolio_id, snapshot_map, close_quotes):
+        for segment in estimated_segments(
+            db, portfolio_id, snapshot_map, close_quotes, journal_rows=bookings
+        ):
             for day, estimate in account_performance(segment).items():
                 if estimate.portfolio_value is None:
                     continue
@@ -359,6 +429,7 @@ def performance_history(
                 daily_point.estimated_cumulative_return = estimate.cumulative_return
                 daily_point.estimated_drawdown = estimate.drawdown
                 daily_point.estimated_since = segment[0].day
+    history.has_published_securities = bool(row and row.report.get("points"))
     for day in sorted(account):
         if history.account_points and day - history.account_points[-1].day > timedelta(days=1):
             history.account_points.append(
