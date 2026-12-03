@@ -455,9 +455,7 @@ test("Securities history identifies transaction coverage and can open the prior 
   await page.goto("/portfolio");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   await expect(
-    chart.getByText(
-      "From recorded transactions · 1 open · 1 exited",
-    ),
+    chart.getByText("From recorded transactions · 1 open · 1 exited"),
   ).toBeVisible();
   await expect(
     chart.getByText(
@@ -472,8 +470,6 @@ test("Securities history identifies transaction coverage and can open the prior 
     .getByRole("button", { name: "Use recorded transactions" })
     .click();
   await expect(
-    chart.getByText(
-      "From recorded transactions · 1 open · 1 exited",
-    ),
+    chart.getByText("From recorded transactions · 1 open · 1 exited"),
   ).toBeVisible();
 });
