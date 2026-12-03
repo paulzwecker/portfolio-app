@@ -28,8 +28,8 @@ from portfolio_api.domain.models import (
     PriceObservation,
 )
 from portfolio_api.holdings_close_dates import NEW_YORK as NEW_YORK
-from portfolio_api.holdings_close_dates import latest_closed_weekday as _close_day
-from portfolio_api.market_sessions import listing_close_session as _listing_day
+from portfolio_api.holdings_close_dates import latest_closed_weekday
+from portfolio_api.market_sessions import listing_close_session
 
 RECEIPTS = "held_close_inputs_v1"
 
@@ -89,7 +89,9 @@ def provider_report(report: dict[str, object]) -> dict[str, object]:
 def _price_inputs(
     db: Session, snapshot: HoldingSnapshot, listings: list[Listing], day: date, known: datetime
 ) -> tuple[str, list[str]]:
-    required = {listing.id: _listing_day(day, listing.venue, known) for listing in listings}
+    required = {
+        listing.id: listing_close_session(day, listing.venue, known) for listing in listings
+    }
     first = datetime.combine(min(required.values(), default=day), time.min, UTC)
     end = datetime.combine(day, time.max, UTC)
     splits = db.scalar(
@@ -228,8 +230,8 @@ def record_close_inputs(
     )
     if run is None:
         return "DOMAIN_INCOMPLETE"
-    day = close_date or _close_day(requested_at)
-    if day > _close_day(requested_at) or day.weekday() > 4:
+    day = close_date or latest_closed_weekday(requested_at)
+    if day > latest_closed_weekday(requested_at) or day.weekday() > 4:
         return "INVALID_CLOSE_DATE"
     close_at = datetime.combine(day, time(16), NEW_YORK)
     if snapshot.completeness != "COMPLETE" or snapshot.recorded_at > known:
@@ -421,7 +423,7 @@ def paired_close_quotes(
                 and snapshots[inputs.snapshot].recorded_at <= inputs.known <= known_at
                 and snapshots[inputs.snapshot].effective_at
                 <= datetime.combine(inputs.day, time(16), NEW_YORK)
-                and inputs.day <= _close_day(inputs.known)
+                and inputs.day <= latest_closed_weekday(inputs.known)
             ):
                 previous = pairs[key].get(domain)
                 if previous is None or inputs.known > previous.known:
@@ -516,7 +518,7 @@ def _add_journal_prices(
         for row in db.scalars(select(Listing).where(Listing.id.in_({i for _, i in needs})))
     }
     sessions = {
-        (day, ident): _listing_day(day, listings[ident].venue, quotes[day].known_at)
+        (day, ident): listing_close_session(day, listings[ident].venue, quotes[day].known_at)
         for day, ident in needs
         if ident in listings
     }

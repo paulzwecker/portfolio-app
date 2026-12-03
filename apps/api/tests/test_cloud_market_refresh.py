@@ -46,10 +46,10 @@ from portfolio_api.domain.models import (
 from portfolio_api.external_data import ExternalDataDomain
 from portfolio_api.external_ingestion import run_scheduled
 from portfolio_api.holdings_close_dates import NEW_YORK, latest_closed_weekday
-from portfolio_api.holdings_close_history import _listing_day
 from portfolio_api.main import create_app
 from portfolio_api.market_data_bootstrap import MarketDataBootstrapError
 from portfolio_api.market_data_startup import run_cloud_incremental_refresh, run_startup_refresh
+from portfolio_api.market_sessions import listing_close_session
 from portfolio_api.settings import Settings
 from portfolio_api.yahoo_finance import FX_SYMBOLS, YahooFinanceProvider, YahooListingCrosswalk
 
@@ -682,7 +682,7 @@ def test_next_morning_close_recovers_missing_final_bar_then_reuses_verified_inpu
     postgres_engine: Engine, market_scope: Path
 ) -> None:
     now = datetime.now(UTC)
-    day = _listing_day(latest_closed_weekday(now - timedelta(days=1)), "NASDAQ", now)
+    day = listing_close_session(latest_closed_weekday(now - timedelta(days=1)), "NASDAQ", now)
     close = datetime.combine(day, datetime.min.time().replace(hour=16), NEW_YORK)
     with Session(postgres_engine) as db, db.begin():
         portfolio_id = db.scalars(select(Portfolio.id)).one()
@@ -772,6 +772,7 @@ def test_next_morning_close_recovers_missing_final_bar_then_reuses_verified_inpu
                 )
             ).one()
             details = successful.report["domain_report"]
+            assert isinstance(details, dict)
             assert details["held_close_coverage"] == {
                 "required": 1,
                 "received": 1,
