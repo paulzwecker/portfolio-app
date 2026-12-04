@@ -83,7 +83,7 @@ FUNDS = {
 
 
 def lookup(
-    db: Session, crosswalk: YahooListingCrosswalk, venue: str, ticker: str, *, create: bool
+    db: Session, crosswalk: YahooListingCrosswalk | None, venue: str, ticker: str, *, create: bool
 ) -> tuple[UUID, YahooListingMapping]:
     listing = db.scalar(select(Listing).where(Listing.venue == venue, Listing.ticker == ticker))
     fund = FUNDS.get((venue, ticker))
@@ -138,6 +138,8 @@ def lookup(
     security = db.get(Security, listing.security_id)
     if security is None or listing.currency is None:
         raise ValueError("Incomplete listing identity")
+    if crosswalk is None:
+        raise ValueError("A reviewed listing mapping is required")
     mapping = yahoo_mapping_for_listing(
         crosswalk,
         venue=venue,
@@ -274,7 +276,7 @@ def backfill(
     archive: Path | None = None,
     archive_origin: str | None = None,
 ) -> dict[str, Any]:
-    crosswalk = load_yahoo_crosswalk(CROSSWALK_PATH)
+    crosswalk = None if key in FUNDS else load_yahoo_crosswalk(CROSSWALK_PATH)
     lid, mapping = lookup(db, crosswalk, *key, create=False)
     report: dict[str, Any] = {
         "listing": ":".join(key),

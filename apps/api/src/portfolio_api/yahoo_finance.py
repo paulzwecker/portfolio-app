@@ -234,7 +234,7 @@ class YahooFinanceProvider:
 
     def __init__(
         self,
-        crosswalk: YahooListingCrosswalk,
+        crosswalk: YahooListingCrosswalk | None = None,
         *,
         transport: Transport = _default_transport,
         concurrency: int = 5,

@@ -20,8 +20,11 @@ from portfolio_api.yahoo_finance import YahooFinanceProvider
 
 @pytest.mark.integration
 def test_history_preview_apply_replay_and_gap(
-    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr(
+        "portfolio_api.historical_close_backfill.CROSSWALK_PATH", tmp_path / "absent.json"
+    )
     key = ("ETR", "XEON")
     lid = uuid5(NAMESPACE_URL, "isin:LU0290358497:listing:ETR:XEON")
     day = date(2024, 6, 14)
