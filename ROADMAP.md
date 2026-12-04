@@ -1,5 +1,11 @@
 # Capability roadmap and execution ledger
 
+The primary Value view now plots covered securities alongside dated account valuations.
+Cash-inclusive estimates use the confirmed opening balances and recorded bookings
+supplied by the API. Securities return displays its cumulative start date. The next
+account-history step is reconciling broker cash movements with currency balances.
+[Historical chart inputs](docs/portfolio-dashboard.md#historical-transaction-chart-inputs)
+
 Portfolio history now replays transactions across listing-specific exchange calendars
 and ECB reference days. The main chart offers account value, securities gain, return,
 drawdown and recorded net dividends. After release, check historical coverage and
