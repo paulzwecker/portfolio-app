@@ -483,3 +483,30 @@ when available. Preview and application use the same member and archive hashes,
 daily metadata and session checks. The receipt records the time the app read the
 archive. The original Yahoo retrieval instant and its full query URL can remain
 unknown. Keep manifests, archives and portfolio-specific dates outside Git.
+
+#### Run the historical ETF import on protected main
+
+The **Reviewed historical ETF import** workflow runs the historical close importer
+in the existing `production-migration` environment. It shares the production
+market writer queue. Use a green `main` commit with a separately attested live
+schema and record the recovery and writer status before dispatch.
+
+1. Verify the original private ZIP, its two response members and the individual
+   review digests from the original ZIP previews. Calculate `expected_source_review`
+   as the hexadecimal SHA-256 of the two sorted lowercase review digests joined by
+   one newline, without a trailing newline.
+2. Dispatch on `main` with the reviewed commit, the rehearsal branch and direct
+   compute IDs, the archive and member digests, and `expected_source_review`.
+   Leave `apply_review_sha256` empty for the production preview. The runner reads
+   the two retained provider responses through a read-only rehearsal connection.
+   It revalidates their identities, native closes and trading sessions against
+   the production catalog. Only counts and a review digest belong in the summary.
+3. Check both intervals and the combined review against the private operator
+   records. Repeat the dispatch with the same inputs and the returned
+   `apply_review_sha256`. The historical importer recognizes previously covered
+   sessions on a replay. Independently read the resulting listing identities,
+   session coverage and source batches from the primary branch.
+4. With all listing mappings verified, continue the [private Parqet import](portfolio-dashboard.md#updating-the-parqet-activity-source).
+   Keep the CSV, mapping and generated SQL packets outside GitHub. Verify the
+   resulting revision and activity rows through a separate read before checking
+   the authenticated charts.

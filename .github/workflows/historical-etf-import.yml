@@ -1,0 +1,108 @@
+name: Reviewed historical ETF import
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_checkout_sha:
+        description: Full reviewed main commit
+        required: true
+        type: string
+      source_branch:
+        description: Reviewed Neon rehearsal branch ID
+        required: true
+        type: string
+      source_endpoint:
+        description: Direct rehearsal endpoint ID
+        required: true
+        type: string
+      archive_sha256:
+        description: SHA-256 of the independently verified private archive
+        required: true
+        type: string
+      sgov_member_sha256:
+        description: SHA-256 of the original SGOV provider response
+        required: true
+        type: string
+      xeon_member_sha256:
+        description: SHA-256 of the original XEON provider response
+        required: true
+        type: string
+      expected_source_review:
+        description: Combined digest of the two independently reviewed archive previews
+        required: true
+        type: string
+      apply_review_sha256:
+        description: Leave blank to preview. To apply, use the protected production preview digest.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production-tracked-market
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production-migration
+    env:
+      EXPECTED_CHECKOUT_SHA: ${{ inputs.expected_checkout_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify the reviewed main commit, CI and production schema attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$EXPECTED_CHECKOUT_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CHECKOUT_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          test "$(gh api "$runs?branch=main&event=push&head_sha=$EXPECTED_CHECKOUT_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')" = success
+          node scripts/deployment/schema-gate.mjs deploy
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install locked importer
+        run: |
+          python -m pip install uv==0.12.23
+          uv sync --locked --no-dev --project apps/api
+      - name: Verify both retained sources and run the reviewed import
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          SOURCE_ENDPOINT: ${{ inputs.source_endpoint }}
+          ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+          SGOV_MEMBER_SHA256: ${{ inputs.sgov_member_sha256 }}
+          XEON_MEMBER_SHA256: ${{ inputs.xeon_member_sha256 }}
+          EXPECTED_SOURCE_REVIEW: ${{ inputs.expected_source_review }}
+          APPLY_REVIEW_SHA256: ${{ inputs.apply_review_sha256 }}
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          RECOVERY_DATABASE_URL: ${{ secrets.RECOVERY_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: blue-pond-96398788
+          NEON_BRANCH_ID: br-square-butterfly-bacw0rn5
+          NEON_ENDPOINT_ID: ep-floral-cake-bae16liy
+          DATABASE_TARGET_ENVIRONMENT: production
+          DATABASE_TARGET_DATABASE: neondb
+          APP_ENV: development
+          DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+        run: |
+          set -euo pipefail
+          umask 077
+          receipt=$(mktemp)
+          trap 'rm -f "$receipt"' EXIT
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_CHECKOUT_SHA"
+          if ! apps/api/.venv/bin/python -m portfolio_api.historical_etf_release > "$receipt" 2>/dev/null; then
+            echo "::error::Historical ETF import or readback failed. Check the private source and live database before retrying."
+            exit 1
+          fi
+          jq -er '"ETF " + .status + " for " + (.listings|tostring) + " listings and " + (.sessions|tostring) + " sessions. Review SHA-256 `" + .review_sha256 + "`."' "$receipt" >> "$GITHUB_STEP_SUMMARY"
