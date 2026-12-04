@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGainHistory } from "@/lib/domain-contracts";
+import { isGainHistory, type GainHistory } from "@/lib/domain-contracts";
 import {
   firstMetric,
   initialMetric,
@@ -323,4 +323,94 @@ describe("performance chart", () => {
       ).toBe(false);
     }
   });
+});
+
+it("plots cash-inclusive observations and securities on the same calendar without filling unknown cash", () => {
+  const history: GainHistory = {
+    portfolio_id: "fixture",
+    open_positions: 1,
+    closed_positions: 0,
+    provisional: [],
+    excluded: [],
+    points: [
+      { day: "2025-01-02", gain: null, covered_market_value: "83" },
+      { day: "2025-01-03", gain: null, covered_market_value: null },
+      { day: "2025-01-04", gain: null, covered_market_value: "89" },
+    ],
+    account_points: [
+      {
+        day: "2025-01-04",
+        portfolio_value: "129",
+        net_gain: null,
+        cumulative_return: null,
+        drawdown: null,
+      },
+      {
+        day: "2025-01-05",
+        portfolio_value: "131",
+        net_gain: null,
+        cumulative_return: null,
+        drawdown: null,
+      },
+    ],
+  };
+  const dual = performanceWindow(history, "portfolio_value", "All", null, true);
+  expect(dual.points.map((p) => [p.value, p.securitiesValue])).toEqual([
+    [null, 83],
+    [null, null],
+    [129, 89],
+    [131, null],
+  ]);
+  expect(dual.securitiesPaths).toHaveLength(2);
+  expect(dual.observedDays).toBe(2);
+  expect(dual.securityDays).toBe(2);
+  expect(dual.latest?.value).toBe(131);
+  const noCash = performanceWindow(
+    { ...history, account_points: [] },
+    "portfolio_value",
+    "All",
+    null,
+    true,
+  );
+  expect(noCash.latest).toBeUndefined();
+  expect(noCash.latestSecurities?.securitiesValue).toBe(89);
+  expect(noCash.latestIndex).toBe(2);
+  expect(
+    performanceWindow(history, "portfolio_value", "All").securitiesPaths,
+  ).toHaveLength(0);
+});
+
+it("labels account estimates, prefers dated totals and breaks estimate paths at reconfirmations", () => {
+  const account_points = [
+    {
+      day: "2025-01-02",
+      portfolio_value: "90",
+      estimated_portfolio_value: "99",
+      estimated_since: "2025-01-02",
+    },
+    {
+      day: "2025-01-03",
+      portfolio_value: null,
+      estimated_portfolio_value: "101",
+      estimated_since: "2025-01-02",
+    },
+    {
+      day: "2025-01-04",
+      portfolio_value: null,
+      estimated_portfolio_value: "104",
+      estimated_since: "2025-01-04",
+    },
+  ].map((p) => ({
+    ...p,
+    net_gain: null,
+    cumulative_return: null,
+    drawdown: null,
+  }));
+  const h: GainHistory = { ...gainHistory, account_points };
+  const shown = performanceWindow(h, "portfolio_value", "All", null, true);
+  expect(shown.latest?.value).toBe(104);
+  expect(shown.estimatedDays).toBe(2);
+  expect(shown.paths.map((p) => p.estimated)).toEqual([false, true, true]);
+  expect(shown.points.find((p) => p.day === "2025-01-02")?.value).toBe(90);
+  expect(performanceWindow(h, "portfolio_value", "All").latest?.value).toBe(90);
 });

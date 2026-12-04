@@ -449,13 +449,38 @@ test("Securities history identifies transaction coverage and can open the prior 
           closed_positions: published ? 2 : 1,
           provisional: [],
           excluded: [],
+          account_points: [
+            {
+              day: "2026-10-10",
+              portfolio_value: "150",
+              net_gain: null,
+              cumulative_return: null,
+              drawdown: null,
+            },
+            {
+              day: "2026-10-11",
+              portfolio_value: null,
+              estimated_portfolio_value: "153",
+              estimated_since: "2026-10-10",
+              net_gain: null,
+              cumulative_return: null,
+              drawdown: null,
+            },
+          ],
           points: [
+            {
+              day: "2026-10-09",
+              gain: null,
+              covered_market_value: "95",
+              net_dividends: "0",
+            },
             {
               day: "2026-10-10",
               gain: published ? "4.00" : "9.00",
               net_dividends: published ? null : "2.75",
               covered_cumulative_return: "0.12",
               covered_drawdown: "-0.04",
+              covered_market_value: "120",
             },
           ],
         },
@@ -479,6 +504,31 @@ test("Securities history identifies transaction coverage and can open the prior 
   await expect(chart.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
     /12%/,
+  );
+  await expect(chart.getByText(/Cumulative since Oct 10, 2026/)).toBeVisible();
+  await modes.getByRole("button", { name: "Value", exact: true }).click();
+  await expect(
+    chart.getByText("Estimated account value including cash · EUR", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(chart.getByText(/Securities excluding cash.*120/)).toBeVisible();
+  const valuation = chart.getByRole("slider");
+  await valuation.focus();
+  await valuation.press("Home");
+  await expect(valuation).toHaveAttribute(
+    "aria-valuetext",
+    /securities €95.00, account including cash Mark unavailable/,
+  );
+  await valuation.press("ArrowRight");
+  await expect(valuation).toHaveAttribute(
+    "aria-valuetext",
+    /securities €120.00, account including cash €150.00/,
+  );
+  await valuation.press("ArrowRight");
+  await expect(valuation).toHaveAttribute(
+    "aria-valuetext",
+    /estimated account including cash €153.00/,
   );
   await modes.getByRole("button", { name: "Drawdown", exact: true }).click();
   await expect(chart.getByRole("slider")).toHaveAttribute(

@@ -193,12 +193,62 @@ export function metricText(value: number | null, metric: Metric, axis = false) {
   return (axis ? axisEuros : euros).format(value);
 }
 
+function plotPaths(
+  points: {
+    time: number;
+    value: number | null;
+    securitiesValue: number | null;
+    estimatedSince?: string | null;
+  }[],
+  field: "value" | "securitiesValue",
+  x: (time: number) => number,
+  y: (value: number) => number,
+  breakOnEstimate: boolean,
+) {
+  const segments: Array<Array<{ x: number; y: number; estimated: boolean }>> =
+    [];
+  points.forEach((entry, i) => {
+    if (entry[field] === null) return;
+    const previous = points[i - 1];
+    if (
+      !previous ||
+      previous[field] === null ||
+      (breakOnEstimate && entry.estimatedSince !== previous.estimatedSince) ||
+      entry.time - previous.time > dayInMs
+    )
+      segments.push([]);
+    segments[segments.length - 1].push({
+      x: x(entry.time),
+      y: y(entry[field]),
+      estimated: field === "value" && !!entry.estimatedSince,
+    });
+  });
+  return segments.map((segment) => {
+    const first = segment[0];
+    const last = segment[segment.length - 1];
+    const command = segment
+      .map(
+        (p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+      )
+      .join(" ");
+    return {
+      firstX: first.x,
+      estimated: first.estimated,
+      singleY: segment.length === 1 ? first.y : null,
+      area: `${command} L${last.x},${y(0)} L${first.x},${y(0)} Z`,
+      line: command,
+    };
+  });
+}
+
 export function performanceWindow(
   history: GainHistory,
   metric: Metric,
   period: Period,
   asOf?: string | null,
+  primaryValue = false,
 ) {
+  const accountView = primaryValue && metric === "portfolio_value";
   const raw = securityMetric(metric)
     ? history.points.map((point) => ({
         day: point.day,
@@ -206,21 +256,53 @@ export function performanceWindow(
         confirmationDay: null,
         estimatedSince: null,
       }))
-    : (history.account_points ?? []).map((point) => ({
-        day: point.day,
-        amount: point[metric] ?? null,
-        estimatedSince: estimatedMetric(metric) ? point.estimated_since : null,
-        confirmationDay:
-          metric === "confirmed_holdings_value"
-            ? point.holdings_confirmed_day
-            : null,
-      }));
+    : (history.account_points ?? []).map((point) => {
+        const useEstimate =
+          accountView &&
+          point.portfolio_value == null &&
+          point.estimated_since != null &&
+          point.estimated_portfolio_value != null;
+        return {
+          day: point.day,
+          amount:
+            (useEstimate ? point.estimated_portfolio_value : point[metric]) ??
+            null,
+          estimatedSince:
+            useEstimate || estimatedMetric(metric)
+              ? point.estimated_since
+              : null,
+          confirmationDay:
+            metric === "confirmed_holdings_value"
+              ? point.holdings_confirmed_day
+              : null,
+        };
+      });
+  const compareValues =
+    accountView &&
+    (history.points.some((p) => p.covered_market_value != null) ||
+      raw.some((p) => p.estimatedSince));
+  const securityValues = new Map<string, number>();
+  if (compareValues) {
+    const accountDays = new Set(raw.map((point) => point.day));
+    for (const point of history.points) {
+      if (point.covered_market_value != null)
+        securityValues.set(point.day, Number(point.covered_market_value));
+      if (!accountDays.has(point.day))
+        raw.push({
+          day: point.day,
+          amount: null,
+          confirmationDay: null,
+          estimatedSince: null,
+        });
+    }
+  }
   const series = raw
     .map(({ day, amount, confirmationDay, estimatedSince }) => ({
       day,
       confirmationDay,
       estimatedSince,
       time: Date.parse(day),
+      securitiesValue: securityValues.get(day) ?? null,
       value: amount === null ? null : Number(amount),
     }))
     .sort((left, right) => left.time - right.time);
@@ -253,7 +335,11 @@ export function performanceWindow(
     tabFor(metric) === "drawdown" && valued.length
       ? valued.reduce((worst, p) => (p.value < worst.value ? p : worst))
       : null;
-  const amounts = valued.map((point) => point.value);
+  const securityPoints = points.filter((p) => p.securitiesValue !== null);
+  const amounts = [
+    ...valued.map((p) => p.value),
+    ...securityPoints.map((p) => p.securitiesValue!),
+  ];
   const min = Math.min(0, ...amounts);
   const max = Math.max(0, ...amounts);
   const roughStep = (max - min) / 4;
@@ -271,41 +357,22 @@ export function performanceWindow(
   );
   const y = (amount: number) =>
     high === low ? 100 : 8 + (184 * (high - amount)) / (high - low);
-  const segments: Array<Array<{ x: number; y: number }>> = [];
-  points.forEach((entry, i) => {
-    if (entry.value === null) return;
-    const previous = points[i - 1];
-    if (
-      !previous ||
-      previous.value === null ||
-      (metric !== "estimated_portfolio_value" &&
-        entry.estimatedSince !== previous.estimatedSince) ||
-      entry.time - previous.time > dayInMs
-    )
-      segments.push([]);
-    segments[segments.length - 1].push({ x: x(entry.time), y: y(entry.value) });
-  });
   const axisDate = new Intl.DateTimeFormat(
     "en-GB",
     duration > 120 * dayInMs
       ? { month: "short", year: "2-digit", timeZone: "UTC" }
       : { day: "numeric", month: "short", timeZone: "UTC" },
   );
-  const paths = segments.map((segment) => {
-    const first = segment[0];
-    const last = segment[segment.length - 1];
-    const command = segment
-      .map(
-        (p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`,
-      )
-      .join(" ");
-    return {
-      firstX: first.x,
-      singleY: segment.length === 1 ? first.y : null,
-      area: `${command} L${last.x},${y(0)} L${first.x},${y(0)} Z`,
-      line: command,
-    };
-  });
+  const paths = plotPaths(
+    points,
+    "value",
+    x,
+    y,
+    metric !== "estimated_portfolio_value",
+  );
+  const securitiesPaths = compareValues
+    ? plotPaths(points, "securitiesValue", x, y, false)
+    : [];
   return {
     points,
     start,
@@ -318,7 +385,20 @@ export function performanceWindow(
     ticks,
     trough,
     latest,
-    latestIndex: latest ? points.indexOf(latest) : -1,
+    latestIndex: points.findLastIndex(
+      (p) => p.value !== null || p.securitiesValue !== null,
+    ),
+    compareValues,
+    securitiesPaths,
+    latestSecurities: securityPoints.at(-1),
+    securityDays: securityPoints.length,
+    estimatedDays: compareValues
+      ? valued.filter((p) => p.estimatedSince).length
+      : 0,
+    returnStart:
+      metric === "covered_cumulative_return"
+        ? series.find((p) => p.value !== null)?.day
+        : undefined,
     lastRecorded,
     observedDays: valued.length,
     calendarDays,

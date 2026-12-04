@@ -330,3 +330,10 @@ Dividends use net settled journal cash translated on its booking date, including
 on days with a missing security valuation. The column chart groups the selected
 observations monthly for 30D and YTD, quarterly for 1Y and annually for All.
 Open dividend reviews indicate incomplete income coverage.
+
+The main Value chart uses a common date and EUR scale for covered securities and
+the account including cash. A dated account valuation takes priority. Where only
+an anchored account estimate exists, the chart labels it as estimated and breaks
+the line when the anchor changes. A securities observation alone leaves the
+account total unavailable. The securities return headline is cumulative from
+the first valued close, including when a shorter chart window is selected.

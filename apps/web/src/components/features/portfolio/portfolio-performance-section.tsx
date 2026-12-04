@@ -108,6 +108,12 @@ function GainChart({
     lastRecorded,
     observedDays,
     calendarDays,
+    compareValues,
+    securitiesPaths,
+    latestSecurities,
+    securityDays,
+    estimatedDays,
+    returnStart,
   } = useMemo(
     () =>
       performanceWindow(
@@ -115,8 +121,9 @@ function GainChart({
         dividends ? "gain" : metric,
         period,
         overview.valuation_as_of,
+        !otherViews && !dividends,
       ),
-    [history, metric, dividends, period, overview.valuation_as_of],
+    [history, metric, dividends, otherViews, period, overview.valuation_as_of],
   );
   const index = Math.max(
     0,
@@ -125,7 +132,8 @@ function GainChart({
   const point = points[index];
   const headline = trough ?? latest;
   const pointX = point ? x(point.time) / 10 : 0;
-  const pointY = point?.value == null ? 0 : y(point.value) / 2;
+  const inspectedAmount = point?.value ?? point?.securitiesValue;
+  const pointY = inspectedAmount == null ? 0 : y(inspectedAmount) / 2;
   const currentValueAvailable =
     metric === "portfolio_value" &&
     overview.valuation_status === "VALUED" &&
@@ -292,7 +300,11 @@ function GainChart({
           <p className="text-xs font-medium text-muted-foreground">
             {tab === "drawdown"
               ? "Maximum observed drawdown in view"
-              : metrics[metric].axis}
+              : compareValues
+                ? headline?.estimatedSince
+                  ? "Estimated account value including cash · EUR"
+                  : "Account value including cash · EUR"
+                : metrics[metric].axis}
           </p>
           <p
             className={`text-3xl font-semibold tracking-tight tabular-nums ${headline?.value == null || headline.value === 0 || valueMetric ? "" : headline.value > 0 ? "text-positive" : "text-negative"}`}
@@ -315,7 +327,7 @@ function GainChart({
             </p>
           )}
         </div>
-        {lastRecorded && (
+        {(lastRecorded || compareValues) && (
           <div
             role="group"
             aria-label="Performance chart period"
@@ -338,9 +350,60 @@ function GainChart({
           </div>
         )}
       </div>
-      {paths.length > 0 ? (
+      {returnStart && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Cumulative since {marketDate(returnStart)} · excludes uninvested cash.
+          The date range changes the visible part of this history.
+        </p>
+      )}
+      {paths.length > 0 || securitiesPaths.length > 0 ? (
         <div className="mt-5">
-          {observedDays === 1 ? (
+          {compareValues ? (
+            <div className="mb-3 space-y-1 text-xs text-muted-foreground">
+              <p>
+                <span
+                  aria-hidden="true"
+                  className="mr-2 inline-block w-4 align-middle border-t-2 border-dashed border-chart-2"
+                />
+                Securities excluding cash
+                {latestSecurities && (
+                  <>
+                    {" "}
+                    · {metricText(
+                      latestSecurities.securitiesValue,
+                      metric,
+                    )} on {marketDate(latestSecurities.day)}
+                  </>
+                )}
+              </p>
+              <p>
+                <span
+                  aria-hidden="true"
+                  className="mr-2 inline-block size-2 rounded-full bg-primary"
+                />
+                Account including cash · {observedDays - estimatedDays} dated{" "}
+                {observedDays - estimatedDays === 1
+                  ? "valuation"
+                  : "valuations"}{" "}
+                in view
+              </p>
+              {estimatedDays > 0 && (
+                <p>
+                  <span
+                    aria-hidden="true"
+                    className="mr-2 inline-block w-4 align-middle border-t-2 border-chart-3"
+                  />
+                  Estimated account including cash · {estimatedDays}{" "}
+                  {estimatedDays === 1 ? "day" : "days"}
+                </p>
+              )}
+              <p>
+                {securityDays.toLocaleString("en-GB")} days have a securities
+                value. A historical account total also requires dated cash
+                balances.
+              </p>
+            </div>
+          ) : observedDays === 1 ? (
             <p className="mb-2 text-xs text-muted-foreground">
               One observed date in this period.
             </p>
@@ -385,7 +448,11 @@ function GainChart({
               aria-valuemin={0}
               aria-valuemax={points.length - 1}
               aria-valuenow={index}
-              aria-valuetext={`${marketDate(point.day)}, ${metricText(point.value, metric)}`}
+              aria-valuetext={
+                compareValues
+                  ? `${marketDate(point.day)}, securities ${metricText(point.securitiesValue, metric)}, ${point.estimatedSince ? "estimated account" : "account"} including cash ${metricText(point.value, metric)}`
+                  : `${marketDate(point.day)}, ${metricText(point.value, metric)}`
+              }
               className="relative h-48 min-w-0 cursor-crosshair touch-pan-y select-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-56"
               onKeyDown={inspectKey}
               onFocus={() => setSelected((previous) => previous ?? latestIndex)}
@@ -474,19 +541,40 @@ function GainChart({
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
+                {securitiesPaths
+                  .filter((path) => path.singleY === null)
+                  .map((path) => (
+                    <path
+                      key={path.firstX}
+                      d={path.line}
+                      fill="none"
+                      stroke="var(--chart-2)"
+                      strokeWidth="2"
+                      strokeDasharray="5 3"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
                 {paths
                   .filter((path) => path.singleY === null)
                   .map((path) => (
                     <g key={path.firstX}>
                       <path
                         d={path.area}
-                        fill={`url(#${chartId})`}
+                        fill={
+                          compareValues && path.estimated
+                            ? "var(--chart-3)"
+                            : `url(#${chartId})`
+                        }
                         fillOpacity=".13"
                       />
                       <path
                         d={path.line}
                         fill="none"
-                        stroke={`url(#${chartId})`}
+                        stroke={
+                          compareValues && path.estimated
+                            ? "var(--chart-3)"
+                            : `url(#${chartId})`
+                        }
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -507,6 +595,19 @@ function GainChart({
                   />
                 )}
               </svg>
+              {securitiesPaths
+                .filter((path) => path.singleY !== null)
+                .map((path) => (
+                  <span
+                    key={path.firstX}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 bg-chart-2"
+                    style={{
+                      left: `${path.firstX / 10}%`,
+                      top: `${path.singleY! / 2}%`,
+                    }}
+                  />
+                ))}
               {paths.map(
                 (path) =>
                   path.singleY !== null && (
@@ -517,11 +618,15 @@ function GainChart({
                       style={{
                         left: `${path.firstX / 10}%`,
                         top: `${path.singleY / 2}%`,
+                        backgroundColor:
+                          compareValues && path.estimated
+                            ? "var(--chart-3)"
+                            : undefined,
                       }}
                     />
                   ),
               )}
-              {point.value !== null && (
+              {inspectedAmount != null && (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
@@ -545,8 +650,15 @@ function GainChart({
                     {marketDate(point.day)}
                   </span>
                   <strong className="block tabular-nums">
+                    {compareValues &&
+                      (point.estimatedSince ? "Est. account · " : "Account · ")}
                     {metricText(point.value, metric)}
                   </strong>
+                  {compareValues && (
+                    <span className="block">
+                      Securities · {metricText(point.securitiesValue, metric)}
+                    </span>
+                  )}
                   {point.confirmationDay && (
                     <span className="block text-muted-foreground">
                       Holdings confirmed {marketDate(point.confirmationDay)}
@@ -576,11 +688,17 @@ function GainChart({
           role="status"
           className="mt-4 rounded-lg bg-muted/50 px-3 py-4 text-sm text-muted-foreground"
         >
-          {lastRecorded ? (
+          {lastRecorded || compareValues ? (
             <>
               <p>
-                Last observation {marketDate(lastRecorded.day)}, outside this
-                period.
+                {lastRecorded ? (
+                  <>
+                    Last observation {marketDate(lastRecorded.day)}, outside
+                    this period.
+                  </>
+                ) : (
+                  "No valuations in this period."
+                )}
               </p>
               <button
                 type="button"
@@ -624,7 +742,7 @@ function GainChart({
           </strong>
         </div>
       )}
-      {securityMetric(metric) && (
+      {(securityMetric(metric) || compareValues) && (
         <div className="mt-3 space-y-1 text-xs text-muted-foreground">
           <p>
             {history.securities_source === "TRANSACTIONS"
@@ -637,19 +755,20 @@ function GainChart({
               {history.quantity_differences.join(", ")}.
             </p>
           )}
-          {((history.securities_source === "TRANSACTIONS" &&
-            history.has_published_securities) ||
-            published) && (
-            <button
-              type="button"
-              className="min-h-8 font-medium text-primary underline"
-              onClick={() => setPublished(!published)}
-            >
-              {published
-                ? "Use recorded transactions"
-                : "View published history"}
-            </button>
-          )}
+          {securityMetric(metric) &&
+            ((history.securities_source === "TRANSACTIONS" &&
+              history.has_published_securities) ||
+              published) && (
+              <button
+                type="button"
+                className="min-h-8 font-medium text-primary underline"
+                onClick={() => setPublished(!published)}
+              >
+                {published
+                  ? "Use recorded transactions"
+                  : "View published history"}
+              </button>
+            )}
         </div>
       )}
       {securityMetric(metric) &&
