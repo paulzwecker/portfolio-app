@@ -3,7 +3,7 @@
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, localcontext
 from uuid import UUID
 
@@ -243,7 +243,11 @@ def estimated_segments(
     bookings = []
     listing_starts: dict[UUID, date] = {}
     currency_starts: dict[str, date] = {}
-    for row in journal_rows if journal_rows is not None else journal.transactions(db, portfolio_id):
+    for row in (
+        journal_rows
+        if journal_rows is not None
+        else journal.native_transactions(db, portfolio_id, datetime.now(UTC))
+    ):
         if row.source_superseded:
             continue
         draft = row.draft

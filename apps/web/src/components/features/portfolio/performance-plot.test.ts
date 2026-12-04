@@ -5,6 +5,7 @@ import {
   initialMetric,
   metricText,
   performanceWindow,
+  primaryMetric,
 } from "./performance-plot";
 
 const gainHistory = {
@@ -325,6 +326,58 @@ describe("performance chart", () => {
   });
 });
 
+it("uses the imported cash-inclusive account and its own capital series on the five-chart view", () => {
+  const history: GainHistory = {
+    ...gainHistory,
+    account_source: "PARQET_EXPORT",
+    account_export_through: "2026-01-02",
+    account_points: [
+      {
+        ...accountHistory.account_points[0],
+        cash_balance: "1100",
+        net_contributed_capital: "1000",
+      },
+      {
+        ...accountHistory.account_points[1],
+        portfolio_value: null,
+        cash_balance: null,
+        net_contributed_capital: "1000",
+        estimated_since: "2026-01-01",
+        estimated_portfolio_value: "3000",
+      },
+      {
+        ...accountHistory.account_points[2],
+        cash_balance: "0",
+        net_contributed_capital: "1000",
+      },
+    ],
+  };
+  expect(isGainHistory(history)).toBe(true);
+  expect(isGainHistory({ ...history, account_export_through: "missing" })).toBe(
+    false,
+  );
+  expect(
+    isGainHistory({
+      ...history,
+      account_points: [{ ...history.account_points![0], cash_balance: "1,23" }],
+    }),
+  ).toBe(false);
+  expect(primaryMetric("gain", history)).toBe("net_gain");
+  expect(primaryMetric("cumulative_return", history)).toBe("cumulative_return");
+  expect(primaryMetric("drawdown", history)).toBe("drawdown");
+  const plot = performanceWindow(history, "portfolio_value", "All", null, true);
+  expect(
+    plot.points.map((p) => [p.value, p.comparisonValue, p.cashBalance]),
+  ).toEqual([
+    [1100, 1000, 1100],
+    [null, 1000, null],
+    [1045, 1000, 0],
+  ]);
+  expect(plot.paths).toHaveLength(2);
+  expect(plot.comparisonPaths).toHaveLength(1);
+  expect(plot.estimatedDays).toBe(0);
+});
+
 it("plots cash-inclusive observations and securities on the same calendar without filling unknown cash", () => {
   const history: GainHistory = {
     portfolio_id: "fixture",
@@ -355,15 +408,15 @@ it("plots cash-inclusive observations and securities on the same calendar withou
     ],
   };
   const dual = performanceWindow(history, "portfolio_value", "All", null, true);
-  expect(dual.points.map((p) => [p.value, p.securitiesValue])).toEqual([
+  expect(dual.points.map((p) => [p.value, p.comparisonValue])).toEqual([
     [null, 83],
     [null, null],
     [129, 89],
     [131, null],
   ]);
-  expect(dual.securitiesPaths).toHaveLength(2);
+  expect(dual.comparisonPaths).toHaveLength(2);
   expect(dual.observedDays).toBe(2);
-  expect(dual.securityDays).toBe(2);
+  expect(dual.comparisonDays).toBe(2);
   expect(dual.latest?.value).toBe(131);
   const noCash = performanceWindow(
     { ...history, account_points: [] },
@@ -373,10 +426,10 @@ it("plots cash-inclusive observations and securities on the same calendar withou
     true,
   );
   expect(noCash.latest).toBeUndefined();
-  expect(noCash.latestSecurities?.securitiesValue).toBe(89);
+  expect(noCash.latestComparison?.comparisonValue).toBe(89);
   expect(noCash.latestIndex).toBe(2);
   expect(
-    performanceWindow(history, "portfolio_value", "All").securitiesPaths,
+    performanceWindow(history, "portfolio_value", "All").comparisonPaths,
   ).toHaveLength(0);
 });
 

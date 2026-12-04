@@ -158,6 +158,7 @@ def _prices(
             *queries._price_ordering(),
             p.id,
         )
+        .execution_options(yield_per=1000)
     )
     prices: dict[UUID, dict[date, Decimal]] = defaultdict(dict)
     for (lid, day), group in groupby(
@@ -327,8 +328,6 @@ def transaction_securities(
     anchor: date | None,
     confirmed: dict[UUID, tuple[str, Decimal | None]],
 ) -> s.GainHistory | None:
-    from portfolio_api.portfolio_performance import SecurityCapitalMark, apply_security_marks
-
     through = latest_closed_weekday(known)
     listings, events = _settlements(rows, through)
     if not events:
@@ -392,6 +391,16 @@ def transaction_securities(
         excluded=[],
         points=[],
     )
+    settlement_days = {r.day for bookings in events.values() for r in bookings if r.kind != "SPLIT"}
+    append_security_points(history, totals, settlement_days)
+    return history
+
+
+def append_security_points(
+    history: s.GainHistory, totals: dict[date, DailyTotals], settlement_days: set[date]
+) -> None:
+    from portfolio_api.portfolio_performance import SecurityCapitalMark, apply_security_marks
+
     marks = []
     peak = ZERO
     for day, t in sorted(totals.items()):
@@ -409,6 +418,4 @@ def transaction_securities(
                 cumulative_purchases=round(t.purchases, 2) if t.purchases is not None else None,
             )
         )
-    settlement_days = {r.day for bookings in events.values() for r in bookings if r.kind != "SPLIT"}
     apply_security_marks(history, marks, settlement_days=settlement_days)
-    return history

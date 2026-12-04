@@ -2856,7 +2856,7 @@ def get_transactions(
     offset: int = Query(default=0, ge=0, le=2_147_483_647),
     kind: str | None = Query(
         default=None,
-        pattern="^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
+        pattern="^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
     ),
 ) -> journal.TransactionPage:
     return journal.page(db, portfolio_id, limit, offset, kind)

@@ -28,6 +28,7 @@ from portfolio_api.domain.models import (
     now,
 )
 from portfolio_api.estimated_account_performance import estimated_segments
+from portfolio_api.export_performance import export_history
 from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import (
     paired_close_quotes,
@@ -312,9 +313,14 @@ def performance_history(
         .order_by(PortfolioGainHistory.recorded_at.desc())
         .limit(1)
     )
+    cutoff = now()
+    if base_currency == "EUR" and securities_basis == "transactions":
+        exported = export_history(db, portfolio_id, cutoff)
+        if exported is not None:
+            exported.has_published_securities = bool(row and row.report.get("points"))
+            return exported
     account: dict[date, s.AccountPerformancePoint] = {}
     published_marks: list[DailyAccountMark] = []
-    cutoff = now()
     bookings = None
     snapshots: Sequence[HoldingSnapshot] = []
     daily = {}

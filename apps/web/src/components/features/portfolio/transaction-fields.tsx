@@ -2,6 +2,7 @@ import { isActivityDraft } from "@/lib/activity-capture-contracts";
 import { dateOnly, quantity } from "@/lib/display";
 import {
   isImportedDraft,
+  isExportDraft,
   transactionKinds,
   type TransactionDraft,
 } from "@/lib/transaction-history";
@@ -33,7 +34,16 @@ export function draftFields(
       draft.kind === "SPLIT" ? null : draft.currency,
     ],
   ];
-  if (isImportedDraft(draft)) {
+  if (isExportDraft(draft)) {
+    fields.push(
+      ["ISIN", draft.isin],
+      ["Unit price", cash(draft.price)],
+      ["Gross", cash(draft.gross_cash)],
+      ["Fees", cash(draft.fees)],
+      ["Taxes", cash(draft.taxes)],
+      ["Export row", String(draft.export_row)],
+    );
+  } else if (isImportedDraft(draft)) {
     fields.push(
       draft.kind === "SPLIT"
         ? ["Split ratio", quantity(draft.amount)]

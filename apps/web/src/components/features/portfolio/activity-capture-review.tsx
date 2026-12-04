@@ -266,18 +266,18 @@ export function ActivityCaptureReview({
     Boolean(preview?.possible_duplicate_origin),
   );
   const origin = preview?.possible_duplicate_origin;
-  const historicalSource =
+  const historicalSources =
     origin &&
     {
-      ACCEPTED_LEDGER: "LEDGER",
-      BROKER_HISTORY: "IMPORTED",
-      AMENDED_CAPTURE: "CAPTURE",
+      ACCEPTED_LEDGER: ["LEDGER"],
+      BROKER_HISTORY: ["IMPORTED", "PARQET_EXPORT"],
+      AMENDED_CAPTURE: ["CAPTURE"],
     }[origin];
   const matchedHistory =
     historical.data &&
     historical.data.id === preview?.possible_duplicate_id &&
     historical.data.portfolio_id === portfolioId &&
-    historical.data.source === historicalSource
+    historicalSources?.includes(historical.data.source)
       ? historical.data
       : null;
   const matchedReceipt =
@@ -543,7 +543,10 @@ export function ActivityCaptureReview({
                   {
                     {
                       ACCEPTED_LEDGER: "Matching booked transaction",
-                      BROKER_HISTORY: "Matching imported broker history",
+                      BROKER_HISTORY:
+                        matchedHistory.source === "PARQET_EXPORT"
+                          ? "Matching Parqet export booking"
+                          : "Matching imported broker history",
                       AMENDED_CAPTURE: "Matching corrected transaction",
                     }[origin]
                   }

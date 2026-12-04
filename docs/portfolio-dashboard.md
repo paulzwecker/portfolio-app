@@ -82,6 +82,42 @@ The page structure and interaction rationale are recorded in
 
 ## Performance publication and calculation
 
+### Account history from a complete activity export
+
+The latest accepted private Parqet export supplies all account activity through
+its declared last complete booking day. The import retains the original bytes,
+the listing-map digest and the source row number for each activity. A repeat
+import of the same source, map and cutoff reuses the accepted version. Distinct
+rows with identical amounts and dates remain distinct. A corrected export
+creates a new version while retaining the previous one for inspection.
+
+The Transactions page shows the same accepted rows as the charts. Each row
+retains its source reference. Approving a new booking after the import can
+correct an earlier date. The next complete export can absorb that booking
+without counting it twice.
+
+The dashboard reconstructs shares and cash from the original dated activities
+and subsequent journal bookings. For EUR-reported exports, its opening cash
+comes from the exported account history. Broker confirmations of individual
+currency balances remain available for reconciliation. Source-backed splits
+preserve the units held on each date. Valuations use the applicable exchange
+close and the dated ECB rate for each listing currency.
+
+| Chart       | Calculation                                                                                                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Value       | Market value of the shares held that day plus cash. A second line tracks cumulative deposits less withdrawals.                                                                                                              |
+| Gain / loss | Account value less net contributed capital. Sales, fees, taxes, income and interest affect the underlying cash balance.                                                                                                     |
+| Return      | Since-inception time-weighted return. Each daily factor divides closing value plus external withdrawals by previous closing value plus external deposits. Trades within the account move value between securities and cash. |
+| Drawdown    | The percentage decline of the time-weighted return index from its running peak.                                                                                                                                             |
+| Dividends   | Net booked dividends grouped by the displayed period. Original booking precision is retained through aggregation.                                                                                                           |
+
+An unpriced holding leaves a gap for the dates it was held. Cash flows that
+occur across gaps can prevent a since-inception return from being established,
+even on a later date with complete prices. The dashboard identifies gaps and
+discloses quantity differences against a confirmed snapshot. A comparison with
+Parqet uses the same date, quote cutoff, cash scope and **TTWROR** selection.
+The annualized internal rate of return (IZF) has a different calculation.
+
 For EUR portfolios with recorded securities activity, Home and Portfolio reconstruct
 the securities charts on each read. Buys, sales, net dividends and share splits come
 from the current transaction journal, including corrections. Prices come from
@@ -337,3 +373,40 @@ an anchored account estimate exists, the chart labels it as estimated and breaks
 the line when the anchor changes. A securities observation alone leaves the
 account total unavailable. The securities return headline is cumulative from
 the first valued close, including when a shorter chart window is selected.
+
+### Updating the Parqet activity source
+
+Run the importer from `apps/api` with the complete activity CSV and a private
+JSON array of reviewed listing mappings. Each security entry has `isin`,
+`listing_id`, `ticker`, `venue` and `currency`. An explicit null `listing_id`
+retains the financial activity and leaves valuation open while the security is held.
+Set `THROUGH` to the last complete local booking day covered by the file.
+
+```bash
+uv run python -m portfolio_api.parqet_import --csv "$CSV" --mapping "$MAPPING" \
+  --portfolio-id "$PORTFOLIO_ID" --through "$THROUGH"
+```
+
+Check the source digest, activity counts, added and removed records and unresolved
+listing count. Repeat the command with `--apply --expected-sha256 "$REVIEW_SHA256"`
+using the preview's `review_sha256`. The guarded transaction appends one revision
+with the original bytes and normalized rows. Repeating it returns `already_imported`.
+Earlier revisions remain available for point-in-time queries.
+
+For an authorized Neon SQL connector, prepare the same records in a private packet.
+
+```bash
+uv run python -m portfolio_api.parqet_import_packet --csv "$CSV" --mapping "$MAPPING" \
+  --target "$TARGET_JSON" --through "$THROUGH" --private-output "$PREVIEW_PACKET"
+```
+
+The target JSON identifies the independently verified `project_id`, `branch_id`,
+`compute_id`, `tenant_id`, `timeline_id`, `database_name`, `schema`, `role_name`
+and `portfolio_id`. Include the current `previous_revision`, `previous_export_id`
+and `previous_source_sha256`. For an empty import history these are 0, null and null.
+Use the packet as the arguments to Neon's `run_sql_transaction`.
+After reviewing its receipt, generate a fresh private output file with
+`--expected-sha256 "$REVIEW_SHA256"` and submit it to the same target.
+The transaction checks the target identity, schema, prior receipt, retained bytes
+and every normalized record. The packet contains the owner's financial history.
+Keep it alongside private operator inputs.

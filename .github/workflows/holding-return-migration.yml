@@ -1,10 +1,10 @@
-name: Reviewed portfolio transaction migration
+name: Reviewed portfolio export migration
 
 on:
   workflow_dispatch:
     inputs:
       expected_checkout_sha:
-        description: Full reviewed main commit containing migration f091ba712c63
+        description: Full reviewed main commit containing migration b6392c0f1a74
         required: true
         type: string
       recovery_branch:
@@ -55,6 +55,7 @@ jobs:
         run: npm run setup
       - name: Verify target and recovery, apply pending schema and read it back
         env:
+          GH_TOKEN: ${{ github.token }}
           PRIOR_INVENTORY: ${{ inputs.prior_inventory }}
           RECOVERY_USE_VERIFIED_BRANCH_HOST: "true"
           RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch }}
@@ -70,7 +71,7 @@ jobs:
           APP_ENV: development
           DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
-          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/e723f4c18b90->f091ba712c63
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/f091ba712c63->b6392c0f1a74
         run: |
           set -euo pipefail
           preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight)
@@ -83,9 +84,10 @@ jobs:
               "${preflight[@]}" migration-preflight > "$report"
               digest="$(jq -er '.inventory_fingerprint' "$report")"
               echo "Verified pre-migration inventory SHA-256: \`$digest\`." >> "$GITHUB_STEP_SUMMARY"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_CHECKOUT_SHA"
               DATABASE_PRODUCTION_WRITES_AUTHORIZED=true npm run db:migrate
               "${preflight[@]}" schema-check --prior-inventory "$digest"
-              echo "Applied the reviewed migration. The new transaction corrections table was empty and all original table counts were preserved." >> "$GITHUB_STEP_SUMMARY"
+              echo "Applied the reviewed migration. Both new portfolio export tables were empty and all original table counts were preserved." >> "$GITHUB_STEP_SUMMARY"
               ;;
             false)
               if [[ -n "$PRIOR_INVENTORY" ]]; then

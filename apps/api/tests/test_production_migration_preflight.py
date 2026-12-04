@@ -367,6 +367,7 @@ def test_release_at_repository_head_skips_migration() -> None:
         ({"b16d4f8a2c91"}, {RELEASE_HEAD}),
         ({"f8194e6c2ad0"}, {RELEASE_HEAD}),
         ({"aa72d8c31e50"}, {RELEASE_HEAD}),
+        ({"e723f4c18b90"}, {RELEASE_HEAD}),
         ({PRODUCTION_BASE_REVISION}, {"another-head"}),
         ({"unreviewed"}, {RELEASE_HEAD}),
     ],
@@ -386,7 +387,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/e723f4c18b90->f091ba712c63"
+        "ep-floral-cake-bae16liy/neondb/f091ba712c63->b6392c0f1a74"
     )
 
 
@@ -678,8 +679,8 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "e723f4c18b90"
-    assert RELEASE_HEAD == "f091ba712c63"
+    assert PRODUCTION_BASE_REVISION == "f091ba712c63"
+    assert RELEASE_HEAD == "b6392c0f1a74"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
@@ -694,36 +695,35 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         migration_required({"6c2eaf0b8147"}, {RELEASE_HEAD})
 
 
-@pytest.mark.parametrize(
-    "post_counts,error",
-    [
-        ({"companies": 3}, "missing_or_populated"),
-        (
-            {"companies": 3, "portfolio_transaction_corrections": 1},
-            "missing_or_populated",
-        ),
-        (
-            {"companies": 2, "portfolio_transaction_corrections": 0},
-            "original_table_counts_changed",
-        ),
-        (
-            {"other": 3, "portfolio_transaction_corrections": 0},
-            "original_table_counts_changed",
-        ),
-    ],
-)
-def test_additive_readback_detects_changed_inventory(
-    post_counts: dict[str, int], error: str
-) -> None:
-    with pytest.raises(ProductionMigrationPreflightError, match=error):
-        _verify_additive_inventory(post_counts, _inventory_fingerprint({"companies": 3}))
+EMPTY_EXPORT_TABLES = {"portfolio_activity_exports": 0, "portfolio_export_activities": 0}
 
 
-@pytest.mark.parametrize("changed_table", ["portfolio_activity_captures", "investor_agent_runs"])
-def test_transaction_migration_preserves_existing_receipts(changed_table: str) -> None:
-    original = {"companies": 3, "portfolio_activity_captures": 2, "investor_agent_runs": 4}
+@pytest.mark.parametrize("table", list(EMPTY_EXPORT_TABLES))
+def test_release_readback_requires_both_empty_export_tables(table: str) -> None:
+    original = {"companies": 3}
+    after = {**original, **EMPTY_EXPORT_TABLES}
     fingerprint = _inventory_fingerprint(original)
-    after = {**original, "portfolio_transaction_corrections": 0}
+    after[table] = 1
+    with pytest.raises(ProductionMigrationPreflightError, match="missing_or_populated"):
+        _verify_additive_inventory(after, fingerprint)
+    del after[table]
+    with pytest.raises(ProductionMigrationPreflightError, match="missing_or_populated"):
+        _verify_additive_inventory(after, fingerprint)
+
+
+@pytest.mark.parametrize(
+    "changed_table",
+    ["portfolio_activity_captures", "investor_agent_runs", "portfolio_transaction_corrections"],
+)
+def test_export_migration_preserves_existing_receipts(changed_table: str) -> None:
+    original = {
+        "companies": 3,
+        "portfolio_activity_captures": 2,
+        "investor_agent_runs": 4,
+        "portfolio_transaction_corrections": 1,
+    }
+    fingerprint = _inventory_fingerprint(original)
+    after = {**original, **EMPTY_EXPORT_TABLES}
     _verify_additive_inventory(after, fingerprint)
     after[changed_table] -= 1
     with pytest.raises(ProductionMigrationPreflightError, match="original_table_counts_changed"):
@@ -745,7 +745,7 @@ def test_release_requires_a_populated_recovery_before_contacting_neon(
 
 
 @pytest.mark.integration
-def test_transaction_correction_migration_preserves_populated_inventory_and_is_retryable(
+def test_export_migration_preserves_populated_inventory_and_is_retryable(
     postgres_engine: Engine,
 ) -> None:
     config = alembic_config()
@@ -806,7 +806,7 @@ def test_downgrade_preserves_recorded_transaction_corrections(postgres_engine: E
         postgres_engine.begin() as connection,
     ):
         config.attributes["connection"] = connection
-        command.downgrade(config, PRODUCTION_BASE_REVISION)
+        command.downgrade(config, "e723f4c18b90")
     assert _current_heads(postgres_engine) == {RELEASE_HEAD}
     with postgres_engine.connect() as connection:
         assert connection.scalar(select(PortfolioTransactionCorrection.id)) == correction_id

@@ -179,6 +179,8 @@ def test_every_mapped_application_table_has_a_migration_group() -> None:
         "portfolio_ledger_publications",
         "portfolio_activity_captures",
         "portfolio_transaction_corrections",
+        "portfolio_activity_exports",
+        "portfolio_export_activities",
     }
     assert ledger_history <= set(TABLE_GROUPS["portfolio_state"])
     assert ledger_history.isdisjoint(EXCLUDED_ARCHIVE_TABLES)

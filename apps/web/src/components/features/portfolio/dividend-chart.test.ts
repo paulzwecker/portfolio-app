@@ -28,3 +28,15 @@ it("groups only the selected journal dates and preserves an unknown settlement",
     ),
   ).toEqual([{ label: "Jan 2026", amount: 3 }]);
 });
+
+it("rounds imported settlements only after summing each displayed period", () => {
+  const points = [
+    { day: "2025-12-30", net_dividends: "0.124" },
+    { day: "2025-12-31", net_dividends: "0.124" },
+    { day: "2026-01-03", net_dividends: "-0.005" },
+  ];
+  expect(dividendBuckets(points, "All", 0, Infinity)).toEqual([
+    { label: "2025", amount: 0.25 },
+    { label: "2026", amount: -0.01 },
+  ]);
+});

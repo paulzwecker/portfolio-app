@@ -3201,6 +3201,8 @@ export interface components {
         };
         /** AccountPerformancePoint */
         AccountPerformancePoint: {
+            /** Cash Balance */
+            cash_balance?: string | null;
             /** Confirmed Holdings Value */
             confirmed_holdings_value?: string | null;
             /** Cumulative Return */
@@ -3224,6 +3226,10 @@ export interface components {
             estimated_since?: string | null;
             /** Holdings Confirmed Day */
             holdings_confirmed_day?: string | null;
+            /** Net Contributed Capital */
+            net_contributed_capital?: string | null;
+            /** Net Dividends */
+            net_dividends?: string | null;
             /** Net Gain */
             net_gain: string | null;
             /** Portfolio Value */
@@ -8690,8 +8696,14 @@ export interface components {
         };
         /** GainHistory */
         GainHistory: {
+            /** Account Coverage Issues */
+            account_coverage_issues?: string[];
+            /** Account Export Through */
+            account_export_through?: string | null;
             /** Account Points */
             account_points?: components["schemas"]["AccountPerformancePoint"][];
+            /** Account Source */
+            account_source?: "PARQET_EXPORT" | null;
             /** Closed Positions */
             closed_positions: number;
             /** Excluded */
@@ -17060,7 +17072,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "CAPTURE" | "IMPORTED" | "LEDGER";
+            source: "CAPTURE" | "IMPORTED" | "LEDGER" | "PARQET_EXPORT";
             /**
              * Source Superseded
              * @default false
@@ -17103,7 +17115,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "CAPTURE" | "IMPORTED" | "LEDGER";
+            source: "CAPTURE" | "IMPORTED" | "LEDGER" | "PARQET_EXPORT";
             /**
              * Source Superseded
              * @default false

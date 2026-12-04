@@ -437,3 +437,49 @@ on its first attempt. Previously verified inputs can be reused for the new
 cycle without another provider fetch. Check the price and FX job summaries
 separately. A paired valuation requires every domain needed by the snapshot.
 Disable `HOLDINGS_CLOSE_ENABLED` to pause the workflow.
+
+### Backfill dated exchange closes
+
+Use the historical close importer for a single listing and an inclusive interval
+that has already closed. It also works for sold holdings. Preview uses the reviewed
+provider identity and the listing's exchange calendar. Every expected session must
+have a positive daily close in the correct currency. A missing bar, existing
+conflict, provider identity mismatch or split requiring review blocks application.
+The import retains the original response and separately validated observations.
+An identical replay recognizes the covered days. Existing coverage, current quotes,
+dividends and holdings are outside the write set.
+
+```sh
+python -m portfolio_api.historical_close_backfill --listing "$venue_ticker" \
+  --start-date "$first_session" --end-date "$last_session"
+python -m portfolio_api.historical_close_backfill --listing "$venue_ticker" \
+  --start-date "$first_session" --end-date "$last_session" --apply-reviewed "$review_sha256"
+```
+
+Set the listing and the exact missing interval from the private coverage report.
+The digest binds the reviewed listing, interval and native closes. A changed close
+requires a fresh preview. For a single missing Xetra SPYY session, use
+`ETR:SPYY` and set both dates to that session. Run against the guarded database
+target and independently verify the receipt and every session after application.
+
+The reviewed historical ETF catalog includes Xetra `ETR:XEON` in EUR
+(ISIN LU0290358497) and the historical NYSE Arca `ARCX:SGOV` in USD
+(ISIN US46436E7186). Their security IDs derive from the ISIN, and their listing
+IDs also include venue and ticker. The SGOV symbol continued trading on NYSE
+from February 23, 2026. Yahoo reports the current venue in its metadata. This
+historical Arca mapping ends with its last Arca session on February 20.
+[Deutsche Börse fund identity](https://live.deutsche-boerse.com/en/etf/xtrackers-ii-eur-overnight-rate-swap-ucits-etf-1c?mic=XETR)
+· [SEC fund identifier](https://www.sec.gov/Archives/edgar/data/1547950/000175272423286209/xslFormNPORT-P_X01/primary_doc.xml)
+· [Issuer venue transfer notice](https://www.ishares.com/us/literature/press-release/blackrock-exchange-transition-pr-stamped.pdf).
+
+To establish either fund identity before a transaction import, use the same
+command with `--identity-only` and omit the dates. Review its listing ID against
+the source mapping and apply using the returned digest.
+
+When an existing private ZIP has the original Yahoo responses at
+`source/<provider-symbol>.json`, pass `--source-archive "$archive"` to both
+commands. Supply its private, durable HTTP(S) location with `--archive-origin`
+when available. Preview and application use the same member and archive hashes,
+daily metadata and session checks. The receipt records the time the app read the
+archive. The original Yahoo retrieval instant and its full query URL can remain
+unknown. Keep manifests, archives and portfolio-specific dates outside Git.

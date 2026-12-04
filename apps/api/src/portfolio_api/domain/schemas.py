@@ -285,6 +285,9 @@ class GainPoint(Contract):
 
 
 class AccountPerformancePoint(Contract):
+    cash_balance: FixedDecimal | None = None
+    net_contributed_capital: FixedDecimal | None = None
+    net_dividends: FixedDecimal | None = None
     estimated_portfolio_value: FixedDecimal | None = None
     estimated_net_gain: FixedDecimal | None = None
     estimated_cumulative_return: FixedDecimal | None = None
@@ -300,6 +303,9 @@ class AccountPerformancePoint(Contract):
 
 
 class GainHistory(Contract):
+    account_source: Literal["PARQET_EXPORT"] | None = None
+    account_export_through: date | None = None
+    account_coverage_issues: list[str] = Field(default_factory=list)
     securities_source: Literal["PUBLISHED", "TRANSACTIONS"] = "PUBLISHED"
     quantity_differences: list[str] = Field(default_factory=list)
     has_published_securities: bool = False

@@ -1,5 +1,6 @@
 """Immutable ledger candidate review, independent of canonical snapshot authority."""
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -56,16 +57,16 @@ def _candidate(
     return row
 
 
-def _current(session: Session, portfolio_id: UUID) -> PortfolioLedgerReview | None:
-    return session.scalar(
-        select(PortfolioLedgerReview)
-        .where(
-            PortfolioLedgerReview.portfolio_id == portfolio_id,
-            PortfolioLedgerReview.decision == "ACCEPT",
-        )
-        .order_by(PortfolioLedgerReview.revision_number.desc())
-        .limit(1)
+def _current(
+    session: Session, portfolio_id: UUID, *, known: datetime | None = None
+) -> PortfolioLedgerReview | None:
+    query = select(PortfolioLedgerReview).where(
+        PortfolioLedgerReview.portfolio_id == portfolio_id,
+        PortfolioLedgerReview.decision == "ACCEPT",
     )
+    if known is not None:
+        query = query.where(PortfolioLedgerReview.reviewed_at <= known)
+    return session.scalar(query.order_by(PortfolioLedgerReview.revision_number.desc()).limit(1))
 
 
 def _review(session: Session, candidate_id: UUID) -> PortfolioLedgerReview | None:

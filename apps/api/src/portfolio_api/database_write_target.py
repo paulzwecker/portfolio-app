@@ -89,6 +89,25 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == "parqet_activity_export_import":
+        if operation_kind != "import":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected import.")
+        return {
+            "portfolios": frozenset({"SELECT", "UPDATE"}),  # FOR UPDATE serializes revisions
+            "listings": frozenset({"SELECT"}),
+            "portfolio_activity_exports": frozenset({"SELECT", "INSERT"}),
+            "portfolio_export_activities": frozenset({"SELECT", "INSERT"}),
+        }
+    if operation == "historical_close_backfill":
+        if operation_kind != "ingestion":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
+        return {
+            "securities": frozenset({"SELECT", "INSERT"}),
+            "listings": frozenset({"SELECT", "INSERT"}),
+            "price_observations": frozenset({"SELECT", "INSERT"}),
+            "market_data_batches": frozenset({"SELECT", "INSERT", "UPDATE"}),
+            "external_raw_payloads": frozenset({"SELECT", "INSERT"}),
+        }
     if operation == "portfolio_performance_publication":
         if operation_kind != "import":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected import.")
@@ -114,6 +133,8 @@ def _write_permission_scope(
             for name in ("listings", "securities"):
                 permissions[name] = frozenset({"SELECT", "UPDATE"})
             for name in (
+                "portfolio_activity_exports",
+                "portfolio_export_activities",
                 "holding_return_reviews",
                 "portfolio_ledger_reviews",
                 "portfolio_ledger_candidates",
@@ -1351,6 +1372,8 @@ def _read_live_identity(
                 elif table_name in {
                     "portfolio_activity_captures",
                     "portfolio_transaction_corrections",
+                    "portfolio_activity_exports",
+                    "portfolio_export_activities",
                 }:
                     required = frozenset({"SELECT", "INSERT"})
                 else:

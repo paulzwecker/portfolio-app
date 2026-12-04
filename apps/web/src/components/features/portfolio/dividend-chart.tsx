@@ -13,12 +13,17 @@ const monthName = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function dividendBuckets(
-  points: GainHistory["points"],
+  points: ReadonlyArray<{ day: string; net_dividends?: string | null }>,
   period: Period,
   start: number,
   end: number,
 ) {
-  const buckets = new Map<string, number | null>();
+  const scale = points.reduce(
+    (max, p) => Math.max(max, p.net_dividends?.split(".")[1]?.length ?? 0),
+    2,
+  );
+  const unitsPerCent = BigInt(10) ** BigInt(scale - 2);
+  const buckets = new Map<string, bigint | null>();
   for (const point of points) {
     const time = Date.parse(point.day);
     if (time < start || time > end) continue;
@@ -30,19 +35,22 @@ export function dividendBuckets(
         : period === "1Y"
           ? `Q${1 + Math.floor(day.getUTCMonth() / 3)} ${year}`
           : monthName.format(day);
-    const previous = buckets.has(label) ? buckets.get(label) : 0;
-    // The API rounds each day's settled EUR income to cents.
-    buckets.set(
-      label,
-      previous == null || point.net_dividends == null
-        ? null
-        : previous + Math.round(Number(point.net_dividends) * 100),
-    );
+    const previous = buckets.get(label);
+    if (previous === null || point.net_dividends == null) {
+      buckets.set(label, null);
+      continue;
+    }
+    // Exported dividends can contain fractions of a cent. Round each displayed total once.
+    const [whole, fraction = ""] = point.net_dividends.split(".");
+    const units = BigInt(whole + fraction.padEnd(scale, "0"));
+    buckets.set(label, (previous ?? BigInt(0)) + units);
   }
-  return Array.from(buckets, ([label, cents]) => ({
-    label,
-    amount: cents == null ? null : cents / 100,
-  }));
+  return Array.from(buckets, ([label, units]) => {
+    if (units === null) return { label, amount: null };
+    const half = unitsPerCent / BigInt(2);
+    const cents = (units + (units < 0 ? -half : half)) / unitsPerCent;
+    return { label, amount: Number(cents) / 100 };
+  });
 }
 
 export function DividendChart({
@@ -58,17 +66,21 @@ export function DividendChart({
   end: number;
   onPeriod: (period: Period) => void;
 }) {
+  const exportHistory = history.account_source === "PARQET_EXPORT";
+  const points = exportHistory
+    ? (history.account_points ?? [])
+    : history.points;
   const raw =
-    history.securities_source === "TRANSACTIONS" &&
-    history.points.some((p) => p.net_dividends !== undefined);
-  const buckets = raw
-    ? dividendBuckets(history.points, period, start, end)
-    : [];
+    (exportHistory || history.securities_source === "TRANSACTIONS") &&
+    points.some((p) => p.net_dividends !== undefined);
+  const buckets = raw ? dividendBuckets(points, period, start, end) : [];
   const values = buckets.map((b) => b.amount ?? 0);
   const high = Math.max(0, ...values);
   const low = Math.min(0, ...values);
   const span = high - low || 1;
-  const through = history.points.at(-1)?.day;
+  const through = exportHistory
+    ? history.account_export_through
+    : points.at(-1)?.day;
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -127,9 +139,10 @@ export function DividendChart({
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Settled dividend bookings after recorded withholding.{" "}
-            {through && `Journal through ${marketDate(through)}.`}
+            {through &&
+              `${exportHistory ? "Parqet activity" : "Journal"} through ${marketDate(through)}.`}
           </p>
-          {history.provisional.length > 0 && (
+          {!exportHistory && history.provisional.length > 0 && (
             <p className="mt-2 text-xs text-warning">
               Dividend review open for {history.provisional.length} positions.
               Recorded totals may be incomplete.

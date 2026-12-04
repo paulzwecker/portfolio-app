@@ -57,6 +57,59 @@ beforeEach(() => {
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("API_BASE_URL", "http://127.0.0.1:8000");
 });
+
+it("accepts imported account interest and immutable export rows at their scoped endpoints", async () => {
+  const draft = {
+    export_row: 17,
+    kind: "INTEREST",
+    booking_date: "2026-01-21",
+    currency: "EUR",
+    isin: null,
+    listing_id: null,
+    gross_cash: "1.25",
+    taxes: "0.1",
+    fees: "0",
+    quantity: null,
+    price: null,
+  };
+  const row = {
+    ...amended,
+    source: "PARQET_EXPORT",
+    revision: 0,
+    draft,
+    cash_effect: "1.15",
+  };
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  fetch.mockResolvedValueOnce(Response.json({ items: [row], has_more: false }));
+  expect((await GET(request(base, "?kind=INTEREST"), ctx(base))).status).toBe(
+    200,
+  );
+  expect(fetch.mock.calls[0][0].searchParams.get("kind")).toBe("INTEREST");
+  fetch.mockResolvedValueOnce(
+    Response.json({ ...row, original: draft, revisions: [] }),
+  );
+  expect((await GET(request(item), ctx(item))).status).toBe(200);
+  for (const invalid of [
+    { ...row, revision: 1 },
+    { ...row, draft: { ...draft, price: "8" } },
+    { ...row, draft: { ...draft, kind: "BUY" } },
+  ]) {
+    fetch.mockResolvedValueOnce(
+      Response.json({ items: [invalid], has_more: false }),
+    );
+    expect((await GET(request(base), ctx(base))).status).toBe(503);
+  }
+  fetch.mockResolvedValueOnce(
+    Response.json({
+      ...row,
+      original: { ...draft, gross_cash: "3" },
+      revisions: [],
+    }),
+  );
+  expect((await GET(request(item), ctx(item))).status).toBe(503);
+  expect((await post(edit, { ...input, draft, reason })).status).toBe(422);
+});
 it("only permits scoped read filters and versioned, reviewed correction requests", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
