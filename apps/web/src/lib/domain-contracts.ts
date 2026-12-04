@@ -3349,6 +3349,13 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
   return (
     isRecord(v) &&
     uuid(v.portfolio_id) &&
+    (v.account_source == null || v.account_source === "PARQET_EXPORT") &&
+    (v.account_export_through == null || dateOnly(v.account_export_through)) &&
+    (v.account_source !== "PARQET_EXPORT" ||
+      (dateOnly(v.account_export_through) &&
+        Array.isArray(v.account_points))) &&
+    (v.account_coverage_issues === undefined ||
+      array(v.account_coverage_issues, string)) &&
     (v.securities_source === undefined ||
       v.securities_source === "TRANSACTIONS" ||
       v.securities_source === "PUBLISHED") &&
@@ -3363,7 +3370,8 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
     array(v.provisional, string) &&
     array(v.excluded, string) &&
     Array.isArray(v.points) &&
-    (v.points.length > 0 ||
+    (v.account_source === "PARQET_EXPORT" ||
+      v.points.length > 0 ||
       (Array.isArray(v.account_points) && v.account_points.length > 0)) &&
     v.points.every(
       (point: unknown) =>
@@ -3394,6 +3402,13 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
           isRecord(point) &&
           timestamp(point.day) &&
           nullableSignedDecimal(point.portfolio_value) &&
+          [
+            point.net_contributed_capital,
+            point.cash_balance,
+            point.net_dividends,
+          ].every(
+            (value) => value === undefined || nullableSignedDecimal(value),
+          ) &&
           (point.estimated_since == null ||
             (dateOnly(point.estimated_since) &&
               String(point.estimated_since) <= String(point.day))) &&

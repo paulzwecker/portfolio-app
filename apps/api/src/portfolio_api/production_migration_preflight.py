@@ -41,9 +41,9 @@ PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
 # Bind the manual release to the single reviewed additive migration.
-PRODUCTION_BASE_REVISION = "e723f4c18b90"
-RELEASE_HEAD = "f091ba712c63"
-CORRECTIONS_TABLE = "portfolio_transaction_corrections"
+PRODUCTION_BASE_REVISION = "f091ba712c63"
+RELEASE_HEAD = "b6392c0f1a74"
+EXPORT_TABLES = frozenset({"portfolio_activity_exports", "portfolio_export_activities"})
 EARNINGS_TABLE_TRIGGERS = {
     "earnings_expectation_captures": "immutable_earnings_expectation_capture",
     "expectation_review_decisions": "immutable_expectation_review_decision",
@@ -187,11 +187,9 @@ def _database_inventory(
 
 
 def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
-    if counts.get(CORRECTIONS_TABLE) != 0:
-        raise ProductionMigrationPreflightError(
-            "transaction_corrections_table_missing_or_populated"
-        )
-    original = {name: count for name, count in counts.items() if name != CORRECTIONS_TABLE}
+    if any(counts.get(table) != 0 for table in EXPORT_TABLES):
+        raise ProductionMigrationPreflightError("portfolio_export_table_missing_or_populated")
+    original = {name: count for name, count in counts.items() if name not in EXPORT_TABLES}
     if _inventory_fingerprint(original) != previous_fingerprint:
         raise ProductionMigrationPreflightError("original_table_counts_changed")
 

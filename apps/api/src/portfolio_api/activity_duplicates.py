@@ -90,7 +90,8 @@ def possible_duplicate(
     for row in rows:
         original = _row_identity(row)
         if original == identity or (
-            row.source == "IMPORTED" and _imported_trade_match(original, identity)
+            row.source in ("IMPORTED", "PARQET_EXPORT")
+            and _imported_trade_match(original, identity)
         ):
             matches[row.id] = row
     if not matches:
@@ -114,7 +115,7 @@ def possible_duplicate(
             match = matches[newest_capture]
     if match.source == "LEDGER":
         return match.id, "ACCEPTED_LEDGER"
-    if match.source == "IMPORTED":
+    if match.source in ("IMPORTED", "PARQET_EXPORT"):
         return match.id, "BROKER_HISTORY"
     return match.id, "AMENDED_CAPTURE" if match.revision else None
 

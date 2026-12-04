@@ -447,7 +447,7 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
     from portfolio_api.database import Base
     from portfolio_api.migrations import alembic_config, expected_heads
 
-    assert expected_heads() == {"f091ba712c63"}
+    assert expected_heads() == {"b6392c0f1a74"}
     with storage_engine.begin() as connection:
         config = alembic_config()
         config.attributes["connection"] = connection
@@ -456,6 +456,8 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
         assert set(inspect(connection).get_table_names()) == before - {
             "portfolio_activity_captures",
             "portfolio_transaction_corrections",
+            "portfolio_activity_exports",
+            "portfolio_export_activities",
             "investor_agent_runs",
             "earnings_expectation_captures",
             "expectation_review_decisions",

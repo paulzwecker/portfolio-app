@@ -32,6 +32,17 @@
       "AccountPerformancePoint": {
         "additionalProperties": false,
         "properties": {
+          "cash_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Balance"
+          },
           "confirmed_holdings_value": {
             "anyOf": [
               {
@@ -137,6 +148,28 @@
               }
             ],
             "title": "Holdings Confirmed Day"
+          },
+          "net_contributed_capital": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Contributed Capital"
+          },
+          "net_dividends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Dividends"
           },
           "net_gain": {
             "anyOf": [
@@ -18496,12 +18529,43 @@
       "GainHistory": {
         "additionalProperties": false,
         "properties": {
+          "account_coverage_issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Account Coverage Issues",
+            "type": "array"
+          },
+          "account_export_through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Export Through"
+          },
           "account_points": {
             "items": {
               "$ref": "#/components/schemas/AccountPerformancePoint"
             },
             "title": "Account Points",
             "type": "array"
+          },
+          "account_source": {
+            "anyOf": [
+              {
+                "const": "PARQET_EXPORT",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Source"
           },
           "closed_positions": {
             "minimum": 0.0,
@@ -44382,7 +44446,8 @@
             "enum": [
               "CAPTURE",
               "IMPORTED",
-              "LEDGER"
+              "LEDGER",
+              "PARQET_EXPORT"
             ],
             "title": "Source",
             "type": "string"
@@ -44513,7 +44578,8 @@
             "enum": [
               "CAPTURE",
               "IMPORTED",
-              "LEDGER"
+              "LEDGER",
+              "PARQET_EXPORT"
             ],
             "title": "Source",
             "type": "string"
@@ -55333,7 +55399,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "pattern": "^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
+                  "pattern": "^(BUY|SELL|DIVIDEND|SPLIT|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|CASH_TRANSFER|SECURITY_TRANSFER)$",
                   "type": "string"
                 },
                 {

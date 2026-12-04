@@ -284,34 +284,43 @@ SHA before native deployments and authenticated readback. Manual deployments kee
 the same gates. Ordinary same-schema changes retain the fast native workflow.
 Database guards, readiness and investment acceptance remain independent.
 
+### Release the private portfolio export
+
+The **Reviewed portfolio export migration** workflow on trusted `main` applies
+the additive revision `f091ba712c63` → `b6392c0f1a74`. It creates
+`portfolio_activity_exports` and `portfolio_export_activities`. The migration
+creates empty tables. Import the private file in a separate transaction after
+the schema and the newly deployed reader have been verified.
+
+1. For the owner-approved release, record the merged `main` SHA, the live
+   revision and the committed schema attestation. Hold deployments and writers,
+   drain running collectors and record which jobs to resume. Create a fresh
+   populated recovery branch of project `blue-pond-96398788`, primary branch
+   `br-square-butterfly-bacw0rn5`, endpoint `ep-floral-cake-bae16liy`,
+   database `neondb`. Verify its direct compute within the four-hour recovery
+   window.
+2. Dispatch `holding-return-migration.yml` on `main` with that SHA and the
+   recovery branch and endpoint IDs. The job compares primary and recovery
+   inventories, records the pre-migration digest, applies the reviewed revision,
+   verifies both new tables are empty and compares every original table count.
+   If verification was interrupted after DDL, read the applying run and supply
+   its original digest as `prior_inventory` to complete read-only verification.
+3. Independently read the Alembic revision, both new table counts and retained
+   holdings and transaction receipts. Verify the app reader can select both
+   tables and the import role can select and insert in them. Record the UTC
+   verification time, inventory digest and readback privately. Promote the
+   attestation in a separate reviewed commit, then deploy its green `main` SHA
+   and verify readiness. Preview and apply the private file through the
+   target-verified importer, verify its digest and counts independently, and
+   resume the previously active jobs. Preserve accepted export revisions and
+   their rows when rolling back a deployment.
+
 ### Release transaction corrections
 
-The protected, manually dispatched **Reviewed portfolio transaction migration** applies
-one additive revision, `e723f4c18b90` → `f091ba712c63`. It creates
-`portfolio_transaction_corrections` for reviewed edits to historical transactions.
-Existing cash, holdings, ledger publications, broker receipts and agent runs are
-part of the required pre-migration inventory.
-
-1. For the owner-approved release, record the exact merged `main` SHA and inspect
-   the live revision and schema attestation. Hold deployments and writers, drain
-   active jobs and record which collectors to resume. Create a populated recovery
-   branch of the exact primary and verify its direct compute within the four-hour
-   recovery window. Use the existing protected environment for the project
-   `blue-pond-96398788`, branch `br-square-butterfly-bacw0rn5`, endpoint
-   `ep-floral-cake-bae16liy` and database `neondb`.
-2. Run `holding-return-migration.yml` on `main` with that SHA and the recovery
-   branch/endpoint IDs. The job compares primary and recovery inventories,
-   records the pre-migration digest, applies the reviewed revision and checks
-   schema parity, the empty corrections table and every original table count.
-   Check the applying run before any retry. If DDL already committed, use its
-   original digest in `prior_inventory` to complete read-only verification.
-3. Independently read back the release head, a sample of retained holdings and
-   transaction receipts, and the empty corrections table. Verify the app role's
-   effective read and insert access for correction history. Preserve the digest
-   and readback in the private receipt. Promote the attestation in a separate
-   reviewed commit. Deploy its green `main` SHA, verify readiness and restore
-   the previously active collectors. After corrections exist, preserve their
-   audit history through any rollback.
+The preceding migration at `e723f4c18b90` → `f091ba712c63` added
+`portfolio_transaction_corrections` for reviewed edits to historical
+transactions. Its original operator procedure and readback checks are
+[retained at the previous application release](https://github.com/paulzwecker/portfolio-app/blob/303ca49e6b9e751741a416d4206178d7e3931c05/docs/deployment-and-migrations.md#release-transaction-corrections).
 
 ### Historical December earnings, activity and investor agent release
 

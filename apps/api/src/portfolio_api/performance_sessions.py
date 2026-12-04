@@ -11,6 +11,7 @@ DAY = timedelta(days=1)
 # direct evidence on the valuation date, even on a weekend.
 VENUES = {
     "AMS": "XAMS",
+    "ARCX": "XNYS",  # NYSE Arca equities follow the US cash-equity sessions.
     "ASX": "XASX",
     "BIT": "XMIL",
     "CPH": "XCSE",

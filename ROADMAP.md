@@ -1,5 +1,13 @@
 # Capability roadmap and execution ledger
 
+The account-history milestone imports a complete private Parqet activity export
+as a versioned source and calculates the five portfolio charts on demand. The
+value chart includes cash and net contributed capital. The return and drawdown
+charts use time-weighted account performance. Release verification includes a
+source digest and row-count readback, coverage at external cash flows, and a
+comparison with Parqet at the same valuation time.
+[Account charts and source cutoff](docs/portfolio-dashboard.md#account-history-from-a-complete-activity-export)
+
 The primary Value view now plots covered securities alongside dated account valuations.
 Cash-inclusive estimates use the confirmed opening balances and recorded bookings
 supplied by the API. Securities return displays its cumulative start date. The next

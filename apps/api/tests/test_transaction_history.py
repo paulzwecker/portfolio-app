@@ -364,3 +364,87 @@ def test_current_accepted_legacy_net_dividend_replays_with_exact_fields_only(
         dividend.fees += Decimal("0.01")
         with pytest.raises(services.DomainError, match="differs"):
             cap.validate_ledger_sources(session, pid, packet)
+
+
+def test_full_export_owns_journal_cutoff_and_preserves_distinct_rows(
+    postgres_engine: Engine,
+) -> None:
+    from test_parqet_import import AS_OF, ISIN, document
+
+    from portfolio_api.domain.models import Portfolio
+    from portfolio_api.parqet_import import import_export
+
+    pid, _ = prepare(postgres_engine)
+    base = f"/v1/portfolios/{pid}"
+    deposit = {**BASE, "kind": "DEPOSIT", "amount": "100", "booking_date": "2025-06-01"}
+    unmapped_buy = {"notes": "private text must never leave the source"}
+    balance = {
+        "type": "TransferIn",
+        "assettype": "Cash",
+        "identifier": "",
+        "holding": "private-cash-reference",
+    }
+    source = document(unmapped_buy, balance, balance, dict(balance, type="Interest"))
+
+    def replace(payload: bytes) -> None:
+        with Session(postgres_engine) as db, db.begin():
+            preview = import_export(db, pid, payload, {ISIN: None}, AS_OF)
+            import_export(
+                db, pid, payload, {ISIN: None}, AS_OF, expected_sha256=str(preview["review_sha256"])
+            )
+
+    with TestClient(fixture_application(postgres_engine, fixture_settings())) as client:
+        preview = client.post(base + "/activity-captures/preview", json=deposit).json()
+        saved = client.post(
+            base + "/activity-captures",
+            json={"draft": deposit, "expected_review_sha256": preview["review_sha256"]},
+        ).json()
+        path = base + "/transactions"
+        assert client.get(path).json()["items"][0]["id"] == saved["id"]
+        replace(source)
+        result = client.get(path)
+        assert (
+            result.status_code == 200
+            and "private text" not in result.text
+            and "private-cash-reference" not in result.text
+        )
+        rows = result.json()["items"]
+        assert len(rows) == len({row["id"] for row in rows}) == 4
+        assert {row["source"] for row in rows} == {"PARQET_EXPORT"}
+        assert client.get(path + "/" + saved["id"]).json()["source_superseded"]
+        buys = client.get(path + "?kind=BUY").json()["items"]
+        assert len(buys) == 1 and buys[0]["listing"] is None and buys[0]["draft"]["isin"] == ISIN
+        assert Decimal(buys[0]["cash_effect"]) == -100
+        assert Decimal(buys[0]["quantity_effect"]) == Decimal("0.399792")
+        assert len(client.get(path + "?kind=INTEREST").json()["items"]) == 1
+        deposits = client.get(path + "?kind=DEPOSIT").json()["items"]
+        assert len(deposits) == 2
+        item = path + "/" + deposits[0]["id"]
+        detail = client.get(item).json()
+        assert detail["original"] == detail["draft"] and not detail["source_superseded"]
+        command = {
+            "draft": dict(deposit, amount="42"),
+            "expected_version_sha256": detail["version_sha256"],
+            "reason": "Check source",
+        }
+        assert client.post(item + "/corrections", json=command).status_code == 409
+        draft = dict(deposit, source_sha256="b" * 64)
+        candidate = client.post(base + "/activity-captures/preview", json=draft).json()
+        assert candidate["possible_duplicate_id"] in {row["id"] for row in deposits}
+        assert candidate["possible_duplicate_origin"] == "BROKER_HISTORY"
+        assert (
+            client.post(
+                base + "/activity-captures",
+                json={"draft": draft, "expected_review_sha256": candidate["review_sha256"]},
+            ).status_code
+            == 409
+        )
+        replace(document(unmapped_buy, balance))
+        assert len(client.get(path).json()["items"]) == 2
+        assert client.get(item).json()["source_superseded"]
+        with Session(postgres_engine) as db, db.begin():
+            extra = Portfolio(name="Other", base_currency="EUR")
+            db.add(extra)
+            db.flush()
+            other = extra.id
+        assert client.get(f"/v1/portfolios/{other}/transactions/{detail['id']}").status_code == 404

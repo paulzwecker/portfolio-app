@@ -196,3 +196,92 @@ test("imported bookings preserve their identity and stop on a conflicting correc
   ).toBeVisible();
   expect(writes).toHaveLength(1);
 });
+test("inspect immutable export bookings, unmapped securities and filtered cash interest", async ({
+  page,
+}) => {
+  const { portfolio } = portfolioFixture();
+  const base = `**/api/research/portfolios/${portfolio.id}`;
+  const id = "20000000-0000-4000-8000-000000000022";
+  const buy = {
+    portfolio_id: portfolio.id,
+    id,
+    revision: 0,
+    version_sha256: "a".repeat(64),
+    source: "PARQET_EXPORT",
+    listing: null,
+    draft: {
+      export_row: 2,
+      kind: "BUY",
+      booking_date: "2026-10-01",
+      currency: "EUR",
+      isin: "ZZ0000000001",
+      listing_id: null,
+      gross_cash: "34",
+      price: "17",
+      quantity: "2",
+      taxes: "0",
+      fees: "0.5",
+    },
+    quantity_effect: "2",
+    cash_effect: "-34.5",
+  };
+  const interest = {
+    ...buy,
+    id: "20000000-0000-4000-8000-000000000023",
+    draft: {
+      ...buy.draft,
+      export_row: 3,
+      kind: "INTEREST",
+      isin: null,
+      quantity: null,
+      price: null,
+      gross_cash: "1.25",
+      fees: "0",
+    },
+    cash_effect: "1.25",
+    quantity_effect: null,
+  };
+  await page.route("**/api/research/portfolios", (r) =>
+    r.fulfill({ json: [portfolio] }),
+  );
+  await page.route(base + "/activity-captures**", (r) =>
+    r.fulfill({ json: { items: [], has_more: false } }),
+  );
+  await page.route(base + "/transactions**", (r) => {
+    expect(r.request().method()).toBe("GET");
+    const url = new URL(r.request().url());
+    const row = [buy, interest].find((b) => url.pathname.endsWith("/" + b.id));
+    return r.fulfill({
+      json: row
+        ? { ...row, original: row.draft, revisions: [] }
+        : {
+            items:
+              url.searchParams.get("kind") === "INTEREST"
+                ? [interest]
+                : [buy, interest],
+            has_more: false,
+          },
+    });
+  });
+  await page.goto("/portfolio/activity?portfolio=" + portfolio.id);
+  const history = page.getByRole("region", { name: "Transaction history" });
+  await history
+    .getByRole("button", { name: /Inspect Buy · ZZ0000000001/ })
+    .click();
+  await expect(history.getByText("Unit price")).toBeVisible();
+  await expect(history.getByText("17 EUR")).toBeVisible();
+  await expect(history.getByText("0.5 EUR")).toBeVisible();
+  await expect(history.getByText(/Read-only export row/)).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: "Edit transaction" }),
+  ).toHaveCount(0);
+  await history
+    .getByRole("combobox", { name: "Filter by transaction type" })
+    .selectOption("INTEREST");
+  await expect(
+    history.getByRole("button", { name: /Inspect Buy/ }),
+  ).toHaveCount(0);
+  await history.getByRole("button", { name: /Inspect Interest/ }).click();
+  await expect(history.getByText("+1.25 EUR")).toBeVisible();
+  await expect(history.getByText("Export row", { exact: true })).toBeVisible();
+});

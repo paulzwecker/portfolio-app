@@ -592,6 +592,61 @@ class CashPosition(Base):
     balance: Mapped[Decimal | None] = mapped_column(Numeric(28, 10))
 
 
+class PortfolioActivityExport(Base):
+    """One immutable version of an owner's complete activity export."""
+
+    __tablename__ = "portfolio_activity_exports"
+    __table_args__ = (
+        UniqueConstraint("portfolio_id", "revision", name="uq_parqet_export_revision"),
+        CheckConstraint("revision > 0", name="positive_revision"),
+        CheckConstraint("length(source_sha256) = 64", name="source_sha256"),
+        CheckConstraint("length(mapping_sha256) = 64", name="mapping_sha256"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id", ondelete="RESTRICT"))
+    revision: Mapped[int] = mapped_column()
+    through: Mapped[date] = mapped_column(Date)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    source_sha256: Mapped[str] = mapped_column(String(64))
+    mapping_sha256: Mapped[str] = mapped_column(String(64))
+    raw_data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+class PortfolioExportActivity(Base):
+    """Normalized transaction facts linked to their original file and row."""
+
+    __tablename__ = "portfolio_export_activities"
+    __table_args__ = (
+        UniqueConstraint("export_id", "row_number", name="uq_parqet_export_row"),
+        CheckConstraint("row_number > 0", name="positive_row_number"),
+        CheckConstraint(
+            "kind IN ('BUY','SELL','DIVIDEND','DEPOSIT','WITHDRAWAL','INTEREST')", name="kind"
+        ),
+        CheckConstraint("asset_type IN ('CASH','SECURITY')", name="asset_type"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    export_id: Mapped[UUID] = mapped_column(
+        ForeignKey("portfolio_activity_exports.id", ondelete="RESTRICT")
+    )
+    listing_id: Mapped[UUID | None] = mapped_column(ForeignKey("listings.id", ondelete="RESTRICT"))
+    row_number: Mapped[int] = mapped_column()
+    booking_date: Mapped[date] = mapped_column(Date)
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(16))
+    asset_type: Mapped[str] = mapped_column(String(12))
+    identifier: Mapped[str | None] = mapped_column(String(12))
+    holding_ref: Mapped[str | None] = mapped_column(String(128))
+    currency: Mapped[str] = mapped_column(String(3))
+    original_currency: Mapped[str | None] = mapped_column(String(3))
+    fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(38, 18))
+    shares: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    price: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    amount: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    fee: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    tax: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+    cash_effect: Mapped[Decimal] = mapped_column(Numeric(38, 18))
+
+
 class PortfolioActivityCapture(Base):
     """Owner-approved broker booking evidence, independent of reconciled balances."""
 
@@ -4261,6 +4316,8 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         HoldingSnapshot,
         HoldingPosition,
         CashPosition,
+        PortfolioActivityExport,
+        PortfolioExportActivity,
         PortfolioActivityCapture,
         PortfolioTransactionCorrection,
         InvestorAgentRun,

@@ -10,10 +10,37 @@ import type { LedgerListing } from "@/lib/ledger-listing-contracts";
 
 export const transactionKinds = {
   ...activityKinds,
+  INTEREST: "Interest",
   SPLIT: "Stock split",
   CASH_TRANSFER: "Cash transfer",
   SECURITY_TRANSFER: "Security transfer",
 };
+type ExportDraft = {
+  export_row: number;
+  kind: "BUY" | "SELL" | "DIVIDEND" | "DEPOSIT" | "WITHDRAWAL" | "INTEREST";
+  booking_date: string;
+  currency: string;
+  isin: string | null;
+  listing_id: string | null;
+  gross_cash: string;
+  fees: string;
+  taxes: string;
+  quantity: string | null;
+  price: string | null;
+};
+const exportFields = [
+  "export_row",
+  "kind",
+  "booking_date",
+  "currency",
+  "isin",
+  "listing_id",
+  "gross_cash",
+  "fees",
+  "taxes",
+  "quantity",
+  "price",
+] as const satisfies readonly (keyof ExportDraft)[];
 export type ImportedDraft = {
   kind: "BUY" | "SELL" | "DIVIDEND" | "SPLIT";
   booking_date: string;
@@ -23,7 +50,7 @@ export type ImportedDraft = {
   quantity: string | null;
 };
 type LedgerDraft = {
-  kind: Exclude<keyof typeof transactionKinds, "SPLIT">;
+  kind: Exclude<keyof typeof transactionKinds, "SPLIT" | "INTEREST">;
   booking_date: string;
   account_id: string;
   currency?: string;
@@ -39,8 +66,8 @@ type LedgerDraft = {
   destination?: { account_id: string; evidence: { source_record_id: string } };
 };
 export type EditableDraft = ActivityDraft | ImportedDraft;
-export type TransactionDraft = EditableDraft | LedgerDraft;
-type Source = "CAPTURE" | "IMPORTED" | "LEDGER";
+export type TransactionDraft = EditableDraft | LedgerDraft | ExportDraft;
+type Source = "CAPTURE" | "IMPORTED" | "LEDGER" | "PARQET_EXPORT";
 type Version = {
   revision: number;
   recorded_at: string;
@@ -80,6 +107,34 @@ const day = (v: unknown): v is string =>
 const currency = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Z]{3}$/.test(v);
 
+export function isExportDraft(v: unknown): v is ExportDraft {
+  if (
+    !isRecord(v) ||
+    !["BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL", "INTEREST"].includes(
+      String(v.kind),
+    )
+  )
+    return false;
+  const trade = v.kind === "BUY" || v.kind === "SELL";
+  return (
+    Object.keys(v).length === exportFields.length &&
+    exportFields.every((field) => Object.hasOwn(v, field)) &&
+    Number.isSafeInteger(v.export_row) &&
+    Number(v.export_row) > 0 &&
+    day(v.booking_date) &&
+    currency(v.currency) &&
+    [v.gross_cash, v.fees, v.taxes].every(decimal) &&
+    (trade || v.kind === "DIVIDEND"
+      ? typeof v.isin === "string" &&
+        /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(v.isin) &&
+        (v.listing_id === null || uuid(v.listing_id))
+      : v.isin === null && v.listing_id === null) &&
+    (trade
+      ? decimal(v.quantity) && Number(v.quantity) > 0 && decimal(v.price)
+      : v.quantity === null && v.price === null)
+  );
+}
+
 export function isImportedDraft(v: unknown): v is ImportedDraft {
   if (
     !isRecord(v) ||
@@ -112,6 +167,7 @@ function isLedgerDraft(v: unknown): v is LedgerDraft {
     typeof v.kind !== "string" ||
     !Object.hasOwn(transactionKinds, v.kind) ||
     v.kind === "SPLIT" ||
+    v.kind === "INTEREST" ||
     !day(v.booking_date) ||
     !uuid(v.account_id)
   )
@@ -150,6 +206,7 @@ function sourceDraft(
   source: unknown,
   draft: unknown,
 ): draft is TransactionDraft {
+  if (source === "PARQET_EXPORT") return isExportDraft(draft);
   return source === "CAPTURE"
     ? isActivityDraft(draft)
     : source === "IMPORTED"
@@ -182,6 +239,8 @@ function isTransaction(v: unknown): v is Transaction {
       typeof v.source_superseded === "boolean"
     ) ||
     !digest(v.version_sha256) ||
+    (v.source === "PARQET_EXPORT" &&
+      (v.revision !== 0 || !signed(v.cash_effect))) ||
     !Number.isSafeInteger(v.revision) ||
     Number(v.revision) < 0
   )
@@ -240,6 +299,14 @@ export function isTransactionDetail(v: unknown): v is TransactionDetail {
     (v.source !== "LEDGER" || !isTransactionAudit(v.capture_history, "CAPTURE"))
   )
     return false;
+  if (v.source === "PARQET_EXPORT") {
+    const { original, draft } = v;
+    return (
+      isExportDraft(original) &&
+      isExportDraft(draft) &&
+      exportFields.every((key) => original[key] === draft[key])
+    );
+  }
   return v.source === "LEDGER"
     ? v.revision === 0
     : (isActivityDraft(v.draft) || isImportedDraft(v.draft)) &&

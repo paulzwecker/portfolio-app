@@ -557,3 +557,112 @@ test("Securities history identifies transaction coverage and can open the prior 
     chart.getByText("From recorded transactions · 1 open · 1 exited"),
   ).toBeVisible();
 });
+test("Export activity powers all five account charts and preserves missing closes", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/overview`,
+    (route) => route.fulfill({ json: overview }),
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/gain-history`,
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          account_source: "PARQET_EXPORT",
+          account_export_through: "2026-10-09",
+          account_coverage_issues: ["A closing price is missing on one date."],
+          securities_source: "TRANSACTIONS",
+          open_positions: 1,
+          closed_positions: 0,
+          provisional: [],
+          excluded: [],
+          points: [
+            {
+              day: "2026-10-09",
+              gain: "500",
+              covered_cumulative_return: "3.0",
+              covered_market_value: "510",
+              net_dividends: "10",
+            },
+          ],
+          account_points: [
+            {
+              day: "2026-10-07",
+              portfolio_value: "175",
+              net_contributed_capital: "175",
+              cash_balance: "40",
+              net_gain: "0",
+              cumulative_return: "0",
+              drawdown: "0",
+              net_dividends: "0",
+            },
+            {
+              day: "2026-10-08",
+              portfolio_value: null,
+              net_contributed_capital: "175",
+              cash_balance: "40",
+              net_gain: null,
+              cumulative_return: null,
+              drawdown: null,
+              net_dividends: "0",
+              estimated_since: "2026-10-08",
+              estimated_portfolio_value: "990",
+            },
+            {
+              day: "2026-10-09",
+              portfolio_value: "200",
+              net_contributed_capital: "175",
+              cash_balance: "42",
+              net_gain: "25",
+              cumulative_return: "0.12",
+              drawdown: "-0.03",
+              net_dividends: "2",
+            },
+          ],
+        },
+      }),
+  );
+  await page.goto("/portfolio");
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  const modes = chart.getByRole("group", { name: "Performance metric" });
+  const slider = chart.getByRole("slider");
+  await expect(
+    modes.getByRole("button", { name: "Value", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    /net contributed capital €175.00, account including cash €200.00, cash balance €42.00/,
+  );
+  await slider.focus();
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    /account including cash Mark unavailable/,
+  );
+  await expect(
+    chart.getByText("A closing price is missing on one date."),
+  ).toBeVisible();
+  for (const [tab, amount] of [
+    ["Gain / loss", "€25.00"],
+    ["Return", "12%"],
+    ["Drawdown", "-3%"],
+  ]) {
+    await modes.getByRole("button", { name: tab, exact: true }).click();
+    await expect(slider).toHaveAttribute("aria-valuetext", new RegExp(amount));
+    if (tab === "Return") {
+      await chart.getByRole("button", { name: "30D", exact: true }).click();
+      await expect(chart.getByText(/Return since inception/)).toBeVisible();
+      await expect(slider).toHaveAttribute("aria-valuetext", /12%/);
+    }
+  }
+  await modes.getByRole("button", { name: "Dividends", exact: true }).click();
+  await expect(
+    chart.getByRole("listitem").filter({ hasText: "Oct 2026" }),
+  ).toContainText("€2.00");
+});

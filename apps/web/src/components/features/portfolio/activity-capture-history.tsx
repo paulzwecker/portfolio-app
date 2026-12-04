@@ -22,6 +22,7 @@ import { TransactionFields } from "./transaction-fields";
 export { ReceiptRow, CashEffect } from "./activity-capture-receipt";
 
 function sourceLabel(row: Transaction) {
+  if (row.source === "PARQET_EXPORT") return "Parqet export";
   if (row.source === "IMPORTED") return "Imported history";
   if (row.source === "LEDGER") return "Reconciled ledger";
   return isActivityDraft(row.draft) && row.draft.source_method === "MANUAL"
@@ -133,8 +134,13 @@ function TransactionInspection({
           <TransactionFields draft={data.draft} listing={data.listing} />
           {data.source_superseded ? (
             <p className="text-sm text-muted-foreground">
-              Source superseded. The latest broker history no longer includes
-              this booking.
+              Source superseded. This historical version is excluded from
+              current performance.
+            </p>
+          ) : data.source === "PARQET_EXPORT" ? (
+            <p className="text-sm text-muted-foreground">
+              Read-only export row. A new full Parqet export can replace this
+              booking.
             </p>
           ) : data.source === "LEDGER" ? (
             <div className="space-y-2">
@@ -274,9 +280,12 @@ export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
         ) : (
           <ul className="divide-y">
             {history.data.items.map((row) => {
+              const identity =
+                row.listing?.ticker ??
+                ("isin" in row.draft ? row.draft.isin : null);
               const title =
                 transactionKinds[row.draft.kind] +
-                (row.listing ? " · " + row.listing.ticker : "");
+                (identity ? " · " + identity : "");
               const expanded = active === row.id;
               return (
                 <li key={row.id}>
