@@ -10,14 +10,20 @@ import {
 import {
   isTransactionDetail,
   isImportedDraft,
+  isExportDraft,
+  isExportCorrectionPreview,
+  type ExportCorrectionPreview,
+  type ExportDraft,
   sameEditableDraft,
   transactionKinds,
   type EditableDraft,
   type ImportedDraft,
   type TransactionDetail,
 } from "@/lib/transaction-history";
-import { isRecord } from "@/lib/domain-contracts";
+import { isOverview, isRecord } from "@/lib/domain-contracts";
+import { useResearch } from "@/hooks/use-research";
 import { ActivityCaptureReview } from "./activity-capture-review";
+import { CashEffect } from "./activity-capture-receipt";
 import { draftFields } from "./transaction-fields";
 
 const fieldClass =
@@ -207,6 +213,201 @@ function ImportedEditor({
   );
 }
 
+function ExportEditor({
+  original,
+  portfolioId,
+  reason,
+  preview,
+  approve,
+  onSaved,
+  onCancel,
+}: {
+  original: ExportDraft;
+  portfolioId: string;
+  reason: string;
+  preview: (draft: ExportDraft) => Promise<ExportCorrectionPreview>;
+  approve: (draft: ExportDraft, digest: string) => Promise<void>;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(original);
+  const [review, setReview] = useState<ExportCorrectionPreview | null>(null);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    if (!reason.trim() || sameEditableDraft(original, draft)) {
+      setError(
+        !reason.trim()
+          ? "Add a reason for this correction."
+          : "Change a transaction field before reviewing.",
+      );
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      if (review) {
+        await approve(review.draft, review.review_sha256);
+        onSaved();
+      } else setReview(await preview(draft));
+    } catch (issue) {
+      setError(
+        issue instanceof Error
+          ? issue.message
+          : "The correction could not be verified.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  const trade = draft.kind === "BUY" || draft.kind === "SELL";
+  const overview = useResearch(
+    `portfolios/${portfolioId}/overview`,
+    isOverview,
+  );
+  const currencies = Array.from(
+    new Set([
+      original.currency,
+      ...(overview.data?.cash_valuations.map((row) => row.currency) ?? []),
+    ]),
+  );
+  const kinds: ExportDraft["kind"][] = original.isin
+    ? ["BUY", "SELL", "DIVIDEND"]
+    : ["DEPOSIT", "WITHDRAWAL", "INTEREST"];
+  const amounts: [
+    keyof Pick<
+      ExportDraft,
+      "gross_cash" | "fees" | "taxes" | "quantity" | "price"
+    >,
+    string,
+  ][] = [
+    ["gross_cash", "Gross amount"],
+    ["fees", "Fees"],
+    ["taxes", "Taxes"],
+  ];
+  if (trade)
+    amounts.push(["quantity", "Quantity"], ["price", "Price per share"]);
+  const before = new Map(draftFields(original, null));
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      {review ? (
+        <>
+          <h4 className="font-semibold">Review changes</h4>
+          <CashEffect
+            value={review.cash_effect}
+            currency={review.draft.currency}
+          />
+          <dl className="space-y-2 text-sm">
+            {draftFields(review.draft, null)
+              .filter(([key, after]) => before.get(key) !== after)
+              .map(([key, after]) => (
+                <div key={key}>
+                  <dt className="text-muted-foreground">{key}</dt>
+                  <dd>
+                    <del>{before.get(key) ?? "—"}</del> →{" "}
+                    <strong>{after}</strong>
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        </>
+      ) : (
+        <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            Activity type
+            <select
+              className={fieldClass}
+              value={draft.kind}
+              onChange={(e) => {
+                const kind = e.target.value as ExportDraft["kind"];
+                const isTrade = kind === "BUY" || kind === "SELL";
+                setDraft({
+                  ...draft,
+                  kind,
+                  quantity: isTrade ? (draft.quantity ?? "") : null,
+                  price: isTrade ? (draft.price ?? "") : null,
+                });
+              }}
+            >
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {transactionKinds[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            Cash currency
+            <select
+              className={fieldClass}
+              value={draft.currency}
+              onChange={(e) => setDraft({ ...draft, currency: e.target.value })}
+            >
+              {currencies.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm font-medium">
+            Booking date
+            <input
+              required
+              type="date"
+              className={fieldClass}
+              value={draft.booking_date}
+              onChange={(e) =>
+                setDraft({ ...draft, booking_date: e.target.value })
+              }
+            />
+          </label>
+          {amounts.map(([field, label]) => (
+            <label key={field} className="text-sm font-medium">
+              {label}
+              {field !== "quantity" && ` · ${draft.currency}`}
+              <input
+                required
+                inputMode="decimal"
+                pattern="[0-9]+([.,][0-9]+)?"
+                className={fieldClass}
+                value={draft[field] ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    [field]: e.target.value.replace(",", "."),
+                  })
+                }
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={pending} type="submit">
+          {review ? "Save correction" : "Review changes"}
+        </Button>
+        <Button
+          disabled={pending}
+          type="button"
+          variant="outline"
+          onClick={review ? () => setReview(null) : onCancel}
+        >
+          {review ? "Edit fields" : "Cancel"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function TransactionEditor({
   transaction,
   onCancel,
@@ -354,6 +555,32 @@ export function TransactionEditor({
                 save(reviewed.draft, reviewed.review_sha256),
               onCancel,
               onSaved,
+            }}
+          />
+        )}
+      {transaction.source === "PARQET_EXPORT" &&
+        isExportDraft(transaction.draft) && (
+          <ExportEditor
+            portfolioId={transaction.portfolio_id}
+            original={transaction.draft}
+            reason={reason}
+            onSaved={onSaved}
+            onCancel={onCancel}
+            approve={save}
+            preview={async (draft) => {
+              const result = await request(
+                correctionUrl + "/preview",
+                { expected_version_sha256: transaction.version_sha256, draft },
+                false,
+              );
+              if (
+                !isExportCorrectionPreview(result) ||
+                !sameEditableDraft(draft, result.draft)
+              )
+                throw new Error(
+                  "The export correction preview could not be verified.",
+                );
+              return result;
             }}
           />
         )}

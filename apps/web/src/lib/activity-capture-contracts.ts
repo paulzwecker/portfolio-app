@@ -15,6 +15,7 @@ export type ActivityKind = keyof typeof activityKinds;
 export type ActivityDraft = {
   source_sha256: string;
   source_method?: "MANUAL" | "SCREENSHOT";
+  balance_snapshot_id?: string | null;
   account_label: string;
   broker_reference?: string | null;
   kind: ActivityKind;
@@ -82,6 +83,7 @@ const draftKeys = [
   "source_sha256",
   "source_method",
   "account_label",
+  "balance_snapshot_id",
   "broker_reference",
   "kind",
   "booking_date",
@@ -99,6 +101,7 @@ export function isActivityDraft(v: unknown): v is ActivityDraft {
       (draftKeys as readonly string[]).includes(key),
     ) ||
     !hash(v.source_sha256) ||
+    !(v.balance_snapshot_id == null || uuid(v.balance_snapshot_id)) ||
     !(
       v.source_method === undefined ||
       v.source_method === "MANUAL" ||

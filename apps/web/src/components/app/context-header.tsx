@@ -13,7 +13,8 @@ import {
 
 function currentLabel(pathname: string, selected: SelectedCompany | null) {
   if (pathname === "/portfolio") return "Portfolio";
-  if (pathname === "/portfolio/activity") return "Transactions";
+  if (pathname === "/portfolio/activity") return "Add transaction";
+  if (pathname === "/portfolio/transactions") return "Transaction history";
   if (pathname === "/portfolio/ledger") return "Ledger reconciliation";
   if (pathname.startsWith("/portfolio/") && pathname.endsWith("/decisions"))
     return "Portfolio decisions";

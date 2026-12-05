@@ -2597,6 +2597,18 @@
             "max_digits": 28,
             "title": "Amount"
           },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
+          },
           "booking_date": {
             "format": "date",
             "title": "Booking Date",
@@ -2674,6 +2686,18 @@
             "max_digits": 28,
             "title": "Amount",
             "type": "string"
+          },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
           },
           "booking_date": {
             "format": "date",
@@ -6483,6 +6507,9 @@
               },
               {
                 "$ref": "#/components/schemas/HistoricBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/ExportBooking-Input"
               }
             ],
             "title": "Draft"
@@ -6539,6 +6566,9 @@
               },
               {
                 "$ref": "#/components/schemas/HistoricBooking-Input"
+              },
+              {
+                "$ref": "#/components/schemas/ExportBooking-Input"
               }
             ],
             "title": "Draft"
@@ -9631,6 +9661,18 @@
             "title": "Account Label",
             "type": "string"
           },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
+          },
           "booking_date": {
             "format": "date",
             "title": "Booking Date",
@@ -9749,6 +9791,18 @@
             "pattern": "^[^\\x00-\\x1f\\x7f]+$",
             "title": "Account Label",
             "type": "string"
+          },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
           },
           "booking_date": {
             "format": "date",
@@ -13318,6 +13372,339 @@
           "reason"
         ],
         "title": "ExpectedReturnMarketPriceRead",
+        "type": "object"
+      },
+      "ExportBooking-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "booking_date": {
+            "format": "date",
+            "title": "Booking Date",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "export_row": {
+            "exclusiveMinimum": 0.0,
+            "title": "Export Row",
+            "type": "integer"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Fees"
+          },
+          "gross_cash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Gross Cash"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "kind": {
+            "enum": [
+              "BUY",
+              "SELL",
+              "DIVIDEND",
+              "INTEREST",
+              "DEPOSIT",
+              "WITHDRAWAL"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "ge": 0,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "ge": 0,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "taxes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Taxes"
+          }
+        },
+        "required": [
+          "export_row",
+          "kind",
+          "booking_date",
+          "currency",
+          "isin",
+          "listing_id",
+          "gross_cash",
+          "fees",
+          "taxes",
+          "quantity",
+          "price"
+        ],
+        "title": "ExportBooking",
+        "type": "object"
+      },
+      "ExportBooking-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "booking_date": {
+            "format": "date",
+            "title": "Booking Date",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "export_row": {
+            "exclusiveMinimum": 0.0,
+            "title": "Export Row",
+            "type": "integer"
+          },
+          "fees": {
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Fees",
+            "type": "string"
+          },
+          "gross_cash": {
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Gross Cash",
+            "type": "string"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "kind": {
+            "enum": [
+              "BUY",
+              "SELL",
+              "DIVIDEND",
+              "INTEREST",
+              "DEPOSIT",
+              "WITHDRAWAL"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "decimal_places": 18,
+                "ge": 0,
+                "max_digits": 38,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "decimal_places": 18,
+                "ge": 0,
+                "max_digits": 38,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "taxes": {
+            "decimal_places": 18,
+            "ge": 0,
+            "max_digits": 38,
+            "title": "Taxes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "export_row",
+          "kind",
+          "booking_date",
+          "currency",
+          "isin",
+          "listing_id",
+          "gross_cash",
+          "fees",
+          "taxes",
+          "quantity",
+          "price"
+        ],
+        "title": "ExportBooking",
+        "type": "object"
+      },
+      "ExportCorrectionReview": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_effect": {
+            "title": "Cash Effect",
+            "type": "string"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/ExportBooking-Output"
+          },
+          "existing_id": {
+            "title": "Existing Id",
+            "type": "null"
+          },
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerListingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "possible_duplicate_id": {
+            "title": "Possible Duplicate Id",
+            "type": "null"
+          },
+          "quantity_effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Effect"
+          },
+          "review_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Review Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft",
+          "review_sha256",
+          "listing",
+          "cash_effect",
+          "quantity_effect"
+        ],
+        "title": "ExportCorrectionReview",
         "type": "object"
       },
       "ExposureBreakdown": {
@@ -18588,6 +18975,13 @@
             "minimum": 0.0,
             "title": "Open Positions",
             "type": "integer"
+          },
+          "period_kpis": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPeriodKpis"
+            },
+            "title": "Period Kpis",
+            "type": "array"
           },
           "points": {
             "items": {
@@ -30412,6 +30806,18 @@
             "title": "Account Label",
             "type": "string"
           },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
+          },
           "booking_date": {
             "format": "date",
             "title": "Booking Date",
@@ -30497,6 +30903,18 @@
             "pattern": "^[^\\x00-\\x1f\\x7f]+$",
             "title": "Account Label",
             "type": "string"
+          },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
           },
           "booking_date": {
             "format": "date",
@@ -32271,6 +32689,63 @@
         "title": "OwnerCashFlowYearInput",
         "type": "object"
       },
+      "PeriodMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "annualized_irr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized Irr"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "net_dividends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Dividends"
+          },
+          "ttwror": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttwror"
+          }
+        },
+        "required": [
+          "ttwror",
+          "annualized_irr",
+          "max_drawdown",
+          "net_dividends"
+        ],
+        "title": "PeriodMetrics",
+        "type": "object"
+      },
       "PortfolioCreate": {
         "additionalProperties": false,
         "properties": {
@@ -32697,6 +33172,11 @@
       "PortfolioOverview": {
         "additionalProperties": false,
         "properties": {
+          "applied_transaction_count": {
+            "default": 0,
+            "title": "Applied Transaction Count",
+            "type": "integer"
+          },
           "base_market_value": {
             "anyOf": [
               {
@@ -32875,6 +33355,134 @@
           "valuation_gaps"
         ],
         "title": "PortfolioOverview",
+        "type": "object"
+      },
+      "PortfolioPeriodKpis": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/PeriodMetrics"
+          },
+          "actual_curve": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Curve"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "Week",
+              "Month",
+              "MTD",
+              "YTD",
+              "1Y",
+              "2Y",
+              "3Y",
+              "5Y",
+              "All"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "shadow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadow_curve": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadow Curve"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "start",
+          "end",
+          "actual",
+          "shadow"
+        ],
+        "title": "PortfolioPeriodKpis",
         "type": "object"
       },
       "PortfolioRankInputSnapshot": {
@@ -40628,6 +41236,9 @@
               },
               {
                 "$ref": "#/components/schemas/HistoricBooking-Output"
+              },
+              {
+                "$ref": "#/components/schemas/ExportBooking-Output"
               }
             ],
             "title": "Draft"
@@ -42455,6 +43066,39 @@
             "title": "Day",
             "type": "string"
           },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "net_dividends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Dividends"
+          },
+          "net_gain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Gain"
+          },
           "portfolio_value": {
             "anyOf": [
               {
@@ -44150,6 +44794,18 @@
             "title": "Account Label",
             "type": "string"
           },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
+          },
           "booking_date": {
             "format": "date",
             "title": "Booking Date",
@@ -44317,6 +44973,18 @@
             "pattern": "^[^\\x00-\\x1f\\x7f]+$",
             "title": "Account Label",
             "type": "string"
+          },
+          "balance_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Snapshot Id"
           },
           "booking_date": {
             "format": "date",
@@ -55720,7 +56388,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CapturePreview"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CapturePreview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ExportCorrectionReview"
+                    }
+                  ],
+                  "title": "Response Preview Transaction Correction V1 Portfolios  Portfolio Id  Transactions  Transaction Id  Corrections Preview Post"
                 }
               }
             },

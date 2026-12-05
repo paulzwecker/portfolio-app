@@ -1,4 +1,8 @@
-import type { GainHistory, ShadowBenchmark } from "@/lib/domain-contracts";
+import {
+  readPeriodKpis,
+  type GainHistory,
+  type ShadowBenchmark,
+} from "@/lib/domain-contracts";
 
 export const periods = [
   "Week",
@@ -224,9 +228,10 @@ function plotPaths(
     time: number;
     value: number | null;
     comparisonValue: number | null;
+    capitalValue: number | null;
     estimatedSince?: string | null;
   }[],
-  field: "value" | "comparisonValue",
+  field: "value" | "comparisonValue" | "capitalValue",
   x: (time: number) => number,
   y: (value: number) => number,
   breakOnEstimate: boolean,
@@ -274,6 +279,7 @@ export function performanceWindow(
   asOf?: string | null,
   primaryValue = false,
   shadow: ShadowBenchmark | null = null,
+  periodKpis = readPeriodKpis(history.period_kpis, period),
 ) {
   const accountView = primaryValue && metric === "portfolio_value";
   const exportHistory = history.account_source === "PARQET_EXPORT";
@@ -313,14 +319,20 @@ export function performanceWindow(
     (history.points.some((p) => p.covered_market_value != null) ||
       raw.some((p) => p.estimatedSince));
   const compareShadow =
-    shadow !== null && exportHistory && metric === "cumulative_return";
+    shadow !== null &&
+    exportHistory &&
+    (metric === "net_gain" ||
+      metric === "cumulative_return" ||
+      metric === "portfolio_value" ||
+      metric === "drawdown");
   const compareValues = compareCapital || compareSecurities || compareShadow;
   const comparisonValues = new Map<string, number>();
+  const capitalValues = new Map<string, number>();
   const cashValues = new Map<string, number>();
   if (compareCapital || compareShadow) {
     for (const point of history.account_points ?? []) {
       if (compareCapital && point.net_contributed_capital != null)
-        comparisonValues.set(point.day, Number(point.net_contributed_capital));
+        capitalValues.set(point.day, Number(point.net_contributed_capital));
       if (point.cash_balance != null)
         cashValues.set(point.day, Number(point.cash_balance));
     }
@@ -344,12 +356,18 @@ export function performanceWindow(
       confirmationDay,
       estimatedSince,
       time: Date.parse(day),
-      comparisonValue: comparisonValues.get(day) ?? null,
+      comparisonValue:
+        (compareCapital && !compareShadow
+          ? capitalValues
+          : comparisonValues
+        ).get(day) ?? null,
+      capitalValue: capitalValues.get(day) ?? null,
       cashBalance: cashValues.get(day) ?? null,
       value: amount === null ? null : Number(amount),
     }))
     .sort((left, right) => left.time - right.time);
-  const asOfTime = asOf ? Date.parse(asOf) : NaN;
+  // Period KPIs and exported-account charts share the last completed account day.
+  const asOfTime = asOf && !exportHistory ? Date.parse(asOf) : NaN;
   const end = Math.max(
     series.at(-1)?.time ?? 0,
     Number.isFinite(asOfTime) ? Math.floor(asOfTime / dayInMs) * dayInMs : 0,
@@ -366,14 +384,32 @@ export function performanceWindow(
     "5Y": yearsAgo(end, 5),
     All: series[0]?.time ?? end,
   };
-  const start = starts[period];
+  const start = exportHistory
+    ? Math.max(starts[period], series[0]?.time ?? end)
+    : starts[period];
   const visible = series.filter((point) => point.time >= start);
+  const curveColumn = metric === "drawdown" ? 1 : 0;
+  const periodData =
+    exportHistory &&
+    (metric === "drawdown" || metric === "cumulative_return") &&
+    periodKpis &&
+    Date.parse(periodKpis.start) === start &&
+    Date.parse(periodKpis.end) === end
+      ? periodKpis
+      : null;
+  const actualCurve = periodData?.actual_curve;
+  const shadowCurve = periodData?.shadow_curve;
+  const replayWindow =
+    periodData != null &&
+    periodData.actual_curve !== undefined &&
+    start > (series[0]?.time ?? end);
   const linkedReturn =
     tabFor(metric) === "cumulative_return" && metric !== "return_on_purchases";
   const rangeReturn = linkedReturn && period !== "All";
-  const prior = rangeReturn
-    ? series.find((point) => point.time === start - dayInMs)
-    : undefined;
+  const prior =
+    rangeReturn || replayWindow
+      ? series.find((point) => point.time === start - dayInMs)
+      : undefined;
   const base = prior?.value != null ? 1 + prior.value : 0;
   const baseline = Number.isFinite(base) && base > 0 ? prior : undefined;
   const firstObservation = series.find((point) => point.value !== null);
@@ -386,6 +422,7 @@ export function performanceWindow(
       firstObservation?.estimatedSince != null &&
       start <= Date.parse(firstObservation.estimatedSince));
   const missingReturnBaseline =
+    !replayWindow &&
     rangeReturn &&
     !baseline &&
     !includesOrigin &&
@@ -403,6 +440,11 @@ export function performanceWindow(
         )?.day
       : undefined;
   const windowPoints = visible.map((point) => {
+    if (replayWindow) {
+      const reading =
+        actualCurve?.[(point.time - start) / dayInMs]?.[curveColumn];
+      return { ...point, value: reading == null ? null : Number(reading) };
+    }
     if (!rangeReturn || point.value === null) return point;
     if (
       missingReturnBaseline ||
@@ -415,7 +457,12 @@ export function performanceWindow(
   const valued = windowPoints.filter(
     (p): p is typeof p & { value: number } => p.value !== null,
   );
-  const chartBaseline = valued.length ? baseline : undefined;
+  // A fresh window can have a verified opening NAV even when an older gap broke the lifetime index.
+  const chartBaseline = valued.length
+    ? replayWindow
+      ? prior
+      : baseline
+    : undefined;
   const datedPoints = chartBaseline
     ? [{ ...chartBaseline, value: 0 }, ...windowPoints]
     : windowPoints;
@@ -441,6 +488,29 @@ export function performanceWindow(
   const points = datedPoints.map((point) => {
     const shadowPoint = shadowPoints?.get(point.day);
     if (!compareShadow) return { ...point, shadowPoint };
+    if (replayWindow) {
+      const reading =
+        point.time < start
+          ? shadowCurve &&
+            shadowPoint?.portfolio_value != null &&
+            shadowCurve.some((pair) => pair[curveColumn] !== null)
+            ? "0"
+            : null
+          : shadowCurve?.[(point.time - start) / dayInMs]?.[curveColumn];
+      return {
+        ...point,
+        shadowPoint,
+        comparisonValue: reading == null ? null : Number(reading),
+      };
+    }
+    if (metric !== "cumulative_return") {
+      const amount = shadowPoint?.[metric];
+      return {
+        ...point,
+        shadowPoint,
+        comparisonValue: amount == null ? null : Number(amount),
+      };
+    }
     const shadowReturn = shadowPoint?.cumulative_return;
     const comparable =
       hasShadowReturns && shadowReturn != null
@@ -461,7 +531,10 @@ export function performanceWindow(
     duration ? (1000 * (time - plotStart)) / duration : 500;
   const latest = valued.at(-1);
   const lastRecorded =
-    latest ?? series.findLast((point) => point.value !== null);
+    latest ??
+    series.findLast(
+      (point) => (!replayWindow || point.time < start) && point.value !== null,
+    );
   const calendarDays = Math.round((end - start) / dayInMs) + 1;
   const trough =
     tabFor(metric) === "drawdown" && valued.length
@@ -471,9 +544,14 @@ export function performanceWindow(
   const amounts = [
     ...valued.map((p) => p.value),
     ...comparisonPoints.map((p) => p.comparisonValue!),
+    ...points.flatMap((p) => (p.capitalValue === null ? [] : [p.capitalValue])),
   ];
-  const min = Math.min(0, ...amounts);
-  const max = Math.max(0, ...amounts);
+  let min = 0;
+  let max = 0;
+  for (const amount of amounts) {
+    min = Math.min(min, amount);
+    max = Math.max(max, amount);
+  }
   const roughStep = (max - min) / 4;
   const magnitude = 10 ** Math.floor(Math.log10(roughStep || 1));
   const step =
@@ -525,6 +603,11 @@ export function performanceWindow(
     compareCapital,
     compareShadow,
     comparisonPaths,
+    capitalPaths:
+      compareCapital && compareShadow
+        ? plotPaths(points, "capitalValue", x, y, false)
+        : [],
+    latestCapital: points.findLast((p) => p.capitalValue !== null),
     latestComparison: comparisonPoints.at(-1),
     comparisonDays: comparisonPoints.length,
     estimatedDays: compareValues
@@ -532,7 +615,7 @@ export function performanceWindow(
       : 0,
     returnStart:
       linkedReturn && !chartBaseline ? firstObservation?.day : undefined,
-    returnBaseline: chartBaseline?.day,
+    returnBaseline: linkedReturn ? chartBaseline?.day : undefined,
     missingReturnBaseline,
     estimateRestart,
     lastRecorded,

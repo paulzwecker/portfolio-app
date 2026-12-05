@@ -133,6 +133,8 @@ def _write_permission_scope(
             for name in ("listings", "securities"):
                 permissions[name] = frozenset({"SELECT", "UPDATE"})
             for name in (
+                "holding_snapshots",
+                "holding_cash_positions",
                 "portfolio_activity_exports",
                 "portfolio_export_activities",
                 "holding_return_reviews",

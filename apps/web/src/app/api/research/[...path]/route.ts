@@ -163,6 +163,7 @@ import {
   isTransactionPage,
   isTransactionDetail,
   sameEditableDraft,
+  isExportCorrectionPreview,
   transactionKinds,
 } from "@/lib/transaction-history";
 import { webAccessRejection } from "@/lib/server-access";
@@ -398,8 +399,9 @@ function validWrite(path: string, data: unknown): boolean {
       data.id === path.split("/")[3].toLowerCase() &&
       data.portfolio_id === path.split("/")[1].toLowerCase()
     );
-  if (correctionPreviewPath.test(path) || activityPreviewPath.test(path))
-    return isActivityPreview(data);
+  if (correctionPreviewPath.test(path))
+    return isActivityPreview(data) || isExportCorrectionPreview(data);
+  if (activityPreviewPath.test(path)) return isActivityPreview(data);
   if (activitiesPath.test(path))
     return (
       isActivityReceipt(data) &&
@@ -1600,11 +1602,21 @@ async function proxy(request: Request, path: string[]) {
           409: "This transaction conflicts with a saved receipt or its preview changed. Check recent activity, then preview again.",
           422: "Check the booking date, currency, listing, gross amount, fees and taxes against your confirmation.",
         };
+        const currentBalanceError =
+          isRecord(data) &&
+          ((response.status === 409 &&
+            data.detail ===
+              "Portfolio balances changed. Refresh the booking form") ||
+            (response.status === 422 &&
+              data.detail === "Select one of the confirmed cash accounts"))
+            ? data.detail
+            : null;
         return Response.json(
           {
             detail:
-              messages[response.status] ||
-              "Activity is temporarily unavailable. Check your recent activity before retrying.",
+              currentBalanceError ??
+              (messages[response.status] ||
+                "Activity is temporarily unavailable. Check your recent activity before retrying."),
           },
           {
             status: messages[response.status] ? response.status : 503,
@@ -1679,8 +1691,8 @@ async function proxy(request: Request, path: string[]) {
             )))) ||
       (correctionPreviewPath.test(joined) &&
         (!isCorrectionPreviewRequest(submitted) ||
-          !isActivityPreview(data) ||
-          !sameActivityDraft(submitted.draft, data.draft))) ||
+          !(isActivityPreview(data) || isExportCorrectionPreview(data)) ||
+          !sameEditableDraft(submitted.draft, data.draft))) ||
       (correctionPath.test(joined) &&
         (!isCorrectionRequest(submitted) ||
           !isTransactionDetail(data) ||
@@ -1690,7 +1702,15 @@ async function proxy(request: Request, path: string[]) {
       (activityPreviewPath.test(joined) &&
         (!isActivityDraft(submitted) ||
           !isActivityPreview(data) ||
-          !sameActivityDraft(submitted, data.draft))) ||
+          !sameActivityDraft(
+            data.existing_id
+              ? {
+                  ...submitted,
+                  balance_snapshot_id: data.draft.balance_snapshot_id,
+                }
+              : submitted,
+            data.draft,
+          ))) ||
       (activitiesPath.test(joined) &&
         request.method === "POST" &&
         (!isActivityApproval(submitted) ||

@@ -4623,6 +4623,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   };
   const currentTime = "2026-10-10T12:00:00Z";
   const overview: Overview = {
+    applied_transaction_count: 0,
     portfolio: {
       id: portfolioId,
       name: "Long-term portfolio",
@@ -4924,7 +4925,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   ).toBeVisible();
   await expect(page.getByText("$1,100.00", { exact: true })).toBeVisible();
   await expect(page.getByText(/Portfolio value · USD/)).toBeVisible();
-  await page.getByText("Valuation details", { exact: false }).first().click();
+  await page.getByRole("button", { name: "Valuation details" }).click();
   await expect(page.getByText(/Holdings snapshot is 6 days old/)).toBeVisible();
   await expect(
     page.getByText("Strategic targets need investor review"),

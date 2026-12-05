@@ -219,7 +219,7 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
     .getByRole("navigation", { name: "Portfolio sections" })
     .getByRole("link", { name: "Overview", exact: true })
     .click();
-  await page.getByText("Valuation details", { exact: false }).first().click();
+  await page.getByRole("button", { name: "Valuation details" }).click();
   await page.getByRole("link", { name: "Review prices and FX" }).click();
   const panel = page.getByRole("region", {
     name: "Market data refresh",

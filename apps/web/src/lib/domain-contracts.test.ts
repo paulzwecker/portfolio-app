@@ -1488,6 +1488,25 @@ describe("domain display integrity", () => {
       }),
     ).toBe(true);
   });
+  it("keeps a posted cash overdraft visible without making the portfolio unavailable", () => {
+    expect(
+      isOverview({
+        ...overview,
+        valuation_status: "VALUED",
+        base_market_value: "100",
+        applied_transaction_count: 1,
+        cash_valuations: [
+          {
+            currency: "EUR",
+            balance: "-10.00",
+            base_market_value: "-10.00",
+            portfolio_weight: "-0.10",
+            valuation_status: "VALUED",
+          },
+        ],
+      }),
+    ).toBe(true);
+  });
   it("accepts quote and FX timing states without treating unknown close time as synchronous", () => {
     const position = {
       listing_id: id,

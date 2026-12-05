@@ -89,6 +89,32 @@ function fixture(positionCount = 22): Overview {
 }
 
 describe("Portfolio presentation data", () => {
+  it("uses booked shares even when the confirmed snapshot has different listings and quantities", () => {
+    const overview = fixture(3);
+    const retained = overview.companies[0].positions[0];
+    retained.quantity = "4";
+    overview.companies[1].positions = [];
+    const opened = {
+      ...overview.standalone_positions[0],
+      listing_id: uuid(30),
+      quantity: "3",
+    };
+    overview.standalone_positions.push(opened);
+    overview.applied_transaction_count = 3;
+
+    expect(
+      portfolioHoldingRows(overview).map(({ listingId, quantity }) => ({
+        listingId,
+        quantity,
+      })),
+    ).toEqual([
+      { listingId: retained.listing_id, quantity: "4" },
+      { listingId: uuid(3), quantity: "1" },
+      { listingId: uuid(30), quantity: "3" },
+    ]);
+    expect(overview.snapshot?.positions[0].quantity).toBe("2");
+  });
+
   it("renders every accepted listing position with its exact listing identity", () => {
     const overview = fixture(22);
     const rows = portfolioHoldingRows(overview);

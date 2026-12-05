@@ -100,10 +100,10 @@ import of the same source, map and cutoff reuses the accepted version. Distinct
 rows with identical amounts and dates remain distinct. A corrected export
 creates a new version while retaining the previous one for inspection.
 
-The Transactions page shows the same accepted rows as the charts. Each row
-retains its source reference. Approving a new booking after the import can
-correct an earlier date. The next complete export can absorb that booking
-without counting it twice.
+Transaction history shows the same effective rows as the charts and retains each
+row's source reference. A reviewed correction preserves the original export row.
+Approving a new booking after the import can correct an earlier date. The next
+complete export can absorb that booking without counting it twice.
 
 The dashboard reconstructs shares and cash from the original dated activities
 and subsequent journal bookings. For EUR-reported exports, its opening cash
@@ -125,7 +125,10 @@ occur across gaps can prevent a since-inception return from being established,
 even on a later date with complete prices. The dashboard identifies gaps and
 discloses quantity differences against a confirmed snapshot. A comparison with
 Parqet uses the same date, quote cutoff, cash scope and **TTWROR** selection.
-The annualized internal rate of return (IZF) has a different calculation.
+The performance cards summarize the selected period. Annualized internal rate
+of return (IZF) uses the dated external cash flows and the ending account value.
+Maximum drawdown captures the largest observed peak-to-trough decline in the
+period. Total dividends sums net cash dividends in the selected period.
 
 For EUR portfolios with recorded securities activity, Home and Portfolio reconstruct
 the securities charts on each read. Buys, sales, net dividends and share splits come
@@ -170,11 +173,13 @@ source inputs and should preserve the previous report for recovery.
 
 ### SPYY shadow benchmark
 
-Choose **Compare with SPYY** on the account Return chart. The benchmark replays
-the active EUR activity export and subsequent recorded bookings on each read.
-Its external deposits and withdrawals use the same dated EUR cash flows as
-the account. Both lines use the same time-weighted return convention and the
-same starting date for the selected period.
+Choose **Compare with SPYY** in Portfolio performance. The same selection adds
+the shadow portfolio to the four KPI cards and all five charts. The benchmark
+replays the active EUR activity export and subsequent recorded bookings on each
+read. Its external deposits and withdrawals use the same dated EUR cash flows
+as the account. Both returns use the same time-weighted convention and opening
+date for the selected period. SPYY accumulates income inside the fund, so it
+contributes no separate cash dividends to the shadow account.
 
 The simulation trades fractional SPYY shares at the verified Xetra EUR close.
 Trades booked on exchange holidays and weekends move to the next Xetra session.

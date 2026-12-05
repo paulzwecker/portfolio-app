@@ -1,6 +1,7 @@
 """Private transaction journal over original bookings and their append-only amendments."""
 
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
@@ -24,6 +25,11 @@ from portfolio_api.domain.models import (
     PortfolioTransactionCorrection,
 )
 from portfolio_api.domain.schemas import Contract, Currency, FixedDecimal, exact
+from portfolio_api.export_transaction_corrections import (
+    AdjustedExportActivity,
+    ExportBooking,
+    ExportCorrectionReview,
+)
 
 
 class HistoricBooking(Contract):
@@ -45,8 +51,8 @@ class HistoricBooking(Contract):
         return self
 
 
-EditableDraft = captures.ActivityDraft | HistoricBooking
-JournalDraft = EditableDraft | dict[str, object]
+EditableDraft = captures.ActivityDraft | HistoricBooking | ExportBooking
+JournalDraft = captures.ActivityDraft | HistoricBooking | dict[str, object]
 _EDITABLE: TypeAdapter[EditableDraft] = TypeAdapter(EditableDraft)
 
 
@@ -100,11 +106,11 @@ class CorrectionCreate(CorrectionPreview):
 
 
 def _canonical(draft: EditableDraft) -> dict[str, object]:
-    if not isinstance(draft, HistoricBooking):
+    if isinstance(draft, captures.Booking):
         return captures._canonical(draft)
     data = draft.model_dump(mode="json")
-    for field in ("amount", "quantity"):
-        number = data[field]
+    for field in ("amount", "quantity", "price", "gross_cash", "fees", "taxes"):
+        number = data.get(field)
         if isinstance(number, str) and "." in number:
             data[field] = number.rstrip("0").rstrip(".")
     return data
@@ -141,6 +147,17 @@ def _row(
 def _editable_row(
     pid: UUID, ident: UUID, revision: int, draft: EditableDraft, listing: c.LedgerListingRead | None
 ) -> TransactionRead:
+    if isinstance(draft, ExportBooking):
+        return _row(
+            pid,
+            ident,
+            "PARQET_EXPORT",
+            revision,
+            draft.model_dump(mode="json"),
+            listing,
+            draft.cash_effect,
+            draft.quantity_effect,
+        )
     if isinstance(draft, HistoricBooking):
         cash = None if draft.kind == "SPLIT" else draft.amount
         if cash is not None and draft.kind == "BUY":
@@ -155,7 +172,9 @@ def _editable_row(
     )
 
 
-def _imported(session: Session, pid: UUID, known: datetime) -> list[TransactionRead]:
+def _imported(
+    session: Session, pid: UUID, known: datetime, *, splits_since: date | None = None
+) -> list[TransactionRead]:
     # Reviews repeat cumulative history. Only the latest eligible review per listing is material.
     latest = (
         select(
@@ -164,6 +183,7 @@ def _imported(session: Session, pid: UUID, known: datetime) -> list[TransactionR
         .where(
             HoldingReturnReview.portfolio_id == pid,
             HoldingReturnReview.through <= known.date(),
+            *((HoldingReturnReview.through >= splits_since,) if splits_since else ()),
             HoldingReturnReview.recorded_at <= known,
         )
         .group_by(HoldingReturnReview.listing_id)
@@ -189,6 +209,8 @@ def _imported(session: Session, pid: UUID, known: datetime) -> list[TransactionR
             evidence = holding_return.Evidence.model_validate(row.evidence)
             ordinals: Counter[str] = Counter()
             for item in evidence.activities:
+                if splits_since and (item.kind != "SPLIT" or item.day < splits_since):
+                    continue
                 draft = HistoricBooking(
                     kind=item.kind,
                     booking_date=item.day,
@@ -244,8 +266,10 @@ def _accepted(session: Session, pid: UUID, known: datetime) -> list[TransactionR
     return result
 
 
-def _originals(session: Session, pid: UUID, known: datetime) -> dict[UUID, TransactionRead]:
-    rows = {r.id: r for r in _imported(session, pid, known)}
+def _originals(
+    session: Session, pid: UUID, known: datetime, *, splits_since: date | None = None
+) -> dict[UUID, TransactionRead]:
+    rows = {r.id: r for r in _imported(session, pid, known, splits_since=splits_since)}
     for capture in session.scalars(
         select(PortfolioActivityCapture).where(
             PortfolioActivityCapture.portfolio_id == pid,
@@ -307,9 +331,8 @@ def _archived_import(edit: PortfolioTransactionCorrection) -> TransactionRead:
 
 
 def native_transactions(
-    session: Session, portfolio_id: UUID, known: datetime
+    session: Session, portfolio_id: UUID, known: datetime, *, balances_since: date | None = None
 ) -> list[TransactionRead]:
-    rows = _originals(session, portfolio_id, known)
     edits = session.scalars(
         select(PortfolioTransactionCorrection)
         .where(
@@ -319,9 +342,16 @@ def native_transactions(
         .order_by(
             PortfolioTransactionCorrection.transaction_id, PortfolioTransactionCorrection.revision
         )
+    ).all()
+    # A correction can move an older source row into the current split interval.
+    edited_split = any(edit.draft.get("kind") == "SPLIT" for edit in edits)
+    rows = _originals(
+        session, portfolio_id, known, splits_since=None if edited_split else balances_since
     )
     for edit in edits:
         current = rows.get(edit.transaction_id)
+        if current is None and (balances_since is not None or "export_row" in edit.original_draft):
+            continue
         if current is None:
             current = _archived_import(edit)
         if current.source != "LEDGER":
@@ -362,48 +392,114 @@ def native_additions(
     return result
 
 
-def _export_transactions(
-    session: Session, receipt: PortfolioActivityExport, tid: UUID | None = None
-) -> list[TransactionRead]:
+def _export_history(
+    session: Session,
+    receipt: PortfolioActivityExport,
+    known: datetime,
+    tid: UUID | None = None,
+) -> list[tuple[PortfolioExportActivity, TransactionRead, TransactionRead, list[RevisionRead]]]:
     query = select(PortfolioExportActivity).where(PortfolioExportActivity.export_id == receipt.id)
     if tid is not None:
         query = query.where(PortfolioExportActivity.id == tid)
     activities = session.scalars(query).all()
+    if not activities:
+        return []
     listings = ledger._listing_identities(
         session, {r.listing_id for r in activities if r.listing_id}
     )
+    edits = session.scalars(
+        select(PortfolioTransactionCorrection)
+        .join(
+            PortfolioExportActivity,
+            PortfolioExportActivity.id == PortfolioTransactionCorrection.transaction_id,
+        )
+        .where(
+            PortfolioExportActivity.export_id == receipt.id,
+            PortfolioTransactionCorrection.portfolio_id == receipt.portfolio_id,
+            PortfolioTransactionCorrection.recorded_at <= known,
+            *((PortfolioExportActivity.id == tid,) if tid is not None else ()),
+        )
+        .order_by(PortfolioTransactionCorrection.revision)
+    )
+    by_id: dict[UUID, list[PortfolioTransactionCorrection]] = {}
+    for edit in edits:
+        by_id.setdefault(edit.transaction_id, []).append(edit)
     result = []
     for item in activities:
-        trade = item.kind in ("BUY", "SELL")
-        draft: dict[str, object] = {
-            "export_row": item.row_number,
-            "kind": item.kind,
-            "booking_date": item.booking_date.isoformat(),
-            "currency": item.currency,
-            "isin": item.identifier,
-            "listing_id": str(item.listing_id) if item.listing_id else None,
-            "gross_cash": format(item.amount, "f"),
-            "fees": format(item.fee, "f"),
-            "taxes": format(item.tax, "f"),
-            "quantity": format(item.shares, "f") if trade else None,
-            "price": format(item.price, "f") if trade else None,
-        }
-        quantity = (
-            item.shares if item.kind == "BUY" else item.shares.copy_negate() if trade else None
+        original = _editable_row(
+            receipt.portfolio_id,
+            item.id,
+            0,
+            ExportBooking.from_row(item),
+            listings.get(item.listing_id) if item.listing_id else None,
         )
+        current = original
+        revisions = []
+        for edit in by_id.get(item.id, []):
+            current = _amend(current, edit)
+            revisions.append(
+                RevisionRead(
+                    revision=edit.revision,
+                    recorded_at=edit.recorded_at,
+                    reason=edit.reason,
+                    draft=ExportBooking.model_validate(current.draft),
+                )
+            )
+        result.append((item, original, current, revisions))
+    return result
+
+
+def effective_export_activities(
+    session: Session, receipt: PortfolioActivityExport, known: datetime
+) -> Sequence[PortfolioExportActivity | AdjustedExportActivity]:
+    """Project reviewed changes for accounting without mutating an attached source row."""
+    changed = session.scalar(
+        select(PortfolioTransactionCorrection.id)
+        .join(
+            PortfolioExportActivity,
+            PortfolioExportActivity.id == PortfolioTransactionCorrection.transaction_id,
+        )
+        .where(
+            PortfolioExportActivity.export_id == receipt.id,
+            PortfolioTransactionCorrection.portfolio_id == receipt.portfolio_id,
+            PortfolioTransactionCorrection.recorded_at <= known,
+        )
+        .limit(1)
+    )
+    if changed is None:
+        return parqet_import.export_activities(session, receipt.id)
+    result: list[PortfolioExportActivity | AdjustedExportActivity] = []
+    for item, _, row, _ in _export_history(session, receipt, known):
+        if not row.revision:
+            result.append(item)
+            continue
+        draft = ExportBooking.model_validate(row.draft)
         result.append(
-            _row(
-                receipt.portfolio_id,
-                item.id,
-                "PARQET_EXPORT",
-                0,
-                draft,
-                listings.get(item.listing_id) if item.listing_id else None,
-                item.cash_effect,
-                quantity,
+            AdjustedExportActivity(
+                row_number=item.row_number,
+                booking_date=draft.booking_date,
+                effective_at=item.effective_at if draft.booking_date == item.booking_date else None,
+                kind=draft.kind,
+                asset_type=item.asset_type,
+                identifier=item.identifier,
+                listing_id=draft.listing_id,
+                currency=draft.currency,
+                shares=draft.quantity or Decimal(0),
+                price=draft.price or Decimal(0),
+                amount=draft.gross_cash,
+                fee=draft.fees,
+                tax=draft.taxes,
+                cash_effect=draft.cash_effect,
             )
         )
-    return result
+    return sorted(
+        result,
+        key=lambda row: (
+            row.booking_date,
+            row.effective_at or datetime.max.replace(tzinfo=UTC),
+            row.row_number,
+        ),
+    )
 
 
 def transactions(session: Session, portfolio_id: UUID) -> list[TransactionRead]:
@@ -411,9 +507,9 @@ def transactions(session: Session, portfolio_id: UUID) -> list[TransactionRead]:
     receipt = parqet_import.latest_export(session, portfolio_id, known)
     if receipt is None:
         return native_transactions(session, portfolio_id, known)
-    return _export_transactions(session, receipt) + native_additions(
-        session, portfolio_id, receipt, known=known
-    )
+    return [
+        current for _, _, current, _ in _export_history(session, receipt, known)
+    ] + native_additions(session, portfolio_id, receipt, known=known)
 
 
 def page(session: Session, pid: UUID, limit: int, offset: int, kind: str | None) -> TransactionPage:
@@ -443,9 +539,11 @@ def detail(session: Session, pid: UUID, tid: UUID) -> TransactionDetail:
             .where(PortfolioActivityExport.portfolio_id == pid, PortfolioExportActivity.id == tid)
         )
         if owner is not None:
-            (row,) = _export_transactions(session, owner, tid)
+            [(_, original_row, row, history)] = _export_history(session, owner, known, tid)
             row.source_superseded = owner.id != receipt.id
-            return TransactionDetail(**row.model_dump(), original=row.draft, revisions=[])
+            return TransactionDetail(
+                **row.model_dump(), original=original_row.draft, revisions=history
+            )
     original = _originals(session, pid, known).get(tid)
     edits = session.scalars(
         select(PortfolioTransactionCorrection)
@@ -500,16 +598,12 @@ def detail(session: Session, pid: UUID, tid: UUID) -> TransactionDetail:
 
 def _check(
     session: Session, current: TransactionDetail, value: CorrectionPreview, *, lock: bool
-) -> captures.CaptureReview | None:
+) -> captures.CaptureReview | ExportCorrectionReview | None:
     from portfolio_api.activity_duplicates import ensure_no_correction_duplicate
 
     if current.source_superseded:
         raise services.DomainError(
             "This transaction was removed from the latest broker review", status=409
-        )
-    if current.source == "PARQET_EXPORT":
-        raise services.DomainError(
-            "Correct this row in the source export and import the new version", status=409
         )
     if current.source == "LEDGER":
         raise services.DomainError(
@@ -520,6 +614,40 @@ def _check(
             "This transaction was edited. Reopen its current version", status=409
         )
     draft = value.draft
+    if isinstance(draft, ExportBooking):
+        if current.source != "PARQET_EXPORT":
+            raise services.DomainError("Keep the original booking source", status=409)
+        prior = ExportBooking.model_validate(current.draft)
+        if (draft.export_row, draft.isin, draft.listing_id) != (
+            prior.export_row,
+            prior.isin,
+            prior.listing_id,
+        ):
+            raise services.DomainError("Keep the export row and security identity", status=422)
+        if draft.booking_date > datetime.now(timezone(timedelta(hours=14))).date():
+            raise services.DomainError("A future booking cannot be recorded as settled", status=422)
+        if _canonical(draft) == _canonical(prior):
+            raise services.DomainError(
+                "Change at least one booking field before saving", status=422
+            )
+        ensure_no_correction_duplicate(
+            session,
+            current.portfolio_id,
+            current.id,
+            draft,
+            transactions(session, current.portfolio_id),
+        )
+        return ExportCorrectionReview(
+            draft=draft,
+            review_sha256=ledger._digest([current.version_sha256, _canonical(draft)]),
+            listing=current.listing,
+            cash_effect=draft.cash_effect,
+            quantity_effect=draft.quantity_effect,
+        )
+    if current.source == "PARQET_EXPORT":
+        raise services.DomainError(
+            "Use the original export row to review this correction", status=409
+        )
     if current.source == "CAPTURE":
         active = parqet_import.latest_export(session, current.portfolio_id)
         if active is not None and draft.booking_date <= active.through:
@@ -544,8 +672,15 @@ def _check(
         if isinstance(current.draft, (dict, HistoricBooking)) or (
             draft.source_sha256,
             draft.source_method,
-        ) != (current.draft.source_sha256, current.draft.source_method):
+            draft.balance_snapshot_id,
+        ) != (
+            current.draft.source_sha256,
+            current.draft.source_method,
+            current.draft.balance_snapshot_id,
+        ):
             raise services.DomainError("Keep the original booking source and method", status=422)
+        if draft.balance_snapshot_id is not None and draft.currency != current.draft.currency:
+            captures.require_settlement_account(session, draft.balance_snapshot_id, draft.currency)
         review = captures.review_draft(session, current.portfolio_id, draft, lock=lock)
     if not isinstance(current.draft, dict) and _canonical(draft) == _canonical(current.draft):
         raise services.DomainError("Change at least one booking field before saving", status=422)
@@ -561,9 +696,11 @@ def _check(
 
 def preview_correction(
     session: Session, pid: UUID, tid: UUID, value: CorrectionPreview
-) -> captures.CapturePreview:
+) -> captures.CapturePreview | ExportCorrectionReview:
     current = detail(session, pid, tid)
     review = _check(session, current, value, lock=False)
+    if isinstance(review, ExportCorrectionReview):
+        return review
     if review is None:
         raise services.DomainError(
             "Only capture corrections use a broker booking preview", status=422
@@ -577,7 +714,10 @@ def correct(session: Session, pid: UUID, tid: UUID, value: CorrectionCreate) -> 
     services.portfolio(session, pid, lock=True)
     current = detail(session, pid, tid)
     if current.revisions and value.expected_version_sha256 != current.version_sha256:
-        previous = current.revisions[-2].draft if len(current.revisions) > 1 else current.original
+        previous: JournalDraft = current.original
+        if len(current.revisions) > 1:
+            prior = current.revisions[-2].draft
+            previous = prior.model_dump(mode="json") if isinstance(prior, ExportBooking) else prior
         if (
             _version(pid, tid, current.source, current.revision - 1, previous)
             == value.expected_version_sha256
@@ -587,6 +727,8 @@ def correct(session: Session, pid: UUID, tid: UUID, value: CorrectionCreate) -> 
             == (
                 None
                 if isinstance(value.draft, HistoricBooking)
+                else ledger._digest([value.expected_version_sha256, _canonical(value.draft)])
+                if isinstance(value.draft, ExportBooking)
                 else captures._review(pid, value.draft, current.listing).review_sha256
             )
         ):

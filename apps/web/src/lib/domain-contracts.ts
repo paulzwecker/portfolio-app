@@ -3343,13 +3343,86 @@ type GainHistoryResponse = components["schemas"]["GainHistory"];
 type HistorySourceFields = "securities_source" | "has_published_securities";
 export type GainHistory = Omit<
   GainHistoryResponse,
-  HistorySourceFields | "shadow_benchmark"
+  HistorySourceFields | "shadow_benchmark" | "period_kpis"
 > &
   Partial<Pick<GainHistoryResponse, HistorySourceFields>> & {
     shadow_benchmark?: unknown;
+    period_kpis?: unknown;
   };
 
 export type ShadowBenchmark = components["schemas"]["ShadowBenchmark"];
+
+type PeriodKpis = NonNullable<GainHistoryResponse["period_kpis"]>[number];
+export type PerformanceMetrics = PeriodKpis["actual"];
+
+const finiteDecimal = (v: unknown) =>
+  signedDecimal(v) && Number.isFinite(Number(v));
+const isPerformanceMetrics = (v: unknown): v is PerformanceMetrics =>
+  isRecord(v) &&
+  [v.ttwror, v.annualized_irr, v.max_drawdown, v.net_dividends].every(
+    (amount) => amount === null || finiteDecimal(amount),
+  ) &&
+  (v.ttwror === null || Number(v.ttwror) >= -1) &&
+  (v.max_drawdown === null ||
+    (Number(v.max_drawdown) >= -1 && Number(v.max_drawdown) <= 0));
+
+function readKpiCurve(
+  value: unknown,
+  length: number,
+): PeriodKpis["actual_curve"] {
+  if (!Array.isArray(value) || value.length !== length) return null;
+  if (
+    !value.every(
+      (pair) =>
+        Array.isArray(pair) &&
+        pair.length === 2 &&
+        (pair[0] === null ||
+          (finiteDecimal(pair[0]) && Number(pair[0]) >= -1)) &&
+        (pair[1] === null ||
+          (finiteDecimal(pair[1]) &&
+            Number(pair[1]) >= -1 &&
+            Number(pair[1]) <= 0)),
+    )
+  )
+    return null;
+  return value as NonNullable<PeriodKpis["actual_curve"]>;
+}
+
+export function readPeriodKpis(
+  value: unknown,
+  period: PeriodKpis["period"],
+): PeriodKpis | null {
+  if (!Array.isArray(value)) return null;
+  const rows = value.filter((row) => isRecord(row) && row.period === period);
+  if (rows.length !== 1) return null;
+  const row: unknown = rows[0];
+  if (
+    !isRecord(row) ||
+    typeof row.start !== "string" ||
+    typeof row.end !== "string" ||
+    !dateOnly(row.start) ||
+    !dateOnly(row.end) ||
+    !timestamp(row.start) ||
+    !timestamp(row.end) ||
+    row.start > row.end ||
+    !isPerformanceMetrics(row.actual)
+  )
+    return null;
+  const days = (Date.parse(row.end) - Date.parse(row.start)) / 86_400_000 + 1;
+  return {
+    ...(row.actual_curve !== undefined && {
+      actual_curve: readKpiCurve(row.actual_curve, days),
+    }),
+    ...(row.shadow_curve !== undefined && {
+      shadow_curve: readKpiCurve(row.shadow_curve, days),
+    }),
+    period,
+    start: row.start,
+    end: row.end,
+    actual: row.actual,
+    shadow: isPerformanceMetrics(row.shadow) ? row.shadow : null,
+  };
+}
 
 export function readShadowBenchmark(value: unknown): ShadowBenchmark | null {
   if (
@@ -3378,6 +3451,13 @@ export function readShadowBenchmark(value: unknown): ShadowBenchmark | null {
           amount === null ||
           (nullableDecimal(amount) && Number.isFinite(Number(amount))),
       ) ||
+      [point.net_gain, point.net_dividends].some(
+        (amount) => amount != null && !finiteDecimal(amount),
+      ) ||
+      (point.drawdown != null &&
+        (!finiteDecimal(point.drawdown) ||
+          Number(point.drawdown) < -1 ||
+          Number(point.drawdown) > 0)) ||
       !nullableSignedDecimal(point.cumulative_return) ||
       (point.cumulative_return !== null &&
         (!Number.isFinite(Number(point.cumulative_return)) ||
@@ -3488,6 +3568,13 @@ export function isGainHistory(v: unknown): v is GainHistory | null {
 export function isOverview(v: unknown): v is Overview {
   if (!isRecord(v)) return false;
   if (
+    v.applied_transaction_count !== undefined &&
+    (typeof v.applied_transaction_count !== "number" ||
+      !Number.isSafeInteger(v.applied_transaction_count) ||
+      v.applied_transaction_count < 0)
+  )
+    return false;
+  if (
     isSnapshotRead(v.snapshot) &&
     v.snapshot.source?.startsWith("portfolio-ledger-publication-v1:") &&
     (!isRecord(v.holdings_authority) ||
@@ -3548,7 +3635,7 @@ export function isOverview(v: unknown): v is Overview {
       "INCOMPLETE_PRICE_COVERAGE",
       "INCOMPLETE_FX_COVERAGE",
     ].includes(v.valuation_status as string) &&
-    nullableDecimal(v.base_market_value) &&
+    nullableSignedDecimal(v.base_market_value) &&
     string(v.valuation_currency) &&
     array(v.companies, isCompanyPortfolioContext) &&
     array(v.standalone_positions, isPosition) &&
@@ -3557,10 +3644,10 @@ export function isOverview(v: unknown): v is Overview {
       (cash) =>
         isRecord(cash) &&
         string(cash.currency) &&
-        nullableDecimal(cash.balance) &&
-        nullableDecimal(cash.base_market_value) &&
+        nullableSignedDecimal(cash.balance) &&
+        nullableSignedDecimal(cash.base_market_value) &&
         (cash.portfolio_weight === undefined ||
-          nullableDecimal(cash.portfolio_weight)) &&
+          nullableSignedDecimal(cash.portfolio_weight)) &&
         (cash.fx_rate === undefined || nullableDecimal(cash.fx_rate)) &&
         (cash.fx_effective_at === undefined ||
           cash.fx_effective_at === null ||

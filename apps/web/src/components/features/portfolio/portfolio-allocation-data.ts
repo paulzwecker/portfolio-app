@@ -1,6 +1,6 @@
 import { companyResearchHref } from "../company/company-navigation";
 import type { Overview } from "@/lib/domain-contracts";
-import { currency, nullableNumber } from "./portfolio-data";
+import { currency, nullableNumber, portfolioPositions } from "./portfolio-data";
 
 type ExposureItem = {
   key: string;
@@ -15,7 +15,7 @@ type ExposureItem = {
 
 export function allocationItems(overview: Overview): ExposureItem[] {
   const heldListings = new Set(
-    overview.snapshot?.positions.map((position) => position.listing_id),
+    portfolioPositions(overview).map((position) => position.listing_id),
   );
   const companies: ExposureItem[] = overview.companies
     .filter((row) =>

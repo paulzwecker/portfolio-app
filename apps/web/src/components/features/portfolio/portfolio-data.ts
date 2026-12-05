@@ -32,7 +32,17 @@ export type PortfolioHoldingRow = {
   allocationStatus: string | null;
 };
 
-/** Join accepted snapshot rows to canonical listing valuation context by listing ID. */
+export function portfolioPositions(overview: Overview) {
+  if ((overview.applied_transaction_count ?? 0) > 0) {
+    return [
+      ...overview.companies.flatMap(({ positions }) => positions),
+      ...overview.standalone_positions,
+    ];
+  }
+  return overview.snapshot?.positions ?? [];
+}
+
+/** Join observed or projected positions to the exact listing's valuation context. */
 export function portfolioHoldingRows(
   overview: Overview,
 ): PortfolioHoldingRow[] {
@@ -55,12 +65,12 @@ export function portfolioHoldingRows(
     ]),
   );
 
-  return (overview.snapshot?.positions ?? []).map((snapshotPosition) => {
-    const context = contextByListing.get(snapshotPosition.listing_id);
+  return portfolioPositions(overview).map((holding) => {
+    const context = contextByListing.get(holding.listing_id);
     const position = context?.position;
     return {
       reviewedReturn: position?.reviewed_return,
-      listingId: snapshotPosition.listing_id,
+      listingId: holding.listing_id,
       companyId: context?.company?.company.id ?? null,
       companyName: context
         ? (context.company?.company.name ?? "Standalone security")
@@ -69,7 +79,7 @@ export function portfolioHoldingRows(
       ticker: position?.ticker ?? null,
       venue: position?.venue ?? null,
       listingCurrency: position?.currency ?? null,
-      quantity: snapshotPosition.quantity,
+      quantity: holding.quantity,
       latestPrice: position?.latest_price ?? null,
       valuationPriceBasis: position?.valuation_price_basis ?? null,
       priceProvider: position?.price_provider ?? null,

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, History, Pencil } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
@@ -19,7 +19,6 @@ import {
 import { CashEffect } from "./activity-capture-receipt";
 import { TransactionEditor } from "./transaction-editor";
 import { TransactionFields } from "./transaction-fields";
-export { ReceiptRow, CashEffect } from "./activity-capture-receipt";
 
 function sourceLabel(row: Transaction) {
   if (row.source === "PARQET_EXPORT") return "Parqet export";
@@ -137,11 +136,6 @@ function TransactionInspection({
               Source superseded. This historical version is excluded from
               current performance.
             </p>
-          ) : data.source === "PARQET_EXPORT" ? (
-            <p className="text-sm text-muted-foreground">
-              Read-only export row. A new full Parqet export can replace this
-              booking.
-            </p>
           ) : data.source === "LEDGER" ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
@@ -194,7 +188,6 @@ function TransactionInspection({
 }
 
 export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
-  const section = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState(0);
   const [kind, setKind] = useState("");
   const [active, setActive] = useState<string | null>(null);
@@ -209,39 +202,17 @@ export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
       (kind ? "&kind=" + kind : ""),
     isTransactionPage,
   );
-  const firstScroll = useRef(false);
-  useEffect(() => {
-    if (
-      !firstScroll.current &&
-      window.location.hash === "#transaction-history" &&
-      section.current
-    ) {
-      section.current.scrollIntoView({ block: "start" });
-      firstScroll.current = true;
-    }
-  }, [history.data]);
   function page(value: number) {
     setActive(null);
     setOffset(value);
   }
   return (
     <section
-      ref={section}
       id="transaction-history"
-      aria-labelledby="transaction-history-heading"
+      aria-label="Transaction history"
       className="scroll-mt-5 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id="transaction-history-heading"
-          className="flex items-center gap-2 text-xl font-semibold tracking-tight"
-        >
-          <History
-            className="size-5 text-muted-foreground"
-            aria-hidden="true"
-          />
-          Transaction history
-        </h2>
         <select
           aria-label="Filter by transaction type"
           value={kind}

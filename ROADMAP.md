@@ -1,13 +1,15 @@
 # Capability roadmap and execution ledger
 
-The portfolio workspace review starts with a single Overview. The root route
-leads there, and the allocation card, five performance charts and economic
-exposure share that tab. The next review covers the remaining portfolio tabs in
-the same branch. [Portfolio dashboard](docs/portfolio-dashboard.md)
+The portfolio workspace opens on Overview. The snapshot card keeps pricing and
+valuation evidence behind its information button. Period KPIs and all five
+performance charts share the optional SPYY comparison. The full-width exposure
+panel switches between country, primary business and planned product exposure.
+[Portfolio dashboard](docs/portfolio-dashboard.md)
 
-Overview also provides an optional SPYY return comparison from the dated
-activity history. Cash-capped purchases and ETF sales that fund withdrawals
-are shown in the selected window. [SPYY shadow benchmark](docs/portfolio-dashboard.md#spyy-shadow-benchmark)
+Add transaction and Transaction history have dedicated pages. Trade entry derives
+the remaining value from two of quantity, gross amount and unit price. The
+settlement currency selects the account affected by the booking, while history
+keeps the original source and reviewed corrections available.
 
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.

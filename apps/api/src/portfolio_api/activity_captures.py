@@ -1,7 +1,7 @@
 """Private, explicitly approved broker booking receipts. Balances have separate ownership."""
 
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -26,6 +26,7 @@ class Booking(Contract):
     source_sha256: Digest
     source_method: Literal["SCREENSHOT", "MANUAL"] = "SCREENSHOT"
     account_label: Label
+    balance_snapshot_id: UUID | None = None
     broker_reference: Label | None = None
     booking_date: date
     currency: Currency
@@ -119,6 +120,8 @@ class CaptureHistory(Contract):
 
 def _canonical(draft: ActivityDraft) -> dict[str, object]:
     result = draft.model_dump(mode="json")
+    if draft.balance_snapshot_id is None:
+        result.pop("balance_snapshot_id")
     if isinstance(draft, TradeBooking) and not draft.settlement_currency_confirmed:
         result.pop("settlement_currency_confirmed")
     # Existing screenshot receipts predate this field. Retain their persisted hash.
@@ -142,6 +145,7 @@ def _booking_digest(draft: ActivityDraft) -> str:
     fields = _canonical(draft)
     fields.pop("settlement_currency_confirmed", None)
     for key in (
+        "balance_snapshot_id",
         "source_sha256",
         "source_method",
         "broker_reference",
@@ -253,6 +257,20 @@ def review_draft(
     return _review(portfolio_id, draft, listing)
 
 
+def require_settlement_account(session: Session, snapshot_id: UUID, currency: str) -> None:
+    from portfolio_api.domain.models import CashPosition
+
+    if (
+        session.scalar(
+            select(CashPosition.id).where(
+                CashPosition.snapshot_id == snapshot_id, CashPosition.currency == currency
+            )
+        )
+        is None
+    ):
+        raise services.DomainError("Select one of the confirmed cash accounts", status=422)
+
+
 def preview_capture(
     session: Session, portfolio_id: UUID, draft: ActivityDraft, *, lock: bool = False
 ) -> CapturePreview:
@@ -265,7 +283,11 @@ def preview_capture(
     )
     if exact:
         receipt = _receipt(exact)
-        if _canonical(draft) != _canonical(receipt.draft):
+        incoming = _canonical(draft)
+        approved = _canonical(receipt.draft)
+        incoming.pop("balance_snapshot_id", None)
+        approved.pop("balance_snapshot_id", None)
+        if incoming != approved:
             raise services.DomainError(
                 "This source already has a different approved booking", status=409
             )
@@ -275,6 +297,19 @@ def preview_capture(
             possible_duplicate_id=None,
         )
 
+    if draft.balance_snapshot_id is not None:
+        from portfolio_api.domain import queries
+
+        anchor = queries.current_holdings_snapshot(session, portfolio_id, datetime.now(UTC))
+        if (
+            anchor is None
+            or anchor.id != draft.balance_snapshot_id
+            or anchor.completeness != "COMPLETE"
+        ):
+            raise services.DomainError(
+                "Portfolio balances changed. Refresh the booking form", status=409
+            )
+        require_settlement_account(session, anchor.id, draft.currency)
     review = review_draft(session, portfolio_id, draft, lock=lock)
     reference = _reference_digest(draft)
     same_reference = (
@@ -286,7 +321,13 @@ def preview_capture(
         original = _receipt(same_reference)
         reviewed = _canonical(draft)
         stored = _canonical(original.draft)
-        for key in ("account_label", "source_sha256", "source_method", "broker_reference"):
+        for key in (
+            "account_label",
+            "source_sha256",
+            "source_method",
+            "broker_reference",
+            "balance_snapshot_id",
+        ):
             reviewed.pop(key, None)
             stored.pop(key, None)
         if reviewed != stored:

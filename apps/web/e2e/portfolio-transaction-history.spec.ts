@@ -84,7 +84,9 @@ test("inspect without writes and correct a historical deposit to a withdrawal", 
     return r.fulfill({ json: detail() });
   });
   await page.goto(
-    "/portfolio/activity?portfolio=" + portfolio.id + "#transaction-history",
+    "/portfolio/transactions?portfolio=" +
+      portfolio.id +
+      "#transaction-history",
   );
   const history = page.getByRole("region", { name: "Transaction history" });
   await expect(history.getByText("+48.25 EUR")).toBeVisible();
@@ -168,7 +170,7 @@ test("imported bookings preserve their identity and stop on a conflicting correc
     writes.push(r.request().postDataJSON());
     return r.fulfill({ status: 409, json: { detail: "Conflict" } });
   });
-  await page.goto("/portfolio/activity?portfolio=" + portfolio.id);
+  await page.goto("/portfolio/transactions?portfolio=" + portfolio.id);
   const history = page.getByRole("region", { name: "Transaction history" });
   await history.getByRole("button", { name: /^Inspect Buy/ }).click();
   await history.getByRole("button", { name: "Edit transaction" }).click();
@@ -196,7 +198,7 @@ test("imported bookings preserve their identity and stop on a conflicting correc
   ).toBeVisible();
   expect(writes).toHaveLength(1);
 });
-test("inspect immutable export bookings, unmapped securities and filtered cash interest", async ({
+test("correct a source-linked export booking and filter cash interest", async ({
   page,
 }) => {
   const { portfolio } = portfolioFixture();
@@ -247,23 +249,62 @@ test("inspect immutable export bookings, unmapped securities and filtered cash i
   await page.route(base + "/activity-captures**", (r) =>
     r.fulfill({ json: { items: [], has_more: false } }),
   );
+  let corrected: typeof buy.draft | null = null;
   await page.route(base + "/transactions**", (r) => {
-    expect(r.request().method()).toBe("GET");
     const url = new URL(r.request().url());
+    const detail = () => ({
+      ...buy,
+      original: buy.draft,
+      draft: corrected ?? buy.draft,
+      cash_effect: corrected ? "-34.75" : buy.cash_effect,
+      version_sha256: (corrected ? "b" : "a").repeat(64),
+      revision: corrected ? 1 : 0,
+      revisions: corrected
+        ? [
+            {
+              revision: 1,
+              reason: "Updated booking fees",
+              recorded_at: "2026-12-01T10:00:00Z",
+              draft: corrected,
+            },
+          ]
+        : [],
+    });
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON();
+      expect(body.draft).toEqual({ ...buy.draft, fees: "0.75" });
+      if (url.pathname.endsWith("/preview"))
+        return r.fulfill({
+          json: {
+            draft: body.draft,
+            review_sha256: "d".repeat(64),
+            listing: null,
+            cash_effect: "-34.75",
+            quantity_effect: "2",
+            existing_id: null,
+            possible_duplicate_id: null,
+          },
+        });
+      expect(body.expected_review_sha256).toBe("d".repeat(64));
+      corrected = body.draft;
+      return r.fulfill({ json: detail() });
+    }
     const row = [buy, interest].find((b) => url.pathname.endsWith("/" + b.id));
     return r.fulfill({
       json: row
-        ? { ...row, original: row.draft, revisions: [] }
+        ? row.id === buy.id
+          ? detail()
+          : { ...row, original: row.draft, revisions: [] }
         : {
             items:
               url.searchParams.get("kind") === "INTEREST"
                 ? [interest]
-                : [buy, interest],
+                : [detail(), interest],
             has_more: false,
           },
     });
   });
-  await page.goto("/portfolio/activity?portfolio=" + portfolio.id);
+  await page.goto("/portfolio/transactions?portfolio=" + portfolio.id);
   const history = page.getByRole("region", { name: "Transaction history" });
   await history
     .getByRole("button", { name: /Inspect Buy · ZZ0000000001/ })
@@ -271,10 +312,17 @@ test("inspect immutable export bookings, unmapped securities and filtered cash i
   await expect(history.getByText("Unit price")).toBeVisible();
   await expect(history.getByText("17 EUR")).toBeVisible();
   await expect(history.getByText("0.5 EUR")).toBeVisible();
-  await expect(history.getByText(/Read-only export row/)).toBeVisible();
+  await history.getByRole("button", { name: "Edit transaction" }).click();
+  await history
+    .getByLabel("Reason for correction")
+    .fill("Updated booking fees");
+  await history.getByLabel("Fees · EUR", { exact: true }).fill("0.75");
+  await history.getByRole("button", { name: "Review changes" }).click();
+  await expect(history.getByText("−34.75 EUR")).toBeVisible();
+  await history.getByRole("button", { name: "Save correction" }).click();
   await expect(
-    history.getByRole("button", { name: "Edit transaction" }),
-  ).toHaveCount(0);
+    history.getByText(/Correction saved · Revision 1/),
+  ).toBeVisible();
   await history
     .getByRole("combobox", { name: "Filter by transaction type" })
     .selectOption("INTEREST");

@@ -64,6 +64,24 @@ it("checks all reviewed draft fields, the approval digest and portfolio on respo
   for (const [response, body, parts, status] of [
     [preview, draft, [...path, "preview"], 200],
     [
+      preview,
+      { ...draft, balance_snapshot_id: portfolio },
+      [...path, "preview"],
+      503,
+    ],
+    [
+      { ...preview, existing_id: record },
+      { ...draft, balance_snapshot_id: portfolio },
+      [...path, "preview"],
+      200,
+    ],
+    [
+      { ...preview, existing_id: record },
+      { ...draft, balance_snapshot_id: portfolio, amount: "99" },
+      [...path, "preview"],
+      503,
+    ],
+    [
       { ...preview, draft: { ...review.draft, source_method: "SCREENSHOT" } },
       draft,
       [...path, "preview"],

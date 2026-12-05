@@ -32,30 +32,74 @@ export function transactionFields(
   };
 }
 
-// A manual trade's suggested booked amount uses exact base-ten arithmetic.
-// The user can switch to the broker's booked gross when its rounding differs.
-export function tradeGross(
-  units: string,
-  price: string,
-  currency: string,
-): string {
-  const parts = [units, price].map((value) =>
-    /^(\d+)(?:[.,](\d{1,10}))?$/.exec(value.trim()),
-  );
-  const [a, b] = parts;
-  if (!a || !b || !/^[A-Z]{3}$/.test(currency)) return "";
+// The API accepts 18 whole and 10 fractional digits. Keep exact decimal
+// operands throughout, including when a share quantity is derived by division.
+function positiveDecimal(value: string) {
+  const match = /^(\d*)(?:[.,](\d{1,10}))?$/.exec(value.trim());
+  if (!match) return null;
+  const whole = (match[1] || "0").replace(/^0+(?=\d)/, "");
+  const fraction = match[2] ?? "";
+  if (whole.length > 18 || !/[1-9]/.test(whole + fraction)) return null;
+  return { units: BigInt(whole + fraction), scale: fraction.length };
+}
+
+function roundedDivision(
+  numerator: bigint,
+  denominator: bigint,
+  places: number,
+) {
+  const scaled = numerator * BigInt(10) ** BigInt(places);
+  const rounded =
+    (scaled * BigInt(2) + denominator) / (denominator * BigInt(2));
+  if (rounded === BigInt(0)) return "";
+  const digits = rounded.toString().padStart(places + 1, "0");
+  if (digits.length - places > 18) return "";
+  return places
+    ? digits.slice(0, -places) + "." + digits.slice(-places)
+    : digits;
+}
+
+export function tradeGross(units: string, price: string, currency: string) {
+  const shares = positiveDecimal(units),
+    cost = positiveDecimal(price);
+  if (!shares || !cost || !/^[A-Z]{3}$/.test(currency)) return "";
   const places =
     new Intl.NumberFormat("en", {
       style: "currency",
       currency,
     }).resolvedOptions().maximumFractionDigits ?? 2;
-  const scale = (a[2]?.length ?? 0) + (b[2]?.length ?? 0);
-  const product = BigInt(a[1] + (a[2] ?? "")) * BigInt(b[1] + (b[2] ?? ""));
-  const factor = BigInt(10) ** BigInt(Math.abs(scale - places));
-  const minor =
-    scale > places ? (product + factor / BigInt(2)) / factor : product * factor;
-  const digits = minor.toString().padStart(places + 1, "0");
-  return places
-    ? digits.slice(0, -places) + "." + digits.slice(-places)
-    : digits;
+  return roundedDivision(
+    shares.units * cost.units,
+    BigInt(10) ** BigInt(shares.scale + cost.scale),
+    places,
+  );
+}
+
+export function tradeInputs(
+  quantity: string,
+  gross: string,
+  price: string,
+  currency: string,
+) {
+  const fields = { quantity, gross, price };
+  const names = ["quantity", "gross", "price"] as const;
+  const missing = names.filter((field) => fields[field].trim() === "");
+  if (missing.length !== 1) return { ...fields, calculated: null };
+  const field = missing[0];
+  let calculatedValue: string;
+  if (field === "gross")
+    calculatedValue = tradeGross(quantity, price, currency);
+  else {
+    const total = positiveDecimal(gross);
+    const divisor = positiveDecimal(field === "price" ? quantity : price);
+    if (!total || !divisor) return { ...fields, calculated: null };
+    calculatedValue = roundedDivision(
+      total.units * BigInt(10) ** BigInt(divisor.scale),
+      divisor.units * BigInt(10) ** BigInt(total.scale),
+      10,
+    ).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
+  }
+  return calculatedValue
+    ? { ...fields, [field]: calculatedValue, calculated: field }
+    : { ...fields, calculated: null };
 }

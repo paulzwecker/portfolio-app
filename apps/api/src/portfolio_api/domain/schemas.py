@@ -303,6 +303,9 @@ class AccountPerformancePoint(Contract):
 
 
 class ShadowBenchmarkPoint(Contract):
+    net_gain: FixedDecimal | None = None
+    drawdown: FixedDecimal | None = None
+    net_dividends: FixedDecimal | None = None
     day: date
     portfolio_value: FixedDecimal | None
     cash_balance: FixedDecimal | None
@@ -317,7 +320,29 @@ class ShadowBenchmark(Contract):
     issues: list[str]
 
 
+PerformancePeriod = Literal["Week", "Month", "MTD", "YTD", "1Y", "2Y", "3Y", "5Y", "All"]
+
+
+class PeriodMetrics(Contract):
+    ttwror: FixedDecimal | None
+    annualized_irr: FixedDecimal | None
+    max_drawdown: FixedDecimal | None
+    net_dividends: FixedDecimal | None
+
+
+class PortfolioPeriodKpis(Contract):
+    period: PerformancePeriod
+    start: date
+    end: date
+    actual: PeriodMetrics
+    shadow: PeriodMetrics | None
+    # Position i represents start + i days. An inception window reuses daily history.
+    actual_curve: list[tuple[FixedDecimal | None, FixedDecimal | None]] | None = None
+    shadow_curve: list[tuple[FixedDecimal | None, FixedDecimal | None]] | None = None
+
+
 class GainHistory(Contract):
+    period_kpis: list[PortfolioPeriodKpis] = Field(default_factory=list)
     account_source: Literal["PARQET_EXPORT"] | None = None
     account_export_through: date | None = None
     account_coverage_issues: list[str] = Field(default_factory=list)
@@ -465,6 +490,7 @@ class PortfolioExposures(Contract):
 
 
 class PortfolioOverview(Contract):
+    applied_transaction_count: int = 0
     exposures: PortfolioExposures | None = None
     holdings_authority: HoldingsAuthorityRead | None = None
     portfolio: PortfolioRead

@@ -4045,6 +4045,8 @@ export interface components {
             account_label: string;
             /** Amount */
             amount: number | string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -4074,6 +4076,8 @@ export interface components {
             account_label: string;
             /** Amount */
             amount: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -5247,7 +5251,7 @@ export interface components {
         /** CorrectionCreate */
         CorrectionCreate: {
             /** Draft */
-            draft: components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"] | components["schemas"]["HistoricBooking-Input"];
+            draft: components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"] | components["schemas"]["HistoricBooking-Input"] | components["schemas"]["ExportBooking-Input"];
             /** Expected Review Sha256 */
             expected_review_sha256?: string | null;
             /** Expected Version Sha256 */
@@ -5258,7 +5262,7 @@ export interface components {
         /** CorrectionPreview */
         CorrectionPreview: {
             /** Draft */
-            draft: components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"] | components["schemas"]["HistoricBooking-Input"];
+            draft: components["schemas"]["CashBooking-Input"] | components["schemas"]["DividendBooking-Input"] | components["schemas"]["NetDividendBooking-Input"] | components["schemas"]["TradeBooking-Input"] | components["schemas"]["HistoricBooking-Input"] | components["schemas"]["ExportBooking-Input"];
             /** Expected Version Sha256 */
             expected_version_sha256: string;
         };
@@ -6062,6 +6066,8 @@ export interface components {
         "DividendBooking-Input": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -6100,6 +6106,8 @@ export interface components {
         "DividendBooking-Output": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -7055,6 +7063,83 @@ export interface components {
             ticker: string | null;
             /** Venue */
             venue: string | null;
+        };
+        /** ExportBooking */
+        "ExportBooking-Input": {
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Currency */
+            currency: string;
+            /** Export Row */
+            export_row: number;
+            /** Fees */
+            fees: number | string;
+            /** Gross Cash */
+            gross_cash: number | string;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BUY" | "SELL" | "DIVIDEND" | "INTEREST" | "DEPOSIT" | "WITHDRAWAL";
+            /** Listing Id */
+            listing_id: string | null;
+            /** Price */
+            price: (number | string) | null;
+            /** Quantity */
+            quantity: (number | string) | null;
+            /** Taxes */
+            taxes: number | string;
+        };
+        /** ExportBooking */
+        "ExportBooking-Output": {
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Currency */
+            currency: string;
+            /** Export Row */
+            export_row: number;
+            /** Fees */
+            fees: string;
+            /** Gross Cash */
+            gross_cash: string;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BUY" | "SELL" | "DIVIDEND" | "INTEREST" | "DEPOSIT" | "WITHDRAWAL";
+            /** Listing Id */
+            listing_id: string | null;
+            /** Price */
+            price: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Taxes */
+            taxes: string;
+        };
+        /** ExportCorrectionReview */
+        ExportCorrectionReview: {
+            /** Cash Effect */
+            cash_effect: string;
+            draft: components["schemas"]["ExportBooking-Output"];
+            /** Existing Id */
+            existing_id?: null;
+            listing: components["schemas"]["LedgerListingRead"] | null;
+            /** Possible Duplicate Id */
+            possible_duplicate_id?: null;
+            /** Quantity Effect */
+            quantity_effect: string | null;
+            /** Review Sha256 */
+            review_sha256: string;
         };
         /** ExposureBreakdown */
         ExposureBreakdown: {
@@ -8715,6 +8800,8 @@ export interface components {
             has_published_securities: boolean;
             /** Open Positions */
             open_positions: number;
+            /** Period Kpis */
+            period_kpis?: components["schemas"]["PortfolioPeriodKpis"][];
             /** Points */
             points: components["schemas"]["GainPoint"][];
             /**
@@ -12778,6 +12865,8 @@ export interface components {
         "NetDividendBooking-Input": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -12812,6 +12901,8 @@ export interface components {
         "NetDividendBooking-Output": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -13342,6 +13433,17 @@ export interface components {
             /** Revenue Growth */
             revenue_growth: string;
         };
+        /** PeriodMetrics */
+        PeriodMetrics: {
+            /** Annualized Irr */
+            annualized_irr: string | null;
+            /** Max Drawdown */
+            max_drawdown: string | null;
+            /** Net Dividends */
+            net_dividends: string | null;
+            /** Ttwror */
+            ttwror: string | null;
+        };
         /** PortfolioCreate */
         PortfolioCreate: {
             /** Base Currency */
@@ -13490,6 +13592,11 @@ export interface components {
         };
         /** PortfolioOverview */
         PortfolioOverview: {
+            /**
+             * Applied Transaction Count
+             * @default 0
+             */
+            applied_transaction_count: number;
             /** Base Market Value */
             base_market_value: string | null;
             /** Cash Valuations */
@@ -13533,6 +13640,36 @@ export interface components {
              * @enum {string}
              */
             valuation_status: "VALUED" | "NO_HOLDING_SNAPSHOT" | "INCOMPLETE_HOLDINGS" | "INCOMPLETE_PRICE_COVERAGE" | "INCOMPLETE_FX_COVERAGE";
+        };
+        /** PortfolioPeriodKpis */
+        PortfolioPeriodKpis: {
+            actual: components["schemas"]["PeriodMetrics"];
+            /** Actual Curve */
+            actual_curve?: [
+                string | null,
+                string | null
+            ][] | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "Week" | "Month" | "MTD" | "YTD" | "1Y" | "2Y" | "3Y" | "5Y" | "All";
+            shadow: components["schemas"]["PeriodMetrics"] | null;
+            /** Shadow Curve */
+            shadow_curve?: [
+                string | null,
+                string | null
+            ][] | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
         };
         /** PortfolioRankInputSnapshot */
         PortfolioRankInputSnapshot: {
@@ -15916,7 +16053,7 @@ export interface components {
         /** RevisionRead */
         RevisionRead: {
             /** Draft */
-            draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"];
+            draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"] | components["schemas"]["ExportBooking-Output"];
             /** Reason */
             reason: string;
             /**
@@ -16508,6 +16645,12 @@ export interface components {
              * Format: date
              */
             day: string;
+            /** Drawdown */
+            drawdown?: string | null;
+            /** Net Dividends */
+            net_dividends?: string | null;
+            /** Net Gain */
+            net_gain?: string | null;
             /** Portfolio Value */
             portfolio_value: string | null;
             /** Purchase Shortfall */
@@ -16975,6 +17118,8 @@ export interface components {
         "TradeBooking-Input": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -17024,6 +17169,8 @@ export interface components {
         "TradeBooking-Output": {
             /** Account Label */
             account_label: string;
+            /** Balance Snapshot Id */
+            balance_snapshot_id?: string | null;
             /**
              * Booking Date
              * Format: date
@@ -23152,7 +23299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CapturePreview"];
+                    "application/json": components["schemas"]["CapturePreview"] | components["schemas"]["ExportCorrectionReview"];
                 };
             };
             /** @description Validation Error */
