@@ -185,7 +185,9 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     chart.getByRole("button", { name: "Account %", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(chart.getByText("-10%", { exact: true }).first()).toBeVisible();
+  await expect(
+    chart.getByLabel("Performance indicators").locator("dd").first(),
+  ).toHaveText("Account -10%");
   await expect(chart.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
     /-5%/,
@@ -201,8 +203,8 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     .getByRole("button", { name: "Security gains €", exact: true })
     .click();
   await expect(
-    chart.getByText("-€12.50", { exact: true }).first(),
-  ).toBeVisible();
+    chart.getByLabel("Performance indicators").locator("dd").first(),
+  ).toHaveText("Account -€12.50");
   await expect(
     sections.getByRole("link", { name: "Performance", exact: true }),
   ).toHaveCount(0);
@@ -258,7 +260,9 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     .getByLabel("Position details for T02 NASDAQ")
     .filter({ visible: true });
   await fxDisclosure.click();
-  const fxDetails = fxDisclosure.locator("..");
+  const fxDetails = page.locator(
+    `[id="${await fxDisclosure.getAttribute("aria-controls")}"]`,
+  );
   await expect(fxDetails.getByText("1 USD = 0.92 EUR")).toBeVisible();
   await expect(
     fxDetails.getByText("FX effective and quote observation times differ."),
@@ -271,9 +275,8 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       ),
     });
   }
-  await page.getByLabel("Sort holdings by").selectOption("company");
   await page
-    .getByRole("button", { name: "Sort ascending", exact: true })
+    .getByRole("button", { name: "Sort by Holding", exact: true })
     .click();
   await expect(page.getByText("Fixture issuer 01").first()).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Find a position" });
@@ -297,12 +300,12 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page
-      .getByRole("list", { name: "Portfolio holdings and current valuation" })
-      .locator(":scope > li"),
+      .getByRole("table", { name: "Portfolio holdings and current valuation" })
+      .locator("tbody > tr:not([hidden])"),
   ).toHaveCount(12);
   await sections.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Current composition" }),
+    page.getByRole("heading", { name: "Weights and company scores" }),
   ).toBeVisible();
   await page.goBack();
   await expect(
@@ -416,8 +419,8 @@ test("The combined Overview distinguishes dated estimates from account history",
   );
   await chart.getByRole("button", { name: "Account %", exact: true }).click();
   await expect(
-    chart.getByText("Unavailable", { exact: true }).last(),
-  ).toBeVisible();
+    chart.getByLabel("Performance indicators").locator("dd").first(),
+  ).toHaveText("Account Unavailable");
   await expect(chart.getByText(/^As of/)).toHaveCount(0);
   await expect(
     chart.getByRole("link", { name: "Review holdings and cash activity" }),
@@ -594,22 +597,54 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   });
   const compare = chart.getByRole("button", { name: "Compare with SPYY" });
   const slider = chart.getByRole("slider");
-  const figures = indicators.locator("dd");
+  const figures = indicators
+    .locator("dd")
+    .filter({ hasText: /^(Account|SPYY) / });
   const removedNotes = chart.getByText(
     /calendar days have a value|what this chart includes|Parqet (?:activity|export) through/i,
   );
   await expect(indicators.locator("dt")).toHaveText([
+    "Account value including cash · EUR",
     "TTWROR",
     "Internal rate of return",
     "Maximum drawdown",
     "Total dividends",
   ]);
   await expect(figures).toHaveText([
+    "Account €12,100.00",
     "Account 21%",
     "Account 21% p.a.",
     "Account -10%",
     "Account €24.75",
   ]);
+  if (test.info().project.name === "mobile") {
+    const rail = await indicators.evaluate((element) => ({
+      overflow: element.scrollWidth > element.clientWidth,
+      pageOverflow:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+      singleRow:
+        new Set(
+          Array.from(
+            element.children,
+            (card) => card.getBoundingClientRect().top,
+          ),
+        ).size === 1,
+    }));
+    expect(rail).toEqual({
+      overflow: true,
+      pageOverflow: false,
+      singleRow: true,
+    });
+    await indicators.press("End");
+    await expect
+      .poll(() => indicators.evaluate((element) => element.scrollLeft))
+      .toBeGreaterThan(0);
+    await indicators.press("Home");
+    await expect
+      .poll(() => indicators.evaluate((element) => element.scrollLeft))
+      .toBe(0);
+  }
   const order = await chart
     .locator(
       "figcaption, [aria-label='Performance indicators'], [aria-label='Performance metric'], [role='slider']",
@@ -639,6 +674,8 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   );
   await compare.click();
   await expect(figures).toHaveText([
+    "Account €12,100.00",
+    "SPYY €11,960.00",
     "Account 21%",
     "SPYY 19.6%",
     "Account 21% p.a.",
@@ -661,6 +698,8 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   ]);
   await periods.getByRole("button", { name: "Week", exact: true }).click();
   await expect(figures).toHaveText([
+    "Account €12,100.00",
+    "SPYY €11,960.00",
     "Account 10%",
     "SPYY 4%",
     "Account Unavailable",
@@ -686,17 +725,19 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
     await expect(compare).toHaveAttribute("aria-pressed", "true");
     await expect(slider).toHaveAttribute("aria-valuetext", value);
     await expect(removedNotes).toHaveCount(0);
-    if (tab === "Drawdown") {
-      const trough = chart
-        .getByText("Maximum observed drawdown in view", { exact: true })
-        .locator("+ p");
-      await expect(trough).toHaveText("-3.2%");
-      const drawdownCard = indicators
-        .getByText("Maximum drawdown", { exact: true })
-        .locator("..");
-      await expect(drawdownCard.locator("dd").first()).toHaveText(
-        `Account ${await trough.innerText()}`,
+    if (tab === "Gain / loss") {
+      await expect(indicators.locator("dt").first()).toHaveText(
+        "Net portfolio gain / loss · EUR",
       );
+      await expect(figures.first()).toHaveText("Account €2,100.00");
+      await expect(chart.getByText(/€2,100\.00/)).toHaveCount(1);
+    }
+    if (tab === "Drawdown") {
+      await expect(indicators.locator("dt").first()).toHaveText(
+        "Maximum drawdown",
+      );
+      await expect(figures.first()).toHaveText("Account -3.2%");
+      await expect(indicators.locator("dt")).toHaveCount(4);
       await slider.press("Home");
       await slider.press("ArrowRight");
       // October 3 is below a September peak but at a new weekly high.
@@ -706,6 +747,9 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
       );
     }
     if (tab === "Return") {
+      await expect(indicators.locator("dt").first()).toHaveText("TTWROR");
+      await expect(figures.first()).toHaveText("Account 10%");
+      await expect(indicators.locator("dt")).toHaveCount(4);
       await slider.press("Home");
       await expect(slider).toHaveAttribute(
         "aria-valuetext",
@@ -722,6 +766,8 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
     }
   }
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();
+  await expect(indicators.locator("dt").first()).toHaveText("Total dividends");
+  await expect(figures.first()).toHaveText("Account €2.00");
   const buckets = chart.getByRole("list", { name: "Net dividends by period" });
   await expect(buckets.getByRole("listitem")).toHaveCount(1);
   await expect(buckets).toContainText("Oct 2026");

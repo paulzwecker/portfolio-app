@@ -2603,6 +2603,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portfolio Risk */
+        get: operations["get_portfolio_risk_v1_portfolios__portfolio_id__risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/risk-assessments": {
         parameters: {
             query?: never;
@@ -5055,6 +5072,17 @@ export interface components {
             /** Expectation Id */
             expectation_id?: string | null;
         };
+        /** ConcentrationPosition */
+        ConcentrationPosition: {
+            /** Company Id */
+            company_id?: string | null;
+            /** Listing Id */
+            listing_id?: string | null;
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: string;
+        };
         /** ConsensusEstimateObservationRead */
         ConsensusEstimateObservationRead: {
             /** Analyst Count */
@@ -5843,6 +5871,11 @@ export interface components {
             id: string;
             /** Listing */
             listing: string;
+            /** Listing Id */
+            listing_id?: string | null;
+            metrics?: components["schemas"]["DecisionModelMetrics"] | null;
+            /** Model Type */
+            model_type?: string | null;
             /** Modeled Return */
             modeled_return: string | null;
             /** Name */
@@ -5862,6 +5895,17 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+        };
+        /** DecisionModelMetrics */
+        DecisionModelMetrics: {
+            /** Enterprise Irr */
+            enterprise_irr: string | null;
+            /** Equity Irr */
+            equity_irr: string | null;
+            /** Fair Value Upside */
+            fair_value_upside: string | null;
+            /** Scenarios */
+            scenarios: components["schemas"]["DecisionScenarioMetrics"][];
         };
         /** DecisionOutcomeRead */
         DecisionOutcomeRead: {
@@ -5994,6 +6038,16 @@ export interface components {
             source_url: string;
             /** Unit */
             unit: string | null;
+        };
+        /** DecisionScenarioMetrics */
+        DecisionScenarioMetrics: {
+            /** Probability */
+            probability: string;
+            scenario: components["schemas"]["DcfScenario"];
+            /** Terminal Growth */
+            terminal_growth: string | null;
+            /** Year One Revenue Growth */
+            year_one_revenue_growth: string | null;
         };
         /** DecisionSignalEvaluationRead */
         DecisionSignalEvaluationRead: {
@@ -13599,10 +13653,14 @@ export interface components {
             applied_transaction_count: number;
             /** Base Market Value */
             base_market_value: string | null;
+            /** Cash Allocation Gap */
+            cash_allocation_gap?: string | null;
             /** Cash Valuations */
             cash_valuations: components["schemas"]["CashValuation"][];
             /** Companies */
             companies: components["schemas"]["CompanyPortfolioContext"][];
+            /** Current Cash Weight */
+            current_cash_weight?: string | null;
             exposures?: components["schemas"]["PortfolioExposures"] | null;
             /** Fx Data Through */
             fx_data_through?: string | null;
@@ -13892,6 +13950,39 @@ export interface components {
              * Format: uuid
              */
             portfolio_id: string;
+        };
+        /** PortfolioRiskRead */
+        PortfolioRiskRead: {
+            benchmark: components["schemas"]["RiskPoint"];
+            concentration: components["schemas"]["RiskConcentration"];
+            /** Expected Weeks */
+            expected_weeks: number;
+            /** Holdings */
+            holdings: components["schemas"]["RiskPoint"][];
+            /** Issues */
+            issues: string[];
+            /** Minimum Weeks */
+            minimum_weeks: number;
+            portfolio: components["schemas"]["RiskPoint"];
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Risk Free Source Url */
+            risk_free_source_url: string | null;
+            /** Risk Free Weeks */
+            risk_free_weeks: number;
+            /**
+             * Through
+             * Format: date
+             */
+            through: string;
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "6M" | "1Y" | "3Y";
         };
         /** PositionInput */
         "PositionInput-Input": {
@@ -16239,6 +16330,45 @@ export interface components {
              */
             valuation_as_of: string;
         };
+        /** RiskConcentration */
+        RiskConcentration: {
+            /** As Of */
+            as_of: string | null;
+            /** Positions */
+            positions: components["schemas"]["ConcentrationPosition"][];
+            /** Top Five Weight */
+            top_five_weight: string | null;
+        };
+        /** RiskPoint */
+        RiskPoint: {
+            /** Annual Alpha */
+            annual_alpha?: string | null;
+            /** Annual Return */
+            annual_return?: string | null;
+            /** Annual Volatility */
+            annual_volatility?: string | null;
+            /** Beta */
+            beta?: string | null;
+            /** First Week */
+            first_week?: string | null;
+            /** Label */
+            label: string;
+            /** Last Week */
+            last_week?: string | null;
+            /** Listing Id */
+            listing_id?: string | null;
+            /**
+             * Observations
+             * @default 0
+             */
+            observations: number;
+            /** Sharpe */
+            sharpe?: string | null;
+            /** Ticker */
+            ticker?: string | null;
+            /** Venue */
+            venue?: string | null;
+        };
         /** ScenarioEvaluationRead */
         ScenarioEvaluationRead: {
             /** Actual Observed At */
@@ -17225,6 +17355,8 @@ export interface components {
             draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"] | {
                 [key: string]: unknown;
             };
+            /** Effective At */
+            effective_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -17263,6 +17395,8 @@ export interface components {
         TransactionPage: {
             /** Has More */
             has_more: boolean;
+            /** History Sha256 */
+            history_sha256: string;
             /** Items */
             items: components["schemas"]["TransactionRead"][];
         };
@@ -17274,6 +17408,8 @@ export interface components {
             draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"] | {
                 [key: string]: unknown;
             };
+            /** Effective At */
+            effective_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -23028,6 +23164,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_risk_v1_portfolios__portfolio_id__risk_get: {
+        parameters: {
+            query?: {
+                window?: "6M" | "1Y" | "3Y";
+            };
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioRiskRead"];
                 };
             };
             /** @description Validation Error */

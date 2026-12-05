@@ -306,16 +306,19 @@ def performance_history(
     portfolio_id: UUID,
     base_currency: str,
     securities_basis: Literal["transactions", "published"] = "transactions",
+    *,
+    known_at: datetime | None = None,
+    account_only: bool = False,
 ) -> s.GainHistory | None:
-    row = db.scalar(
-        select(PortfolioGainHistory)
-        .where(PortfolioGainHistory.portfolio_id == portfolio_id)
-        .order_by(PortfolioGainHistory.recorded_at.desc())
-        .limit(1)
+    cutoff = known_at or now()
+    publication = select(PortfolioGainHistory).where(
+        PortfolioGainHistory.portfolio_id == portfolio_id
     )
-    cutoff = now()
+    if known_at is not None:
+        publication = publication.where(PortfolioGainHistory.recorded_at <= known_at)
+    row = db.scalar(publication.order_by(PortfolioGainHistory.recorded_at.desc()).limit(1))
     if base_currency == "EUR" and securities_basis == "transactions":
-        exported = export_history(db, portfolio_id, cutoff)
+        exported = export_history(db, portfolio_id, cutoff, account_only=account_only)
         if exported is not None:
             exported.has_published_securities = bool(row and row.report.get("points"))
             return exported
@@ -336,7 +339,7 @@ def performance_history(
         ).all()
         daily = {snap.effective_at.astimezone(UTC).date(): snap for snap in snapshots}
     history = None
-    if base_currency == "EUR" and securities_basis == "transactions":
+    if base_currency == "EUR" and securities_basis == "transactions" and not account_only:
         bookings = journal.transactions(db, portfolio_id)
         through = latest_closed_weekday(cutoff)
         snapshot_anchor = next(
@@ -377,7 +380,7 @@ def performance_history(
         capital = report.pop("security_capital_history", None)
         if report.pop("account_points", []):
             raise ValueError("Publish sourced whole-account marks, not calculated returns")
-        if history is None:
+        if history is None and not account_only:
             history = s.GainHistory.model_validate(report)
             peak = Decimal(0)
             for point in history.points:

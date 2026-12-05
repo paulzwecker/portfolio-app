@@ -162,7 +162,7 @@ export function CompanyPositionContext({
   const decisionsHref =
     detail.portfolio && held
       ? `/portfolio/${encodeURIComponent(detail.portfolio.id)}/decisions?company=${encodeURIComponent(detail.company.id)}`
-      : "/decisions#decision-allocation";
+      : "/portfolio#portfolio-allocation";
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <div>

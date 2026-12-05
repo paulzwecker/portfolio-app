@@ -11,10 +11,23 @@ import { useResearch } from "@/hooks/use-research";
 import { isPortfolios } from "@/lib/domain-contracts";
 import { isEarningsInbox } from "@/lib/earnings-inbox";
 
-export function EarningsInboxPanel() {
+export function EarningsInboxPanel({
+  portfolioId,
+  listingId,
+  draftId,
+}: {
+  portfolioId?: string;
+  listingId?: string;
+  draftId?: string;
+}) {
   const portfolios = useResearch("portfolios", isPortfolios);
-  const [selected, setSelected] = useState("");
-  const id = selected || portfolios.data?.[0]?.id || "";
+  const [selected, setSelected] = useState(portfolioId ?? "");
+  const [focusListing, setFocusListing] = useState(listingId);
+  const [focusDraft, setFocusDraft] = useState(draftId);
+  const id = selected
+    ? (portfolios.data?.find((portfolio) => portfolio.id === selected)?.id ??
+      "")
+    : (portfolios.data?.[0]?.id ?? "");
   const inbox = useResearch(
     `portfolios/${id}/earnings-inbox`,
     isEarningsInbox,
@@ -22,8 +35,10 @@ export function EarningsInboxPanel() {
     Boolean(id),
   );
   const earningsPage = useListPage(
-    (inbox.data?.rows ?? []).filter((row) => row.url),
-    id,
+    (inbox.data?.rows ?? []).filter(
+      (row) => row.url && (!focusListing || row.listing_id === focusListing),
+    ),
+    id + ":" + (focusListing ?? ""),
     4,
   );
   if (!portfolios.data)
@@ -31,15 +46,28 @@ export function EarningsInboxPanel() {
   if (!portfolios.data.length) return <p>No portfolio available.</p>;
   const data = inbox.data;
   return (
-    <section aria-label="Portfolio earnings inbox" className="space-y-4">
+    <section
+      id="earnings-inbox"
+      aria-label="Portfolio earnings inbox"
+      className="scroll-mt-20 space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold">Earnings inbox</h2>
-        {portfolios.data.length > 1 && (
+        {(portfolios.data.length > 1 || !id) && (
           <select
             aria-label="Portfolio"
             value={id}
-            onChange={(e) => setSelected(e.target.value)}
+            onChange={(e) => {
+              setSelected(e.target.value);
+              setFocusListing(undefined);
+              setFocusDraft(undefined);
+            }}
           >
+            {!id && (
+              <option value="" disabled>
+                Choose a portfolio
+              </option>
+            )}
             {portfolios.data.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -48,7 +76,9 @@ export function EarningsInboxPanel() {
           </select>
         )}
       </div>
-      {!data ? (
+      {!id ? (
+        <p>Select a portfolio to open its earnings inbox.</p>
+      ) : !data ? (
         <PendingOrError error={inbox.error} retry={inbox.retry} />
       ) : !data.snapshot_id ? (
         <p>No complete holdings snapshot is available.</p>
@@ -58,90 +88,114 @@ export function EarningsInboxPanel() {
             {data.listing_count} held listings · {data.modeled_count} with an
             accepted model · Holdings as of {data.effective_at?.slice(0, 10)}
           </p>
+          {focusListing && (
+            <p className="flex flex-wrap gap-2 text-sm text-muted-foreground">
+              {data.rows.find((row) => row.listing_id === focusListing)
+                ?.listing ?? "Selected listing"}
+              <button
+                type="button"
+                className="font-medium text-primary underline"
+                onClick={() => {
+                  setFocusListing(undefined);
+                  setFocusDraft(undefined);
+                }}
+              >
+                Show all holdings
+              </button>
+            </p>
+          )}
           {!data.listing_count && <p>No positive holdings in this snapshot.</p>}
           {data.listing_count > 0 && !data.rows.some((r) => r.url) && (
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               No earnings publications recorded for these holdings yet.
             </p>
           )}
-          {earningsPage.items.map((r, i) => (
-            <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
-              <CardContent className="space-y-3 p-4 sm:p-5">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <h3 className="font-semibold">{r.company}</h3>
-                  <span className="text-xs text-muted-foreground">
-                    {r.listing}
-                  </span>
-                  <Badge variant="outline">
-                    {r.outcome.replaceAll("_", " ")}
-                  </Badge>
-                </div>
-                <p>
-                  <a
-                    className="underline"
-                    href={r.url!}
-                    target="_blank"
-                    rel="noreferrer"
+          {focusListing && !focusDraft && earningsPage.total === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No recorded earnings publications for the selected listing.
+            </p>
+          )}
+          {!focusDraft &&
+            earningsPage.items.map((r, i) => (
+              <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
+                <CardContent className="space-y-3 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <h3 className="font-semibold">{r.company}</h3>
+                    <span className="text-xs text-muted-foreground">
+                      {r.listing}
+                    </span>
+                    <Badge variant="outline">
+                      {r.outcome.replaceAll("_", " ")}
+                    </Badge>
+                  </div>
+                  <p>
+                    <a
+                      className="underline"
+                      href={r.url!}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {r.title}
+                    </a>{" "}
+                    <span className="block text-xs text-muted-foreground">
+                      {[r.period, r.published_at?.slice(0, 10)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </p>
+                  {r.passage && (
+                    <blockquote className="border-l-2 pl-3 text-sm">
+                      {r.passage}
+                    </blockquote>
+                  )}
+                  {r.comparison && <p>{r.comparison}</p>}
+                  {r.rationale && <p className="text-sm">{r.rationale}</p>}
+                  {r.impact_bps != null ? (
+                    <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
+                      {r.return_label ?? "Enterprise IRR"}{" "}
+                      {(Number(r.irr_before) * 100).toFixed(2)}% →{" "}
+                      {(Number(r.irr_after) * 100).toFixed(2)}% (
+                      {Number(r.impact_bps).toFixed(2)} bp)
+                      {r.crosses_hurdle &&
+                        (r.return_label === "Shareholder IRR"
+                          ? " · Crosses 15% equity hurdle"
+                          : " · Crosses 15% enterprise return")}
+                      {r.comparison_price_date &&
+                        ` · Price as of ${r.comparison_price_date}`}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {r.revision_number == null
+                        ? "No accepted model for this listing"
+                        : r.proposal_id
+                          ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
+                          : r.outcome === "RETAIN" || r.outcome === "KEEP"
+                            ? "Accepted assumption retained"
+                            : "No valuation comparison recorded"}
+                    </p>
+                  )}
+                  {r.reopen_trigger && (
+                    <p className="text-sm text-muted-foreground">
+                      Review again · {r.reopen_trigger}
+                      {r.reopen_on ? ` · ${r.reopen_on}` : ""}
+                    </p>
+                  )}
+                  {r.decision_note && (
+                    <p className="text-sm">Reviewer note · {r.decision_note}</p>
+                  )}
+                  <Link
+                    className="text-sm underline"
+                    href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
                   >
-                    {r.title}
-                  </a>{" "}
-                  <span className="block text-xs text-muted-foreground">
-                    {[r.period, r.published_at?.slice(0, 10)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </p>
-                {r.passage && (
-                  <blockquote className="border-l-2 pl-3 text-sm">
-                    {r.passage}
-                  </blockquote>
-                )}
-                {r.comparison && <p>{r.comparison}</p>}
-                {r.rationale && <p className="text-sm">{r.rationale}</p>}
-                {r.impact_bps != null ? (
-                  <p className="rounded-md bg-muted/60 px-3 py-2 text-sm font-medium tabular-nums">
-                    {r.return_label ?? "Enterprise IRR"}{" "}
-                    {(Number(r.irr_before) * 100).toFixed(2)}% →{" "}
-                    {(Number(r.irr_after) * 100).toFixed(2)}% (
-                    {Number(r.impact_bps).toFixed(2)} bp)
-                    {r.crosses_hurdle &&
-                      (r.return_label === "Shareholder IRR"
-                        ? " · Crosses 15% equity hurdle"
-                        : " · Crosses 15% enterprise return")}
-                    {r.comparison_price_date &&
-                      ` · Price as of ${r.comparison_price_date}`}
-                  </p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {r.revision_number == null
-                      ? "No accepted model for this listing"
-                      : r.proposal_id
-                        ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
-                        : r.outcome === "RETAIN" || r.outcome === "KEEP"
-                          ? "Accepted assumption retained"
-                          : "No valuation comparison recorded"}
-                  </p>
-                )}
-                {r.reopen_trigger && (
-                  <p className="text-sm text-muted-foreground">
-                    Review again · {r.reopen_trigger}
-                    {r.reopen_on ? ` · ${r.reopen_on}` : ""}
-                  </p>
-                )}
-                {r.decision_note && (
-                  <p className="text-sm">Reviewer note · {r.decision_note}</p>
-                )}
-                <Link
-                  className="text-sm underline"
-                  href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
-                >
-                  {r.proposal_id ? "Open proposal" : "Open valuation"}
-                </Link>
-              </CardContent>
-            </Card>
-          ))}
-          <ListPagination list={earningsPage} label="earnings reports" />
-          {data.rows.some((r) => !r.url) && (
+                    {r.proposal_id ? "Open proposal" : "Open valuation"}
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          {!focusDraft && (
+            <ListPagination list={earningsPage} label="earnings reports" />
+          )}
+          {!focusListing && data.rows.some((r) => !r.url) && (
             <details className="rounded-md border p-3">
               <summary>
                 Holdings without a recorded earnings publication (
@@ -174,7 +228,11 @@ export function EarningsInboxPanel() {
               </ul>
             </details>
           )}
-          <details className="rounded-xl border bg-card p-4">
+          <details
+            id="issuer-release-drafts"
+            open={focusDraft ? true : undefined}
+            className="scroll-mt-20 rounded-xl border bg-card p-4"
+          >
             <summary className="cursor-pointer text-sm font-semibold">
               Check or record an earnings release
             </summary>
@@ -183,7 +241,12 @@ export function EarningsInboxPanel() {
                 key={id + data.snapshot_id + "-releases"}
                 portfolio={id}
                 snapshot={data.snapshot_id}
-                rows={data.rows}
+                rows={
+                  focusListing
+                    ? data.rows.filter((row) => row.listing_id === focusListing)
+                    : data.rows
+                }
+                focusDraftId={focusDraft}
                 refresh={inbox.retry}
               />
               <EarningsPublicationForm

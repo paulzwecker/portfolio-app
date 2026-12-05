@@ -5883,6 +5883,49 @@
         "title": "ComparisonSelection",
         "type": "object"
       },
+      "ConcentrationPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "weight"
+        ],
+        "title": "ConcentrationPosition",
+        "type": "object"
+      },
       "ConsensusEstimateObservationRead": {
         "additionalProperties": false,
         "properties": {
@@ -8884,6 +8927,39 @@
             "title": "Listing",
             "type": "string"
           },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionModelMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Type"
+          },
           "modeled_return": {
             "anyOf": [
               {
@@ -8966,6 +9042,62 @@
           "review_date"
         ],
         "title": "DecisionModel",
+        "type": "object"
+      },
+      "DecisionModelMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "enterprise_irr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Irr"
+          },
+          "equity_irr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity Irr"
+          },
+          "fair_value_upside": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value Upside"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionScenarioMetrics"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fair_value_upside",
+          "enterprise_irr",
+          "equity_irr",
+          "scenarios"
+        ],
+        "title": "DecisionModelMetrics",
         "type": "object"
       },
       "DecisionOutcomeRead": {
@@ -9385,6 +9517,51 @@
           "proposal_id"
         ],
         "title": "DecisionReceipt",
+        "type": "object"
+      },
+      "DecisionScenarioMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "probability": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Probability",
+            "type": "string"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/DcfScenario"
+          },
+          "terminal_growth": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Growth"
+          },
+          "year_one_revenue_growth": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year One Revenue Growth"
+          }
+        },
+        "required": [
+          "scenario",
+          "probability",
+          "year_one_revenue_growth",
+          "terminal_growth"
+        ],
+        "title": "DecisionScenarioMetrics",
         "type": "object"
       },
       "DecisionSignalEvaluationRead": {
@@ -33188,6 +33365,17 @@
             ],
             "title": "Base Market Value"
           },
+          "cash_allocation_gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Allocation Gap"
+          },
           "cash_valuations": {
             "items": {
               "$ref": "#/components/schemas/CashValuation"
@@ -33201,6 +33389,17 @@
             },
             "title": "Companies",
             "type": "array"
+          },
+          "current_cash_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Cash Weight"
           },
           "exposures": {
             "anyOf": [
@@ -34396,6 +34595,92 @@
           "history"
         ],
         "title": "PortfolioRiskAssessmentsRead",
+        "type": "object"
+      },
+      "PortfolioRiskRead": {
+        "additionalProperties": false,
+        "properties": {
+          "benchmark": {
+            "$ref": "#/components/schemas/RiskPoint"
+          },
+          "concentration": {
+            "$ref": "#/components/schemas/RiskConcentration"
+          },
+          "expected_weeks": {
+            "title": "Expected Weeks",
+            "type": "integer"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/RiskPoint"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "minimum_weeks": {
+            "title": "Minimum Weeks",
+            "type": "integer"
+          },
+          "portfolio": {
+            "$ref": "#/components/schemas/RiskPoint"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "risk_free_source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Free Source Url"
+          },
+          "risk_free_weeks": {
+            "title": "Risk Free Weeks",
+            "type": "integer"
+          },
+          "through": {
+            "format": "date",
+            "title": "Through",
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "6M",
+              "1Y",
+              "3Y"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "window",
+          "through",
+          "expected_weeks",
+          "minimum_weeks",
+          "risk_free_source_url",
+          "risk_free_weeks",
+          "portfolio",
+          "benchmark",
+          "holdings",
+          "concentration",
+          "issues"
+        ],
+        "title": "PortfolioRiskRead",
         "type": "object"
       },
       "PositionInput-Input": {
@@ -41761,6 +42046,180 @@
         "title": "RiskAssessmentRevisionRead",
         "type": "object"
       },
+      "RiskConcentration": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/ConcentrationPosition"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "top_five_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Five Weight"
+          }
+        },
+        "required": [
+          "as_of",
+          "top_five_weight",
+          "positions"
+        ],
+        "title": "RiskConcentration",
+        "type": "object"
+      },
+      "RiskPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_alpha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Alpha"
+          },
+          "annual_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Return"
+          },
+          "annual_volatility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Volatility"
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "first_week": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Week"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_week": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Week"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "observations": {
+            "default": 0,
+            "title": "Observations",
+            "type": "integer"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "RiskPoint",
+        "type": "object"
+      },
       "ScenarioEvaluationRead": {
         "additionalProperties": false,
         "properties": {
@@ -45160,6 +45619,18 @@
             ],
             "title": "Draft"
           },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -45270,6 +45741,11 @@
             "title": "Has More",
             "type": "boolean"
           },
+          "history_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "History Sha256",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TransactionRead"
@@ -45280,7 +45756,8 @@
         },
         "required": [
           "items",
-          "has_more"
+          "has_more",
+          "history_sha256"
         ],
         "title": "TransactionPage",
         "type": "object"
@@ -45322,6 +45799,18 @@
               }
             ],
             "title": "Draft"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
           },
           "id": {
             "format": "uuid",
@@ -55927,6 +56416,64 @@
           }
         },
         "summary": "Get Overview",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/risk": {
+      "get": {
+        "operationId": "get_portfolio_risk_v1_portfolios__portfolio_id__risk_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "1Y",
+              "enum": [
+                "6M",
+                "1Y",
+                "3Y"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioRiskRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Portfolio Risk",
         "tags": [
           "Portfolio research"
         ]

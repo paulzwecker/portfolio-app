@@ -411,6 +411,12 @@ def test_full_export_owns_journal_cutoff_and_preserves_distinct_rows(
         rows = result.json()["items"]
         assert len(rows) == len({row["id"] for row in rows}) == 4
         assert {row["source"] for row in rows} == {"PARQET_EXPORT"}
+        assert all(row["effective_at"] is not None for row in rows)
+        history_sha256 = result.json()["history_sha256"]
+        for offset in (0, 1):
+            page = client.get(path, params={"limit": 1, "offset": offset}).json()
+            assert page["history_sha256"] == history_sha256
+            assert page["items"] == [rows[offset]] and page["has_more"]
         assert client.get(path + "/" + saved["id"]).json()["source_superseded"]
         buys = client.get(path + "?kind=BUY").json()["items"]
         assert len(buys) == 1 and buys[0]["listing"] is None and buys[0]["draft"]["isin"] == ISIN
@@ -440,7 +446,9 @@ def test_full_export_owns_journal_cutoff_and_preserves_distinct_rows(
             == 409
         )
         replace(document(unmapped_buy, balance))
-        assert len(client.get(path).json()["items"]) == 2
+        replacement = client.get(path).json()
+        assert len(replacement["items"]) == 2
+        assert replacement["history_sha256"] != history_sha256
         assert client.get(item).json()["source_superseded"]
         with Session(postgres_engine) as db, db.begin():
             extra = Portfolio(name="Other", base_currency="EUR")
@@ -493,6 +501,7 @@ def test_reviewed_export_amendment_preserves_original_and_replays_as_of(
         assert client.post(path + "/corrections", json=command).json() == detail
         latest = client.get(base).json()["items"][0]
         assert latest["version_sha256"] == detail["version_sha256"]
+        assert latest["effective_at"] == row["effective_at"]
         assert Decimal(latest["quantity_effect"]) == -Decimal(str(original["quantity"]))
         assert client.post(path + "/corrections/preview", json=request).status_code == 409
     with Session(postgres_engine) as db:

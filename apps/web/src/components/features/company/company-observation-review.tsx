@@ -29,14 +29,16 @@ function safeSource(url: string) {
 
 export function ObservationProposalReview({
   companyId,
+  initialProposalId,
 }: {
   companyId: string;
+  initialProposalId?: string;
 }) {
   const state = useResearch(
     `company-observation-proposals?company_id=${encodeURIComponent(companyId)}&limit=100`,
     isObservationProposalList,
   );
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(initialProposalId ?? "");
   const [previews, setPreviews] = useState<
     Record<string, ObservationProposalPreviewRead>
   >({});
@@ -153,7 +155,11 @@ export function ObservationProposalReview({
   }
 
   return (
-    <section aria-labelledby="observation-review-heading" className="space-y-3">
+    <section
+      id="observation-proposals"
+      aria-labelledby="observation-review-heading"
+      className="scroll-mt-20 space-y-3"
+    >
       <div>
         <h2 id="observation-review-heading" className="text-lg font-semibold">
           Operating data proposals

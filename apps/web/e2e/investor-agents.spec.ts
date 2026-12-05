@@ -197,7 +197,7 @@ test("an investor opens a holding, starts one price analysis and inspects the im
   expect(data.writes).toEqual([]);
 });
 
-test("the Risk view runs a portfolio-scoped exposure review and retains the result on return", async ({
+test("Portfolio Review runs a portfolio-scoped exposure review and opens its saved analysis in Risk", async ({
   page,
 }) => {
   const overview = portfolioFixture();
@@ -264,12 +264,8 @@ test("the Risk view runs a portfolio-scoped exposure review and retains the resu
       limitations: ["Certain holdings have no comparable disclosure."],
     },
   );
-  await page.goto("/portfolio#portfolio-risk");
-  const heading = page.getByRole("heading", {
-    name: "Shared exposures",
-    exact: true,
-  });
-  await expect(heading).toBeVisible();
+  await page.goto("/portfolio#portfolio-decision-context");
+  await page.getByText("Review portfolio exposures", { exact: true }).click();
   const review = page.getByRole("button", {
     name: "Review portfolio exposure",
     exact: true,
@@ -282,6 +278,17 @@ test("the Risk view runs a portfolio-scoped exposure review and retains the resu
     page.getByRole("button", { name: "Analyzing…", exact: true }),
   ).toBeDisabled();
   runs.finish();
+  const details = page.getByRole("link", {
+    name: "View shared exposures in Risk",
+  });
+  await expect(details).toHaveAttribute(
+    "href",
+    `/portfolio?portfolio=${id}#portfolio-risk`,
+  );
+  await details.click();
+  await expect(
+    page.getByRole("heading", { name: "Shared exposures", exact: true }),
+  ).toBeVisible();
   const theme = page
     .getByText("AI infrastructure demand", { exact: true })
     .first();

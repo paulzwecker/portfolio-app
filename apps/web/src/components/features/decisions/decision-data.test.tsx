@@ -1,6 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AllocationGapChart } from "./allocation-gap-chart";
+import {
+  allocationKind,
+  formatGap,
+  rankByGap,
+} from "../portfolio/allocation-review";
 import {
   allocationPresence,
   type DecisionOpportunity,
@@ -89,44 +93,36 @@ function opportunity({
 }
 
 describe("decision comparison presentation", () => {
-  it("plots signed target differences in percentage points and omits missing or unchanged weights", () => {
+  it("ranks signed target differences without interpreting missing values", () => {
     const rows = [
-      {
-        ...allocationRow(),
-        allocation_gap: null,
-        company: { ...company, id: "unvalued", name: "Unvalued" },
-      },
-      {
-        ...allocationRow(),
-        allocation_gap: "0",
-        company: { ...company, id: "on-target", name: "On target" },
-      },
-      {
-        ...allocationRow(),
-        allocation_gap: "-0.03",
-        current_weight: "0.08",
-        target_weight: "0.05",
-        company: { ...company, id: "above", name: "Overweight" },
-      },
-      {
-        ...allocationRow(),
-        allocation_gap: "0.07",
-        current_weight: "0.03",
-        target_weight: "0.1",
-        company: { ...company, id: "below", name: "Underweight" },
-      },
+      { name: "Unvalued", actual: null, target: "0.05", gap: null },
+      { name: "On target", actual: "0.05", target: "0.05", gap: "0" },
+      { name: "Above", actual: "0.08", target: "0.05", gap: "-0.03" },
+      { name: "Below", actual: "0.03", target: "0.10", gap: "0.07" },
     ];
-    const html = renderToStaticMarkup(<AllocationGapChart rows={rows} />);
-    expect(html).toContain("7 pp below target");
-    expect(html).toContain("3 pp above target");
-    expect(html.indexOf("Underweight")).toBeLessThan(
-      html.indexOf("Overweight"),
+    const ranked = rankByGap(
+      rows,
+      (row) => row,
+      (row) => row.name,
     );
-    expect(html).not.toContain("Unvalued");
-    expect(html).not.toContain("On target");
-    expect(
-      renderToStaticMarkup(<AllocationGapChart rows={rows.slice(0, 2)} />),
-    ).toBe("");
+    expect(ranked.map(({ name }) => name)).toEqual([
+      "Below",
+      "Above",
+      "On target",
+      "Unvalued",
+    ]);
+    expect(ranked.map(allocationKind)).toEqual([
+      "add",
+      "trim",
+      "aligned",
+      "unavailable",
+    ]);
+    expect(ranked.map(({ gap }) => formatGap(gap))).toEqual([
+      "+7 pp",
+      "-3 pp",
+      "0 pp",
+      "Unavailable",
+    ]);
   });
 
   it("distinguishes held zero-target positions, target-only rows, and unconfirmed holdings", () => {

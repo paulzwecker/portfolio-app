@@ -6,6 +6,8 @@ import { ExecutionPaceCompact } from "@/components/execution-pace";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DecisionOpportunity } from "@/components/features/decisions/decision-data";
+import type { EstimateMomentumSummary } from "@/lib/domain-contracts";
+import { MomentumSummary } from "../portfolio/decision-components";
 import {
   dateTime,
   formatCurrency,
@@ -21,11 +23,15 @@ export function DecisionDetailDrawer({
   opportunity,
   loading,
   open,
+  momentum,
+  holdingEvidenceHref,
   onOpenChange,
 }: {
   opportunity: DecisionOpportunity | null;
   loading: boolean;
   open: boolean;
+  momentum?: EstimateMomentumSummary;
+  holdingEvidenceHref?: string;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -58,6 +64,14 @@ export function DecisionDetailDrawer({
             >
               Modeling
             </Link>
+            {holdingEvidenceHref && (
+              <Link
+                className="text-sm text-primary underline-offset-4 hover:underline"
+                href={holdingEvidenceHref}
+              >
+                Valuation and evidence
+              </Link>
+            )}
           </div>
 
           <section aria-labelledby="decision-detail-allocation">
@@ -268,6 +282,11 @@ export function DecisionDetailDrawer({
                   {item.assessment?.rationale}
                 </p>
               ))}
+            {momentum && (
+              <div className="mt-3 rounded-lg border p-3 text-xs">
+                <MomentumSummary signal={momentum} />
+              </div>
+            )}
           </section>
 
           {opportunity.execution ? (

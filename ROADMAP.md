@@ -1,15 +1,41 @@
 # Capability roadmap and execution ledger
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
-valuation evidence behind its information button. Period KPIs and all five
-performance charts share the optional SPYY comparison. The full-width exposure
-panel switches between country, primary business and planned product exposure.
+valuation evidence behind its information button. The active chart's headline
+leads the KPI cards, which form a swipeable row on mobile. Period KPIs and all
+five performance charts share the optional SPYY comparison. The full-width
+exposure panel switches between country, primary business and planned product
+exposure.
 [Portfolio dashboard](docs/portfolio-dashboard.md)
 
-Add transaction and Transaction history have dedicated pages. Trade entry derives
+Holdings and Models share one listing table with sortable, filterable headers
+and a column chooser. Accepted model links open the exact listing and model.
+The model columns read current decisions and accepted scenario inputs through
+the API. Verify the added columns after the web and API release.
+
+Add transaction has a dedicated page. Transaction history is a Portfolio tab
+with sortable and filterable columns and a per-transaction audit and editor.
+Trade entry derives
 the remaining value from two of quantity, gross amount and unit price. The
 settlement currency selects the account affected by the booking, while history
 keeps the original source and reviewed corrections available.
+
+Portfolio Review brings held-company earnings, evidence signals and pending
+proposals into a linked card feed. Start a scoped evidence scan or an eligible
+earnings check from a selected holding. Run a price analysis on its exact
+accepted model or a shared exposure review on the selected portfolio. Links open
+the saved result in Valuation or Risk. A company with an eligible SEC worker can
+request a source refresh. Ranking and timing tools live in Allocation.
+Verify the feed, action results and reviewer access after release.
+
+Allocation uses the Holdings table controls for company weights, target gaps,
+allocation signals and the four company scores. Cash balances and the total
+cash target and gap are visible with standalone securities. Opportunities and
+Execution live within Allocation, with legacy Decisions links routing to the
+matching view. Risk shows concentration, compares weekly EUR returns, and searches
+reviewed findings and saved exposure themes for user-entered events. Review source
+coverage and the official €STR series after the API release.
+[Allocation and risk](docs/portfolio-dashboard.md#risk-and-return)
 
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.
@@ -75,7 +101,7 @@ and verify the subsequent attestation commit on main.
 
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
 
-The financial-model workspace adds **Portfolio → Models** as a starting point for
+The financial-model workspace uses **Portfolio → Holdings** as a starting point for
 reviewing a holding. Each model opens on its own listing, with scenario values,
 accepted assumptions, sensitivity, evidence and revision history within reach.
 [Working with a holding’s model](docs/financial-models.md#working-with-a-holdings-model).

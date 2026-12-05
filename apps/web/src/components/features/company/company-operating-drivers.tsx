@@ -878,8 +878,10 @@ function PublishedInputLinks({
 
 export function CompanyOperatingDriversWorkspace({
   companyId,
+  observationId,
 }: {
   companyId: string;
+  observationId?: string;
 }) {
   const state = useResearch(
     `companies/${encodeURIComponent(companyId)}/agent-context`,
@@ -895,6 +897,12 @@ export function CompanyOperatingDriversWorkspace({
         <PendingOrError {...state} />
         {state.error && evidence.data && (
           <PublishedInputLinks companyId={companyId} rows={evidence.data} />
+        )}
+        {observationId && (
+          <ObservationProposalReview
+            companyId={companyId}
+            initialProposalId={observationId}
+          />
         )}
       </div>
     );
@@ -917,7 +925,11 @@ export function CompanyOperatingDriversWorkspace({
           </button>
         </div>
       )}
-      <ObservationProposalReview companyId={companyId} />
+      <ObservationProposalReview
+        key={observationId ?? companyId}
+        companyId={companyId}
+        initialProposalId={observationId}
+      />
     </div>
   );
 }

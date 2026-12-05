@@ -6,7 +6,6 @@ import {
   BriefcaseBusiness,
   Building2,
   ClipboardList,
-  ChartNoAxesCombined,
   Menu,
   X,
   Settings2,
@@ -32,14 +31,7 @@ const mainItems = [
         "/portfolio/ledger",
         "/portfolio/activity",
         "/portfolio/transactions",
-      ].includes(path),
-  },
-  {
-    href: "/decisions",
-    label: "Decisions",
-    icon: ClipboardList,
-    match: (path: string) =>
-      path === "/decisions" || /^\/portfolio\/[^/]+\/decisions$/.test(path),
+      ].includes(path) || /^\/portfolio\/[^/]+\/decisions$/.test(path),
   },
 ];
 
@@ -249,20 +241,12 @@ function NavigationLinks({
                 : item.match(pathname) &&
                   !(
                     item.label === "Portfolio" &&
-                    (hash === "#portfolio-rank-heading" ||
-                      hash === "#portfolio-models")
+                    hash === "#portfolio-rank-heading"
                   )
             }
             onNavigate={onNavigate}
           />
         ))}
-        <NavigationLink
-          href="/portfolio#portfolio-models"
-          label="Financial models"
-          icon={ChartNoAxesCombined}
-          active={pathname === "/portfolio" && hash === "#portfolio-models"}
-          onNavigate={onNavigate}
-        />
       </NavigationGroup>
       <NavigationGroup title="Research">
         {researchItems.map((item) => (

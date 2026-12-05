@@ -76,28 +76,34 @@ test("accepted targets, selected valuations and the held company review stay ali
     valuationRequests++;
     return route.fulfill({ json: decisions });
   });
+  await page.route("**/api/research/universe/*-summary", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.goto("/portfolio#portfolio-allocation");
-  const gaps = page.getByRole("list", { name: "Ranked allocation gaps" });
-  await expect(gaps.getByRole("listitem").first()).toContainText(
-    first.company.name,
-  );
-  await expect(gaps.getByRole("listitem").first()).toContainText(
-    "Review exiting",
-  );
+  const gaps = page.getByRole("table", { name: "Company weights and scores" });
+  const issuer = gaps.getByRole("button", {
+    name: `Inspect ${first.company.name} decision context`,
+  });
+  await expect(gaps.getByText("Review exiting", { exact: true })).toBeVisible();
   await expect(
     gaps.getByText("Review trimming", { exact: true }),
   ).toBeVisible();
   await expect(gaps.getByText("Review adding", { exact: true })).toBeVisible();
   expect(valuationRequests).toBe(0);
-  await page.getByLabel("Show valuation context").check();
-  await expect(gaps.getByText(/2 accepted models/)).toBeVisible();
-  await expect(gaps.getByText("Meets 15% equity hurdle")).toBeVisible();
-  await page.getByLabel("Allocation signal").selectOption("no-target");
-  await expect(gaps.getByText("Review exiting", { exact: true })).toHaveCount(
-    0,
-  );
-  await page.getByLabel("Allocation signal").selectOption("exit");
-  await gaps.getByRole("link", { name: /Valuation and evidence/ }).click();
+  await page.getByRole("button", { name: "Choose columns" }).click();
+  const chooser = page.getByRole("dialog", { name: "Visible columns" });
+  await chooser.getByRole("checkbox", { name: "Signal", exact: true }).check();
+  await chooser.getByRole("button", { name: "Done" }).click();
+  await gaps.getByRole("button", { name: "Filter Signal" }).click();
+  const filter = page.getByRole("dialog", { name: "Filter Signal" });
+  await filter.getByRole("checkbox", { name: "Review exiting" }).check();
+  await filter.getByRole("button", { name: "Done" }).click();
+  await expect(gaps.getByRole("rowheader")).toHaveCount(1);
+  await issuer.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Valuation and evidence" })
+    .click();
   await expect(page).toHaveURL(
     new RegExp(`decisions\\?company=${first.company.id}$`),
   );

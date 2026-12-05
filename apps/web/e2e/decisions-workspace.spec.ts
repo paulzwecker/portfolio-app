@@ -503,9 +503,9 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
   ).toBeVisible();
 });
 
-test("Decisions keeps target authority, return cohorts, and REVIEW states visible on desktop", async ({
+test("Portfolio Allocation keeps target authority, return cohorts, and REVIEW states visible", async ({
   page,
-}, testInfo) => {
+}) => {
   const writes: string[] = [];
   page.on("request", (request) => {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method()))
@@ -515,16 +515,11 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await page.goto("/decisions");
 
   await expect(
-    page.getByRole("heading", { name: "Decisions", level: 1 }),
+    page.getByRole("heading", { name: "Portfolio", level: 1 }),
   ).toBeVisible();
-  const allocation =
-    testInfo.project.name === "mobile"
-      ? page.locator(
-          '[aria-label="Current versus strategic allocation, mobile view"]',
-        )
-      : page.getByRole("table", {
-          name: "Current versus strategic allocation",
-        });
+  const allocation = page.getByRole("table", {
+    name: "Company weights and scores",
+  });
   await expect(
     page.getByText("Holdings confirmation is stale (6 days old)"),
   ).toBeVisible();
@@ -537,7 +532,7 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await expect(
     allocation.getByText("No target", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Comparable cohort · UFCF EQUITY" }),
   ).toBeVisible();
@@ -552,7 +547,9 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
     page.getByText("Review required; no timing pace is available.").first(),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Allocation", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Weights & scores", exact: true })
+    .click();
   await page
     .getByRole("button", {
       name: "Inspect Fixture held zero target decision context",
@@ -567,17 +564,19 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   expect(writes).toEqual([]);
 });
 
-test("Decisions remains usable on mobile without horizontal overflow", async ({
+test("Allocation decisions remain usable on mobile without horizontal overflow", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDecisionData(page);
   await page.goto("/decisions");
 
-  await expect(page.getByRole("heading", { name: "Allocation" })).toBeVisible();
-  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Opportunity" }),
+    page.getByRole("heading", { name: "Allocation", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Opportunities" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Execution", exact: true }).click();
   await expect(
@@ -598,7 +597,7 @@ test("allocation pages keep the entire portfolio searchable and support linked t
 }) => {
   const overview = overviewFixture();
   const template = overview.companies[0];
-  for (let index = 4; index <= 9; index++) {
+  for (let index = 4; index <= 15; index++) {
     overview.companies.push({
       ...template,
       company: {
@@ -617,13 +616,15 @@ test("allocation pages keep the entire portfolio searchable and support linked t
   await expect(
     page.getByRole("heading", { name: "Execution Pace" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Allocation", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Weights & scores", exact: true })
+    .click();
   const pagination = page.getByRole("navigation", {
-    name: "allocation companies pages",
+    name: "companies pages",
   });
-  await expect(pagination).toContainText("1–6 of 9");
-  await page.getByRole("button", { name: "Next allocation companies" }).click();
-  await expect(pagination).toContainText("7–9 of 9");
+  await expect(pagination).toContainText("1–12 of 15");
+  await page.getByRole("button", { name: "Next companies" }).click();
+  await expect(pagination).toContainText("13–15 of 15");
   await page
     .getByLabel("Find a company", { exact: true })
     .fill("missing target");

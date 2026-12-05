@@ -7,6 +7,30 @@ const optional = (v: unknown) => v === null || typeof v === "string";
 const number = (v: unknown) =>
   typeof v === "string" && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(v);
 const nullable = (v: unknown) => v === null || number(v);
+function modelMetrics(v: unknown) {
+  return (
+    v == null ||
+    (obj(v) &&
+      [v.fair_value_upside, v.enterprise_irr, v.equity_irr].every(nullable) &&
+      Array.isArray(v.scenarios) &&
+      v.scenarios.length === 3 &&
+      new Set(
+        v.scenarios.map(
+          (scenario: unknown) => obj(scenario) && scenario.scenario,
+        ),
+      ).size === 3 &&
+      v.scenarios.every(
+        (s: unknown) =>
+          obj(s) &&
+          ["BEAR", "BASE", "BULL"].includes(String(s.scenario)) &&
+          number(s.probability) &&
+          Number(s.probability) >= 0 &&
+          Number(s.probability) <= 1 &&
+          nullable(s.year_one_revenue_growth) &&
+          nullable(s.terminal_growth),
+      ))
+  );
+}
 export function isHoldingDecisions(data: unknown): data is HoldingDecision[] {
   return (
     Array.isArray(data) &&
@@ -38,6 +62,9 @@ export function isHoldingDecisions(data: unknown): data is HoldingDecision[] {
               m.price_status,
               m.return_label,
             ].every((x) => typeof x === "string") &&
+            (m.listing_id === undefined || optional(m.listing_id)) &&
+            (m.model_type === undefined || optional(m.model_type)) &&
+            modelMetrics(m.metrics) &&
             nullable(m.price) &&
             number(m.fair_value) &&
             nullable(m.modeled_return) &&

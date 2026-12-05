@@ -32,12 +32,34 @@ The page structure and interaction rationale are recorded in
    service disclosures are being sourced and reviewed.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
-   value, current weight and company target/gap where the API supplies them. The
-   table sorts display rows only. Cash remains shown by original currency.
-3. **Allocation and exposure** shows API-provided company, standalone-listing
-   and cash weights in one composition view, the largest accepted target gaps,
-   and source target revision. Portfolio Overview provides the country and
-   primary-business breakdowns for invested securities.
+   value, current weight and company target/gap where the API supplies them.
+   Column headers sort and filter the displayed listings. Numeric filters show
+   the observed distribution, date filters accept calendar bounds, and text or
+   category filters match names or selected values. Filters combine across
+   columns and can include, hide or isolate missing values. The Columns button
+   saves the visible columns in this browser. Cash is shown by original currency.
+   Held models and their types are included in this table. A model link opens
+   the company's Valuation workspace with the exact listing and model selected.
+   Available columns include modeled fair value, upside, enterprise and equity
+   IRR, scenario probabilities, Year 1 revenue growth and terminal growth.
+   Model-dependent cells come from accepted revision inputs and current API
+   calculations. Where a listing has multiple models, choose one in its row
+   to show its metrics. Missing or inapplicable assumptions stay unavailable.
+   Older Portfolio Models links open Holdings.
+3. **Allocation** uses the holdings table controls to sort and filter current
+   weights, accepted targets, signed gaps, allocation signals and company
+   scores. Search by company or ticker and open the company drawer for its
+   evidence and held models. A zero target remains distinct from an absent
+   target. A higher Structural Risk score represents more risk. The second
+   table shows standalone securities, cash balances by currency, and the total
+   cash weight, strategic target and signed gap. The cash target applies to the
+   total cash allocation.
+   **Opportunities** compares Portfolio and Watchlist rank cohorts by valuation
+   method. **Execution** ties recorded timing to the current portfolio, holdings
+   snapshot and accepted targets. Record runs through the existing guarded
+   actions. `/decisions` and its Opportunity and Execution hashes open these
+   views. The holding-level `/portfolio/{id}/decisions` evidence page remains
+   available from Allocation and company links.
 4. **Performance** lives in Portfolio Overview. The `#portfolio-performance`
    link opens the chart in that tab. The interactive chart supports date inspection
    by touch, pointer and keyboard. Gain / loss, Return, Value and Drawdown have
@@ -76,11 +98,9 @@ The page structure and interaction rationale are recorded in
      Publication retains the source identity, reconciled quantities and reviewed
      per-listing cutoff gains. Prior reports remain available for recovery.
 
-5. **Decision context** is provided in the dedicated `/decisions` workspace,
-   which compares allocation and targets, separates return comparability
-   cohorts, explains recorded Execution Pace, and shows API-supplied cash and
-   issuer concentration context. Portfolio continues to own holdings
-   confirmation and does not duplicate the comparison workspace.
+5. **Risk** shows portfolio and benchmark returns, optional holding points,
+   current concentration, event exposure and the existing shared-exposure review. See the
+   [risk measurement basis](#risk-and-return).
 6. **Confirm holdings** starts from the latest complete snapshot and lets the
    investor verify or edit exact listing quantities and cash by currency.
    The form accepts a decimal point or comma, allows new listings and cash
@@ -88,6 +108,58 @@ The page structure and interaction rationale are recorded in
    confirmation to the reviewed snapshot. A concurrent change prompts a fresh
    review. An identical retry returns the saved confirmation. For individual
    purchases, sales, dividends and cash movements use [Transactions](portfolio-ledger.md#capture-a-broker-transaction).
+7. **Review** brings together the earnings inbox and eligible drafts, open
+   research work, recent evidence triggers and pending proposals for current
+   holdings. Cards link to the specific listing, task or proposal in its existing
+   reviewer. Portfolio risk proposals use the selected portfolio. The holding
+   selector can scan stored source changes for that company or check an eligible
+   listing for a new earnings release. Earnings checks can save a draft for
+   review. Analyze current price runs for a supported accepted model of the exact
+   listing. Choose the model when more than one is eligible. The saved analysis
+   opens in the model's Valuation workspace. SEC refresh actions appear when
+   that company is eligible and the existing worker can execute requests.
+   Review portfolio exposures runs for the selected portfolio and opens the
+   saved analysis in Risk. Proposal decisions stay in their corresponding reviewer.
+
+## Risk and return
+
+`GET /v1/portfolios/{id}/risk?window=1Y` calculates historical statistics for a EUR
+portfolio on read. It uses 26, 52 or 156 completed Friday-to-Friday intervals.
+The portfolio series uses the linked cash-flow-adjusted account returns. SPYY
+uses the canonical EUR Xetra ETF listing. Each other positive holding is eligible
+by exact listing. Listing returns use clean, source-linked Yahoo total-return
+closes and the same dated ECB EUR conversion policy as the account. At an exchange
+holiday, the endpoint uses the last scheduled local session for that week.
+Conflicting, missing or incompatible required closes leave gaps. If a recorded
+corporate action makes different source batches incomparable, the interval is
+omitted. A holding that is also the benchmark appears once in the comparison.
+
+The chart compounds weekly returns to a 52-week annualized return and annualizes
+sample volatility by the square root of 52. The account and SPYY use their common
+weeks when both have enough coverage. Holdings compare with SPYY on the weeks
+available for that listing. Every point reports its observed weeks and dates. A
+point requires at least 80% of the requested intervals. Beta uses the covariance
+of weekly returns divided by SPYY's variance on matched weeks. Annualized alpha
+uses weekly excess return over €STR after subtracting beta times SPYY's weekly
+excess return. Sharpe uses the mean and sample volatility of weekly excess returns.
+
+Risk-sensitive metrics use the official [ECB compounded €STR index](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2QQF08.CI)
+at the TARGET dates applicable to the weekly anchors. The API caches a bounded
+public index read for ten minutes. An unavailable index or incomplete index
+coverage leaves Sharpe and alpha unavailable for affected series. This read uses
+the existing portfolio, activity and market data. The figures refresh on read.
+
+Concentration groups current company positions and includes standalone securities.
+The largest five weights use total account value, including cash, as the denominator.
+Shared exposures show source-backed common business dependencies separately.
+
+Event exposure matches entered keywords against current accepted risk findings
+and saved exposure theme names for the selected portfolio. The search stays in
+the browser. Company findings include the current held weight when available.
+Saved themes include the recorded valuation date and theme weight. Weights
+describe the linked holdings. Event-specific price impact remains unassessed,
+and a search with no matching evidence leaves exposure unknown. New findings
+can appear after acceptance through the existing risk review workflow.
 
 ## Performance publication and calculation
 

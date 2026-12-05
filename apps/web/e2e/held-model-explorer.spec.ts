@@ -10,7 +10,10 @@ test("a holding opens its exact model, source evidence and a reversible assumpti
   if (phone) await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto("/portfolio");
-  await page.getByRole("link", { name: "Models", exact: true }).click();
+  await page.getByRole("link", { name: "Holdings", exact: true }).click();
+  await page
+    .getByRole("searchbox", { name: "Find a position" })
+    .fill(data.company.name);
   const link = page.getByRole("link", {
     name: new RegExp(data.model.model_name),
   });

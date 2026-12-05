@@ -89,7 +89,7 @@ test("inspect without writes and correct a historical deposit to a withdrawal", 
       "#transaction-history",
   );
   const history = page.getByRole("region", { name: "Transaction history" });
-  await expect(history.getByText("+48.25 EUR")).toBeVisible();
+  await expect(history.getByRole("cell", { name: "48.25 EUR" })).toBeVisible();
   await history.getByRole("button", { name: /^Inspect Cash deposit/ }).click();
   await expect(history.getByText("Synthetic account")).toBeVisible();
   expect(saves).toHaveLength(0);
@@ -311,7 +311,9 @@ test("correct a source-linked export booking and filter cash interest", async ({
     .click();
   await expect(history.getByText("Unit price")).toBeVisible();
   await expect(history.getByText("17 EUR")).toBeVisible();
-  await expect(history.getByText("0.5 EUR")).toBeVisible();
+  await expect(
+    history.getByRole("cell", { name: "0.5 EUR", exact: true }),
+  ).toBeVisible();
   await history.getByRole("button", { name: "Edit transaction" }).click();
   await history
     .getByLabel("Reason for correction")
@@ -324,12 +326,155 @@ test("correct a source-linked export booking and filter cash interest", async ({
     history.getByText(/Correction saved · Revision 1/),
   ).toBeVisible();
   await history
-    .getByRole("combobox", { name: "Filter by transaction type" })
-    .selectOption("INTEREST");
+    .getByRole("button", { name: "Filter Type", exact: true })
+    .click();
+  const filter = page.getByRole("dialog", { name: "Filter Type" });
+  await filter.getByRole("checkbox", { name: "Interest", exact: true }).check();
+  await filter.getByRole("button", { name: "Done" }).click();
   await expect(
     history.getByRole("button", { name: /Inspect Buy/ }),
   ).toHaveCount(0);
   await history.getByRole("button", { name: /Inspect Interest/ }).click();
   await expect(history.getByText("+1.25 EUR")).toBeVisible();
   await expect(history.getByText("Export row", { exact: true })).toBeVisible();
+});
+
+test("the history tab filters and sorts across the complete booking history", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  const id = overview.portfolio.id;
+  const listing = ledgerAnchor.listings[0];
+  const base = `**/api/research/portfolios/${id}`;
+  const version = "a".repeat(64);
+  const recent = Array.from({ length: 100 }, (_, i) => ({
+    id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    portfolio_id: id,
+    source: "CAPTURE",
+    revision: 0,
+    version_sha256: version,
+    listing: null,
+    cash_effect: i === 0 ? "-0.12" : "30",
+    quantity_effect: null,
+    draft: {
+      source_sha256: version,
+      source_method: "MANUAL",
+      kind: i === 0 ? "FEE" : "DEPOSIT",
+      account_label: "Synthetic cash",
+      booking_date: "2026-11-25",
+      amount: i === 0 ? "0.12" : "30",
+      currency: "EUR",
+    },
+  }));
+  const older = {
+    id: "30000000-0000-4000-8000-000000000101",
+    portfolio_id: id,
+    source: "PARQET_EXPORT",
+    revision: 0,
+    version_sha256: version,
+    listing,
+    cash_effect: "-42.75",
+    quantity_effect: "2",
+    effective_at: "2026-10-01T10:30:00Z",
+    draft: {
+      export_row: 1,
+      kind: "BUY",
+      booking_date: "2026-10-01",
+      listing_id: listing.listing_id,
+      currency: "EUR",
+      isin: "ZZ0000000001",
+      gross_cash: "40",
+      price: "20",
+      quantity: "2",
+      fees: "0.75",
+      taxes: "2",
+    },
+  };
+  const offsets: number[] = [];
+  let reachedOlder = false;
+  await page.route("**/api/research/portfolios", (r) =>
+    r.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(base + "/overview", (r) => r.fulfill({ json: overview }));
+  await page.route(base + "/gain-history", (r) =>
+    r.fulfill({ status: 404, json: {} }),
+  );
+  await page.route(base + "/transactions?**", (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    expect(params.get("limit")).toBe("100");
+    const offset = Number(params.get("offset"));
+    offsets.push(offset);
+    if (offset > 0) reachedOlder = true;
+    return r.fulfill({
+      json: {
+        items: offset === 0 ? recent : [older],
+        has_more: offset === 0,
+        history_sha256: (reachedOlder ? "c" : "b").repeat(64),
+      },
+    });
+  });
+
+  await page.goto(`/portfolio?portfolio=${id}`);
+  const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
+  const tab = tabs.getByRole("link", {
+    name: "Transaction history",
+    exact: true,
+  });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(
+    new RegExp(`/portfolio\\?portfolio=${id}#portfolio-transactions$`),
+  );
+
+  const table = page.getByRole("table", {
+    name: "Portfolio transaction history",
+  });
+  await expect(table.getByRole("columnheader")).toHaveCount(6);
+  await expect.poll(() => offsets.slice(-4)).toEqual([0, 100, 0, 100]);
+  await table.getByRole("button", { name: "Sort by Fees" }).click();
+  await expect(table.getByRole("row").nth(1)).toContainText(listing.ticker);
+  await expect(
+    table.getByRole("cell", { name: "0.12 EUR", exact: true }),
+  ).toHaveCount(2);
+  await expect(table.locator("time")).toHaveAttribute(
+    "datetime",
+    older.effective_at,
+  );
+
+  await table.getByRole("button", { name: "Filter Fees" }).click();
+  const fees = page.getByRole("dialog", { name: "Filter Fees" });
+  await fees.getByRole("spinbutton", { name: "Minimum" }).fill("0.5");
+  await fees.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 of 101 matches" }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("cell", { name: "40 EUR", exact: true }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("cell", { name: "0.75 EUR", exact: true }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("cell", { name: "2 EUR", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reset all filters" }).click();
+
+  await table.getByRole("button", { name: "Filter Time", exact: true }).click();
+  const time = page.getByRole("dialog", { name: "Filter Time" });
+  await time.getByLabel("Through").fill("2026-10-15");
+  await time.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 of 101 matches" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Choose columns" }).click();
+  const columns = page.getByRole("dialog", { name: "Visible columns" });
+  await columns
+    .getByRole("checkbox", { name: "Currency", exact: true })
+    .check();
+  await columns.getByRole("button", { name: "Done" }).click();
+  await expect(table.getByRole("columnheader")).toHaveCount(7);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
 });

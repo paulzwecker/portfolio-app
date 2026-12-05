@@ -3637,6 +3637,10 @@ export function isOverview(v: unknown): v is Overview {
     ].includes(v.valuation_status as string) &&
     nullableSignedDecimal(v.base_market_value) &&
     string(v.valuation_currency) &&
+    (v.current_cash_weight === undefined ||
+      nullableSignedDecimal(v.current_cash_weight)) &&
+    (v.cash_allocation_gap === undefined ||
+      nullableSignedDecimal(v.cash_allocation_gap)) &&
     array(v.companies, isCompanyPortfolioContext) &&
     array(v.standalone_positions, isPosition) &&
     array(
