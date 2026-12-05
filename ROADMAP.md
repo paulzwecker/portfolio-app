@@ -1,5 +1,10 @@
 # Capability roadmap and execution ledger
 
+The portfolio workspace review starts with a single Overview. The root route
+leads there, and the allocation card, five performance charts and economic
+exposure share that tab. The next review covers the remaining portfolio tabs in
+the same branch. [Portfolio dashboard](docs/portfolio-dashboard.md)
+
 The account-history milestone imports a complete private Parqet activity export
 as a versioned source and calculates the five portfolio charts on demand. The
 value chart includes cash and net contributed capital. The return and drawdown

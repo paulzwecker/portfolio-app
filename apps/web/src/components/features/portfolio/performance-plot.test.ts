@@ -5,6 +5,7 @@ import {
   initialMetric,
   metricText,
   performanceWindow,
+  periods,
   primaryMetric,
 } from "./performance-plot";
 
@@ -50,6 +51,110 @@ const accountHistory = {
 };
 
 describe("performance chart", () => {
+  it("uses calendar days and clamps year lookbacks in UTC", () => {
+    const asOf = "2024-02-29T18:00:00Z";
+    const history = {
+      ...gainHistory,
+      points: [{ day: "2018-01-03", gain: "0" }],
+    };
+    expect(
+      periods.map((period) =>
+        new Date(performanceWindow(history, "gain", period, asOf).start)
+          .toISOString()
+          .slice(0, 10),
+      ),
+    ).toEqual([
+      "2024-02-23",
+      "2024-01-31",
+      "2024-02-01",
+      "2024-01-01",
+      "2023-02-28",
+      "2022-02-28",
+      "2021-02-28",
+      "2019-02-28",
+      "2018-01-03",
+    ]);
+  });
+
+  it("rebases linked returns on the actual preceding close and counts only days in view", () => {
+    const all = performanceWindow(accountHistory, "cumulative_return", "All");
+    const ytd = performanceWindow(accountHistory, "cumulative_return", "YTD");
+    expect(all.latest?.value).toBe(0.045);
+    expect(ytd.returnBaseline).toBe("2025-12-31");
+    expect(ytd.start).toBe(Date.parse("2026-01-01"));
+    expect(ytd.plotStart).toBe(Date.parse("2025-12-31"));
+    expect(ytd.points[0]).toMatchObject({ day: "2025-12-31", value: 0 });
+    expect(ytd.points[1].value).toBeCloseTo(-0.1);
+    expect(ytd.latest?.value).toBeCloseTo(-0.05);
+    expect(ytd.observedDays).toBe(2);
+    expect(ytd.calendarDays).toBe(2);
+    expect(ytd.lastRecorded?.value).toBeCloseTo(-0.05);
+  });
+
+  it("preserves inception returns when the window covers the whole available source", () => {
+    const month = performanceWindow(
+      accountHistory,
+      "cumulative_return",
+      "Month",
+    );
+    expect(month.returnBaseline).toBeUndefined();
+    expect(month.missingReturnBaseline).toBe(false);
+    expect(month.points[0]).toMatchObject({ day: "2025-12-31", value: 0.1 });
+    expect(month.latest?.value).toBe(0.045);
+  });
+
+  it("withholds a range return when the exact preceding close is missing or the index is zero", () => {
+    for (const prior of [null, "-1"]) {
+      const history = {
+        ...accountHistory,
+        account_points: [
+          { ...accountHistory.account_points[0], day: "2025-12-30" },
+          { ...accountHistory.account_points[0], cumulative_return: prior },
+          ...accountHistory.account_points.slice(1),
+        ],
+      };
+      const ytd = performanceWindow(history, "cumulative_return", "YTD");
+      expect(ytd.missingReturnBaseline).toBe(true);
+      expect(ytd.points.map((point) => point.value)).toEqual([null, null]);
+      expect(ytd.paths).toEqual([]);
+      expect(ytd.latest).toBeUndefined();
+      expect(ytd.lastRecorded?.day).toBe("2026-01-02");
+    }
+  });
+
+  it("withholds rebased points after an estimated return series restarts", () => {
+    const history = {
+      ...accountHistory,
+      account_points: accountHistory.account_points.map((point, index) => ({
+        ...point,
+        estimated_since: index === 2 ? point.day : "2025-12-31",
+        estimated_cumulative_return: ["0.1", "0.21", "0"][index],
+      })),
+    };
+    const ytd = performanceWindow(
+      history,
+      "estimated_cumulative_return",
+      "YTD",
+    );
+    expect(ytd.returnBaseline).toBe("2025-12-31");
+    expect(ytd.estimateRestart).toBe("2026-01-02");
+    expect(ytd.points[1].value).toBeCloseTo(0.1);
+    expect(ytd.points[2].value).toBeNull();
+    expect(ytd.latest?.day).toBe("2026-01-01");
+    const month = performanceWindow(
+      history,
+      "estimated_cumulative_return",
+      "Month",
+    );
+    expect(month.returnBaseline).toBeUndefined();
+    expect(month.estimateRestart).toBe("2026-01-02");
+    expect(month.latest?.value).toBe(0.21);
+    expect(
+      performanceWindow(history, "estimated_cumulative_return", "All").latest
+        ?.value,
+    ).toBe(0);
+  });
+
   it("preserves gain-only history and breaks the plotted line at missing marks", () => {
     expect(isGainHistory(gainHistory)).toBe(true);
     const gains = performanceWindow(gainHistory, "gain", "All");
@@ -57,7 +162,9 @@ describe("performance chart", () => {
     expect(
       performanceWindow(gainHistory, "cumulative_return", "All").paths,
     ).toEqual([]);
-    expect(performanceWindow(gainHistory, "drawdown", "30D").trough).toBeNull();
+    expect(
+      performanceWindow(gainHistory, "drawdown", "Month").trough,
+    ).toBeNull();
     expect(
       performanceWindow(gainHistory, "gain_drawdown", "All").paths,
     ).toEqual([]);
@@ -180,7 +287,7 @@ describe("performance chart", () => {
     const window = performanceWindow(
       gainHistory,
       "gain",
-      "30D",
+      "Month",
       "2026-03-16T18:00:00Z",
     );
     expect(window.observedDays).toBe(0);

@@ -6,7 +6,6 @@ import {
   BriefcaseBusiness,
   Building2,
   ClipboardList,
-  Home,
   ChartNoAxesCombined,
   Menu,
   X,
@@ -23,12 +22,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const mainItems = [
-  {
-    href: "/",
-    label: "Overview",
-    icon: Home,
-    match: (path: string) => path === "/",
-  },
   {
     href: "/portfolio",
     label: "Portfolio",
@@ -69,7 +62,7 @@ function NavigationLink({
 }: {
   href: string;
   label: string;
-  icon: typeof Home;
+  icon: typeof BriefcaseBusiness;
   active: boolean;
   onNavigate?: () => void;
 }) {
@@ -148,9 +141,9 @@ export function Navigation() {
       </nav>
       <nav
         aria-label="Quick navigation"
-        className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-sidebar px-2 pt-1 md:hidden"
+        className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-sidebar px-2 pt-1 md:hidden"
       >
-        {[mainItems[0], mainItems[1], ...researchItems].map(
+        {[mainItems[0], ...researchItems].map(
           ({ href, label, icon: Icon, match }) => (
             <Link
               key={href}

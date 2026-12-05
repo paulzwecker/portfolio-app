@@ -22,7 +22,7 @@ it("groups only the selected journal dates and preserves an unknown settlement",
   expect(
     dividendBuckets(
       points,
-      "30D",
+      "Month",
       Date.parse("2026-01-03"),
       Date.parse("2026-01-31"),
     ),

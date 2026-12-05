@@ -8,9 +8,9 @@ const healthy = {
   checked_at: "2026-10-04T10:00:00Z",
 };
 
-test("overview links dated portfolio figures and exposures to their detail views", async ({
+test("the consolidated Overview opens from home and links to allocation", async ({
   page,
-}) => {
+}, testInfo) => {
   const snapshot = portfolioFixture();
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [snapshot.portfolio] }),
@@ -56,7 +56,10 @@ test("overview links dated portfolio figures and exposures to their detail views
         },
       }),
   );
-  await page.goto("/");
+  await page.goto(`/?portfolio=${portfolioId}`);
+  await expect(page).toHaveURL(
+    new RegExp(`/portfolio\\?portfolio=${portfolioId}$`),
+  );
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   const modes = chart.getByRole("group", { name: "Performance metric" });
   const inspect = chart.getByRole("slider", {
@@ -79,35 +82,60 @@ test("overview links dated portfolio figures and exposures to their detail views
   await expect(inspect).toHaveAttribute("aria-valuetext", /€2,375\.00$/);
   await modes.getByRole("button", { name: "Drawdown", exact: true }).click();
   await expect(inspect).toHaveAttribute("aria-valuetext", /-5%$/);
-  const summary = page.getByRole("region", { name: "Portfolio snapshot" });
+  const sections = page.getByRole("navigation", { name: "Portfolio sections" });
   await expect(
-    summary.getByRole("link", { name: /Portfolio value/ }),
-  ).toHaveAttribute("href", "/portfolio#holdings-confirmation");
-  await expect(
-    summary.getByRole("link", { name: /Holdings 22/i }),
-  ).toHaveAttribute("href", "/portfolio#portfolio-holdings");
-  const gaps = page.getByRole("region", { name: "Investment gaps" });
-  await expect(
-    gaps.getByRole("link", { name: /Review adding.*Fixture issuer 01/ }),
-  ).toHaveAttribute(
-    "href",
-    `/portfolio/${portfolioId}/decisions?company=${snapshot.companies[0].company.id}`,
-  );
-  await expect(gaps.getByRole("link", { name: /Review exiting/ })).toHaveCount(
+    sections.getByRole("link", { name: "Overview" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(sections.getByRole("link", { name: "Performance" })).toHaveCount(
     0,
   );
-  await expect(gaps.getByRole("link", { name: "All gaps" })).toHaveAttribute(
-    "href",
-    "/portfolio#portfolio-allocation",
-  );
-  const leaders = page.getByRole("region", { name: "Largest exposures" });
-  await expect(leaders.getByRole("listitem")).toHaveCount(5);
+  await expect(chart).toHaveCount(1);
+  const summary = page.getByRole("region", { name: "Portfolio at a glance" });
   await expect(
-    leaders.getByRole("link", { name: /Fixture issuer 01/ }),
-  ).toHaveAttribute("href", /company\//);
-  await leaders.getByRole("link", { name: "Allocation" }).click();
-  await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
+    summary.getByRole("heading", { name: "Largest exposures" }),
+  ).toBeVisible();
+  await expect(summary.getByText("Cash quota", { exact: true })).toBeVisible();
+  await expect(summary.getByRole("listitem")).toHaveCount(3);
+  const amount = summary.getByTestId("allocation-value");
+  const cashSegment = summary.getByRole("button", { name: /^USD cash,/ });
+  await cashSegment.scrollIntoViewIfNeeded();
+  // The center of a curved SVG path's bounding box can lie outside the stroke.
+  const point = await cashSegment.evaluate((element) => {
+    const path = element as SVGPathElement;
+    const point = path.getPointAtLength(path.getTotalLength() / 2);
+    const screen = path.getScreenCTM();
+    if (!screen) throw new Error("Missing allocation SVG transform");
+    const { x, y } = point.matrixTransform(screen);
+    return { x, y };
+  });
+  if (testInfo.project.name === "mobile") {
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(amount).toContainText("USD cash");
+    await expect(amount).toContainText("€92.00");
+    await page.touchscreen.tap(point.x, point.y);
+  } else {
+    await page.mouse.move(point.x, point.y);
+    await expect(amount).toContainText("USD cash");
+    await expect(amount).toContainText("€92.00");
+    await page.mouse.move(0, 0);
+    await expect(amount).toContainText("Portfolio value");
+    await page.keyboard.press("Tab");
+    await cashSegment.focus();
+    await expect(amount).toContainText("USD cash");
+    await cashSegment.press("Escape");
+  }
+  await expect(amount).toContainText("Portfolio value");
+  await summary.getByRole("link", { name: /Full allocation/ }).click();
+  await expect(page).toHaveURL(/#portfolio-allocation$/);
   await expect(page.locator("#portfolio-allocation")).toBeVisible();
+  await expect(chart).toHaveCount(0);
+  await page.goBack();
+  await expect(chart).toBeVisible();
+  await page.goto(`/portfolio?portfolio=${portfolioId}#portfolio-performance`);
+  await expect(chart).toBeVisible();
+  await expect(
+    sections.getByRole("link", { name: "Overview" }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("overview keeps published gain history usable when other performance inputs are missing", async ({
@@ -174,7 +202,7 @@ test("empty workspace is usable without horizontal overflow", async ({
   );
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Overview", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "Portfolio", exact: true, level: 1 }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No portfolio yet" }),
@@ -216,17 +244,24 @@ test("loading, unavailable and retry states are explicit", async ({ page }) => {
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/");
-  await page.getByText("Connection details", { exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Checking connection");
-  await expect(page.getByRole("button", { name: "Checking" })).toBeDisabled();
+  await page.goto("/operations");
+  await page.getByText("Service connection", { exact: true }).click();
+  const service = page
+    .locator("details")
+    .filter({ hasText: "Service connection" });
+  await expect(service.getByRole("status")).toHaveText("Checking connection");
+  await expect(
+    service.getByRole("button", { name: "Checking" }),
+  ).toBeDisabled();
   release();
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(service.getByRole("status")).toHaveText(
     "Connection needs attention",
   );
   recovered = true;
-  await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("status")).toHaveText("All services connected");
+  await service.getByRole("button", { name: "Retry" }).click();
+  await expect(service.getByRole("status")).toHaveText(
+    "All services connected",
+  );
 });
 
 test("Sheets research proposals require preview and explicit review acceptance", async ({
@@ -522,9 +557,12 @@ test("reachable database with outdated schema is not reported ready", async ({
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/");
-  await page.getByText("Connection details", { exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText(
+  await page.goto("/operations");
+  await page.getByText("Service connection", { exact: true }).click();
+  const service = page
+    .locator("details")
+    .filter({ hasText: "Service connection" });
+  await expect(service.getByRole("status")).toHaveText(
     "Connection needs attention",
   );
   await expect(page.getByText("Migration required")).toBeVisible();
@@ -806,14 +844,14 @@ test("real frontend to API to PostgreSQL connectivity", async ({ page }) => {
     process.env.E2E_LIVE_API !== "1",
     "Requires the explicitly enabled running API and migrated PostgreSQL database.",
   );
-  await page.goto("/");
-  await page.getByText("Connection details", { exact: true }).click();
-  await expect(
-    page
-      .locator("details")
-      .filter({ hasText: "Connection details" })
-      .getByRole("status"),
-  ).toHaveText("All services connected");
+  await page.goto("/operations");
+  await page.getByText("Service connection", { exact: true }).click();
+  const service = page
+    .locator("details")
+    .filter({ hasText: "Service connection" });
+  await expect(service.getByRole("status")).toHaveText(
+    "All services connected",
+  );
   await expect(
     page.getByText("Current", { exact: true }).first(),
   ).toBeVisible();

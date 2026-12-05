@@ -124,8 +124,10 @@ test("mobile navigation has direct destinations and an accessible full menu", as
   test.skip(testInfo.project.name !== "mobile");
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
+  await expect(page).toHaveURL(/\/portfolio$/);
   const quick = page.getByRole("navigation", { name: "Quick navigation" });
-  await expect(quick.getByRole("link", { name: "Overview" })).toHaveAttribute(
+  await expect(quick.getByRole("link", { name: "Overview" })).toHaveCount(0);
+  await expect(quick.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
     "aria-current",
     "page",
   );

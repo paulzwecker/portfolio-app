@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
-      href="/"
+      href="/portfolio"
       aria-label="Portfolio home"
       className={
         compact ? "shrink-0 md:hidden" : "flex w-fit items-center gap-2.5"

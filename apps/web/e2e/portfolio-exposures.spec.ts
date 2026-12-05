@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { portfolioFixture, portfolioId } from "./fixtures/portfolio";
 
-test("Portfolio Overview explains country and technology exposure and their sources", async ({
+test("Portfolio Overview explains country and primary business exposure and their sources", async ({
   page,
 }) => {
   const overview = portfolioFixture();
@@ -102,7 +102,7 @@ test("Portfolio Overview explains country and technology exposure and their sour
     name: "Revenue by country breakdown",
   });
   const technologies = section.getByRole("list", {
-    name: "Technology exposure breakdown",
+    name: "Primary business exposure breakdown",
   });
   const country = countries.getByRole("button", {
     name: /United States, 32\.6%/,

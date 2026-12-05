@@ -90,6 +90,7 @@ function GainChart({
   const {
     points,
     start,
+    plotStart,
     end,
     duration,
     x,
@@ -110,6 +111,9 @@ function GainChart({
     comparisonDays,
     estimatedDays,
     returnStart,
+    returnBaseline,
+    missingReturnBaseline,
+    estimateRestart,
   } = useMemo(
     () =>
       performanceWindow(
@@ -171,7 +175,8 @@ function GainChart({
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return;
     const plot = event.currentTarget.getBoundingClientRect();
-    const time = start + (duration * (event.clientX - plot.left)) / plot.width;
+    const time =
+      plotStart + (duration * (event.clientX - plot.left)) / plot.width;
     // Binary search keeps dragging inexpensive even across years of daily marks.
     let left = 0;
     let right = points.length - 1;
@@ -358,7 +363,7 @@ function GainChart({
           <div
             role="group"
             aria-label="Performance chart period"
-            className="flex gap-0.5 rounded-lg bg-muted p-1"
+            className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-1"
           >
             {periods.map((option) => (
               <button
@@ -377,16 +382,30 @@ function GainChart({
           </div>
         )}
       </div>
-      {exportAccount && metric === "cumulative_return" && (
+      {returnBaseline && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Return since inception. The date range changes the visible part of
-          this history.
+          0% at the close on {marketDate(returnBaseline)}.
+          {metric === "covered_cumulative_return" &&
+            " Excludes uninvested cash."}
         </p>
       )}
-      {returnStart && (
+      {returnStart && latest && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Cumulative since {marketDate(returnStart)} · excludes uninvested cash.
-          The date range changes the visible part of this history.
+          {exportAccount
+            ? "Return since inception."
+            : `Cumulative since ${marketDate(latest.estimatedSince ?? returnStart)}.`}
+          {metric === "covered_cumulative_return" &&
+            " Excludes uninvested cash."}
+        </p>
+      )}
+      {estimateRestart && latest && (
+        <p className="mt-2 text-xs text-warning">
+          The estimate restarted on {marketDate(estimateRestart)}.
+        </p>
+      )}
+      {metric === "return_on_purchases" && latest && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Cumulative gain as a share of purchase costs.
         </p>
       )}
       {paths.length > 0 || comparisonPaths.length > 0 ? (
@@ -712,9 +731,9 @@ function GainChart({
             <div
               className={`col-start-2 mt-2 flex text-xs text-muted-foreground ${duration ? "justify-between" : "justify-center"}`}
             >
-              <span>{axisDate.format(start)}</span>
+              <span>{axisDate.format(plotStart)}</span>
               {duration > 2 * dayInMs && (
-                <span>{axisDate.format((start + end) / 2)}</span>
+                <span>{axisDate.format((plotStart + end) / 2)}</span>
               )}
               {duration > 0 && <span>{axisDate.format(end)}</span>}
             </div>
@@ -728,7 +747,11 @@ function GainChart({
           {lastRecorded || compareValues ? (
             <>
               <p>
-                {lastRecorded ? (
+                {missingReturnBaseline ? (
+                  `Return needs a usable closing return on ${marketDate(new Date(start - dayInMs).toISOString())}.`
+                ) : estimateRestart ? (
+                  `The estimate restarted on ${marketDate(estimateRestart)}.`
+                ) : lastRecorded ? (
                   <>
                     Last observation {marketDate(lastRecorded.day)}, outside
                     this period.
@@ -885,7 +908,10 @@ function GainChart({
           {metric === "cumulative_return" &&
             (exportHistory
               ? "Daily account returns are linked from inception. External cash flows are removed so adding or withdrawing capital does not itself produce a return."
-              : "Cumulative return since the start of the verified series. Daily returns treat deposits and withdrawals as end-of-day cash flows. The date window selects the observations shown.")}
+              : "Daily returns treat deposits and withdrawals as end-of-day cash flows.")}
+          {tab === "cumulative_return" &&
+            metric !== "return_on_purchases" &&
+            " The selected period measures change from the preceding close when that observation is available."}
           {metric === "drawdown" &&
             "Each point shows the percentage decline of the cash-flow-adjusted return index from its previous high. The headline identifies the deepest observed decline in the selected window. A previous high may fall before the window."}
           {metric === "gain_drawdown" &&

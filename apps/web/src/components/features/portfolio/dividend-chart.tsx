@@ -30,7 +30,7 @@ export function dividendBuckets(
     const day = new Date(time);
     const year = day.getUTCFullYear();
     const label =
-      period === "All"
+      period === "All" || period === "2Y" || period === "3Y" || period === "5Y"
         ? String(year)
         : period === "1Y"
           ? `Q${1 + Math.floor(day.getUTCMonth() / 3)} ${year}`
@@ -88,7 +88,7 @@ export function DividendChart({
         <div
           role="group"
           aria-label="Dividend chart period"
-          className="flex gap-0.5 rounded-lg bg-muted p-1"
+          className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-1"
         >
           {periods.map((p) => (
             <button

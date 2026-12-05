@@ -263,7 +263,7 @@ export function PortfolioExposures({
         currency={currency}
       />
       <ExposureChart
-        title="Technology exposure"
+        title="Primary business exposure"
         description="Each company’s primary business, weighted by position value."
         data={technology}
         currency={currency}

@@ -50,7 +50,6 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
   { key: "models", label: "Models" },
-  { key: "performance", label: "Performance" },
   { key: "allocation", label: "Allocation" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
@@ -135,6 +134,11 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     if (hash === "#portfolio-rank-heading") {
       document
         .getElementById("portfolio-rank-heading")
+        ?.scrollIntoView({ block: "start" });
+    }
+    if (hash === "#portfolio-performance" || hash === "#portfolio-allocation") {
+      document
+        .getElementById(hash.slice(1))
         ?.scrollIntoView({ block: "start" });
     }
   }, [hash, view]);
@@ -309,7 +313,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       )}
       {section === "models" && <PortfolioModels id={id} />}
       {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
-      {(section === "overview" || section === "performance") && (
+      {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />
       )}
       {section === "overview" &&
