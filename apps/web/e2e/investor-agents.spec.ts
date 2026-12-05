@@ -265,6 +265,7 @@ test("Portfolio Review runs a portfolio-scoped exposure review and opens its sav
     },
   );
   await page.goto("/portfolio#portfolio-decision-context");
+  await page.getByText("Run a check", { exact: true }).click();
   await page.getByText("Review portfolio exposures", { exact: true }).click();
   const review = page.getByRole("button", {
     name: "Review portfolio exposure",

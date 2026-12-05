@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePortfolioSession } from "./portfolio-session";
 import { formatNumber, formatPercent, dateOnly } from "@/lib/display";
 import { cn } from "@/lib/utils";
 import type { RiskPoint } from "@/lib/portfolio-risk";
@@ -18,9 +19,9 @@ const number = (value: string | null | undefined) =>
   formatNumber(value ?? null, 2);
 
 function shortLabel(series: ScatterSeries) {
-  return series.kind === "portfolio"
-    ? "Portfolio"
-    : (series.point.ticker ?? series.point.label);
+  return series.kind === "holding"
+    ? (series.point.ticker ?? series.point.label)
+    : series.point.label;
 }
 
 function axis(values: number[]) {
@@ -72,15 +73,20 @@ export function hasRiskPoint(point: RiskPoint) {
 }
 
 export function RiskReturnScatter({
+  portfolioId,
   series,
   expectedWeeks,
   minimumWeeks,
 }: {
+  portfolioId: string;
   series: ScatterSeries[];
   expectedWeeks: number;
   minimumWeeks: number;
 }) {
-  const [picked, setPicked] = useState("portfolio");
+  const [picked, setPicked] = usePortfolioSession(
+    `portfolio:risk:${portfolioId}:series`,
+    "portfolio",
+  );
   const [hovered, setHovered] = useState<string>();
   const active =
     series.find((item) => item.key === (hovered ?? picked)) ?? series[0];
@@ -181,6 +187,7 @@ export function RiskReturnScatter({
             }}
           >
             <PointMarker series={item} /> {shortLabel(item)}
+            {!hasRiskPoint(item.point) && " · limited history"}
           </button>
         ))}
       </div>

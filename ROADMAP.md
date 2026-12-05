@@ -1,5 +1,13 @@
 # Capability roadmap and execution ledger
 
+The Portfolio polish adds visible mobile destinations and a Holdings summary,
+keeps view settings and manual drafts for the browser tab, and shows signed
+cash effects with currency-scoped amount filters. Overview distinguishes short
+period returns from annualized IRR. Review separates pending work from recent
+decisions, and Risk explains shared weeks and saved event evidence. Verify
+mobile navigation and the signed-in transaction workflow after release.
+[Portfolio dashboard](docs/portfolio-dashboard.md)
+
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline
 leads the KPI cards, which form a swipeable row on mobile. Period KPIs and all

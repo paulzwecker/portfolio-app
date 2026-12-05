@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { usePortfolioSession } from "../portfolio/portfolio-session";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { ArrowUpRight, CircleAlert, Clock3 } from "lucide-react";
 import Link from "next/link";
@@ -54,12 +54,14 @@ function timingGroup(
 }
 
 export function ExecutionRationale({
+  portfolioId,
   rows,
   paceRows,
   snapshotId,
   targetRevisionId,
   onSelect,
 }: {
+  portfolioId: string;
   rows: CompanyPortfolioContext[];
   paceRows: UniverseExecutionPaceSummary[] | undefined;
   snapshotId: string | undefined;
@@ -76,11 +78,16 @@ export function ExecutionRationale({
       group: timingGroup(entry, snapshotId, targetRevisionId),
     };
   });
-  const [filter, setFilter] = useState("all");
+  const session = `portfolio:allocation:${portfolioId}:execution`;
+  const [filter, setFilter] = usePortfolioSession(session + ":filter", "all");
+  const position = usePortfolioSession(session + ":page", {
+    scope: "",
+    page: 0,
+  });
   const groups = decisions.filter(
     ({ group }) => filter === "all" || group === filter,
   );
-  const page = useListPage(groups, filter, 4);
+  const page = useListPage(groups, filter, 4, position);
 
   return (
     <PageSection

@@ -27,6 +27,7 @@ import {
   PerformanceIndicators,
   type PerformanceIndicator,
 } from "./performance-indicators";
+import { usePortfolioSession } from "./portfolio-session";
 import { ShadowReturnDetails } from "./shadow-return-details";
 import {
   bases,
@@ -79,12 +80,12 @@ const missingInputs: Record<Metric, string> = {
 const indicators = [
   {
     key: "ttwror",
-    label: "TTWROR",
+    label: "Time-weighted return",
     description: "True time-weighted rate of return",
   },
   {
     key: "annualized_irr",
-    label: "Internal rate of return",
+    label: "Annualized IRR",
     description: "Annualized money-weighted return (interner Zinsfuß)",
   },
   {
@@ -124,14 +125,29 @@ function GainChart({
 }) {
   const chartId = useId();
   const exportHistory = history.account_source === "PARQET_EXPORT";
-  const [metric, setMetric] = useState<Metric>(() =>
-    exportHistory || !history.points.length ? "portfolio_value" : "gain",
+  const session = `portfolio:performance:${overview.portfolio.id}:${history.account_source ?? "legacy"}`;
+  const [metric, setMetric] = usePortfolioSession<Metric>(
+    session + ":metric",
+    () =>
+      exportHistory || !history.points.length ? "portfolio_value" : "gain",
   );
-  const [dividends, setDividends] = useState(false);
-  const [otherViews, setOtherViews] = useState(false);
-  const [period, setPeriod] = useState<Period>("All");
+  const [dividends, setDividends] = usePortfolioSession(
+    session + ":dividends",
+    false,
+  );
+  const [otherViews, setOtherViews] = usePortfolioSession(
+    session + ":other-views",
+    false,
+  );
+  const [period, setPeriod] = usePortfolioSession<Period>(
+    session + ":period",
+    "All",
+  );
   const [selected, setSelected] = useState<number | null>(null);
-  const [showShadow, setShowShadow] = useState(false);
+  const [showShadow, setShowShadow] = usePortfolioSession(
+    session + ":shadow",
+    false,
+  );
   const shadow = useMemo(
     () => readShadowBenchmark(history.shadow_benchmark),
     [history.shadow_benchmark],
@@ -141,6 +157,22 @@ function GainChart({
     () => readPeriodKpis(history.period_kpis, period),
     [history.period_kpis, period],
   );
+  // A filtered API curve opens at the close preceding its first day.
+  const intervalStart =
+    periodKpis &&
+    (periodKpis.actual_curve
+      ? new Date(Date.parse(periodKpis.start) - 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+      : periodKpis.start);
+  const showAnnualized =
+    !!periodKpis &&
+    !!intervalStart &&
+    Date.parse(periodKpis.end) - Date.parse(intervalStart) >= 365 * 86_400_000;
+  const interval =
+    periodKpis && intervalStart
+      ? `${marketDate(intervalStart)} – ${marketDate(periodKpis.end)}`
+      : undefined;
   const {
     points,
     start,
@@ -275,10 +307,22 @@ function GainChart({
       key,
       label,
       description,
-      value: indicatorValue(periodKpis?.actual, key),
-      comparison: comparing
-        ? indicatorValue(periodKpis?.shadow, key)
-        : undefined,
+      value:
+        key === "annualized_irr" && periodKpis && !showAnnualized
+          ? "Needs 1 year"
+          : indicatorValue(periodKpis?.actual, key),
+      comparison:
+        comparing && (key !== "annualized_irr" || showAnnualized)
+          ? indicatorValue(periodKpis?.shadow, key)
+          : undefined,
+      context:
+        key === "ttwror"
+          ? interval
+          : key === "annualized_irr" &&
+              showAnnualized &&
+              periodKpis?.actual.annualized_irr == null
+            ? "Requires complete dated cash flows and a unique rate."
+            : undefined,
     }),
   );
   const selectedIndicator = dividends
@@ -319,21 +363,23 @@ function GainChart({
           : "Unavailable"
       : undefined,
     context:
-      !dividends && headline && headlineValue !== "Unavailable"
-        ? [
-            `${trough ? "Low on" : "As of"} ${marketDate(headline.day)}`,
-            trough &&
-              latest &&
-              trough.day !== latest.day &&
-              `Latest observation ${marketDate(latest.day)}`,
-            headline.confirmationDay &&
-              `Holdings confirmed ${marketDate(headline.confirmationDay)}`,
-            headline.estimatedSince &&
-              `Estimate since ${marketDate(headline.estimatedSince)}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : undefined,
+      selectedIndicator === "ttwror" && interval
+        ? interval
+        : !dividends && headline && headlineValue !== "Unavailable"
+          ? [
+              `${trough ? "Low on" : "As of"} ${marketDate(headline.day)}`,
+              trough &&
+                latest &&
+                trough.day !== latest.day &&
+                `Latest observation ${marketDate(latest.day)}`,
+              headline.confirmationDay &&
+                `Holdings confirmed ${marketDate(headline.confirmationDay)}`,
+              headline.estimatedSince &&
+                `Estimate since ${marketDate(headline.estimatedSince)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined,
     tone:
       !dividends &&
       !valueMetric &&
@@ -481,7 +527,7 @@ function GainChart({
               setSelected(null);
             }}
           >
-            Compare with SPYY
+            Compare with SPYY shadow portfolio
           </button>
         )}
       </div>
@@ -1092,7 +1138,10 @@ export function PortfolioPerformanceSection({
   overview: Overview;
 }) {
   const id = overview.portfolio.id;
-  const [published, setPublished] = useState(false);
+  const [published, setPublished] = usePortfolioSession(
+    `portfolio:performance:${id}:published`,
+    false,
+  );
   const state = useResearch(
     `portfolios/${id}/gain-history${published ? "?securities_basis=published" : ""}`,
     isGainHistory,

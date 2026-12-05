@@ -31,6 +31,7 @@ export type ReviewKind = (typeof reviewKinds)[number];
 export type ReviewItem = {
   id: string;
   kind: ReviewKind;
+  companyId: string | null;
   subject: string;
   title: string;
   status: string;
@@ -108,6 +109,8 @@ const openProposal = (status: string) =>
   ["PENDING", "READY", "CONFLICT", "INVALID", "STALE_BASELINE"].includes(
     status,
   );
+const decided = (status: string) =>
+  status === "ACCEPTED" || status === "REJECTED";
 
 const triggerTypes: Record<ResearchTriggerRead["trigger_type"], ReviewKind> = {
   NEW_FILING: "Research",
@@ -222,6 +225,7 @@ export function portfolioReviewItems({
     add({
       id: "draft:" + draft.id,
       kind: "Earnings",
+      companyId: holding.companyId,
       subject: holding.companyName + " · " + draft.listing,
       title: "Earnings assessment draft",
       status: "Draft ready",
@@ -258,10 +262,11 @@ export function portfolioReviewItems({
         row.proposal_id,
       ].join(":"),
       kind: "Earnings",
+      companyId: row.company_id ?? null,
       subject: row.company + " · " + row.listing,
       title: row.title,
       status: row.outcome,
-      date: row.published_at ?? null,
+      date: row.reviewed_at ?? row.published_at ?? null,
       summary:
         row.comparison ??
         row.rationale ??
@@ -288,7 +293,8 @@ export function portfolioReviewItems({
     ),
   );
   for (const task of queue?.tasks ?? []) {
-    if (task.status !== "OPEN" || !companies.has(task.company.id)) continue;
+    if (!companies.has(task.company.id)) continue;
+    const reviewed = task.status === "COMPLETE";
     const triggerSource = task.sources.find(
       (source) => source.source_type === "RESEARCH_TRIGGER",
     );
@@ -309,15 +315,18 @@ export function portfolioReviewItems({
     add({
       id: "task:" + task.task_id,
       kind: trigger ? triggerTypes[trigger.trigger_type] : workKind(task),
+      companyId: task.company.id,
       subject: task.company.name,
       title: task.title,
-      status: "Open review",
+      status: reviewed ? "Completed" : "Open review",
+      reviewed,
       date:
+        task.completed_at ??
         task.source_effective_at ??
         task.source_published_at ??
         task.source_recorded_at ??
         null,
-      summary: task.reason,
+      summary: task.completion_note ?? task.reason,
       fact: trigger ? changeFact(trigger) : null,
       href: researchLink(
         "queue",
@@ -340,6 +349,7 @@ export function portfolioReviewItems({
     add({
       id: "signal:" + trigger.id,
       kind,
+      companyId: trigger.company.id,
       subject: trigger.company.name,
       title: trigger.title,
       status: "New evidence",
@@ -370,7 +380,7 @@ export function portfolioReviewItems({
     } = row.proposal;
     const holding = listingById.get(listingId);
     if (
-      !openProposal(row.status) ||
+      (!openProposal(row.status) && !decided(row.status)) ||
       coveredProposals.has(row.id) ||
       holding?.companyId !== companyId
     )
@@ -378,11 +388,13 @@ export function portfolioReviewItems({
     add({
       id: "model:" + row.id,
       kind: "Model update",
+      companyId,
       subject: holding.companyName + " · " + holding.ticker,
       title: "Model revision proposal",
       status: row.status,
-      date: row.submitted_at,
-      summary: row.issue ?? rationale,
+      date: row.reviewed_at ?? row.submitted_at,
+      summary: row.decision_note ?? row.issue ?? rationale,
+      reviewed: decided(row.status),
       fact: "Based on revision " + revision,
       href: modelHref(companyId, listingId, modelId, row.id),
     });
@@ -390,16 +402,19 @@ export function portfolioReviewItems({
   for (const row of observations ?? []) {
     const proposal = row.proposal;
     const subject = companies.get(proposal.company_id);
-    if (!subject || !openProposal(row.status)) continue;
+    if (!subject || (!openProposal(row.status) && !decided(row.status)))
+      continue;
     const guidance = proposal.contract_type === "GuidanceObservationBatchV1";
     add({
       id: "observation:" + row.id,
       kind: guidance ? "Estimate" : "KPI",
+      companyId: proposal.company_id,
       subject,
       title: guidance ? "Guidance proposal" : "KPI observation proposal",
       status: row.status,
-      date: row.submitted_at,
-      summary: row.issue ?? proposal.rationale,
+      date: row.reviewed_at ?? row.submitted_at,
+      summary: row.decision_note ?? row.issue ?? proposal.rationale,
+      reviewed: decided(row.status),
       fact:
         proposal.items.length +
         (proposal.items.length === 1 ? " item" : " items"),
@@ -418,7 +433,7 @@ export function portfolioReviewItems({
     const company = row.company_id ? companies.get(row.company_id) : undefined;
     if (
       !company ||
-      !openProposal(row.status) ||
+      (!openProposal(row.status) && !decided(row.status)) ||
       (row.valuation_listing_id &&
         listingById.get(row.valuation_listing_id)?.companyId !== row.company_id)
     )
@@ -426,41 +441,52 @@ export function portfolioReviewItems({
     add({
       id: "sheet-model:" + row.id,
       kind: "Model update",
+      companyId: row.company_id,
       subject: company,
       title: row.model_name ?? "Model update proposal",
       status: row.status,
-      date: row.last_observed_at,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
       summary: row.issue ?? row.rationale,
+      reviewed: decided(row.status),
       href: sheetLink("MODEL", row.id),
     });
   }
   for (const row of sheetResearch ?? []) {
     const company = row.company_id ? companies.get(row.company_id) : undefined;
-    if (!company || !openProposal(row.status)) continue;
+    if (!company || (!openProposal(row.status) && !decided(row.status)))
+      continue;
     add({
       id: "sheet-research:" + row.id,
       kind: "Research",
+      companyId: row.company_id,
       subject: company,
       title:
         row.domain === "THESIS"
           ? "Investment thesis proposal"
           : "Research forecast proposal",
       status: row.status,
-      date: row.last_observed_at,
-      summary: row.issue ?? row.rationale,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
+      summary: row.reviewer_note ?? row.issue ?? row.rationale,
+      reviewed: decided(row.status),
       href: sheetLink("RESEARCH", row.id),
     });
   }
   for (const row of sheetRisk ?? []) {
-    if (row.portfolio_id !== portfolioId || !openProposal(row.status)) continue;
+    if (
+      row.portfolio_id !== portfolioId ||
+      (!openProposal(row.status) && !decided(row.status))
+    )
+      continue;
     add({
       id: "sheet-risk:" + row.id,
       kind: "Risk",
+      companyId: null,
       subject: "Portfolio",
       title: "Portfolio risk proposal",
       status: row.status,
-      date: row.last_observed_at,
-      summary: row.issue ?? row.summary,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
+      summary: row.reviewer_note ?? row.issue ?? row.summary,
+      reviewed: decided(row.status),
       href: sheetLink("RISK", row.id),
     });
   }

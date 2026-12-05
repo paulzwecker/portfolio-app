@@ -371,7 +371,18 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
       },
       "/api/research/research-queue/history": [],
       "/api/research/model-revision-proposals": [],
-      "/api/research/company-observation-proposals": [observation],
+      "/api/research/company-observation-proposals": [
+        observation,
+        {
+          ...observation,
+          id: "30000000-0000-4000-8000-000000000009",
+          status: "ACCEPTED",
+          reviewed_at: time,
+          decision_note: "Earlier KPI review accepted.",
+          reviewer_id: "fixture-reviewer",
+          accepted_record_ids: ["30000000-0000-4000-8000-000000000010"],
+        },
+      ],
       "/api/research/google-sheets-sync/candidates": [sheetModel],
       "/api/research/google-sheets-research-sync/candidates": [],
       "/api/research/universe": [
@@ -420,6 +431,12 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   expect(writes).toEqual([]);
 
   await feed.getByRole("button", { name: "KPI", exact: true }).click();
+  await feed
+    .getByRole("button", { name: "Recent changes", exact: true })
+    .click();
+  await expect(feed.getByText("Earlier KPI review accepted.")).toBeVisible();
+  await feed.getByRole("button", { name: /Needs review/ }).click();
+  await expect(feed.getByText("Earlier KPI review accepted.")).toHaveCount(0);
   await expect(
     feed.getByRole("link", { name: /KPI observation proposal/ }),
   ).toHaveAttribute(
@@ -440,6 +457,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     `/research?view=reviews&proposal=MODEL%3A${modelId}#proposal-review-heading`,
   );
 
+  await page.getByText("Run a check", { exact: true }).click();
   await page.getByText("Review a holding", { exact: true }).click();
   await expect(
     actions.getByRole("button", { name: "Scan evidence" }),
@@ -522,6 +540,10 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     });
   }
 
+  const holdingFilter = feed.getByRole("combobox", {
+    name: "Filter by holding",
+  });
+  await holdingFilter.selectOption(issuer.company.id);
   await feed.getByRole("link", { name: /Earnings assessment draft/ }).click();
   await expect(
     page
@@ -532,6 +554,8 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     page.getByText("Evergreen reported higher payment volume"),
   ).toHaveCount(0);
   await page.goBack();
+  await expect(holdingFilter).toHaveValue(issuer.company.id);
+  await holdingFilter.selectOption("");
   await page
     .getByRole("link", { name: /FY2027 revenue consensus raised/ })
     .click();

@@ -73,6 +73,18 @@ test("holding headers filter by value type and open the exact accepted model", a
   await expect(
     page.getByRole("link", { name: "Holdings", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  if (test.info().project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
+    expect(await tabs.evaluate((nav) => nav.scrollWidth)).toBeLessThanOrEqual(
+      await tabs.evaluate((nav) => nav.clientWidth),
+    );
+    const value = table.getByTestId("holding-summary-value").first();
+    await expect(value).toBeVisible();
+    const bounds = await value.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+    await page.getByRole("button", { name: "Full table" }).click();
+  }
   await expect(table.getByRole("link", { name: model.name })).toHaveAttribute(
     "href",
     `/company/${issuer.company.id}?view=valuation&model=${model.id}&listing=${listing.listing_id}&from=portfolio#valuation-workspace`,
@@ -80,9 +92,14 @@ test("holding headers filter by value type and open the exact accepted model", a
   await expect(table.getByText("Different listing model")).toHaveCount(0);
   await expect(table.getByRole("cell", { name: "UFCF DCF" })).toHaveCount(1);
 
-  await table
-    .getByRole("button", { name: "Filter Value · EUR", exact: true })
-    .click();
+  const valueFilter = table.getByRole("button", {
+    name: "Filter Value · EUR",
+    exact: true,
+  });
+  await valueFilter.click();
+  await page.keyboard.press("Escape");
+  await expect(valueFilter).toBeFocused();
+  await valueFilter.press("Enter");
   let dialog = page.getByRole("dialog", { name: "Filter Value · EUR" });
   await dialog.getByRole("slider", { name: "Minimum slider" }).press("End");
   await expect(dialog.getByRole("spinbutton", { name: /Minimum/ })).toHaveValue(
@@ -90,6 +107,7 @@ test("holding headers filter by value type and open the exact accepted model", a
   );
   await dialog.getByRole("spinbutton", { name: /Minimum/ }).fill("95");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(valueFilter).toBeFocused();
   await expect(
     page.getByRole("status").filter({ hasText: "12 of 22 matches" }),
   ).toBeVisible();
@@ -153,4 +171,15 @@ test("holding headers filter by value type and open the exact accepted model", a
   await expect(
     table.getByRole("button", { name: "Filter Target weight", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "21 of 22 matches" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reset all filters" }).click();
+  const search = page.getByRole("searchbox", { name: "Find a position" });
+  await search.fill(listing.ticker);
+  await table.getByRole("link", { name: model.name }).click();
+  await expect(page).toHaveURL(/from=portfolio#valuation-workspace$/);
+  await page.goBack();
+  await expect(search).toHaveValue(listing.ticker);
+  await expect(table.getByRole("link", { name: model.name })).toBeVisible();
 });
