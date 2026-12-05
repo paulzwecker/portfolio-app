@@ -773,7 +773,11 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   }
   await modes.getByRole("button", { name: "Return", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
-  await tabs.getByRole("link", { name: "Holdings", exact: true }).click();
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+  await tabs
+    .getByRole("link", { name: "Holdings", exact: true })
+    .evaluate((link) => link.click());
   await tabs.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(compare).toHaveAttribute("aria-pressed", "true");
   await expect(
@@ -782,6 +786,7 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   await expect(
     modes.getByRole("button", { name: "Return", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();
   await expect(indicators.locator("dt").first()).toHaveText("Total dividends");
   await expect(figures.first()).toHaveText("Account €2.00");

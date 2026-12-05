@@ -16,17 +16,21 @@ export function usePortfolioScroll(
   useEffect(() => {
     const root = frame.current;
     if (!ready || !root) return;
-    const key = `portfolio:scroll:${portfolioId}:${hash || section}`;
-    const path = location.pathname + location.search + hash;
-    const isCurrent = () =>
-      path === location.pathname + location.search + location.hash;
     const deepLink = [
       "#holdings-confirmation",
       "#portfolio-rank-heading",
       "#portfolio-performance",
       "#shared-exposures",
     ].includes(hash);
-    const saved = deepLink ? 0 : Number(readPortfolioSession(key));
+    if (deepLink) return;
+    const pane = ["#decision-opportunity", "#decision-execution"].includes(hash)
+      ? hash.slice(1)
+      : section;
+    const key = `portfolio:scroll:${portfolioId}:${pane}`;
+    const path = location.pathname + location.search + hash;
+    const isCurrent = () =>
+      path === location.pathname + location.search + location.hash;
+    const saved = Number(readPortfolioSession(key));
     let restoring = Number.isFinite(saved) && saved > 0;
     const observer = new ResizeObserver(restore);
 
