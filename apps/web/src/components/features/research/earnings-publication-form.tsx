@@ -10,11 +10,13 @@ export function EarningsPublicationForm({
   snapshot,
   refresh,
   draft,
+  initiallyOpen,
 }: {
   portfolio: string;
   snapshot: string;
   refresh: () => void;
   draft?: components["schemas"]["Draft"];
+  initiallyOpen?: boolean;
 }) {
   const [file, setFile] = useState<File>();
   const [preview, setPreview] =
@@ -84,7 +86,10 @@ export function EarningsPublicationForm({
     }
   }
   return (
-    <details className="rounded-md border p-3">
+    <details
+      open={initiallyOpen || undefined}
+      className="rounded-md border p-3"
+    >
       <summary>
         {draft
           ? `${draft.listing} · Release draft · revision ${draft.revision}`

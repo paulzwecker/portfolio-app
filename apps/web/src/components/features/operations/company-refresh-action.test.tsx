@@ -92,6 +92,20 @@ it("preserves broad active-lifecycle action while Operations stays SEC scoped", 
   expect(scoped).toContain("Refresh SEC fundamentals");
   expect(scoped).toContain("Refresh SEC filings");
 });
+it("only surfaces SEC review actions when an eligible worker can execute them", () => {
+  const action = <CompanyRefreshAction companyId={id} secOnly workerOnly />;
+  expect(renderToStaticMarkup(action)).toBe("");
+  state.data = { ...held, execution_mode: "WORKER" };
+  const html = renderToStaticMarkup(action);
+  expect(html).toContain("Refresh SEC filings");
+  expect(html).toContain("Refresh SEC fundamentals");
+  state.data = {
+    ...state.data,
+    eligible_job_names: [],
+    sec_unavailable_reason: "No reviewed issuer identity.",
+  };
+  expect(renderToStaticMarkup(action)).toBe("");
+});
 it("keeps disabled execution and missing eligibility fail-closed", () => {
   state.data = { ...held, execution_mode: "DISABLED" };
   let html = renderToStaticMarkup(<CompanyRefreshAction companyId={id} />);

@@ -15,6 +15,7 @@ export function ResponsiveDataTable<T>({
   getRowKey,
   className,
   mobileSummary,
+  mobileDetailsLabel = "Row details",
 }: {
   caption: string;
   columns: ResponsiveColumn<T>[];
@@ -22,6 +23,7 @@ export function ResponsiveDataTable<T>({
   getRowKey: (row: T) => string;
   className?: string;
   mobileSummary?: readonly string[];
+  mobileDetailsLabel?: string;
 }) {
   const primary = columns[0];
   const secondary = columns.slice(1);
@@ -105,7 +107,7 @@ export function ResponsiveDataTable<T>({
             {details.length > 0 && (
               <details>
                 <summary className="cursor-pointer py-1 text-xs font-medium text-primary">
-                  Row details
+                  {mobileDetailsLabel}
                 </summary>
                 <dl className="mt-1 grid grid-cols-2 gap-3 border-t pt-2 text-sm">
                   {details.map((column) => mobileField(column, row))}

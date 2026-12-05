@@ -513,6 +513,8 @@ class PortfolioOverview(Contract):
     holdings_freshness: Literal["FRESH", "STALE", "NO_DATA"] = "NO_DATA"
     base_market_value: FixedDecimal | None
     valuation_currency: Currency
+    current_cash_weight: FixedDecimal | None = None
+    cash_allocation_gap: FixedDecimal | None = None
     cash_valuations: list[CashValuation]
     valuation_gaps: list[ValuationGap]
 

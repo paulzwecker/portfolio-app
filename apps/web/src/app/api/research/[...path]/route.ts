@@ -12,6 +12,7 @@ import {
   isExpectationDecisions,
 } from "@/lib/earnings-expectations";
 import { isHoldingDecisions } from "@/lib/portfolio-decisions";
+import { isPortfolioRisk, riskWindows } from "@/lib/portfolio-risk";
 import { isFilingHistory, isFilingPage } from "@/lib/filing-history";
 import {
   isEarningsInbox,
@@ -237,6 +238,7 @@ const correctionPreviewPath = new RegExp(
   "i",
 );
 const ledgerPreviewPath = new RegExp(`^portfolios/${id}/ledger/preview$`);
+const portfolioRiskPath = new RegExp(`^portfolios/${id}/risk$`);
 const ledgerListingPath = new RegExp(`^portfolios/${id}/ledger/listings$`);
 const ledgerCandidatesPath = new RegExp(`^portfolios/${id}/ledger/candidates$`);
 const ledgerCandidatePath = new RegExp(
@@ -783,6 +785,11 @@ function validRead(path: string, data: unknown): boolean {
       (data === null ||
         data.portfolio_id.toLowerCase() === path.split("/")[1].toLowerCase())
     );
+  if (portfolioRiskPath.test(path))
+    return (
+      isPortfolioRisk(data) &&
+      data.portfolio_id === path.split("/")[1].toLowerCase()
+    );
   if (path.endsWith("/decisions")) return isHoldingDecisions(data);
   if (path.endsWith("/overview")) return isOverview(data);
   if (path.endsWith("/risk-assessments"))
@@ -842,7 +849,9 @@ async function proxy(request: Request, path: string[]) {
     !decisionPath.test(joined) &&
     !(
       request.method === "GET" &&
-      (historicalReconciliationPath.test(joined) || comparisonPath.test(joined))
+      (historicalReconciliationPath.test(joined) ||
+        comparisonPath.test(joined) ||
+        portfolioRiskPath.test(joined))
     )
   ) {
     return Response.json(
@@ -860,6 +869,15 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (portfolioRiskPath.test(joined) && search.size) {
+      const window = search.get("window");
+      if (search.size !== 1 || !riskWindows.some((value) => value === window))
+        return Response.json(
+          { detail: "Unknown risk period." },
+          { status: 400, headers },
+        );
+      if (window !== null) url.searchParams.set("window", window);
+    }
     if (joined.endsWith("/gain-history") && search.has("securities_basis")) {
       const values = search.getAll("securities_basis");
       if (
@@ -1447,6 +1465,7 @@ async function proxy(request: Request, path: string[]) {
           : ownerPortfolioWrite ||
               earningsBatchPath.test(joined) ||
               joined.endsWith("/gain-history") ||
+              portfolioRiskPath.test(joined) ||
               joined.endsWith("/decisions")
             ? 30000
             : 6000,
@@ -1671,6 +1690,9 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data);
     if (
       !valid ||
+      (portfolioRiskPath.test(joined) &&
+        (!isPortfolioRisk(data) ||
+          data.window !== (url.searchParams.get("window") ?? "1Y"))) ||
       (holdingConfirmationPath.test(joined) &&
         !matchesOwnerConfirmation(submitted, data)) ||
       (request.method === "POST" &&

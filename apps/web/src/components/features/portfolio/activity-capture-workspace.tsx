@@ -50,7 +50,9 @@ export function ActivityCaptureWorkspace({
   const router = useRouter();
   useEffect(() => {
     if (window.location.hash === "#transaction-history") {
-      router.replace(`/portfolio/transactions?portfolio=${portfolioId}`);
+      router.replace(
+        `/portfolio?portfolio=${portfolioId}#portfolio-transactions`,
+      );
     }
   }, [router, portfolioId]);
   const overview = useResearch(
@@ -209,7 +211,9 @@ export function ActivityCaptureWorkspace({
         actions={
           <div className="flex flex-wrap gap-1">
             <Button asChild variant="outline" size="sm">
-              <Link href={`/portfolio/transactions?portfolio=${portfolioId}`}>
+              <Link
+                href={`/portfolio?portfolio=${portfolioId}#portfolio-transactions`}
+              >
                 View history
               </Link>
             </Button>
@@ -500,7 +504,9 @@ export function ActivityCaptureWorkspace({
               </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link href={`/portfolio/transactions?portfolio=${portfolioId}`}>
+              <Link
+                href={`/portfolio?portfolio=${portfolioId}#portfolio-transactions`}
+              >
                 Transaction history
               </Link>
             </Button>

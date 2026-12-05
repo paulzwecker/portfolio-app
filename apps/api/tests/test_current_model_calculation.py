@@ -19,6 +19,7 @@ from portfolio_api.domain.schemas import (
     ReturnMethodologyRead,
 )
 from portfolio_api.financial_models import MarketPriceInput
+from portfolio_api.portfolio_decisions import decision_model_metrics
 from portfolio_api.return_semantics import DEFINITIONS, UFCF_ENTERPRISE_IRR
 
 
@@ -129,6 +130,29 @@ def test_quote_changes_recalculate_returns_without_changing_accepted_reference_o
     )
     assert at_current_quote.read.accepted_output_id != at_current_quote.read.revision_id
     assert inputs.model_dump(mode="json") == accepted_dump
+
+
+def test_holdings_metrics_use_accepted_scenarios_and_preserve_irr_perspective() -> None:
+    _, inputs = accepted_inputs()
+    listing = uuid4()
+    fresh = recalculate(inputs=inputs, listing_id=listing, price=Decimal("400"))
+    stale = recalculate(inputs=inputs, listing_id=listing, price=Decimal("400"), freshness="STALE")
+    metrics = decision_model_metrics(fresh)
+    assert metrics.enterprise_irr == fresh.outputs.expected_cash_flow_irr
+    assert metrics.equity_irr is None
+    assert metrics.fair_value_upside == fresh.outputs.weighted_upside
+    accepted = {case.scenario: case for case in inputs.scenarios}
+    for scenario in metrics.scenarios:
+        source = accepted[scenario.scenario]
+        assert scenario.probability == source.probability
+        assert scenario.terminal_growth == source.terminal_growth
+        assert scenario.year_one_revenue_growth == next(
+            year.revenue_growth for year in source.years if year.forecast_year == 1
+        )
+    unavailable = decision_model_metrics(stale)
+    assert unavailable.fair_value_upside is None
+    assert unavailable.enterprise_irr is None
+    assert unavailable.scenarios == metrics.scenarios
 
 
 def test_stale_or_currency_incompatible_exact_listing_quote_keeps_return_unavailable() -> None:

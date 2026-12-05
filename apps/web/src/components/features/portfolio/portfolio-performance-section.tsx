@@ -23,6 +23,10 @@ import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 
 import { DividendChart } from "./dividend-chart";
+import {
+  PerformanceIndicators,
+  type PerformanceIndicator,
+} from "./performance-indicators";
 import { ShadowReturnDetails } from "./shadow-return-details";
 import {
   bases,
@@ -265,6 +269,81 @@ function GainChart({
     (p) => p.confirmed_holdings_value != null,
   );
   const ledgerHref = `/portfolio/ledger?portfolio=${overview.portfolio.id}`;
+  const comparing = showShadow && canCompareShadow;
+  const summaryCards: PerformanceIndicator[] = indicators.map(
+    ({ key, label, description }) => ({
+      key,
+      label,
+      description,
+      value: indicatorValue(periodKpis?.actual, key),
+      comparison: comparing
+        ? indicatorValue(periodKpis?.shadow, key)
+        : undefined,
+    }),
+  );
+  const selectedIndicator = dividends
+    ? "net_dividends"
+    : metric === "cumulative_return"
+      ? "ttwror"
+      : metric === "drawdown"
+        ? "max_drawdown"
+        : "chart";
+  const matchingCard = summaryCards.find(
+    ({ key }) => key === selectedIndicator,
+  );
+  const chartLabel =
+    tab === "drawdown"
+      ? "Maximum observed drawdown in view"
+      : compareValues && valueMetric
+        ? headline?.estimatedSince
+          ? "Estimated account value including cash · EUR"
+          : "Account value including cash · EUR"
+        : metrics[metric].axis;
+  const observedValue = headline?.value ?? null;
+  const usePeriodSummary = dividends || Boolean(matchingCard && periodKpis);
+  const headlineValue = usePeriodSummary
+    ? matchingCard?.value
+    : observedValue === null
+      ? undefined
+      : metricText(observedValue, metric);
+  const chartCard: PerformanceIndicator = {
+    key: selectedIndicator,
+    label: matchingCard?.label ?? chartLabel,
+    description: matchingCard?.description,
+    value: headlineValue ?? "Unavailable",
+    comparison: comparing
+      ? usePeriodSummary
+        ? matchingCard?.comparison
+        : latestComparison?.comparisonValue != null
+          ? metricText(latestComparison.comparisonValue, metric)
+          : "Unavailable"
+      : undefined,
+    context:
+      !dividends && headline && headlineValue !== "Unavailable"
+        ? [
+            `${trough ? "Low on" : "As of"} ${marketDate(headline.day)}`,
+            trough &&
+              latest &&
+              trough.day !== latest.day &&
+              `Latest observation ${marketDate(latest.day)}`,
+            headline.confirmationDay &&
+              `Holdings confirmed ${marketDate(headline.confirmationDay)}`,
+            headline.estimatedSince &&
+              `Estimate since ${marketDate(headline.estimatedSince)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : undefined,
+    tone:
+      !dividends &&
+      !valueMetric &&
+      observedValue &&
+      headlineValue !== "Unavailable"
+        ? observedValue > 0
+          ? "positive"
+          : "negative"
+        : undefined,
+  };
   function chooseMetric(option: Metric) {
     setMetric(option);
     setSelected(null);
@@ -364,34 +443,13 @@ function GainChart({
   );
   const controls = (
     <>
-      <dl
-        aria-label="Performance indicators"
-        className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
-      >
-        {indicators.map(({ key, label, description }) => (
-          <div
-            key={key}
-            className="min-w-0 rounded-lg border border-border bg-background/35 px-3 py-2.5"
-          >
-            <dt
-              title={description}
-              className="text-xs font-medium text-muted-foreground"
-            >
-              {label}
-            </dt>
-            <dd className="mt-1 break-words text-base font-semibold leading-tight tracking-tight tabular-nums lg:text-xl">
-              <span className="sr-only">Account </span>
-              {indicatorValue(periodKpis?.actual, key)}
-            </dd>
-            {showShadow && canCompareShadow && (
-              <dd className="mt-1 text-xs text-muted-foreground tabular-nums">
-                <span className="font-medium">SPYY</span>{" "}
-                {indicatorValue(periodKpis?.shadow, key)}
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
+      <PerformanceIndicators
+        key={dividends ? "dividends" : metric}
+        cards={[
+          chartCard,
+          ...summaryCards.filter(({ key }) => key !== selectedIndicator),
+        ]}
+      />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"
@@ -505,47 +563,12 @@ function GainChart({
           </div>
         </details>
       )}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">
-            {tab === "drawdown"
-              ? "Maximum observed drawdown in view"
-              : compareValues && valueMetric
-                ? headline?.estimatedSince
-                  ? "Estimated account value including cash · EUR"
-                  : "Account value including cash · EUR"
-                : exportAccount && metric === "cumulative_return"
-                  ? "Account time-weighted return (TTWROR) · %"
-                  : metrics[metric].axis}
-          </p>
-          <p
-            className={`text-3xl font-semibold tracking-tight tabular-nums ${headline?.value == null || headline.value === 0 || valueMetric ? "" : headline.value > 0 ? "text-positive" : "text-negative"}`}
-          >
-            {headline?.value != null
-              ? metricText(headline.value, metric)
-              : "Unavailable"}
-          </p>
-          {headline && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {trough ? "Low on" : "As of"} {marketDate(headline.day)}
-              {trough &&
-                latest &&
-                trough.day !== latest.day &&
-                ` · Latest observation ${marketDate(latest.day)}`}
-              {headline.confirmationDay &&
-                ` · Holdings confirmed ${marketDate(headline.confirmationDay)}`}
-              {headline.estimatedSince &&
-                ` · Estimate since ${marketDate(headline.estimatedSince)}`}
-            </p>
-          )}
-          {exportAccount && latest && points.at(-1)?.value === null && (
-            <p className="mt-1 text-xs text-warning">
-              {metrics[tab].label} unavailable at the latest close,{" "}
-              {marketDate(points[points.length - 1].day)}.
-            </p>
-          )}
-        </div>
-      </div>
+      {exportAccount && latest && points.at(-1)?.value === null && (
+        <p className="mt-1 text-xs text-warning">
+          {metrics[tab].label} unavailable at the latest close,{" "}
+          {marketDate(points[points.length - 1].day)}.
+        </p>
+      )}
       {returnBaseline && (
         <p className="mt-2 text-xs text-muted-foreground">
           0% at the close on {marketDate(returnBaseline)}.
@@ -591,9 +614,11 @@ function GainChart({
                   className="mr-1.5 inline-block w-4 align-middle border-t-2 border-dashed border-chart-2"
                 />
                 {comparisonLabel}
-                {latestComparison &&
+                {!compareShadow &&
+                  latestComparison &&
                   ` · ${metricText(latestComparison.comparisonValue, metric)}`}
-                {latestComparison &&
+                {!compareShadow &&
+                  latestComparison &&
                   latestComparison.day !== points.at(-1)?.day &&
                   ` on ${marketDate(latestComparison.day)}`}
               </span>

@@ -12,7 +12,7 @@ use does not require Google connectivity.
 
 ## Working with a holding’s model
 
-Open **Portfolio → Models** to compare held companies and select a specific model.
+Open **Portfolio → Holdings** to compare held companies and select a specific model.
 The company’s **Valuation** view keeps that model and its listing selected across
 five sections.
 

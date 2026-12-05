@@ -2,64 +2,89 @@
 
 import { useMemo, useState } from "react";
 import { PageSection } from "@/components/app/page-section";
-import { HoldingRow, HoldingsColumns } from "./portfolio-holding-row";
-import { ListPagination, useListPage } from "@/components/app/list-pagination";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { HoldingsConfirmation } from "@/components/features/portfolio/holdings-confirmation";
+import { useResearch } from "@/hooks/use-research";
 import type { Overview } from "@/lib/domain-contracts";
-import {
-  countNote,
-  type PortfolioHoldingRow,
-  type SortDirection,
-  type SortKey,
-  sortPortfolioRows,
-} from "@/components/features/portfolio/portfolio-data";
-
+import { isHoldingDecisions } from "@/lib/portfolio-decisions";
+import { HoldingsConfirmation } from "./holdings-confirmation";
 import { overviewGapRows } from "./allocation-review";
+import { HoldingRow } from "./portfolio-holding-row";
+import { countNote, type PortfolioHoldingRow } from "./portfolio-data";
+import { holdingsColumns, type HoldingEntry } from "./holdings-columns";
+import { PortfolioTable, usePortfolioTable } from "./portfolio-table";
+
+const defaultColumns = [
+  "holding",
+  "value",
+  "price",
+  "weight",
+  "reviewed-return",
+  "model",
+  "model-type",
+];
 
 export function PortfolioHoldingsSection({
   overview,
   rows,
   onConfirmed,
+  active = true,
 }: {
   overview: Overview;
   rows: PortfolioHoldingRow[];
   onConfirmed: () => void;
+  active?: boolean;
 }) {
-  const [sortKey, setSortKey] = useState<SortKey>("value");
-  const [direction, setDirection] = useState<SortDirection>("descending");
-  const [search, setSearch] = useState("");
-  const sortedRows = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    const filtered = query
-      ? rows.filter((row) =>
-          [
-            row.companyName,
-            row.securityName,
-            row.ticker,
-            row.venue,
-            row.listingCurrency,
-            row.listingId,
-          ].some((value) => value?.toLocaleLowerCase().includes(query)),
-        )
-      : rows;
-    return sortPortfolioRows(filtered, sortKey, direction);
-  }, [rows, sortKey, direction, search]);
-  const companyGaps = useMemo(
-    () => new Map(overviewGapRows(overview).map((gap) => [gap.id, gap])),
-    [overview],
+  const controls = usePortfolioTable(
+    `portfolio:holdings-columns:${overview.portfolio.id}`,
+    defaultColumns,
+    "value",
   );
-  const withReturns = rows.some((row) => row.reviewedReturn != null);
-  const holdingsPage = useListPage(
-    sortedRows,
-    JSON.stringify([overview.portfolio.id, search, sortKey, direction]),
-    12,
+  const { selected, filters } = controls;
+  const [chosenModels, setChosenModels] = useState<Record<string, string>>({});
+  const columns = useMemo(
+    () => holdingsColumns(overview.valuation_currency),
+    [overview.valuation_currency],
   );
-  function changeSearch(value: string) {
-    holdingsPage.setPage(0);
-    setSearch(value);
-  }
+  const needsModels =
+    active &&
+    rows.some(({ companyId }) => companyId !== null) &&
+    columns.some(
+      ({ id, group }) =>
+        group === "model" && (selected.includes(id) || filters[id]),
+    );
+  const modelState = useResearch(
+    `portfolios/${encodeURIComponent(overview.portfolio.id)}/decisions`,
+    isHoldingDecisions,
+    0,
+    needsModels,
+  );
+  const entries = useMemo<HoldingEntry[]>(() => {
+    const gaps = new Map(overviewGapRows(overview).map((gap) => [gap.id, gap]));
+    const decisions = new Map(
+      modelState.data?.map(({ company_id, models }) => [company_id, models]),
+    );
+    return rows.map((row) => {
+      const companyId = row.companyId;
+      const models = (companyId ? (decisions.get(companyId) ?? []) : []).filter(
+        (model) =>
+          model.listing_id
+            ? model.listing_id === row.listingId
+            : model.listing === `${row.venue}:${row.ticker}`,
+      );
+      return {
+        row,
+        models,
+        model:
+          models.length === 1
+            ? models[0]
+            : models.find(({ id }) => id === chosenModels[row.listingId]),
+        gap: companyId ? gaps.get(companyId) : undefined,
+      };
+    });
+  }, [overview, modelState.data, rows, chosenModels]);
+
+  const expectedMetrics = entries.some(({ models }) =>
+    models.some((model) => !model.metrics || !model.model_type),
+  );
 
   return (
     <PageSection
@@ -72,113 +97,73 @@ export function PortfolioHoldingsSection({
       }
       contentClassName="space-y-4"
     >
-      <div className="@container/holdings min-w-0 overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center gap-1.5 p-2.5 @min-[30rem]/holdings:gap-2 @min-[30rem]/holdings:p-3">
-          <div className="relative min-w-0 max-w-md flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              type="search"
-              aria-label="Find a position"
-              placeholder="Find a position"
-              value={search}
-              onChange={(event) => changeSearch(event.target.value)}
-              className="h-9 w-full rounded-md border bg-background pr-8 pl-8 text-sm placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => changeSearch("")}
-                className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
-            <span className="hidden text-muted-foreground @min-[30rem]/holdings:inline">
-              Sort by
-            </span>
-            <select
-              aria-label="Sort holdings by"
-              value={sortKey}
-              onChange={(event) => {
-                holdingsPage.setPage(0);
-                setSortKey(event.target.value as SortKey);
-              }}
-              className="h-9 max-w-28 rounded-md border bg-background px-1.5 text-xs @min-[30rem]/holdings:max-w-48 @min-[30rem]/holdings:px-2 @min-[30rem]/holdings:text-sm"
+      <PortfolioTable
+        controls={controls}
+        columns={columns}
+        rows={entries}
+        pinned="holding"
+        groups={[
+          ["Position", undefined],
+          ["Model and scenarios", "model"],
+        ]}
+        searchLabel="Find a position"
+        searchValues={({ row, models }) => [
+          row.companyName,
+          row.securityName,
+          row.ticker,
+          row.venue,
+          row.listingCurrency,
+          row.listingId,
+          ...models.map(({ name }) => name),
+        ]}
+        tableLabel="Portfolio holdings and current valuation"
+        paginationLabel="holdings"
+        noMatches="No matching holdings."
+        empty={
+          overview.snapshot
+            ? "No positions recorded in this snapshot."
+            : "A holdings snapshot has not been recorded."
+        }
+        status={
+          needsModels &&
+          (!modelState.data || expectedMetrics) && (
+            <p
+              role="status"
+              className="border-t px-3 py-2 text-xs text-muted-foreground"
             >
-              <option value="value">Market value</option>
-              <option value="weight">Current weight</option>
-              <option value="company">Company</option>
-              <option value="quantity">Quantity</option>
-              <option value="price">Market price</option>
-            </select>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={`Sort ${direction === "descending" ? "ascending" : "descending"}`}
-              onClick={() => {
-                holdingsPage.setPage(0);
-                setDirection((current) =>
-                  current === "descending" ? "ascending" : "descending",
-                );
-              }}
-            >
-              {direction === "descending" ? (
-                <ArrowDown aria-hidden="true" className="size-4" />
+              {modelState.error ? (
+                <>
+                  Model data is unavailable.{" "}
+                  <button
+                    className="font-medium text-primary underline"
+                    onClick={modelState.retry}
+                  >
+                    Retry
+                  </button>
+                </>
+              ) : expectedMetrics ? (
+                "Model types and metrics require the current API."
               ) : (
-                <ArrowUp aria-hidden="true" className="size-4" />
+                "Loading accepted models…"
               )}
-            </Button>
-          </div>
-        </div>
-        <p
-          role="status"
-          aria-live="polite"
-          className={
-            search ? "px-3 pb-2 text-xs text-muted-foreground" : "sr-only"
-          }
-        >
-          {search && `${sortedRows.length} of ${rows.length} matches`}
-        </p>
-        <HoldingsColumns
-          withReturns={withReturns}
-          baseCurrency={overview.valuation_currency}
-        />
-        <ul aria-label="Portfolio holdings and current valuation">
-          {holdingsPage.items.map((row) => (
-            <HoldingRow
-              key={row.listingId}
-              row={row}
-              overview={overview}
-              companyGap={
-                row.companyId ? companyGaps.get(row.companyId) : undefined
-              }
-              withReturns={withReturns}
-            />
-          ))}
-        </ul>
-        {holdingsPage.pages > 1 && (
-          <div className="px-3 pb-3 @min-[30rem]/holdings:px-4">
-            <ListPagination list={holdingsPage} label="holdings" />
-          </div>
+            </p>
+          )
+        }
+        renderRow={(entry, visible) => (
+          <HoldingRow
+            key={entry.row.listingId}
+            entry={entry}
+            overview={overview}
+            columns={visible}
+            onChooseModel={(modelId) =>
+              setChosenModels((current) => ({
+                ...current,
+                [entry.row.listingId]: modelId,
+              }))
+            }
+          />
         )}
-        {sortedRows.length === 0 && (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {rows.length
-              ? "No matching holdings."
-              : overview.snapshot
-                ? "No positions recorded in this snapshot."
-                : "A holdings snapshot has not been recorded."}
-          </p>
-        )}
-      </div>
-
+      />
       <div id="holdings-confirmation" className="scroll-mt-6">
         <HoldingsConfirmation
           key={overview.snapshot?.id ?? "no-snapshot"}

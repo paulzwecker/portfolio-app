@@ -73,20 +73,9 @@ def _quantity_bases(
     return normalized
 
 
-def export_shadow_history(
-    db: Session,
-    portfolio_id: UUID,
-    bookings: list[AccountBooking],
-    actual_actions: dict[UUID, dict[date, Split]],
-    rates: dict[str, dict[date, Decimal | None]],
-    first: date,
-    through: date,
-    known: datetime,
-    *,
-    marks: list[PeriodMark] | None = None,
-) -> s.ShadowBenchmark:
-    listing_id = db.scalar(
-        select(Listing.id)
+def portfolio_benchmark_listing(db: Session, portfolio_id: UUID) -> Listing | None:
+    return db.scalar(
+        select(Listing)
         .join(Security, Security.id == Listing.security_id)
         .join(Portfolio, Portfolio.id == portfolio_id)
         .where(
@@ -99,10 +88,26 @@ def export_shadow_history(
             Security.is_demo == Portfolio.is_demo,
         )
     )
-    if listing_id is None:
+
+
+def export_shadow_history(
+    db: Session,
+    portfolio_id: UUID,
+    bookings: list[AccountBooking],
+    actual_actions: dict[UUID, dict[date, Split]],
+    rates: dict[str, dict[date, Decimal | None]],
+    first: date,
+    through: date,
+    known: datetime,
+    *,
+    marks: list[PeriodMark] | None = None,
+) -> s.ShadowBenchmark:
+    benchmark = portfolio_benchmark_listing(db, portfolio_id)
+    if benchmark is None:
         return s.ShadowBenchmark(
             ticker="SPYY", points=[], issues=["The Xetra EUR benchmark listing is unavailable."]
         )
+    listing_id = benchmark.id
     listing = _listing_identities(db, {listing_id})
     benchmark_actions = _splits(db, {listing_id}, known)
     prices = _prices(db, listing, closing_session("ETR", first), through, known, benchmark_actions)

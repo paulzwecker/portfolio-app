@@ -24,7 +24,17 @@ or other required fields await confirmation.
 
 Preview checks the transaction against portfolio history. An exact replay returns its saved receipt. A conflicting broker reference needs correction. When two bookings have similar economics, inspect the existing transaction and approve a distinct entry only if your records show both.
 
-Open the separate **Portfolio → Transaction history** page to filter and edit bookings. A correction records the reason, original entry and revised values. Concurrent edits require a fresh review. Corrections to the active Parqet export keep the original source row and affect its effective history. Published ledger bookings use the ledger correction workflow.
+Open the **Transaction history** tab in Portfolio to review and edit bookings.
+The table sorts and filters the complete history by booking date, type, ticker,
+volume, fees and taxes. The Time column includes a source timestamp when
+available. Monetary columns use the recorded currency. Volume shows gross cash
+when recorded and otherwise shows the available booked cash amount. Expand a
+row to see net cash and the audit history.
+
+A correction records the reason, original entry and revised values. Concurrent
+edits require a fresh review. Corrections to the active Parqet export keep the
+original source row and affect its effective history. Published ledger bookings
+use the ledger correction workflow.
 
 ### Updating balances
 

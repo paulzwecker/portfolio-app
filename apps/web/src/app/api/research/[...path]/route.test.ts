@@ -75,6 +75,68 @@ it("forwards the published history selection and rejects an ambiguous selection"
   expect(mock).toHaveBeenCalledTimes(1);
 });
 
+it("keeps risk analytics read-only and binds results to the portfolio and period", async () => {
+  const point = {
+    label: "Portfolio",
+    listing_id: null,
+    ticker: null,
+    venue: null,
+    observations: 0,
+    first_week: null,
+    last_week: null,
+    annual_return: null,
+    annual_volatility: null,
+    sharpe: null,
+    beta: null,
+    annual_alpha: null,
+  };
+  const result = {
+    portfolio_id: id,
+    window: "6M",
+    through: "2026-12-04",
+    expected_weeks: 26,
+    minimum_weeks: 21,
+    risk_free_source_url: null,
+    risk_free_weeks: 0,
+    portfolio: point,
+    benchmark: { ...point, label: "SPYY", ticker: "SPYY", venue: "ETR" },
+    holdings: [],
+    concentration: { as_of: null, top_five_weight: null, positions: [] },
+    issues: [],
+  };
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(result))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...result,
+        portfolio_id: "22222222-2222-4222-8222-222222222222",
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(result));
+  vi.stubGlobal("fetch", mock);
+  const path = ["portfolios", id, "risk"];
+  const url = "http://localhost/api/research/" + path.join("/");
+  expect(
+    (await GET(new Request(url + "?window=6M"), context(path))).status,
+  ).toBe(200);
+  expect((mock.mock.calls[0][0] as URL).searchParams.get("window")).toBe("6M");
+  expect(
+    (await GET(new Request(url + "?window=6M"), context(path))).status,
+  ).toBe(503);
+  expect(
+    (await GET(new Request(url + "?window=3Y"), context(path))).status,
+  ).toBe(503);
+  expect(
+    (await GET(new Request(url + "?window=6M&window=3Y"), context(path)))
+      .status,
+  ).toBe(400);
+  expect(
+    (await POST(new Request(url, { method: "POST" }), context(path))).status,
+  ).toBe(404);
+  expect(mock).toHaveBeenCalledTimes(3);
+});
+
 it("forwards only known read operations and query parameters without caching", async () => {
   const mock = vi.fn().mockResolvedValue(Response.json([company]));
   vi.stubGlobal("fetch", mock);

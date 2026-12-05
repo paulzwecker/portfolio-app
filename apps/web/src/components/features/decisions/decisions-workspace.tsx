@@ -1,42 +1,35 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { DataFreshnessIndicator } from "@/components/app/data-freshness-indicator";
-import { DemoNotice } from "@/components/app/demo-notice";
+import { useState } from "react";
+import Link from "next/link";
 import { PendingOrError } from "@/components/app/empty-state";
-import { MetricCard } from "@/components/app/metric-card";
-import { MetricGroup } from "@/components/app/metric-group";
-import { PageHeader } from "@/components/app/page-header";
-import { StatusIndicator } from "@/components/app/status-indicator";
-import { allocationGaps, gapSize, gapDirection } from "./allocation-gap-chart";
-import { AllocationComparison } from "@/components/features/decisions/allocation-comparison";
-import { DecisionDetailDrawer } from "@/components/features/decisions/decision-detail-drawer";
+import { PageSection } from "@/components/app/page-section";
+import { AllocationComparison } from "./allocation-comparison";
+import { AllocationTargetGaps } from "../portfolio/portfolio-allocation-section";
+import { DecisionDetailDrawer } from "./decision-detail-drawer";
 import {
   allocationCompanies,
   portfolioOpportunity,
   watchlistOpportunity,
-} from "@/components/features/decisions/decision-data";
-import { ExecutionRationale } from "@/components/features/decisions/execution-rationale";
-import { ReturnComparison } from "@/components/features/decisions/return-comparison";
-import { Badge } from "@/components/ui/badge";
+} from "./decision-data";
+import { ExecutionRationale } from "./execution-rationale";
+import { ReturnComparison } from "./return-comparison";
+import { RecordDecisionRun } from "./record-decision-run";
+import { DataQualityCard } from "../portfolio/decision-components";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
 import {
-  isOverview,
   isReturnMethodologies,
+  isUniverseEstimateMomentumSummary,
   isUniverseExecutionPaceSummary,
   isUniverseModelOutputSummary,
   isUniverseRankingSummary,
   isUniverseScoreSummary,
+  type Overview,
   type ReturnComparabilityRule,
 } from "@/lib/domain-contracts";
-import {
-  dateTime,
-  formatCurrency,
-  formatPercent,
-  statusLabel,
-} from "@/lib/display";
+import { dateTime, statusLabel } from "@/lib/display";
 
 function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
   return (
@@ -77,36 +70,30 @@ function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
 }
 
 const sections = [
-  ["decision-allocation", "Allocation"],
-  ["decision-opportunity", "Opportunity"],
+  ["portfolio-allocation", "Weights & scores"],
+  ["decision-opportunity", "Opportunities"],
   ["decision-execution", "Execution"],
 ] as const;
 
-function subscribeToSection(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
-}
-function selectedSection() {
-  return (
-    sections.find(([id]) => "#" + id === window.location.hash)?.[0] ??
-    "decision-allocation"
-  );
-}
-
-export function DecisionsWorkspace({ id }: { id: string }) {
-  const section = useSyncExternalStore(
-    subscribeToSection,
-    selectedSection,
-    () => "decision-allocation",
-  );
+export function DecisionsWorkspace({
+  overview,
+  hash,
+}: {
+  overview: Overview;
+  hash: string;
+}) {
+  const section =
+    hash === "#portfolio-rank-heading"
+      ? "decision-opportunity"
+      : (sections.find(([key]) => "#" + key === hash)?.[0] ??
+        "portfolio-allocation");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(
     null,
   );
   const needsOpportunity =
     section === "decision-opportunity" || selectedCompanyId !== null;
   const needsTiming =
-    section === "decision-execution" || selectedCompanyId !== null;
-  const overviewView = useResearch(`portfolios/${id}/overview`, isOverview);
+    section !== "portfolio-allocation" || selectedCompanyId !== null;
   const rankingView = useResearch(
     "universe/ranking-summary",
     isUniverseRankingSummary,
@@ -128,8 +115,6 @@ export function DecisionsWorkspace({ id }: { id: string }) {
   const scoreView = useResearch(
     "universe/score-summary",
     isUniverseScoreSummary,
-    0,
-    needsOpportunity,
   );
   const returnMethodsView = useResearch(
     "return-methodologies",
@@ -137,28 +122,16 @@ export function DecisionsWorkspace({ id }: { id: string }) {
     0,
     section === "decision-opportunity",
   );
-  const overview = overviewView.data;
-
-  if (!overview) {
-    return (
-      <>
-        <PageHeader
-          title="Decisions"
-          description="Compare your holdings with their targets, then review expected returns and investment timing."
-        />
-        <PendingOrError error={overviewView.error} retry={overviewView.retry} />
-      </>
-    );
-  }
-
+  const momentumView = useResearch(
+    "universe/estimate-momentum-summary",
+    isUniverseEstimateMomentumSummary,
+    0,
+    needsOpportunity,
+  );
   const companies = allocationCompanies(overview);
   const portfolioPace = paceView.data?.filter(
     (item) => item.decision?.run.portfolio_id === overview.portfolio.id,
   );
-  const largestGap = allocationGaps(companies)[0];
-  const largestHolding = companies
-    .filter((row) => Number(row.current_weight) > 0)
-    .sort((a, b) => Number(b.current_weight) - Number(a.current_weight))[0];
   const portfolioOpportunities = companies.map((row) =>
     portfolioOpportunity(
       row,
@@ -193,72 +166,19 @@ export function DecisionsWorkspace({ id }: { id: string }) {
     modelView.error ? "model outputs" : null,
     scoreView.error ? "quality assessments" : null,
     returnMethodsView.error ? "return methodology policy" : null,
+    momentumView.error ? "estimate momentum" : null,
   ].filter((item): item is string => item !== null);
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Decisions"
-        description="Compare your holdings with their targets, then review expected returns and investment timing."
-        demo={overview.portfolio.is_demo}
-        badge={<StatusIndicator status={overview.valuation_status} />}
-        context={
-          <>
-            <Badge variant="secondary">{overview.portfolio.name}</Badge>
-            <Badge variant="outline">
-              Base currency · {overview.valuation_currency}
-            </Badge>
-            <DataFreshnessIndicator
-              state={overview.holdings_freshness}
-              detail="holdings baseline"
-            />
-          </>
-        }
-      />
-      {overview.portfolio.is_demo && <DemoNotice />}
-
-      <MetricGroup label="Decision baseline" columns={3}>
-        <MetricCard
-          label="Current mark-to-market"
-          value={
-            overview.valuation_status === "VALUED"
-              ? formatCurrency(
-                  overview.base_market_value,
-                  overview.valuation_currency,
-                )
-              : statusLabel(overview.valuation_status)
-          }
-          note={
-            overview.valuation_as_of
-              ? `Market valuation as of ${dateTime(overview.valuation_as_of)}`
-              : "Valuation time unavailable"
-          }
-        />
-        <MetricCard
-          label="Largest company weight"
-          value={
-            largestHolding
-              ? formatPercent(largestHolding.current_weight, 2)
-              : "Unavailable"
-          }
-          note={largestHolding?.company.name ?? "No valued company positions"}
-        />
-        <MetricCard
-          label="Largest allocation gap"
-          value={
-            largestGap?.allocation_gap != null
-              ? gapSize(largestGap.allocation_gap)
-              : "Unavailable"
-          }
-          note={
-            largestGap?.allocation_gap != null
-              ? `${largestGap.company.name} · ${gapDirection(largestGap.allocation_gap)}`
-              : "Requires a current weight and target"
-          }
-        />
-      </MetricGroup>
-
-      <nav aria-label="Decision sections" className="flex gap-2 border-b">
+    <PageSection
+      id="portfolio-allocation"
+      title="Allocation"
+      contentClassName="space-y-5"
+    >
+      <nav
+        aria-label="Allocation views"
+        className="flex flex-wrap gap-1 border-b sm:gap-2"
+      >
         {sections.map(([id, label]) => (
           <a
             key={id}
@@ -290,6 +210,7 @@ export function DecisionsWorkspace({ id }: { id: string }) {
                 modelView.retry();
                 scoreView.retry();
                 returnMethodsView.retry();
+                momentumView.retry();
               }}
             >
               Retry decision context
@@ -298,22 +219,37 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         </Card>
       )}
 
-      {section === "decision-allocation" && (
-        <AllocationComparison
-          overview={overview}
-          rows={companies}
-          onSelect={setSelectedCompanyId}
-        />
+      {section === "portfolio-allocation" && (
+        <>
+          <AllocationTargetGaps overview={overview} />
+          <AllocationComparison
+            overview={overview}
+            rows={companies}
+            scores={scoreView.data}
+            onSelect={setSelectedCompanyId}
+          />
+        </>
       )}
 
       {section === "decision-opportunity" && (
         <section id="decision-opportunity" className="scroll-mt-6 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">Opportunity</h2>
+            <h3
+              id="portfolio-rank-heading"
+              className="scroll-mt-20 text-lg font-semibold"
+            >
+              Opportunities
+            </h3>
             <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">
               Compare expected returns within the same valuation method and
               price basis. Each group shows when those estimates were ranked.
             </p>
+          </div>
+          <div className="flex flex-wrap gap-3 text-sm text-primary">
+            <Link href={`/portfolio/${overview.portfolio.id}/decisions`}>
+              Holding valuation and evidence
+            </Link>
+            <Link href="/attention">Attention center</Link>
           </div>
           {returnMethodsView.data && (
             <ReturnPolicy rules={returnMethodsView.data.rules} />
@@ -336,6 +272,26 @@ export function DecisionsWorkspace({ id }: { id: string }) {
               />
             </>
           )}
+          <RecordDecisionRun
+            kind="rank"
+            overview={overview}
+            onRecorded={rankingView.retry}
+          />
+          <details className="rounded-xl border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Data and model coverage
+            </summary>
+            <div className="mt-3">
+              <DataQualityCard
+                overview={overview}
+                modelRows={modelView.data}
+                scoreRows={scoreView.data}
+                momentumRows={momentumView.data}
+                paceRows={portfolioPace}
+                rankingRows={rankingView.data}
+              />
+            </div>
+          </details>
         </section>
       )}
 
@@ -343,13 +299,20 @@ export function DecisionsWorkspace({ id }: { id: string }) {
         (!paceView.data ? (
           <PendingOrError error={paceView.error} retry={paceView.retry} />
         ) : (
-          <ExecutionRationale
-            rows={companies}
-            paceRows={portfolioPace}
-            snapshotId={overview.snapshot?.id}
-            targetRevisionId={overview.target_revision?.id}
-            onSelect={setSelectedCompanyId}
-          />
+          <>
+            <ExecutionRationale
+              rows={companies}
+              paceRows={portfolioPace}
+              snapshotId={overview.snapshot?.id}
+              targetRevisionId={overview.target_revision?.id}
+              onSelect={setSelectedCompanyId}
+            />
+            <RecordDecisionRun
+              kind="execution"
+              overview={overview}
+              onRecorded={paceView.retry}
+            />
+          </>
         ))}
 
       <details className="rounded-lg border bg-card p-4">
@@ -409,11 +372,15 @@ export function DecisionsWorkspace({ id }: { id: string }) {
             (view) => !view.data && !view.error,
           )
         }
+        momentum={
+          momentumView.data?.find((row) => row.company.id === selectedCompanyId)
+            ?.estimate_momentum
+        }
         open={selectedOpportunity !== null}
         onOpenChange={(open) => {
           if (!open) setSelectedCompanyId(null);
         }}
       />
-    </div>
+    </PageSection>
   );
 }

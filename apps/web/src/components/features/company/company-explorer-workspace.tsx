@@ -147,7 +147,10 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           <FinancialStatementsWorkspace companyId={detail.company.id} />
         )}
         {view === "operating" && (
-          <CompanyOperatingDriversWorkspace companyId={detail.company.id} />
+          <CompanyOperatingDriversWorkspace
+            companyId={detail.company.id}
+            observationId={query.get("observation") ?? undefined}
+          />
         )}
         {view === "valuation" && (
           <CompanyValuationWorkspace

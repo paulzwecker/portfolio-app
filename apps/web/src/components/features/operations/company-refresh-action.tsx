@@ -35,9 +35,11 @@ export function latestCooldown(deadlines: string[]) {
 export function CompanyRefreshAction({
   companyId,
   secOnly = false,
+  workerOnly = false,
 }: {
   companyId: string;
   secOnly?: boolean;
+  workerOnly?: boolean;
 }) {
   const options = useResearch(
     `companies/${companyId}/refresh-options`,
@@ -46,6 +48,14 @@ export function CompanyRefreshAction({
   const descriptionId = useId();
   const verified =
     options.data?.company_id === companyId ? options.data : undefined;
+  const canUseWorker =
+    verified?.execution_mode === "WORKER" &&
+    (!secOnly ||
+      (!verified.sec_unavailable_reason &&
+        verified.eligible_job_names.some(
+          (job) => job === "SEC_FILINGS" || job === "SEC_FUNDAMENTALS",
+        )));
+  const showActions = !workerOnly || canUseWorker;
   const [requests, setRequests] = useState<OperationalJobRequest[]>([]);
   const [recoveredIds, setRecoveredIds] = useState<string[]>([]);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
@@ -182,6 +192,7 @@ export function CompanyRefreshAction({
   );
 
   useEffect(() => {
+    if (!showActions) return;
     const controller = new AbortController();
     previousActive.current = new Set();
     recoveredReceipts.current.clear();
@@ -194,10 +205,10 @@ export function CompanyRefreshAction({
       controller.abort();
       loadSequence.current += 1;
     };
-  }, [loadHistory]);
+  }, [loadHistory, showActions]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!showActions || !active) return;
     const controller = new AbortController();
     let inFlight = false;
     const interval = window.setInterval(() => {
@@ -211,7 +222,7 @@ export function CompanyRefreshAction({
       window.clearInterval(interval);
       controller.abort();
     };
-  }, [active, loadHistory]);
+  }, [active, loadHistory, showActions]);
 
   useEffect(() => {
     if (Object.keys(cooldowns).length === 0 && requests.length === 0) return;
@@ -221,6 +232,7 @@ export function CompanyRefreshAction({
 
   const request = async (jobName: CompanyJob) => {
     if (
+      !showActions ||
       !verified?.eligible_job_names.includes(jobName) ||
       verified.execution_mode === "DISABLED" ||
       historyFor !== companyId
@@ -265,6 +277,8 @@ export function CompanyRefreshAction({
     }
   };
 
+  if (!showActions) return null;
+
   const jobs: CompanyJob[] =
     !secOnly && verified?.eligible_job_names.includes("COMPANY_REFRESH")
       ? ["COMPANY_REFRESH"]
@@ -284,7 +298,11 @@ export function CompanyRefreshAction({
       role="group"
       aria-label="Company refresh requests"
       aria-describedby={descriptionId}
-      className="flex min-w-0 flex-col items-start gap-2 sm:items-end"
+      className={
+        workerOnly
+          ? "flex min-w-0 flex-col items-start gap-2 border-t pt-3"
+          : "flex min-w-0 flex-col items-start gap-2 sm:items-end"
+      }
     >
       <div className="flex max-w-full flex-wrap gap-2">
         {jobs.map((name) => {

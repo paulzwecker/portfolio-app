@@ -85,6 +85,7 @@ export type Transaction = {
   listing: LedgerListing | null;
   cash_effect: string | null;
   quantity_effect: string | null;
+  effective_at?: string | null;
 };
 export type TransactionAudit = {
   original: TransactionDraft;
@@ -264,15 +265,20 @@ function isTransaction(v: unknown): v is Transaction {
         v.listing.listing_id === v.draft.listing_id
       : v.listing === null) &&
     (v.cash_effect === null || signed(v.cash_effect)) &&
-    (v.quantity_effect === null || signed(v.quantity_effect))
+    (v.quantity_effect === null || signed(v.quantity_effect)) &&
+    (v.effective_at == null ||
+      (typeof v.effective_at === "string" &&
+        /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(v.effective_at) &&
+        Number.isFinite(Date.parse(v.effective_at))))
   );
 }
 export function isTransactionPage(
   v: unknown,
-): v is { items: Transaction[]; has_more: boolean } {
+): v is { items: Transaction[]; has_more: boolean; history_sha256?: string } {
   return (
     isRecord(v) &&
     typeof v.has_more === "boolean" &&
+    (v.history_sha256 === undefined || digest(v.history_sha256)) &&
     Array.isArray(v.items) &&
     v.items.length <= 100 &&
     v.items.every(isTransaction) &&

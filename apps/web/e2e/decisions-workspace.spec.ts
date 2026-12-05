@@ -503,7 +503,7 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
   ).toBeVisible();
 });
 
-test("Decisions keeps target authority, return cohorts, and REVIEW states visible on desktop", async ({
+test("Portfolio Allocation keeps target authority, return cohorts, and REVIEW states visible", async ({
   page,
 }, testInfo) => {
   const writes: string[] = [];
@@ -515,7 +515,7 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await page.goto("/decisions");
 
   await expect(
-    page.getByRole("heading", { name: "Decisions", level: 1 }),
+    page.getByRole("heading", { name: "Portfolio", level: 1 }),
   ).toBeVisible();
   const allocation =
     testInfo.project.name === "mobile"
@@ -537,7 +537,7 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   await expect(
     allocation.getByText("No target", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Comparable cohort · UFCF EQUITY" }),
   ).toBeVisible();
@@ -552,7 +552,9 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
     page.getByText("Review required; no timing pace is available.").first(),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Allocation", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Weights & scores", exact: true })
+    .click();
   await page
     .getByRole("button", {
       name: "Inspect Fixture held zero target decision context",
@@ -567,17 +569,19 @@ test("Decisions keeps target authority, return cohorts, and REVIEW states visibl
   expect(writes).toEqual([]);
 });
 
-test("Decisions remains usable on mobile without horizontal overflow", async ({
+test("Allocation decisions remain usable on mobile without horizontal overflow", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDecisionData(page);
   await page.goto("/decisions");
 
-  await expect(page.getByRole("heading", { name: "Allocation" })).toBeVisible();
-  await page.getByRole("link", { name: "Opportunity", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Opportunity" }),
+    page.getByRole("heading", { name: "Allocation", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Opportunities" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Execution", exact: true }).click();
   await expect(
@@ -617,7 +621,9 @@ test("allocation pages keep the entire portfolio searchable and support linked t
   await expect(
     page.getByRole("heading", { name: "Execution Pace" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Allocation", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Weights & scores", exact: true })
+    .click();
   const pagination = page.getByRole("navigation", {
     name: "allocation companies pages",
   });

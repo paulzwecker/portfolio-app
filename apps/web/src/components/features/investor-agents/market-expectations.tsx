@@ -300,11 +300,13 @@ export function MarketExpectations({
   companyId,
   revisionId,
   listingId,
+  detailsHref,
 }: {
   modelId: string;
   companyId: string;
   revisionId: string;
   listingId: string;
+  detailsHref?: string;
 }) {
   return (
     <AnalystPanel
@@ -313,6 +315,17 @@ export function MarketExpectations({
       action="Analyze current price"
       path={"financial-models/" + modelId + "/agents/market-expectations"}
       validate={isMarketHistory}
+      detailsLink={
+        detailsHref
+          ? { href: detailsHref, label: "View price analysis" }
+          : undefined
+      }
+      matchesResult={
+        detailsHref
+          ? (result) =>
+              result.company_id === companyId && result.listing_id === listingId
+          : undefined
+      }
     >
       {(run, prior) =>
         run.result.company_id !== companyId ||
