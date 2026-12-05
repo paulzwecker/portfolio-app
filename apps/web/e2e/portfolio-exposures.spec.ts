@@ -1,9 +1,10 @@
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { portfolioFixture, portfolioId } from "./fixtures/portfolio";
 
 test("Portfolio Overview explains country and primary business exposure and their sources", async ({
   page,
-}) => {
+}, testInfo) => {
   const overview = portfolioFixture();
   const holdings = [
     ...overview.companies.map(
@@ -98,13 +99,34 @@ test("Portfolio Overview explains country and primary business exposure and thei
   );
   await page.goto("/portfolio");
   const section = page.getByRole("region", { name: "Portfolio exposure" });
+  const glance = page.getByRole("region", { name: "Portfolio at a glance" });
+  const info = glance.getByRole("button", { name: "Valuation details" });
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await expect(glance.getByText("Data timing and completeness")).toBeHidden();
+  await info.focus();
+  await page.keyboard.press("Space");
+  await expect(info).toHaveAttribute("aria-expanded", "true");
+  await expect(glance.getByText("Data timing and completeness")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(glance.getByText("Data timing and completeness")).toBeHidden();
+
+  const tabs = section.getByRole("tablist", {
+    name: "Portfolio exposure views",
+  });
+  const countryTab = tabs.getByRole("tab", { name: "Revenue by country" });
+  const businessTab = tabs.getByRole("tab", {
+    name: "Primary business exposure",
+  });
+  const productTab = tabs.getByRole("tab", { name: "Revenue by product" });
+  await expect(countryTab).toHaveAttribute("aria-selected", "true");
   await expect(
-    section.getByRole("heading", { name: "Revenue by product" }),
+    section.getByRole("tabpanel", { name: "Revenue by country" }),
   ).toBeVisible();
-  await expect(section.getByText("Soon to monitor")).toBeVisible();
-  await expect(
-    section.getByRole("list", { name: "Revenue by product breakdown" }),
-  ).toHaveCount(0);
+  await expect(section.getByText("Soon to monitor")).toHaveCount(0);
+  const donut = section
+    .getByRole("tabpanel")
+    .locator("svg[viewBox='0 0 120 120']");
+  expect((await donut.boundingBox())!.width).toBeGreaterThan(180);
   const countries = section.getByRole("list", {
     name: "Revenue by country breakdown",
   });
@@ -115,6 +137,18 @@ test("Portfolio Overview explains country and primary business exposure and thei
     name: /United States, 32\.6%/,
   });
   await expect(country).toBeVisible();
+  if (process.env.DESIGN_REVIEW_SCREENSHOTS) {
+    await section.screenshot({
+      path: path.join(
+        process.env.DESIGN_REVIEW_SCREENSHOTS,
+        `portfolio-exposure-${testInfo.project.name}.png`,
+      ),
+      scale: "css",
+      // Capture the section alone, including content below the mobile viewport.
+      style:
+        ".mobile-dock, .skip-link, nextjs-portal { visibility: hidden !important; }",
+    });
+  }
   await expect(
     countries.getByRole("button", { name: /Country unallocated/ }),
   ).toBeVisible();
@@ -143,6 +177,14 @@ test("Portfolio Overview explains country and primary business exposure and thei
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await countryTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(businessTab).toBeFocused();
+  await expect(businessTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    section.getByRole("tabpanel", { name: "Primary business exposure" }),
+  ).toBeVisible();
+  await expect(countries).toHaveCount(0);
   await technologies
     .getByRole("button", { name: /Semiconductors, 27\.2%/ })
     .click();
@@ -157,6 +199,17 @@ test("Portfolio Overview explains country and primary business exposure and thei
   ).toBeVisible();
   await expect(dialog.getByRole("link")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await businessTab.focus();
+  await page.keyboard.press("End");
+  await expect(productTab).toBeFocused();
+  await expect(
+    section.getByRole("tabpanel", { name: "Revenue by product" }),
+  ).toBeVisible();
+  await expect(section.getByText("Soon to monitor")).toBeVisible();
+  await expect(section.getByRole("list")).toHaveCount(0);
+  await page.keyboard.press("Home");
+  await expect(countryTab).toBeFocused();
+  await expect(countries).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));

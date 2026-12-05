@@ -11,6 +11,7 @@ from typing import Literal
 from uuid import UUID
 
 from portfolio_api.domain import schemas as s
+from portfolio_api.performance_periods import PeriodMark, ReturnChain
 from portfolio_api.performance_sessions import DAY, closing_session
 from portfolio_api.transaction_performance import ZERO, Split
 
@@ -145,10 +146,9 @@ def simulate_shadow(
     actions: Mapping[date, Split],
     first: date,
     through: date,
+    *,
+    marks: list[PeriodMark] | None = None,
 ) -> s.ShadowBenchmark:
-    # The export module owns the same daily cash-flow convention used by the actual account.
-    from portfolio_api.export_performance import ReturnChain
-
     by_day: dict[date, list[ShadowOrder]] = defaultdict(list)
     for order in orders:
         if first <= order.day <= through:
@@ -162,16 +162,20 @@ def simulate_shadow(
     close_days = sorted(closes)
     split_days = sorted(actions)
     missing_marks = 0
+    contributed = _ZERO
     stopped = False
     for offset in range((through - first).days + 1):
         day = first + offset * DAY
         if stopped:
             points.append(_unavailable(day))
+            if marks is not None:
+                marks.append(PeriodMark(day, None, None, None, None))
             continue
         try:
             rows = by_day[day]
             deposits = sum((_euro_amount(o) for o in rows if o.kind == "DEPOSIT"), _ZERO)
             withdrawals = sum((_euro_amount(o) for o in rows if o.kind == "WITHDRAWAL"), _ZERO)
+            contributed += deposits - withdrawals
             portfolio.cash += deposits
             if (action := actions.get(day)) is not None:
                 portfolio.apply_split(action)
@@ -197,19 +201,28 @@ def simulate_shadow(
                 nav = _decimal(portfolio.cash + portfolio.etf_units * mark)
             if nav is None:
                 missing_marks += 1
-            cumulative_return, _ = chain.close(nav, _decimal(deposits), _decimal(withdrawals))
+            cumulative_return, drawdown = chain.close(
+                nav, _decimal(deposits), _decimal(withdrawals)
+            )
+            if marks is not None:
+                marks.append(PeriodMark(day, nav, _decimal(deposits), _decimal(withdrawals), ZERO))
             points.append(
                 s.ShadowBenchmarkPoint(
                     day=day,
                     portfolio_value=round(nav, 2) if nav is not None else None,
                     cash_balance=round(_decimal(portfolio.cash), 2),
                     cumulative_return=cumulative_return,
+                    net_gain=round(nav - _decimal(contributed), 2) if nav is not None else None,
+                    drawdown=drawdown,
+                    net_dividends=ZERO,
                     purchase_shortfall=round(_decimal(shortfall), 2),
                     withdrawal_funding_sale=round(_decimal(funding_sale), 2),
                 )
             )
         except _IncompleteReplay as exc:
             points.append(_unavailable(day))
+            if marks is not None:
+                marks.append(PeriodMark(day, None, None, None, None))
             issues.append(f"{day.isoformat()} · {exc}")
             stopped = True
     if missing_marks:

@@ -325,7 +325,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     page.getByText("Portfolio total incomplete fx coverage"),
   ).toBeVisible();
-  await page.getByText("Valuation details", { exact: false }).first().click();
+  await page.getByRole("button", { name: "Valuation details" }).click();
   await expect(
     page.getByText("Latest selected price", { exact: true }),
   ).toBeVisible();

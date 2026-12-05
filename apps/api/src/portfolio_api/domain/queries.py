@@ -246,21 +246,25 @@ def overview(
     positions: dict[UUID, list[s.HoldingContext]] = {}
     standalone_positions: list[s.HoldingContext] = []
     valuation_gaps: list[s.ValuationGap] = []
-    snapshot_cash: list[CashPosition] = []
+    cash_balances: dict[str, Decimal | None] = {}
+    applied_count = 0
     market_dates: list[datetime] = []
     fx_dates: list[datetime] = []
-    if snapshot:
-        snapshot_cash = list(
-            session.scalars(select(CashPosition).where(CashPosition.snapshot_id == snapshot.id))
+    if snapshot_view:
+        from portfolio_api.posted_balances import projected_balances
+
+        quantities, cash_balances, applied_count, booking_gaps = projected_balances(
+            session, snapshot_view, cutoff
         )
+        valuation_gaps.extend(booking_gaps)
         rows = session.execute(
-            select(HoldingPosition, Listing, Security)
-            .join(Listing, HoldingPosition.listing_id == Listing.id)
+            select(Listing, Security)
             .join(Security, Listing.security_id == Security.id)
-            .where(HoldingPosition.snapshot_id == snapshot.id)
+            .where(Listing.id.in_(quantities))
             .order_by(Listing.ticker, Listing.venue)
         ).all()
-        for position, listing, security in rows:
+        for listing, security in rows:
+            quantity = quantities[listing.id]
             market = listing_market_data(
                 session,
                 listing,
@@ -285,8 +289,8 @@ def overview(
                 price_basis = "UNADJUSTED_NATIVE_CLOSE"
                 price_freshness = market.native_freshness
             value = (
-                position.quantity * valuation_price
-                if position.quantity is not None
+                quantity * valuation_price
+                if quantity is not None
                 and observation is not None
                 and valuation_price is not None
                 and price_freshness == "FRESH"
@@ -295,7 +299,7 @@ def overview(
             valuation_status: str
             fx_rate: Decimal | None = None
             fx_effective_at: datetime | None = None
-            if position.quantity is None:
+            if quantity is None:
                 valuation_status = "QUANTITY_UNAVAILABLE"
             elif observation is None or price_freshness in {"NO_DATA", "STALE", "QUALITY_CHECK"}:
                 valuation_status = "PRICE_UNAVAILABLE"
@@ -335,7 +339,7 @@ def overview(
                 venue=listing.venue,
                 currency=listing.currency,
                 security_name=security.name,
-                quantity=position.quantity,
+                quantity=quantity,
                 latest_price=valuation_price,
                 valuation_price_basis=price_basis,
                 price_provider=observation.provider if observation else None,
@@ -362,13 +366,13 @@ def overview(
                 positions.setdefault(security.company_id, []).append(context)
     cash_valuations: list[s.CashValuation] = []
     cash_values: list[Decimal] = []
-    for cash in snapshot_cash:
+    for currency, balance in sorted(cash_balances.items()):
         cash_fx_rate: Decimal | None = None
         cash_fx_effective_at: datetime | None = None
-        if cash.balance is not None and cash.currency != item.base_currency:
+        if balance is not None and currency != item.base_currency:
             cash_fx_rate, cash_fx_effective_at = _fx_rate_details(
                 session,
-                cash.currency,
+                currency,
                 item.base_currency,
                 cutoff,
                 known_at=cutoff,
@@ -376,23 +380,23 @@ def overview(
             if cash_fx_effective_at is not None:
                 fx_dates.append(cash_fx_effective_at)
         base_value = (
-            cash.balance
-            if cash.balance is not None and cash.currency == item.base_currency
-            else cash.balance * cash_fx_rate
-            if cash.balance is not None and cash_fx_rate is not None
+            balance
+            if balance is not None and currency == item.base_currency
+            else balance * cash_fx_rate
+            if balance is not None and cash_fx_rate is not None
             else None
         )
         status = (
             "BALANCE_UNAVAILABLE"
-            if cash.balance is None
+            if balance is None
             else "VALUED"
             if base_value is not None
             else "FX_UNAVAILABLE"
         )
         cash_valuations.append(
             s.CashValuation(
-                currency=cash.currency,
-                balance=cash.balance,
+                currency=currency,
+                balance=balance,
                 base_market_value=base_value,
                 fx_rate=cash_fx_rate,
                 fx_effective_at=cash_fx_effective_at,
@@ -400,7 +404,7 @@ def overview(
             )
         )
         if base_value is None:
-            valuation_gaps.append(s.ValuationGap(identity=f"cash:{cash.currency}", reason=status))
+            valuation_gaps.append(s.ValuationGap(identity=f"cash:{currency}", reason=status))
         else:
             cash_values.append(base_value)
     ids = set(positions) | set(targets)
@@ -436,7 +440,9 @@ def overview(
         not snapshot
         or snapshot.completeness != "COMPLETE"
         or any(
-            gap.reason in {"QUANTITY_UNAVAILABLE", "BALANCE_UNAVAILABLE"} for gap in valuation_gaps
+            gap.reason
+            in {"QUANTITY_UNAVAILABLE", "BALANCE_UNAVAILABLE", "UNMAPPED_BOOKED_SECURITY"}
+            for gap in valuation_gaps
         )
     )
     total: Decimal | None = None
@@ -512,6 +518,7 @@ def overview(
         )
 
     return s.PortfolioOverview(
+        applied_transaction_count=applied_count,
         holdings_authority=s.HoldingsAuthorityRead(
             source="ACCEPTED_LEDGER" if authority else "OBSERVED_SNAPSHOT",
             publication_id=authority.id if authority else None,

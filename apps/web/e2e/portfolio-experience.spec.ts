@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { portfolioFixture, portfolioId, iso } from "./fixtures/portfolio";
+import { portfolioPerformanceFixture } from "./fixtures/performance";
 import path from "node:path";
 
 test("Portfolio presents 22 exact positions, cash and missing states on desktop and mobile", async ({
@@ -106,7 +107,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       ),
     });
   }
-  await page.getByText("Valuation details", { exact: false }).first().click();
+  await page.getByRole("button", { name: "Valuation details" }).click();
   await expect(
     page.getByText("Holdings snapshot is 6 days old."),
   ).toBeVisible();
@@ -161,7 +162,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   );
   await expect(
     chart.getByText("One observed date in this period."),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await chart.getByRole("button", { name: "Month", exact: true }).click();
   await expect(
     chart.getByText(/Last observation .*outside this period/),
@@ -404,7 +405,7 @@ test("The combined Overview distinguishes dated estimates from account history",
   ).toBeVisible();
   await expect(
     chart.getByText("One observed date in this period."),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await chart.getByRole("button", { name: "Return", exact: true }).click();
   await expect(
     chart.getByText("As of Oct 16, 2026 · Estimate since Oct 10, 2026"),
@@ -414,7 +415,9 @@ test("The combined Overview distinguishes dated estimates from account history",
     /3%/,
   );
   await chart.getByRole("button", { name: "Account %", exact: true }).click();
-  await expect(chart.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(
+    chart.getByText("Unavailable", { exact: true }).last(),
+  ).toBeVisible();
   await expect(chart.getByText(/^As of/)).toHaveCount(0);
   await expect(
     chart.getByRole("link", { name: "Review holdings and cash activity" }),
@@ -556,181 +559,187 @@ test("Securities history identifies transaction coverage and can open the prior 
     chart.getByText("From recorded transactions · 1 open · 1 exited"),
   ).toBeVisible();
 });
-test("Export activity powers all five account charts and preserves missing closes", async ({
+
+test("period KPIs and all five portfolio charts compare the same account and SPYY", async ({
   page,
 }) => {
   const overview = {
     ...portfolioFixture(),
-    valuation_as_of: "2026-10-14T20:00:00Z",
+    valuation_as_of: "2026-10-15T20:00:00Z",
   };
-  await page.route("**/api/research/portfolios", (route) =>
-    route.fulfill({ json: [overview.portfolio] }),
+  const performance = portfolioPerformanceFixture();
+  const period_kpis = performance.period_kpis.map((period) =>
+    period.period === "Week"
+      ? { ...period, actual: { ...period.actual, annualized_irr: null } }
+      : period,
   );
-  await page.route(
-    `**/api/research/portfolios/${portfolioId}/overview`,
-    (route) => route.fulfill({ json: overview }),
+  await page.route("**/api/research/portfolios", (r) =>
+    r.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(`**/api/research/portfolios/${portfolioId}/overview`, (r) =>
+    r.fulfill({ json: overview }),
   );
   await page.route(
     `**/api/research/portfolios/${portfolioId}/gain-history`,
-    (route) =>
-      route.fulfill({
-        json: {
-          portfolio_id: portfolioId,
-          account_source: "PARQET_EXPORT",
-          account_export_through: "2026-10-09",
-          account_coverage_issues: ["A closing price is missing on one date."],
-          shadow_benchmark: {
-            ticker: "SPYY",
-            issues: ["A verified SPYY close is unavailable on one date."],
-            points: [
-              {
-                day: "2026-10-07",
-                portfolio_value: "200",
-                cash_balance: "15",
-                cumulative_return: "0.25",
-                purchase_shortfall: "0",
-                withdrawal_funding_sale: "0",
-              },
-              {
-                day: "2026-10-08",
-                portfolio_value: null,
-                cash_balance: "0",
-                cumulative_return: null,
-                purchase_shortfall: "30",
-                withdrawal_funding_sale: "0",
-              },
-              {
-                day: "2026-10-09",
-                portfolio_value: "215",
-                cash_balance: "0",
-                cumulative_return: "0.30",
-                purchase_shortfall: "0",
-                withdrawal_funding_sale: "18",
-              },
-            ],
-          },
-          securities_source: "TRANSACTIONS",
-          open_positions: 1,
-          closed_positions: 0,
-          provisional: [],
-          excluded: [],
-          points: [
-            {
-              day: "2026-10-09",
-              gain: "500",
-              covered_cumulative_return: "3.0",
-              covered_market_value: "510",
-              net_dividends: "10",
-            },
-          ],
-          account_points: [
-            {
-              day: "2026-10-07",
-              portfolio_value: "175",
-              net_contributed_capital: "175",
-              cash_balance: "40",
-              net_gain: "0",
-              cumulative_return: "0.10",
-              drawdown: "0",
-              net_dividends: "0",
-            },
-            {
-              day: "2026-10-08",
-              portfolio_value: null,
-              net_contributed_capital: "175",
-              cash_balance: "40",
-              net_gain: null,
-              cumulative_return: null,
-              drawdown: null,
-              net_dividends: "0",
-              estimated_since: "2026-10-08",
-              estimated_portfolio_value: "990",
-            },
-            {
-              day: "2026-10-09",
-              portfolio_value: "200",
-              net_contributed_capital: "175",
-              cash_balance: "42",
-              net_gain: "25",
-              cumulative_return: "0.21",
-              drawdown: "-0.03",
-              net_dividends: "2",
-            },
-          ],
-        },
-      }),
+    (r) => r.fulfill({ json: { ...performance, period_kpis } }),
   );
   await page.goto("/portfolio");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  const indicators = chart.getByLabel("Performance indicators", {
+    exact: true,
+  });
   const modes = chart.getByRole("group", { name: "Performance metric" });
+  const periods = chart.getByRole("group", {
+    name: "Performance chart period",
+  });
+  const compare = chart.getByRole("button", { name: "Compare with SPYY" });
   const slider = chart.getByRole("slider");
+  const figures = indicators.locator("dd");
+  const removedNotes = chart.getByText(
+    /calendar days have a value|what this chart includes|Parqet (?:activity|export) through/i,
+  );
+  await expect(indicators.locator("dt")).toHaveText([
+    "TTWROR",
+    "Internal rate of return",
+    "Maximum drawdown",
+    "Total dividends",
+  ]);
+  await expect(figures).toHaveText([
+    "Account 21%",
+    "Account 21% p.a.",
+    "Account -10%",
+    "Account €24.75",
+  ]);
+  const order = await chart
+    .locator(
+      "figcaption, [aria-label='Performance indicators'], [aria-label='Performance metric'], [role='slider']",
+    )
+    .evaluateAll((nodes) =>
+      nodes.map(
+        (node) => node.getAttribute("aria-label") ?? node.tagName.toLowerCase(),
+      ),
+    );
+  expect(order).toEqual([
+    "figcaption",
+    "Performance indicators",
+    "Performance metric",
+    "Inspect a performance date",
+  ]);
   await expect(
     modes.getByRole("button", { name: "Value", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(slider).toHaveAttribute(
     "aria-valuetext",
-    /net contributed capital €175.00, account including cash €200.00, cash balance €42.00/,
+    /net contributed capital €10,000.00.*account including cash €12,100.00.*cash balance €450.00/,
   );
-  await slider.focus();
   await slider.press("ArrowLeft");
   await expect(slider).toHaveAttribute(
     "aria-valuetext",
     /account including cash Mark unavailable/,
   );
-  await expect(
-    chart.getByText("A closing price is missing on one date."),
-  ).toBeVisible();
-  for (const [tab, amount] of [
-    ["Gain / loss", "€25.00"],
-    ["Return", "21%"],
-    ["Drawdown", "-3%"],
-  ]) {
+  await compare.click();
+  await expect(figures).toHaveText([
+    "Account 21%",
+    "SPYY 19.6%",
+    "Account 21% p.a.",
+    "SPYY 19.6% p.a.",
+    "Account -10%",
+    "SPYY -6%",
+    "Account €24.75",
+    "SPYY €0.00",
+  ]);
+  await expect(periods.getByRole("button")).toHaveText([
+    "Week",
+    "Month",
+    "MTD",
+    "YTD",
+    "1Y",
+    "2Y",
+    "3Y",
+    "5Y",
+    "All",
+  ]);
+  await periods.getByRole("button", { name: "Week", exact: true }).click();
+  await expect(figures).toHaveText([
+    "Account 10%",
+    "SPYY 4%",
+    "Account Unavailable",
+    "SPYY 672.98% p.a.",
+    "Account -3.2%",
+    "SPYY -0.33%",
+    "Account €2.00",
+    "SPYY €0.00",
+  ]);
+  for (const [tab, value] of [
+    [
+      "Value",
+      /SPYY shadow portfolio €11,960.00.*net contributed capital €10,000.00.*account value €12,100.00/,
+    ],
+    [
+      "Gain / loss",
+      /SPYY shadow portfolio €1,960.00.*account gain \/ loss €2,100.00/,
+    ],
+    ["Return", /SPYY shadow portfolio 4%.*account return 10%/],
+    ["Drawdown", /SPYY shadow portfolio -0.33%.*account drawdown -3.2%/],
+  ] as const) {
     await modes.getByRole("button", { name: tab, exact: true }).click();
-    await expect(slider).toHaveAttribute("aria-valuetext", new RegExp(amount));
+    await expect(compare).toHaveAttribute("aria-pressed", "true");
+    await expect(slider).toHaveAttribute("aria-valuetext", value);
+    await expect(removedNotes).toHaveCount(0);
+    if (tab === "Drawdown") {
+      const trough = chart
+        .getByText("Maximum observed drawdown in view", { exact: true })
+        .locator("+ p");
+      await expect(trough).toHaveText("-3.2%");
+      const drawdownCard = indicators
+        .getByText("Maximum drawdown", { exact: true })
+        .locator("..");
+      await expect(drawdownCard.locator("dd").first()).toHaveText(
+        `Account ${await trough.innerText()}`,
+      );
+      await slider.press("Home");
+      await slider.press("ArrowRight");
+      // October 3 is below a September peak but at a new weekly high.
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /Oct 3, 2026.*SPYY shadow portfolio 0%.*account drawdown 0%/,
+      );
+    }
     if (tab === "Return") {
-      await expect(chart.getByText(/Return since inception/)).toBeVisible();
-      const periods = chart.getByRole("group", {
-        name: "Performance chart period",
-      });
-      await expect(periods.getByRole("button")).toHaveText([
-        "Week",
-        "Month",
-        "MTD",
-        "YTD",
-        "1Y",
-        "2Y",
-        "3Y",
-        "5Y",
-        "All",
-      ]);
-      await periods.getByRole("button", { name: "Week", exact: true }).click();
-      await expect(
-        chart.getByText("0% at the close on Oct 7, 2026."),
-      ).toBeVisible();
-      await expect(slider).toHaveAttribute("aria-valuetext", /10%/);
       await slider.press("Home");
-      await expect(slider).toHaveAttribute("aria-valuetext", /Oct 7, 2026, 0%/);
-      const compare = chart.getByRole("button", { name: "Compare with SPYY" });
-      await compare.click();
-      await expect(compare).toHaveAttribute("aria-pressed", "true");
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /Oct 2, 2026.*SPYY shadow portfolio 0%.*account return 0%/,
+      );
       await slider.press("End");
-      await expect(slider).toHaveAttribute(
-        "aria-valuetext",
-        /SPYY shadow portfolio 4%.*account return 10%.*withdrawal funding sale €18\.00/,
-      );
-      await expect(chart.getByText("€30.00 uninvested")).toBeVisible();
-      await expect(chart.getByText("€18.00 sold")).toBeVisible();
-      await slider.press("Home");
-      await expect(slider).toHaveAttribute(
-        "aria-valuetext",
-        /SPYY shadow portfolio 0%.*account return 0%/,
-      );
-      await compare.click();
-      await expect(compare).toHaveAttribute("aria-pressed", "false");
+      await chart.getByText("SPYY cash adjustments", { exact: true }).click();
+      await expect(
+        chart.getByText("€30.00 unfilled", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        chart.getByText("€18.00 sold", { exact: true }),
+      ).toBeVisible();
     }
   }
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();
-  await expect(
-    chart.getByRole("listitem").filter({ hasText: "Oct 2026" }),
-  ).toContainText("€2.00");
+  const buckets = chart.getByRole("list", { name: "Net dividends by period" });
+  await expect(buckets.getByRole("listitem")).toHaveCount(1);
+  await expect(buckets).toContainText("Oct 2026");
+  await expect(buckets).toContainText("Actual account €2.00");
+  await expect(buckets).toContainText("SPYY €0.00");
+  await periods.getByRole("button", { name: "All", exact: true }).click();
+  await expect(buckets.getByRole("listitem")).toHaveCount(2);
+  await expect(buckets.getByRole("listitem").last()).toContainText(
+    "Actual account €12.50",
+  );
+  await expect(buckets.locator("..").locator("svg line")).toHaveCount(1);
+  await compare.click();
+  await expect(buckets).not.toContainText("SPYY");
+  await expect(figures).toHaveCount(4);
+  await expect(removedNotes).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

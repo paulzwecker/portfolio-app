@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tradeGross } from "./manual-activity";
+import { tradeGross, tradeInputs } from "./manual-activity";
 
 describe("gross trade amount", () => {
   it.each([
@@ -12,5 +12,29 @@ describe("gross trade amount", () => {
     ["", "1", "EUR", ""],
   ])("prices %s shares at %s in %s", (units, price, currency, expected) => {
     expect(tradeGross(units, price, currency)).toBe(expected);
+  });
+});
+
+describe("calculation from any two trade inputs", () => {
+  it.each([
+    ["3,5", "10.50", "", "price", "3"],
+    ["", "100", "3", "quantity", "33.3333333333"],
+    ["0.25", "", "1.90", "gross", "0.48"],
+    ["", "1000,00", ",5", "quantity", "2000"],
+    ["9007199254740993", "9007199254740993", "", "price", "1"],
+  ] as const)("derives %s %s %s", (qty, gross, price, field, result) => {
+    const calculated = tradeInputs(qty, gross, price, "EUR");
+    expect(calculated.calculated).toBe(field);
+    expect(calculated[field]).toBe(result);
+  });
+  it.each([
+    ["1", "", ""],
+    ["", "0", "2"],
+    ["", "1", "0"],
+    ["", "-1", "2"],
+    ["1", "", "1.234,56"],
+    ["1", "2", "3"],
+  ])("requires two unambiguous positive entries", (qty, gross, price) => {
+    expect(tradeInputs(qty, gross, price, "EUR").calculated).toBeNull();
   });
 });

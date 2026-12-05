@@ -125,9 +125,9 @@ test("a broker image stays local, can be corrected before approval, and reopens 
   await expect(
     screenshot.getByLabel("Booking date", { exact: true }),
   ).toHaveValue("2026-11-30");
-  await expect(screenshot.getByLabel("Currency", { exact: true })).toHaveValue(
-    "EUR",
-  );
+  await expect(
+    screenshot.getByLabel("Cash currency", { exact: true }),
+  ).toHaveValue("EUR");
   expect(previews).toHaveLength(0);
   expect(approvals).toHaveLength(0);
   await amount.fill("126.40");
@@ -313,12 +313,11 @@ test("an unknown portfolio requires a choice before any booking history opens", 
   await expect(
     page.getByRole("heading", { name: "Transaction details" }),
   ).toBeVisible();
-  await expect.poll(() => histories.length).toBeGreaterThanOrEqual(2);
+  expect(histories).toEqual([]);
+  await page.getByRole("link", { name: "View history" }).click();
+  await expect.poll(() => histories.length).toBeGreaterThan(0);
   expect(new Set(histories)).toEqual(
-    new Set([
-      `/api/research/portfolios/${second.id}/activity-captures`,
-      `/api/research/portfolios/${second.id}/transactions`,
-    ]),
+    new Set([`/api/research/portfolios/${second.id}/transactions`]),
   );
 });
 
@@ -409,10 +408,10 @@ test("cash deposits and withdrawals can be reviewed and historical matches need 
     page.getByRole("button", { name: "Manual", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await kind.selectOption("DEPOSIT");
-  await manual
-    .getByLabel("Broker account", { exact: true })
-    .fill("Synthetic account");
-  await manual.getByLabel("Currency", { exact: true }).fill("EUR");
+  await expect(
+    manual.getByLabel("Broker account", { exact: true }),
+  ).toHaveCount(0);
+  await manual.getByLabel("Cash currency", { exact: true }).selectOption("EUR");
   await manual.getByLabel("Cash amount", { exact: true }).fill("34,51");
   await expect(manual.getByRole("combobox", { name: "Listing" })).toHaveCount(
     0,
@@ -491,34 +490,40 @@ test("a manual trade uses the chosen listing and previews its booked total and f
       },
     });
   });
+  const overview = portfolioFixture();
+  await page.route(`${base}/overview`, (route) =>
+    route.fulfill({ json: overview }),
+  );
   await page.goto("/portfolio/activity");
   const form = page.getByRole("region", { name: "Manual entry" });
-  await form
-    .getByLabel("Broker account", { exact: true })
-    .fill("Synthetic account");
+  await expect(form.getByLabel("Broker account", { exact: true })).toHaveCount(
+    0,
+  );
   await form
     .getByRole("combobox", { name: "Listing", exact: true })
     .selectOption(listing.listing_id);
-  await expect(
-    form.getByLabel("Settlement currency", { exact: true }),
-  ).toHaveValue(listing.currency);
+  await expect(form.getByLabel("Cash currency", { exact: true })).toHaveValue(
+    portfolio.base_currency,
+  );
   const bookedCurrency = listing.currency === "EUR" ? "USD" : "EUR";
   await form
-    .getByLabel("Settlement currency", { exact: true })
-    .fill(bookedCurrency);
+    .getByLabel("Cash currency", { exact: true })
+    .selectOption(bookedCurrency);
+  await form
+    .getByLabel("Booking date", { exact: true })
+    .fill(overview.snapshot!.effective_at.slice(0, 10));
+  const included = form.getByRole("checkbox", {
+    name: /Already included in my/,
+  });
+  await expect(included).not.toBeChecked();
   await form.getByLabel("Quantity", { exact: true }).fill("2,5");
   await form.getByRole("textbox", { name: /^Price per share/ }).fill("10,25");
-  await expect(form.getByText("25.63 " + bookedCurrency)).toBeVisible();
+  await expect(form.getByLabel(/^Gross trade amount/)).toHaveValue("25.63");
   await form.getByText("Fees and taxes · 0").click();
   await form.getByLabel("Fees", { exact: true }).fill("0,30");
   await page.getByRole("button", { name: "Screenshot (OCR)" }).click();
   await page.getByRole("button", { name: "Manual", exact: true }).click();
   await expect(form.getByLabel("Fees", { exact: true })).toHaveValue("0,30");
-  await form.getByRole("button", { name: "Review transaction" }).click();
-  expect(previews).toHaveLength(0);
-  await form
-    .getByRole("checkbox", { name: /I confirm the broker booked/ })
-    .check();
   await form.getByRole("button", { name: "Review transaction" }).click();
   await expect(form.getByText("−25.93 " + bookedCurrency)).toBeVisible();
   expect(previews).toHaveLength(1);
@@ -533,6 +538,13 @@ test("a manual trade uses the chosen listing and previews its booked total and f
     settlement_currency_confirmed: true,
     currency: bookedCurrency,
   });
+  expect(previews[0].balance_snapshot_id).toBe(overview.snapshot!.id);
+  await form.getByRole("button", { name: "Edit fields" }).click();
+  await included.check();
+  await form.getByRole("button", { name: "Review transaction" }).click();
+  await expect(form.getByText("−25.93 " + bookedCurrency)).toBeVisible();
+  expect(previews).toHaveLength(2);
+  expect(previews[1]).not.toHaveProperty("balance_snapshot_id");
 });
 
 test("prepared bookings stay local until each manual entry is reviewed and saved", async ({
@@ -603,6 +615,10 @@ test("prepared bookings stay local until each manual entry is reviewed and saved
   };
   await page.goto("/portfolio/activity");
   const manual = page.getByRole("region", { name: "Manual entry" });
+  await page
+    .getByText("Load prepared bookings", { exact: true })
+    .first()
+    .click();
   await page.getByLabel("Load prepared bookings").setInputFiles({
     name: "synthetic-bookings.json",
     mimeType: "application/json",
@@ -631,13 +647,13 @@ test("prepared bookings stay local until each manual entry is reviewed and saved
   await expect(
     manual.getByRole("combobox", { name: "Listing", exact: true }),
   ).toHaveValue(listing.listing_id);
-  await expect(
-    manual.getByLabel("Settlement currency", { exact: true }),
-  ).toHaveValue(trade.currency);
+  await expect(manual.getByLabel("Cash currency", { exact: true })).toHaveValue(
+    trade.currency,
+  );
   await expect(
     manual.getByRole("checkbox", { name: /I confirm the broker booked/ }),
-  ).not.toBeChecked();
-  for (const label of ["Broker account", "Booking date", "Quantity"]) {
+  ).toHaveCount(0);
+  for (const label of ["Booking date", "Quantity"]) {
     await expect(manual.getByLabel(label, { exact: true })).toHaveValue("");
   }
   await expect(

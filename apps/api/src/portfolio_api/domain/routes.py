@@ -88,6 +88,7 @@ from portfolio_api.domain.models import (
 )
 from portfolio_api.execution_pace import create_execution_pace_run
 from portfolio_api.expected_return_attribution import company_expected_return_attribution
+from portfolio_api.export_transaction_corrections import ExportCorrectionReview
 from portfolio_api.filing_documents import filing_documents
 from portfolio_api.financial_statements import company_financial_statements
 from portfolio_api.forecast_accuracy import company_forecast_accuracy
@@ -2874,11 +2875,11 @@ def get_transaction(
 
 @router.post(
     "/portfolios/{portfolio_id}/transactions/{transaction_id}/corrections/preview",
-    response_model=captures.CapturePreview,
+    response_model=captures.CapturePreview | ExportCorrectionReview,
 )
 def preview_transaction_correction(
     portfolio_id: UUID, transaction_id: UUID, value: journal.CorrectionPreview, db: LedgerDb
-) -> captures.CapturePreview:
+) -> captures.CapturePreview | ExportCorrectionReview:
     return journal.preview_correction(db, portfolio_id, transaction_id, value)
 
 

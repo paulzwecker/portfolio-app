@@ -1,6 +1,7 @@
-import type { GainHistory } from "@/lib/domain-contracts";
-import { marketDate } from "@/lib/display";
-import { periods, type Period } from "./performance-plot";
+import type { GainHistory, ShadowBenchmark } from "@/lib/domain-contracts";
+import { dayInMs, type Period } from "./performance-plot";
+
+type DividendPoint = { day: string; net_dividends?: string | null };
 
 const eur = new Intl.NumberFormat("en-IE", {
   style: "currency",
@@ -13,7 +14,7 @@ const monthName = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function dividendBuckets(
-  points: ReadonlyArray<{ day: string; net_dividends?: string | null }>,
+  points: readonly DividendPoint[],
   period: Period,
   start: number,
   end: number,
@@ -53,95 +54,188 @@ export function dividendBuckets(
   });
 }
 
+// Full-account and benchmark histories report daily observations. Both series must
+// cover a bucket's dated interval to display its total, including a confirmed zero.
+export function accountDividendBuckets(
+  account: readonly DividendPoint[],
+  benchmark: readonly DividendPoint[] | undefined,
+  period: Period,
+  start: number,
+  end: number,
+) {
+  const sources = [account, benchmark ?? []].filter(
+    (source) => source.length > 0,
+  );
+  const first = Math.max(
+    start,
+    Math.min(...sources.map((s) => Date.parse(s[0].day))),
+  );
+  const last = Math.min(
+    end,
+    Math.max(...sources.map((s) => Date.parse(s[s.length - 1].day))),
+  );
+  const days: string[] = [];
+  for (let time = first; time <= last; time += dayInMs)
+    days.push(new Date(time).toISOString().slice(0, 10));
+
+  function byPeriod(source: readonly DividendPoint[]) {
+    const byDay = new Map(source.map((p) => [p.day, p]));
+    return dividendBuckets(
+      days.map((day) => byDay.get(day) ?? { day }),
+      period,
+      first,
+      last,
+    );
+  }
+  const comparison = benchmark ? byPeriod(benchmark) : undefined;
+  return byPeriod(account).map((bucket, index) => ({
+    ...bucket,
+    benchmark: comparison?.[index].amount ?? null,
+  }));
+}
+
 export function DividendChart({
   history,
   period,
   start,
   end,
-  onPeriod,
+  shadow,
 }: {
   history: GainHistory;
   period: Period;
   start: number;
   end: number;
-  onPeriod: (period: Period) => void;
+  shadow?: ShadowBenchmark | null;
 }) {
   const exportHistory = history.account_source === "PARQET_EXPORT";
   const points = exportHistory
     ? (history.account_points ?? [])
     : history.points;
-  const raw =
-    (exportHistory || history.securities_source === "TRANSACTIONS") &&
-    points.some((p) => p.net_dividends !== undefined);
-  const buckets = raw ? dividendBuckets(points, period, start, end) : [];
-  const values = buckets.map((b) => b.amount ?? 0);
+  const buckets = exportHistory
+    ? accountDividendBuckets(points, shadow?.points, period, start, end)
+    : history.securities_source === "TRANSACTIONS" &&
+        points.some((p) => p.net_dividends !== undefined)
+      ? dividendBuckets(points, period, start, end).map((bucket) => ({
+          ...bucket,
+          benchmark: null,
+        }))
+      : [];
+  const comparison = exportHistory && shadow != null;
+  const values = buckets
+    .flatMap(({ amount, benchmark }) => [amount, benchmark])
+    .filter((v) => v !== null);
   const high = Math.max(0, ...values);
   const low = Math.min(0, ...values);
-  const span = high - low || 1;
-  const through = exportHistory
-    ? history.account_export_through
-    : points.at(-1)?.day;
+  const height = (value: number) =>
+    high === low ? 50 : 4 + (92 * (value - low)) / (high - low);
+  const zero = height(0);
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-medium">Recorded net dividends · EUR</h3>
-        <div
-          role="group"
-          aria-label="Dividend chart period"
-          className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-1"
-        >
-          {periods.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onPeriod(p)}
-              aria-pressed={p === period}
-              className="min-h-9 rounded-md px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground"
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      </div>
-      {buckets.length ? (
+      <h3 className="text-sm font-medium">Net dividends · EUR</h3>
+      {buckets.length > 0 && values.length > 0 ? (
         <>
-          <div className="mt-4 overflow-x-auto">
-            <ul
-              aria-label="Net dividends by period"
-              className="flex min-w-full gap-2"
+          {comparison && (
+            <div
+              className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground"
+              aria-label="Dividend series"
             >
-              {buckets.map(({ label, amount }) => (
-                <li key={label} className="min-w-16 flex-1 text-center text-xs">
-                  <div className="relative h-32">
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-x-0 border-b border-border"
-                      style={{ bottom: `${(-low / span) * 100}%` }}
-                    />
-                    {amount != null && amount !== 0 && (
+              <span>
+                <span
+                  aria-hidden="true"
+                  className="mr-1.5 inline-block size-2 rounded-sm bg-primary"
+                />
+                Actual account
+              </span>
+              <span>
+                <span
+                  aria-hidden="true"
+                  className="mr-1.5 inline-block w-4 align-middle border-t-2 border-dashed border-chart-2"
+                />
+                SPYY shadow portfolio
+              </span>
+            </div>
+          )}
+          <div className="mt-4 overflow-x-auto">
+            <div
+              className="relative"
+              style={{ minWidth: `${buckets.length * 3.9}rem` }}
+            >
+              <ul
+                aria-label="Net dividends by period"
+                className="grid"
+                style={{
+                  gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
+                }}
+              >
+                {buckets.map(({ label, amount, benchmark }) => (
+                  <li key={label} className="min-w-0 text-center text-xs">
+                    <div className="relative h-32">
                       <div
                         aria-hidden="true"
-                        className="absolute inset-x-1/4 rounded-sm bg-primary"
-                        style={{
-                          bottom: `${((Math.min(0, amount) - low) / span) * 100}%`,
-                          height: `${(Math.abs(amount) / span) * 100}%`,
-                        }}
+                        className="absolute inset-x-0 border-b border-border"
+                        style={{ bottom: `${zero}%` }}
                       />
+                      {amount != null && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-1/4 rounded-sm bg-primary"
+                          style={{
+                            bottom: `${Math.min(zero, height(amount))}%`,
+                            height:
+                              amount === 0
+                                ? "2px"
+                                : `${Math.abs(height(amount) - zero)}%`,
+                          }}
+                        />
+                      )}
+                      {comparison && benchmark != null && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-1/2 z-10 size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-chart-2 ring-1 ring-card"
+                          style={{ bottom: `${height(benchmark)}%` }}
+                        />
+                      )}
+                    </div>
+                    <div className="mt-1 text-muted-foreground">{label}</div>
+                    <div className="font-semibold tabular-nums">
+                      <span className="sr-only">Actual account </span>
+                      {amount == null ? "Unavailable" : eur.format(amount)}
+                    </div>
+                    {comparison && (
+                      <div className="text-muted-foreground tabular-nums">
+                        <span className="sr-only">SPYY </span>
+                        {benchmark == null
+                          ? "Unavailable"
+                          : eur.format(benchmark)}
+                      </div>
                     )}
-                  </div>
-                  <div className="mt-2 text-muted-foreground">{label}</div>
-                  <strong className="tabular-nums">
-                    {amount == null ? "Unavailable" : eur.format(amount)}
-                  </strong>
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+              {comparison && (
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-32 w-full stroke-chart-2"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                >
+                  {buckets.map(({ label, benchmark }, i) => {
+                    const previous = buckets[i - 1]?.benchmark;
+                    if (benchmark == null || previous == null) return null;
+                    return (
+                      <line
+                        key={label}
+                        x1={`${(100 * (i - 0.5)) / buckets.length}%`}
+                        y1={`${100 - height(previous)}%`}
+                        x2={`${(100 * (i + 0.5)) / buckets.length}%`}
+                        y2={`${100 - height(benchmark)}%`}
+                      />
+                    );
+                  })}
+                </svg>
+              )}
+            </div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Settled dividend bookings after recorded withholding.{" "}
-            {through &&
-              `${exportHistory ? "Parqet activity" : "Journal"} through ${marketDate(through)}.`}
-          </p>
           {!exportHistory && history.provisional.length > 0 && (
             <p className="mt-2 text-xs text-warning">
               Dividend review open for {history.provisional.length} positions.

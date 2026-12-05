@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { PageSection } from "@/components/app/page-section";
 import { SourceReference } from "@/components/app/source-reference";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { formatCurrency, formatPercent } from "@/lib/display";
 import type { Overview } from "@/lib/domain-contracts";
 import {
@@ -66,108 +66,94 @@ function ExposureChart({
     : arcs.filter(({ slice }, index) => index < 4 || slice.unknown);
 
   return (
-    <Card className="@container">
-      <CardHeader>
-        <h3 className="text-base font-semibold">{title}</h3>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </CardHeader>
-      <CardContent>
-        {data.total_value <= 0 || !arcs.length ? (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            Exposure is unavailable until holdings have market values.
-          </p>
-        ) : (
-          <div className="grid items-start gap-3 @min-[26rem]:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1.35fr)]">
-            <div className="relative mx-auto aspect-square w-36 max-w-full self-start">
-              <svg
-                viewBox="0 0 120 120"
-                className="size-full"
-                aria-hidden="true"
-              >
-                {arcs.map(({ slice, offset, color }) => (
-                  <circle
-                    key={slice.label}
-                    cx="60"
-                    cy="60"
-                    r="48"
-                    pathLength="1"
-                    fill="none"
-                    stroke={color}
-                    strokeWidth="18"
-                    strokeDasharray={`${slice.weight} 1`}
-                    strokeDashoffset={-offset}
-                    transform="rotate(-90 60 60)"
-                    className="cursor-pointer hover:opacity-80"
-                    onClick={() => setDetailLabel(slice.label)}
-                  >
-                    <title>
-                      {slice.label} · {percentage(slice.weight)}
-                    </title>
-                  </circle>
-                ))}
-              </svg>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
-              >
-                <span className="text-xl font-semibold tracking-tight tabular-nums">
-                  {percentage(data.coverage)}
-                </span>
-                <span className="text-xs text-muted-foreground">covered</span>
-              </div>
-              <span className="sr-only">
-                {percentage(data.coverage)} of valued holdings covered.
-              </span>
-            </div>
-            <div className="min-w-0">
-              <ul
-                aria-label={`${title} breakdown`}
-                className="divide-y border-y"
-              >
-                {visible.map(({ slice, color }) => (
-                  <li key={slice.label}>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      aria-label={`${slice.label}, ${percentage(slice.weight)} of valued holdings. View contributors`}
-                      onClick={() => setDetailLabel(slice.label)}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-sm py-1.5 text-left text-sm hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: color }}
-                      />
-                      <span className="min-w-0 flex-1 break-words">
-                        {slice.label}
-                      </span>
-                      <span className="font-semibold tabular-nums">
-                        {percentage(slice.weight)}
-                      </span>
-                      <ChevronRight
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {(expanded || visible.length < arcs.length) && (
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded(!expanded)}
-                  className="mt-1 min-h-9 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+    <>
+      <p className="mb-4 text-sm text-muted-foreground">{description}</p>
+      {data.total_value <= 0 || !arcs.length ? (
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          Exposure is unavailable until holdings have market values.
+        </p>
+      ) : (
+        <div className="grid items-center gap-5 @min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @min-[38rem]:gap-8">
+          <div className="relative mx-auto aspect-square w-full max-w-72 @min-[38rem]:max-w-80">
+            <svg viewBox="0 0 120 120" className="size-full" aria-hidden="true">
+              {arcs.map(({ slice, offset, color }) => (
+                <circle
+                  key={slice.label}
+                  cx="60"
+                  cy="60"
+                  r="48"
+                  pathLength="1"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="18"
+                  strokeDasharray={`${slice.weight} 1`}
+                  strokeDashoffset={-offset}
+                  transform="rotate(-90 60 60)"
+                  className="cursor-pointer hover:opacity-80"
+                  onClick={() => setDetailLabel(slice.label)}
                 >
-                  {expanded
-                    ? "Show fewer"
-                    : `Show all ${arcs.length} categories`}
-                </button>
-              )}
+                  <title>
+                    {slice.label} · {percentage(slice.weight)}
+                  </title>
+                </circle>
+              ))}
+            </svg>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+            >
+              <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                {percentage(data.coverage)}
+              </span>
+              <span className="text-xs text-muted-foreground">covered</span>
             </div>
+            <span className="sr-only">
+              {percentage(data.coverage)} of valued holdings covered.
+            </span>
           </div>
-        )}
-      </CardContent>
+          <div className="min-w-0">
+            <ul aria-label={`${title} breakdown`} className="divide-y border-y">
+              {visible.map(({ slice, color }) => (
+                <li key={slice.label}>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={`${slice.label}, ${percentage(slice.weight)} of valued holdings. View contributors`}
+                    onClick={() => setDetailLabel(slice.label)}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-sm py-1.5 text-left text-sm hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span className="min-w-0 flex-1 break-words">
+                      {slice.label}
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {percentage(slice.weight)}
+                    </span>
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {(expanded || visible.length < arcs.length) && (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+                className="mt-1 min-h-9 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {expanded ? "Show fewer" : `Show all ${arcs.length} categories`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <DetailDrawer
         open={Boolean(detail)}
         onOpenChange={() => setDetailLabel(null)}
@@ -242,58 +228,114 @@ function ExposureChart({
           </div>
         )}
       </DetailDrawer>
-    </Card>
+    </>
   );
 }
 
+const exposureViews = [
+  { id: "country", label: "Revenue by country" },
+  { id: "technology", label: "Primary business exposure" },
+  { id: "product", label: "Revenue by product" },
+] as const;
+
 export function PortfolioExposures({ overview }: { overview: Overview }) {
   const { exposures, valuation_currency: currency } = overview;
+  const [selected, setSelected] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const id = useId();
+  const view = exposureViews[selected];
+  const data =
+    isPortfolioExposures(exposures) && view.id !== "product"
+      ? exposures[view.id]
+      : null;
+
   return (
     <PageSection
       title="Portfolio exposure"
       description="Share of invested market value, excluding cash."
-      contentClassName="grid gap-3 xl:grid-cols-2"
     >
-      {isPortfolioExposures(exposures) ? (
-        <>
-          <ExposureChart
-            title="Revenue by country"
-            description="Country shares based on issuer-reported revenue geography."
-            data={exposures.country}
-            currency={currency}
-          />
-          <ExposureChart
-            title="Primary business exposure"
-            description="Each company’s primary business, weighted by position value."
-            data={exposures.technology}
-            currency={currency}
-          />
-          {exposures.country.unvalued_count > 0 && (
-            <p className="text-sm text-muted-foreground xl:col-span-2">
-              Market value unavailable for {exposures.country.unvalued_count}{" "}
-              {exposures.country.unvalued_count === 1 ? "holding" : "holdings"}.
-              The charts cover valued holdings only.
+      <Card className="@container">
+        <div
+          role="tablist"
+          aria-label="Portfolio exposure views"
+          className="grid grid-cols-3 border-b px-1 sm:flex sm:px-4"
+        >
+          {exposureViews.map((item, index) => (
+            <button
+              key={item.id}
+              ref={(node) => {
+                tabs.current[index] = node;
+              }}
+              id={`${id}-${item.id}`}
+              type="button"
+              role="tab"
+              aria-controls={`${id}-panel`}
+              aria-selected={index === selected}
+              tabIndex={index === selected ? 0 : -1}
+              onClick={() => setSelected(index)}
+              onKeyDown={(event) => {
+                const count = exposureViews.length;
+                const next = {
+                  ArrowLeft: (index + count - 1) % count,
+                  ArrowRight: (index + 1) % count,
+                  Home: 0,
+                  End: count - 1,
+                }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                setSelected(next);
+                tabs.current[next]?.focus();
+              }}
+              className="min-w-0 border-b-2 border-transparent px-1.5 py-3 text-sm font-medium leading-tight text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:text-primary sm:px-4"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <CardContent
+          id={`${id}-panel`}
+          role="tabpanel"
+          aria-labelledby={`${id}-${view.id}`}
+          tabIndex={0}
+          className="pt-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {view.id === "product" ? (
+            <div className="space-y-2">
+              <Badge variant="outline">Soon to monitor</Badge>
+              <p className="text-sm text-muted-foreground">
+                Portfolio exposure to the products and services companies sell
+                will be available once their revenue disclosures are reviewed.
+              </p>
+            </div>
+          ) : data ? (
+            <>
+              <ExposureChart
+                key={view.id}
+                title={view.label}
+                description={
+                  view.id === "country"
+                    ? "Country shares based on issuer-reported revenue geography."
+                    : "Each company’s primary business, weighted by position value."
+                }
+                data={data}
+                currency={currency}
+              />
+              {data.unvalued_count > 0 && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Market value unavailable for {data.unvalued_count}{" "}
+                  {data.unvalued_count === 1 ? "holding" : "holdings"}. The
+                  chart covers valued holdings only.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {overview.snapshot?.completeness === "COMPLETE"
+                ? "Country and primary business exposure data is unavailable."
+                : "Portfolio exposure requires a complete holdings snapshot."}
             </p>
           )}
-        </>
-      ) : (
-        <p className="rounded-lg border p-4 text-sm text-muted-foreground xl:col-span-2">
-          {overview.snapshot?.completeness === "COMPLETE"
-            ? "Country and primary business exposure data is unavailable."
-            : "Portfolio exposure requires a complete holdings snapshot."}
-        </p>
-      )}
-      <Card className="xl:col-span-2">
-        <CardHeader>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h3 className="text-base font-semibold">Revenue by product</h3>
-            <Badge variant="outline">Soon to monitor</Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Portfolio exposure to the products and services companies sell will
-            be available once their revenue disclosures are reviewed.
-          </p>
-        </CardHeader>
+        </CardContent>
       </Card>
     </PageSection>
   );

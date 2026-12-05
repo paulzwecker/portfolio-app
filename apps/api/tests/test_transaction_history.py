@@ -448,3 +448,63 @@ def test_full_export_owns_journal_cutoff_and_preserves_distinct_rows(
             db.flush()
             other = extra.id
         assert client.get(f"/v1/portfolios/{other}/transactions/{detail['id']}").status_code == 404
+
+
+def test_reviewed_export_amendment_preserves_original_and_replays_as_of(
+    postgres_engine: Engine,
+) -> None:
+    from datetime import UTC, datetime
+
+    from test_parqet_import import AS_OF, ISIN, document
+
+    from portfolio_api import parqet_import
+    from portfolio_api import transaction_history as journal
+
+    pid, _ = prepare(postgres_engine)
+    raw = document({})
+    with Session(postgres_engine) as db, db.begin():
+        preview = parqet_import.import_export(db, pid, raw, {ISIN: None}, AS_OF)
+        parqet_import.import_export(
+            db, pid, raw, {ISIN: None}, AS_OF, expected_sha256=str(preview["review_sha256"])
+        )
+    before = datetime.now(UTC)
+    with TestClient(fixture_application(postgres_engine, fixture_settings())) as client:
+        base = f"/v1/portfolios/{pid}/transactions"
+        row = client.get(base).json()["items"][0]
+        path = base + "/" + row["id"]
+        original = row["draft"]
+        draft = dict(
+            original, kind="SELL", currency="USD", gross_cash="123.50", fees="1.25", taxes="0.05"
+        )
+        request = {"draft": draft, "expected_version_sha256": row["version_sha256"]}
+        review = client.post(path + "/corrections/preview", json=request)
+        assert review.status_code == 200, review.text
+        assert Decimal(review.json()["cash_effect"]) == Decimal("122.20")
+        command = {
+            **request,
+            "expected_review_sha256": review.json()["review_sha256"],
+            "reason": "Correct settled USD sale",
+        }
+        saved = client.post(path + "/corrections", json=command)
+        assert saved.status_code == 200, saved.text
+        detail = saved.json()
+        assert detail["revision"] == 1 and detail["original"] == original
+        assert detail["draft"]["currency"] == "USD"
+        assert client.post(path + "/corrections", json=command).json() == detail
+        latest = client.get(base).json()["items"][0]
+        assert latest["version_sha256"] == detail["version_sha256"]
+        assert Decimal(latest["quantity_effect"]) == -Decimal(str(original["quantity"]))
+        assert client.post(path + "/corrections/preview", json=request).status_code == 409
+    with Session(postgres_engine) as db:
+        receipt = parqet_import.latest_export(db, pid)
+        assert receipt is not None
+        [actual] = journal.effective_export_activities(db, receipt, datetime.now(UTC))
+        [earlier] = journal.effective_export_activities(db, receipt, before)
+        [immutable] = parqet_import.export_activities(db, receipt.id)
+        assert (
+            actual.kind == "SELL"
+            and actual.currency == "USD"
+            and actual.cash_effect == Decimal("122.20")
+        )
+        assert earlier.kind == immutable.kind == "BUY" and immutable.currency == "EUR"
+        assert not db.dirty

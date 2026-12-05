@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import Listing, Portfolio, Security
 from portfolio_api.export_performance import AccountBooking, _in_eur
+from portfolio_api.performance_periods import PeriodMark
 from portfolio_api.performance_sessions import closing_session
 from portfolio_api.portfolio_ledger import _listing_identities
 from portfolio_api.shadow_benchmark import ShadowOrder, simulate_shadow
@@ -81,6 +82,8 @@ def export_shadow_history(
     first: date,
     through: date,
     known: datetime,
+    *,
+    marks: list[PeriodMark] | None = None,
 ) -> s.ShadowBenchmark:
     listing_id = db.scalar(
         select(Listing.id)
@@ -143,5 +146,10 @@ def export_shadow_history(
                 )
             )
     return simulate_shadow(
-        orders, prices.get(listing_id, {}), benchmark_actions.get(listing_id, {}), first, through
+        orders,
+        prices.get(listing_id, {}),
+        benchmark_actions.get(listing_id, {}),
+        first,
+        through,
+        marks=marks,
     )

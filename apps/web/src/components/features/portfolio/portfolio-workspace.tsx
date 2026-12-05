@@ -251,7 +251,6 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     <div className="space-y-5">
       <PageHeader
         title="Portfolio"
-        eyebrow={view.portfolio.name}
         demo={view.portfolio.is_demo}
         badge={
           view.valuation_status !== "VALUED" && (
@@ -300,7 +299,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
           </a>
         ))}
         <Link
-          href={`/portfolio/activity?portfolio=${id}#transaction-history`}
+          href={`/portfolio/transactions?portfolio=${id}`}
           className="shrink-0 px-2 py-3 font-medium text-muted-foreground hover:text-foreground sm:px-3"
         >
           Transaction history

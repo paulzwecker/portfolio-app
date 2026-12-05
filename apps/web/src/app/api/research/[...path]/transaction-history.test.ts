@@ -91,7 +91,7 @@ it("accepts imported account interest and immutable export rows at their scoped 
   );
   expect((await GET(request(item), ctx(item))).status).toBe(200);
   for (const invalid of [
-    { ...row, revision: 1 },
+    { ...row, revision: -1 },
     { ...row, draft: { ...draft, price: "8" } },
     { ...row, draft: { ...draft, kind: "BUY" } },
   ]) {
@@ -109,6 +109,41 @@ it("accepts imported account interest and immutable export rows at their scoped 
   );
   expect((await GET(request(item), ctx(item))).status).toBe(503);
   expect((await post(edit, { ...input, draft, reason })).status).toBe(422);
+  const updated = { ...draft, gross_cash: "2.50" };
+  const reviewed = {
+    draft: updated,
+    cash_effect: "2.4",
+    listing: null,
+    quantity_effect: null,
+    existing_id: null,
+    possible_duplicate_id: null,
+    review_sha256: "d".repeat(64),
+  };
+  fetch.mockResolvedValueOnce(Response.json(reviewed));
+  expect((await post(preview, { ...input, draft: updated })).status).toBe(200);
+  fetch.mockResolvedValueOnce(
+    Response.json({ ...reviewed, draft: { ...updated, export_row: 18 } }),
+  );
+  expect((await post(preview, { ...input, draft: updated })).status).toBe(503);
+  fetch.mockResolvedValueOnce(
+    Response.json({
+      ...row,
+      original: draft,
+      draft: updated,
+      cash_effect: "2.4",
+      revision: 1,
+      version_sha256: "f".repeat(64),
+      revisions: [
+        {
+          revision: 1,
+          recorded_at: "2026-02-01T10:00:00Z",
+          reason,
+          draft: updated,
+        },
+      ],
+    }),
+  );
+  expect((await post(edit, { ...approval, draft: updated })).status).toBe(200);
 });
 it("only permits scoped read filters and versioned, reviewed correction requests", async () => {
   const fetch = vi.fn();

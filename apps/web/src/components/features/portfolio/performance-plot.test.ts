@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isGainHistory,
   readShadowBenchmark,
+  readPeriodKpis,
   type GainHistory,
   type ShadowBenchmark,
 } from "@/lib/domain-contracts";
@@ -63,6 +64,9 @@ const shadow: ShadowBenchmark = {
     portfolio_value: "1155",
     cash_balance: "120",
     cumulative_return: ret,
+    drawdown: index === 1 ? null : "-0.08",
+    net_gain: index === 1 ? null : "155",
+    net_dividends: "0",
     purchase_shortfall: index === 1 ? "200" : "0",
     withdrawal_funding_sale: index === 2 ? "650" : "0",
   })),
@@ -130,7 +134,7 @@ describe("SPYY shadow returns", () => {
     ).toHaveLength(0);
   });
 
-  it("preserves inception values, shows daily gaps, and confines the overlay to account return", () => {
+  it("preserves inception values and daily gaps on each compared chart", () => {
     const gap: ShadowBenchmark = {
       ...shadow,
       points: [
@@ -153,16 +157,22 @@ describe("SPYY shadow returns", () => {
       0.2075,
     ]);
     expect(window.comparisonPaths).toHaveLength(2);
-    expect(
-      performanceWindow(
+    for (const [metric, expected] of [
+      ["net_gain", [155, null, 155]],
+      ["drawdown", [-0.08, null, -0.08]],
+      ["portfolio_value", [1155, 1155, 1155]],
+    ] as const) {
+      const compared = performanceWindow(
         exportHistory,
-        "portfolio_value",
+        metric,
         "All",
         null,
-        false,
-        shadow,
-      ).compareShadow,
-    ).toBe(false);
+        true,
+        gap,
+      );
+      expect(compared.compareShadow).toBe(true);
+      expect(compared.points.map((p) => p.comparisonValue)).toEqual(expected);
+    }
     expect(
       performanceWindow(exportHistory, "cumulative_return", "All")
         .comparisonPaths,
@@ -188,6 +198,123 @@ describe("SPYY shadow returns", () => {
         points: [shadow.points[0], shadow.points[0]],
       }),
     ).toBeNull();
+  });
+});
+
+it("preserves the capital line when adding a shadow NAV and anchors export windows to the last completed account day", () => {
+  const history: GainHistory = {
+    ...exportHistory,
+    account_points: accountHistory.account_points.map((p) => ({
+      ...p,
+      net_contributed_capital: "1000",
+    })),
+  };
+  const plot = performanceWindow(
+    history,
+    "portfolio_value",
+    "Month",
+    "2026-03-15",
+    true,
+    shadow,
+  );
+  expect(new Date(plot.start).toISOString().slice(0, 10)).toBe("2025-12-31");
+  expect(new Date(plot.end).toISOString().slice(0, 10)).toBe("2026-01-02");
+  expect(plot.capitalPaths).toHaveLength(1);
+  expect(plot.points.at(-1)).toMatchObject({
+    value: 1045,
+    capitalValue: 1000,
+    comparisonValue: 1155,
+  });
+});
+
+it("selects only the requested KPI period and keeps actual values when the optional benchmark is malformed", () => {
+  const actual = {
+    ttwror: "0",
+    annualized_irr: null,
+    max_drawdown: "-0.18",
+    net_dividends: "35.10",
+  };
+  const row = {
+    period: "All",
+    start: "2025-01-01",
+    end: "2026-01-02",
+    actual,
+    shadow: actual,
+  };
+  expect(readPeriodKpis([row], "All")).toEqual(row);
+  expect(readPeriodKpis([row], "MTD")).toBeNull();
+  expect(readPeriodKpis([row, row], "All")).toBeNull();
+  expect(
+    readPeriodKpis(
+      [{ ...row, shadow: { ...actual, net_dividends: "1%" } }],
+      "All",
+    ),
+  ).toEqual({ ...row, shadow: null });
+  expect(
+    readPeriodKpis(
+      [{ ...row, actual: { ...actual, max_drawdown: "0.1" } }],
+      "All",
+    ),
+  ).toBeNull();
+});
+
+it("uses the period replay after a historical return gap, including an independently measured window drawdown", () => {
+  const actual = {
+    ttwror: "0.025",
+    annualized_irr: null,
+    max_drawdown: "-0.01",
+    net_dividends: "0",
+  };
+  const history: GainHistory = {
+    ...exportHistory,
+    account_points: accountHistory.account_points.map((p) => ({
+      ...p,
+      cumulative_return: null,
+      drawdown: null,
+    })),
+    period_kpis: [
+      {
+        period: "YTD",
+        start: "2026-01-01",
+        end: "2026-01-02",
+        actual,
+        shadow: actual,
+        actual_curve: [
+          ["-0.01", "-0.01"],
+          ["0.025", "0"],
+        ],
+        shadow_curve: [
+          ["0.02", "0"],
+          ["0.01", "-0.0098"],
+        ],
+      },
+    ],
+  };
+  const returns = performanceWindow(
+    history,
+    "cumulative_return",
+    "YTD",
+    null,
+    true,
+    shadow,
+  );
+  expect(returns.points.map((p) => [p.value, p.comparisonValue])).toEqual([
+    [0, 0],
+    [-0.01, 0.02],
+    [0.025, 0.01],
+  ]);
+  const risk = performanceWindow(
+    history,
+    "drawdown",
+    "YTD",
+    null,
+    true,
+    shadow,
+  );
+  expect(risk.trough?.value).toBe(-0.01);
+  expect(risk.points.at(-1)).toMatchObject({
+    value: 0,
+    comparisonValue: -0.0098,
   });
 });
 

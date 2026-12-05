@@ -3,25 +3,29 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from portfolio_api import activity_captures as captures
-from portfolio_api import portfolio_performance
+from portfolio_api import portfolio_performance, transaction_history
 from portfolio_api.domain.models import (
+    FxObservation,
     Listing,
     MarketDataBatch,
     Portfolio,
     PortfolioActivityCapture,
     PortfolioActivityExport,
     PortfolioExportActivity,
+    PortfolioTransactionCorrection,
     PriceObservation,
     Security,
 )
 from portfolio_api.domain.routes import get_gain_history
-from portfolio_api.export_performance import AccountBooking, ReturnChain, account_points
+from portfolio_api.export_performance import AccountBooking, account_points
 from portfolio_api.export_shadow_benchmark import _quantity_bases
+from portfolio_api.export_transaction_corrections import ExportBooking
+from portfolio_api.performance_periods import ReturnChain
 from portfolio_api.transaction_performance import DailyTotals, Settlement, Split
 
 D = Decimal
@@ -403,6 +407,86 @@ def test_export_endpoint_keeps_shadow_cash_funded_and_accounts_independent(
         assert [p.withdrawal_funding_sale for p in shadow.points] == [0, 0, 18]
         assert [p.portfolio_value for p in shadow.points] == [100, 100, 82]
         assert [p.cumulative_return for p in shadow.points] == [0, 0, 0]
+        all_history = next(row for row in history.period_kpis if row.period == "All")
+        assert all_history.actual.ttwror == history.account_points[-1].cumulative_return
+        assert all_history.shadow and all_history.shadow.ttwror == D(0)
+        assert all_history.shadow.annualized_irr == D(0)
+        assert all_history.shadow.net_dividends == D(0)
+        assert all_history.actual.max_drawdown == all_history.shadow.max_drawdown == D(0)
+        assert [p.net_gain for p in shadow.points] == [D(0), D(0), D(0)]
+        assert [p.drawdown for p in shadow.points] == [D(0), D(0), D(0)]
+
+        # An amended deposit denominated in USD revises real daily FX exposure.
+        # The cash-funded EUR benchmark converts the same deposit once on its day.
+        fx_source = MarketDataBatch(
+            source_digest="a" * 64,
+            source_kind="PROVIDER_RESPONSE",
+            recorded_at=known,
+            provider_id="ECB_REFERENCE",
+            provider_summary={},
+            reconciliation={},
+        )
+        db.add(fx_source)
+        db.flush()
+        for day, rate in ((mon, "0.8"), (tue, "0.9"), (wed, "0.7")):
+            db.add(
+                FxObservation(
+                    base_currency="USD",
+                    quote_currency="EUR",
+                    rate=D(rate),
+                    batch_id=fx_source.id,
+                    effective_at=datetime.combine(day, time.min, UTC),
+                    recorded_at=known,
+                    provider="ECB_REFERENCE",
+                    source="fixture",
+                    actor="IMPORT",
+                    reason="synthetic rate",
+                )
+            )
+        deposit = db.scalars(
+            select(PortfolioExportActivity).where(
+                PortfolioExportActivity.export_id == receipt.id,
+                PortfolioExportActivity.kind == "DEPOSIT",
+            )
+        ).one()
+        current = transaction_history.detail(db, portfolio.id, deposit.id)
+        draft = ExportBooking.from_row(deposit).model_copy(update={"currency": "USD"})
+        preview = transaction_history.preview_correction(
+            db,
+            portfolio.id,
+            deposit.id,
+            transaction_history.CorrectionPreview(
+                expected_version_sha256=current.version_sha256, draft=draft
+            ),
+        )
+
+        def mark_known(
+            _mapper: object, _conn: object, edit: PortfolioTransactionCorrection
+        ) -> None:
+            edit.recorded_at = known
+
+        event.listen(PortfolioTransactionCorrection, "before_insert", mark_known)
+        try:
+            transaction_history.correct(
+                db,
+                portfolio.id,
+                deposit.id,
+                transaction_history.CorrectionCreate(
+                    expected_review_sha256=preview.review_sha256,
+                    expected_version_sha256=current.version_sha256,
+                    draft=draft,
+                    reason="Reviewed settlement currency",
+                ),
+            )
+        finally:
+            event.remove(PortfolioTransactionCorrection, "before_insert", mark_known)
+        corrected = get_gain_history(portfolio.id, db)
+        assert corrected and corrected.shadow_benchmark
+        assert [p.portfolio_value for p in corrected.account_points] == [80, 190, 152]
+        assert [p.portfolio_value for p in corrected.shadow_benchmark.points] == [80, 80, 62]
+        period = next(p for p in corrected.period_kpis if p.period == "All")
+        assert period.actual.ttwror == D("1.125") and period.shadow and period.shadow.ttwror == 0
+        assert deposit.currency == "EUR"
 
 
 def test_securities_only_file_has_no_opening_cash_or_account_nav() -> None:

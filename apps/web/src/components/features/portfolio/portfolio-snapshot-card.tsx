@@ -4,7 +4,13 @@ import { useState } from "react";
 import type { Overview } from "@/lib/domain-contracts";
 import { dateTime, statusLabel } from "@/lib/display";
 import { allocationItems } from "./portfolio-allocation-data";
-import { countNote, currency, nullableNumber, percent } from "./portfolio-data";
+import {
+  countNote,
+  currency,
+  nullableNumber,
+  percent,
+  portfolioPositions,
+} from "./portfolio-data";
 
 function point(fraction: number) {
   const angle = Math.PI * fraction;
@@ -20,7 +26,11 @@ function cashWeight(overview: Overview) {
     return null;
   }
   let weight = 0;
-  for (const balance of overview.snapshot.cash_positions) {
+  const balances =
+    (overview.applied_transaction_count ?? 0) > 0
+      ? overview.cash_valuations
+      : overview.snapshot.cash_positions;
+  for (const balance of balances) {
     const cash = overview.cash_valuations.find(
       (item) => item.currency === balance.currency,
     );
@@ -70,7 +80,10 @@ export function PortfolioSnapshotCard({
         (item) => item.key === (hoveredKey ?? focusedKey ?? selectedKey),
       )
     : undefined;
-  const cashCount = overview.snapshot?.cash_positions.length ?? 0;
+  const cashCount =
+    (overview.applied_transaction_count ?? 0) > 0
+      ? overview.cash_valuations.length
+      : (overview.snapshot?.cash_positions.length ?? 0);
   const portfolioValue = currency(
     overview.base_market_value,
     overview.valuation_currency,
@@ -181,7 +194,7 @@ export function PortfolioSnapshotCard({
         <div className="flex flex-wrap justify-center gap-x-3 border-t pt-3 text-sm">
           <span>
             <strong className="font-semibold tabular-nums">
-              {overview.snapshot?.positions.length ?? "—"}
+              {overview.snapshot ? portfolioPositions(overview).length : "—"}
             </strong>{" "}
             holdings
           </span>

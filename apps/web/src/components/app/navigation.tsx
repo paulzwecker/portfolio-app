@@ -27,7 +27,12 @@ const mainItems = [
     label: "Portfolio",
     icon: BriefcaseBusiness,
     match: (path: string) =>
-      ["/portfolio", "/portfolio/ledger", "/portfolio/activity"].includes(path),
+      [
+        "/portfolio",
+        "/portfolio/ledger",
+        "/portfolio/activity",
+        "/portfolio/transactions",
+      ].includes(path),
   },
   {
     href: "/decisions",

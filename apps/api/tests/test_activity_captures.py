@@ -282,3 +282,193 @@ def test_net_only_dividend_readback_and_handoff_preserve_source_and_reject_wrong
         item.taxes += Decimal("0.01")
         with pytest.raises(services.DomainError, match="differs"):
             capture.validate_ledger_sources(session, portfolio_id, packet)
+
+
+@pytest.mark.integration
+def test_posted_cash_accounts_project_once_and_reanchor(postgres_engine: Engine) -> None:
+    from datetime import timedelta
+
+    from portfolio_api.domain import queries
+    from portfolio_api.domain import schemas as s
+    from portfolio_api.domain.models import HoldingSnapshot, Listing
+
+    pid, _ = prepare(postgres_engine)
+    with Session(postgres_engine) as db:
+        snap = db.scalars(select(HoldingSnapshot).where(HoldingSnapshot.portfolio_id == pid)).one()
+        anchor = queries.snapshot_read(db, snap)
+        listing = db.scalars(select(Listing.id).where(Listing.ticker == "SYNTH")).one()
+        opening = {x.currency: x.balance for x in anchor.cash_positions}
+        shares = next(x.quantity for x in anchor.positions if x.listing_id == listing)
+    assert shares is not None and opening["EUR"] is not None and opening["USD"] is not None
+    day = anchor.effective_at.date()
+    base = f"/v1/portfolios/{pid}"
+    common = {
+        "account_label": "Settlement",
+        "booking_date": day.isoformat(),
+        "balance_snapshot_id": str(anchor.id),
+        "source_method": "MANUAL",
+    }
+    buy = dict(
+        common,
+        source_sha256="b" * 64,
+        currency="EUR",
+        kind="BUY",
+        listing_id=str(listing),
+        quantity="0.2",
+        gross_cash="2.50",
+        fees="0.25",
+        taxes="0",
+        settlement_currency_confirmed=True,
+    )
+    sell = dict(
+        common,
+        source_sha256="c" * 64,
+        currency="USD",
+        kind="SELL",
+        listing_id=str(listing),
+        quantity="0.1",
+        gross_cash="5",
+        fees="0.25",
+        taxes="0.25",
+    )
+    dividend = dict(
+        common,
+        source_sha256="d" * 64,
+        currency="USD",
+        kind="DIVIDEND",
+        listing_id=str(listing),
+        net_cash="1.75",
+    )
+    deposit = dict(common, source_sha256="e" * 64, currency="EUR", kind="DEPOSIT", amount="1.50")
+    withdrawal = dict(common, source_sha256="f" * 64, currency="USD", kind="WITHDRAWAL", amount="1")
+    with TestClient(fixture_application(postgres_engine, fixture_settings())) as client:
+        path = base + "/activity-captures"
+        assert client.post(path + "/preview", json=dict(deposit, currency="CAD")).status_code == 422
+        receipts = []
+        for draft in (buy, sell, dividend, deposit, withdrawal):
+            review = client.post(path + "/preview", json=draft)
+            assert review.status_code == 200, review.text
+            command = {"draft": draft, "expected_review_sha256": review.json()["review_sha256"]}
+            result = client.post(path, json=command)
+            assert result.status_code == 200, result.text
+            assert client.post(path, json=command).json() == result.json()
+            receipts.append(result.json())
+        # Correct the original buy, keeping the USD-quoted listing's EUR settlement.
+        edit_path = base + "/transactions/" + receipts[0]["id"]
+        current = client.get(edit_path).json()
+        correction = {
+            "draft": dict(buy, gross_cash="3.50"),
+            "expected_version_sha256": current["version_sha256"],
+        }
+        edit_preview = client.post(edit_path + "/corrections/preview", json=correction).json()
+        assert (
+            client.post(
+                edit_path + "/corrections",
+                json={
+                    **correction,
+                    "reason": "Correct gross",
+                    "expected_review_sha256": edit_preview["review_sha256"],
+                },
+            ).status_code
+            == 200
+        )
+        with Session(postgres_engine) as db:
+            view = queries.overview(db, pid)
+            assert view.snapshot == anchor and view.applied_transaction_count == 5
+            cash = {r.currency: r.balance for r in view.cash_valuations}
+            assert cash == {
+                "USD": opening["USD"] + Decimal("5.25"),
+                "EUR": opening["EUR"] - Decimal("2.25"),
+            }
+            assert next(
+                p.quantity
+                for company in view.companies
+                for p in company.positions
+                if p.listing_id == listing
+            ) == shares + Decimal("0.1")
+        with Session(postgres_engine) as db, db.begin():
+            subsequent = services.record_holdings(
+                db,
+                pid,
+                s.SnapshotCreate(
+                    actor="LOCAL_USER",
+                    source="new confirmation",
+                    reason="Observed balances",
+                    completeness="COMPLETE",
+                    effective_at=anchor.effective_at + timedelta(days=1),
+                    positions=anchor.positions,
+                    cash_positions=anchor.cash_positions,
+                ),
+            )
+            next_id = subsequent.id
+        assert (
+            client.post(path + "/preview", json=dict(deposit, source_sha256="7" * 64)).status_code
+            == 409
+        )
+        replay = client.post(
+            path + "/preview", json=dict(buy, balance_snapshot_id=str(next_id))
+        ).json()
+        assert replay["existing_id"] == receipts[0]["id"]
+        with Session(postgres_engine) as db:
+            view = queries.overview(db, pid)
+            assert view.applied_transaction_count == 0
+            assert {r.currency: r.balance for r in view.cash_valuations} == opening
+
+
+@pytest.mark.integration
+def test_oversold_inventory_withholds_quantity_and_preserves_signed_cash(
+    postgres_engine: Engine,
+) -> None:
+    from portfolio_api.domain import queries
+    from portfolio_api.domain.models import HoldingSnapshot, Listing
+
+    pid, _ = prepare(postgres_engine)
+    with Session(postgres_engine) as db, db.begin():
+        snapshot = db.scalars(
+            select(HoldingSnapshot).where(HoldingSnapshot.portfolio_id == pid)
+        ).one()
+        listing = db.scalars(select(Listing.id).where(Listing.ticker == "SYNTH")).one()
+        common = dict(
+            account_label="Owner",
+            booking_date=snapshot.effective_at.date(),
+            currency="USD",
+            balance_snapshot_id=snapshot.id,
+        )
+        drafts: list[capture.ActivityDraft] = [
+            capture.TradeBooking(
+                **common,
+                kind="SELL",
+                listing_id=listing,
+                source_sha256="b" * 64,
+                gross_cash=Decimal(2),
+                quantity=Decimal(999),
+                fees=Decimal(0),
+                taxes=Decimal(0),
+            ),
+            capture.CashBooking(
+                **common, kind="WITHDRAWAL", source_sha256="c" * 64, amount=Decimal(120)
+            ),
+        ]
+        for draft in drafts:
+            review = capture.preview_capture(db, pid, draft)
+            capture.approve_capture(
+                db,
+                pid,
+                capture.CaptureApproval(draft=draft, expected_review_sha256=review.review_sha256),
+            )
+    with Session(postgres_engine) as db:
+        overview = queries.overview(db, pid)
+        assert overview.base_market_value is None
+        assert any(g.reason == "QUANTITY_UNAVAILABLE" for g in overview.valuation_gaps)
+        assert (
+            next(
+                p.quantity
+                for c in overview.companies
+                for p in c.positions
+                if p.listing_id == listing
+            )
+            is None
+        )
+        assert next(r.balance for r in overview.cash_valuations if r.currency == "USD") == Decimal(
+            -18
+        )

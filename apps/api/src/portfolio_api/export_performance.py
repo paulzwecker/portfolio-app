@@ -16,11 +16,11 @@ from portfolio_api.domain.models import HoldingPosition, HoldingSnapshot, Listin
 from portfolio_api.domain.services import DomainError
 from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.ledger_account_performance import MAX_PERFORMANCE_DAYS
+from portfolio_api.performance_periods import PeriodMark, ReturnChain, period_kpis
 from portfolio_api.performance_sessions import closing_session, ecb_session
 from portfolio_api.portfolio_ledger import _listing_identities
 from portfolio_api.transaction_performance import (
     DAY,
-    ONE,
     ZERO,
     DailyTotals,
     Settlement,
@@ -98,41 +98,6 @@ def _in_eur(
     return amount * fx if fx is not None else None
 
 
-@dataclass
-class ReturnChain:
-    """Deposits participate from the opening, withdrawals leave after the close."""
-
-    index: Decimal | None = ONE
-    peak: Decimal = ONE
-    base: Decimal = ZERO
-    prior_nav_known: bool = True
-
-    def close(
-        self, nav: Decimal | None, deposits: Decimal | None, withdrawals: Decimal | None
-    ) -> tuple[Decimal | None, Decimal | None]:
-        if deposits is None or withdrawals is None or (deposits and not self.prior_nav_known):
-            self.index = None
-        if deposits is not None:
-            self.base += deposits
-        self.prior_nav_known = nav is not None
-        if nav is None:
-            if withdrawals:
-                # The close immediately before the money left cannot be reconstructed.
-                self.index = None
-            return None, None
-        if self.index is None or withdrawals is None:
-            return None, None
-        ending = nav + withdrawals
-        if self.base > 0 and ending >= 0:
-            self.index *= ending / self.base
-        elif self.base != 0 or ending != 0:
-            self.index = None
-            return None, None
-        self.base = nav
-        self.peak = max(self.peak, self.index)
-        return round(self.index - ONE, 10), round(self.index / self.peak - ONE, 10)
-
-
 def account_points(
     bookings: list[AccountBooking],
     market: dict[date, DailyTotals],
@@ -141,6 +106,7 @@ def account_points(
     through: date,
     *,
     cash_account_tracked: bool = True,
+    marks: list[PeriodMark] | None = None,
 ) -> list[s.AccountPerformancePoint]:
     by_day: dict[date, list[AccountBooking]] = defaultdict(list)
     for booking in bookings:
@@ -173,6 +139,8 @@ def account_points(
             balance = _add(balance, _in_eur(amount, currency, day, rates))
         capital = _add(_add(capital, deposits), -withdrawals if withdrawals is not None else None)
         nav = _add(balance, market[day].market if day in market else ZERO)
+        if marks is not None:
+            marks.append(PeriodMark(day, nav, deposits, withdrawals, dividends))
         ret, drawdown = chain.close(nav, deposits, withdrawals)
         points.append(
             s.AccountPerformancePoint(
@@ -223,14 +191,14 @@ def _confirmed_positions(
 
 def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHistory | None:
     from portfolio_api.export_shadow_benchmark import export_shadow_history
-    from portfolio_api.parqet_import import export_activities, latest_export
+    from portfolio_api.parqet_import import latest_export
 
     receipt = latest_export(db, portfolio_id, known)
     if receipt is None:
         return None
     through = latest_closed_weekday(known)
     bookings: list[AccountBooking] = []
-    activities = export_activities(db, receipt.id)
+    activities = journal.effective_export_activities(db, receipt, known)
     cash_account_tracked = any(row.asset_type == "CASH" for row in activities)
     for row in activities:
         if row.booking_date > through:
@@ -334,8 +302,16 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
         r.day for events in security_events.values() for r in events if r.kind != "SPLIT"
     }
     append_security_points(history, totals, settlement_days)
+    account_marks: list[PeriodMark] = []
+    shadow_marks: list[PeriodMark] = []
     history.account_points = account_points(
-        bookings, totals, rates, first, through, cash_account_tracked=cash_account_tracked
+        bookings,
+        totals,
+        rates,
+        first,
+        through,
+        cash_account_tracked=cash_account_tracked,
+        marks=account_marks,
     )
     if not cash_account_tracked:
         history.account_coverage_issues.append(
@@ -351,6 +327,7 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
         )
     if cash_account_tracked:
         history.shadow_benchmark = export_shadow_history(
-            db, portfolio_id, bookings, actions, rates, first, through, known
+            db, portfolio_id, bookings, actions, rates, first, through, known, marks=shadow_marks
         )
+    history.period_kpis = period_kpis(account_marks, shadow_marks)
     return history

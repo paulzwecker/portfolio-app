@@ -1,7 +1,10 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Info } from "lucide-react";
 import Link from "next/link";
 import { DataFreshnessIndicator } from "@/components/app/data-freshness-indicator";
 import { MetricCard } from "@/components/app/metric-card";
-import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +27,8 @@ export function PortfolioOverviewSection({
   overview: Overview;
   rows: PortfolioHoldingRow[];
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
   const missingTargets = overview.companies.filter(
     (company) =>
       company.company.lifecycle === "PORTFOLIO" &&
@@ -33,16 +38,36 @@ export function PortfolioOverviewSection({
   const unresolvedCount = overview.valuation_gaps.length;
 
   return (
-    <PageSection
-      id="portfolio-overview"
-      title="Portfolio at a glance"
-      contentClassName="space-y-3"
-    >
-      <PortfolioSnapshotCard overview={overview} />
-      <details className="group rounded-lg border bg-card">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
-          Valuation details
-          <span className="mt-1 block font-normal text-muted-foreground">
+    <section aria-labelledby="portfolio-overview" className="min-w-0 space-y-3">
+      <div className="flex items-center gap-1">
+        <h2
+          id="portfolio-overview"
+          className="scroll-mt-20 text-xl font-semibold tracking-tight"
+        >
+          Portfolio at a glance
+        </h2>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Valuation details"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          title="Valuation details"
+          onClick={() => setDetailsOpen(!detailsOpen)}
+          className="size-10 rounded-full text-muted-foreground"
+        >
+          <Info aria-hidden="true" />
+        </Button>
+      </div>
+      <div
+        id={detailsId}
+        hidden={!detailsOpen}
+        className="rounded-lg border bg-card"
+      >
+        <div className="border-b px-4 py-3">
+          <h3 className="text-sm font-semibold">Valuation details</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
             {[
               staleHolding && "Holdings need confirmation",
               unresolvedCount > 0 &&
@@ -55,11 +80,24 @@ export function PortfolioOverviewSection({
               .filter(Boolean)
               .join(" · ") ||
               "Pricing dates, cash balances and valuation sources"}
-          </span>
-        </summary>
-        <div className="space-y-3 border-t p-3">
+          </p>
+        </div>
+        <div className="space-y-3 p-3">
           <p className="text-sm text-muted-foreground">
-            Recorded security positions · {rows.length}
+            {(overview.applied_transaction_count ?? 0) > 0
+              ? "Current security positions"
+              : "Recorded security positions"}{" "}
+            · {rows.length}
+            {(overview.applied_transaction_count ?? 0) > 0 && (
+              <>
+                {" "}
+                · {countNote(
+                  overview.applied_transaction_count,
+                  "booking",
+                )}{" "}
+                since confirmation
+              </>
+            )}
           </p>
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <Card className="shadow-none">
@@ -376,7 +414,8 @@ export function PortfolioOverviewSection({
             </dl>
           </details>
         </div>
-      </details>
-    </PageSection>
+      </div>
+      <PortfolioSnapshotCard overview={overview} />
+    </section>
   );
 }

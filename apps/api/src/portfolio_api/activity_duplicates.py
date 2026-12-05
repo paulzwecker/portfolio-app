@@ -12,6 +12,7 @@ from portfolio_api.domain.models import PortfolioActivityCapture
 from portfolio_api.domain.services import DomainError
 
 if TYPE_CHECKING:
+    from portfolio_api.export_transaction_corrections import ExportBooking
     from portfolio_api.transaction_history import HistoricBooking, TransactionRead
 
 DuplicateOrigin = Literal["ACCEPTED_LEDGER", "BROKER_HISTORY", "AMENDED_CAPTURE"]
@@ -124,7 +125,7 @@ def ensure_no_correction_duplicate(
     session: Session,
     portfolio_id: UUID,
     transaction_id: UUID,
-    draft: "cap.ActivityDraft | HistoricBooking",
+    draft: "cap.ActivityDraft | HistoricBooking | ExportBooking",
     rows: list["TransactionRead"],
 ) -> None:
     from portfolio_api.transaction_history import _editable_row

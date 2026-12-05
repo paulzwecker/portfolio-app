@@ -15,7 +15,7 @@ export const transactionKinds = {
   CASH_TRANSFER: "Cash transfer",
   SECURITY_TRANSFER: "Security transfer",
 };
-type ExportDraft = {
+export type ExportDraft = {
   export_row: number;
   kind: "BUY" | "SELL" | "DIVIDEND" | "DEPOSIT" | "WITHDRAWAL" | "INTEREST";
   booking_date: string;
@@ -65,7 +65,7 @@ type LedgerDraft = {
   evidence?: { source_record_id: string };
   destination?: { account_id: string; evidence: { source_record_id: string } };
 };
-export type EditableDraft = ActivityDraft | ImportedDraft;
+export type EditableDraft = ActivityDraft | ImportedDraft | ExportDraft;
 export type TransactionDraft = EditableDraft | LedgerDraft | ExportDraft;
 type Source = "CAPTURE" | "IMPORTED" | "LEDGER" | "PARQET_EXPORT";
 type Version = {
@@ -215,6 +215,20 @@ function sourceDraft(
 }
 export function sameEditableDraft(a: EditableDraft, b: unknown) {
   if (isActivityDraft(a)) return isActivityDraft(b) && sameActivityDraft(a, b);
+  if (isExportDraft(a)) {
+    if (!isExportDraft(b)) return false;
+    return exportFields.every((key) => {
+      const first = a[key],
+        second = b[key];
+      return (
+        first === second ||
+        (["quantity", "price", "gross_cash", "fees", "taxes"].includes(key) &&
+          decimal(first) &&
+          decimal(second) &&
+          exactDecimal(first) === exactDecimal(second))
+      );
+    });
+  }
   return (
     isImportedDraft(b) &&
     a.kind === b.kind &&
@@ -239,8 +253,7 @@ function isTransaction(v: unknown): v is Transaction {
       typeof v.source_superseded === "boolean"
     ) ||
     !digest(v.version_sha256) ||
-    (v.source === "PARQET_EXPORT" &&
-      (v.revision !== 0 || !signed(v.cash_effect))) ||
+    (v.source === "PARQET_EXPORT" && !signed(v.cash_effect)) ||
     !Number.isSafeInteger(v.revision) ||
     Number(v.revision) < 0
   )
@@ -304,7 +317,10 @@ export function isTransactionDetail(v: unknown): v is TransactionDetail {
     return (
       isExportDraft(original) &&
       isExportDraft(draft) &&
-      exportFields.every((key) => original[key] === draft[key])
+      original.export_row === draft.export_row &&
+      original.listing_id === draft.listing_id &&
+      original.isin === draft.isin &&
+      sameEditableDraft(draft, v.revisions.at(-1)?.draft ?? original)
     );
   }
   return v.source === "LEDGER"
@@ -313,7 +329,7 @@ export function isTransactionDetail(v: unknown): v is TransactionDetail {
         sameEditableDraft(v.draft, v.revisions.at(-1)?.draft ?? v.original);
 }
 type CorrectionRequest = { expected_version_sha256: string; reason: string } & (
-  | { draft: ActivityDraft; expected_review_sha256: string }
+  | { draft: ActivityDraft | ExportDraft; expected_review_sha256: string }
   | { draft: ImportedDraft; expected_review_sha256?: never }
 );
 export function isCorrectionRequest(v: unknown): v is CorrectionRequest {
@@ -331,20 +347,49 @@ export function isCorrectionRequest(v: unknown): v is CorrectionRequest {
     typeof v.reason === "string" &&
     !!v.reason.trim() &&
     v.reason.length <= 500 &&
-    (isActivityDraft(v.draft)
+    (isActivityDraft(v.draft) || isExportDraft(v.draft)
       ? digest(v.expected_review_sha256)
       : isImportedDraft(v.draft) && !("expected_review_sha256" in v))
   );
 }
-export function isCorrectionPreviewRequest(
-  v: unknown,
-): v is { expected_version_sha256: string; draft: ActivityDraft } {
+export function isCorrectionPreviewRequest(v: unknown): v is {
+  expected_version_sha256: string;
+  draft: ActivityDraft | ExportDraft;
+} {
   return (
     isRecord(v) &&
     Object.keys(v).every((k) =>
       ["expected_version_sha256", "draft"].includes(k),
     ) &&
     digest(v.expected_version_sha256) &&
-    isActivityDraft(v.draft)
+    (isActivityDraft(v.draft) || isExportDraft(v.draft))
+  );
+}
+
+export type ExportCorrectionPreview = {
+  draft: ExportDraft;
+  review_sha256: string;
+  listing: LedgerListing | null;
+  cash_effect: string;
+  quantity_effect: string | null;
+  existing_id: null;
+  possible_duplicate_id: null;
+};
+export function isExportCorrectionPreview(
+  v: unknown,
+): v is ExportCorrectionPreview {
+  if (!isRecord(v) || !isExportDraft(v.draft)) return false;
+  const draft = v.draft;
+  return (
+    digest(v.review_sha256) &&
+    signed(v.cash_effect) &&
+    (draft.kind === "BUY" || draft.kind === "SELL"
+      ? signed(v.quantity_effect)
+      : v.quantity_effect === null) &&
+    (draft.listing_id
+      ? isLedgerListing(v.listing) && v.listing.listing_id === draft.listing_id
+      : v.listing === null) &&
+    v.existing_id === null &&
+    v.possible_duplicate_id === null
   );
 }

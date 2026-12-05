@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
@@ -18,11 +19,10 @@ import {
   recognizeActivityScreenshot,
   validateActivityScreenshot,
 } from "@/lib/activity-screenshot-ocr";
-import {
-  isActivityHistory,
-  type ActivityReceipt,
-} from "@/lib/activity-capture-contracts";
 import { useResearch } from "@/hooks/use-research";
+import { isOverview, type Overview } from "@/lib/domain-contracts";
+import { quantity } from "@/lib/display";
+import type { ActivityReceipt } from "@/lib/activity-capture-contracts";
 import {
   parseBrokerActivity,
   type BrokerActivityDraft,
@@ -30,7 +30,7 @@ import {
 import { hashOpeningStatement } from "./ledger-opening-draft";
 import { readPreparedBookings } from "./prepared-bookings";
 import { ActivityCaptureReview } from "./activity-capture-review";
-import { ActivityHistoryPanel, ReceiptRow } from "./activity-capture-history";
+import { ReceiptRow } from "./activity-capture-receipt";
 
 type Source = {
   url: string;
@@ -47,6 +47,17 @@ export function ActivityCaptureWorkspace({
   portfolioName: string;
   baseCurrency?: string;
 }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (window.location.hash === "#transaction-history") {
+      router.replace(`/portfolio/transactions?portfolio=${portfolioId}`);
+    }
+  }, [router, portfolioId]);
+  const overview = useResearch(
+    `portfolios/${portfolioId}/overview`,
+    isOverview,
+  );
+  const balances = overview.data?.cash_valuations;
   const [mode, setMode] = useState<"MANUAL" | "SCREENSHOT">("MANUAL");
   const [source, setSource] = useState<Source | null>(null);
   const [reading, setReading] = useState(false);
@@ -59,7 +70,6 @@ export function ActivityCaptureWorkspace({
   const fileInput = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController | null>(null);
   const image = useRef<string | null>(null);
-  const [historyVersion, setHistoryVersion] = useState(0);
   const [manualVersion, setManualVersion] = useState(0);
   const [prepared, setPrepared] = useState<Awaited<
     ReturnType<typeof readPreparedBookings>
@@ -71,10 +81,6 @@ export function ActivityCaptureWorkspace({
   const stagedReceipt =
     mode === "MANUAL" && draftIndex !== null && prepared !== null;
   const nextDraft = stagedReceipt && draftIndex + 1 < prepared.bookings.length;
-  const accounts = useResearch(
-    `portfolios/${portfolioId}/activity-captures`,
-    isActivityHistory,
-  );
   const clear = useCallback(() => {
     controller.current?.abort();
     if (image.current) URL.revokeObjectURL(image.current);
@@ -166,18 +172,12 @@ export function ActivityCaptureWorkspace({
     return () => document.removeEventListener("paste", paste);
   }, [mode, source, reading, locked, receipt, read]);
 
-  const accountNames = [
-    ...new Set(
-      accounts.data?.items.map((item) => item.draft.account_label) ?? [],
-    ),
-  ];
   function onSaved(result: ActivityReceipt, existing: boolean) {
     setPreviouslySaved(existing);
     if (mode === "SCREENSHOT") clear();
     else setManualVersion((previous) => previous + 1);
     setReceipt(result);
-    setHistoryVersion((value) => value + 1);
-    accounts.retry();
+    overview.retry();
   }
   async function loadDrafts(file: File) {
     setReading(true);
@@ -204,12 +204,14 @@ export function ActivityCaptureWorkspace({
   return (
     <div className="space-y-7">
       <PageHeader
-        title="Transactions"
+        title="Add transaction"
         eyebrow={portfolioName}
         actions={
           <div className="flex flex-wrap gap-1">
             <Button asChild variant="outline" size="sm">
-              <a href="#transaction-history">View history</a>
+              <Link href={`/portfolio/transactions?portfolio=${portfolioId}`}>
+                View history
+              </Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
               <Link href={`/portfolio?portfolio=${portfolioId}`}>
@@ -250,20 +252,25 @@ export function ActivityCaptureWorkspace({
         <section aria-label="Manual entry" hidden={mode !== "MANUAL"}>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             {!prepared && (
-              <label className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                Load prepared bookings
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  disabled={reading || locked}
-                  className="max-w-full text-xs file:mr-2 file:rounded-md file:border file:bg-background file:px-2 file:py-1.5 file:font-medium file:text-foreground"
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (file) void loadDrafts(file);
-                  }}
-                />
-              </label>
+              <details>
+                <summary className="cursor-pointer text-muted-foreground">
+                  Load prepared bookings
+                </summary>
+                <label className="mt-2 block text-sm">
+                  <span className="sr-only">Load prepared bookings</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    disabled={reading || locked}
+                    className="max-w-full text-xs file:mr-2 file:rounded-md file:border file:bg-background file:px-2 file:py-1.5 file:font-medium file:text-foreground"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) void loadDrafts(file);
+                    }}
+                  />
+                </label>
+              </details>
             )}
             {prepared && (
               <>
@@ -310,6 +317,7 @@ export function ActivityCaptureWorkspace({
             key={manualVersion}
             portfolioId={portfolioId}
             baseCurrency={baseCurrency}
+            overview={overview.data}
             prepared={
               draft && prepared
                 ? {
@@ -318,7 +326,6 @@ export function ActivityCaptureWorkspace({
                   }
                 : undefined
             }
-            accounts={accountNames}
             onLock={setLocked}
             onSaved={onSaved}
           />
@@ -453,7 +460,8 @@ export function ActivityCaptureWorkspace({
                 hash={source.hash}
                 initial={source.fields}
                 confidence={source.confidence}
-                accounts={accountNames}
+                baseCurrency={baseCurrency}
+                overview={overview.data}
                 onLock={setLocked}
                 onSaved={onSaved}
               />
@@ -470,14 +478,11 @@ export function ActivityCaptureWorkspace({
           <div className="rounded-lg border">
             <ReceiptRow receipt={receipt} />
           </div>
-          <p className="text-sm text-muted-foreground">
-            Estimated account performance applies saved transactions after the
-            opening confirmation.{" "}
-            {receipt.draft.settlement_currency_confirmed &&
-            receipt.listing?.currency !== receipt.draft.currency
-              ? "The cash movement uses the broker’s settlement currency. Direct ledger import requires a matching listing currency."
-              : "You can reconcile this booking against a broker statement in the ledger."}
-          </p>
+          <CashReadback
+            cash={balances?.find(
+              (row) => row.currency === receipt.draft.currency,
+            )}
+          />
           <div className="flex flex-wrap gap-2">
             <Button
               onClick={() => {
@@ -491,27 +496,33 @@ export function ActivityCaptureWorkspace({
               <Link
                 href={`/portfolio?portfolio=${portfolioId}#portfolio-performance`}
               >
-                View performance
+                View portfolio
               </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link
-                href={`/portfolio/ledger?portfolio=${portfolioId}#ledger-openings`}
-              >
-                Open ledger
-              </Link>
-            </Button>
-            <Button asChild variant="ghost">
-              <Link
-                href={`/portfolio?portfolio=${portfolioId}#holdings-confirmation`}
-              >
-                Confirm holdings &amp; cash
+              <Link href={`/portfolio/transactions?portfolio=${portfolioId}`}>
+                Transaction history
               </Link>
             </Button>
           </div>
         </Card>
       )}
-      <ActivityHistoryPanel key={historyVersion} portfolioId={portfolioId} />
     </div>
+  );
+}
+
+function CashReadback({
+  cash,
+}: {
+  cash?: Overview["cash_valuations"][number];
+}) {
+  if (cash?.balance == null) return null;
+  return (
+    <p className="text-sm">
+      Current {cash.currency} cash{" "}
+      <strong className="tabular-nums">
+        {quantity(cash.balance)} {cash.currency}
+      </strong>
+    </p>
   );
 }

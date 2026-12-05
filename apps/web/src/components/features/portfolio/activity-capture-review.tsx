@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useId,
   useRef,
   useState,
   type FormEvent,
@@ -24,11 +23,15 @@ import {
   transactionKinds,
 } from "@/lib/transaction-history";
 import { useResearch } from "@/hooks/use-research";
-import { isPortfolioLedgerAnchor, isRecord } from "@/lib/domain-contracts";
+import {
+  isPortfolioLedgerAnchor,
+  isRecord,
+  type Overview,
+} from "@/lib/domain-contracts";
 import type { LedgerListing } from "@/lib/ledger-listing-contracts";
 import { dateOnly, quantity } from "@/lib/display";
 import type { BrokerActivityDraft } from "./broker-activity-parser";
-import { tradeGross, transactionFields } from "./manual-activity";
+import { tradeInputs, transactionFields } from "./manual-activity";
 import { preparedFields, type PreparedBooking } from "./prepared-bookings";
 import { LedgerListingSearch } from "./ledger-listing-search";
 import { CashEffect, ReceiptRow } from "./activity-capture-receipt";
@@ -51,19 +54,25 @@ function MoneyField({
   value,
   onChange,
   required = true,
+  calculated = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
+  calculated?: boolean;
 }) {
   return (
     <Field
       label={label}
       inputMode="decimal"
-      pattern="[0-9]+([.,][0-9]+)?"
+      pattern="([0-9]+([.,][0-9]+)?|[.,][0-9]+)"
       title="Use a decimal amount without thousands separators"
       required={required}
+      readOnly={calculated}
+      aria-description={
+        calculated ? "Calculated from the other two fields" : undefined
+      }
       maxLength={29}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -149,7 +158,7 @@ function ListingChoice({
     </div>
   );
 }
-const decimal = (v: string) => v.trim().replace(",", ".");
+const decimal = (v: string) => v.trim().replace(",", ".").replace(/^\./, "0.");
 async function activityRequest(path: string, body?: unknown): Promise<unknown> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
@@ -177,7 +186,7 @@ export function ActivityCaptureReview({
   confidence = null,
   prepared,
   baseCurrency,
-  accounts = [],
+  overview,
   onLock,
   onSaved,
   edit,
@@ -188,7 +197,7 @@ export function ActivityCaptureReview({
   confidence?: number | null;
   prepared?: { booking: PreparedBooking; sourceId: string };
   baseCurrency?: string;
-  accounts?: string[];
+  overview?: Overview;
   onLock?: (state: boolean) => void;
   onSaved?: (receipt: ActivityReceipt, existing: boolean) => void;
   edit?: {
@@ -202,7 +211,11 @@ export function ActivityCaptureReview({
     onCancel: () => void;
   };
 }) {
-  const manual = !initial && !edit;
+  const manual =
+    !initial && (!edit || edit.receipt.draft.source_method === "MANUAL");
+  const [includedInSnapshot, setIncludedInSnapshot] = useState<string | null>(
+    null,
+  );
   const [values, setValues] = useState(
     () =>
       initial ??
@@ -210,6 +223,7 @@ export function ActivityCaptureReview({
         ? preparedFields(prepared.booking)
         : transactionFields(edit?.receipt.draft, baseCurrency)),
   );
+  const showSourceFields = !manual;
   const security =
     values.kind === "BUY" ||
     values.kind === "SELL" ||
@@ -219,6 +233,14 @@ export function ActivityCaptureReview({
     isPortfolioLedgerAnchor,
     0,
     security,
+  );
+  const snapshot =
+    overview?.snapshot?.completeness === "COMPLETE"
+      ? overview.snapshot
+      : anchor.data?.snapshot;
+  const snapshotDay = snapshot?.effective_at.slice(0, 10);
+  const sameDayConfirmation = Boolean(
+    !edit && snapshot && values.activityDate === snapshotDay,
   );
   const [selectedListing, setListing] = useState<
     LedgerListing | null | undefined
@@ -230,7 +252,9 @@ export function ActivityCaptureReview({
         ) ?? null)
       : selectedListing;
   const [netOnly, setNetOnly] = useState(
-    (manual && (!prepared || prepared.booking.net_cash !== undefined)) ||
+    (manual &&
+      !edit &&
+      (!prepared || prepared.booking.net_cash !== undefined)) ||
       Boolean(
         values.amount && !(values.grossCash && values.fees && values.taxes),
       ),
@@ -238,17 +262,28 @@ export function ActivityCaptureReview({
   const [settlementConfirmed, setSettlementConfirmed] = useState(
     edit?.receipt.draft.settlement_currency_confirmed === true,
   );
-  const currencyEntered = useRef(
-    Boolean(initial || edit || prepared?.booking.currency),
+  const balanceCurrencies =
+    overview?.cash_valuations.map((row) => row.currency) ??
+    anchor.data?.snapshot.cash_positions.map((row) => row.currency) ??
+    [];
+  const currencies = Array.from(
+    new Set([
+      ...balanceCurrencies,
+      ...(balanceCurrencies.length === 0 && baseCurrency ? [baseCurrency] : []),
+      ...((initial || edit || prepared) && values.currency
+        ? [values.currency]
+        : []),
+    ]),
   );
+  const currency = currencies.includes(values.currency)
+    ? values.currency
+    : initial || prepared || edit
+      ? ""
+      : (currencies[0] ?? "");
   const [unitPrice, setUnitPrice] = useState(
     prepared?.booking.unit_price ?? "",
   );
-  const [enterPrice, setEnterPrice] = useState(
-    manual && (!prepared || prepared.booking.unit_price !== undefined),
-  );
   const sourceKey = useRef(hash ?? edit?.receipt.draft.source_sha256);
-  const accountListId = useId();
   const [preview, setPreview] = useState<ActivityPreview | null>(null);
   const [ack, setAck] = useState(false);
   const matching = useResearch(
@@ -295,15 +330,17 @@ export function ActivityCaptureReview({
   const endpoint = `/api/research/portfolios/${portfolioId}/activity-captures`;
   const trade = values.kind === "BUY" || values.kind === "SELL";
   const separateCurrency = Boolean(
-    trade &&
-    listing &&
-    /^[A-Z]{3}$/.test(values.currency) &&
-    listing.currency !== values.currency,
+    trade && listing && currency && listing.currency !== currency,
   );
-  const grossCash =
-    trade && enterPrice
-      ? tradeGross(values.quantity, unitPrice, values.currency)
-      : decimal(values.grossCash);
+  const calculatedTrade = tradeInputs(
+    values.quantity,
+    values.grossCash,
+    unitPrice,
+    currency,
+  );
+  const grossCash = decimal(
+    trade && !showSourceFields ? calculatedTrade.gross : values.grossCash,
+  );
   const hasMatch = Boolean(origin ? matchedHistory : matchedReceipt);
   const duplicateConfirmed =
     !preview?.possible_duplicate_id || (ack && hasMatch);
@@ -329,15 +366,15 @@ export function ActivityCaptureReview({
   async function getPreview(event: FormEvent) {
     event.preventDefault();
     if (pending || !values.kind) return;
-    if (separateCurrency && !settlementConfirmed) {
+    if (showSourceFields && separateCurrency && !settlementConfirmed) {
       setError(
         "Confirm the settlement currency and amounts shown on your broker’s booking.",
       );
       return;
     }
-    if (trade && enterPrice && (!grossCash || /^0(?:\.0*)?$/.test(grossCash))) {
+    if (trade && !showSourceFields && !calculatedTrade.calculated) {
       setError(
-        "Enter a positive quantity and price, or use the broker’s booked gross total.",
+        "Enter two positive values for quantity, gross amount or price per share.",
       );
       return;
     }
@@ -355,6 +392,14 @@ export function ActivityCaptureReview({
           byte.toString(16).padStart(2, "0"),
         ).join("");
       }
+      const snapshotId = edit
+        ? edit.receipt.draft.balance_snapshot_id
+        : snapshot &&
+            snapshotDay &&
+            values.activityDate >= snapshotDay &&
+            !(sameDayConfirmation && includedInSnapshot === snapshot.id)
+          ? snapshot.id
+          : undefined;
       const draft: ActivityDraft = {
         source_sha256: sourceKey.current,
         ...(edit
@@ -362,11 +407,12 @@ export function ActivityCaptureReview({
           : manual
             ? { source_method: "MANUAL" }
             : {}),
-        account_label: values.accountLabel.trim(),
+        account_label: values.accountLabel.trim() || `${currency} cash`,
+        ...(snapshotId ? { balance_snapshot_id: snapshotId } : {}),
         broker_reference: values.sourceRecordId.trim() || null,
         kind: values.kind,
         booking_date: values.activityDate,
-        currency: values.currency.trim().toUpperCase(),
+        currency,
         ...(security
           ? {
               listing_id: listing?.listing_id,
@@ -381,7 +427,9 @@ export function ActivityCaptureReview({
           : { amount: decimal(values.amount) }),
         ...(trade
           ? {
-              quantity: decimal(values.quantity),
+              quantity: decimal(
+                showSourceFields ? values.quantity : calculatedTrade.quantity,
+              ),
               ...(separateCurrency
                 ? { settlement_currency_confirmed: true }
                 : {}),
@@ -481,9 +529,15 @@ export function ActivityCaptureReview({
         </div>
         <dl className="grid gap-3 border-y py-3 text-sm sm:grid-cols-2">
           {[
-            ["Broker account", preview.draft.account_label],
+            [
+              "Broker account",
+              showSourceFields ? preview.draft.account_label : null,
+            ],
             ["Booking date", dateOnly(preview.draft.booking_date)],
-            ["Broker reference", preview.draft.broker_reference],
+            [
+              "Broker reference",
+              showSourceFields ? preview.draft.broker_reference : null,
+            ],
             [
               "Listing",
               preview.listing &&
@@ -506,8 +560,11 @@ export function ActivityCaptureReview({
               "Dividend basis",
               netDividend ? "Net credit only · breakdown unavailable" : null,
             ],
-            ["Trade date", preview.draft.trade_date],
-            ["Settlement date", preview.draft.settlement_date],
+            ["Trade date", showSourceFields ? preview.draft.trade_date : null],
+            [
+              "Settlement date",
+              showSourceFields ? preview.draft.settlement_date : null,
+            ],
           ].map(([label, value]) =>
             value ? (
               <div key={label} className="min-w-0">
@@ -684,7 +741,7 @@ export function ActivityCaptureReview({
               onChange={(e) => {
                 const kind = e.target.value as BrokerActivityDraft["kind"];
                 setSettlementConfirmed(false);
-                if (!manual) return change("kind", kind);
+                if (!manual || edit) return change("kind", kind);
                 setValues((old) => ({
                   ...old,
                   kind,
@@ -695,12 +752,6 @@ export function ActivityCaptureReview({
                   taxes: "0",
                   tradeDate: "",
                   settlementDate: "",
-                  currency:
-                    ((kind === "BUY" || kind === "SELL") &&
-                      !currencyEntered.current &&
-                      listing?.currency) ||
-                    (currencyEntered.current ? old.currency : baseCurrency) ||
-                    old.currency,
                 }));
                 setUnitPrice("");
                 setError("");
@@ -721,33 +772,36 @@ export function ActivityCaptureReview({
             value={values.activityDate}
             onChange={(e) => change("activityDate", e.target.value)}
           />
-          <Field
-            label="Broker account"
-            required
-            list={accountListId}
-            maxLength={120}
-            value={values.accountLabel}
-            placeholder="Account nickname"
-            onChange={(e) => change("accountLabel", e.target.value)}
-          />
-          <datalist id={accountListId}>
-            {accounts.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-          <Field
-            label={trade ? "Settlement currency" : "Currency"}
-            required
-            maxLength={3}
-            pattern="[A-Z]{3}"
-            placeholder="EUR"
-            value={values.currency}
-            onChange={(e) => {
-              currencyEntered.current = true;
-              setSettlementConfirmed(false);
-              change("currency", e.target.value.toUpperCase());
-            }}
-          />
+          {showSourceFields && (
+            <Field
+              label="Broker account"
+              required
+              maxLength={120}
+              value={values.accountLabel}
+              placeholder="Account nickname"
+              onChange={(e) => change("accountLabel", e.target.value)}
+            />
+          )}
+          <label className="block min-w-0 text-sm font-medium">
+            Cash currency
+            <select
+              aria-label="Cash currency"
+              className={fieldClass}
+              required
+              value={currency}
+              onChange={(e) => {
+                setSettlementConfirmed(false);
+                change("currency", e.target.value);
+              }}
+            >
+              {!currency && <option value="">Select cash currency</option>}
+              {currencies.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
           {security && (
             <ListingChoice
               portfolioId={portfolioId}
@@ -757,12 +811,10 @@ export function ActivityCaptureReview({
               onChange={(item) => {
                 setListing(item);
                 setSettlementConfirmed(false);
-                if (manual && trade && item && !currencyEntered.current)
-                  change("currency", item.currency);
               }}
             />
           )}
-          {separateCurrency && listing && (
+          {showSourceFields && separateCurrency && listing && (
             <label className="flex items-start gap-2 rounded-lg border border-warning/40 px-3 py-2 text-sm min-[375px]:col-span-2">
               <input
                 type="checkbox"
@@ -779,11 +831,45 @@ export function ActivityCaptureReview({
             </label>
           )}
           {trade && (
-            <MoneyField
-              label="Quantity"
-              value={values.quantity}
-              onChange={(v) => change("quantity", v)}
-            />
+            <>
+              <MoneyField
+                label="Quantity"
+                value={
+                  showSourceFields ? values.quantity : calculatedTrade.quantity
+                }
+                onChange={(v) => change("quantity", v)}
+                required={showSourceFields}
+                calculated={
+                  !showSourceFields && calculatedTrade.calculated === "quantity"
+                }
+              />
+              {!showSourceFields && (
+                <>
+                  <MoneyField
+                    label={`Gross trade amount · ${currency}`}
+                    value={calculatedTrade.gross}
+                    onChange={(v) => change("grossCash", v)}
+                    required={false}
+                    calculated={calculatedTrade.calculated === "gross"}
+                  />
+                  <MoneyField
+                    label={`Price per share · ${currency}`}
+                    value={calculatedTrade.price}
+                    onChange={setUnitPrice}
+                    required={false}
+                    calculated={calculatedTrade.calculated === "price"}
+                  />
+                  <p className="min-[375px]:col-span-2 text-xs text-muted-foreground">
+                    {calculatedTrade.calculated
+                      ? `${{ quantity: "Quantity", gross: "Gross amount", price: "Price per share" }[calculatedTrade.calculated]} is calculated. Clear one entered value to use a different pair.`
+                      : "Enter any two trade amounts. The third is calculated."}
+                    {separateCurrency && listing
+                      ? ` Enter amounts in ${currency}. The listing is quoted in ${listing.currency}.`
+                      : ""}
+                  </p>
+                </>
+              )}
+            </>
           )}
           {values.kind === "DIVIDEND" && (
             <label className="min-[375px]:col-span-2 text-sm font-medium">
@@ -817,46 +903,11 @@ export function ActivityCaptureReview({
               </div>
             ) : (
               <>
-                {manual && trade && (
-                  <label className="text-sm font-medium">
-                    Trade amount
-                    <select
-                      className={fieldClass}
-                      value={enterPrice ? "price" : "gross"}
-                      onChange={(e) =>
-                        setEnterPrice(e.target.value === "price")
-                      }
-                    >
-                      <option value="price">Price per share</option>
-                      <option value="gross">Broker’s booked gross total</option>
-                    </select>
-                  </label>
-                )}
-                {trade && enterPrice ? (
-                  <>
-                    <MoneyField
-                      label={
-                        values.currency
-                          ? "Price per share · " + values.currency
-                          : "Price per share"
-                      }
-                      value={unitPrice}
-                      onChange={setUnitPrice}
-                    />
-                    <div className="self-end rounded-lg bg-muted px-3 py-2 text-sm">
-                      <span className="text-muted-foreground">
-                        Gross trade amount
-                      </span>
-                      <output className="block font-semibold tabular-nums">
-                        {grossCash ? grossCash + " " + values.currency : "—"}
-                      </output>
-                    </div>
-                  </>
-                ) : (
+                {(!trade || showSourceFields) && (
                   <MoneyField
                     label={
-                      trade && values.currency
-                        ? "Gross cash amount · " + values.currency
+                      trade
+                        ? `Gross cash amount · ${currency}`
                         : "Gross cash amount"
                     }
                     value={values.grossCash}
@@ -920,13 +971,15 @@ export function ActivityCaptureReview({
                 </details>
               </>
             ))}
-          <Field
-            label="Broker reference (optional)"
-            maxLength={120}
-            value={values.sourceRecordId}
-            onChange={(e) => change("sourceRecordId", e.target.value)}
-          />
-          {trade && (
+          {showSourceFields && (
+            <Field
+              label="Broker reference (optional)"
+              maxLength={120}
+              value={values.sourceRecordId}
+              onChange={(e) => change("sourceRecordId", e.target.value)}
+            />
+          )}
+          {showSourceFields && trade && (
             <details
               className="min-[375px]:col-span-2"
               open={
@@ -951,6 +1004,22 @@ export function ActivityCaptureReview({
                 />
               </div>
             </details>
+          )}
+          {sameDayConfirmation && snapshot && (
+            <label className="flex items-start gap-2 text-sm min-[375px]:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={includedInSnapshot === snapshot.id}
+                onChange={(event) =>
+                  setIncludedInSnapshot(
+                    event.target.checked ? snapshot.id : null,
+                  )
+                }
+              />
+              Already included in my {dateOnly(values.activityDate)} balance
+              confirmation
+            </label>
           )}
           {error && (
             <p
