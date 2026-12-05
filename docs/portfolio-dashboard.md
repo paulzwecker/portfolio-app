@@ -28,6 +28,8 @@ The page structure and interaction rationale are recorded in
    identifies positions missing a valuation. The current-view API uses reviewed
    issuer profiles in `exposure_geographies.json` and `exposure_technologies.json`.
    New filings and new company classifications require a catalog review.
+   The Revenue by product card marks planned coverage while the product and
+   service disclosures are being sourced and reviewed.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
    value, current weight and company target/gap where the API supplies them. The

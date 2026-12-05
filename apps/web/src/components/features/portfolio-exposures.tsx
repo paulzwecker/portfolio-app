@@ -5,9 +5,14 @@ import { ChevronRight } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { PageSection } from "@/components/app/page-section";
 import { SourceReference } from "@/components/app/source-reference";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatCurrency, formatPercent } from "@/lib/display";
-import type { ExposureBreakdown } from "@/lib/portfolio-exposures";
+import type { Overview } from "@/lib/domain-contracts";
+import {
+  isPortfolioExposures,
+  type ExposureBreakdown,
+} from "@/lib/portfolio-exposures";
 
 type Slice = ExposureBreakdown["slices"][number];
 
@@ -241,40 +246,55 @@ function ExposureChart({
   );
 }
 
-export function PortfolioExposures({
-  country,
-  technology,
-  currency,
-}: {
-  country: ExposureBreakdown;
-  technology: ExposureBreakdown;
-  currency: string;
-}) {
+export function PortfolioExposures({ overview }: { overview: Overview }) {
+  const { exposures, valuation_currency: currency } = overview;
   return (
     <PageSection
       title="Portfolio exposure"
       description="Share of invested market value, excluding cash."
       contentClassName="grid gap-3 xl:grid-cols-2"
     >
-      <ExposureChart
-        title="Revenue by country"
-        description="Country shares based on issuer-reported revenue geography."
-        data={country}
-        currency={currency}
-      />
-      <ExposureChart
-        title="Primary business exposure"
-        description="Each company’s primary business, weighted by position value."
-        data={technology}
-        currency={currency}
-      />
-      {country.unvalued_count > 0 && (
-        <p className="text-sm text-muted-foreground xl:col-span-2">
-          Market value unavailable for {country.unvalued_count}{" "}
-          {country.unvalued_count === 1 ? "holding" : "holdings"}. The charts
-          cover valued holdings only.
+      {isPortfolioExposures(exposures) ? (
+        <>
+          <ExposureChart
+            title="Revenue by country"
+            description="Country shares based on issuer-reported revenue geography."
+            data={exposures.country}
+            currency={currency}
+          />
+          <ExposureChart
+            title="Primary business exposure"
+            description="Each company’s primary business, weighted by position value."
+            data={exposures.technology}
+            currency={currency}
+          />
+          {exposures.country.unvalued_count > 0 && (
+            <p className="text-sm text-muted-foreground xl:col-span-2">
+              Market value unavailable for {exposures.country.unvalued_count}{" "}
+              {exposures.country.unvalued_count === 1 ? "holding" : "holdings"}.
+              The charts cover valued holdings only.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="rounded-lg border p-4 text-sm text-muted-foreground xl:col-span-2">
+          {overview.snapshot?.completeness === "COMPLETE"
+            ? "Country and primary business exposure data is unavailable."
+            : "Portfolio exposure requires a complete holdings snapshot."}
         </p>
       )}
+      <Card className="xl:col-span-2">
+        <CardHeader>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 className="text-base font-semibold">Revenue by product</h3>
+            <Badge variant="outline">Soon to monitor</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Portfolio exposure to the products and services companies sell will
+            be available once their revenue disclosures are reviewed.
+          </p>
+        </CardHeader>
+      </Card>
     </PageSection>
   );
 }

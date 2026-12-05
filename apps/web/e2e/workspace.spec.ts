@@ -90,6 +90,13 @@ test("the consolidated Overview opens from home and links to allocation", async 
     0,
   );
   await expect(chart).toHaveCount(1);
+  const exposure = page.getByRole("region", { name: "Portfolio exposure" });
+  await expect(exposure.getByText("Soon to monitor")).toBeVisible();
+  await expect(
+    exposure.getByText(
+      "Country and primary business exposure data is unavailable.",
+    ),
+  ).toBeVisible();
   const summary = page.getByRole("region", { name: "Portfolio at a glance" });
   await expect(
     summary.getByRole("heading", { name: "Largest exposures" }),

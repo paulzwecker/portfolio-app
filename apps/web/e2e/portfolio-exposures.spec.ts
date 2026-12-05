@@ -98,6 +98,13 @@ test("Portfolio Overview explains country and primary business exposure and thei
   );
   await page.goto("/portfolio");
   const section = page.getByRole("region", { name: "Portfolio exposure" });
+  await expect(
+    section.getByRole("heading", { name: "Revenue by product" }),
+  ).toBeVisible();
+  await expect(section.getByText("Soon to monitor")).toBeVisible();
+  await expect(
+    section.getByRole("list", { name: "Revenue by product breakdown" }),
+  ).toHaveCount(0);
   const countries = section.getByRole("list", {
     name: "Revenue by country breakdown",
   });
