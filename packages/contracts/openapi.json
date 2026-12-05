@@ -8884,6 +8884,39 @@
             "title": "Listing",
             "type": "string"
           },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionModelMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Type"
+          },
           "modeled_return": {
             "anyOf": [
               {
@@ -8966,6 +8999,62 @@
           "review_date"
         ],
         "title": "DecisionModel",
+        "type": "object"
+      },
+      "DecisionModelMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "enterprise_irr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Irr"
+          },
+          "equity_irr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity Irr"
+          },
+          "fair_value_upside": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value Upside"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionScenarioMetrics"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fair_value_upside",
+          "enterprise_irr",
+          "equity_irr",
+          "scenarios"
+        ],
+        "title": "DecisionModelMetrics",
         "type": "object"
       },
       "DecisionOutcomeRead": {
@@ -9385,6 +9474,51 @@
           "proposal_id"
         ],
         "title": "DecisionReceipt",
+        "type": "object"
+      },
+      "DecisionScenarioMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "probability": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Probability",
+            "type": "string"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/DcfScenario"
+          },
+          "terminal_growth": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Growth"
+          },
+          "year_one_revenue_growth": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year One Revenue Growth"
+          }
+        },
+        "required": [
+          "scenario",
+          "probability",
+          "year_one_revenue_growth",
+          "terminal_growth"
+        ],
+        "title": "DecisionScenarioMetrics",
         "type": "object"
       },
       "DecisionSignalEvaluationRead": {

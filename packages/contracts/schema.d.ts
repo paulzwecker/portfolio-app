@@ -5843,6 +5843,11 @@ export interface components {
             id: string;
             /** Listing */
             listing: string;
+            /** Listing Id */
+            listing_id?: string | null;
+            metrics?: components["schemas"]["DecisionModelMetrics"] | null;
+            /** Model Type */
+            model_type?: string | null;
             /** Modeled Return */
             modeled_return: string | null;
             /** Name */
@@ -5862,6 +5867,17 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+        };
+        /** DecisionModelMetrics */
+        DecisionModelMetrics: {
+            /** Enterprise Irr */
+            enterprise_irr: string | null;
+            /** Equity Irr */
+            equity_irr: string | null;
+            /** Fair Value Upside */
+            fair_value_upside: string | null;
+            /** Scenarios */
+            scenarios: components["schemas"]["DecisionScenarioMetrics"][];
         };
         /** DecisionOutcomeRead */
         DecisionOutcomeRead: {
@@ -5994,6 +6010,16 @@ export interface components {
             source_url: string;
             /** Unit */
             unit: string | null;
+        };
+        /** DecisionScenarioMetrics */
+        DecisionScenarioMetrics: {
+            /** Probability */
+            probability: string;
+            scenario: components["schemas"]["DcfScenario"];
+            /** Terminal Growth */
+            terminal_growth: string | null;
+            /** Year One Revenue Growth */
+            year_one_revenue_growth: string | null;
         };
         /** DecisionSignalEvaluationRead */
         DecisionSignalEvaluationRead: {

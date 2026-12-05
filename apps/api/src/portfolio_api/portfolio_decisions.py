@@ -12,11 +12,20 @@ from portfolio_api.company_observations import (
     CompanyMetricObservation,
     FinancialModelDriverProjection,
 )
-from portfolio_api.current_model_calculation import current_native_model_calculations
+from portfolio_api.current_model_calculation import (
+    NativeCurrentCalculation,
+    current_native_model_results,
+)
 from portfolio_api.domain import queries
 from portfolio_api.domain import schemas as s
-from portfolio_api.domain.models import FinancialModel, SourceDocument, SourceScenarioAssumptions
+from portfolio_api.domain.models import (
+    DcfScenario,
+    FinancialModel,
+    SourceDocument,
+    SourceScenarioAssumptions,
+)
 from portfolio_api.earnings_inbox import earnings_inbox
+from portfolio_api.source_scenario import SourceScenarioInput
 
 
 class DecisionReason(s.Contract):
@@ -26,11 +35,27 @@ class DecisionReason(s.Contract):
     date: date | None
 
 
+class DecisionScenarioMetrics(s.Contract):
+    scenario: DcfScenario
+    probability: Decimal
+    year_one_revenue_growth: Decimal | None
+    terminal_growth: Decimal | None
+
+
+class DecisionModelMetrics(s.Contract):
+    fair_value_upside: Decimal | None
+    enterprise_irr: Decimal | None
+    equity_irr: Decimal | None
+    scenarios: list[DecisionScenarioMetrics]
+
+
 class DecisionModel(s.Contract):
     id: UUID
     revision_id: UUID
     name: str
     listing: str
+    listing_id: UUID | None = None
+    model_type: str | None = None
     currency: str
     price: Decimal | None
     price_date: datetime | None
@@ -40,6 +65,7 @@ class DecisionModel(s.Contract):
     modeled_return: Decimal | None
     hurdle_met: bool | None
     review_date: date | None
+    metrics: DecisionModelMetrics | None = None
 
 
 class HoldingDecision(s.Contract):
@@ -51,6 +77,53 @@ class HoldingDecision(s.Contract):
     reasons: list[DecisionReason]
     models: list[DecisionModel]
     positions: list[s.HoldingContext]
+
+
+def decision_model_metrics(result: NativeCurrentCalculation) -> DecisionModelMetrics:
+    inputs, output = result.revision_inputs, result.outputs
+    probabilities = (output.bear_probability, output.base_probability, output.bull_probability)
+    growth: dict[DcfScenario, tuple[Decimal | None, Decimal | None]] = {}
+    if isinstance(inputs, (s.DcfCalculationInput, s.OwnerCashFlowInput, s.ResidualIncomeInput)):
+        for scenario in inputs.scenarios:
+            year_one = (
+                next(year.revenue_growth for year in scenario.years if year.forecast_year == 1)
+                if isinstance(scenario, (s.DcfScenarioInput, s.OwnerCashFlowScenarioInput))
+                else None
+            )
+            growth[scenario.scenario] = (year_one, scenario.terminal_growth)
+    elif isinstance(inputs, SourceScenarioInput):
+        # A sum-of-parts or a reviewed output has no single company-wide assumption here.
+        coordinates = {
+            "P-AMD": (("E16", "B205"), ("J16", "C205"), ("O16", "D205")),
+            "P-MELI": (("B332", "B205"), ("B362", "C205"), ("B392", "D205")),
+            "W-TSM": (("B32", "C91"), ("B33", "D91"), ("B34", "E91")),
+        }.get(inputs.profile, ())
+        growth = {
+            case: (inputs.cells.get(year_one_cell), inputs.cells.get(terminal_cell))
+            for case, (year_one_cell, terminal_cell) in zip(DcfScenario, coordinates, strict=False)
+        }
+    return DecisionModelMetrics(
+        fair_value_upside=output.weighted_upside,
+        enterprise_irr=(
+            output.expected_cash_flow_irr
+            if output.return_methodology.perspective == "ENTERPRISE"
+            else None
+        ),
+        equity_irr=(
+            output.expected_cash_flow_irr
+            if output.return_methodology.perspective == "EQUITY"
+            else None
+        ),
+        scenarios=[
+            DecisionScenarioMetrics(
+                scenario=case,
+                probability=probability,
+                year_one_revenue_growth=growth.get(case, (None, None))[0],
+                terminal_growth=growth.get(case, (None, None))[1],
+            )
+            for case, probability in zip(DcfScenario, probabilities, strict=True)
+        ],
+    )
 
 
 def kpi_reasons(session: Session, held: dict[UUID, set[UUID]]) -> dict[UUID, list[DecisionReason]]:
@@ -154,7 +227,8 @@ def portfolio_decisions(session: Session, portfolio_id: UUID) -> list[HoldingDec
             continue
         models = []
         revision_dates: list[date] = []
-        for calc in current_native_model_calculations(session, cid, as_of=now.date(), known_at=now):
+        for result in current_native_model_results(session, cid, as_of=now.date(), known_at=now):
+            calc = result.read
             quote, output = calc.market_price, calc.outputs
             if quote.listing_id not in held[cid]:
                 continue
@@ -182,6 +256,8 @@ def portfolio_decisions(session: Session, portfolio_id: UUID) -> list[HoldingDec
                     revision_id=calc.revision_id,
                     name=calc.model_name,
                     listing=f"{quote.venue}:{quote.ticker}",
+                    listing_id=quote.listing_id,
+                    model_type=calc.model_type,
                     currency=output.model_currency,
                     price=output.current_price,
                     price_date=output.price_effective_at,
@@ -191,6 +267,7 @@ def portfolio_decisions(session: Session, portfolio_id: UUID) -> list[HoldingDec
                     modeled_return=rate,
                     hurdle_met=rate >= Decimal(".15") if eligible and rate is not None else None,
                     review_date=reviewed,
+                    metrics=decision_model_metrics(result),
                 )
             )
         for doc in interim_by_company.get(cid, []):

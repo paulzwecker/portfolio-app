@@ -8,6 +8,11 @@ exposure panel switches between country, primary business and planned product
 exposure.
 [Portfolio dashboard](docs/portfolio-dashboard.md)
 
+Holdings and Models share one listing table with sortable, filterable headers
+and a column chooser. Accepted model links open the exact listing and model.
+The model columns read current decisions and accepted scenario inputs through
+the API. Verify the added columns after the web and API release.
+
 Add transaction and Transaction history have dedicated pages. Trade entry derives
 the remaining value from two of quantity, gross amount and unit price. The
 settlement currency selects the account affected by the booking, while history
@@ -77,7 +82,7 @@ and verify the subsequent attestation commit on main.
 
 The [earnings review workflow](docs/earnings-expectations.md) freezes sourced expectations on an accepted revision before results and links a later disclosure to a keep, revise or wait decision. A proposed assumption change has its own valuation preview and approval.
 
-The financial-model workspace adds **Portfolio → Models** as a starting point for
+The financial-model workspace uses **Portfolio → Holdings** as a starting point for
 reviewing a holding. Each model opens on its own listing, with scenario values,
 accepted assumptions, sensitivity, evidence and revision history within reach.
 [Working with a holding’s model](docs/financial-models.md#working-with-a-holdings-model).

@@ -347,7 +347,9 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await page.getByRole("searchbox", { name: "Find a position" }).fill("T02");
   const position = page.getByLabel("Position details for T02 NASDAQ");
   await position.click();
-  const holding = position.locator("..");
+  const holding = page.locator(
+    `[id="${await position.getAttribute("aria-controls")}"]`,
+  );
   await expect(
     holding.getByRole("link", {
       name: "Review global price and FX status, from T02 NASDAQ",

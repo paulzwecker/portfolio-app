@@ -43,12 +43,10 @@ import {
   isUniverseScoreSummary,
 } from "@/lib/domain-contracts";
 import { SharedExposures } from "../investor-agents/shared-exposures";
-import { PortfolioModels } from "./portfolio-models";
 
 const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
-  { key: "models", label: "Models" },
   { key: "allocation", label: "Allocation" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
@@ -60,7 +58,8 @@ function subscribeHash(notify: () => void) {
 }
 
 function portfolioSection(hash: string) {
-  if (hash === "#holdings-confirmation") return "holdings";
+  if (hash === "#holdings-confirmation" || hash === "#portfolio-models")
+    return "holdings";
   if (hash === "#portfolio-rank-heading") return "decision-context";
   return (
     sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
@@ -309,7 +308,6 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       {section === "overview" && (
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
-      {section === "models" && <PortfolioModels id={id} />}
       {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
       {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />

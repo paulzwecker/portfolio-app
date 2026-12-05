@@ -44,15 +44,17 @@ test("investor explores accepted-model return requirements and returns to holdin
   });
   await page.goto("/portfolio#portfolio-holdings");
   const holding = page
-    .getByRole("list", { name: "Portfolio holdings and current valuation" })
-    .getByRole("listitem")
+    .getByRole("table", { name: "Portfolio holdings and current valuation" })
+    .getByRole("row")
     .filter({ has: page.locator(`a[href^="/company/${metadata.company_id}"]`) })
     .first();
-  await holding.locator("summary").click();
+  const details = holding.getByRole("button", {
+    name: /^Position details for /,
+  });
+  await details.click();
   await page
-    .locator(`a[href^="/company/${metadata.company_id}"]`)
-    .filter({ visible: true })
-    .first()
+    .locator(`[id="${await details.getAttribute("aria-controls")}"]`)
+    .getByRole("link", { name: /^View / })
     .click();
   await page.getByRole("tab", { name: "Valuation", exact: true }).click();
   expect(new URL(page.url()).searchParams.get("listing")).toBe(

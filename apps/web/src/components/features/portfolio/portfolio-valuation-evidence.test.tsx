@@ -8,7 +8,7 @@ import { PortfolioOverviewSection } from "./portfolio-overview-section";
 function positionDisclosures(html: string) {
   return (
     html.match(
-      /<details\b[^>]*>(?=<summary\b[^>]*aria-label="Position details for )[\s\S]*?<\/details>/g,
+      /<tr\b[^>]*>(?=<th\b[^>]*scope="row")[\s\S]*?<\/tr><tr\b[^>]*>[\s\S]*?<\/tr>/g,
     ) ?? []
   );
 }
@@ -40,7 +40,9 @@ describe("Portfolio valuation evidence", () => {
     );
     expect(disclosure).toContain("+27.5%");
     expect(disclosure).toContain("Dec 31, 2024");
-    expect(disclosure?.match(/<summary /g)).toHaveLength(1);
+    expect(
+      disclosure?.match(/aria-label="Position details for /g),
+    ).toHaveLength(1);
     expect(html.match(/Cash dividends/g)).toHaveLength(1);
   });
   it("discloses a native mark and indicative source without recomputing valuation", () => {
@@ -119,7 +121,7 @@ describe("Portfolio valuation evidence", () => {
     expect(firstRow).toContain("7%");
     expect(secondRow).toContain("3%");
     for (const row of [firstRow, secondRow]) {
-      expect(row?.split("</summary>")[0]).not.toContain("10%");
+      expect(row?.split("</tr>")[0]).not.toContain("10%");
       expect(row).toMatch(/Company weight<\/dt><dd[^>]*>10%<\/dd>/);
       expect(row).toMatch(/Gap to company target<\/dt><dd[^>]*>-5 pp<\/dd>/);
     }
@@ -197,7 +199,7 @@ describe("Portfolio valuation evidence", () => {
         onConfirmed={() => {}}
       />,
     );
-    expect(html).toContain("UNAVAILABLE");
+    expect(html).toContain(">unavailable</span>");
     expect(html).not.toContain("PRICE UNAVAILABLE");
     expect(html).not.toContain("/operations#market-data-refresh");
     expect(html).not.toContain("Review company prices");

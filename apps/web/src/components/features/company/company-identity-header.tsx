@@ -53,19 +53,9 @@ export function CompanyIdentityHeader({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link
           className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-          href={
-            backToModels
-              ? "/portfolio#portfolio-models"
-              : fromPortfolio
-                ? "/portfolio#portfolio-holdings"
-                : "/universe"
-          }
+          href={fromPortfolio ? "/portfolio#portfolio-holdings" : "/universe"}
         >
-          {backToModels
-            ? "← Back to models"
-            : fromPortfolio
-              ? "← Back to holdings"
-              : "← Back to universe"}
+          {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
         </Link>
         {fromPortfolio && (
           <Link

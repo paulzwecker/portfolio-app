@@ -33,6 +33,10 @@ from portfolio_api.source_scenario import (
     calculate_source_scenario,
 )
 
+type RevisionInputs = (
+    s.DcfCalculationInput | s.OwnerCashFlowInput | s.ResidualIncomeInput | SourceScenarioInput
+)
+
 
 @dataclass(frozen=True)
 class NativeCurrentCalculation:
@@ -41,6 +45,7 @@ class NativeCurrentCalculation:
     read: s.CurrentNativeModelCalculationRead
     outputs: s.FinancialModelCalculationOutputsRead
     accepted_output: FinancialModelOutput | None
+    revision_inputs: RevisionInputs
 
 
 def dcf_inputs_for_revision(
@@ -123,10 +128,7 @@ def calculate_native_revision_at_quote(
     model_currency: str,
     valuation_listing_id: UUID,
     quote_listing_id: UUID | None,
-    revision_inputs: s.DcfCalculationInput
-    | s.OwnerCashFlowInput
-    | s.ResidualIncomeInput
-    | SourceScenarioInput,
+    revision_inputs: RevisionInputs,
     return_methodology: s.ReturnMethodologyRead,
     forward_fundamental_cagr: Decimal | None,
     accepted_output_id: UUID,
@@ -213,6 +215,7 @@ def calculate_native_revision_at_quote(
         read=read,
         outputs=outputs,
         accepted_output=None,
+        revision_inputs=revision_inputs,
     )
 
 
@@ -315,12 +318,7 @@ def current_native_model_calculation(
 
     try:
         if model.model_type == FinancialModelType.UFCF_DCF_10Y_FADE:
-            revision_inputs: (
-                s.DcfCalculationInput
-                | s.OwnerCashFlowInput
-                | s.ResidualIncomeInput
-                | SourceScenarioInput
-            )
+            revision_inputs: RevisionInputs
             revision_inputs = dcf_inputs_for_revision(session, revision)
         elif model.model_type == MODEL_TYPE:
             row = session.get(SourceScenarioAssumptions, revision.id)
@@ -370,13 +368,13 @@ def current_native_model_calculation(
     return replace(result, accepted_output=source_output)
 
 
-def current_native_model_calculations(
+def current_native_model_results(
     session: Session,
     company_id: UUID,
     *,
     as_of: date,
     known_at: datetime,
-) -> list[s.CurrentNativeModelCalculationRead]:
+) -> list[NativeCurrentCalculation]:
     """Return derived current quotes for accepted native revisions known at the cutoffs."""
 
     effective_cutoff = datetime.combine(as_of, time.max, UTC)
@@ -391,7 +389,7 @@ def current_native_model_calculations(
             .order_by(FinancialModel.model_name, FinancialModel.id)
         )
     )
-    results: list[s.CurrentNativeModelCalculationRead] = []
+    results: list[NativeCurrentCalculation] = []
     for model in models:
         revision = session.scalar(
             select(FinancialModelRevision)
@@ -417,5 +415,16 @@ def current_native_model_calculations(
             known_at=knowledge_cutoff,
         )
         if result is not None:
-            results.append(result.read)
+            results.append(result)
     return results
+
+
+def current_native_model_calculations(
+    session: Session, company_id: UUID, *, as_of: date, known_at: datetime
+) -> list[s.CurrentNativeModelCalculationRead]:
+    return [
+        result.read
+        for result in current_native_model_results(
+            session, company_id, as_of=as_of, known_at=known_at
+        )
+    ]

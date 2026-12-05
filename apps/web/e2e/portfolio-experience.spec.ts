@@ -260,7 +260,9 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     .getByLabel("Position details for T02 NASDAQ")
     .filter({ visible: true });
   await fxDisclosure.click();
-  const fxDetails = fxDisclosure.locator("..");
+  const fxDetails = page.locator(
+    `[id="${await fxDisclosure.getAttribute("aria-controls")}"]`,
+  );
   await expect(fxDetails.getByText("1 USD = 0.92 EUR")).toBeVisible();
   await expect(
     fxDetails.getByText("FX effective and quote observation times differ."),
@@ -273,9 +275,8 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       ),
     });
   }
-  await page.getByLabel("Sort holdings by").selectOption("company");
   await page
-    .getByRole("button", { name: "Sort ascending", exact: true })
+    .getByRole("button", { name: "Sort by Holding", exact: true })
     .click();
   await expect(page.getByText("Fixture issuer 01").first()).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Find a position" });
@@ -299,8 +300,8 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page
-      .getByRole("list", { name: "Portfolio holdings and current valuation" })
-      .locator(":scope > li"),
+      .getByRole("table", { name: "Portfolio holdings and current valuation" })
+      .locator("tbody > tr:not([hidden])"),
   ).toHaveCount(12);
   await sections.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(

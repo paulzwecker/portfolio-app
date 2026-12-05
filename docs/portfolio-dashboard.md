@@ -32,8 +32,20 @@ The page structure and interaction rationale are recorded in
    service disclosures are being sourced and reviewed.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
-   value, current weight and company target/gap where the API supplies them. The
-   table sorts display rows only. Cash remains shown by original currency.
+   value, current weight and company target/gap where the API supplies them.
+   Column headers sort and filter the displayed listings. Numeric filters show
+   the observed distribution, date filters accept calendar bounds, and text or
+   category filters match names or selected values. Filters combine across
+   columns and can include, hide or isolate missing values. The Columns button
+   saves the visible columns in this browser. Cash is shown by original currency.
+   Held models and their types are included in this table. A model link opens
+   the company's Valuation workspace with the exact listing and model selected.
+   Available columns include modeled fair value, upside, enterprise and equity
+   IRR, scenario probabilities, Year 1 revenue growth and terminal growth.
+   Model-dependent cells come from accepted revision inputs and current API
+   calculations. Where a listing has multiple models, choose one in its row
+   to show its metrics. Missing or inapplicable assumptions stay unavailable.
+   Older Portfolio Models links open Holdings.
 3. **Allocation and exposure** shows API-provided company, standalone-listing
    and cash weights in one composition view, the largest accepted target gaps,
    and source target revision. Portfolio Overview provides the country and
