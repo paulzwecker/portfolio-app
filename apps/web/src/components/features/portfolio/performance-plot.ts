@@ -1,6 +1,16 @@
-import type { GainHistory } from "@/lib/domain-contracts";
+import type { GainHistory, ShadowBenchmark } from "@/lib/domain-contracts";
 
-export const periods = ["30D", "YTD", "1Y", "All"] as const;
+export const periods = [
+  "Week",
+  "Month",
+  "MTD",
+  "YTD",
+  "1Y",
+  "2Y",
+  "3Y",
+  "5Y",
+  "All",
+] as const;
 export type Period = (typeof periods)[number];
 export const metrics = {
   gain: { label: "Gain / loss", axis: "Cumulative security gain / loss · EUR" },
@@ -190,6 +200,14 @@ const percent = new Intl.NumberFormat("en-GB", {
 });
 export const dayInMs = 86_400_000;
 
+function yearsAgo(end: number, years: number) {
+  const date = new Date(end);
+  const year = date.getUTCFullYear() - years;
+  const month = date.getUTCMonth();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay));
+}
+
 export function metricText(value: number | null, metric: Metric, axis = false) {
   if (value === null) return "Mark unavailable";
   const tab = tabFor(metric);
@@ -255,6 +273,7 @@ export function performanceWindow(
   period: Period,
   asOf?: string | null,
   primaryValue = false,
+  shadow: ShadowBenchmark | null = null,
 ) {
   const accountView = primaryValue && metric === "portfolio_value";
   const exportHistory = history.account_source === "PARQET_EXPORT";
@@ -293,12 +312,14 @@ export function performanceWindow(
     !exportHistory &&
     (history.points.some((p) => p.covered_market_value != null) ||
       raw.some((p) => p.estimatedSince));
-  const compareValues = compareCapital || compareSecurities;
+  const compareShadow =
+    shadow !== null && exportHistory && metric === "cumulative_return";
+  const compareValues = compareCapital || compareSecurities || compareShadow;
   const comparisonValues = new Map<string, number>();
   const cashValues = new Map<string, number>();
-  if (compareCapital) {
+  if (compareCapital || compareShadow) {
     for (const point of history.account_points ?? []) {
-      if (point.net_contributed_capital != null)
+      if (compareCapital && point.net_contributed_capital != null)
         comparisonValues.set(point.day, Number(point.net_contributed_capital));
       if (point.cash_balance != null)
         cashValues.set(point.day, Number(point.cash_balance));
@@ -333,26 +354,115 @@ export function performanceWindow(
     series.at(-1)?.time ?? 0,
     Number.isFinite(asOfTime) ? Math.floor(asOfTime / dayInMs) * dayInMs : 0,
   );
-  const lastYear = new Date(end);
-  lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
+  const endDate = new Date(end);
   const starts: Record<Period, number> = {
-    "30D": end - 29 * dayInMs,
-    YTD: Date.UTC(new Date(end).getUTCFullYear(), 0, 1),
-    "1Y": lastYear.getTime(),
+    Week: end - 6 * dayInMs,
+    Month: end - 29 * dayInMs,
+    MTD: Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), 1),
+    YTD: Date.UTC(endDate.getUTCFullYear(), 0, 1),
+    "1Y": yearsAgo(end, 1),
+    "2Y": yearsAgo(end, 2),
+    "3Y": yearsAgo(end, 3),
+    "5Y": yearsAgo(end, 5),
     All: series[0]?.time ?? end,
   };
   const start = starts[period];
-  const points = series.filter((point) => point.time >= start);
-  const duration = end - start;
-  const x = (time: number) =>
-    duration ? (1000 * (time - start)) / duration : 500;
-  const valued = points.filter(
+  const visible = series.filter((point) => point.time >= start);
+  const linkedReturn =
+    tabFor(metric) === "cumulative_return" && metric !== "return_on_purchases";
+  const rangeReturn = linkedReturn && period !== "All";
+  const prior = rangeReturn
+    ? series.find((point) => point.time === start - dayInMs)
+    : undefined;
+  const base = prior?.value != null ? 1 + prior.value : 0;
+  const baseline = Number.isFinite(base) && base > 0 ? prior : undefined;
+  const firstObservation = series.find((point) => point.value !== null);
+  const includesOrigin =
+    start <= (series[0]?.time ?? end) ||
+    (metric === "covered_cumulative_return" &&
+      firstObservation?.value === 0 &&
+      start <= firstObservation.time) ||
+    (metric === "estimated_cumulative_return" &&
+      firstObservation?.estimatedSince != null &&
+      start <= Date.parse(firstObservation.estimatedSince));
+  const missingReturnBaseline =
+    rangeReturn &&
+    !baseline &&
+    !includesOrigin &&
+    visible.some((point) => point.value !== null);
+  // Re-express the API's chained index relative to the preceding close. The
+  // chart cannot supply a missing close or link two independent estimate runs.
+  const returnAnchor =
+    baseline ?? (rangeReturn && includesOrigin ? firstObservation : undefined);
+  const estimateRestart =
+    metric === "estimated_cumulative_return" && returnAnchor
+      ? visible.find(
+          (point) =>
+            point.value !== null &&
+            point.estimatedSince !== returnAnchor.estimatedSince,
+        )?.day
+      : undefined;
+  const windowPoints = visible.map((point) => {
+    if (!rangeReturn || point.value === null) return point;
+    if (
+      missingReturnBaseline ||
+      (estimateRestart && point.day >= estimateRestart)
+    )
+      return { ...point, value: null };
+    if (!baseline) return point;
+    return { ...point, value: (1 + point.value) / base - 1 };
+  });
+  const valued = windowPoints.filter(
     (p): p is typeof p & { value: number } => p.value !== null,
   );
+  const chartBaseline = valued.length ? baseline : undefined;
+  const datedPoints = chartBaseline
+    ? [{ ...chartBaseline, value: 0 }, ...windowPoints]
+    : windowPoints;
+  const shadowPoints = compareShadow
+    ? new Map(shadow.points.map((point) => [point.day, point]))
+    : undefined;
+  const shadowOpeningReturn = chartBaseline
+    ? shadowPoints?.get(chartBaseline.day)?.cumulative_return
+    : null;
+  const shadowBase =
+    shadowOpeningReturn == null ? 0 : 1 + Number(shadowOpeningReturn);
+  const sharedInception =
+    compareShadow &&
+    shadow.points[0]?.day === series[0]?.day &&
+    (!rangeReturn || includesOrigin);
+  // Two independently linked series must use the same opening date.
+  const hasSharedBaseline = chartBaseline ? shadowBase > 0 : sharedInception;
+  const hasShadowReturns =
+    hasSharedBaseline &&
+    windowPoints.some(
+      (point) => shadowPoints?.get(point.day)?.cumulative_return != null,
+    );
+  const points = datedPoints.map((point) => {
+    const shadowPoint = shadowPoints?.get(point.day);
+    if (!compareShadow) return { ...point, shadowPoint };
+    const shadowReturn = shadowPoint?.cumulative_return;
+    const comparable =
+      hasShadowReturns && shadowReturn != null
+        ? chartBaseline
+          ? (1 + Number(shadowReturn)) / shadowBase - 1
+          : Number(shadowReturn)
+        : null;
+    return {
+      ...point,
+      shadowPoint,
+      comparisonValue:
+        comparable !== null && Number.isFinite(comparable) ? comparable : null,
+    };
+  });
+  const plotStart = chartBaseline?.time ?? start;
+  const duration = end - plotStart;
+  const x = (time: number) =>
+    duration ? (1000 * (time - plotStart)) / duration : 500;
   const latest = valued.at(-1);
   const lastRecorded =
     latest ?? series.findLast((point) => point.value !== null);
-  const calendarDays = Math.round(duration / dayInMs) + 1;
+  const calendarDays = Math.round((end - start) / dayInMs) + 1;
   const trough =
     tabFor(metric) === "drawdown" && valued.length
       ? valued.reduce((worst, p) => (p.value < worst.value ? p : worst))
@@ -398,6 +508,7 @@ export function performanceWindow(
   return {
     points,
     start,
+    plotStart,
     end,
     duration,
     x,
@@ -412,6 +523,7 @@ export function performanceWindow(
     ),
     compareValues,
     compareCapital,
+    compareShadow,
     comparisonPaths,
     latestComparison: comparisonPoints.at(-1),
     comparisonDays: comparisonPoints.length,
@@ -419,9 +531,10 @@ export function performanceWindow(
       ? valued.filter((p) => p.estimatedSince).length
       : 0,
     returnStart:
-      metric === "covered_cumulative_return"
-        ? series.find((p) => p.value !== null)?.day
-        : undefined,
+      linkedReturn && !chartBaseline ? firstObservation?.day : undefined,
+    returnBaseline: chartBaseline?.day,
+    missingReturnBaseline,
+    estimateRestart,
     lastRecorded,
     observedDays: valued.length,
     calendarDays,

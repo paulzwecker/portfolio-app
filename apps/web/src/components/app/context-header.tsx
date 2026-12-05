@@ -12,7 +12,6 @@ import {
 } from "@/lib/selected-company";
 
 function currentLabel(pathname: string, selected: SelectedCompany | null) {
-  if (pathname === "/") return "Overview";
   if (pathname === "/portfolio") return "Portfolio";
   if (pathname === "/portfolio/activity") return "Transactions";
   if (pathname === "/portfolio/ledger") return "Ledger reconciliation";
@@ -60,23 +59,23 @@ export function ContextHeader() {
         aria-label="Breadcrumb"
         className="hidden min-w-0 items-center gap-2 text-sm sm:flex"
       >
-        <Link
-          href="/"
-          className="shrink-0 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Overview
-        </Link>
-        {pathname !== "/" && (
+        {pathname !== "/portfolio" && (
           <>
+            <Link
+              href="/portfolio"
+              className="shrink-0 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Portfolio
+            </Link>
             <ChevronRight
               aria-hidden="true"
               className="size-3.5 shrink-0 text-muted-foreground"
             />
-            <span aria-current="page" className="truncate font-medium">
-              {crumb}
-            </span>
           </>
         )}
+        <span aria-current="page" className="truncate font-medium">
+          {crumb}
+        </span>
       </nav>
       <div className="min-w-0">
         <CompanyFinder />

@@ -10,21 +10,26 @@ The page structure and interaction rationale are recorded in
 
 ## Information architecture
 
-1. **Overview** leads with the canonical current portfolio value, position
-   count, cash currencies, largest company exposure, valuation cutoff, holdings
-   confirmation age, market/FX dates and important valuation or target gaps.
-   The revenue-by-country and technology charts use the marked value of positive
+1. **Overview** is the landing tab of `/portfolio`. Requests to `/` redirect
+   there and keep an explicit portfolio selection. The allocation card shows
+   the latest portfolio value, position count, three largest security exposures
+   and total cash weight. Hover, focus or tap an allocation segment to see its
+   name and value. Valuation details show the holdings date, market and FX inputs
+   and coverage gaps. The full allocation view shows accepted target gaps.
+   The revenue-by-country and primary-business charts use the marked value of positive
    holdings in the portfolio currency. Cash is excluded. Each country receives
    the holding value multiplied by its share of issuer-reported annual revenue.
    Billing, ship-to and other attribution bases appear with the filing and fiscal
    year-end in the slice detail. Regional totals, incomparable disclosures and
    securities without look-through contribute to **Country unallocated**.
-   The technology chart assigns each company to one primary business category.
+   The primary-business chart assigns each company to one category.
    Selecting a slice shows its holdings, weights and sources. Coverage uses the
    full value of priced holdings, including unclassified positions. The page also
    identifies positions missing a valuation. The current-view API uses reviewed
    issuer profiles in `exposure_geographies.json` and `exposure_technologies.json`.
    New filings and new company classifications require a catalog review.
+   The Revenue by product card marks planned coverage while the product and
+   service disclosures are being sourced and reviewed.
 2. **Holdings** presents every accepted snapshot position with exact listing ID,
    ticker, venue, listing currency, quantity, latest price, base-currency market
    value, current weight and company target/gap where the API supplies them. The
@@ -33,13 +38,17 @@ The page structure and interaction rationale are recorded in
    and cash weights in one composition view, the largest accepted target gaps,
    and source target revision. Portfolio Overview provides the country and
    primary-business breakdowns for invested securities.
-4. **Performance** is available on Home Overview, Portfolio Overview and the
-   Portfolio Performance tab. The same interactive chart supports date inspection
+4. **Performance** lives in Portfolio Overview. The `#portfolio-performance`
+   link opens the chart in that tab. The interactive chart supports date inspection
    by touch, pointer and keyboard. Gain / loss, Return, Value and Drawdown have
-   independent observation dates and units. Window controls select dates to
-   display. A drawdown uses the prior historical peak even when that peak lies
-   before the window, and the headline identifies the deepest observed point
-   inside the window.
+   independent observation dates and units. Week and Month are trailing 7- and
+   30-calendar-day windows. MTD and YTD start on the first day of the current
+   month and year, and 1Y, 2Y, 3Y and 5Y use calendar-year lookbacks. All shows
+   the available history. A selected window rebases linked returns to 0% on
+   the verified day immediately before it. Missing opening values and
+   unlinked estimates limit return coverage. A drawdown uses the prior historical
+   peak even when that peak lies before the window. The headline identifies the
+   deepest observed point inside the window.
    - Security gains in EUR include net buys, sales, dividends and trade costs.
      Closed positions retain realized gains. The chart discloses excluded
      securities and open dividend reviews. Security-gain drawdown is the fall in
@@ -159,6 +168,30 @@ source inputs and should preserve the previous report for recovery.
   an unvalued boundary prevents calculation of the since-opening return.
   Independently valued holdings snapshots supply dated account values only.
 
+### SPYY shadow benchmark
+
+Choose **Compare with SPYY** on the account Return chart. The benchmark replays
+the active EUR activity export and subsequent recorded bookings on each read.
+Its external deposits and withdrawals use the same dated EUR cash flows as
+the account. Both lines use the same time-weighted return convention and the
+same starting date for the selected period.
+
+The simulation trades fractional SPYY shares at the verified Xetra EUR close.
+Trades booked on exchange holidays and weekends move to the next Xetra session.
+A purchase spends the smaller of the original EUR cash outlay and the shadow
+cash available at execution. The original outlay includes booked transaction
+costs. The simulation assumes no separate ETF commission. A cash cap leaves a
+visible shortfall. Matching actual sales use FIFO lots. Each sale redeems the
+same fraction of the remaining corresponding ETF lot, and its own proceeds
+stay in the shadow cash balance.
+
+Deposits enter before trading and withdrawals settle after trading. If cash is
+insufficient for a withdrawal, the simulation reports a separate ETF sale for
+the shortfall at that session's close. It reduces all open ETF lots by the same
+proportion. An unfunded withdrawal, an unresolved lot or a required execution
+with no verified close interrupts the comparison from that date. A missing
+valuation alone leaves a chart gap. The benchmark is a read-only simulation.
+
 ### Rebuilding an extended securities history
 
 Reconstruct the proposed series offline from one complete EUR-reporting broker
@@ -267,7 +300,7 @@ holdings and amounts.
 
 ### Estimated account performance
 
-On Home or Portfolio, choose **Estimated account** in Gain / loss, Return, Value
+In Portfolio Overview, choose **Estimated account** in Gain / loss, Return, Value
 or Drawdown to follow the account between statements. The estimate starts with
 confirmed quantities and currency balances and applies the current version of
 saved bookings on their booking dates. Days without entries carry balances
@@ -364,15 +397,15 @@ The return index can bridge an unvalued interval with unchanged holdings and no
 cash settlements. A missing valuation at a cash settlement breaks the chain.
 Dividends use net settled journal cash translated on its booking date, including
 on days with a missing security valuation. The column chart groups the selected
-observations monthly for 30D and YTD, quarterly for 1Y and annually for All.
+observations monthly through YTD, quarterly for 1Y and annually for longer windows.
 Open dividend reviews indicate incomplete income coverage.
 
 The main Value chart uses a common date and EUR scale for covered securities and
 the account including cash. A dated account valuation takes priority. Where only
 an anchored account estimate exists, the chart labels it as estimated and breaks
 the line when the anchor changes. A securities observation alone leaves the
-account total unavailable. The securities return headline is cumulative from
-the first valued close, including when a shorter chart window is selected.
+account total unavailable. Linked securities returns use the selected window’s
+opening baseline and show their full cumulative history under All.
 
 ### Updating the Parqet activity source
 

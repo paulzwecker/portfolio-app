@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { portfolioFixture, portfolioId } from "./fixtures/portfolio";
 
-test("Portfolio Overview explains country and technology exposure and their sources", async ({
+test("Portfolio Overview explains country and primary business exposure and their sources", async ({
   page,
 }) => {
   const overview = portfolioFixture();
@@ -98,11 +98,18 @@ test("Portfolio Overview explains country and technology exposure and their sour
   );
   await page.goto("/portfolio");
   const section = page.getByRole("region", { name: "Portfolio exposure" });
+  await expect(
+    section.getByRole("heading", { name: "Revenue by product" }),
+  ).toBeVisible();
+  await expect(section.getByText("Soon to monitor")).toBeVisible();
+  await expect(
+    section.getByRole("list", { name: "Revenue by product breakdown" }),
+  ).toHaveCount(0);
   const countries = section.getByRole("list", {
     name: "Revenue by country breakdown",
   });
   const technologies = section.getByRole("list", {
-    name: "Technology exposure breakdown",
+    name: "Primary business exposure breakdown",
   });
   const country = countries.getByRole("button", {
     name: /United States, 32\.6%/,

@@ -3341,8 +3341,54 @@ function isCompanyPortfolioContext(v: unknown): v is CompanyPortfolioContext {
 type GainHistoryResponse = components["schemas"]["GainHistory"];
 // A web deployment can briefly read the previous API version.
 type HistorySourceFields = "securities_source" | "has_published_securities";
-export type GainHistory = Omit<GainHistoryResponse, HistorySourceFields> &
-  Partial<Pick<GainHistoryResponse, HistorySourceFields>>;
+export type GainHistory = Omit<
+  GainHistoryResponse,
+  HistorySourceFields | "shadow_benchmark"
+> &
+  Partial<Pick<GainHistoryResponse, HistorySourceFields>> & {
+    shadow_benchmark?: unknown;
+  };
+
+export type ShadowBenchmark = components["schemas"]["ShadowBenchmark"];
+
+export function readShadowBenchmark(value: unknown): ShadowBenchmark | null {
+  if (
+    !isRecord(value) ||
+    value.ticker !== "SPYY" ||
+    !array(value.issues, string) ||
+    !Array.isArray(value.points)
+  )
+    return null;
+
+  let prior = "";
+  for (const point of value.points) {
+    if (
+      !isRecord(point) ||
+      !dateOnly(point.day) ||
+      !timestamp(point.day) ||
+      new Date(String(point.day)).toISOString().slice(0, 10) !== point.day ||
+      String(point.day) <= prior ||
+      ![
+        point.portfolio_value,
+        point.cash_balance,
+        point.purchase_shortfall,
+        point.withdrawal_funding_sale,
+      ].every(
+        (amount) =>
+          amount === null ||
+          (nullableDecimal(amount) && Number.isFinite(Number(amount))),
+      ) ||
+      !nullableSignedDecimal(point.cumulative_return) ||
+      (point.cumulative_return !== null &&
+        (!Number.isFinite(Number(point.cumulative_return)) ||
+          Number(point.cumulative_return) < -1))
+    )
+      return null;
+    prior = String(point.day);
+  }
+  // An optional comparison must never invalidate the recorded account series.
+  return value as ShadowBenchmark;
+}
 
 export function isGainHistory(v: unknown): v is GainHistory | null {
   if (v === null) return true;

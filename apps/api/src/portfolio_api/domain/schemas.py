@@ -302,6 +302,21 @@ class AccountPerformancePoint(Contract):
     drawdown: FixedDecimal | None
 
 
+class ShadowBenchmarkPoint(Contract):
+    day: date
+    portfolio_value: FixedDecimal | None
+    cash_balance: FixedDecimal | None
+    cumulative_return: FixedDecimal | None
+    purchase_shortfall: FixedDecimal | None
+    withdrawal_funding_sale: FixedDecimal | None
+
+
+class ShadowBenchmark(Contract):
+    ticker: Literal["SPYY"]
+    points: list[ShadowBenchmarkPoint]
+    issues: list[str]
+
+
 class GainHistory(Contract):
     account_source: Literal["PARQET_EXPORT"] | None = None
     account_export_through: date | None = None
@@ -316,10 +331,14 @@ class GainHistory(Contract):
     excluded: list[str]
     points: list[GainPoint]
     account_points: list[AccountPerformancePoint] = Field(default_factory=list)
+    shadow_benchmark: ShadowBenchmark | None = None
 
     @model_validator(mode="after")
     def ordered(self) -> Self:
-        for days in ([p.day for p in self.points], [p.day for p in self.account_points]):
+        days_by_series = [[p.day for p in self.points], [p.day for p in self.account_points]]
+        if self.shadow_benchmark is not None:
+            days_by_series.append([p.day for p in self.shadow_benchmark.points])
+        for days in days_by_series:
             if days != sorted(set(days)):
                 raise ValueError("Expected unique chronological performance points")
         return self

@@ -27,7 +27,6 @@ import { PortfolioPerformanceSection } from "./portfolio-performance-section";
 import { PortfolioHoldingsSection } from "@/components/features/portfolio/portfolio-holdings-section";
 import { PortfolioOverviewSection } from "@/components/features/portfolio/portfolio-overview-section";
 import { PortfolioExposures } from "@/components/features/portfolio-exposures";
-import { isPortfolioExposures } from "@/lib/portfolio-exposures";
 import {
   portfolioHoldingRows,
   portfolioCoverageTone,
@@ -50,7 +49,6 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
   { key: "models", label: "Models" },
-  { key: "performance", label: "Performance" },
   { key: "allocation", label: "Allocation" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
@@ -135,6 +133,11 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     if (hash === "#portfolio-rank-heading") {
       document
         .getElementById("portfolio-rank-heading")
+        ?.scrollIntoView({ block: "start" });
+    }
+    if (hash === "#portfolio-performance" || hash === "#portfolio-allocation") {
+      document
+        .getElementById(hash.slice(1))
         ?.scrollIntoView({ block: "start" });
     }
   }, [hash, view]);
@@ -309,23 +312,10 @@ export function PortfolioWorkspace({ id }: { id: string }) {
       )}
       {section === "models" && <PortfolioModels id={id} />}
       {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
-      {(section === "overview" || section === "performance") && (
+      {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />
       )}
-      {section === "overview" &&
-        (isPortfolioExposures(view.exposures) ? (
-          <PortfolioExposures
-            country={view.exposures.country}
-            technology={view.exposures.technology}
-            currency={view.valuation_currency}
-          />
-        ) : (
-          <p className="rounded-lg border p-4 text-sm text-muted-foreground">
-            {view.snapshot?.completeness === "COMPLETE"
-              ? "Revenue and technology exposure data is unavailable."
-              : "Portfolio exposure requires a complete holdings snapshot."}
-          </p>
-        ))}
+      {section === "overview" && <PortfolioExposures overview={view} />}
       <div hidden={section !== "holdings"}>
         <PortfolioHoldingsSection
           overview={view}

@@ -8732,6 +8732,7 @@ export interface components {
              * @enum {string}
              */
             securities_source: "PUBLISHED" | "TRANSACTIONS";
+            shadow_benchmark?: components["schemas"]["ShadowBenchmark"] | null;
         };
         /** GainPoint */
         GainPoint: {
@@ -16483,6 +16484,36 @@ export interface components {
             share_class: string | null;
             /** Underlying Security Id */
             underlying_security_id: string | null;
+        };
+        /** ShadowBenchmark */
+        ShadowBenchmark: {
+            /** Issues */
+            issues: string[];
+            /** Points */
+            points: components["schemas"]["ShadowBenchmarkPoint"][];
+            /**
+             * Ticker
+             * @constant
+             */
+            ticker: "SPYY";
+        };
+        /** ShadowBenchmarkPoint */
+        ShadowBenchmarkPoint: {
+            /** Cash Balance */
+            cash_balance: string | null;
+            /** Cumulative Return */
+            cumulative_return: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Portfolio Value */
+            portfolio_value: string | null;
+            /** Purchase Shortfall */
+            purchase_shortfall: string | null;
+            /** Withdrawal Funding Sale */
+            withdrawal_funding_sale: string | null;
         };
         /** SharedExposuresResult */
         SharedExposuresResult: {

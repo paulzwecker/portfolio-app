@@ -21,7 +21,8 @@ from portfolio_api.domain.models import (
 )
 from portfolio_api.domain.routes import get_gain_history
 from portfolio_api.export_performance import AccountBooking, ReturnChain, account_points
-from portfolio_api.transaction_performance import DailyTotals, Settlement
+from portfolio_api.export_shadow_benchmark import _quantity_bases
+from portfolio_api.transaction_performance import DailyTotals, Settlement, Split
 
 D = Decimal
 
@@ -113,6 +114,20 @@ def test_zero_balance_after_full_withdrawal_and_new_investment() -> None:
     assert chain.close(D(0), D(0), D(55)) == (D("0.1"), D(0))
     assert chain.close(D(0), D(0), D(0)) == (D("0.1"), D(0))
     assert chain.close(D(50), D(50), D(0)) == (D("0.1"), D(0))
+
+
+def test_shadow_lot_shares_match_across_verified_actual_splits() -> None:
+    mon, tue, wed, thu = (date(2024, 12, day) for day in (2, 3, 4, 5))
+    lid = uuid4()
+    rows = [
+        AccountBooking(Settlement(mon, "BUY", "EUR", D(-100), D(2), None), lid),
+        AccountBooking(Settlement(tue, "SPLIT", "EUR", None, D(0), D(5)), lid),
+        AccountBooking(Settlement(wed, "SELL", "EUR", D(60), D(-5), None), lid),
+        AccountBooking(Settlement(thu, "SELL", "EUR", D(75), D(-5), None), lid),
+    ]
+    assert _quantity_bases(rows, {lid: {tue: Split(D(5), True)}}) == {0: 2, 2: 1, 3: 1}
+    assert _quantity_bases(rows, {}) == {0: 2, 2: 1, 3: 1}
+    assert _quantity_bases(rows, {lid: {tue: Split(D(4), True)}}) == {0: 2, 2: None, 3: None}
 
 
 @pytest.mark.integration
@@ -288,6 +303,106 @@ def test_live_endpoint_replays_complete_export_and_only_subsequent_captures(
         db.flush()
         absorbed = get_gain_history(portfolio.id, db)
         assert absorbed and absorbed.account_points == with_capture.account_points
+
+
+@pytest.mark.integration
+def test_export_endpoint_keeps_shadow_cash_funded_and_accounts_independent(
+    postgres_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mon, tue, wed = (date(2024, 12, day) for day in (2, 3, 4))
+    known = datetime(2024, 12, 4, 23, tzinfo=UTC)
+    monkeypatch.setattr(portfolio_performance, "now", lambda: known)
+    with Session(postgres_engine) as db, db.begin():
+        portfolio = Portfolio(name="Synthetic comparison", base_currency="EUR")
+        real_security = Security(name="Synthetic holding", security_type="ETF")
+        benchmark_security = Security(name="Synthetic benchmark", security_type="ETF")
+        db.add_all([portfolio, real_security, benchmark_security])
+        db.flush()
+        held = Listing(security_id=real_security.id, ticker="FIX", venue="ETR", currency="EUR")
+        benchmark = Listing(
+            security_id=benchmark_security.id, ticker="SPYY", venue="ETR", currency="EUR"
+        )
+        receipt = PortfolioActivityExport(
+            portfolio_id=portfolio.id,
+            revision=1,
+            through=wed,
+            recorded_at=known,
+            source_sha256="7" * 64,
+            mapping_sha256="5" * 64,
+            raw_data=b"comparison fixture",
+        )
+        source = MarketDataBatch(
+            source_digest="9" * 64,
+            source_kind="PROVIDER_RESPONSE",
+            recorded_at=known,
+            provider_id="TEST",
+            provider_summary={},
+            reconciliation={},
+        )
+        db.add_all([held, benchmark, receipt, source])
+        db.flush()
+        for row, (day, kind, cash, shares, hour, fee) in enumerate(
+            (
+                (mon, "DEPOSIT", 100, 0, 7, 0),
+                (mon, "BUY", -100, 10, 10, 0),
+                (tue, "BUY", -80, 4, 17, 1),
+                (tue, "SELL", 100, 5, 8, 0),
+                (wed, "WITHDRAWAL", -18, 0, 11, 0),
+            ),
+            start=1,
+        ):
+            trade = kind in {"BUY", "SELL"}
+            db.add(
+                PortfolioExportActivity(
+                    export_id=receipt.id,
+                    row_number=row,
+                    booking_date=day,
+                    effective_at=datetime.combine(day, time(hour), UTC),
+                    kind=kind,
+                    asset_type="SECURITY" if trade else "CASH",
+                    identifier="XX0000000001" if trade else None,
+                    listing_id=held.id if trade else None,
+                    currency="EUR",
+                    price=D(0),
+                    shares=D(shares),
+                    amount=D(abs(cash) - fee),
+                    fee=D(fee),
+                    tax=D(0),
+                    cash_effect=D(cash),
+                )
+            )
+        for listing, value in ((held, 10), (benchmark, 20)):
+            for day in (mon, tue, wed):
+                db.add(
+                    PriceObservation(
+                        listing_id=listing.id,
+                        batch_id=source.id,
+                        market_date=datetime.combine(day, time.min, UTC),
+                        observed_at=known,
+                        recorded_at=known,
+                        currency="EUR",
+                        provider="TEST",
+                        provider_symbol=listing.ticker,
+                        price_kind="DAILY_CLOSE",
+                        split_adjusted_close=D(20 if day != mon else value),
+                        adjustment_basis="SPLIT_ONLY",
+                        data_quality="PASS",
+                        source_ref=f"fixture:{uuid4()}",
+                    )
+                )
+        db.flush()
+        history = get_gain_history(portfolio.id, db)
+        assert history and history.shadow_benchmark
+        shadow = history.shadow_benchmark
+        assert shadow.ticker == "SPYY" and not shadow.issues
+        assert [p.portfolio_value for p in history.account_points] == [100, 200, 182]
+        assert [p.cash_balance for p in history.account_points] == [0, 20, 2]
+        assert [p.cash_balance for p in shadow.points] == [0, 0, 0]
+        assert [p.purchase_shortfall for p in shadow.points] == [0, 30, 0]
+        assert [p.withdrawal_funding_sale for p in shadow.points] == [0, 0, 18]
+        assert [p.portfolio_value for p in shadow.points] == [100, 100, 82]
+        assert [p.cumulative_return for p in shadow.points] == [0, 0, 0]
 
 
 def test_securities_only_file_has_no_opening_cash_or_account_nav() -> None:

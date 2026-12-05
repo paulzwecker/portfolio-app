@@ -7,6 +7,7 @@ import { RefreshCw } from "lucide-react";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { MetricCard } from "@/components/app/metric-card";
 import { PageHeader } from "@/components/app/page-header";
+import { ServiceStatus } from "@/components/app/service-status";
 import { PageSection } from "@/components/app/page-section";
 import {
   ResponsiveDataTable,
@@ -94,6 +95,7 @@ type IntegrationSummary = {
 };
 
 export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
+  const [serviceConnectionOpen, setServiceConnectionOpen] = useState(false);
   const [openedWorkbooks, setOpenedWorkbooks] = useState<boolean>();
   const [openedReceipts, setOpenedReceipts] = useState<boolean>();
   const [openedRefresh, setOpenedRefresh] = useState<boolean>();
@@ -152,22 +154,36 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   };
 
   const header = (
-    <PageHeader
-      eyebrow="Operations"
-      title="Data and integration status"
-      description="Check when portfolio data last updated, review gaps and request a refresh."
-      actions={
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={retryAll}>
-            <RefreshCw aria-hidden="true" />
-            Refresh status
-          </Button>
-          <Button asChild>
-            <Link href="/research?view=reviews">Open research reviews</Link>
-          </Button>
-        </div>
-      }
-    />
+    <>
+      <PageHeader
+        eyebrow="Operations"
+        title="Data and integration status"
+        description="Check when portfolio data last updated, review gaps and request a refresh."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={retryAll}>
+              <RefreshCw aria-hidden="true" />
+              Refresh status
+            </Button>
+            <Button asChild>
+              <Link href="/research?view=reviews">Open research reviews</Link>
+            </Button>
+          </div>
+        }
+      />
+      <details
+        onToggle={(event) => setServiceConnectionOpen(event.currentTarget.open)}
+      >
+        <summary className="w-fit cursor-pointer py-2 text-sm text-muted-foreground">
+          Service connection
+        </summary>
+        {serviceConnectionOpen && (
+          <div className="mt-2 max-w-md">
+            <ServiceStatus />
+          </div>
+        )}
+      </details>
+    </>
   );
 
   if (!recurring.data)

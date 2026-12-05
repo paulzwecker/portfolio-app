@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   isGainHistory,
+  readShadowBenchmark,
   type GainHistory,
   type Overview,
 } from "@/lib/domain-contracts";
@@ -19,6 +20,7 @@ import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 
 import { DividendChart } from "./dividend-chart";
+import { ShadowReturnDetails } from "./shadow-return-details";
 import {
   bases,
   basisLabel,
@@ -87,9 +89,17 @@ function GainChart({
   const [otherViews, setOtherViews] = useState(false);
   const [period, setPeriod] = useState<Period>("All");
   const [selected, setSelected] = useState<number | null>(null);
+  const [showShadow, setShowShadow] = useState(false);
+  const shadow = useMemo(
+    () => readShadowBenchmark(history.shadow_benchmark),
+    [history.shadow_benchmark],
+  );
+  const canCompareShadow =
+    shadow !== null && exportHistory && metric === "cumulative_return";
   const {
     points,
     start,
+    plotStart,
     end,
     duration,
     x,
@@ -105,11 +115,15 @@ function GainChart({
     calendarDays,
     compareValues,
     compareCapital,
+    compareShadow,
     comparisonPaths,
     latestComparison,
     comparisonDays,
     estimatedDays,
     returnStart,
+    returnBaseline,
+    missingReturnBaseline,
+    estimateRestart,
   } = useMemo(
     () =>
       performanceWindow(
@@ -118,8 +132,18 @@ function GainChart({
         period,
         overview.valuation_as_of,
         !otherViews && !dividends,
+        showShadow ? shadow : null,
       ),
-    [history, metric, dividends, otherViews, period, overview.valuation_as_of],
+    [
+      history,
+      metric,
+      dividends,
+      otherViews,
+      period,
+      overview.valuation_as_of,
+      showShadow,
+      shadow,
+    ],
   );
   const index = Math.max(
     0,
@@ -142,20 +166,50 @@ function GainChart({
   const exportAccount = exportHistory && metric === primaryMetric(tab, history);
   const comparisonLabel = compareCapital
     ? "Net contributed capital"
-    : "Securities excluding cash";
+    : compareShadow
+      ? "SPYY shadow portfolio"
+      : "Securities excluding cash";
+  const comparisonAriaLabel = compareCapital
+    ? "net contributed capital"
+    : compareShadow
+      ? comparisonLabel
+      : "securities";
+  const shadowCash = point?.shadowPoint?.cash_balance ?? null;
+  const purchaseShortfall = point?.shadowPoint?.purchase_shortfall ?? null;
+  const withdrawalFundingSale =
+    point?.shadowPoint?.withdrawal_funding_sale ?? null;
+  const tooltipWidth = compareShadow ? 11 : 8;
   const inspected = point
     ? [
         marketDate(point.day),
         ...(compareValues
           ? [
-              `${compareCapital ? "net contributed capital" : "securities"} ${metricText(point.comparisonValue, metric)}`,
+              `${comparisonAriaLabel} ${metricText(point.comparisonValue, metric)}`,
             ]
           : []),
-        compareValues
-          ? `${point.estimatedSince ? "estimated account" : "account"} including cash ${metricText(point.value, metric)}`
-          : metricText(point.value, metric),
-        ...(compareCapital
-          ? [`cash balance ${metricText(point.cashBalance, metric)}`]
+        compareShadow
+          ? `account return ${metricText(point.value, metric)}`
+          : compareValues
+            ? `${point.estimatedSince ? "estimated account" : "account"} including cash ${metricText(point.value, metric)}`
+            : metricText(point.value, metric),
+        ...(compareCapital || compareShadow
+          ? [`cash balance ${metricText(point.cashBalance, "portfolio_value")}`]
+          : []),
+        ...(compareShadow
+          ? [
+              `SPYY cash ${formatCurrency(shadowCash, "EUR")}`,
+              ...(purchaseShortfall !== null && Number(purchaseShortfall) > 0
+                ? [
+                    `purchase shortfall ${formatCurrency(purchaseShortfall, "EUR")}`,
+                  ]
+                : []),
+              ...(withdrawalFundingSale !== null &&
+              Number(withdrawalFundingSale) > 0
+                ? [
+                    `withdrawal funding sale ${formatCurrency(withdrawalFundingSale, "EUR")}`,
+                  ]
+                : []),
+            ]
           : []),
       ].join(", ")
     : undefined;
@@ -171,7 +225,8 @@ function GainChart({
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return;
     const plot = event.currentTarget.getBoundingClientRect();
-    const time = start + (duration * (event.clientX - plot.left)) / plot.width;
+    const time =
+      plotStart + (duration * (event.clientX - plot.left)) / plot.width;
     // Binary search keeps dragging inexpensive even across years of daily marks.
     let left = 0;
     let right = points.length - 1;
@@ -319,7 +374,7 @@ function GainChart({
           <p className="text-xs font-medium text-muted-foreground">
             {tab === "drawdown"
               ? "Maximum observed drawdown in view"
-              : compareValues
+              : compareValues && !compareShadow
                 ? headline?.estimatedSince
                   ? "Estimated account value including cash · EUR"
                   : "Account value including cash · EUR"
@@ -358,7 +413,7 @@ function GainChart({
           <div
             role="group"
             aria-label="Performance chart period"
-            className="flex gap-0.5 rounded-lg bg-muted p-1"
+            className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-1"
           >
             {periods.map((option) => (
               <button
@@ -377,17 +432,44 @@ function GainChart({
           </div>
         )}
       </div>
-      {exportAccount && metric === "cumulative_return" && (
+      {returnBaseline && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Return since inception. The date range changes the visible part of
-          this history.
+          0% at the close on {marketDate(returnBaseline)}.
+          {metric === "covered_cumulative_return" &&
+            " Excludes uninvested cash."}
         </p>
       )}
-      {returnStart && (
+      {returnStart && latest && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Cumulative since {marketDate(returnStart)} · excludes uninvested cash.
-          The date range changes the visible part of this history.
+          {exportAccount
+            ? "Return since inception."
+            : `Cumulative since ${marketDate(latest.estimatedSince ?? returnStart)}.`}
+          {metric === "covered_cumulative_return" &&
+            " Excludes uninvested cash."}
         </p>
+      )}
+      {estimateRestart && latest && (
+        <p className="mt-2 text-xs text-warning">
+          The estimate restarted on {marketDate(estimateRestart)}.
+        </p>
+      )}
+      {metric === "return_on_purchases" && latest && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Cumulative gain as a share of purchase costs.
+        </p>
+      )}
+      {canCompareShadow && (
+        <button
+          type="button"
+          aria-pressed={showShadow}
+          className="mt-3 min-h-9 rounded-full border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-chart-2 aria-pressed:bg-muted aria-pressed:text-foreground"
+          onClick={() => {
+            setShowShadow((visible) => !visible);
+            setSelected(null);
+          }}
+        >
+          Compare with SPYY
+        </button>
       )}
       {paths.length > 0 || comparisonPaths.length > 0 ? (
         <div className="mt-5">
@@ -414,11 +496,18 @@ function GainChart({
                   aria-hidden="true"
                   className="mr-2 inline-block size-2 rounded-full bg-primary"
                 />
-                Account including cash · {observedDays - estimatedDays} dated{" "}
-                {observedDays - estimatedDays === 1
-                  ? "valuation"
-                  : "valuations"}{" "}
-                in view
+                {compareShadow ? (
+                  <>Actual account · {observedDays} dated returns in view</>
+                ) : (
+                  <>
+                    Account including cash · {observedDays - estimatedDays}{" "}
+                    dated{" "}
+                    {observedDays - estimatedDays === 1
+                      ? "valuation"
+                      : "valuations"}{" "}
+                    in view
+                  </>
+                )}
               </p>
               {estimatedDays > 0 && (
                 <p>
@@ -430,7 +519,7 @@ function GainChart({
                   {estimatedDays === 1 ? "day" : "days"}
                 </p>
               )}
-              {!compareCapital && (
+              {!compareCapital && !compareShadow && (
                 <p>
                   {comparisonDays.toLocaleString("en-GB")} days have a
                   securities value. A historical account total also requires
@@ -664,12 +753,23 @@ function GainChart({
                   style={{ left: `${pointX}%`, top: `${pointY}%` }}
                 />
               )}
+              {compareShadow && point?.comparisonValue != null && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 bg-chart-2 ring-2 ring-card"
+                  style={{
+                    left: `${pointX}%`,
+                    top: `${y(point.comparisonValue) / 2}%`,
+                  }}
+                />
+              )}
               {selected !== null && (
                 <div
                   role="tooltip"
-                  className="pointer-events-none absolute z-10 w-32 max-w-full rounded-md border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-md"
+                  className="pointer-events-none absolute z-10 max-w-full rounded-md border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-md"
                   style={{
-                    left: `clamp(0px, calc(${pointX}% - 4rem), max(0px, calc(100% - 8rem)))`,
+                    width: `${tooltipWidth}rem`,
+                    left: `clamp(0px, calc(${pointX}% - ${tooltipWidth / 2}rem), max(0px, calc(100% - ${tooltipWidth}rem)))`,
                     top: `${pointY}%`,
                     transform:
                       pointY > 50
@@ -691,10 +791,31 @@ function GainChart({
                       {metricText(point.comparisonValue, metric)}
                     </span>
                   )}
-                  {compareCapital && (
+                  {(compareCapital || compareShadow) && (
                     <span className="block">
-                      Cash · {metricText(point.cashBalance, metric)}
+                      Cash · {metricText(point.cashBalance, "portfolio_value")}
                     </span>
+                  )}
+                  {compareShadow && (
+                    <>
+                      <span className="block">
+                        SPYY cash · {formatCurrency(shadowCash, "EUR")}
+                      </span>
+                      {purchaseShortfall !== null &&
+                        Number(purchaseShortfall) > 0 && (
+                          <span className="block">
+                            Purchase shortfall ·{" "}
+                            {formatCurrency(purchaseShortfall, "EUR")}
+                          </span>
+                        )}
+                      {withdrawalFundingSale !== null &&
+                        Number(withdrawalFundingSale) > 0 && (
+                          <span className="block">
+                            Withdrawal funding sale ·{" "}
+                            {formatCurrency(withdrawalFundingSale, "EUR")}
+                          </span>
+                        )}
+                    </>
                   )}
                   {point.confirmationDay && (
                     <span className="block text-muted-foreground">
@@ -712,9 +833,9 @@ function GainChart({
             <div
               className={`col-start-2 mt-2 flex text-xs text-muted-foreground ${duration ? "justify-between" : "justify-center"}`}
             >
-              <span>{axisDate.format(start)}</span>
+              <span>{axisDate.format(plotStart)}</span>
               {duration > 2 * dayInMs && (
-                <span>{axisDate.format((start + end) / 2)}</span>
+                <span>{axisDate.format((plotStart + end) / 2)}</span>
               )}
               {duration > 0 && <span>{axisDate.format(end)}</span>}
             </div>
@@ -728,7 +849,11 @@ function GainChart({
           {lastRecorded || compareValues ? (
             <>
               <p>
-                {lastRecorded ? (
+                {missingReturnBaseline ? (
+                  `Return needs a usable closing return on ${marketDate(new Date(start - dayInMs).toISOString())}.`
+                ) : estimateRestart ? (
+                  `The estimate restarted on ${marketDate(estimateRestart)}.`
+                ) : lastRecorded ? (
                   <>
                     Last observation {marketDate(lastRecorded.day)}, outside
                     this period.
@@ -769,6 +894,14 @@ function GainChart({
             </>
           )}
         </div>
+      )}
+      {compareShadow && shadow && (
+        <ShadowReturnDetails
+          shadow={shadow}
+          start={start}
+          end={end}
+          hasComparableReturns={comparisonPaths.length > 0}
+        />
       )}
       {currentValueAvailable && (
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
@@ -885,7 +1018,10 @@ function GainChart({
           {metric === "cumulative_return" &&
             (exportHistory
               ? "Daily account returns are linked from inception. External cash flows are removed so adding or withdrawing capital does not itself produce a return."
-              : "Cumulative return since the start of the verified series. Daily returns treat deposits and withdrawals as end-of-day cash flows. The date window selects the observations shown.")}
+              : "Daily returns treat deposits and withdrawals as end-of-day cash flows.")}
+          {tab === "cumulative_return" &&
+            metric !== "return_on_purchases" &&
+            " The selected period measures change from the preceding close when that observation is available."}
           {metric === "drawdown" &&
             "Each point shows the percentage decline of the cash-flow-adjusted return index from its previous high. The headline identifies the deepest observed decline in the selected window. A previous high may fall before the window."}
           {metric === "gain_drawdown" &&

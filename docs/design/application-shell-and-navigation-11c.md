@@ -8,8 +8,7 @@ The application shell now follows the investor-oriented 11A information architec
 
 | User area        | Current destination              | Behavior                                                                                                                                                             |
 | ---------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview         | `/`                              | Existing overview workspace; title and shell context use “Overview”.                                                                                                 |
-| Portfolio        | `/portfolio`                     | Holdings, strategic targets, valuation and current portfolio context.                                                                                                |
+| Portfolio        | `/portfolio`                     | Overview, holdings, strategic targets and valuation. The legacy root URL redirects here.                                                                             |
 | Decisions        | `/decisions`                     | Dedicated workspace for allocation comparison, method-aware Portfolio/Watchlist opportunity context, and recorded Execution Pace.                                    |
 | Universe         | `/universe`                      | Company search, lifecycle, canonical score, rank, market and model context.                                                                                          |
 | Company Explorer | `/company/[id]`                  | Opened through the global company finder, Universe or existing company links. Existing Company section anchors remain in place.                                      |
@@ -27,7 +26,7 @@ The company finder queries the existing typed `universe/market-summary` API with
 
 Selecting a result saves a small recent-company context in browser local storage. Loading a company directly refreshes that context from the Company API response. The shell uses it only for navigation and labels; it is not canonical domain state. Contextual links open Company Explorer, the existing canonical model section, or company source evidence. Clearing browser storage removes this convenience without affecting server state.
 
-On desktop, primary navigation is grouped in a sidebar. On mobile, the same destinations use one expandable menu and the finder remains in the persistent header. Menu selection closes the mobile navigation. Breadcrumbs provide a return to Overview and retain the selected company label where available.
+On desktop, primary navigation is grouped in a sidebar. On mobile, the same destinations use one expandable menu and the finder remains in the persistent header. Menu selection closes the mobile navigation. Breadcrumbs return to Portfolio and retain the selected company label where available.
 
 ## Operations status
 

@@ -162,7 +162,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     chart.getByText("One observed date in this period."),
   ).toBeVisible();
-  await chart.getByRole("button", { name: "30D", exact: true }).click();
+  await chart.getByRole("button", { name: "Month", exact: true }).click();
   await expect(
     chart.getByText(/Last observation .*outside this period/),
   ).toBeVisible();
@@ -202,12 +202,11 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     chart.getByText("-€12.50", { exact: true }).first(),
   ).toBeVisible();
-  await sections
-    .getByRole("link", { name: "Performance", exact: true })
-    .click();
   await expect(
-    page.getByRole("heading", { name: "Portfolio performance" }),
-  ).toBeVisible();
+    sections.getByRole("link", { name: "Performance", exact: true }),
+  ).toHaveCount(0);
+  await page.goto("/portfolio#portfolio-performance");
+  await expect(chart).toBeInViewport();
   await chart.getByRole("button", { name: "Gain / loss", exact: true }).click();
   const slider = page.getByRole("slider", {
     name: "Inspect a performance date",
@@ -327,7 +326,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   expect(writeRequests).toEqual([]);
 });
 
-test("Overview and Portfolio distinguish dated estimates from account history", async ({
+test("The combined Overview distinguishes dated estimates from account history", async ({
   page,
 }) => {
   const overview = portfolioFixture();
@@ -382,44 +381,44 @@ test("Overview and Portfolio distinguish dated estimates from account history", 
         },
       }),
   );
-  for (const url of ["/", "/portfolio"]) {
-    await page.goto(url);
-    const chart = page.getByRole("figure", { name: "Portfolio performance" });
-    await chart.getByText("Other performance views", { exact: true }).click();
-    await chart.getByRole("button", { name: "Value", exact: true }).click();
-    await expect(
-      chart.getByRole("button", { name: "Estimated account €", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(chart.getByRole("slider")).toHaveAttribute(
-      "aria-valuetext",
-      /€1,230\.00/,
-    );
-    await chart.getByRole("button", { name: "Account €", exact: true }).click();
-    await expect(
-      chart.getByText("As of Oct 10, 2026", { exact: true }),
-    ).toBeVisible();
-    await chart.getByRole("button", { name: "Repriced holdings €" }).click();
-    await expect(
-      chart.getByText("As of Oct 15, 2026 · Holdings confirmed Oct 10, 2026"),
-    ).toBeVisible();
-    await expect(
-      chart.getByText("One observed date in this period."),
-    ).toBeVisible();
-    await chart.getByRole("button", { name: "Return", exact: true }).click();
-    await expect(
-      chart.getByText("As of Oct 16, 2026 · Estimate since Oct 10, 2026"),
-    ).toBeVisible();
-    await expect(chart.getByRole("slider")).toHaveAttribute(
-      "aria-valuetext",
-      /3%/,
-    );
-    await chart.getByRole("button", { name: "Account %", exact: true }).click();
-    await expect(chart.getByText("Unavailable", { exact: true })).toBeVisible();
-    await expect(chart.getByText(/^As of/)).toHaveCount(0);
-    await expect(
-      chart.getByRole("link", { name: "Review holdings and cash activity" }),
-    ).toHaveAttribute("href", `/portfolio/ledger?portfolio=${portfolioId}`);
-  }
+  await page.goto("/");
+  await expect(page).toHaveURL((url) => url.pathname === "/portfolio");
+  const chart = page.getByRole("figure", { name: "Portfolio performance" });
+  await expect(chart).toHaveCount(1);
+  await chart.getByText("Other performance views", { exact: true }).click();
+  await chart.getByRole("button", { name: "Value", exact: true }).click();
+  await expect(
+    chart.getByRole("button", { name: "Estimated account €", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /€1,230\.00/,
+  );
+  await chart.getByRole("button", { name: "Account €", exact: true }).click();
+  await expect(
+    chart.getByText("As of Oct 10, 2026", { exact: true }),
+  ).toBeVisible();
+  await chart.getByRole("button", { name: "Repriced holdings €" }).click();
+  await expect(
+    chart.getByText("As of Oct 15, 2026 · Holdings confirmed Oct 10, 2026"),
+  ).toBeVisible();
+  await expect(
+    chart.getByText("One observed date in this period."),
+  ).toBeVisible();
+  await chart.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(
+    chart.getByText("As of Oct 16, 2026 · Estimate since Oct 10, 2026"),
+  ).toBeVisible();
+  await expect(chart.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /3%/,
+  );
+  await chart.getByRole("button", { name: "Account %", exact: true }).click();
+  await expect(chart.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(chart.getByText(/^As of/)).toHaveCount(0);
+  await expect(
+    chart.getByRole("link", { name: "Review holdings and cash activity" }),
+  ).toHaveAttribute("href", `/portfolio/ledger?portfolio=${portfolioId}`);
 });
 
 test("Securities history identifies transaction coverage and can open the prior publication", async ({
@@ -560,7 +559,10 @@ test("Securities history identifies transaction coverage and can open the prior 
 test("Export activity powers all five account charts and preserves missing closes", async ({
   page,
 }) => {
-  const overview = portfolioFixture();
+  const overview = {
+    ...portfolioFixture(),
+    valuation_as_of: "2026-10-14T20:00:00Z",
+  };
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [overview.portfolio] }),
   );
@@ -577,6 +579,36 @@ test("Export activity powers all five account charts and preserves missing close
           account_source: "PARQET_EXPORT",
           account_export_through: "2026-10-09",
           account_coverage_issues: ["A closing price is missing on one date."],
+          shadow_benchmark: {
+            ticker: "SPYY",
+            issues: ["A verified SPYY close is unavailable on one date."],
+            points: [
+              {
+                day: "2026-10-07",
+                portfolio_value: "200",
+                cash_balance: "15",
+                cumulative_return: "0.25",
+                purchase_shortfall: "0",
+                withdrawal_funding_sale: "0",
+              },
+              {
+                day: "2026-10-08",
+                portfolio_value: null,
+                cash_balance: "0",
+                cumulative_return: null,
+                purchase_shortfall: "30",
+                withdrawal_funding_sale: "0",
+              },
+              {
+                day: "2026-10-09",
+                portfolio_value: "215",
+                cash_balance: "0",
+                cumulative_return: "0.30",
+                purchase_shortfall: "0",
+                withdrawal_funding_sale: "18",
+              },
+            ],
+          },
           securities_source: "TRANSACTIONS",
           open_positions: 1,
           closed_positions: 0,
@@ -598,7 +630,7 @@ test("Export activity powers all five account charts and preserves missing close
               net_contributed_capital: "175",
               cash_balance: "40",
               net_gain: "0",
-              cumulative_return: "0",
+              cumulative_return: "0.10",
               drawdown: "0",
               net_dividends: "0",
             },
@@ -620,7 +652,7 @@ test("Export activity powers all five account charts and preserves missing close
               net_contributed_capital: "175",
               cash_balance: "42",
               net_gain: "25",
-              cumulative_return: "0.12",
+              cumulative_return: "0.21",
               drawdown: "-0.03",
               net_dividends: "2",
             },
@@ -650,15 +682,51 @@ test("Export activity powers all five account charts and preserves missing close
   ).toBeVisible();
   for (const [tab, amount] of [
     ["Gain / loss", "€25.00"],
-    ["Return", "12%"],
+    ["Return", "21%"],
     ["Drawdown", "-3%"],
   ]) {
     await modes.getByRole("button", { name: tab, exact: true }).click();
     await expect(slider).toHaveAttribute("aria-valuetext", new RegExp(amount));
     if (tab === "Return") {
-      await chart.getByRole("button", { name: "30D", exact: true }).click();
       await expect(chart.getByText(/Return since inception/)).toBeVisible();
-      await expect(slider).toHaveAttribute("aria-valuetext", /12%/);
+      const periods = chart.getByRole("group", {
+        name: "Performance chart period",
+      });
+      await expect(periods.getByRole("button")).toHaveText([
+        "Week",
+        "Month",
+        "MTD",
+        "YTD",
+        "1Y",
+        "2Y",
+        "3Y",
+        "5Y",
+        "All",
+      ]);
+      await periods.getByRole("button", { name: "Week", exact: true }).click();
+      await expect(
+        chart.getByText("0% at the close on Oct 7, 2026."),
+      ).toBeVisible();
+      await expect(slider).toHaveAttribute("aria-valuetext", /10%/);
+      await slider.press("Home");
+      await expect(slider).toHaveAttribute("aria-valuetext", /Oct 7, 2026, 0%/);
+      const compare = chart.getByRole("button", { name: "Compare with SPYY" });
+      await compare.click();
+      await expect(compare).toHaveAttribute("aria-pressed", "true");
+      await slider.press("End");
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /SPYY shadow portfolio 4%.*account return 10%.*withdrawal funding sale €18\.00/,
+      );
+      await expect(chart.getByText("€30.00 uninvested")).toBeVisible();
+      await expect(chart.getByText("€18.00 sold")).toBeVisible();
+      await slider.press("Home");
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /SPYY shadow portfolio 0%.*account return 0%/,
+      );
+      await compare.click();
+      await expect(compare).toHaveAttribute("aria-pressed", "false");
     }
   }
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();
