@@ -505,7 +505,7 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
 
 test("Portfolio Allocation keeps target authority, return cohorts, and REVIEW states visible", async ({
   page,
-}, testInfo) => {
+}) => {
   const writes: string[] = [];
   page.on("request", (request) => {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method()))
@@ -517,14 +517,9 @@ test("Portfolio Allocation keeps target authority, return cohorts, and REVIEW st
   await expect(
     page.getByRole("heading", { name: "Portfolio", level: 1 }),
   ).toBeVisible();
-  const allocation =
-    testInfo.project.name === "mobile"
-      ? page.locator(
-          '[aria-label="Current versus strategic allocation, mobile view"]',
-        )
-      : page.getByRole("table", {
-          name: "Current versus strategic allocation",
-        });
+  const allocation = page.getByRole("table", {
+    name: "Company weights and scores",
+  });
   await expect(
     page.getByText("Holdings confirmation is stale (6 days old)"),
   ).toBeVisible();
@@ -602,7 +597,7 @@ test("allocation pages keep the entire portfolio searchable and support linked t
 }) => {
   const overview = overviewFixture();
   const template = overview.companies[0];
-  for (let index = 4; index <= 9; index++) {
+  for (let index = 4; index <= 15; index++) {
     overview.companies.push({
       ...template,
       company: {
@@ -625,11 +620,11 @@ test("allocation pages keep the entire portfolio searchable and support linked t
     .getByRole("link", { name: "Weights & scores", exact: true })
     .click();
   const pagination = page.getByRole("navigation", {
-    name: "allocation companies pages",
+    name: "companies pages",
   });
-  await expect(pagination).toContainText("1–6 of 9");
-  await page.getByRole("button", { name: "Next allocation companies" }).click();
-  await expect(pagination).toContainText("7–9 of 9");
+  await expect(pagination).toContainText("1–12 of 15");
+  await page.getByRole("button", { name: "Next companies" }).click();
+  await expect(pagination).toContainText("13–15 of 15");
   await page
     .getByLabel("Find a company", { exact: true })
     .fill("missing target");

@@ -5,6 +5,14 @@ import type {
   RiskPoint,
   RiskWindow,
 } from "../src/lib/portfolio-risk";
+import type {
+  PortfolioRiskAssessments,
+  RiskAssessmentRevision,
+} from "../src/lib/domain-contracts";
+import type {
+  AnalysisHistory,
+  ExposureAnalysis,
+} from "../src/lib/investor-agents";
 import { portfolioFixture } from "./fixtures/portfolio";
 
 const iso = "2026-12-04T22:00:00Z";
@@ -26,6 +34,8 @@ function fixture() {
   const tickers = ["NLI", "EVRG", "ATLS", "ORBT", "SABL", "COVE"];
   const current = [0.17, 0.155, 0.14, 0.12, 0.09, 0.075];
   const target = [0.2, 0.15, 0.17, 0.12, 0.12, 0.12];
+  const total = 1420;
+  overview.base_market_value = String(total);
   overview.companies.forEach((row, i) => {
     row.company.name = names[i];
     row.current_weight = String(current[i]);
@@ -33,9 +43,15 @@ function fixture() {
     row.allocation_gap = (target[i] - current[i]).toFixed(4);
     row.positions[0].ticker = tickers[i];
     row.positions[0].portfolio_weight = row.current_weight;
+    row.current_market_value = (total * current[i]).toFixed(2);
+    row.positions[0].base_market_value = row.current_market_value;
   });
   const fund = overview.standalone_positions[0];
   fund.portfolio_weight = "0.15";
+  fund.base_market_value = "213";
+  for (const cash of overview.cash_valuations) {
+    cash.portfolio_weight = String(Number(cash.base_market_value) / total);
+  }
   overview.snapshot!.positions = [
     ...overview.companies.flatMap(({ positions }) => positions),
     fund,
@@ -182,7 +198,166 @@ function riskData(
   };
 }
 
-async function setup(page: Page) {
+const eventSource = "https://example.com/fixture/export-controls";
+
+function savedRisks(
+  overview: ReturnType<typeof fixture>,
+): PortfolioRiskAssessments {
+  const [issuer] = overview.companies;
+  const revision: RiskAssessmentRevision = {
+    id: uid(500),
+    portfolio_id: overview.portfolio.id,
+    stream_key: "fixture-risk-review",
+    revision_number: 1,
+    contract_version: "1.0.0",
+    external_revision_id: "fixture-risk-review-1",
+    supersedes_revision_id: null,
+    author_id: "fixture-author",
+    source_id: "fixture-source",
+    source_reference: "Synthetic review",
+    authored_at: iso,
+    published_at: iso,
+    recorded_at: iso,
+    reviewer: "fixture-reviewer",
+    reviewer_note: "Synthetic acceptance",
+    accepted_at: iso,
+    baseline_status_at_accept: "CURRENT",
+    baseline_stale_acknowledged: false,
+    portfolio_state_contract_version: "1.0.0",
+    portfolio_state_fingerprint: "sha256:" + "a".repeat(64),
+    holdings_snapshot_id: overview.snapshot!.id,
+    target_revision_id: overview.target_revision!.id,
+    valuation_as_of: iso,
+    coverage_status: "PARTIAL",
+    coverage_note: "Two example issuers checked.",
+    summary: "Synthetic event review",
+    rationale: "Based on the synthetic filing evidence.",
+    content_fingerprint: "b".repeat(64),
+    findings: [
+      {
+        id: uid(501),
+        finding_key: "issuer-export-controls",
+        scope: "COMPANY",
+        company_id: issuer.company.id,
+        company_name: issuer.company.name,
+        category: "REGULATORY",
+        title: "Export controls could delay equipment shipments",
+        description:
+          "The company disclosed that some orders require export licenses.",
+        severity: "HIGH",
+        confidence: "MEDIUM",
+        status: "ACTIVE",
+        change_direction: "NEW",
+        rationale: "Licensing scope remains under review.",
+        evidence: [
+          {
+            id: uid(502),
+            source_document_id: null,
+            source_document_title: null,
+            source_document_url: null,
+            reported_fundamental_observation_id: null,
+            thesis_revision_id: null,
+            thesis_claim_id: null,
+            source_name: "Synthetic issuer filing",
+            external_identifier: "fixture-export-controls",
+            source_url: eventSource,
+            published_at: "2026-12-04",
+            excerpt: null,
+            note: null,
+          },
+        ],
+      },
+    ],
+  };
+  revision.findings.push(
+    {
+      ...revision.findings[0],
+      id: uid(503),
+      status: "RESOLVED",
+      title: "Resolved export controls",
+    },
+    {
+      ...revision.findings[0],
+      id: uid(504),
+      company_id: uid(505),
+      title: "Export controls at an exited issuer",
+    },
+  );
+  return {
+    portfolio_id: overview.portfolio.id,
+    current: [revision],
+    history: [],
+  };
+}
+
+function savedThemes(
+  overview: ReturnType<typeof fixture>,
+  includeEventEvidence: boolean,
+): AnalysisHistory<ExposureAnalysis> {
+  const holdings = overview.companies
+    .slice(0, 2)
+    .map(({ company, current_weight, positions }) => ({
+      company_id: company.id,
+      name: company.name,
+      weight: current_weight,
+      tickers: [positions[0].ticker],
+      basis: "ISSUER_STATEMENT" as const,
+      evidence: [
+        {
+          kind: "ISSUER_DISCLOSURE" as const,
+          title: "Synthetic issuer filing",
+          excerpt:
+            "Equipment and purchases may require licenses under the export rules.",
+          url: eventSource,
+          locator: "Regulation, p. 6",
+          published_on: "2026-12-04",
+          model_id: null,
+          model_revision_id: null,
+          claim_key: null,
+          relationship: "CONTEXT" as const,
+        },
+      ],
+    }));
+  return {
+    agent: "SHARED_EXPOSURES",
+    subject_id: overview.portfolio.id,
+    disposition: null,
+    latest: includeEventEvidence
+      ? {
+          id: uid(510),
+          completed_at: iso,
+          trigger: "MANUAL",
+          input_fingerprint: "c".repeat(64),
+          result: {
+            portfolio_id: overview.portfolio.id,
+            snapshot_id: overview.snapshot!.id,
+            holdings_as_of: iso,
+            valuation_as_of: iso,
+            holdings_freshness: "FRESH",
+            status: "PARTIAL",
+            holding_count: 7,
+            reviewed_count: 2,
+            standalone_count: 1,
+            limitations: ["Only two synthetic holdings have issuer evidence."],
+            coverage: [],
+            themes: [
+              {
+                key: "export-controls",
+                label: "Export controls",
+                company_count: holdings.length,
+                portfolio_weight: "0.325",
+                holdings,
+              },
+            ],
+          },
+        }
+      : null,
+    previous: null,
+    history: [],
+  };
+}
+
+async function setup(page: Page, includeEventEvidence = false) {
   const overview = fixture();
   const base = `/api/research/portfolios/${overview.portfolio.id}`;
   const requests: string[] = [];
@@ -203,14 +378,11 @@ async function setup(page: Page) {
       ),
       "/api/research/universe/score-summary": scoreData(overview),
       [base + "/overview"]: overview,
-      [base + "/agents/shared-exposures"]: {
-        agent: "SHARED_EXPOSURES",
-        subject_id: overview.portfolio.id,
-        disposition: null,
-        latest: null,
-        previous: null,
-        history: [],
-      },
+      [base + "/risk-assessments"]: savedRisks(overview),
+      [base + "/agents/shared-exposures"]: savedThemes(
+        overview,
+        includeEventEvidence,
+      ),
     };
     return Object.hasOwn(responses, url.pathname)
       ? route.fulfill({ json: responses[url.pathname] })
@@ -242,28 +414,78 @@ async function preview(page: Page, info: TestInfo, file: string) {
   });
 }
 
-test("Allocation combines signed target gaps, cash and separate company scores", async ({
+test("Allocation filters company weights and scores and combines securities and cash", async ({
   page,
 }, info) => {
   const { requests } = await setup(page);
   await page.goto("/portfolio#portfolio-allocation");
-  await expect(
-    page.getByRole("heading", { name: "Cash allocation" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Gap to target", { exact: false }).getByText("+2 pp"),
-  ).toBeVisible();
+  const standalone = page.getByRole("region", {
+    name: "Standalone securities and cash",
+    exact: true,
+  });
+  for (const text of [
+    "EUR cash",
+    "USD cash",
+    "Total cash",
+    "+2 pp",
+    "10%",
+    "12%",
+    "€92.00",
+  ]) {
+    await expect(
+      standalone.getByText(text, { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+  }
+  for (const text of [
+    "Largest strategic gaps",
+    "Cash allocation",
+    "Cash by currency",
+    "Allocation and decision provenance",
+  ]) {
+    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+  }
   const matrix = page.getByRole("region", {
     name: "Weights and company scores",
+  });
+  const table = matrix.getByRole("table", {
+    name: "Company weights and scores",
   });
   await expect(
     matrix.getByText("Higher structural risk score", { exact: false }),
   ).toBeVisible();
-  if (info.project.name === "mobile") {
-    await matrix.getByText("Company scores", { exact: true }).first().click();
-  }
-  await preview(page, info, "portfolio-allocation");
-  await matrix.getByLabel("Sort by").selectOption("RISK");
+  const companies = table.getByRole("rowheader");
+  await expect(companies.first()).toContainText("Northline Instruments");
+  await preview(page, info, "portfolio-allocation-table");
+  await table.getByRole("button", { name: "Sort by Current weight" }).click();
+  await expect(companies.first()).toContainText("Cove Energy");
+  await expect(
+    table.getByRole("columnheader", { name: /Current weight/ }),
+  ).toHaveAttribute("aria-sort", "ascending");
+  await table.getByRole("button", { name: "Filter Structural risk" }).click();
+  let filter = page.getByRole("dialog", { name: "Filter Structural risk" });
+  await expect(
+    filter.getByRole("slider", { name: "Minimum slider" }),
+  ).toBeVisible();
+  await filter.getByRole("spinbutton", { name: "Minimum" }).fill("4");
+  await filter.getByRole("button", { name: "Done" }).click();
+  await expect(companies).toHaveCount(2);
+  await expect(companies.first()).toContainText("Sable Health");
+  await table.getByRole("button", { name: "Filter Current weight" }).click();
+  filter = page.getByRole("dialog", { name: "Filter Current weight" });
+  await filter.getByRole("spinbutton", { name: /Minimum/ }).fill("10");
+  await filter.getByRole("button", { name: "Done" }).click();
+  await expect(companies).toHaveCount(1);
+  await expect(companies.first()).toContainText("Atlas Automation");
+  await matrix.getByRole("button", { name: "Reset all filters" }).click();
+  await table.getByRole("button", { name: "Filter Structural risk" }).click();
+  filter = page.getByRole("dialog", { name: "Filter Structural risk" });
+  await filter.getByRole("radio", { name: "Only missing" }).check();
+  await filter.getByRole("button", { name: "Done" }).click();
+  await expect(companies).toHaveCount(1);
+  await expect(companies.first()).toContainText("Cove Energy");
+  await matrix
+    .getByRole("button", { name: "Remove Structural risk filter" })
+    .click();
   await matrix.getByLabel("Find a company").fill("NLI");
   await expect(
     matrix.getByRole("button", {
@@ -278,6 +500,65 @@ test("Allocation combines signed target gaps, cash and separate company scores",
   expect(
     requests.some(
       (request) => request.includes("/risk?") || request.startsWith("POST"),
+    ),
+  ).toBe(false);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+});
+
+test("Risk finds saved event evidence and keeps unresolved exposure explicit", async ({
+  page,
+}, info) => {
+  const { requests } = await setup(page, true);
+  await page.goto("/portfolio#portfolio-risk");
+  const panel = page.getByRole("region", { name: "Event exposure" });
+  await expect(panel).toBeVisible();
+  expect(
+    requests.some((request) => request.endsWith("/risk-assessments")),
+  ).toBe(false);
+  await panel
+    .getByRole("searchbox", { name: "Event or keyword" })
+    .fill("export controls");
+  await panel.getByRole("button", { name: "Check exposure" }).click();
+  await expect(
+    panel.getByRole("status").filter({ hasText: "2 matches" }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText("Export controls could delay equipment shipments"),
+  ).toBeVisible();
+  await expect(panel.getByText("Current weight 17%")).toBeVisible();
+  await expect(panel.getByText("32.5% recorded theme weight")).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Synthetic issuer filing" }),
+  ).toHaveAttribute("href", eventSource);
+  await expect(panel.getByText("Resolved export controls")).toHaveCount(0);
+  await expect(
+    panel.getByText("Export controls at an exited issuer"),
+  ).toHaveCount(0);
+  await preview(page, info, "portfolio-event-exposure");
+  await panel
+    .getByRole("link", { name: "Inspect holdings and evidence" })
+    .click();
+  await expect(page).toHaveURL(/#shared-exposures$/);
+  await expect(
+    page.getByRole("region", { name: "Shared exposures", exact: true }),
+  ).toBeVisible();
+  await panel
+    .getByRole("searchbox", { name: "Event or keyword" })
+    .fill("earthquake");
+  await panel.getByRole("button", { name: "Check exposure" }).click();
+  await expect(
+    panel.getByText(/No matching evidence.*Exposure is unknown/),
+  ).toBeVisible();
+  expect(
+    requests.filter((request) => request.endsWith("/risk-assessments")),
+  ).toHaveLength(1);
+  expect(requests.every((request) => request.startsWith("GET "))).toBe(true);
+  expect(
+    requests.some(
+      (request) =>
+        request.includes("earthquake") || request.includes("export%20controls"),
     ),
   ).toBe(false);
 });

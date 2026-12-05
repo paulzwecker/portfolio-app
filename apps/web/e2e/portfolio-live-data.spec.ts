@@ -199,15 +199,17 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
   });
   if (identity.scenario === "valued") {
     await page.getByRole("link", { name: "Allocation", exact: true }).click();
-    const gaps = page.getByRole("region", { name: "Largest strategic gaps" });
+    const gaps = page.getByRole("region", {
+      name: "Weights and company scores",
+    });
     await expect(
-      gaps.getByRole("link", { name: "Synthetic Example Corporation" }),
+      gaps.getByRole("button", {
+        name: "Inspect Synthetic Example Corporation decision context",
+      }),
     ).toBeVisible();
-    await expect(
-      gaps.getByText("Gap -20.75 pp", { exact: false }),
-    ).toBeVisible();
+    await expect(gaps.getByText("-20.75 pp", { exact: true })).toBeVisible();
     await gaps.screenshot({
-      path: testInfo.outputPath("live-valued-strategic-gaps.png"),
+      path: testInfo.outputPath("live-valued-allocation-table.png"),
       scale: "css",
     });
     await page.screenshot({

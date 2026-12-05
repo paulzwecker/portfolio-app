@@ -7,6 +7,7 @@ import { PendingOrError } from "@/components/app/empty-state";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
 import { dateOnly, dateTime, formatPercent } from "@/lib/display";
+import type { Overview } from "@/lib/domain-contracts";
 import {
   isPortfolioRisk,
   riskWindows,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/portfolio-risk";
 import { companyResearchHref } from "../company/company-navigation";
 import { SharedExposures } from "../investor-agents/shared-exposures";
+import { PortfolioEventExposure } from "./portfolio-event-exposure";
 import { sortPortfolioRows, type PortfolioHoldingRow } from "./portfolio-data";
 import {
   hasRiskPoint,
@@ -93,12 +95,13 @@ function Concentration({ data }: { data: PortfolioRisk["concentration"] }) {
 }
 
 export function PortfolioRiskSection({
-  portfolioId,
+  overview,
   rows,
 }: {
-  portfolioId: string;
+  overview: Overview;
   rows: PortfolioHoldingRow[];
 }) {
+  const portfolioId = overview.portfolio.id;
   const [window, setWindow] = useState<RiskWindow>("1Y");
   const [selected, setSelected] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
@@ -318,7 +321,10 @@ export function PortfolioRiskSection({
         </Card>
         {view && <Concentration data={view.concentration} />}
       </div>
-      <SharedExposures key={portfolioId} portfolioId={portfolioId} />
+      <PortfolioEventExposure overview={overview} />
+      <div id="shared-exposures" className="scroll-mt-20">
+        <SharedExposures portfolioId={portfolioId} />
+      </div>
     </PageSection>
   );
 }

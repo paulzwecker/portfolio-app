@@ -40,6 +40,7 @@ function subscribeHash(notify: () => void) {
 function portfolioSection(hash: string) {
   if (hash === "#holdings-confirmation" || hash === "#portfolio-models")
     return "holdings";
+  if (hash === "#shared-exposures") return "risk";
   if (
     [
       "#decision-allocation",
@@ -137,7 +138,13 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         .getElementById("portfolio-rank-heading")
         ?.scrollIntoView({ block: "start" });
     }
-    if (hash === "#portfolio-performance" || hash === "#portfolio-allocation") {
+    if (
+      [
+        "#portfolio-performance",
+        "#portfolio-allocation",
+        "#shared-exposures",
+      ].includes(hash)
+    ) {
       document
         .getElementById(hash.slice(1))
         ?.scrollIntoView({ block: "start" });
@@ -198,7 +205,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
       {section === "risk" && (
-        <PortfolioRiskSection key={id} portfolioId={id} rows={rows} />
+        <PortfolioRiskSection key={id} overview={view} rows={rows} />
       )}
       {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { PendingOrError } from "@/components/app/empty-state";
 import { PageSection } from "@/components/app/page-section";
 import { AllocationComparison } from "./allocation-comparison";
-import { AllocationTargetGaps } from "../portfolio/portfolio-allocation-section";
 import { DecisionDetailDrawer } from "./decision-detail-drawer";
 import {
   allocationCompanies,
@@ -29,7 +28,7 @@ import {
   type Overview,
   type ReturnComparabilityRule,
 } from "@/lib/domain-contracts";
-import { dateTime, statusLabel } from "@/lib/display";
+import { statusLabel } from "@/lib/display";
 
 function ReturnPolicy({ rules }: { rules: ReturnComparabilityRule[] }) {
   return (
@@ -160,6 +159,13 @@ export function DecisionsWorkspace({
   const selectedOpportunity =
     allOpportunities.find((item) => item.company.id === selectedCompanyId) ??
     null;
+  const selectedIsHeld = companies.some(
+    (row) =>
+      row.company.id === selectedCompanyId &&
+      row.positions.some(
+        ({ quantity }) => quantity !== null && Number(quantity) > 0,
+      ),
+  );
   const serviceIssues = [
     rankingView.error ? "rank summary" : null,
     paceView.error ? "Execution Pace" : null,
@@ -220,15 +226,12 @@ export function DecisionsWorkspace({
       )}
 
       {section === "portfolio-allocation" && (
-        <>
-          <AllocationTargetGaps overview={overview} />
-          <AllocationComparison
-            overview={overview}
-            rows={companies}
-            scores={scoreView.data}
-            onSelect={setSelectedCompanyId}
-          />
-        </>
+        <AllocationComparison
+          overview={overview}
+          rows={companies}
+          scores={scoreView.data}
+          onSelect={setSelectedCompanyId}
+        />
       )}
 
       {section === "decision-opportunity" && (
@@ -315,55 +318,6 @@ export function DecisionsWorkspace({
           </>
         ))}
 
-      <details className="rounded-lg border bg-card p-4">
-        <summary className="cursor-pointer text-sm font-semibold">
-          Allocation and decision provenance
-        </summary>
-        <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">Holdings snapshot</dt>
-            <dd className="mt-1 break-all">
-              {overview.snapshot
-                ? `${dateTime(overview.snapshot.effective_at)} · ${statusLabel(overview.snapshot.completeness)} · ${overview.snapshot.id}`
-                : "Unavailable"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Target revision</dt>
-            <dd className="mt-1 break-all">
-              {overview.target_revision
-                ? `${dateTime(overview.target_revision.recorded_at)} · ${overview.target_revision.id}`
-                : "Unavailable"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Valuation basis</dt>
-            <dd className="mt-1">
-              {statusLabel(overview.valuation_mode)} ·{" "}
-              {dateTime(overview.valuation_as_of)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Market / FX data through</dt>
-            <dd className="mt-1">
-              {dateTime(overview.market_data_through)} /{" "}
-              {dateTime(overview.fx_data_through)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Allocation status</dt>
-            <dd className="mt-1">{statusLabel(overview.valuation_status)}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Decision history</dt>
-            <dd className="mt-1">
-              Latest rank and Execution Pace records are immutable; this page is
-              read-only.
-            </dd>
-          </div>
-        </dl>
-      </details>
-
       <DecisionDetailDrawer
         opportunity={selectedOpportunity}
         loading={
@@ -375,6 +329,11 @@ export function DecisionsWorkspace({
         momentum={
           momentumView.data?.find((row) => row.company.id === selectedCompanyId)
             ?.estimate_momentum
+        }
+        holdingEvidenceHref={
+          selectedCompanyId && selectedIsHeld
+            ? `/portfolio/${overview.portfolio.id}/decisions?company=${encodeURIComponent(selectedCompanyId)}`
+            : undefined
         }
         open={selectedOpportunity !== null}
         onOpenChange={(open) => {

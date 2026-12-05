@@ -311,15 +311,12 @@ def performance_history(
     account_only: bool = False,
 ) -> s.GainHistory | None:
     cutoff = known_at or now()
-    row = db.scalar(
-        select(PortfolioGainHistory)
-        .where(
-            PortfolioGainHistory.portfolio_id == portfolio_id,
-            PortfolioGainHistory.recorded_at <= cutoff,
-        )
-        .order_by(PortfolioGainHistory.recorded_at.desc())
-        .limit(1)
+    publication = select(PortfolioGainHistory).where(
+        PortfolioGainHistory.portfolio_id == portfolio_id
     )
+    if known_at is not None:
+        publication = publication.where(PortfolioGainHistory.recorded_at <= known_at)
+    row = db.scalar(publication.order_by(PortfolioGainHistory.recorded_at.desc()).limit(1))
     if base_currency == "EUR" and securities_basis == "transactions":
         exported = export_history(db, portfolio_id, cutoff, account_only=account_only)
         if exported is not None:

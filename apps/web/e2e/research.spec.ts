@@ -4943,14 +4943,14 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
       .first(),
   ).toBeVisible();
   await sections.getByRole("link", { name: "Allocation", exact: true }).click();
-  await expect(page.getByText("Largest strategic gaps")).toBeVisible();
+  const allocation = page.getByRole("table", {
+    name: "Company weights and scores",
+  });
   await expect(
-    page.getByRole("link", { name: "AMD", exact: true }).first(),
+    allocation.getByRole("button", { name: "Inspect AMD decision context" }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("list", { name: "Ranked allocation gaps" })
-      .getByText("Review trimming", { exact: true }),
+    allocation.getByText("Review trimming", { exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Opportunities", exact: true }).click();
   await expect(

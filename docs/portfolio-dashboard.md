@@ -46,12 +46,14 @@ The page structure and interaction rationale are recorded in
    calculations. Where a listing has multiple models, choose one in its row
    to show its metrics. Missing or inapplicable assumptions stay unavailable.
    Older Portfolio Models links open Holdings.
-3. **Allocation** shows the largest accepted target gaps, current cash versus
-   its strategic target, and a company comparison with Durability, Quality,
-   Execution and Structural Risk as separate scores. Search by company or
-   ticker, sort by gap, weight or score, and open the company drawer for its
-   evidence. Standalone securities and cash by currency are visible below the
-   matrix. A higher Structural Risk score represents more risk.
+3. **Allocation** uses the holdings table controls to sort and filter current
+   weights, accepted targets, signed gaps, allocation signals and company
+   scores. Search by company or ticker and open the company drawer for its
+   evidence and held models. A zero target remains distinct from an absent
+   target. A higher Structural Risk score represents more risk. The second
+   table shows standalone securities, cash balances by currency, and the total
+   cash weight, strategic target and signed gap. The cash target applies to the
+   total cash allocation.
    **Opportunities** compares Portfolio and Watchlist rank cohorts by valuation
    method. **Execution** ties recorded timing to the current portfolio, holdings
    snapshot and accepted targets. Record runs through the existing guarded
@@ -97,7 +99,7 @@ The page structure and interaction rationale are recorded in
      per-listing cutoff gains. Prior reports remain available for recovery.
 
 5. **Risk** shows portfolio and benchmark returns, optional holding points,
-   current concentration and the existing shared-exposure review. See the
+   current concentration, event exposure and the existing shared-exposure review. See the
    [risk measurement basis](#risk-and-return).
 6. **Confirm holdings** starts from the latest complete snapshot and lets the
    investor verify or edit exact listing quantities and cash by currency.
@@ -150,6 +152,14 @@ the existing portfolio, activity and market data. The figures refresh on read.
 Concentration groups current company positions and includes standalone securities.
 The largest five weights use total account value, including cash, as the denominator.
 Shared exposures show source-backed common business dependencies separately.
+
+Event exposure matches entered keywords against current accepted risk findings
+and saved exposure theme names for the selected portfolio. The search stays in
+the browser. Company findings include the current held weight when available.
+Saved themes include the recorded valuation date and theme weight. Weights
+describe the linked holdings. Event-specific price impact remains unassessed,
+and a search with no matching evidence leaves exposure unknown. New findings
+can appear after acceptance through the existing risk review workflow.
 
 ## Performance publication and calculation
 

@@ -24,12 +24,14 @@ export function DecisionDetailDrawer({
   loading,
   open,
   momentum,
+  holdingEvidenceHref,
   onOpenChange,
 }: {
   opportunity: DecisionOpportunity | null;
   loading: boolean;
   open: boolean;
   momentum?: EstimateMomentumSummary;
+  holdingEvidenceHref?: string;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -62,6 +64,14 @@ export function DecisionDetailDrawer({
             >
               Modeling
             </Link>
+            {holdingEvidenceHref && (
+              <Link
+                className="text-sm text-primary underline-offset-4 hover:underline"
+                href={holdingEvidenceHref}
+              >
+                Valuation and evidence
+              </Link>
+            )}
           </div>
 
           <section aria-labelledby="decision-detail-allocation">
