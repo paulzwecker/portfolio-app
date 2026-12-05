@@ -8,6 +8,10 @@ source digest and row-count readback, coverage at external cash flows, and a
 comparison with Parqet at the same valuation time.
 [Account charts and source cutoff](docs/portfolio-dashboard.md#account-history-from-a-complete-activity-export)
 
+The historical ETF release uses the guarded importer from a protected manual
+workflow. A production preview and independent readback precede the private
+activity import. [Historical ETF release](docs/market-data.md#run-the-historical-etf-import-on-protected-main)
+
 The primary Value view now plots covered securities alongside dated account valuations.
 Cash-inclusive estimates use the confirmed opening balances and recorded bookings
 supplied by the API. Securities return displays its cumulative start date. The next

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from portfolio_api.domain.models import ExternalRawPayload, Listing, PriceObservation
 from portfolio_api.external_data import ExternalDataDomain, RawProviderRecord
-from portfolio_api.historical_close_backfill import archive_record, backfill
+from portfolio_api.historical_close_backfill import RetainedArchiveMember, archive_record, backfill
 from portfolio_api.yahoo_finance import YahooFinanceProvider
 
 
@@ -120,6 +120,24 @@ def test_archive_keeps_original_member_bytes_and_source_identity(tmp_path: Path)
     assert record.payload == raw and record.source_url is None
     assert receipt["archive_member_sha256"] == hashlib.sha256(raw).hexdigest()
     assert receipt["archive_sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest()
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source/EXAMPLE.json").write_bytes(raw)
+    manifest = tmp_path / "provenance.json"
+    manifest.write_text(json.dumps(receipt))
+    retained = RetainedArchiveMember(
+        tmp_path, receipt["archive_sha256"], receipt["archive_member_sha256"]
+    )
+    same, same_receipt = retained.record(lid, "EXAMPLE")
+    assert same.payload == raw and same.source_url is None and same_receipt == receipt
+    with pytest.raises(ValueError, match="provenance differs"):
+        RetainedArchiveMember(tmp_path, "0" * 64, receipt["archive_member_sha256"]).record(
+            lid, "EXAMPLE"
+        )
+    with pytest.raises(ValueError, match="reviewed bytes"):
+        RetainedArchiveMember(tmp_path, receipt["archive_sha256"], "0" * 64).record(lid, "EXAMPLE")
+    manifest.write_text(json.dumps({**receipt, "archive_member": "source/OTHER.json"}))
+    with pytest.raises(ValueError, match="provenance differs"):
+        retained.record(lid, "EXAMPLE")
     with pytest.raises(ValueError, match="one exact"):
         archive_record(archive, lid, "DIFFERENT", None)
     with ZipFile(archive, "w") as package:
@@ -128,3 +146,69 @@ def test_archive_keeps_original_member_bytes_and_source_identity(tmp_path: Path)
         )
     with pytest.raises(ValueError, match="daily chart"):
         archive_record(archive, lid, "EXAMPLE", None)
+
+
+@pytest.mark.integration
+def test_retained_member_accepts_original_archive_review(
+    postgres_engine: Engine, tmp_path: Path
+) -> None:
+    key = ("ETR", "XEON")
+    day = date(2024, 6, 14)
+    tick = int(datetime(2024, 6, 14, 10, tzinfo=UTC).timestamp())
+    body = {
+        "meta": {
+            "symbol": "XEON.DE",
+            "currency": "EUR",
+            "exchangeName": "GER",
+            "instrumentType": "ETF",
+            "exchangeTimezoneName": "Europe/Berlin",
+            "regularMarketTime": tick,
+            "regularMarketPrice": 100,
+            "dataGranularity": "1d",
+        },
+        "timestamp": [tick],
+        "indicators": {"quote": [{"close": [100]}]},
+    }
+    raw = json.dumps({"chart": {"result": [body]}}).encode()
+    archive = tmp_path / "historical.zip"
+    origin = "https://example.test/retained.zip"
+    member = "source/XEON.DE.json"
+    with ZipFile(archive, "w") as package:
+        package.writestr(member, raw)
+    with Session(postgres_engine) as db, db.begin():
+        preview = backfill(
+            db,
+            key,
+            day,
+            day,
+            archive=archive,
+            archive_origin=origin,
+            identity_only=False,
+            reviewed=None,
+        )
+        (tmp_path / "source").mkdir()
+        (tmp_path / member).write_bytes(raw)
+        (tmp_path / "provenance.json").write_text(json.dumps(preview["archive"]))
+        retained = RetainedArchiveMember(
+            tmp_path,
+            hashlib.sha256(archive.read_bytes()).hexdigest(),
+            hashlib.sha256(raw).hexdigest(),
+        )
+        assert (
+            backfill(
+                db, key, day, day, retained_source=retained, identity_only=False, reviewed=None
+            )
+            == preview
+        )
+        for expected_status in ("APPLIED", "ALREADY_COVERED"):
+            result = backfill(
+                db,
+                key,
+                day,
+                day,
+                retained_source=retained,
+                identity_only=False,
+                reviewed=preview["review_sha256"],
+            )
+            assert result["status"] == expected_status
+        assert db.scalar(select(func.count()).select_from(ExternalRawPayload)) == 1

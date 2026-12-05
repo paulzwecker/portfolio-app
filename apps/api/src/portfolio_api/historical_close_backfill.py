@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import re
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -236,6 +237,12 @@ def archive_record(
             if package.namelist().count(member) != 1:
                 raise ValueError("Expected one exact provider response in the source archive")
             raw = package.read(member)
+    return _archive_member_record(raw, lid, symbol, archive_sha, origin)
+
+
+def _archive_member_record(
+    raw: bytes, lid: UUID, symbol: str, archive_sha: str, origin: str | None
+) -> tuple[RawProviderRecord, dict[str, str]]:
     body = json.loads(raw)
     chart = body.get("chart", {}).get("result") if isinstance(body, dict) else None
     if (
@@ -257,12 +264,40 @@ def archive_record(
     )
     return record, {
         "archive_sha256": archive_sha,
-        "archive_member": member,
+        "archive_member": f"source/{symbol}.json",
         "archive_member_sha256": record.payload_sha256,
         "archive_origin": origin or "",
         "provider_resource": "https://query1.finance.yahoo.com/v8/finance/chart/" + quote(symbol),
         "time_basis": "Retrieved from retained archive; original download instant unspecified",
     }
+
+
+@dataclass(frozen=True)
+class RetainedArchiveMember:
+    directory: Path
+    expected_archive_sha256: str
+    expected_member_sha256: str
+
+    def record(self, lid: UUID, symbol: str) -> tuple[RawProviderRecord, dict[str, str]]:
+        """Verify retained bytes against independently reviewed archive and member digests."""
+        if not re.fullmatch(r"[a-zA-Z0-9.^=_-]+", symbol):
+            raise ValueError("Invalid archive member symbol")
+        if not re.fullmatch(r"[0-9a-f]{64}", self.expected_archive_sha256):
+            raise ValueError("Invalid reviewed archive digest")
+        raw = (self.directory / "source" / f"{symbol}.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != self.expected_member_sha256:
+            raise ValueError("Retained member differs from the reviewed bytes")
+        provenance = json.loads((self.directory / "provenance.json").read_bytes())
+        if not isinstance(provenance, dict) or not isinstance(
+            provenance.get("archive_origin"), str
+        ):
+            raise ValueError("Invalid retained archive provenance")
+        record, expected = _archive_member_record(
+            raw, lid, symbol, self.expected_archive_sha256, provenance["archive_origin"] or None
+        )
+        if provenance != expected:
+            raise ValueError("Retained archive provenance differs from the reviewed source")
+        return record, expected
 
 
 def backfill(
@@ -275,7 +310,10 @@ def backfill(
     reviewed: str | None,
     archive: Path | None = None,
     archive_origin: str | None = None,
+    retained_source: RetainedArchiveMember | None = None,
 ) -> dict[str, Any]:
+    if retained_source and (identity_only or archive is not None or archive_origin is not None):
+        raise ValueError("Use one archive source for a dated backfill")
     crosswalk = None if key in FUNDS else load_yahoo_crosswalk(CROSSWALK_PATH)
     lid, mapping = lookup(db, crosswalk, *key, create=False)
     report: dict[str, Any] = {
@@ -302,10 +340,13 @@ def backfill(
             end_date=end,
             requested_at=datetime.now(UTC),
         )
+        archived = None
         if archive:
-            record, provenance = archive_record(
-                archive, lid, mapping.provider_symbol, archive_origin
-            )
+            archived = archive_record(archive, lid, mapping.provider_symbol, archive_origin)
+        elif retained_source:
+            archived = retained_source.record(lid, mapping.provider_symbol)
+        if archived is not None:
+            record, provenance = archived
             records = [record]
             report["archive"] = provenance
         else:
@@ -318,7 +359,7 @@ def backfill(
         plan = market_provider_batch_plan(query, records, normalizer)
         if not plan or plan["report"]["accepted_subjects"] != 1:
             raise ValueError("No identity-validated daily close response")
-        if archive:
+        if archived is not None:
             plan["report"]["source_archive"] = report["archive"]
         else:
             plan["batch"]["source_as_of"] = records[0].retrieved_at
@@ -366,12 +407,31 @@ def run_cli() -> None:
     parser.add_argument("--identity-only", action="store_true")
     parser.add_argument("--start-date", type=date.fromisoformat)
     parser.add_argument("--end-date", type=date.fromisoformat)
-    parser.add_argument(
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument(
         "--source-archive", type=Path, help="ZIP containing original Yahoo responses"
+    )
+    sources.add_argument(
+        "--retained-source", type=Path, help="Private directory with original bytes and provenance"
+    )
+    parser.add_argument("--expected-archive-sha256", help="Reviewed ZIP digest for retained input")
+    parser.add_argument(
+        "--expected-member-sha256", help="Reviewed member digest for retained input"
     )
     parser.add_argument("--archive-origin", help="Private source URI of the original archive")
     parser.add_argument("--apply-reviewed", metavar="REVIEW_SHA256")
     args = parser.parse_args()
+    retained = None
+    if args.retained_source:
+        if not args.expected_archive_sha256 or not args.expected_member_sha256:
+            parser.error(
+                "Retained input requires independently reviewed archive and member digests"
+            )
+        retained = RetainedArchiveMember(
+            args.retained_source, args.expected_archive_sha256, args.expected_member_sha256
+        )
+    elif args.expected_archive_sha256 or args.expected_member_sha256:
+        parser.error("Retained input digests require --retained-source")
     key = args.listing.upper().split(":")
     if len(key) != 2 or not all(key):
         parser.error("Use VENUE:TICKER")
@@ -394,6 +454,7 @@ def run_cli() -> None:
                 reviewed=args.apply_reviewed,
                 archive=args.source_archive,
                 archive_origin=args.archive_origin,
+                retained_source=retained,
             )
         print(json.dumps(result, indent=2, default=str))
     except ValueError as exc:
