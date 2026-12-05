@@ -13,7 +13,9 @@ and a column chooser. Accepted model links open the exact listing and model.
 The model columns read current decisions and accepted scenario inputs through
 the API. Verify the added columns after the web and API release.
 
-Add transaction and Transaction history have dedicated pages. Trade entry derives
+Add transaction has a dedicated page. Transaction history is a Portfolio tab
+with sortable and filterable columns and a per-transaction audit and editor.
+Trade entry derives
 the remaining value from two of quantity, gross amount and unit price. The
 settlement currency selects the account affected by the booking, while history
 keeps the original source and reviewed corrections available.

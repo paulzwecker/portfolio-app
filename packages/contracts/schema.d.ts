@@ -17251,6 +17251,8 @@ export interface components {
             draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"] | {
                 [key: string]: unknown;
             };
+            /** Effective At */
+            effective_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -17289,6 +17291,8 @@ export interface components {
         TransactionPage: {
             /** Has More */
             has_more: boolean;
+            /** History Sha256 */
+            history_sha256: string;
             /** Items */
             items: components["schemas"]["TransactionRead"][];
         };
@@ -17300,6 +17304,8 @@ export interface components {
             draft: components["schemas"]["CashBooking-Output"] | components["schemas"]["DividendBooking-Output"] | components["schemas"]["NetDividendBooking-Output"] | components["schemas"]["TradeBooking-Output"] | components["schemas"]["HistoricBooking-Output"] | {
                 [key: string]: unknown;
             };
+            /** Effective At */
+            effective_at?: string | null;
             /**
              * Id
              * Format: uuid

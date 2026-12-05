@@ -161,7 +161,7 @@ export function HoldingRow({
       <tr className={cn("border-b hover:bg-muted/20", open && "bg-muted/25")}>
         <th
           scope="row"
-          className="sticky left-0 z-[1] w-[10.25rem] min-w-[10.25rem] border-b bg-card p-0 text-left @min-[42rem]/holdings:w-[15rem]"
+          className="sticky left-0 z-[1] w-[10.25rem] min-w-[10.25rem] border-b bg-card p-0 text-left @min-[42rem]/portfolio-table:w-[15rem]"
         >
           <button
             type="button"
@@ -169,7 +169,7 @@ export function HoldingRow({
             aria-expanded={open}
             aria-controls={detailsId}
             onClick={() => setOpen(!open)}
-            className="flex min-h-14 w-full items-center gap-2 px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/holdings:px-3"
+            className="flex min-h-14 w-full items-center gap-2 px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
           >
             <ChevronDown
               className={cn(
@@ -184,7 +184,7 @@ export function HoldingRow({
                 color: ink,
                 backgroundColor: `color-mix(in srgb, ${ink} 12%, var(--card))`,
               }}
-              className={`hidden size-8 shrink-0 place-items-center rounded-full font-bold tracking-tight @min-[42rem]/holdings:grid ${mark.length > 3 ? "text-[.56rem]" : "text-[.68rem]"}`}
+              className={`hidden size-8 shrink-0 place-items-center rounded-full font-bold tracking-tight @min-[42rem]/portfolio-table:grid ${mark.length > 3 ? "text-[.56rem]" : "text-[.68rem]"}`}
             >
               {mark}
             </span>
@@ -218,7 +218,7 @@ export function HoldingRow({
             <td
               key={column.id}
               className={cn(
-                "relative border-b px-2.5 py-2 text-right text-sm whitespace-nowrap tabular-nums @min-[42rem]/holdings:px-3",
+                "relative border-b px-2.5 py-2 text-right text-sm whitespace-nowrap tabular-nums @min-[42rem]/portfolio-table:px-3",
                 raw === null && "text-muted-foreground",
                 ["value", "reviewed-return"].includes(column.id) &&
                   "font-semibold",
@@ -295,7 +295,7 @@ export function HoldingRow({
       </tr>
       <tr id={detailsId} hidden={!open}>
         <td colSpan={columns.length} className="border-b bg-muted/20 p-0">
-          <div className="sticky left-0 w-[100cqw] max-w-full space-y-4 px-3 py-4 @min-[30rem]/holdings:px-4">
+          <div className="sticky left-0 w-[100cqw] max-w-full space-y-4 px-3 py-4 @min-[30rem]/portfolio-table:px-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="min-w-0 break-words font-semibold">
                 {row.securityName}
@@ -312,7 +312,7 @@ export function HoldingRow({
                 </Link>
               )}
             </div>
-            <div className="grid gap-5 @min-[36rem]/holdings:grid-cols-2">
+            <div className="grid gap-5 @min-[36rem]/portfolio-table:grid-cols-2">
               <EvidenceGroup title="Position" rows={holdingRows} />
               <EvidenceGroup title="Market price" rows={quoteRows} />
               <div className="min-w-0">

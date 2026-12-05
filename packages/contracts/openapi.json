@@ -45294,6 +45294,18 @@
             ],
             "title": "Draft"
           },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -45404,6 +45416,11 @@
             "title": "Has More",
             "type": "boolean"
           },
+          "history_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "History Sha256",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TransactionRead"
@@ -45414,7 +45431,8 @@
         },
         "required": [
           "items",
-          "has_more"
+          "has_more",
+          "history_sha256"
         ],
         "title": "TransactionPage",
         "type": "object"
@@ -45456,6 +45474,18 @@
               }
             ],
             "title": "Draft"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
           },
           "id": {
             "format": "uuid",

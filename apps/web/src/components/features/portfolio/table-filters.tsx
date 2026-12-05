@@ -3,10 +3,23 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { filterNumber, type HoldingColumn } from "./holdings-columns";
+import { nullableNumber } from "./portfolio-data";
+
+type FilterColumn = {
+  kind: "number" | "date" | "category" | "text";
+  unit?: string;
+  multiple?: boolean;
+};
+
+function filterNumber(value: string | null, unit?: string) {
+  const number = nullableNumber(value);
+  return number === null || (unit !== "%" && unit !== "pp")
+    ? number
+    : Number((number * 100).toPrecision(15));
+}
 
 type Missing = "show" | "hide" | "only";
-export type HoldingFilter = {
+export type ColumnFilter = {
   min: string;
   max: string;
   text: string;
@@ -14,7 +27,7 @@ export type HoldingFilter = {
   missing: Missing;
 };
 
-const empty: HoldingFilter = {
+const empty: ColumnFilter = {
   min: "",
   max: "",
   text: "",
@@ -22,10 +35,10 @@ const empty: HoldingFilter = {
   missing: "show",
 };
 
-export function matchesHoldingFilter(
+export function matchesColumnFilter(
   value: string | null,
-  column: HoldingColumn,
-  filter: HoldingFilter,
+  column: FilterColumn,
+  filter: ColumnFilter,
 ) {
   if (value === null) return filter.missing !== "hide";
   if (filter.missing === "only") return false;
@@ -49,14 +62,11 @@ export function matchesHoldingFilter(
   );
 }
 
-function categoryValues(value: string, column: HoldingColumn) {
+function categoryValues(value: string, column: FilterColumn) {
   return column.multiple ? value.split(" · ") : [value];
 }
 
-export function holdingFilterLabel(
-  column: HoldingColumn,
-  filter: HoldingFilter,
-) {
+export function columnFilterLabel(column: FilterColumn, filter: ColumnFilter) {
   if (filter.missing === "only") return "Only missing";
   const suffix = column.unit
     ? column.unit === "%"
@@ -71,7 +81,7 @@ export function holdingFilterLabel(
   return "Values present";
 }
 
-export function HoldingsPopover({
+export function TablePopover({
   title,
   buttonLabel,
   trigger,
@@ -187,17 +197,17 @@ function Histogram({
   );
 }
 
-export function HoldingsFilterForm({
+export function ColumnFilterForm({
   column,
   values,
   filter,
   onApply,
   close,
 }: {
-  column: HoldingColumn;
+  column: FilterColumn;
   values: (string | null)[];
-  filter?: HoldingFilter;
-  onApply: (filter?: HoldingFilter) => void;
+  filter?: ColumnFilter;
+  onApply: (filter?: ColumnFilter) => void;
   close: () => void;
 }) {
   const [draft, setDraft] = useState(filter ?? empty);

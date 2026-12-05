@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Pencil } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { PageSection } from "@/components/app/page-section";
 import { useResearch } from "@/hooks/use-research";
 import { isActivityDraft } from "@/lib/activity-capture-contracts";
 import { dateOnly, dateTime, quantity } from "@/lib/display";
 import {
   isTransactionDetail,
-  isTransactionPage,
   transactionKinds,
   type Transaction,
   type TransactionDetail,
@@ -19,6 +18,13 @@ import {
 import { CashEffect } from "./activity-capture-receipt";
 import { TransactionEditor } from "./transaction-editor";
 import { TransactionFields } from "./transaction-fields";
+import { cn } from "@/lib/utils";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "./portfolio-table";
+import { useTransactionHistory } from "./use-transaction-history";
 
 function sourceLabel(row: Transaction) {
   if (row.source === "PARQET_EXPORT") return "Parqet export";
@@ -131,6 +137,15 @@ function TransactionInspection({
       ) : (
         <>
           <TransactionFields draft={data.draft} listing={data.listing} />
+          {data.cash_effect !== null && data.draft.currency && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Cash effect{" "}
+              <CashEffect
+                value={data.cash_effect}
+                currency={data.draft.currency}
+              />
+            </p>
+          )}
           {data.source_superseded ? (
             <p className="text-sm text-muted-foreground">
               Source superseded. This historical version is excluded from
@@ -187,182 +202,264 @@ function TransactionInspection({
   );
 }
 
-export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
-  const [offset, setOffset] = useState(0);
-  const [kind, setKind] = useState("");
-  const [active, setActive] = useState<string | null>(null);
-  const limit = 10;
-  const history = useResearch(
-    "portfolios/" +
-      portfolioId +
-      "/transactions?limit=" +
-      limit +
-      "&offset=" +
-      offset +
-      (kind ? "&kind=" + kind : ""),
-    isTransactionPage,
-  );
-  function page(value: number) {
-    setActive(null);
-    setOffset(value);
-  }
+const defaults = ["time", "type", "security", "volume", "fees", "taxes"];
+
+function security(row: Transaction) {
+  return row.listing?.ticker ?? ("isin" in row.draft ? row.draft.isin : null);
+}
+
+function cashAmount(amount: string, row: Transaction) {
+  return row.draft.currency
+    ? `${quantity(amount)} ${row.draft.currency}`
+    : quantity(amount);
+}
+
+const transactionColumns: TableColumn<Transaction>[] = [
+  {
+    id: "time",
+    label: "Time",
+    kind: "date",
+    title:
+      "Booking date and source time, when available. Filter by booking date.",
+    read: (row) => row.draft.booking_date,
+    sortValue: (row) =>
+      `${row.draft.booking_date} ${row.effective_at ? new Date(row.effective_at).toISOString() : ""}`,
+    display: (value) => dateOnly(value),
+  },
+  {
+    id: "type",
+    label: "Type",
+    kind: "category",
+    align: "left",
+    read: (row) => transactionKinds[row.draft.kind],
+  },
+  {
+    id: "security",
+    label: "Security",
+    kind: "text",
+    align: "left",
+    read: security,
+    title: "Ticker for the booked listing, or the source ISIN if unresolved.",
+  },
+  {
+    id: "volume",
+    label: "Volume",
+    kind: "number",
+    title:
+      "Gross amount where recorded, otherwise the available booked cash amount. Filter by currency to compare amounts in the same currency.",
+    read: ({ draft }) =>
+      draft.kind === "SPLIT" || draft.kind === "SECURITY_TRANSFER"
+        ? null
+        : (("gross_cash" in draft ? draft.gross_cash : null) ??
+          ("amount" in draft ? draft.amount : null) ??
+          ("net_cash" in draft ? draft.net_cash : null) ??
+          null),
+    display: cashAmount,
+  },
+  {
+    id: "fees",
+    label: "Fees",
+    kind: "number",
+    title: "Recorded fees in the booking currency.",
+    read: ({ draft }) =>
+      draft.kind === "FEE"
+        ? (draft.amount ?? null)
+        : "fees" in draft
+          ? (draft.fees ?? null)
+          : null,
+    display: cashAmount,
+  },
+  {
+    id: "taxes",
+    label: "Taxes",
+    kind: "number",
+    title: "Recorded taxes in the booking currency.",
+    read: ({ draft }) =>
+      draft.kind === "TAX"
+        ? (draft.amount ?? null)
+        : "taxes" in draft
+          ? (draft.taxes ?? null)
+          : null,
+    display: cashAmount,
+  },
+  {
+    id: "currency",
+    label: "Currency",
+    kind: "category",
+    read: ({ draft }) => draft.currency ?? null,
+  },
+];
+
+function TransactionRow({
+  row,
+  columns,
+  expanded,
+  onToggle,
+  onSaved,
+}: {
+  row: Transaction;
+  columns: TableColumn<Transaction>[];
+  expanded: boolean;
+  onToggle: () => void;
+  onSaved: () => void;
+}) {
+  const identity = security(row);
+  const title =
+    transactionKinds[row.draft.kind] + (identity ? ` · ${identity}` : "");
+  const bookingDate = dateOnly(row.draft.booking_date);
+  const detailsId = `transaction-${row.id}`;
   return (
-    <section
-      id="transaction-history"
-      aria-label="Transaction history"
-      className="scroll-mt-5 space-y-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <select
-          aria-label="Filter by transaction type"
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value);
-            page(0);
-          }}
-          className="min-h-10 rounded-lg border bg-background px-3 py-1 text-sm"
+    <>
+      <tr className={cn("hover:bg-muted/20", expanded && "bg-muted/25")}>
+        <th
+          scope="row"
+          className="sticky left-0 z-[1] w-28 min-w-28 border-b bg-card p-0 text-left @min-[42rem]/portfolio-table:w-40"
         >
-          <option value="">All types</option>
-          {Object.entries(transactionKinds).map(([v, label]) => (
-            <option key={v} value={v}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Card className="overflow-hidden">
-        {history.error ? (
-          <div className="flex flex-wrap items-center gap-3 p-4 text-sm">
-            <span role="alert">Transaction history could not be loaded.</span>
-            <Button variant="outline" size="sm" onClick={history.retry}>
-              Retry history
-            </Button>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            aria-label={`Inspect ${title}, ${bookingDate}`}
+            onClick={onToggle}
+            className="flex min-h-14 w-full items-center gap-2 whitespace-nowrap px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
+          >
+            <ChevronDown
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                expanded && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+            <span className="text-sm font-semibold tabular-nums">
+              {bookingDate}
+              {row.effective_at && (
+                <time
+                  dateTime={row.effective_at}
+                  title={dateTime(row.effective_at)}
+                  className="block text-xs font-normal text-muted-foreground"
+                >
+                  {new Date(row.effective_at).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZoneName: "short",
+                  })}
+                </time>
+              )}
+            </span>
+          </button>
+        </th>
+        {columns.slice(1).map((column) => {
+          const value = column.read(row);
+          return (
+            <td
+              key={column.id}
+              className={cn(
+                "relative border-b px-2.5 py-2 text-sm whitespace-nowrap tabular-nums @min-[42rem]/portfolio-table:px-3",
+                column.align === "left" ? "text-left" : "text-right",
+                value === null && "text-muted-foreground",
+                column.id === "volume" && "font-semibold",
+              )}
+            >
+              {value === null ? (
+                <>
+                  <span aria-hidden="true">—</span>
+                  <span className="sr-only">Unavailable</span>
+                </>
+              ) : (
+                (column.display?.(value, row) ?? value)
+              )}
+              {column.id === "type" && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {sourceLabel(row)}
+                  {row.source_superseded
+                    ? " · Superseded"
+                    : row.revision
+                      ? " · Corrected"
+                      : ""}
+                </span>
+              )}
+            </td>
+          );
+        })}
+      </tr>
+      <tr id={detailsId} hidden={!expanded}>
+        <td colSpan={columns.length} className="border-b bg-muted/20 p-0">
+          <div className="sticky left-0 w-[100cqw] max-w-full">
+            {expanded && <TransactionInspection row={row} onSaved={onSaved} />}
           </div>
-        ) : !history.data ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            Loading transactions…
-          </p>
-        ) : history.data.items.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">
-            {kind
-              ? "No transactions of this type on this page."
-              : "No transactions on this page."}
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {history.data.items.map((row) => {
-              const identity =
-                row.listing?.ticker ??
-                ("isin" in row.draft ? row.draft.isin : null);
-              const title =
-                transactionKinds[row.draft.kind] +
-                (identity ? " · " + identity : "");
-              const expanded = active === row.id;
-              return (
-                <li key={row.id}>
-                  <button
-                    type="button"
-                    className="flex w-full min-w-0 items-center gap-2 px-4 py-3 text-left hover:bg-muted/40 focus-visible:outline-ring"
-                    aria-expanded={expanded}
-                    aria-controls={
-                      expanded ? "transaction-" + row.id : undefined
-                    }
-                    aria-label={
-                      "Inspect " +
-                      title +
-                      ", " +
-                      dateOnly(row.draft.booking_date)
-                    }
-                    onClick={() => setActive(expanded ? null : row.id)}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <strong className="block truncate text-sm">
-                        {title}
-                      </strong>
-                      <span className="block text-xs text-muted-foreground">
-                        {dateOnly(row.draft.booking_date)} · {sourceLabel(row)}
-                        {row.source_superseded
-                          ? " · Source superseded"
-                          : row.revision > 0
-                            ? " · Corrected"
-                            : ""}
-                      </span>
-                    </span>
-                    {row.draft.kind === "CASH_TRANSFER" && row.draft.amount ? (
-                      <strong className="text-sm tabular-nums">
-                        {quantity(row.draft.amount)} {row.draft.currency}
-                      </strong>
-                    ) : row.draft.kind === "SECURITY_TRANSFER" &&
-                      row.draft.quantity ? (
-                      <strong className="text-sm tabular-nums">
-                        {quantity(row.draft.quantity)} shares
-                      </strong>
-                    ) : row.cash_effect !== null && row.draft.currency ? (
-                      <CashEffect
-                        value={row.cash_effect}
-                        currency={row.draft.currency}
-                      />
-                    ) : row.draft.kind === "SPLIT" && row.draft.amount ? (
-                      <strong className="text-sm">
-                        {quantity(row.draft.amount)} : 1
-                      </strong>
-                    ) : row.quantity_effect !== null ? (
-                      <strong className="text-sm">
-                        {quantity(row.quantity_effect)} shares
-                      </strong>
-                    ) : null}
-                    <ChevronRight
-                      className={
-                        "size-4 shrink-0 text-muted-foreground" +
-                        (expanded ? " rotate-90" : "")
-                      }
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {expanded && (
-                    <div id={"transaction-" + row.id}>
-                      <TransactionInspection
-                        row={row}
-                        onSaved={() =>
-                          window.dispatchEvent(
-                            new Event("portfolio:data-refreshed"),
-                          )
-                        }
-                      />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
-      {(offset > 0 || history.data?.has_more) && (
-        <nav
-          aria-label="Transaction pages"
-          className="flex items-center justify-end gap-2"
+        </td>
+      </tr>
+    </>
+  );
+}
+
+export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
+  const [active, setActive] = useState<string | null>(null);
+  const history = useTransactionHistory(portfolioId);
+  const controls = usePortfolioTable(
+    `portfolio:transaction-columns:${portfolioId}`,
+    defaults,
+    "time",
+  );
+
+  return (
+    <PageSection
+      id="portfolio-transactions"
+      title="Transaction history"
+      description={
+        history.rows
+          ? `${history.rows.length} ${history.rows.length === 1 ? "transaction" : "transactions"}`
+          : undefined
+      }
+    >
+      {history.error ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm">
+          <span role="alert">{history.error}</span>
+          <Button variant="outline" size="sm" onClick={history.retry}>
+            Retry history
+          </Button>
+        </div>
+      ) : !history.rows ? (
+        <p
+          role="status"
+          className="rounded-xl border bg-card p-4 text-sm text-muted-foreground"
         >
-          <span className="mr-auto text-xs text-muted-foreground">
-            Page {offset / limit + 1}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={offset === 0}
-            onClick={() => page(offset - limit)}
-          >
-            Newer
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!history.data?.has_more}
-            onClick={() => page(offset + limit)}
-          >
-            Older
-          </Button>
-        </nav>
+          Loading transactions…
+        </p>
+      ) : (
+        <PortfolioTable
+          controls={controls}
+          columns={transactionColumns}
+          rows={history.rows}
+          pinned="time"
+          groups={[["Transaction", undefined]]}
+          searchLabel="Find a transaction"
+          searchValues={(row) => [
+            security(row),
+            row.listing?.venue,
+            transactionKinds[row.draft.kind],
+            row.draft.currency,
+            row.draft.booking_date,
+            sourceLabel(row),
+          ]}
+          tableLabel="Portfolio transaction history"
+          paginationLabel="transactions"
+          noMatches="No matching transactions."
+          empty="No transactions recorded."
+          renderRow={(row, columns) => (
+            <TransactionRow
+              key={row.id}
+              row={row}
+              columns={columns}
+              expanded={active === row.id}
+              onToggle={() => setActive(active === row.id ? null : row.id)}
+              onSaved={() =>
+                window.dispatchEvent(new Event("portfolio:data-refreshed"))
+              }
+            />
+          )}
+        />
       )}
-    </section>
+    </PageSection>
   );
 }

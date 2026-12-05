@@ -28,7 +28,7 @@ export default function PortfolioPage() {
       }
     >
       {(portfolio) => (
-        <PortfolioWorkspace key={portfolio.id} id={portfolio.id} />
+        <PortfolioWorkspace key={portfolio.id} portfolio={portfolio} />
       )}
     </PortfolioRoute>
   );

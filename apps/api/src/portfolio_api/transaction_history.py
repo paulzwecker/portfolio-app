@@ -70,6 +70,7 @@ class TransactionRead(Contract):
     listing: c.LedgerListingRead | None
     cash_effect: FixedDecimal | None
     quantity_effect: FixedDecimal | None
+    effective_at: datetime | None = None
 
 
 class RevisionRead(Contract):
@@ -93,6 +94,7 @@ class TransactionDetail(TransactionRead):
 class TransactionPage(Contract):
     items: list[TransactionRead]
     has_more: bool
+    history_sha256: c.Digest
 
 
 class CorrectionPreview(Contract):
@@ -262,7 +264,9 @@ def _accepted(session: Session, pid: UUID, known: datetime) -> list[TransactionR
                 cash = Decimal(0)
             else:
                 qty = Decimal(0)
-            result.append(_row(pid, item.id, "LEDGER", 0, draft, listing, cash, qty))
+            row = _row(pid, item.id, "LEDGER", 0, draft, listing, cash, qty)
+            row.effective_at = item.effective_at
+            result.append(row)
     return result
 
 
@@ -433,6 +437,7 @@ def _export_history(
             ExportBooking.from_row(item),
             listings.get(item.listing_id) if item.listing_id else None,
         )
+        original.effective_at = item.effective_at
         current = original
         revisions = []
         for edit in by_id.get(item.id, []):
@@ -445,6 +450,8 @@ def _export_history(
                     draft=ExportBooking.model_validate(current.draft),
                 )
             )
+        if not revisions or revisions[-1].draft.booking_date == item.booking_date:
+            current.effective_at = item.effective_at
         result.append((item, original, current, revisions))
     return result
 
@@ -522,7 +529,11 @@ def page(session: Session, pid: UUID, limit: int, offset: int, kind: str | None)
     if kind:
         rows = [r for r in rows if field(r, "kind") == kind]
     rows.sort(key=lambda r: (field(r, "booking_date"), str(r.id)), reverse=True)
-    return TransactionPage(items=rows[offset : offset + limit], has_more=len(rows) > offset + limit)
+    return TransactionPage(
+        items=rows[offset : offset + limit],
+        has_more=len(rows) > offset + limit,
+        history_sha256=ledger._digest([[str(row.id), row.version_sha256] for row in rows]),
+    )
 
 
 def detail(session: Session, pid: UUID, tid: UUID) -> TransactionDetail:

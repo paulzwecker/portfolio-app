@@ -5,11 +5,11 @@ import {
   statusLabel,
 } from "@/lib/display";
 import type { HoldingDecision } from "@/lib/portfolio-decisions";
+import type { TableColumn } from "./portfolio-table";
 import { formatGap, type AllocationReviewRow } from "./allocation-review";
 import {
   currency,
   holdingName,
-  nullableNumber,
   type PortfolioHoldingRow,
 } from "./portfolio-data";
 
@@ -22,18 +22,7 @@ export type HoldingEntry = {
   models: Model[];
 };
 
-export type HoldingColumn = {
-  id: string;
-  label: string;
-  kind: "number" | "date" | "category" | "text";
-  read: (entry: HoldingEntry) => string | null;
-  display?: (value: string, entry: HoldingEntry) => string;
-  title?: string;
-  unit?: string;
-  signed?: boolean;
-  multiple?: boolean;
-  group?: "model";
-};
+export type HoldingColumn = TableColumn<HoldingEntry>;
 
 export function holdingsColumns(baseCurrency: string): HoldingColumn[] {
   const scenarioColumns: HoldingColumn[] = (
@@ -233,11 +222,4 @@ export function holdingCell(column: HoldingColumn, entry: HoldingEntry) {
       (column.signed && Number(value) > 0 ? "+" : "") + formatPercent(value, 2)
     );
   return value;
-}
-
-export function filterNumber(value: string | null, unit?: string) {
-  const number = nullableNumber(value);
-  return number === null || (unit !== "%" && unit !== "pp")
-    ? number
-    : Number((number * 100).toPrecision(15));
 }

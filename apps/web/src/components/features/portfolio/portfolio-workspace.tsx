@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { AttentionCenter } from "@/components/attention-center";
@@ -41,7 +41,9 @@ import {
   isUniverseModelOutputSummary,
   isUniverseRankingSummary,
   isUniverseScoreSummary,
+  type Portfolio,
 } from "@/lib/domain-contracts";
+import { ActivityHistoryPanel } from "./activity-capture-history";
 import { SharedExposures } from "../investor-agents/shared-exposures";
 
 const sections = [
@@ -50,6 +52,7 @@ const sections = [
   { key: "allocation", label: "Allocation" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
+  { key: "transactions", label: "Transaction history" },
 ] as const;
 
 function subscribeHash(notify: () => void) {
@@ -61,12 +64,62 @@ function portfolioSection(hash: string) {
   if (hash === "#holdings-confirmation" || hash === "#portfolio-models")
     return "holdings";
   if (hash === "#portfolio-rank-heading") return "decision-context";
+  if (hash === "#transaction-history") return "transactions";
   return (
     sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
   );
 }
 
-export function PortfolioWorkspace({ id }: { id: string }) {
+function PortfolioTabs({
+  section,
+}: {
+  section: ReturnType<typeof portfolioSection>;
+}) {
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = rail.current;
+    const tab = nav?.querySelector('[aria-current="page"]');
+    if (!nav || !tab) return;
+    const frame = nav.getBoundingClientRect();
+    const active = tab.getBoundingClientRect();
+    if (active.right > frame.right)
+      nav.scrollLeft += active.right - frame.right;
+    else if (active.left < frame.left)
+      nav.scrollLeft += active.left - frame.left;
+  }, [section]);
+  return (
+    <nav
+      ref={rail}
+      aria-label="Portfolio sections"
+      className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-b text-sm sm:gap-3"
+    >
+      {sections.map(({ key, label }) => (
+        <a
+          key={key}
+          href={`#portfolio-${key}`}
+          aria-current={section === key ? "page" : undefined}
+          className="shrink-0 border-b-2 border-transparent px-2 py-3 font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground sm:px-3"
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function AddTransaction({ id }: { id: string }) {
+  return (
+    <Button asChild>
+      <Link href={`/portfolio/activity?portfolio=${id}`}>
+        <Plus aria-hidden="true" />
+        Add transaction
+      </Link>
+    </Button>
+  );
+}
+
+export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
+  const { id } = portfolio;
   const hash = useSyncExternalStore(
     subscribeHash,
     () => window.location.hash,
@@ -74,7 +127,12 @@ export function PortfolioWorkspace({ id }: { id: string }) {
   );
   const section = portfolioSection(hash);
   const reviewing = section === "decision-context";
-  const state = useResearch(`portfolios/${id}/overview`, isOverview);
+  const state = useResearch(
+    `portfolios/${id}/overview`,
+    isOverview,
+    0,
+    section !== "transactions",
+  );
   const rankingView = useResearch(
     "universe/ranking-summary",
     isUniverseRankingSummary,
@@ -228,6 +286,19 @@ export function PortfolioWorkspace({ id }: { id: string }) {
     );
   const rankedHoldings = useListPage(portfolioOpportunities, id, 6);
   const rankedWatchlist = useListPage(watchlistOpportunities, id, 6);
+  if (section === "transactions")
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Portfolio"
+          demo={portfolio.is_demo}
+          actions={<AddTransaction id={id} />}
+        />
+        {portfolio.is_demo && <DemoNotice />}
+        <PortfolioTabs section={section} />
+        <ActivityHistoryPanel key={id} portfolioId={id} />
+      </div>
+    );
   if (!view) return <PendingOrError error={state.error} retry={state.retry} />;
   const rows = portfolioHoldingRows(view);
   const dashboardDataErrors = [
@@ -261,12 +332,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         }
         actions={
           <>
-            <Button asChild>
-              <Link href={`/portfolio/activity?portfolio=${id}`}>
-                <Plus aria-hidden="true" />
-                Add transaction
-              </Link>
-            </Button>
+            <AddTransaction id={id} />
             <a
               href={
                 view.holdings_authority?.source === "ACCEPTED_LEDGER"
@@ -283,27 +349,7 @@ export function PortfolioWorkspace({ id }: { id: string }) {
         }
       />
       {view.portfolio.is_demo && <DemoNotice />}
-      <nav
-        aria-label="Portfolio sections"
-        className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-b text-sm sm:gap-3"
-      >
-        {sections.map(({ key, label }) => (
-          <a
-            key={key}
-            href={`#portfolio-${key}`}
-            aria-current={section === key ? "page" : undefined}
-            className="shrink-0 border-b-2 border-transparent px-2 py-3 font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground sm:px-3"
-          >
-            {label}
-          </a>
-        ))}
-        <Link
-          href={`/portfolio/transactions?portfolio=${id}`}
-          className="shrink-0 px-2 py-3 font-medium text-muted-foreground hover:text-foreground sm:px-3"
-        >
-          Transaction history
-        </Link>
-      </nav>
+      <PortfolioTabs section={section} />
 
       {section === "overview" && (
         <PortfolioOverviewSection overview={view} rows={rows} />
