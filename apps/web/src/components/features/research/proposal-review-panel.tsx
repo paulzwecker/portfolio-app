@@ -189,16 +189,18 @@ export function ProposalReviewPanel({
   researchCandidates,
   riskCandidates,
   retry,
+  initialProposalKey,
 }: {
   modelCandidates?: GoogleSheetsSyncCandidate[];
   researchCandidates?: GoogleSheetsResearchCandidate[];
   riskCandidates?: GoogleSheetsRiskCandidate[];
   retry: () => void;
+  initialProposalKey?: string;
 }) {
   const [view, setView] = useState<"OPEN" | "HISTORY">("OPEN");
   const [lifecycle, setLifecycle] = useState("");
   const [search, setSearch] = useState("");
-  const [selectedKey, setSelectedKey] = useState("");
+  const [selectedKey, setSelectedKey] = useState(initialProposalKey ?? "");
   const [overrides, setOverrides] = useState<Record<string, Proposal>>({});
   const [reviewMessage, setReviewMessage] = useState<{
     text: string;
@@ -238,7 +240,12 @@ export function ProposalReviewPanel({
             .includes(search.trim().toLowerCase())
         );
       })
-      .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt));
+      .sort(
+        (left, right) =>
+          Number(right.key === initialProposalKey) -
+            Number(left.key === initialProposalKey) ||
+          right.recordedAt.localeCompare(left.recordedAt),
+      );
   }, [
     modelCandidates,
     researchCandidates,
@@ -248,6 +255,7 @@ export function ProposalReviewPanel({
     lifecycle,
     search,
     overrides,
+    initialProposalKey,
   ]);
 
   const pendingCount = proposals.filter((item) =>

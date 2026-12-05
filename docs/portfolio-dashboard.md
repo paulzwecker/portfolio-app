@@ -100,6 +100,13 @@ The page structure and interaction rationale are recorded in
    confirmation to the reviewed snapshot. A concurrent change prompts a fresh
    review. An identical retry returns the saved confirmation. For individual
    purchases, sales, dividends and cash movements use [Transactions](portfolio-ledger.md#capture-a-broker-transaction).
+7. **Review** brings together the earnings inbox and eligible drafts, open
+   research work, recent evidence triggers and pending proposals for current
+   holdings. Cards link to the specific listing, task or proposal in its existing
+   reviewer. Portfolio risk proposals use the selected portfolio. The holding
+   selector can scan stored source changes for that company or check an eligible
+   listing for a new earnings release. Earnings checks can save a draft for
+   review. Proposal decisions stay in their corresponding reviewer.
 
 ## Performance publication and calculation
 

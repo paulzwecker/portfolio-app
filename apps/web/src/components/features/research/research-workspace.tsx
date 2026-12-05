@@ -50,8 +50,20 @@ function asCount(value: number | undefined, failed: boolean) {
 
 export function ResearchWorkspace({
   initialView,
+  portfolioId,
+  listingId,
+  draftId,
+  taskId,
+  triggerId,
+  proposalKey,
 }: {
   initialView: ResearchView;
+  portfolioId?: string;
+  listingId?: string;
+  draftId?: string;
+  taskId?: string;
+  triggerId?: string;
+  proposalKey?: string;
 }) {
   const [workloadOpen, setWorkloadOpen] = useState(false);
   const showQueue = initialView === "queue" || workloadOpen;
@@ -64,7 +76,7 @@ export function ResearchWorkspace({
   );
   const queue = useResearch("research-queue", isResearchQueue, 0, showQueue);
   const triggers = useResearch(
-    "research-triggers?processing_state=OPEN&limit=100",
+    `research-triggers?processing_state=OPEN&limit=${triggerId ? 500 : 100}`,
     isResearchTriggerReadResult,
     0,
     showQueue,
@@ -206,7 +218,14 @@ export function ResearchWorkspace({
         )}
       </details>
 
-      {initialView === "earnings" && <EarningsInboxPanel />}
+      {initialView === "earnings" && (
+        <EarningsInboxPanel
+          key={[portfolioId, listingId, draftId].join("/")}
+          portfolioId={portfolioId}
+          listingId={listingId}
+          draftId={draftId}
+        />
+      )}
       {initialView === "pipeline" && (
         <CandidatePipelinePanel
           candidates={candidates.data}
@@ -218,6 +237,9 @@ export function ResearchWorkspace({
       {initialView === "queue" && (
         <>
           <ResearchQueuePanel
+            key={[taskId, triggerId].join("/")}
+            initialTaskId={taskId}
+            initialTriggerId={triggerId}
             queue={queue.data}
             loading={!queue.data && !queue.error}
             error={queue.error}
@@ -259,6 +281,8 @@ export function ResearchWorkspace({
             </div>
           )}
           <ProposalReviewPanel
+            key={proposalKey ?? "inbox"}
+            initialProposalKey={proposalKey}
             modelCandidates={modelProposals.data}
             researchCandidates={researchProposals.data}
             riskCandidates={riskProposals.data}

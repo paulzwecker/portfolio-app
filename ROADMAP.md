@@ -20,6 +20,11 @@ the remaining value from two of quantity, gross amount and unit price. The
 settlement currency selects the account affected by the booking, while history
 keeps the original source and reviewed corrections available.
 
+Portfolio Review brings held-company earnings, evidence signals and pending
+proposals into a linked card feed. Start a scoped evidence scan or an eligible
+earnings check from a selected holding. Existing decision tools are available
+under the feed. Verify the feed and reviewer access after release.
+
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.
 Start with reviewed issuer product and service disclosures. Preserve source

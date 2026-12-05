@@ -4953,6 +4953,9 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
       .getByText("Review trimming", { exact: true }),
   ).toBeVisible();
   await sections.getByRole("link", { name: "Review", exact: true }).click();
+  await page
+    .getByText("Investment decisions and ranking tools", { exact: true })
+    .click();
   await expect(
     page.getByText("Portfolio No run", { exact: true }).first(),
   ).toBeVisible();
@@ -5062,6 +5065,9 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   expect(savedPayload).not.toHaveProperty("effective_at");
 
   await sections.getByRole("link", { name: "Review", exact: true }).click();
+  await page
+    .getByText("Investment decisions and ranking tools", { exact: true })
+    .click();
   await page.getByText("Quality, model and decision evidence").first().click();
   await expect(page.getByText("Not assessed").first()).toBeVisible();
 

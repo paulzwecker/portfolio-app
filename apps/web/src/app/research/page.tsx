@@ -11,15 +11,35 @@ const views = new Set<ResearchView>([
   "changes",
 ]);
 
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function identity(value: string | string[] | undefined, pattern = uuid) {
+  return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
 export default async function ResearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
   const value = Array.isArray(params.view) ? params.view[0] : params.view;
   const initialView = views.has(value as ResearchView)
     ? (value as ResearchView)
     : "queue";
-  return <ResearchWorkspace initialView={initialView} />;
+  const proposal = identity(
+    params.proposal,
+    /^(MODEL|RESEARCH|RISK):[0-9a-f-]{36}$/i,
+  );
+  return (
+    <ResearchWorkspace
+      initialView={initialView}
+      portfolioId={identity(params.portfolio)}
+      listingId={identity(params.listing)}
+      draftId={identity(params.draft)}
+      taskId={identity(params.task, /^[0-9a-f]{64}$/)}
+      triggerId={identity(params.trigger)}
+      proposalKey={proposal}
+    />
+  );
 }

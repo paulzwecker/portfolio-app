@@ -58,6 +58,8 @@ export function ResearchQueuePanel({
   triggerLoading,
   triggerError,
   retryTriggers,
+  initialTaskId,
+  initialTriggerId,
 }: {
   queue?: ResearchQueue;
   loading: boolean;
@@ -67,11 +69,13 @@ export function ResearchQueuePanel({
   triggerLoading: boolean;
   triggerError?: string;
   retryTriggers: () => void;
+  initialTaskId?: string;
+  initialTriggerId?: string;
 }) {
   const [group, setGroup] = useState<WorkGroup>("ALL");
   const [lifecycle, setLifecycle] = useState("");
   const [search, setSearch] = useState("");
-  const [expandedTaskId, setExpandedTaskId] = useState("");
+  const [expandedTaskId, setExpandedTaskId] = useState(initialTaskId ?? "");
   const [scanMessage, setScanMessage] = useState("");
   const [scanError, setScanError] = useState("");
   const [scanPending, setScanPending] = useState(false);
@@ -81,21 +85,34 @@ export function ResearchQueuePanel({
   );
   const tasks = useMemo(
     () =>
-      (queue?.tasks ?? []).filter((task) => {
-        if (group !== "ALL" && groupFor(task) !== group) return false;
-        if (lifecycle && task.company.lifecycle !== lifecycle) return false;
-        return (
-          !search.trim() ||
-          (task.company.name + " " + task.title + " " + task.reason)
-            .toLowerCase()
-            .includes(search.trim().toLowerCase())
-        );
-      }),
-    [queue?.tasks, group, lifecycle, search],
+      (queue?.tasks ?? [])
+        .filter((task) => {
+          if (group !== "ALL" && groupFor(task) !== group) return false;
+          if (lifecycle && task.company.lifecycle !== lifecycle) return false;
+          return (
+            !search.trim() ||
+            (task.company.name + " " + task.title + " " + task.reason)
+              .toLowerCase()
+              .includes(search.trim().toLowerCase())
+          );
+        })
+        .sort(
+          (a, b) =>
+            Number(b.task_id === initialTaskId) -
+            Number(a.task_id === initialTaskId),
+        ),
+    [queue?.tasks, group, lifecycle, search, initialTaskId],
   );
 
   const workPage = useListPage(tasks, [group, lifecycle, search].join("|"));
-  const triggerPage = useListPage(triggers?.triggers ?? [], "", 4);
+  const triggerPage = useListPage(
+    (triggers?.triggers ?? []).toSorted(
+      (a, b) =>
+        Number(b.id === initialTriggerId) - Number(a.id === initialTriggerId),
+    ),
+    initialTriggerId ?? "",
+    4,
+  );
   return (
     <section aria-labelledby="research-queue-heading" className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -236,7 +253,11 @@ export function ResearchQueuePanel({
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <section aria-labelledby="trigger-history-heading">
+        <section
+          id="research-source-triggers"
+          aria-labelledby="trigger-history-heading"
+          className="scroll-mt-20"
+        >
           <h3
             id="trigger-history-heading"
             className="mb-2 text-sm font-semibold"
