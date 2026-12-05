@@ -777,7 +777,11 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
   await tabs
     .getByRole("link", { name: "Holdings", exact: true })
-    .evaluate((link) => link.click());
+    .evaluate((link) => {
+      if (!(link instanceof HTMLAnchorElement))
+        throw new Error("Missing Holdings link");
+      link.click();
+    });
   await tabs.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(compare).toHaveAttribute("aria-pressed", "true");
   await expect(
