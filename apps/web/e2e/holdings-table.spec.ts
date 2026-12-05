@@ -83,6 +83,13 @@ test("holding headers filter by value type and open the exact accepted model", a
     await expect(value).toBeVisible();
     const bounds = await value.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+    await expect
+      .poll(() =>
+        page
+          .getByRole("searchbox", { name: "Find a position" })
+          .evaluate((input) => input.clientWidth),
+      )
+      .toBeGreaterThan(160);
     await page.getByRole("button", { name: "Full table" }).click();
   }
   await expect(table.getByRole("link", { name: model.name })).toHaveAttribute(

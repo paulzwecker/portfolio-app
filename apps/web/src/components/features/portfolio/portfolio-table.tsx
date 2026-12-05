@@ -255,8 +255,21 @@ export function PortfolioTable<Row>({
       ref={frame}
       className="@container/portfolio-table min-w-0 overflow-hidden rounded-xl border bg-card"
     >
-      <div className="flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3">
-        <div className="relative min-w-0 max-w-md flex-1">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3",
+          mobileSummary && narrow && fullTable && "flex-wrap",
+        )}
+      >
+        <div
+          className={cn(
+            "relative min-w-0 max-w-md flex-1",
+            mobileSummary &&
+              narrow &&
+              fullTable &&
+              "max-w-none flex-[1_1_100%]",
+          )}
+        >
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -299,11 +312,14 @@ export function PortfolioTable<Row>({
               <Columns3 aria-hidden="true" /> Columns
             </>
           }
-          triggerClassName={buttonVariants({
-            variant: "outline",
-            size: "sm",
-            className: "h-9",
-          })}
+          triggerClassName={cn(
+            buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "h-9",
+            }),
+            compact && "hidden",
+          )}
         >
           {(close) => (
             <>
