@@ -98,23 +98,25 @@ test("company finder resolves canonical companies and preserves company context"
   ).toBe(true);
 });
 
-test("Decisions navigation opens its dedicated read-only workspace", async ({
+test("the legacy Decisions route leads to Portfolio Allocation", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
   await page.goto("/decisions");
-  await expect(page).toHaveURL(/\/decisions$/);
+  await expect(page).toHaveURL(/\/portfolio#portfolio-allocation$/);
   await expect(
-    page.getByRole("heading", { name: "Decisions", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "Portfolio", exact: true, level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "No portfolio decision context" }),
+    page.getByRole("heading", { name: "No portfolio yet" }),
   ).toBeVisible();
   if (testInfo.project.name === "mobile") {
     await page.getByRole("button", { name: "Menu" }).click();
-    await expect(page.getByRole("link", { name: "Decisions" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Decisions", exact: true }),
+    ).toHaveCount(0);
   }
 });
 

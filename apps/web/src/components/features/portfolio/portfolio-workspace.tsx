@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { DemoNotice } from "@/components/app/demo-notice";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
-import { PortfolioAllocationSection } from "@/components/features/portfolio/portfolio-allocation-section";
+import { DecisionsWorkspace } from "@/components/features/decisions/decisions-workspace";
 import { PortfolioPerformanceSection } from "./portfolio-performance-section";
 import { PortfolioHoldingsSection } from "@/components/features/portfolio/portfolio-holdings-section";
 import { PortfolioOverviewSection } from "@/components/features/portfolio/portfolio-overview-section";
@@ -19,10 +19,9 @@ import {
 } from "@/components/features/portfolio/portfolio-data";
 import { useResearch } from "@/hooks/use-research";
 import { isOverview, type Portfolio } from "@/lib/domain-contracts";
-import { InvestmentDecisionTools } from "./investment-decision-tools";
 import { PortfolioReviewSection } from "./portfolio-review-section";
 import { ActivityHistoryPanel } from "./activity-capture-history";
-import { SharedExposures } from "../investor-agents/shared-exposures";
+import { PortfolioRiskSection } from "./portfolio-risk-section";
 
 const sections = [
   { key: "overview", label: "Overview" },
@@ -41,7 +40,15 @@ function subscribeHash(notify: () => void) {
 function portfolioSection(hash: string) {
   if (hash === "#holdings-confirmation" || hash === "#portfolio-models")
     return "holdings";
-  if (hash === "#portfolio-rank-heading") return "decision-context";
+  if (
+    [
+      "#decision-allocation",
+      "#decision-opportunity",
+      "#decision-execution",
+      "#portfolio-rank-heading",
+    ].includes(hash)
+  )
+    return "allocation";
   if (hash === "#transaction-history") return "transactions";
   return (
     sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
@@ -191,9 +198,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
       {section === "risk" && (
-        <div id="portfolio-risk">
-          <SharedExposures key={id} portfolioId={id} />
-        </div>
+        <PortfolioRiskSection key={id} portfolioId={id} rows={rows} />
       )}
       {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />
@@ -203,6 +208,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <PortfolioHoldingsSection
           overview={view}
           rows={rows}
+          active={section === "holdings"}
           onConfirmed={() => {
             setConfirmationMessage(
               "Holdings confirmed. Refreshing your portfolio.",
@@ -217,19 +223,10 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         )}
       </div>
       {section === "allocation" && (
-        <PortfolioAllocationSection overview={view} />
+        <DecisionsWorkspace overview={view} hash={hash} />
       )}
 
-      {reviewing && (
-        <>
-          <PortfolioReviewSection portfolioId={id} rows={rows} />
-          <InvestmentDecisionTools
-            key={hash === "#portfolio-rank-heading" ? "ranking" : "review"}
-            overview={view}
-            initiallyOpen={hash === "#portfolio-rank-heading"}
-          />
-        </>
-      )}
+      {reviewing && <PortfolioReviewSection portfolioId={id} rows={rows} />}
     </div>
   );
 }

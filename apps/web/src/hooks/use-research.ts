@@ -28,7 +28,7 @@ export function useResearch<T>(
         });
       },
       path.endsWith("/decisions") ||
-        path.split("?")[0].endsWith("/gain-history")
+        /\/(?:gain-history|risk)$/.test(path.split("?")[0])
         ? 35_000
         : 10_000,
     );

@@ -31,14 +31,7 @@ const mainItems = [
         "/portfolio/ledger",
         "/portfolio/activity",
         "/portfolio/transactions",
-      ].includes(path),
-  },
-  {
-    href: "/decisions",
-    label: "Decisions",
-    icon: ClipboardList,
-    match: (path: string) =>
-      path === "/decisions" || /^\/portfolio\/[^/]+\/decisions$/.test(path),
+      ].includes(path) || /^\/portfolio\/[^/]+\/decisions$/.test(path),
   },
 ];
 

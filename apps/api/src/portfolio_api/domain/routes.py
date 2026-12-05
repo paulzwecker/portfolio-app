@@ -85,6 +85,7 @@ from portfolio_api.domain.models import (
     ScoreDimension,
     SourceDocument,
     SourceDocumentType,
+    now,
 )
 from portfolio_api.execution_pace import create_execution_pace_run
 from portfolio_api.expected_return_attribution import company_expected_return_attribution
@@ -129,6 +130,7 @@ from portfolio_api.market_expectations import MarketExpectationsResult
 from portfolio_api.model_migration_status import company_model_migration_status
 from portfolio_api.portfolio_decisions import HoldingDecision, portfolio_decisions
 from portfolio_api.portfolio_exposures import portfolio_exposures
+from portfolio_api.portfolio_risk import PortfolioRiskRead, RiskWindow, portfolio_risk
 from portfolio_api.portfolio_sheet_sync import (
     PortfolioSheetPublishError,
     publish_portfolio_state,
@@ -2779,6 +2781,13 @@ def get_portfolio_decisions(
     db: LedgerDb,
 ) -> list[HoldingDecision]:
     return portfolio_decisions(db, portfolio_id)
+
+
+@router.get("/portfolios/{portfolio_id}/risk", response_model=PortfolioRiskRead)
+def get_portfolio_risk(
+    portfolio_id: UUID, db: LedgerDb, window: RiskWindow = "1Y"
+) -> PortfolioRiskRead:
+    return portfolio_risk(db, portfolio_id, window, now())
 
 
 @router.get("/portfolios/{portfolio_id}/overview", response_model=s.PortfolioOverview)

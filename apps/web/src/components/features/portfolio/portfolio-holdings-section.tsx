@@ -26,10 +26,12 @@ export function PortfolioHoldingsSection({
   overview,
   rows,
   onConfirmed,
+  active = true,
 }: {
   overview: Overview;
   rows: PortfolioHoldingRow[];
   onConfirmed: () => void;
+  active?: boolean;
 }) {
   const controls = usePortfolioTable(
     `portfolio:holdings-columns:${overview.portfolio.id}`,
@@ -43,6 +45,7 @@ export function PortfolioHoldingsSection({
     [overview.valuation_currency],
   );
   const needsModels =
+    active &&
     rows.some(({ companyId }) => companyId !== null) &&
     columns.some(
       ({ id, group }) =>

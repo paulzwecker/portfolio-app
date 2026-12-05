@@ -189,7 +189,9 @@ def _confirmed_positions(
     }
 
 
-def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHistory | None:
+def export_history(
+    db: Session, portfolio_id: UUID, known: datetime, *, account_only: bool = False
+) -> s.GainHistory | None:
     from portfolio_api.export_shadow_benchmark import export_shadow_history
     from portfolio_api.parqet_import import latest_export
 
@@ -301,7 +303,8 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
     settlement_days = {
         r.day for events in security_events.values() for r in events if r.kind != "SPLIT"
     }
-    append_security_points(history, totals, settlement_days)
+    if not account_only:
+        append_security_points(history, totals, settlement_days)
     account_marks: list[PeriodMark] = []
     shadow_marks: list[PeriodMark] = []
     history.account_points = account_points(
@@ -311,7 +314,7 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
         first,
         through,
         cash_account_tracked=cash_account_tracked,
-        marks=account_marks,
+        marks=None if account_only else account_marks,
     )
     if not cash_account_tracked:
         history.account_coverage_issues.append(
@@ -325,6 +328,8 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
         history.account_coverage_issues.append(
             "Since-inception return needs complete valuations at external cash-flow boundaries."
         )
+    if account_only:
+        return history
     if cash_account_tracked:
         history.shadow_benchmark = export_shadow_history(
             db, portfolio_id, bookings, actions, rates, first, through, known, marks=shadow_marks

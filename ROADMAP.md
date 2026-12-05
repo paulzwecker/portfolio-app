@@ -25,8 +25,15 @@ proposals into a linked card feed. Start a scoped evidence scan or an eligible
 earnings check from a selected holding. Run a price analysis on its exact
 accepted model or a shared exposure review on the selected portfolio. Links open
 the saved result in Valuation or Risk. A company with an eligible SEC worker can
-request a source refresh. Existing decision tools are available under the feed.
+request a source refresh. Ranking and timing tools live in Allocation.
 Verify the feed, action results and reviewer access after release.
+
+Allocation combines signed target gaps, cash versus target and the four independent
+company scores. Opportunities and Execution live within Allocation, with legacy
+Decisions links routing to the matching view. Risk adds concentration and an
+interactive comparison of weekly EUR returns for the account, SPYY and current
+listings. Review source coverage and the official €STR series after the API release.
+[Allocation and risk](docs/portfolio-dashboard.md#risk-and-return)
 
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.

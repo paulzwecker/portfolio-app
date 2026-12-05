@@ -1,49 +1,27 @@
 "use client";
 
-import { Card, CardContent } from "@/components/ui/card";
-import { PageHeader } from "@/components/app/page-header";
-import { PendingOrError } from "@/components/app/empty-state";
-import { DecisionsWorkspace } from "@/components/features/decisions/decisions-workspace";
-import { useResearch } from "@/hooks/use-research";
-import { isPortfolios } from "@/lib/domain-contracts";
+import { useEffect } from "react";
 
 export default function DecisionsPage() {
-  const state = useResearch("portfolios", isPortfolios);
+  useEffect(() => {
+    const { hash, search } = window.location;
+    const destination =
+      hash === "#decision-opportunity" ||
+      hash === "#decision-execution" ||
+      hash === "#portfolio-rank-heading"
+        ? hash
+        : "#portfolio-allocation";
+    const portfolio = new URLSearchParams(search).getAll("portfolio");
+    const query =
+      portfolio.length === 1
+        ? "?" + new URLSearchParams({ portfolio: portfolio[0] })
+        : "";
+    window.location.replace("/portfolio" + query + destination);
+  }, []);
 
-  if (!state.data) {
-    return (
-      <>
-        <PageHeader
-          title="Decisions"
-          description="Review strategic allocation, comparable opportunity context, and recorded execution timing."
-        />
-        <PendingOrError error={state.error} retry={state.retry} />
-      </>
-    );
-  }
-
-  if (state.data.length === 0) {
-    return (
-      <>
-        <PageHeader
-          title="Decisions"
-          description="Review strategic allocation, comparable opportunity context, and recorded execution timing."
-        />
-        <Card>
-          <CardContent className="py-10">
-            <h2 className="text-lg font-medium">
-              No portfolio decision context
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              No canonical portfolio has been returned. Create or restore the
-              portfolio through the documented application workflow; the
-              Decisions workspace does not seed example investment data.
-            </p>
-          </CardContent>
-        </Card>
-      </>
-    );
-  }
-
-  return <DecisionsWorkspace id={state.data[0].id} />;
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      Opening Portfolio allocation…
+    </p>
+  );
 }

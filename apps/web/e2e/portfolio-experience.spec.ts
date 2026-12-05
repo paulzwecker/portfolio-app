@@ -305,7 +305,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   ).toHaveCount(12);
   await sections.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Current composition" }),
+    page.getByRole("heading", { name: "Weights and company scores" }),
   ).toBeVisible();
   await page.goBack();
   await expect(

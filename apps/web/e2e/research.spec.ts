@@ -4952,21 +4952,13 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
       .getByRole("list", { name: "Ranked allocation gaps" })
       .getByText("Review trimming", { exact: true }),
   ).toBeVisible();
-  await sections.getByRole("link", { name: "Review", exact: true }).click();
-  await page
-    .getByText("Investment decisions and ranking tools", { exact: true })
-    .click();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
   await expect(
-    page.getByText("Portfolio No run", { exact: true }).first(),
+    page.getByRole("heading", { name: "Portfolio Rank", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("NO MAPPING", { exact: true }).first(),
-  ).toBeVisible();
-  await expect(
-    page.getByText("NO MODEL", { exact: false }).first(),
-  ).toBeVisible();
-  await expect(page.getByText("Needs attention")).toBeVisible();
-  await expect(page.getByText("Model revision 2")).toBeVisible();
+    page.getByRole("link", { name: "Attention center" }),
+  ).toHaveAttribute("href", "/attention");
   await page.getByText("Record a new analytical review").click();
   await expect(
     page.getByRole("button", { name: "Record Portfolio Rank" }),
@@ -5064,12 +5056,14 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
   expect(savedPayload).not.toHaveProperty("actor");
   expect(savedPayload).not.toHaveProperty("effective_at");
 
-  await sections.getByRole("link", { name: "Review", exact: true }).click();
-  await page
-    .getByText("Investment decisions and ranking tools", { exact: true })
-    .click();
-  await page.getByText("Quality, model and decision evidence").first().click();
-  await expect(page.getByText("Not assessed").first()).toBeVisible();
+  await sections.getByRole("link", { name: "Allocation", exact: true }).click();
+  await page.getByRole("link", { name: "Opportunities", exact: true }).click();
+  await expect(
+    page
+      .getByText("Not assessed", { exact: false })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 
   await page.getByText("Record a new analytical review").click();
   await expect(

@@ -455,7 +455,9 @@ def overview(
             ),
             Decimal(0),
         ) + sum(cash_values, Decimal(0))
+    cash_weight = None
     if total is not None and total > 0:
+        cash_weight = sum(cash_values, Decimal(0)) / total
         for holding_context in all_positions:
             holding_context.portfolio_weight = (
                 holding_context.base_market_value / total
@@ -549,6 +551,10 @@ def overview(
         ),
         base_market_value=total,
         valuation_currency=item.base_currency,
+        current_cash_weight=cash_weight,
+        cash_allocation_gap=target_view.strategic_cash_weight - cash_weight
+        if target_view is not None and cash_weight is not None
+        else None,
         cash_valuations=cash_valuations,
         valuation_gaps=valuation_gaps,
     )
