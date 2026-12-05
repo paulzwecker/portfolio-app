@@ -22,6 +22,8 @@ type Props<R> = {
   question: string;
   path: string;
   validate: (v: unknown) => v is AnalysisHistory<R>;
+  matchesResult?: (result: R) => boolean;
+  detailsLink?: { href: string; label: string };
   children: (run: AnalysisRun<R>, previous: AnalysisRun<R> | null) => ReactNode;
 };
 
@@ -31,6 +33,8 @@ export function AnalystPanel<R>({
   question,
   path,
   validate,
+  matchesResult,
+  detailsLink,
   children,
 }: Props<R>) {
   const state = useResearch(path, validate, 60_000);
@@ -49,6 +53,9 @@ export function AnalystPanel<R>({
         Date.parse(read.latest.completed_at))
       ? saved
       : (read ?? saved);
+  const latest = data?.latest;
+  const compactResultMatches =
+    latest && (!matchesResult || matchesResult(latest.result));
 
   async function run() {
     if (sending.current) return;
@@ -75,7 +82,12 @@ export function AnalystPanel<R>({
         );
       }
       const result: unknown = await response.json();
-      if (!validate(result) || result.subject_id !== subject || !result.latest)
+      if (
+        !validate(result) ||
+        result.subject_id !== subject ||
+        !result.latest ||
+        (matchesResult && !matchesResult(result.latest.result))
+      )
         throw new Error(
           "The completed run could not be verified. Refresh the run history.",
         );
@@ -100,15 +112,28 @@ export function AnalystPanel<R>({
   return (
     <section
       aria-label={title}
-      className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5"
+      className={
+        detailsLink
+          ? "min-w-0 space-y-2 border-t pt-3"
+          : "min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5"
+      }
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+          <h3
+            className={
+              detailsLink
+                ? "text-sm font-semibold"
+                : "text-xl font-semibold tracking-tight"
+            }
+          >
+            {title}
+          </h3>
           <p className="mt-1 text-sm text-muted-foreground">{question}</p>
         </div>
         <Button
           type="button"
+          variant={detailsLink ? "outline" : "default"}
           disabled={busy || (!data && !state.error)}
           onClick={run}
         >
@@ -142,20 +167,37 @@ export function AnalystPanel<R>({
       {(!data || state.error) && (
         <PendingOrError error={state.error} retry={state.retry} />
       )}
-      {data && !data.latest && (
+      {!detailsLink && data && !latest && (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           No analysis has been recorded yet. The first run enrolls this analysis
           for updates when inputs change.
         </p>
       )}
-      {data?.latest && (
+      {detailsLink && latest && (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {compactResultMatches ? (
+            <>
+              <span>Last run {dateTime(latest.completed_at)}</span>
+              <a
+                className="font-medium text-primary underline-offset-4 hover:underline"
+                href={detailsLink.href}
+              >
+                {detailsLink.label}
+              </a>
+            </>
+          ) : (
+            "The saved analysis does not match the selected listing."
+          )}
+        </p>
+      )}
+      {!detailsLink && latest && (
         <>
           <p className="border-t pt-3 text-xs text-muted-foreground">
-            Last run {dateTime(data.latest.completed_at)} ·{" "}
-            {triggerLabel(data.latest.trigger)}
+            Last run {dateTime(latest.completed_at)} ·{" "}
+            {triggerLabel(latest.trigger)}
           </p>
-          {children(data.latest, data.previous)}
-          {data.history.length > 0 && (
+          {children(latest, data?.previous ?? null)}
+          {data && data.history.length > 0 && (
             <details className="border-t pt-3 text-sm">
               <summary className="cursor-pointer font-semibold">
                 Run history

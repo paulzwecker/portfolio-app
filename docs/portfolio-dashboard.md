@@ -106,7 +106,12 @@ The page structure and interaction rationale are recorded in
    reviewer. Portfolio risk proposals use the selected portfolio. The holding
    selector can scan stored source changes for that company or check an eligible
    listing for a new earnings release. Earnings checks can save a draft for
-   review. Proposal decisions stay in their corresponding reviewer.
+   review. Analyze current price runs for a supported accepted model of the exact
+   listing. Choose the model when more than one is eligible. The saved analysis
+   opens in the model's Valuation workspace. SEC refresh actions appear when
+   that company is eligible and the existing worker can execute requests.
+   Review portfolio exposures runs for the selected portfolio and opens the
+   saved analysis in Risk. Proposal decisions stay in their corresponding reviewer.
 
 ## Performance publication and calculation
 

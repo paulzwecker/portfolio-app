@@ -25,6 +25,37 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   const triggerId = "30000000-0000-4000-8000-000000000003";
   const draftId = "30000000-0000-4000-8000-000000000004";
   const modelId = "30000000-0000-4000-8000-000000000005";
+  const analysisModel = {
+    id: "30000000-0000-4000-8000-000000000020",
+    revision_id: "30000000-0000-4000-8000-000000000021",
+    name: "Northline cash-flow model",
+    listing: `${listing.venue}:${listing.ticker}`,
+    listing_id: listing.listing_id,
+    model_type: "UFCF_DCF_10Y_FADE",
+    currency: listing.currency,
+    price: "50",
+    price_date: time,
+    price_status: "FRESH",
+    fair_value: "52",
+    return_label: "Enterprise IRR",
+    modeled_return: "0.15",
+    hurdle_met: null,
+    review_date: null,
+  };
+  const otherModel = {
+    ...analysisModel,
+    id: "30000000-0000-4000-8000-000000000022",
+    name: "Northline alternative cash-flow model",
+  };
+  const analystPath = `/api/research/financial-models/${analysisModel.id}/agents/market-expectations`;
+  const analysisResult = {
+    agent: "MARKET_EXPECTATIONS",
+    subject_id: analysisModel.id,
+    disposition: null,
+    latest: null,
+    previous: null,
+    history: [],
+  };
   const source = "https://www.sec.gov/Archives/edgar/data/1234567/example.htm";
   const listingName = `${listing.venue}:${listing.ticker}`;
   const issuerRow = {
@@ -235,11 +266,64 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
             triggers: [estimate],
           },
         });
+      if (pathname === analystPath)
+        return r.fulfill({
+          json: {
+            ...analysisResult,
+            disposition: "CREATED",
+            latest: {
+              id: analysisModel.revision_id,
+              trigger: "MANUAL",
+              completed_at: time,
+              input_fingerprint: "1".repeat(64),
+              result: {
+                model_id: analysisModel.id,
+                model_name: analysisModel.name,
+                model_type: analysisModel.model_type,
+                revision_id: analysisModel.revision_id,
+                company_id: issuer.company.id,
+                listing_id: listing.listing_id,
+                currency: analysisModel.currency,
+                methodology: "UFCF_DCF_10Y_FADE",
+                return_basis: "ENTERPRISE",
+                required_return: "0.15",
+                accepted_return: "0.14",
+                market_price: null,
+                status: "PARTIAL",
+                reason: "Synthetic partial result.",
+                drivers: [],
+                evidence: [],
+              },
+            },
+          },
+        });
       return r.fulfill({ status: 405, json: {} });
     }
     const responses: Record<string, unknown> = {
       "/api/research/portfolios": [overview.portfolio],
       [base + "/overview"]: overview,
+      [base + "/decisions"]: [
+        {
+          company_id: issuer.company.id,
+          name: issuer.company.name,
+          actual_weight: "0.10",
+          target_weight: null,
+          gap: null,
+          reasons: [],
+          models: [
+            analysisModel,
+            otherModel,
+            {
+              ...analysisModel,
+              id: "30000000-0000-4000-8000-000000000023",
+              listing_id: merchant.positions[0].listing_id,
+              name: "Other listing model",
+            },
+          ],
+          positions: [],
+        },
+      ],
+      [analystPath]: analysisResult,
       [base + "/earnings-inbox"]: earnings,
       [base + "/earnings-inbox/drafts"]: drafted
         ? [
@@ -367,17 +451,41 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     actions.getByRole("button", { name: "Check earnings" }),
   ).toBeDisabled();
   await actions.getByRole("button", { name: "Scan evidence" }).click();
-  await expect(actions.getByRole("status")).toContainText(
-    "Evergreen Commerce · 0 new signals · 1 already recorded.",
-  );
+  await expect(
+    actions.getByText(
+      "Evergreen Commerce · 0 new signals · 1 already recorded.",
+    ),
+  ).toBeVisible();
   await actions.getByLabel("Holding").selectOption(listing.listing_id);
   await actions.getByRole("button", { name: "Check earnings" }).click();
-  await expect(actions.getByRole("status")).toContainText(
-    "1 new earnings draft ready for review.",
+  await expect(
+    actions.getByText("1 new earnings draft ready for review.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const models = actions.getByLabel("Model for price analysis");
+  await expect(models.getByRole("option")).toHaveCount(3);
+  await expect(
+    actions.getByRole("button", { name: "Analyze current price" }),
+  ).toHaveCount(0);
+  await models.selectOption(analysisModel.id);
+  const analyze = actions.getByRole("button", {
+    name: "Analyze current price",
+  });
+  await expect(analyze).toBeEnabled();
+  expect(writes).toHaveLength(2);
+  await analyze.click();
+  await expect(actions.getByText("Analysis complete.")).toBeVisible();
+  await expect(
+    actions.getByRole("link", { name: "View price analysis" }),
+  ).toHaveAttribute(
+    "href",
+    `/company/${issuer.company.id}?view=valuation&model=${analysisModel.id}&listing=${listing.listing_id}&from=portfolio&desk=market-expectations`,
   );
   expect(writes).toEqual([
     `/api/research/research-triggers/refresh?company_id=${merchant.company.id}&lookback_days=30`,
     base + "/earnings-inbox/check/" + listing.listing_id,
+    analystPath,
   ]);
 
   await feed.getByRole("button", { name: "All", exact: true }).click();
@@ -433,5 +541,5 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   await expect(
     page.getByRole("button", { name: "Close review", exact: true }),
   ).toBeVisible();
-  expect(writes).toHaveLength(2);
+  expect(writes).toHaveLength(3);
 });

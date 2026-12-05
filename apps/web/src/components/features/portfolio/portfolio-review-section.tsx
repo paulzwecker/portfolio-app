@@ -33,6 +33,9 @@ import {
   type EarningsInbox,
 } from "@/lib/earnings-inbox";
 import { cn } from "@/lib/utils";
+import { SharedExposures } from "../investor-agents/shared-exposures";
+import { CompanyRefreshAction } from "../operations/company-refresh-action";
+import { HoldingPriceAnalysis } from "./portfolio-review-price-analysis";
 import {
   earningsReviewHref,
   isSheetModelReviews,
@@ -307,7 +310,52 @@ function HoldingReviewActions({
             )}
           </div>
         )}
+        {holding?.companyId && (
+          <>
+            <HoldingPriceAnalysis
+              key={holding.listingId}
+              portfolioId={portfolioId}
+              companyId={holding.companyId}
+              listingId={holding.listingId}
+            />
+            <CompanyRefreshAction
+              key={holding.companyId}
+              companyId={holding.companyId}
+              secOnly
+              workerOnly
+            />
+          </>
+        )}
       </section>
+    </details>
+  );
+}
+
+function PortfolioReviewActions({ portfolioId }: { portfolioId: string }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      className="group/actions rounded-xl border bg-card"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3.5 font-semibold hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <Shield className="size-4 text-primary" aria-hidden="true" />
+        Review portfolio exposures
+        <ChevronDown
+          className="ml-auto size-4 text-muted-foreground group-open/actions:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      {opened && (
+        <div className="px-4 pb-4">
+          <SharedExposures
+            portfolioId={portfolioId}
+            detailsHref={`/portfolio?portfolio=${encodeURIComponent(portfolioId)}#portfolio-risk`}
+          />
+        </div>
+      )}
     </details>
   );
 }
@@ -386,19 +434,22 @@ export function PortfolioReviewSection({
       title="Review"
       contentClassName="space-y-5"
     >
-      <HoldingReviewActions
-        portfolioId={portfolioId}
-        holdings={holdings}
-        inbox={earnings.data}
-        onScanned={() => {
-          signals.retry();
-          queue.retry();
-        }}
-        onChecked={() => {
-          earnings.retry();
-          drafts.retry();
-        }}
-      />
+      <div className="space-y-2">
+        <HoldingReviewActions
+          portfolioId={portfolioId}
+          holdings={holdings}
+          inbox={earnings.data}
+          onScanned={() => {
+            signals.retry();
+            queue.retry();
+          }}
+          onChecked={() => {
+            earnings.retry();
+            drafts.retry();
+          }}
+        />
+        <PortfolioReviewActions portfolioId={portfolioId} />
+      </div>
       <section aria-label="Portfolio review feed" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div

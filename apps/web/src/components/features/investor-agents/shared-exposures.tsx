@@ -257,7 +257,13 @@ function Themes({
   );
 }
 
-export function SharedExposures({ portfolioId }: { portfolioId: string }) {
+export function SharedExposures({
+  portfolioId,
+  detailsHref,
+}: {
+  portfolioId: string;
+  detailsHref?: string;
+}) {
   return (
     <AnalystPanel
       title="Shared exposures"
@@ -265,6 +271,11 @@ export function SharedExposures({ portfolioId }: { portfolioId: string }) {
       action="Review portfolio exposure"
       path={"portfolios/" + portfolioId + "/agents/shared-exposures"}
       validate={isExposureHistory}
+      detailsLink={
+        detailsHref
+          ? { href: detailsHref, label: "View shared exposures in Risk" }
+          : undefined
+      }
     >
       {(run, prior) => (
         <Themes result={run.result} previous={prior?.result ?? null} />

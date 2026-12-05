@@ -190,7 +190,11 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
       {section === "overview" && (
         <PortfolioOverviewSection overview={view} rows={rows} />
       )}
-      {section === "risk" && <SharedExposures key={id} portfolioId={id} />}
+      {section === "risk" && (
+        <div id="portfolio-risk">
+          <SharedExposures key={id} portfolioId={id} />
+        </div>
+      )}
       {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />
       )}
