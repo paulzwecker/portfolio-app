@@ -168,6 +168,19 @@ source inputs and should preserve the previous report for recovery.
   an unvalued boundary prevents calculation of the since-opening return.
   Independently valued holdings snapshots supply dated account values only.
 
+### Planned ETF benchmark
+
+The shadow portfolio will replay the same external deposits and withdrawals.
+For each mirrored purchase, spend the lesser of the original EUR purchase
+outlay and the available shadow cash. With zero available cash the purchase is
+skipped. A partial fill creates an ETF lot for the amount actually invested.
+When the matching actual lot is sold, sell the same fraction of that ETF lot
+and retain the ETF's own proceeds in shadow cash. Purchase shortfalls are visible
+in the comparison and do not carry to a later date.
+
+The withdrawal shortfall rule remains open. A mirrored withdrawal may require
+a separate ETF sale when the shadow cash balance is too small.
+
 ### Rebuilding an extended securities history
 
 Reconstruct the proposed series offline from one complete EUR-reporting broker
