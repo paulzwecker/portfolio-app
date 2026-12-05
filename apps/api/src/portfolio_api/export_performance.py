@@ -41,6 +41,9 @@ class AccountBooking:
     # An unmapped ISIN remains distinct and affects NAV only while held.
     security: UUID | str | None
     external: Decimal = ZERO
+    effective_at: datetime | None = None
+    # Date-only captures have no intraday sequence in the source.
+    tie_breaker: str = ""
 
 
 def _journal_additions(
@@ -51,12 +54,15 @@ def _journal_additions(
         if row.source_superseded:
             continue
         draft = row.draft
+        effective_at = None
         if isinstance(draft, dict):
             kind = str(draft["kind"])
             day = date.fromisoformat(str(draft["booking_date"]))
             if kind in {"SECURITY_TRANSFER", "CASH_TRANSFER"}:
                 continue  # Equal, opposite legs inside this portfolio.
             currency = str(draft["currency"])
+            if row.source == "LEDGER" and "effective_at" in draft:
+                effective_at = datetime.fromisoformat(str(draft["effective_at"]))
         else:
             day, kind, currency = draft.booking_date, draft.kind, draft.currency
         if day > through:
@@ -76,6 +82,8 @@ def _journal_additions(
                 Settlement(day, kind, currency, cash, row.quantity_effect or ZERO, split),
                 row.listing.listing_id if row.listing else None,
                 cash if kind in {"DEPOSIT", "WITHDRAWAL"} and cash is not None else ZERO,
+                effective_at,
+                str(row.id) if row.source == "CAPTURE" else "",
             )
         )
     return additions
@@ -214,6 +222,7 @@ def _confirmed_positions(
 
 
 def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHistory | None:
+    from portfolio_api.export_shadow_benchmark import export_shadow_history
     from portfolio_api.parqet_import import export_activities, latest_export
 
     receipt = latest_export(db, portfolio_id, known)
@@ -242,6 +251,7 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
                 ),
                 (row.listing_id or row.identifier) if row.asset_type == "SECURITY" else None,
                 external,
+                row.effective_at,
             )
         )
     history = s.GainHistory(
@@ -338,5 +348,9 @@ def export_history(db: Session, portfolio_id: UUID, known: datetime) -> s.GainHi
     if history.account_points[-1].cumulative_return is None:
         history.account_coverage_issues.append(
             "Since-inception return needs complete valuations at external cash-flow boundaries."
+        )
+    if cash_account_tracked:
+        history.shadow_benchmark = export_shadow_history(
+            db, portfolio_id, bookings, actions, rates, first, through, known
         )
     return history

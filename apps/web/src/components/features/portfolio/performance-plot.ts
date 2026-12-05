@@ -1,4 +1,4 @@
-import type { GainHistory } from "@/lib/domain-contracts";
+import type { GainHistory, ShadowBenchmark } from "@/lib/domain-contracts";
 
 export const periods = [
   "Week",
@@ -273,6 +273,7 @@ export function performanceWindow(
   period: Period,
   asOf?: string | null,
   primaryValue = false,
+  shadow: ShadowBenchmark | null = null,
 ) {
   const accountView = primaryValue && metric === "portfolio_value";
   const exportHistory = history.account_source === "PARQET_EXPORT";
@@ -311,12 +312,14 @@ export function performanceWindow(
     !exportHistory &&
     (history.points.some((p) => p.covered_market_value != null) ||
       raw.some((p) => p.estimatedSince));
-  const compareValues = compareCapital || compareSecurities;
+  const compareShadow =
+    shadow !== null && exportHistory && metric === "cumulative_return";
+  const compareValues = compareCapital || compareSecurities || compareShadow;
   const comparisonValues = new Map<string, number>();
   const cashValues = new Map<string, number>();
-  if (compareCapital) {
+  if (compareCapital || compareShadow) {
     for (const point of history.account_points ?? []) {
-      if (point.net_contributed_capital != null)
+      if (compareCapital && point.net_contributed_capital != null)
         comparisonValues.set(point.day, Number(point.net_contributed_capital));
       if (point.cash_balance != null)
         cashValues.set(point.day, Number(point.cash_balance));
@@ -413,9 +416,45 @@ export function performanceWindow(
     (p): p is typeof p & { value: number } => p.value !== null,
   );
   const chartBaseline = valued.length ? baseline : undefined;
-  const points = chartBaseline
+  const datedPoints = chartBaseline
     ? [{ ...chartBaseline, value: 0 }, ...windowPoints]
     : windowPoints;
+  const shadowPoints = compareShadow
+    ? new Map(shadow.points.map((point) => [point.day, point]))
+    : undefined;
+  const shadowOpeningReturn = chartBaseline
+    ? shadowPoints?.get(chartBaseline.day)?.cumulative_return
+    : null;
+  const shadowBase =
+    shadowOpeningReturn == null ? 0 : 1 + Number(shadowOpeningReturn);
+  const sharedInception =
+    compareShadow &&
+    shadow.points[0]?.day === series[0]?.day &&
+    (!rangeReturn || includesOrigin);
+  // Two independently linked series must use the same opening date.
+  const hasSharedBaseline = chartBaseline ? shadowBase > 0 : sharedInception;
+  const hasShadowReturns =
+    hasSharedBaseline &&
+    windowPoints.some(
+      (point) => shadowPoints?.get(point.day)?.cumulative_return != null,
+    );
+  const points = datedPoints.map((point) => {
+    const shadowPoint = shadowPoints?.get(point.day);
+    if (!compareShadow) return { ...point, shadowPoint };
+    const shadowReturn = shadowPoint?.cumulative_return;
+    const comparable =
+      hasShadowReturns && shadowReturn != null
+        ? chartBaseline
+          ? (1 + Number(shadowReturn)) / shadowBase - 1
+          : Number(shadowReturn)
+        : null;
+    return {
+      ...point,
+      shadowPoint,
+      comparisonValue:
+        comparable !== null && Number.isFinite(comparable) ? comparable : null,
+    };
+  });
   const plotStart = chartBaseline?.time ?? start;
   const duration = end - plotStart;
   const x = (time: number) =>
@@ -484,6 +523,7 @@ export function performanceWindow(
     ),
     compareValues,
     compareCapital,
+    compareShadow,
     comparisonPaths,
     latestComparison: comparisonPoints.at(-1),
     comparisonDays: comparisonPoints.length,

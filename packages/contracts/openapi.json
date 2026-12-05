@@ -18623,6 +18623,16 @@
             ],
             "title": "Securities Source",
             "type": "string"
+          },
+          "shadow_benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShadowBenchmark"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -42382,6 +42392,112 @@
           "is_demo"
         ],
         "title": "SecurityRead",
+        "type": "object"
+      },
+      "ShadowBenchmark": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ShadowBenchmarkPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "ticker": {
+            "const": "SPYY",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "points",
+          "issues"
+        ],
+        "title": "ShadowBenchmark",
+        "type": "object"
+      },
+      "ShadowBenchmarkPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Balance"
+          },
+          "cumulative_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Return"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "portfolio_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Value"
+          },
+          "purchase_shortfall": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Shortfall"
+          },
+          "withdrawal_funding_sale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Funding Sale"
+          }
+        },
+        "required": [
+          "day",
+          "portfolio_value",
+          "cash_balance",
+          "cumulative_return",
+          "purchase_shortfall",
+          "withdrawal_funding_sale"
+        ],
+        "title": "ShadowBenchmarkPoint",
         "type": "object"
       },
       "SharedExposuresResult": {

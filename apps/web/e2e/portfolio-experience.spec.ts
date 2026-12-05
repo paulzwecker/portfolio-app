@@ -579,6 +579,36 @@ test("Export activity powers all five account charts and preserves missing close
           account_source: "PARQET_EXPORT",
           account_export_through: "2026-10-09",
           account_coverage_issues: ["A closing price is missing on one date."],
+          shadow_benchmark: {
+            ticker: "SPYY",
+            issues: ["A verified SPYY close is unavailable on one date."],
+            points: [
+              {
+                day: "2026-10-07",
+                portfolio_value: "200",
+                cash_balance: "15",
+                cumulative_return: "0.25",
+                purchase_shortfall: "0",
+                withdrawal_funding_sale: "0",
+              },
+              {
+                day: "2026-10-08",
+                portfolio_value: null,
+                cash_balance: "0",
+                cumulative_return: null,
+                purchase_shortfall: "30",
+                withdrawal_funding_sale: "0",
+              },
+              {
+                day: "2026-10-09",
+                portfolio_value: "215",
+                cash_balance: "0",
+                cumulative_return: "0.30",
+                purchase_shortfall: "0",
+                withdrawal_funding_sale: "18",
+              },
+            ],
+          },
           securities_source: "TRANSACTIONS",
           open_positions: 1,
           closed_positions: 0,
@@ -680,6 +710,23 @@ test("Export activity powers all five account charts and preserves missing close
       await expect(slider).toHaveAttribute("aria-valuetext", /10%/);
       await slider.press("Home");
       await expect(slider).toHaveAttribute("aria-valuetext", /Oct 7, 2026, 0%/);
+      const compare = chart.getByRole("button", { name: "Compare with SPYY" });
+      await compare.click();
+      await expect(compare).toHaveAttribute("aria-pressed", "true");
+      await slider.press("End");
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /SPYY shadow portfolio 4%.*account return 10%.*withdrawal funding sale €18\.00/,
+      );
+      await expect(chart.getByText("€30.00 uninvested")).toBeVisible();
+      await expect(chart.getByText("€18.00 sold")).toBeVisible();
+      await slider.press("Home");
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /SPYY shadow portfolio 0%.*account return 0%/,
+      );
+      await compare.click();
+      await expect(compare).toHaveAttribute("aria-pressed", "false");
     }
   }
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();

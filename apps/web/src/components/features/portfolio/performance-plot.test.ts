@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isGainHistory, type GainHistory } from "@/lib/domain-contracts";
+import {
+  isGainHistory,
+  readShadowBenchmark,
+  type GainHistory,
+  type ShadowBenchmark,
+} from "@/lib/domain-contracts";
 import {
   firstMetric,
   initialMetric,
@@ -49,6 +54,142 @@ const accountHistory = {
     },
   ],
 };
+
+const shadow: ShadowBenchmark = {
+  ticker: "SPYY",
+  issues: [],
+  points: ["0.05", "0.155", "0.2075"].map((ret, index) => ({
+    day: accountHistory.account_points[index].day,
+    portfolio_value: "1155",
+    cash_balance: "120",
+    cumulative_return: ret,
+    purchase_shortfall: index === 1 ? "200" : "0",
+    withdrawal_funding_sale: index === 2 ? "650" : "0",
+  })),
+};
+const exportHistory: GainHistory = {
+  ...accountHistory,
+  account_source: "PARQET_EXPORT",
+  account_export_through: "2026-01-02",
+  shadow_benchmark: shadow,
+};
+
+describe("SPYY shadow returns", () => {
+  it("rebases both indices to the same calendar date and preserves dated cash evidence", () => {
+    const window = performanceWindow(
+      exportHistory,
+      "cumulative_return",
+      "YTD",
+      null,
+      false,
+      shadow,
+    );
+    expect(window.compareShadow).toBe(true);
+    expect(window.returnBaseline).toBe("2025-12-31");
+    expect(window.points[0]).toMatchObject({ value: 0, comparisonValue: 0 });
+    expect(window.points[1].value).toBeCloseTo(-0.1);
+    expect(window.points[1].comparisonValue).toBeCloseTo(0.1);
+    expect(window.points[1].shadowPoint).toMatchObject({
+      cash_balance: "120",
+      purchase_shortfall: "200",
+    });
+    expect(window.points[2].comparisonValue).toBeCloseTo(0.15);
+    expect(window.points[2].shadowPoint?.withdrawal_funding_sale).toBe("650");
+    expect(window.latest?.value).toBeCloseTo(-0.05);
+    expect(window.observedDays).toBe(2);
+  });
+
+  it("keeps the actual return when the SPYY opening value is missing", () => {
+    const noBaseline: ShadowBenchmark = {
+      ...shadow,
+      points: [
+        { ...shadow.points[0], cumulative_return: null },
+        ...shadow.points.slice(1),
+      ],
+    };
+    const window = performanceWindow(
+      exportHistory,
+      "cumulative_return",
+      "YTD",
+      null,
+      false,
+      noBaseline,
+    );
+    expect(window.latest?.value).toBeCloseTo(-0.05);
+    expect(window.comparisonPaths).toHaveLength(0);
+    const mismatchedInception = { ...shadow, points: shadow.points.slice(1) };
+    expect(
+      performanceWindow(
+        exportHistory,
+        "cumulative_return",
+        "All",
+        null,
+        false,
+        mismatchedInception,
+      ).comparisonPaths,
+    ).toHaveLength(0);
+  });
+
+  it("preserves inception values, shows daily gaps, and confines the overlay to account return", () => {
+    const gap: ShadowBenchmark = {
+      ...shadow,
+      points: [
+        shadow.points[0],
+        { ...shadow.points[1], cumulative_return: null },
+        shadow.points[2],
+      ],
+    };
+    const window = performanceWindow(
+      exportHistory,
+      "cumulative_return",
+      "All",
+      null,
+      false,
+      gap,
+    );
+    expect(window.points.map((point) => point.comparisonValue)).toEqual([
+      0.05,
+      null,
+      0.2075,
+    ]);
+    expect(window.comparisonPaths).toHaveLength(2);
+    expect(
+      performanceWindow(
+        exportHistory,
+        "portfolio_value",
+        "All",
+        null,
+        false,
+        shadow,
+      ).compareShadow,
+    ).toBe(false);
+    expect(
+      performanceWindow(exportHistory, "cumulative_return", "All")
+        .comparisonPaths,
+    ).toHaveLength(0);
+  });
+
+  it("reads optional benchmark data without risking the existing account history", () => {
+    expect(readShadowBenchmark(exportHistory.shadow_benchmark)).toEqual(shadow);
+    expect(readShadowBenchmark(undefined)).toBeNull();
+    expect(isGainHistory(accountHistory)).toBe(true);
+    const malformed = {
+      ...exportHistory,
+      shadow_benchmark: {
+        ...shadow,
+        points: [{ ...shadow.points[0], cash_balance: "-50" }],
+      },
+    };
+    expect(isGainHistory(malformed)).toBe(true);
+    expect(readShadowBenchmark(malformed.shadow_benchmark)).toBeNull();
+    expect(
+      readShadowBenchmark({
+        ...shadow,
+        points: [shadow.points[0], shadow.points[0]],
+      }),
+    ).toBeNull();
+  });
+});
 
 describe("performance chart", () => {
   it("uses calendar days and clamps year lookbacks in UTC", () => {

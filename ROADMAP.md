@@ -5,6 +5,10 @@ leads there, and the allocation card, five performance charts and economic
 exposure share that tab. The next review covers the remaining portfolio tabs in
 the same branch. [Portfolio dashboard](docs/portfolio-dashboard.md)
 
+Overview also provides an optional SPYY return comparison from the dated
+activity history. Cash-capped purchases and ETF sales that fund withdrawals
+are shown in the selected window. [SPYY shadow benchmark](docs/portfolio-dashboard.md#spyy-shadow-benchmark)
+
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.
 Start with reviewed issuer product and service disclosures. Preserve source

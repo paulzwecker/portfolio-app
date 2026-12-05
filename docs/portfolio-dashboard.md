@@ -168,18 +168,29 @@ source inputs and should preserve the previous report for recovery.
   an unvalued boundary prevents calculation of the since-opening return.
   Independently valued holdings snapshots supply dated account values only.
 
-### Planned ETF benchmark
+### SPYY shadow benchmark
 
-The shadow portfolio will replay the same external deposits and withdrawals.
-For each mirrored purchase, spend the lesser of the original EUR purchase
-outlay and the available shadow cash. With zero available cash the purchase is
-skipped. A partial fill creates an ETF lot for the amount actually invested.
-When the matching actual lot is sold, sell the same fraction of that ETF lot
-and retain the ETF's own proceeds in shadow cash. Purchase shortfalls are visible
-in the comparison and do not carry to a later date.
+Choose **Compare with SPYY** on the account Return chart. The benchmark replays
+the active EUR activity export and subsequent recorded bookings on each read.
+Its external deposits and withdrawals use the same dated EUR cash flows as
+the account. Both lines use the same time-weighted return convention and the
+same starting date for the selected period.
 
-The withdrawal shortfall rule remains open. A mirrored withdrawal may require
-a separate ETF sale when the shadow cash balance is too small.
+The simulation trades fractional SPYY shares at the verified Xetra EUR close.
+Trades booked on exchange holidays and weekends move to the next Xetra session.
+A purchase spends the smaller of the original EUR cash outlay and the shadow
+cash available at execution. The original outlay includes booked transaction
+costs. The simulation assumes no separate ETF commission. A cash cap leaves a
+visible shortfall. Matching actual sales use FIFO lots. Each sale redeems the
+same fraction of the remaining corresponding ETF lot, and its own proceeds
+stay in the shadow cash balance.
+
+Deposits enter before trading and withdrawals settle after trading. If cash is
+insufficient for a withdrawal, the simulation reports a separate ETF sale for
+the shortfall at that session's close. It reduces all open ETF lots by the same
+proportion. An unfunded withdrawal, an unresolved lot or a required execution
+with no verified close interrupts the comparison from that date. A missing
+valuation alone leaves a chart gap. The benchmark is a read-only simulation.
 
 ### Rebuilding an extended securities history
 
