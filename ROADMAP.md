@@ -1,9 +1,11 @@
 # Capability roadmap and execution ledger
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
-valuation evidence behind its information button. Period KPIs and all five
-performance charts share the optional SPYY comparison. The full-width exposure
-panel switches between country, primary business and planned product exposure.
+valuation evidence behind its information button. The active chart's headline
+leads the KPI cards, which form a swipeable row on mobile. Period KPIs and all
+five performance charts share the optional SPYY comparison. The full-width
+exposure panel switches between country, primary business and planned product
+exposure.
 [Portfolio dashboard](docs/portfolio-dashboard.md)
 
 Add transaction and Transaction history have dedicated pages. Trade entry derives
