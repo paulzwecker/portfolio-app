@@ -8,11 +8,13 @@ import {
   BarChart3,
   ChevronDown,
   ClipboardList,
+  MessageSquareText,
   Radar,
   Newspaper,
   Shield,
   TrendingUp,
 } from "lucide-react";
+import { PendingOrError } from "@/components/app/empty-state";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { PageSection } from "@/components/app/page-section";
 import { Badge } from "@/components/ui/badge";
@@ -32,12 +34,19 @@ import {
   isReleaseDrafts,
   type EarningsInbox,
 } from "@/lib/earnings-inbox";
+import {
+  executionChallengeListPath,
+  executionChallengeRefreshInterval,
+  isExecutionChallengeList,
+} from "@/lib/execution-challenge";
 import { cn } from "@/lib/utils";
 import { SharedExposures } from "../investor-agents/shared-exposures";
 import { CompanyRefreshAction } from "../operations/company-refresh-action";
 import { HoldingPriceAnalysis } from "./portfolio-review-price-analysis";
+import { usePortfolioSession } from "./portfolio-session";
 import {
   earningsReviewHref,
+  executionChallengeReviewItem,
   isSheetModelReviews,
   isSheetResearchReviews,
   isSheetRiskReviews,
@@ -50,6 +59,7 @@ import {
 import type { PortfolioHoldingRow } from "./portfolio-data";
 
 const cardStyles = {
+  Challenge: { Icon: MessageSquareText, tone: "text-primary bg-primary/10" },
   Earnings: { Icon: Newspaper, tone: "text-primary bg-primary/10" },
   Estimate: { Icon: TrendingUp, tone: "text-info bg-info/10" },
   KPI: { Icon: Activity, tone: "text-warning bg-warning/10" },
@@ -58,8 +68,36 @@ const cardStyles = {
   Risk: { Icon: Shield, tone: "text-warning bg-warning/10" },
 } satisfies Record<ReviewKind, { Icon: typeof Newspaper; tone: string }>;
 
+const reviewStatus: Record<string, string> = {
+  PENDING: "Awaiting review",
+  READY: "Ready for review",
+  CONFLICT: "Conflicting evidence",
+  INVALID: "Needs correction",
+  STALE_BASELINE: "Baseline changed",
+  RETAIN: "Kept",
+  KEEP: "Kept",
+  ACCEPTED: "Accepted",
+  REJECTED: "Rejected",
+};
+
 function ReviewCard({ item }: { item: ReviewItem }) {
   const { Icon, tone } = cardStyles[item.kind];
+  const priority = item.impact?.priority;
+  const consequence =
+    priority === "hurdle"
+      ? "Crosses return hurdle"
+      : priority === "material"
+        ? "Material evidence"
+        : null;
+  const action = item.reviewed
+    ? item.kind === "Earnings"
+      ? "View reviewed earnings"
+      : "View decision"
+    : item.id.startsWith("draft:")
+      ? "Resume earnings draft"
+      : item.kind === "KPI"
+        ? "Review KPI proposal"
+        : `Review ${item.kind.toLowerCase()}`;
   return (
     <li className="min-w-0">
       <Link
@@ -82,10 +120,15 @@ function ReviewCard({ item }: { item: ReviewItem }) {
                 {item.kind}
               </span>
               <Badge variant={item.reviewed ? "outline" : "secondary"}>
-                {statusLabel(item.status)}
+                {reviewStatus[item.status] ?? statusLabel(item.status)}
               </Badge>
             </div>
-            <h3 className="mt-1 break-words text-base font-semibold leading-snug">
+            <h3
+              className={cn(
+                "mt-1 break-words text-base font-semibold leading-snug",
+                item.kind === "Challenge" && "line-clamp-2",
+              )}
+            >
               {item.title}
             </h3>
           </div>
@@ -94,6 +137,25 @@ function ReviewCard({ item }: { item: ReviewItem }) {
             aria-hidden="true"
           />
         </div>
+        {(consequence || item.impact?.detail) && (
+          <div className="space-y-1">
+            {consequence && (
+              <p className="text-xs font-semibold text-warning">
+                {consequence}
+              </p>
+            )}
+            {item.impact?.detail && (
+              <p
+                className={cn(
+                  "break-words text-sm tabular-nums",
+                  priority ? "font-medium" : "text-muted-foreground",
+                )}
+              >
+                {item.impact.detail}
+              </p>
+            )}
+          </div>
+        )}
         {item.fact && (
           <p className="break-words text-sm font-medium tabular-nums">
             {item.fact}
@@ -112,6 +174,9 @@ function ReviewCard({ item }: { item: ReviewItem }) {
             </time>
           )}
         </div>
+        <span className="text-xs font-medium text-primary group-hover:underline">
+          {action}
+        </span>
       </Link>
     </li>
   );
@@ -363,12 +428,47 @@ function PortfolioReviewActions({ portfolioId }: { portfolioId: string }) {
 export function PortfolioReviewSection({
   portfolioId,
   rows,
+  followedChallengeId,
 }: {
   portfolioId: string;
   rows: PortfolioHoldingRow[];
+  followedChallengeId?: string;
 }) {
-  const [filter, setFilter] = useState<ReviewKind | "All">("All");
+  const session = `portfolio:review:${portfolioId}`;
+  const [filter, setFilter] = usePortfolioSession<ReviewKind | "All">(
+    session + ":type",
+    "All",
+  );
+  const [phase, setPhase] = usePortfolioSession<"pending" | "recent">(
+    session + ":phase",
+    "pending",
+  );
+  const [selectedHolding, setHolding] = usePortfolioSession(
+    session + ":holding",
+    "",
+  );
+  const position = usePortfolioSession(session + ":page", {
+    scope: "",
+    page: 0,
+  });
   const prefix = `portfolios/${encodeURIComponent(portfolioId)}/earnings-inbox`;
+  const challenges = useResearch(
+    executionChallengeListPath(portfolioId),
+    isExecutionChallengeList,
+    executionChallengeRefreshInterval,
+  );
+  const followedChallenge = useResearch(
+    executionChallengeListPath(portfolioId, {
+      challenge_id: followedChallengeId,
+    }),
+    isExecutionChallengeList,
+    executionChallengeRefreshInterval,
+    Boolean(followedChallengeId),
+  );
+  const followed = followedChallenge.data?.items.find(
+    ({ id, portfolio_id }) =>
+      id === followedChallengeId && portfolio_id === portfolioId,
+  );
   const earnings = useResearch(prefix, isEarningsInbox);
   const drafts = useResearch(prefix + "/drafts", isReleaseDrafts);
   const queue = useResearch("research-queue", isResearchQueue);
@@ -400,6 +500,7 @@ export function PortfolioReviewSection({
   const items = portfolioReviewItems({
     portfolioId,
     holdings,
+    challenges: challenges.data?.items,
     earnings: earnings.data,
     drafts: drafts.data,
     queue: queue.data,
@@ -412,6 +513,7 @@ export function PortfolioReviewSection({
   });
 
   const sources = [
+    ["execution challenges", challenges],
     ["earnings inbox", earnings],
     ["earnings drafts", drafts],
     ["review queue", queue],
@@ -424,9 +526,35 @@ export function PortfolioReviewSection({
   ] as const;
   const failures = sources.filter(([, state]) => state.error);
   const pending = sources.some(([, state]) => !state.data && !state.error);
-  const filtered =
-    filter === "All" ? items : items.filter((item) => item.kind === filter);
-  const page = useListPage(filtered, filter, 8);
+  const kinds = reviewKinds.filter(
+    (kind) =>
+      kind !== "Challenge" ||
+      filter === "Challenge" ||
+      challenges.data?.enabled ||
+      items.some((item) => item.kind === "Challenge"),
+  );
+  const choices = new Map(
+    holdings.flatMap(({ companyId, companyName }) =>
+      companyId ? [[companyId, companyName] as const] : [],
+    ),
+  );
+  const activeHolding = choices.has(selectedHolding) ? selectedHolding : "";
+  const scoped = items.filter(
+    ({ companyId }) => !activeHolding || activeHolding === companyId,
+  );
+  const openCount = scoped.filter(({ reviewed }) => !reviewed).length;
+  const filtered = scoped.filter(
+    (item) =>
+      (phase === "recent") === Boolean(item.reviewed) &&
+      (filter === "All" || item.kind === filter) &&
+      item.id !== `challenge:${followed?.id}`,
+  );
+  const page = useListPage(
+    filtered,
+    JSON.stringify([phase, filter, activeHolding]),
+    8,
+    position,
+  );
 
   return (
     <PageSection
@@ -434,30 +562,92 @@ export function PortfolioReviewSection({
       title="Review"
       contentClassName="space-y-5"
     >
-      <div className="space-y-2">
-        <HoldingReviewActions
-          portfolioId={portfolioId}
-          holdings={holdings}
-          inbox={earnings.data}
-          onScanned={() => {
-            signals.retry();
-            queue.retry();
-          }}
-          onChecked={() => {
-            earnings.retry();
-            drafts.retry();
-          }}
-        />
-        <PortfolioReviewActions portfolioId={portfolioId} />
-      </div>
       <section aria-label="Portfolio review feed" className="space-y-3">
+        {followedChallengeId &&
+          (followed ? (
+            <ul
+              aria-label="Followed challenge"
+              className="grid gap-3 lg:grid-cols-2"
+            >
+              <ReviewCard item={executionChallengeReviewItem(followed)} />
+            </ul>
+          ) : (
+            <PendingOrError
+              error={
+                followedChallenge.data
+                  ? "This challenge could not be found."
+                  : followedChallenge.error
+              }
+              retry={followedChallenge.retry}
+            />
+          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap gap-1 rounded-lg bg-muted p-1"
+            role="group"
+            aria-label="Review status"
+          >
+            <button
+              type="button"
+              aria-pressed={phase === "pending"}
+              onClick={() => setPhase("pending")}
+              className="min-h-9 rounded-md px-2.5 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground"
+            >
+              Needs review{!pending && ` · ${openCount}`}
+            </button>
+            <button
+              type="button"
+              aria-pressed={phase === "recent"}
+              onClick={() => setPhase("recent")}
+              className="min-h-9 rounded-md px-2.5 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground"
+            >
+              Recent changes
+            </button>
+          </div>
+          <select
+            aria-label="Filter by holding"
+            className="h-10 min-w-0 max-w-full rounded-lg border bg-background px-2.5 text-sm"
+            value={activeHolding}
+            onChange={(event) => setHolding(event.target.value)}
+          >
+            <option value="">All holdings</option>
+            {[...choices]
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </select>
+        </div>
+        <details className="rounded-lg border bg-card px-3 py-2">
+          <summary className="cursor-pointer rounded-sm py-1 text-sm font-medium focus-visible:outline-ring">
+            Run a check
+          </summary>
+          <div className="mt-2 space-y-2 border-t pt-2">
+            <HoldingReviewActions
+              portfolioId={portfolioId}
+              holdings={holdings}
+              inbox={earnings.data}
+              onScanned={() => {
+                signals.retry();
+                queue.retry();
+              }}
+              onChecked={() => {
+                earnings.retry();
+                drafts.retry();
+              }}
+            />
+            <PortfolioReviewActions portfolioId={portfolioId} />
+          </div>
+        </details>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             className="flex flex-wrap gap-1 rounded-lg bg-muted p-1"
             role="group"
             aria-label="Review type"
           >
-            {(["All", ...reviewKinds] as const).map((kind) => (
+            {(["All", ...kinds] as const).map((kind) => (
               <button
                 type="button"
                 key={kind}
@@ -506,10 +696,12 @@ export function PortfolioReviewSection({
           </ul>
         ) : !pending && failures.length < sources.length ? (
           <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            {filter === "All"
+            {filter === "All" && !activeHolding
               ? failures.length
                 ? "No items from the available sources."
-                : "No review items for current holdings."
+                : phase === "recent"
+                  ? "No completed reviews for current holdings."
+                  : "No items need review for current holdings."
               : "No matching review items."}
           </p>
         ) : null}

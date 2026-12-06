@@ -10,12 +10,18 @@ The page structure and interaction rationale are recorded in
 
 ## Information architecture
 
+The six Portfolio destinations fit on two rows on narrow screens. Chart
+selections, table filters and scroll positions stay available in the browser tab
+when returning from another Portfolio view or a detail page.
+
 1. **Overview** is the landing tab of `/portfolio`. Requests to `/` redirect
    there and keep an explicit portfolio selection. The allocation card shows
    the latest portfolio value, position count, three largest security exposures
    and total cash weight. Hover, focus or tap an allocation segment to see its
-   name and value. Valuation details show the holdings date, market and FX inputs
-   and coverage gaps. The full allocation view shows accepted target gaps.
+   name and value. The card distinguishes the valuation time from the holdings
+   snapshot and latest selected price and surfaces stale holdings or missing
+   valuation inputs. Valuation details show pricing and FX evidence. The full
+   allocation view shows accepted target gaps.
    The revenue-by-country and primary-business charts use the marked value of positive
    holdings in the portfolio currency. Cash is excluded. Each country receives
    the holding value multiplied by its share of issuer-reported annual revenue.
@@ -37,7 +43,9 @@ The page structure and interaction rationale are recorded in
    the observed distribution, date filters accept calendar bounds, and text or
    category filters match names or selected values. Filters combine across
    columns and can include, hide or isolate missing values. The Columns button
-   saves the visible columns in this browser. Cash is shown by original currency.
+   saves the visible columns in this browser. The mobile summary shows the
+   security, market value and weight. **Full table** opens the selectable columns.
+   Cash is shown by original currency.
    Held models and their types are included in this table. A model link opens
    the company's Valuation workspace with the exact listing and model selected.
    Available columns include modeled fair value, upside, enterprise and equity
@@ -49,15 +57,20 @@ The page structure and interaction rationale are recorded in
 3. **Allocation** uses the holdings table controls to sort and filter current
    weights, accepted targets, signed gaps, allocation signals and company
    scores. Search by company or ticker and open the company drawer for its
-   evidence and held models. A zero target remains distinct from an absent
+   evidence and held models. A positive gap means the current weight is below
+   target. Select the gap to open the underlying decision context.
+   A zero target remains distinct from an absent
    target. A higher Structural Risk score represents more risk. The second
-   table shows standalone securities, cash balances by currency, and the total
-   cash weight, strategic target and signed gap. The cash target applies to the
-   total cash allocation.
+   section shows standalone securities and a total cash row. Expand it to see
+   currency balances and the gap to the total strategic cash target.
    **Opportunities** compares Portfolio and Watchlist rank cohorts by valuation
-   method. **Execution** ties recorded timing to the current portfolio, holdings
-   snapshot and accepted targets. Record runs through the existing guarded
-   actions. `/decisions` and its Opportunity and Execution hashes open these
+   method. **Execution** shows the agent's recommended pace against the
+   calculator, the current and target weights, blockers and cited evidence.
+   At narrow widths, the recommendation includes current and target weights.
+   **Review now** starts the scoped review and enrolls the portfolio for input
+   changes. Overview shows the five highest-urgency actionable equity
+   recommendations when they are current. See [execution pace](execution-pace.md).
+   `/decisions` and its Opportunity and Execution hashes open these
    views. The holding-level `/portfolio/{id}/decisions` evidence page remains
    available from Allocation and company links.
 4. **Performance** lives in Portfolio Overview. The `#portfolio-performance`
@@ -110,8 +123,12 @@ The page structure and interaction rationale are recorded in
    purchases, sales, dividends and cash movements use [Transactions](portfolio-ledger.md#capture-a-broker-transaction).
 7. **Review** brings together the earnings inbox and eligible drafts, open
    research work, recent evidence triggers and pending proposals for current
-   holdings. Cards link to the specific listing, task or proposal in its existing
-   reviewer. Portfolio risk proposals use the selected portfolio. The holding
+   holdings. **Needs review** surfaces documented decision impact first. An
+   available comparable impact appears on the card. **Recent changes** shows
+   completed reviews from the same sources. Filter both views by a current
+   holding. Cards link to the specific listing, task or proposal in its existing
+   reviewer. Portfolio risk proposals use the selected portfolio. Under **Run a
+   check**, the holding
    selector can scan stored source changes for that company or check an eligible
    listing for a new earnings release. Earnings checks can save a draft for
    review. Analyze current price runs for a supported accepted model of the exact
@@ -125,8 +142,9 @@ The page structure and interaction rationale are recorded in
 
 `GET /v1/portfolios/{id}/risk?window=1Y` calculates historical statistics for a EUR
 portfolio on read. It uses 26, 52 or 156 completed Friday-to-Friday intervals.
-The portfolio series uses the linked cash-flow-adjusted account returns. SPYY
-uses the canonical EUR Xetra ETF listing. Each other positive holding is eligible
+The portfolio series uses the linked cash-flow-adjusted account returns. **SPYY
+fund** uses the canonical EUR Xetra ETF listing. The **SPYY shadow portfolio**
+in Overview uses recorded cash flows and trades. Each other positive holding is eligible
 by exact listing. Listing returns use clean, source-linked Yahoo total-return
 closes and the same dated ECB EUR conversion policy as the account. At an exchange
 holiday, the endpoint uses the last scheduled local session for that week.
@@ -137,7 +155,8 @@ omitted. A holding that is also the benchmark appears once in the comparison.
 The chart compounds weekly returns to a 52-week annualized return and annualizes
 sample volatility by the square root of 52. The account and SPYY use their common
 weeks when both have enough coverage. Holdings compare with SPYY on the weeks
-available for that listing. Every point reports its observed weeks and dates. A
+available for that listing. The comparison shows shared weeks when both series
+are plotted on that basis. Each point reports its observed weeks and dates. A
 point requires at least 80% of the requested intervals. Beta uses the covariance
 of weekly returns divided by SPYY's variance on matched weeks. Annualized alpha
 uses weekly excess return over €STR after subtracting beta times SPYY's weekly
@@ -153,9 +172,10 @@ Concentration groups current company positions and includes standalone securitie
 The largest five weights use total account value, including cash, as the denominator.
 Shared exposures show source-backed common business dependencies separately.
 
-Event exposure matches entered keywords against current accepted risk findings
-and saved exposure theme names for the selected portfolio. The search stays in
-the browser. Company findings include the current held weight when available.
+Event exposure matches entered keywords, including regular singular and plural
+forms, against current accepted risk findings and saved exposure theme names
+for the selected portfolio. Suggested topics come from those sources. The
+search stays in the browser. Company findings include the current held weight when available.
 Saved themes include the recorded valuation date and theme weight. Weights
 describe the linked holdings. Event-specific price impact remains unassessed,
 and a search with no matching evidence leaves exposure unknown. New findings
@@ -197,8 +217,10 @@ occur across gaps can prevent a since-inception return from being established,
 even on a later date with complete prices. The dashboard identifies gaps and
 discloses quantity differences against a confirmed snapshot. A comparison with
 Parqet uses the same date, quote cutoff, cash scope and **TTWROR** selection.
-The performance cards summarize the selected period. Annualized internal rate
-of return (IZF) uses the dated external cash flows and the ending account value.
+The performance cards summarize the selected period. Time-weighted return
+shows the measured dates. The web display shows annualized internal rate of
+return (IZF) once the available interval spans at least one year. It uses the
+dated external cash flows and the ending account value.
 Maximum drawdown captures the largest observed peak-to-trough decline in the
 period. Total dividends sums net cash dividends in the selected period.
 

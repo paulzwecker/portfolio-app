@@ -1,4 +1,13 @@
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
+import {
+  executionReviewPath,
+  isExecutionReview,
+  isScopedExecutionReview,
+} from "@/lib/execution-review";
+import {
+  isExecutionChallenge,
+  isExecutionChallengeList,
+} from "@/lib/execution-challenge";
 import { isModelNarrative } from "@/lib/model-narrative";
 import {
   isCaptureRequest,
@@ -203,6 +212,39 @@ const narrativePath = new RegExp(
   "i",
 );
 const exactUuid = new RegExp(`^${expectationUuid}$`, "i");
+const executionChallengesPath = new RegExp(
+  `^portfolios/${expectationUuid}/execution-challenges$`,
+  "i",
+);
+const executionChallengeDecisionPath = new RegExp(
+  `^portfolios/${expectationUuid}/execution-challenges/${expectationUuid}/decision$`,
+  "i",
+);
+const challengeFilters = ["run_id", "company_id", "challenge_id"] as const;
+
+function isExecutionChallengeRequest(path: string, value: unknown): boolean {
+  if (!isRecord(value) || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (executionChallengeDecisionPath.test(path)) {
+    return (
+      keys.every((key) => key === "action" || key === "note") &&
+      (value.action === "ACCEPT" || value.action === "REJECT") &&
+      (value.note === undefined ||
+        value.note === null ||
+        (typeof value.note === "string" && value.note.length <= 500))
+    );
+  }
+  return (
+    keys.length === 3 &&
+    typeof value.run_id === "string" &&
+    exactUuid.test(value.run_id) &&
+    typeof value.company_id === "string" &&
+    exactUuid.test(value.company_id) &&
+    typeof value.question === "string" &&
+    value.question.trim().length >= 10 &&
+    value.question.length <= 1200
+  );
+}
 const holdingSnapshotsPath = new RegExp(
   `^portfolios/${expectationUuid}/holding-snapshots$`,
   "i",
@@ -386,6 +428,8 @@ function legacySnapshotInstant(
 }
 
 function validWrite(path: string, data: unknown): boolean {
+  if (executionReviewPath.test(path))
+    return isScopedExecutionReview(path, data);
   if (investorAgentPath.test(path))
     return (
       isScopedAgentHistory(path, data) &&
@@ -543,6 +587,8 @@ function validWrite(path: string, data: unknown): boolean {
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (executionReviewPath.test(path))
+    return isScopedExecutionReview(path, data);
   if (investorAgentPath.test(path)) return isScopedAgentHistory(path, data);
   if (narrativePath.test(path))
     return (
@@ -829,10 +875,16 @@ async function proxy(request: Request, path: string[]) {
   if (accessRejection) return accessRejection;
 
   const joined = path.join("/");
+  const challengeList = executionChallengesPath.test(joined);
+  const challengeDecision =
+    request.method === "POST" && executionChallengeDecisionPath.test(joined);
+  const challengeRoute = challengeList || challengeDecision;
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
+    !executionReviewPath.test(joined) &&
+    !challengeRoute &&
     !activitiesPath.test(joined) &&
     !(request.method === "POST" && holdingConfirmationPath.test(joined)) &&
     !(
@@ -895,11 +947,40 @@ async function proxy(request: Request, path: string[]) {
         { detail: "Unexpected analyst filter." },
         { status: 400, headers },
       );
+    if (executionReviewPath.test(joined) && search.size) {
+      const run = search.get("run_id");
+      if (
+        request.method !== "GET" ||
+        search.size !== 1 ||
+        !run ||
+        !exactUuid.test(run)
+      )
+        return Response.json(
+          { detail: "Select one completed execution review." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("run_id", run.toLowerCase());
+    }
     if (narrativePath.test(joined) && search.size)
       return Response.json(
         { detail: "Unexpected narrative filter." },
         { status: 400, headers },
       );
+    if (challengeRoute) {
+      for (const [key, value] of search) {
+        if (
+          request.method !== "GET" ||
+          !challengeFilters.some((allowed) => allowed === key) ||
+          search.getAll(key).length !== 1 ||
+          !exactUuid.test(value)
+        )
+          return Response.json(
+            { detail: "Select a valid execution review or challenge." },
+            { status: 400, headers },
+          );
+        url.searchParams.set(key, value.toLowerCase());
+      }
+    }
     if (
       (transactionPath.test(joined) ||
         correctionPath.test(joined) ||
@@ -1336,8 +1417,14 @@ async function proxy(request: Request, path: string[]) {
       if (body !== undefined) {
         try {
           submitted = JSON.parse(body);
+          if (challengeRoute && !isExecutionChallengeRequest(joined, submitted))
+            return Response.json(
+              { detail: "Check the selected review and question or decision." },
+              { status: 422, headers },
+            );
           if (
-            investorAgentPath.test(joined) &&
+            (investorAgentPath.test(joined) ||
+              executionReviewPath.test(joined)) &&
             (!isRecord(submitted) ||
               Array.isArray(submitted) ||
               Object.keys(submitted).length !== 0)
@@ -1393,7 +1480,10 @@ async function proxy(request: Request, path: string[]) {
         correctionPath.test(joined));
     const modelProposalReview =
       (request.method === "POST" &&
-        (narrativePath.test(joined) || investorAgentPath.test(joined))) ||
+        (narrativePath.test(joined) ||
+          investorAgentPath.test(joined) ||
+          executionReviewPath.test(joined) ||
+          challengeRoute)) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
@@ -1495,6 +1585,28 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     if (!response.ok) {
+      if (challengeRoute) {
+        const messages: Record<number, string> = {
+          401: "Reviewer sign-in is required.",
+          403: "This action is unavailable with the current reviewer access.",
+          404: "The selected review or challenge is unavailable.",
+          409: challengeDecision
+            ? "The thesis, evidence or decision changed. Open the latest recommendation and ask a new question."
+            : "This review cannot accept the question right now. Check for an active challenge in Portfolio Review.",
+          422: "Check the question or decision.",
+        };
+        return Response.json(
+          {
+            detail:
+              messages[response.status] ??
+              "Execution review is temporarily unavailable.",
+          },
+          {
+            status: response.status in messages ? response.status : 503,
+            headers,
+          },
+        );
+      }
       if (holdingConfirmationPath.test(joined)) {
         if (
           response.status === 503 &&
@@ -1532,7 +1644,7 @@ async function proxy(request: Request, path: string[]) {
           },
         );
       }
-      if (investorAgentPath.test(joined)) {
+      if (investorAgentPath.test(joined) || executionReviewPath.test(joined)) {
         const statuses = [400, 401, 403, 404, 409, 422, 503];
         return Response.json(
           { detail: "The agent analysis could not be completed." },
@@ -1684,12 +1796,46 @@ async function proxy(request: Request, path: string[]) {
         },
       );
     }
-    const valid =
-      request.method === "POST"
+    const portfolioId = path[1]?.toLowerCase();
+    const valid = challengeRoute
+      ? request.method === "GET"
+        ? isExecutionChallengeList(data) &&
+          data.items.every(
+            (item) =>
+              item.portfolio_id === portfolioId &&
+              (!url.searchParams.has("run_id") ||
+                item.run_id === url.searchParams.get("run_id")) &&
+              (!url.searchParams.has("company_id") ||
+                item.company_id === url.searchParams.get("company_id")) &&
+              (!url.searchParams.has("challenge_id") ||
+                item.id === url.searchParams.get("challenge_id")),
+          )
+        : isExecutionChallenge(data) &&
+          isRecord(submitted) &&
+          data.portfolio_id === portfolioId &&
+          (challengeDecision
+            ? data.id === path[3]?.toLowerCase() &&
+              data.decision?.action === submitted.action &&
+              data.decision?.note ===
+                ((typeof submitted.note === "string" &&
+                  submitted.note.trim()) ||
+                  null)
+            : typeof submitted.run_id === "string" &&
+              typeof submitted.company_id === "string" &&
+              data.run_id === submitted.run_id.toLowerCase() &&
+              data.company_id === submitted.company_id.toLowerCase() &&
+              typeof submitted.question === "string" &&
+              data.question === submitted.question.trim())
+      : request.method === "POST"
         ? validWrite(joined, data)
         : validRead(joined, data);
     if (
       !valid ||
+      (executionReviewPath.test(joined) &&
+        url.searchParams.has("run_id") &&
+        (!isExecutionReview(data) ||
+          data.state !== "HISTORICAL" ||
+          data.current?.id !== url.searchParams.get("run_id"))) ||
       (portfolioRiskPath.test(joined) &&
         (!isPortfolioRisk(data) ||
           data.window !== (url.searchParams.get("window") ?? "1Y"))) ||

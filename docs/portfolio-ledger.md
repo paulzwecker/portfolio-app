@@ -11,6 +11,10 @@ have independent ownership.
 
 Open **Portfolio → Add transaction**. Choose **Manual** to enter a booking or **Screenshot (OCR)** to read a cropped broker confirmation in German or English. The browser processes the image locally. Compare the extracted fields with the original before approving.
 
+A manual draft stays in the current browser tab when you open History. Return
+to continue entering fields and request a fresh preview. A verified save clears
+the draft. **Discard draft** clears it before saving.
+
 On the Manual tab, **Load prepared bookings** opens a private JSON file for
 the selected portfolio. Choose **Review first draft**, check its fields, then
 use **Review transaction** and **Save transaction**. After a receipt is saved,
@@ -26,10 +30,10 @@ Preview checks the transaction against portfolio history. An exact replay return
 
 Open the **Transaction history** tab in Portfolio to review and edit bookings.
 The table sorts and filters the complete history by booking date, type, ticker,
-volume, fees and taxes. The Time column includes a source timestamp when
-available. Monetary columns use the recorded currency. Volume shows gross cash
-when recorded and otherwise shows the available booked cash amount. Expand a
-row to see net cash and the audit history.
+signed cash effect, fees and taxes. **Booking date** includes the source time
+when available. **Gross amount** is an optional column with the recorded
+amount before costs. Monetary sorting groups bookings by currency and each
+amount range uses one selected currency. Expand a row to see its audit history.
 
 A correction records the reason, original entry and revised values. Concurrent
 edits require a fresh review. Corrections to the active Parqet export keep the

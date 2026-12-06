@@ -495,6 +495,10 @@ an existing database, even if its application tables currently contain zero rows
 
 ## Existing data-bearing database: coordinated schema migration
 
+For the execution review and challenge release, use the
+[execution release revisions and confirmation](execution-pace.md#release-and-operation)
+with the coordinated procedure below.
+
 Perform these steps in order when the owner is ready to merge this deployment
 change. They are instructions only; no live setting has been changed here.
 

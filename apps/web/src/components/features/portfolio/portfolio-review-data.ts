@@ -1,8 +1,10 @@
 import type { components } from "@portfolio/contracts";
+import { formatCurrency, formatPercent } from "@/lib/display";
 import {
   isGoogleSheetsResearchCandidate,
   isGoogleSheetsRiskCandidate,
   isGoogleSheetsSyncCandidate,
+  isRecord,
   type GoogleSheetsResearchCandidate,
   type GoogleSheetsRiskCandidate,
   type GoogleSheetsSyncCandidate,
@@ -13,12 +15,18 @@ import {
   type ResearchTriggerRead,
 } from "@/lib/domain-contracts";
 import type { EarningsInbox } from "@/lib/earnings-inbox";
+import {
+  executionChallengeHref,
+  executionChallengeStatus,
+  type ExecutionChallenge,
+} from "@/lib/execution-challenge";
 import { companyResearchHref } from "../company/company-navigation";
 import type { PortfolioHoldingRow } from "./portfolio-data";
 
 type ReleaseDraft = components["schemas"]["Draft"];
 
 export const reviewKinds = [
+  "Challenge",
   "Earnings",
   "Estimate",
   "KPI",
@@ -28,15 +36,24 @@ export const reviewKinds = [
 ] as const;
 export type ReviewKind = (typeof reviewKinds)[number];
 
+type ReviewPriority = "hurdle" | "material" | "decision" | "measured";
+type ReviewImpact = {
+  priority?: ReviewPriority;
+  detail?: string;
+  basisPoints?: number;
+};
+
 export type ReviewItem = {
   id: string;
   kind: ReviewKind;
+  companyId: string | null;
   subject: string;
   title: string;
   status: string;
   date: string | null;
   summary: string | null;
   fact?: string | null;
+  impact?: ReviewImpact;
   href: string;
   reviewed?: boolean;
 };
@@ -108,6 +125,8 @@ const openProposal = (status: string) =>
   ["PENDING", "READY", "CONFLICT", "INVALID", "STALE_BASELINE"].includes(
     status,
   );
+const decided = (status: string) =>
+  status === "ACCEPTED" || status === "REJECTED";
 
 const triggerTypes: Record<ResearchTriggerRead["trigger_type"], ReviewKind> = {
   NEW_FILING: "Research",
@@ -154,15 +173,145 @@ function changeFact(trigger: ResearchTriggerRead) {
     .join(" ");
 }
 
+function earningsImpact(
+  row: EarningsInbox["rows"][number],
+): ReviewImpact | undefined {
+  const { irr_before, irr_after, impact_bps } = row;
+  if (
+    typeof irr_before !== "string" ||
+    typeof irr_after !== "string" ||
+    typeof impact_bps !== "string"
+  )
+    return row.proposal_id ? modelPreviewPrompt(row.outcome) : undefined;
+  const movement = Math.abs(Number(impact_bps));
+  if (![movement, Number(irr_before), Number(irr_after)].every(Number.isFinite))
+    return undefined;
+  const label = row.return_label ?? "Enterprise IRR";
+  return {
+    priority: row.crosses_hurdle
+      ? "hurdle"
+      : movement > 0
+        ? "measured"
+        : undefined,
+    basisPoints: movement,
+    detail: `${label} ${formatPercent(irr_before, 2)} → ${formatPercent(irr_after, 2)}`,
+  };
+}
+
+function modelPreviewPrompt(status: string): ReviewImpact | undefined {
+  if (status === "PENDING" || status === "READY") {
+    return { detail: "Open the proposal to check its valuation impact." };
+  }
+}
+
+function sourceImpact(trigger?: ResearchTriggerRead): ReviewImpact | undefined {
+  if (
+    trigger?.trigger_type === "EXPECTED_IRR_CHANGE" ||
+    trigger?.source_snapshot.severity === "HIGH"
+  ) {
+    return { priority: "material" };
+  }
+}
+
+function sheetModelImpact(
+  candidate: GoogleSheetsSyncCandidate,
+): ReviewImpact | undefined {
+  const preview = candidate.preview_data;
+  if (
+    !preview ||
+    candidate.preview_status !== "READY" ||
+    preview.status !== "READY" ||
+    (candidate.status !== "READY" && !decided(candidate.status)) ||
+    !candidate.model_id ||
+    preview.model_id !== candidate.model_id ||
+    !candidate.base_revision_id ||
+    preview.current_revision_id !== candidate.base_revision_id ||
+    !candidate.model_currency ||
+    !isRecord(preview.current_outputs) ||
+    !isRecord(preview.calculated_outputs)
+  ) {
+    return undefined;
+  }
+  const { current_outputs: current, calculated_outputs: calculated } = preview;
+  if (
+    current.status !== "COMPLETE" ||
+    calculated.status !== "COMPLETE" ||
+    current.model_currency !== candidate.model_currency ||
+    calculated.model_currency !== candidate.model_currency
+  ) {
+    return undefined;
+  }
+  const before = textValue(current.weighted_fv);
+  const after = textValue(calculated.weighted_fv);
+  if (
+    before === null ||
+    after === null ||
+    !Number.isFinite(Number(before)) ||
+    !Number.isFinite(Number(after))
+  ) {
+    return undefined;
+  }
+  const previous = formatCurrency(before, candidate.model_currency);
+  const proposed = formatCurrency(after, candidate.model_currency);
+  return previous !== proposed
+    ? {
+        priority: "measured",
+        detail: `Previewed fair value ${previous} → ${proposed}`,
+      }
+    : undefined;
+}
+
+const reviewPriority: Record<ReviewPriority, number> = {
+  hurdle: 4,
+  material: 3,
+  decision: 2,
+  measured: 1,
+};
+
+function pendingPriority(item: ReviewItem) {
+  return !item.reviewed && item.impact?.priority
+    ? reviewPriority[item.impact.priority]
+    : 0;
+}
+
+function pendingImpactBasisPoints(item: ReviewItem) {
+  return !item.reviewed ? (item.impact?.basisPoints ?? 0) : 0;
+}
+
 export function reviewHoldings(rows: PortfolioHoldingRow[]) {
   return rows.filter(
     (row) => row.quantity !== null && Number(row.quantity) > 0,
   );
 }
 
+export function executionChallengeReviewItem(
+  challenge: ExecutionChallenge,
+): ReviewItem {
+  const { completed_at, created_at, decision, result } = challenge;
+  return {
+    id: "challenge:" + challenge.id,
+    kind: "Challenge",
+    companyId: challenge.company_id,
+    subject: challenge.company_name + " · " + challenge.ticker,
+    title: challenge.question,
+    status: executionChallengeStatus(challenge),
+    date: decision?.decided_at ?? completed_at ?? created_at,
+    summary: result?.summary ?? challenge.error_message ?? null,
+    impact:
+      result?.outcome === "PROPOSED_UPDATE"
+        ? { priority: "decision" }
+        : undefined,
+    href: executionChallengeHref(challenge),
+    reviewed: Boolean(
+      decision || (result && result.outcome !== "PROPOSED_UPDATE"),
+    ),
+  };
+}
+
 export function portfolioReviewItems({
   portfolioId,
   holdings,
+  challenges,
   earnings,
   drafts,
   queue,
@@ -175,6 +324,7 @@ export function portfolioReviewItems({
 }: {
   portfolioId: string;
   holdings: PortfolioHoldingRow[];
+  challenges?: ExecutionChallenge[];
   earnings?: EarningsInbox;
   drafts?: ReleaseDraft[];
   queue?: ResearchQueue;
@@ -205,6 +355,11 @@ export function portfolioReviewItems({
   const draftSources = new Set<string>();
   const coveredProposals = new Set<string>();
 
+  for (const challenge of challenges ?? []) {
+    if (challenge.portfolio_id === portfolioId)
+      add(executionChallengeReviewItem(challenge));
+  }
+
   for (const draft of drafts ?? []) {
     const row = heldEarnings.find((entry) => entry.listing === draft.listing);
     const matches = holdings.filter(
@@ -222,6 +377,7 @@ export function portfolioReviewItems({
     add({
       id: "draft:" + draft.id,
       kind: "Earnings",
+      companyId: holding.companyId,
       subject: holding.companyName + " · " + draft.listing,
       title: "Earnings assessment draft",
       status: "Draft ready",
@@ -258,10 +414,11 @@ export function portfolioReviewItems({
         row.proposal_id,
       ].join(":"),
       kind: "Earnings",
+      companyId: row.company_id ?? null,
       subject: row.company + " · " + row.listing,
       title: row.title,
       status: row.outcome,
-      date: row.published_at ?? null,
+      date: row.reviewed_at ?? row.published_at ?? null,
       summary:
         row.comparison ??
         row.rationale ??
@@ -269,6 +426,7 @@ export function portfolioReviewItems({
         row.passage ??
         null,
       fact: row.period,
+      impact: earningsImpact(row),
       reviewed:
         Boolean(row.reviewed_at) ||
         ["KEEP", "RETAIN", "ACCEPTED", "REJECTED"].includes(row.outcome),
@@ -288,7 +446,8 @@ export function portfolioReviewItems({
     ),
   );
   for (const task of queue?.tasks ?? []) {
-    if (task.status !== "OPEN" || !companies.has(task.company.id)) continue;
+    if (!companies.has(task.company.id)) continue;
+    const reviewed = task.status === "COMPLETE";
     const triggerSource = task.sources.find(
       (source) => source.source_type === "RESEARCH_TRIGGER",
     );
@@ -309,16 +468,20 @@ export function portfolioReviewItems({
     add({
       id: "task:" + task.task_id,
       kind: trigger ? triggerTypes[trigger.trigger_type] : workKind(task),
+      companyId: task.company.id,
       subject: task.company.name,
       title: task.title,
-      status: "Open review",
+      status: reviewed ? "Completed" : "Open review",
+      reviewed,
       date:
+        task.completed_at ??
         task.source_effective_at ??
         task.source_published_at ??
         task.source_recorded_at ??
         null,
-      summary: task.reason,
+      summary: task.completion_note ?? task.reason,
       fact: trigger ? changeFact(trigger) : null,
+      impact: sourceImpact(trigger),
       href: researchLink(
         "queue",
         { task: task.task_id },
@@ -340,12 +503,14 @@ export function portfolioReviewItems({
     add({
       id: "signal:" + trigger.id,
       kind,
+      companyId: trigger.company.id,
       subject: trigger.company.name,
       title: trigger.title,
       status: "New evidence",
       date: trigger.effective_at ?? trigger.source_recorded_at,
       summary: trigger.reason,
       fact: changeFact(trigger),
+      impact: sourceImpact(trigger),
       href: trigger.queue_task_id
         ? researchLink(
             "queue",
@@ -370,7 +535,7 @@ export function portfolioReviewItems({
     } = row.proposal;
     const holding = listingById.get(listingId);
     if (
-      !openProposal(row.status) ||
+      (!openProposal(row.status) && !decided(row.status)) ||
       coveredProposals.has(row.id) ||
       holding?.companyId !== companyId
     )
@@ -378,28 +543,34 @@ export function portfolioReviewItems({
     add({
       id: "model:" + row.id,
       kind: "Model update",
+      companyId,
       subject: holding.companyName + " · " + holding.ticker,
       title: "Model revision proposal",
       status: row.status,
-      date: row.submitted_at,
-      summary: row.issue ?? rationale,
+      date: row.reviewed_at ?? row.submitted_at,
+      summary: row.decision_note ?? row.issue ?? rationale,
+      reviewed: decided(row.status),
       fact: "Based on revision " + revision,
+      impact: modelPreviewPrompt(row.status),
       href: modelHref(companyId, listingId, modelId, row.id),
     });
   }
   for (const row of observations ?? []) {
     const proposal = row.proposal;
     const subject = companies.get(proposal.company_id);
-    if (!subject || !openProposal(row.status)) continue;
+    if (!subject || (!openProposal(row.status) && !decided(row.status)))
+      continue;
     const guidance = proposal.contract_type === "GuidanceObservationBatchV1";
     add({
       id: "observation:" + row.id,
       kind: guidance ? "Estimate" : "KPI",
+      companyId: proposal.company_id,
       subject,
       title: guidance ? "Guidance proposal" : "KPI observation proposal",
       status: row.status,
-      date: row.submitted_at,
-      summary: row.issue ?? proposal.rationale,
+      date: row.reviewed_at ?? row.submitted_at,
+      summary: row.decision_note ?? row.issue ?? proposal.rationale,
+      reviewed: decided(row.status),
       fact:
         proposal.items.length +
         (proposal.items.length === 1 ? " item" : " items"),
@@ -418,7 +589,7 @@ export function portfolioReviewItems({
     const company = row.company_id ? companies.get(row.company_id) : undefined;
     if (
       !company ||
-      !openProposal(row.status) ||
+      (!openProposal(row.status) && !decided(row.status)) ||
       (row.valuation_listing_id &&
         listingById.get(row.valuation_listing_id)?.companyId !== row.company_id)
     )
@@ -426,47 +597,61 @@ export function portfolioReviewItems({
     add({
       id: "sheet-model:" + row.id,
       kind: "Model update",
+      companyId: row.company_id,
       subject: company,
       title: row.model_name ?? "Model update proposal",
       status: row.status,
-      date: row.last_observed_at,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
       summary: row.issue ?? row.rationale,
+      reviewed: decided(row.status),
+      impact: sheetModelImpact(row) ?? modelPreviewPrompt(row.status),
       href: sheetLink("MODEL", row.id),
     });
   }
   for (const row of sheetResearch ?? []) {
     const company = row.company_id ? companies.get(row.company_id) : undefined;
-    if (!company || !openProposal(row.status)) continue;
+    if (!company || (!openProposal(row.status) && !decided(row.status)))
+      continue;
     add({
       id: "sheet-research:" + row.id,
       kind: "Research",
+      companyId: row.company_id,
       subject: company,
       title:
         row.domain === "THESIS"
           ? "Investment thesis proposal"
           : "Research forecast proposal",
       status: row.status,
-      date: row.last_observed_at,
-      summary: row.issue ?? row.rationale,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
+      summary: row.reviewer_note ?? row.issue ?? row.rationale,
+      reviewed: decided(row.status),
       href: sheetLink("RESEARCH", row.id),
     });
   }
   for (const row of sheetRisk ?? []) {
-    if (row.portfolio_id !== portfolioId || !openProposal(row.status)) continue;
+    if (
+      row.portfolio_id !== portfolioId ||
+      (!openProposal(row.status) && !decided(row.status))
+    )
+      continue;
     add({
       id: "sheet-risk:" + row.id,
       kind: "Risk",
+      companyId: null,
       subject: "Portfolio",
       title: "Portfolio risk proposal",
       status: row.status,
-      date: row.last_observed_at,
-      summary: row.issue ?? row.summary,
+      date: row.accepted_at ?? row.rejected_at ?? row.last_observed_at,
+      summary: row.reviewer_note ?? row.issue ?? row.summary,
+      reviewed: decided(row.status),
       href: sheetLink("RISK", row.id),
     });
   }
   return [...items.values()].sort(
     (a, b) =>
       Number(Boolean(a.reviewed)) - Number(Boolean(b.reviewed)) ||
+      pendingPriority(b) - pendingPriority(a) ||
+      pendingImpactBasisPoints(b) - pendingImpactBasisPoints(a) ||
       (b.date ?? "").localeCompare(a.date ?? "") ||
       a.id.localeCompare(b.id),
   );

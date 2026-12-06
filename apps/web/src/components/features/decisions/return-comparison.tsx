@@ -1,7 +1,8 @@
 "use client";
 
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { usePortfolioSession } from "../portfolio/portfolio-session";
 import { PageSection } from "@/components/app/page-section";
 import {
   ResponsiveDataTable,
@@ -49,13 +50,15 @@ export function ReturnComparison({
   description,
   rows,
   onSelect,
+  sessionKey,
 }: {
   title: string;
   description: string;
   rows: DecisionOpportunity[];
   onSelect: (companyId: string) => void;
+  sessionKey?: string;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = usePortfolioSession(sessionKey ?? null, "");
   const filteredRows = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) return rows;

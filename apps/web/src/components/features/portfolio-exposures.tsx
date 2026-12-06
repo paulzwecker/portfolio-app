@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { usePortfolioSession } from "./portfolio/portfolio-session";
 import { ChevronRight } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { PageSection } from "@/components/app/page-section";
@@ -105,7 +106,9 @@ function ExposureChart({
               <span className="text-3xl font-semibold tracking-tight tabular-nums">
                 {percentage(data.coverage)}
               </span>
-              <span className="text-xs text-muted-foreground">covered</span>
+              <span className="text-xs text-muted-foreground">
+                of valued holdings mapped
+              </span>
             </div>
             <span className="sr-only">
               {percentage(data.coverage)} of valued holdings covered.
@@ -240,7 +243,10 @@ const exposureViews = [
 
 export function PortfolioExposures({ overview }: { overview: Overview }) {
   const { exposures, valuation_currency: currency } = overview;
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = usePortfolioSession(
+    `portfolio:exposure:${overview.portfolio.id}:tab`,
+    0,
+  );
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   const view = exposureViews[selected];

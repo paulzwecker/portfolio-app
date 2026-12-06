@@ -423,13 +423,13 @@ test("Allocation filters company weights and scores and combines securities and 
     name: "Standalone securities and cash",
     exact: true,
   });
+  await standalone.getByText("Total cash", { exact: true }).click();
   for (const text of [
     "EUR cash",
     "USD cash",
     "Total cash",
-    "+2 pp",
-    "10%",
-    "12%",
+    "Gap to cash target · +2 pp",
+    "10% · 12% target",
     "€92.00",
   ]) {
     await expect(
@@ -497,6 +497,10 @@ test("Allocation filters company weights and scores and combines securities and 
       name: "Inspect Evergreen Commerce decision context",
     }),
   ).toHaveCount(0);
+  const allocation = page.getByRole("navigation", { name: "Allocation views" });
+  await allocation.getByRole("link", { name: "Opportunities" }).click();
+  await allocation.getByRole("link", { name: "Weights & scores" }).click();
+  await expect(matrix.getByLabel("Find a company")).toHaveValue("NLI");
   expect(
     requests.some(
       (request) => request.includes("/risk?") || request.startsWith("POST"),
@@ -514,13 +518,14 @@ test("Risk finds saved event evidence and keeps unresolved exposure explicit", a
   await page.goto("/portfolio#portfolio-risk");
   const panel = page.getByRole("region", { name: "Event exposure" });
   await expect(panel).toBeVisible();
-  expect(
-    requests.some((request) => request.endsWith("/risk-assessments")),
-  ).toBe(false);
+  await expect(panel.getByLabel("Saved evidence topics")).toBeVisible();
+  const readsBeforeSearch = requests.filter((request) =>
+    request.endsWith("/risk-assessments"),
+  ).length;
   await panel
     .getByRole("searchbox", { name: "Event or keyword" })
-    .fill("export controls");
-  await panel.getByRole("button", { name: "Check exposure" }).click();
+    .fill("export control");
+  await panel.getByRole("button", { name: "Search evidence" }).click();
   await expect(
     panel.getByRole("status").filter({ hasText: "2 matches" }),
   ).toBeVisible();
@@ -547,13 +552,13 @@ test("Risk finds saved event evidence and keeps unresolved exposure explicit", a
   await panel
     .getByRole("searchbox", { name: "Event or keyword" })
     .fill("earthquake");
-  await panel.getByRole("button", { name: "Check exposure" }).click();
+  await panel.getByRole("button", { name: "Search evidence" }).click();
   await expect(
     panel.getByText(/No matching evidence.*Exposure is unknown/),
   ).toBeVisible();
   expect(
     requests.filter((request) => request.endsWith("/risk-assessments")),
-  ).toHaveLength(1);
+  ).toHaveLength(readsBeforeSearch);
   expect(requests.every((request) => request.startsWith("GET "))).toBe(true);
   expect(
     requests.some(
@@ -574,7 +579,7 @@ test("Risk compares the account, exact benchmark and selected listings with expl
   const plot = page.getByRole("figure", { name: "Risk–return scatter" });
   await expect(plot.getByRole("button")).toHaveCount(5);
   await expect(
-    plot.getByRole("button", { name: "Inspect SPYY benchmark", exact: true }),
+    plot.getByRole("button", { name: "Inspect SPYY fund", exact: true }),
   ).toBeVisible();
   await preview(page, info, "portfolio-risk");
   await page.getByText("Holdings to compare", { exact: false }).click();
@@ -603,7 +608,10 @@ test("Risk compares the account, exact benchmark and selected listings with expl
     .getByRole("group", { name: "Risk period" })
     .getByRole("button", { name: "6M" })
     .click();
-  await expect(details.getByText(/25 \/ 26 weeks/)).toBeVisible();
+  await expect(details.getByText(/8 \/ 26 weeks/)).toBeVisible();
+  await expect(page.getByLabel("Comparison coverage")).toContainText(
+    "25 / 26 shared weeks",
+  );
   expect(requests.some((request) => request.endsWith("/risk?window=6M"))).toBe(
     true,
   );

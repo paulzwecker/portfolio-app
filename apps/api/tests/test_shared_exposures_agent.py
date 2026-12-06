@@ -63,7 +63,14 @@ def test_only_attributed_business_passages_can_qualify_an_issuer() -> None:
     assert not linked("Our revenues rose as data center spending grew.")  # AI unspecified
 
 
-def filing(db: Session, company_id: UUID, passage: str, *, recorded_at: datetime) -> None:
+def filing(
+    db: Session,
+    company_id: UUID,
+    passage: str,
+    *,
+    recorded_at: datetime,
+    supersedes_document_id: UUID | None = None,
+) -> None:
     doc = m.SourceDocument(
         company_id=company_id,
         provider_id="issuer",
@@ -74,6 +81,7 @@ def filing(db: Session, company_id: UUID, passage: str, *, recorded_at: datetime
         recorded_at=recorded_at,
         published_at=recorded_at.date(),
         canonical_url="https://issuer.example/quarter",
+        supersedes_document_id=supersedes_document_id,
         data_quality="PASS",
     )
     db.add(doc)

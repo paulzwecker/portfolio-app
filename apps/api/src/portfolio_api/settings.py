@@ -69,12 +69,31 @@ class Settings(BaseSettings):
     google_sheets_request_timeout_seconds: int = 20
     recurring_operations_enabled: bool = False
     investor_agent_refresh_enabled: bool = True
+    execution_review_enabled: bool = False
+    execution_review_model: str | None = None
+    execution_review_api_key: SecretStr | None = None
+    execution_challenge_enabled: bool = False
+    execution_challenge_acceptance_enabled: bool = False
     manual_operations_enabled: bool = False
     workbook_sync_enabled: bool = False
     fmp_consensus_ingestion_enabled: bool = False
     consensus_provider: Literal["fmp_estimates", "eodhd_demo_estimates"] = "fmp_estimates"
     fx_provider: Literal["YAHOO_FINANCE", "ECB_REFERENCE"] = "YAHOO_FINANCE"
     market_data_provider: Literal["YAHOO_FINANCE", "EODHD_DEMO"] = "YAHOO_FINANCE"
+
+    @property
+    def execution_review_configured(self) -> bool:
+        return bool(
+            self.execution_review_enabled
+            and self.execution_review_model
+            and self.execution_review_api_key
+            and self.model_proposal_reviewer_token
+            and self.model_proposal_reviewer_id
+        )
+
+    @property
+    def execution_challenge_configured(self) -> bool:
+        return self.execution_challenge_enabled and self.execution_review_configured
 
     @field_validator("google_sheets_spreadsheet_id")
     @classmethod

@@ -19,9 +19,11 @@ import {
 } from "@/components/features/portfolio/portfolio-data";
 import { useResearch } from "@/hooks/use-research";
 import { isOverview, type Portfolio } from "@/lib/domain-contracts";
+import { followedExecutionChallengeId } from "@/lib/execution-challenge";
 import { PortfolioReviewSection } from "./portfolio-review-section";
 import { ActivityHistoryPanel } from "./activity-capture-history";
 import { PortfolioRiskSection } from "./portfolio-risk-section";
+import { usePortfolioScroll } from "./use-portfolio-scroll";
 
 const sections = [
   { key: "overview", label: "Overview" },
@@ -61,30 +63,17 @@ function PortfolioTabs({
 }: {
   section: ReturnType<typeof portfolioSection>;
 }) {
-  const rail = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = rail.current;
-    const tab = nav?.querySelector('[aria-current="page"]');
-    if (!nav || !tab) return;
-    const frame = nav.getBoundingClientRect();
-    const active = tab.getBoundingClientRect();
-    if (active.right > frame.right)
-      nav.scrollLeft += active.right - frame.right;
-    else if (active.left < frame.left)
-      nav.scrollLeft += active.left - frame.left;
-  }, [section]);
   return (
     <nav
-      ref={rail}
       aria-label="Portfolio sections"
-      className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap border-b text-sm sm:gap-3"
+      className="grid grid-cols-3 gap-x-1 border-b text-sm sm:flex sm:flex-wrap sm:gap-x-3"
     >
       {sections.map(({ key, label }) => (
         <a
           key={key}
           href={`#portfolio-${key}`}
           aria-current={section === key ? "page" : undefined}
-          className="shrink-0 border-b-2 border-transparent px-2 py-3 font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground sm:px-3"
+          className="flex min-h-11 items-center justify-center rounded-t-md border-b-2 border-transparent px-1 text-center text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-muted/40 aria-[current=page]:text-foreground sm:px-3 sm:text-sm"
         >
           {label}
         </a>
@@ -111,7 +100,10 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
     () => window.location.hash,
     () => "",
   );
-  const section = portfolioSection(hash);
+  const followedChallengeId = followedExecutionChallengeId(hash);
+  const section = followedChallengeId
+    ? "decision-context"
+    : portfolioSection(hash);
   const reviewing = section === "decision-context";
   const state = useResearch(
     `portfolios/${id}/overview`,
@@ -121,9 +113,22 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
   );
   const [confirmationMessage, setConfirmationMessage] = useState("");
   const view = state.data;
+  const scrollFrame = useRef<HTMLDivElement>(null);
+  usePortfolioScroll(
+    scrollFrame,
+    id,
+    section,
+    hash,
+    !followedChallengeId && Boolean(view || section === "transactions"),
+  );
 
   useEffect(() => {
     if (!view) return;
+    if (followedChallengeId) {
+      document
+        .getElementById("portfolio-decision-context")
+        ?.scrollIntoView({ block: "start" });
+    }
     if (hash === "#holdings-confirmation") {
       const confirmation = document.getElementById(
         "holdings-confirmation-details",
@@ -149,11 +154,11 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         .getElementById(hash.slice(1))
         ?.scrollIntoView({ block: "start" });
     }
-  }, [hash, view]);
+  }, [followedChallengeId, hash, view]);
 
   if (section === "transactions")
     return (
-      <div className="space-y-5">
+      <div ref={scrollFrame} className="space-y-5">
         <PageHeader
           title="Portfolio"
           demo={portfolio.is_demo}
@@ -168,7 +173,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
   const rows = portfolioHoldingRows(view);
 
   return (
-    <div className="space-y-5">
+    <div ref={scrollFrame} className="space-y-5">
       <PageHeader
         title="Portfolio"
         demo={view.portfolio.is_demo}
@@ -233,7 +238,13 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <DecisionsWorkspace overview={view} hash={hash} />
       )}
 
-      {reviewing && <PortfolioReviewSection portfolioId={id} rows={rows} />}
+      {reviewing && (
+        <PortfolioReviewSection
+          portfolioId={id}
+          rows={rows}
+          followedChallengeId={followedChallengeId}
+        />
+      )}
     </div>
   );
 }
