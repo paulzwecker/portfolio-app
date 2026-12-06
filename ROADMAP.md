@@ -1,5 +1,12 @@
 # Capability roadmap and execution ledger
 
+The landing page at `/` illustrates how investors’ philosophies and
+cash-flow assumptions lead to different fair values for one fictional
+holding. The scrollable comparison links disclosures, news and prices to
+the review and the next decision. Visitors can also explore the Portfolio
+interface and inspect a documented Booking model revision. The signed-in
+workspace remains at `/portfolio`. Verify both entry points after release.
+
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline
 leads the KPI cards, which form a swipeable row on mobile. Period KPIs and all
