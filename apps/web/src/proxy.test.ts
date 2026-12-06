@@ -13,8 +13,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("deployment access boundary", () => {
+  it("serves the public landing page and its assets without credentials", () => {
+    const home = proxy(new NextRequest("https://research.example/"));
+    expect(home.headers.get("x-middleware-rewrite")).toBe(
+      "https://research.example/landing/index.html",
+    );
+
+    const asset = proxy(
+      new NextRequest("https://research.example/landing/landing.css", {
+        method: "HEAD",
+      }),
+    );
+    expect(asset.headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("challenges requests without valid credentials", () => {
-    const response = proxy(new NextRequest("https://research.example/"));
+    const response = proxy(
+      new NextRequest("https://research.example/portfolio"),
+    );
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain("Basic");
@@ -25,7 +41,7 @@ describe("deployment access boundary", () => {
       "researcher:a-long-preview-password",
       "utf8",
     ).toString("base64");
-    const request = new NextRequest("https://research.example/", {
+    const request = new NextRequest("https://research.example/portfolio", {
       headers: { authorization: `Basic ${token}` },
     });
     const response = proxy(request);
@@ -35,14 +51,16 @@ describe("deployment access boundary", () => {
 
   it("fails closed when deployment credentials are missing", () => {
     vi.stubEnv("WEB_ACCESS_PASSWORD", "");
-    const response = proxy(new NextRequest("https://research.example/"));
+    const response = proxy(
+      new NextRequest("https://research.example/portfolio"),
+    );
 
     expect(response.status).toBe(503);
   });
 
   it("leaves local development unchallenged", () => {
     vi.stubEnv("NODE_ENV", "development");
-    const response = proxy(new NextRequest("http://localhost:3000/"));
+    const response = proxy(new NextRequest("http://localhost:3000/portfolio"));
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });

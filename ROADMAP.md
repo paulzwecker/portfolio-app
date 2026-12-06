@@ -1,9 +1,10 @@
 # Capability roadmap and execution ledger
 
-The public landing page at `/` introduces Portfolio with a fictional, interactive
-filing-to-model review. The private workspace opens at `/portfolio`. Existing
-links with a `portfolio` query still open the selected portfolio. Verify the
-landing page and workspace entry on the production alias after release.
+The landing page at `/` uses the workspace theme and a fictional company to
+show company scores, an illustrative execution-pace recommendation and a
+source-linked model revision. The private workspace opens at `/portfolio`.
+Existing links with a `portfolio` query still open the selected portfolio.
+Verify both entry points on the production alias after release.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

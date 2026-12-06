@@ -3,10 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#09090c" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#f4f7f8"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0e1826"
+      media="(prefers-color-scheme: dark)"
+    />
     <meta
       name="description"
-      content="Portfolio connects company filings, agent-proposed model revisions and your investment rules in one research workspace."
+      content="Score a business, review the evidence behind a model revision and weigh the pace of a portfolio decision."
     />
     <meta
       property="og:title"
@@ -14,7 +24,7 @@
     />
     <meta
       property="og:description"
-      content="Follow the evidence from a company filing to a model revision and an investment decision."
+      content="Follow a filing through the scorecard, the valuation model and an investment mandate."
     />
     <meta property="og:type" content="website" />
     <meta
@@ -23,7 +33,7 @@
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%2309090c'/%3E%3Cg fill='%23c9bdff'%3E%3Cpath d='M6 29L15 10h5l-9 19zm9 0l9-19h5l-9 19zm9 0l9-19h3l-9 19z'/%3E%3C/g%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23006d68'/%3E%3Cg fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='m6 19 6-7 4 4 9-10M8 23v2m5-6v6m5-5v5m5-10v10'/%3E%3C/g%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/landing/landing.css" />
     <script src="/landing/landing.js" defer></script>
@@ -32,104 +42,340 @@
   <body id="top">
     <a class="skip" href="#main">Skip to content</a>
     <svg
-      xmlns="http://www.w3.org/2000/svg"
       class="symbol-sheet"
+      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <symbol id="brandmark" viewBox="0 0 36 32">
+      <symbol id="brandmark" viewBox="0 0 24 24">
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 16v5m4-6.361V21m4-10.344V21M4 18.463V21m4-6.344V21" />
+          <path
+            d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"
+          />
+        </g>
+      </symbol>
+      <symbol id="appearance-icon" viewBox="0 0 24 24">
         <path
-          fill="currentColor"
-          d="M1 27.5 11.8 4h6L7 27.5zm9.5 0L21.3 4h5.9L16.4 27.5zm9.5 0L30.8 4h4.5L24.5 27.5z"
+          d="M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9Zm0 0v18"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.7"
         />
+        <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
       </symbol>
-      <symbol id="document" viewBox="0 0 24 24">
-        <path d="M6 3.5h8l4.5 4.7v12.3H6zM14 3.5v5h4.5M9 12h6.5M9 15h5" />
-      </symbol>
-      <symbol id="layers" viewBox="0 0 24 24">
-        <path d="m2 8 10-5 10 5-10 5zM2.5 12l9.5 5 9.5-5M2.5 16l9.5 5 9.5-5" />
-      </symbol>
-      <symbol id="compass" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="9" />
-        <path d="m16 8-2.6 5.4L8 16l2.6-5.4z" />
+      <symbol id="activity-icon" viewBox="0 0 24 24">
+        <path
+          d="M2 12h5l3-7 4 14 3-7h5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </symbol>
     </svg>
     <header class="masthead">
       <div class="frame masthead-inner">
         <a class="wordmark" href="#top" aria-label="Portfolio home"
-          ><svg aria-hidden="true"><use href="#brandmark" /></svg>Portfolio<span
-            class="brand-period"
-            >.</span
-          ></a
+          ><span class="brand-icon"
+            ><svg aria-hidden="true"><use href="#brandmark" /></svg></span
+          >Portfolio<span class="brand-period">.</span></a
         >
         <nav class="main-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a
           ><a href="#model-review">Model review</a
-          ><a href="#approach">Our approach</a>
+          ><a href="#approach">Investment approach</a>
         </nav>
-        <a class="button button-header" href="/portfolio">Open workspace</a>
+        <div class="header-actions">
+          <label class="theme-control" title="Appearance" hidden
+            ><svg aria-hidden="true"><use href="#appearance-icon" /></svg
+            ><select id="theme-choice" aria-label="Appearance">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select></label
+          >
+          <a class="button button-header" href="/portfolio">Open workspace</a>
+        </div>
       </div>
     </header>
     <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="frame hero-inner">
-          <div class="hero-art" aria-hidden="true">
+      <section class="frame hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="rule"></span>Agentic investment research
+          </p>
+          <h1 id="hero-title">
+            A living model<br />for every <em>thesis.</em>
+          </h1>
+          <p class="hero-intro">
+            Portfolio’s agents trace new filings back to the assumptions in your
+            financial models. You review what changed and decide whether the
+            investment still earns its place.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#platform"
+              >Explore the platform</a
+            ><a class="quiet-link" href="#model-review"
+              >Follow a model review</a
+            >
+          </div>
+        </div>
+        <figure
+          class="model-stage"
+          data-model-stage
+          aria-labelledby="stage-caption"
+        >
+          <div class="stage-head">
+            <span class="stage-title"
+              ><svg aria-hidden="true"><use href="#activity-icon" /></svg>Model
+              activity</span
+            ><button
+              class="motion-control"
+              type="button"
+              aria-label="Pause motion"
+              title="Pause motion"
+              hidden
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16">
+                <path
+                  class="pause-icon"
+                  d="M5 3v10m6-10v10"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                />
+                <path class="play-icon" d="m5 2 9 6-9 6z" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+          <div class="stage-field" aria-hidden="true">
             <img
               src="/landing/model-form.webp"
               width="1536"
               height="1024"
               fetchpriority="high"
               alt=""
-            />
+            /><span class="field-grid"></span>
           </div>
-          <div class="hero-copy">
+          <figcaption class="stage-caption" id="stage-caption">
+            Aster Vale Industries <span>Fictional review</span>
+          </figcaption>
+          <ol class="stage-rail" aria-label="Review sequence">
+            <li class="is-current">
+              <span class="step-track"></span>Filing linked
+            </li>
+            <li><span class="step-track"></span>Revision proposed</li>
+            <li><span class="step-track"></span>Investor review</li>
+          </ol>
+        </figure>
+      </section>
+      <section
+        id="platform"
+        class="feature-section"
+        data-capabilities
+        aria-labelledby="feat-title"
+      >
+        <div class="frame">
+          <div class="feature-heading">
             <p class="eyebrow">
-              <span class="rule"></span>Agentic investment research
+              <span class="rule"></span>Platform capabilities
             </p>
-            <h1 id="hero-title">
-              A living model<br />for every <em>thesis.</em>
-            </h1>
-            <p class="hero-intro">
-              Portfolio’s agents trace new filings back to the assumptions in
-              your financial models. You decide what changes and whether the
-              investment still fits.
-            </p>
-            <div class="hero-actions">
-              <a class="button button-primary" href="#model-review"
-                >Explore a model review</a
-              ><a class="quiet-link" href="#approach"
-                >Our investment approach</a
-              >
-            </div>
+            <h2 id="feat-title">Inside the research workspace.</h2>
+          </div>
+          <div class="feature-tabs" aria-label="Portfolio capabilities">
+            <a id="cap-tab-scoring" href="#cap-scoring"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 19.5h18M5.5 16v-4.5M11.5 16V4.5M17.5 16V8" /></svg
+              >Company scoring</a
+            >
+            <a id="cap-tab-execution" href="#cap-execution"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 17.5h5v-5h7v-6h6M3 21h18" /></svg
+              >Execution pace</a
+            >
+            <a id="cap-tab-workflow" href="#cap-workflow"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="6" cy="5.5" r="2" />
+                <circle cx="18" cy="10" r="2" />
+                <circle cx="6" cy="19" r="2" />
+                <path d="M6 7.5V17m0-3.5c0-2.2 1.5-3.5 3.5-3.5H16" /></svg
+              >Model workflow</a
+            >
+          </div>
+          <div class="feature-display">
+            <section
+              id="cap-scoring"
+              class="feature-panel"
+              aria-labelledby="cap-scoring-heading"
+            >
+              <div class="feature-narrative">
+                <h3 id="cap-scoring-heading">
+                  What makes the business worth owning?
+                </h3>
+                <p>
+                  Assess durability, compounding potential, management execution
+                  and risk separately. A company can deliver on its plans and
+                  still carry meaningful risk.
+                </p>
+              </div>
+              <div class="feature-product">
+                <div class="feature-product-head">
+                  <p>Aster Vale Industries</p>
+                  <span>Fictional scorecard</span>
+                </div>
+                <dl class="feature-scores">
+                  <div style="--level: 80%; --delay: 0ms">
+                    <dt>10Y Durability <small>0–5</small></dt>
+                    <dd>
+                      <span class="feat-score-bar" aria-hidden="true"
+                        ><i></i></span
+                      ><strong>4<span>/5</span></strong>
+                    </dd>
+                  </div>
+                  <div style="--level: 80%; --delay: 90ms">
+                    <dt>Compounder Quality <small>0–5</small></dt>
+                    <dd>
+                      <span class="feat-score-bar" aria-hidden="true"
+                        ><i></i></span
+                      ><strong>4<span>/5</span></strong>
+                    </dd>
+                  </div>
+                  <div style="--level: 60%; --delay: 180ms">
+                    <dt>Execution <small>1–5</small></dt>
+                    <dd>
+                      <span class="feat-score-bar" aria-hidden="true"
+                        ><i></i></span
+                      ><strong>3<span>/5</span></strong>
+                    </dd>
+                  </div>
+                  <div class="feat-risk" style="--level: 40%; --delay: 270ms">
+                    <dt>Risk <small>1–5</small></dt>
+                    <dd>
+                      <span class="feat-score-bar" aria-hidden="true"
+                        ><i></i></span
+                      ><strong>2<span>/5</span></strong>
+                    </dd>
+                  </div>
+                </dl>
+                <p class="feature-footnote">
+                  Higher risk scores indicate greater risk.
+                </p>
+              </div>
+            </section>
+            <section
+              id="cap-execution"
+              class="feature-panel"
+              aria-labelledby="cap-execution-heading"
+            >
+              <div class="feature-narrative">
+                <h3 id="cap-execution-heading">
+                  How quickly should you close a target gap?
+                </h3>
+                <p>
+                  The calculator sets a maximum pace. In this execution-review
+                  preview, the agent can keep or slow it and explain when to
+                  revisit the decision.
+                </p>
+              </div>
+              <div class="feature-product">
+                <div class="feature-product-head">
+                  <p>Aster Vale Industries</p>
+                  <span>Fictional pace review</span>
+                </div>
+                <dl class="feat-pace-metrics">
+                  <div>
+                    <dt>Position / target</dt>
+                    <dd>3.0% / 5.0%</dd>
+                  </div>
+                  <div>
+                    <dt>Expected return</dt>
+                    <dd>14.8%</dd>
+                  </div>
+                  <div>
+                    <dt>Return hurdle</dt>
+                    <dd>15.0%</dd>
+                  </div>
+                </dl>
+                <div class="feat-verdict">
+                  <p>Agent recommendation</p>
+                  <strong>Wait / limit</strong
+                  ><span>Matches calculator pace</span>
+                </div>
+                <p class="feature-footnote">
+                  The company is underweight. Revisit additions when its
+                  expected return clears the hurdle.
+                </p>
+              </div>
+            </section>
+            <section
+              id="cap-workflow"
+              class="feature-panel"
+              aria-labelledby="cap-workflow-heading"
+            >
+              <div class="feature-narrative">
+                <h3 id="cap-workflow-heading">
+                  Which assumption changed, and why?
+                </h3>
+                <p>
+                  An agent ties its proposed edit to the source. You inspect the
+                  difference before accepting it, and each accepted version
+                  keeps its history.
+                </p>
+                <a class="feature-link" href="#model-review"
+                  >Follow the margin revision</a
+                >
+              </div>
+              <div class="feature-product">
+                <div class="feature-product-head">
+                  <p>Aster Vale Industries</p>
+                  <span>Fictional revision</span>
+                </div>
+                <ol class="feat-flow">
+                  <li>
+                    <span class="feat-node" aria-hidden="true"></span>
+                    <div>
+                      <strong>Evidence found</strong>
+                      <p>Q2 letter lowers margin guidance to 18–19%.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span class="feat-node" aria-hidden="true"></span>
+                    <div>
+                      <strong>Agent proposal</strong>
+                      <p>
+                        Base-case operating margin moves from 20.5% to 18.5%.
+                      </p>
+                    </div>
+                  </li>
+                  <li>
+                    <span class="feat-node" aria-hidden="true"></span>
+                    <div>
+                      <strong>Investor review</strong>
+                      <p>Compare the proposed input with the source passage.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span class="feat-node" aria-hidden="true"></span>
+                    <div>
+                      <strong>Revision history</strong>
+                      <p>
+                        Acceptance records a new version alongside the original.
+                      </p>
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            </section>
           </div>
         </div>
       </section>
-      <section
-        class="frame capabilities"
-        id="platform"
-        aria-label="Platform capabilities"
-      >
-        <article>
-          <svg class="line-icon" aria-hidden="true">
-            <use href="#document" />
-          </svg>
-          <h2>Filing intelligence</h2>
-          <p>Trace a material change to the company’s own disclosure.</p>
-        </article>
-        <article>
-          <svg class="line-icon" aria-hidden="true"><use href="#layers" /></svg>
-          <h2>Living valuations</h2>
-          <p>Review proposed assumptions across bear, base and bull cases.</p>
-        </article>
-        <article>
-          <svg class="line-icon" aria-hidden="true">
-            <use href="#compass" />
-          </svg>
-          <h2>Strategy alignment</h2>
-          <p>
-            Weigh expected returns and portfolio exposure against your rules.
-          </p>
-        </article>
-      </section>
+
       <section
         class="review-section"
         id="model-review"
@@ -164,7 +410,10 @@
             </div>
             <div class="review-casebody">
               <nav class="review-navigation" aria-label="Model review stages">
-                <div class="review-stage-links">
+                <div
+                  class="review-stage-links"
+                  aria-label="Model review stages"
+                >
                   <a
                     class="review-stage"
                     id="review-tab-filing"
@@ -195,7 +444,7 @@
               </nav>
               <div class="review-stage-panels">
                 <section id="review-filing" class="review-stage-panel">
-                  <p class="review-kicker">Quarterly filing</p>
+                  <p class="review-kicker">Quarterly disclosure</p>
                   <h3>Margin guidance moves lower.</h3>
                   <div class="review-document">
                     <p class="review-source">
@@ -303,10 +552,9 @@
     <footer class="footer">
       <div class="frame footer-inner">
         <a class="wordmark" href="#top" aria-label="Portfolio home"
-          ><svg aria-hidden="true"><use href="#brandmark" /></svg>Portfolio<span
-            class="brand-period"
-            >.</span
-          ></a
+          ><span class="brand-icon"
+            ><svg aria-hidden="true"><use href="#brandmark" /></svg></span
+          >Portfolio<span class="brand-period">.</span></a
         ><a class="quiet-link" href="/portfolio">Open workspace</a>
       </div>
     </footer>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("visitors can follow a model review before opening the workspace", async ({
+test("visitors can explore the platform before opening the workspace", async ({
   page,
 }) => {
   const apiRequests: string[] = [];
@@ -12,18 +12,62 @@ test("visitors can follow a model review before opening the workspace", async ({
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Explore a model review" }).click();
-  await expect(page.getByRole("tabpanel")).toContainText("shareholder letter");
-  const model = page.getByRole("tab", { name: /Model/ });
+  await page.getByRole("link", { name: "Explore the platform" }).click();
+  const platform = page.locator("#platform");
+  const scoring = platform.getByRole("tab", { name: "Company scoring" });
+  await expect(scoring).toHaveAttribute("aria-selected", "true");
+  const featurePanel = platform.getByRole("tabpanel");
+  for (const dimension of [
+    "10Y Durability",
+    "Compounder Quality",
+    "Execution",
+    "Risk",
+  ]) {
+    await expect(featurePanel).toContainText(dimension);
+  }
+  await scoring.press("ArrowRight");
+  await expect(
+    platform.getByRole("tab", { name: "Execution pace" }),
+  ).toBeFocused();
+  await expect(featurePanel).toContainText("Wait / limit");
+  await expect(featurePanel).toContainText("14.8%");
+  await platform.getByRole("tab", { name: "Model workflow" }).click();
+  await expect(featurePanel).toContainText("Investor review");
+
+  await page
+    .getByRole("link", { name: "Follow a model review", exact: true })
+    .first()
+    .click();
+  const review = page.locator("#model-review");
+  const reviewPanel = review.getByRole("tabpanel");
+  await expect(reviewPanel).toContainText("shareholder letter");
+  const model = review.getByRole("tab", { name: /Model/ });
   await model.click();
-  await expect(page.getByRole("tabpanel")).toContainText("18.5%");
+  await expect(reviewPanel).toContainText("18.5%");
   await model.press("End");
-  await expect(page.getByRole("tabpanel")).toContainText("14.8%");
-  await expect(page.getByRole("tab", { name: /Mandate/ })).toBeFocused();
+  await expect(reviewPanel).toContainText("14.8%");
+  await expect(review.getByRole("tab", { name: /Mandate/ })).toBeFocused();
   expect(apiRequests).toEqual([]);
 
   await page.getByRole("link", { name: "Open workspace" }).first().click();
   await expect(page).toHaveURL(/\/portfolio$/);
+});
+
+test("landing respects the workspace appearance and motion preferences", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("personal-universe-theme", "dark");
+  });
+  await page.goto("/");
+  const document = page.locator("html");
+  await expect(document).toHaveAttribute("data-theme", "dark");
+  await expect(document).toHaveAttribute("data-motion", "paused");
+  await page.getByRole("button", { name: "Play motion" }).click();
+  await expect(document).toHaveAttribute("data-motion", "playing");
+  await page.getByRole("button", { name: "Pause motion" }).click();
+  await expect(document).toHaveAttribute("data-motion", "paused");
 });
 
 test("company finder resolves canonical companies and preserves company context", async ({
