@@ -40,10 +40,10 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# Bind the manual release to the single reviewed additive migration.
-PRODUCTION_BASE_REVISION = "f091ba712c63"
-RELEASE_HEAD = "b6392c0f1a74"
-EXPORT_TABLES = frozenset({"portfolio_activity_exports", "portfolio_export_activities"})
+# Bind the manual release to the reviewed additive execution migrations.
+PRODUCTION_BASE_REVISION = "b6392c0f1a74"
+RELEASE_HEAD = "cb219bd7a6e4"
+ADDITIVE_TABLES = frozenset({"execution_review_runs", "execution_challenges"})
 EARNINGS_TABLE_TRIGGERS = {
     "earnings_expectation_captures": "immutable_earnings_expectation_capture",
     "expectation_review_decisions": "immutable_expectation_review_decision",
@@ -134,6 +134,7 @@ def _validate_common_production_read_settings(settings: Settings) -> None:
             (
                 settings.cloud_ingestion_enabled,
                 settings.recurring_operations_enabled,
+                settings.execution_review_enabled,
                 settings.manual_operations_enabled,
                 settings.workbook_sync_enabled,
                 settings.fmp_consensus_ingestion_enabled,
@@ -187,9 +188,9 @@ def _database_inventory(
 
 
 def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
-    if any(counts.get(table) != 0 for table in EXPORT_TABLES):
-        raise ProductionMigrationPreflightError("portfolio_export_table_missing_or_populated")
-    original = {name: count for name, count in counts.items() if name not in EXPORT_TABLES}
+    if any(counts.get(table) != 0 for table in ADDITIVE_TABLES):
+        raise ProductionMigrationPreflightError("execution_review_table_missing_or_populated")
+    original = {name: count for name, count in counts.items() if name not in ADDITIVE_TABLES}
     if _inventory_fingerprint(original) != previous_fingerprint:
         raise ProductionMigrationPreflightError("original_table_counts_changed")
 

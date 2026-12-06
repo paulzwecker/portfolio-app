@@ -8,6 +8,12 @@ exposure panel switches between country, primary business and planned product
 exposure.
 [Portfolio dashboard](docs/portfolio-dashboard.md)
 
+The Portfolio workspace keeps view settings and manual drafts for the browser
+tab. Its six destinations are visible on mobile, and Holdings opens with a
+summary. Transaction history shows signed cash effects with currency-scoped
+filters. Overview distinguishes short-period returns from annualized IRR.
+Risk explains shared weeks and links to saved event evidence.
+
 Holdings and Models share one listing table with sortable, filterable headers
 and a column chooser. Accepted model links open the exact listing and model.
 The model columns read current decisions and accepted scenario inputs through
@@ -21,7 +27,9 @@ settlement currency selects the account affected by the booking, while history
 keeps the original source and reviewed corrections available.
 
 Portfolio Review brings held-company earnings, evidence signals and pending
-proposals into a linked card feed. Start a scoped evidence scan or an eligible
+proposals into a linked card feed. Needs review prioritizes documented decision
+impact and displays comparable changes where available. Recent changes shows
+completed reviews. Start a scoped evidence scan or an eligible
 earnings check from a selected holding. Run a price analysis on its exact
 accepted model or a shared exposure review on the selected portfolio. Links open
 the saved result in Valuation or Risk. A company with an eligible SEC worker can
@@ -36,6 +44,22 @@ matching view. Risk shows concentration, compares weekly EUR returns, and search
 reviewed findings and saved exposure themes for user-entered events. Review source
 coverage and the official €STR series after the API release.
 [Allocation and risk](docs/portfolio-dashboard.md#risk-and-return)
+
+Execution reviews use the verified portfolio close, accepted targets and
+models, and sourced company evidence. The calculator limits the agent's pace.
+Allocation shows the rationale and review status, and Overview links the five
+most urgent actionable holdings. The protected schema release and the first
+manual and automatic production readbacks are the release gates.
+[Execution reviews](docs/execution-pace.md#portfolio-execution-reviews)
+
+Execution uses the Holdings table controls and shows current and target weights
+with the recommendation on mobile. The challenge pilot links a saved, company-specific question to
+the original recommendation, its evidence, and a reviewable thesis finding.
+Portfolio Review tracks the same question and opens its result. Accepting a
+sourced thesis proposal through the existing publication boundary refreshes
+the eligible execution recommendation. The consolidated app PR follows the
+guarded Execution schema release and production attestation.
+[Challenge an execution recommendation](docs/execution-pace.md#challenge-an-execution-recommendation)
 
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.

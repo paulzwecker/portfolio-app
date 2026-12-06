@@ -1,5 +1,115 @@
 # Execution Pace
 
+## Portfolio execution reviews
+
+**Allocation → Execution** shows the calculator's pace alongside a dated agent
+recommendation, its rationale, the next condition to check and the available
+evidence. **Review now** queues work against the selected portfolio. The first
+manual request enrolls the portfolio for input-change reviews in the existing
+investor analysis worker.
+
+The worker checks the latest completed weekday's paired price and required ECB
+FX receipt for the active holdings snapshot. The positions and cash must have
+complete weights on those marks. Each eligible public equity needs an explicit
+accepted target and a comparable current model return tied to the exact approved
+closing observation. Missing targets, incomplete inputs and noncomparable model
+quotes appear with a review reason. An explicit zero target retains its exit
+semantics.
+
+The deterministic rules set the available direction and maximum pace. The
+analyst uses the same return and hurdle, weight gap, upside and scenario range,
+price regime, fresh estimate direction, cash weight, scores, and applicable
+accepted risk and published earnings evidence. It can keep or slow the
+calculator's pace. Each returned company, pace and cited evidence key is
+validated against the submitted case. The provider receives bounded metrics
+and short evidence summaries. Broker bookings, cash balances and raw research
+documents stay in the application. The investor makes trading decisions.
+
+Overview shows up to five current actionable recommendations for held public
+equities. Accelerated additions, faster trims and normal exits have high
+urgency. Other actionable paces follow, ordered within each class by absolute
+target gap and ticker. Hold and wait recommendations stay available in
+Execution. Superseded inputs remove the recommendation from the Overview list.
+The Execution view retains the earlier review and its recorded date.
+
+### Release and operation
+
+Execution review and challenges share one coordinated production release from
+`b6392c0f1a74` through `2a7f4e91c6d3` to `cb219bd7a6e4`. The two Alembic
+upgrades create `execution_review_runs` and `execution_challenges` in order.
+Use the production identity, owner approvals, deployment and writer freezes,
+fresh recovery point and process-scoped write authorization in the coordinated
+[migration procedure](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration).
+
+Run the read-only and migration preflights from the clean, reviewed merged
+`main` checkout with `EXPECTED_CHECKOUT_SHA` set to that commit. For this
+release use the exact confirmation below.
+
+```text
+MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/b6392c0f1a74->cb219bd7a6e4
+```
+
+After the owner-authorized `npm run db:migrate`, remove write authorization
+and run `npm run db:production-preflight -- schema-check --prior-inventory <fingerprint>`
+with the preflight inventory fingerprint. Require the exact final revision, no
+metadata drift, intact earnings immutability triggers, both new tables empty,
+and the original table inventory preserved. Confirm accepted portfolio data
+during the readback. Any failure or intermediate revision requires a new
+review while the freezes stay in effect. Promote the independently verified
+`cb219bd7a6e4` attestation before deploying the exact CI-passing main commit.
+
+The API writer needs the app's normal source reads and `SELECT, INSERT, UPDATE`
+on `execution_review_runs`. The table retains completed results and run
+history. The queue is scoped to one active request per portfolio.
+
+For an approved server-side activation, configure `EXECUTION_REVIEW_ENABLED=true`,
+`EXECUTION_REVIEW_MODEL` for the reviewed JSON-capable model, and
+`EXECUTION_REVIEW_API_KEY` through the secret store. The existing model proposal
+reviewer credentials authorize the manual action. Review requests use the same
+close and evidence workflow after each input change. The existing optional
+post-collection API wake also starts execution review checks on sleeping hosts.
+A restart can release an interrupted request after its lease expires.
+Transient provider failures allow up to three attempts for one unchanged
+input basis, with a 15-minute delay between attempts. A reviewer can request
+a new attempt. [Investor agent updates](investor-agents.md#how-updates-run)
+
+After deployment and activation, record the first authenticated **Review now**
+run. Compare an eligible row and a blocked row with their inputs, confirm
+Overview shows the same priorities, and replay the unchanged case. After the
+next verified close or relevant revision, confirm an automatic input-change run
+and inspect the preserved result. Check that the selected model accepts the
+[JSON mode contract](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode).
+
+## Challenge an execution recommendation
+
+Open **Why?** on a saved company recommendation in **Allocation → Execution**.
+The panel shows the calculator's pace, the agent's judgment and the applicable
+close. Choose **Challenge this rationale** to ask about a specific assumption
+or source. The question is saved against that exact company and review.
+**Portfolio → Review** shows its progress and opens the same result.
+
+The existing investor worker investigates one holding using its approved thesis,
+available stored sources and the original recommendation. The finding records
+the evidence and gives an outcome. It can confirm the view, identify an open
+question, or propose a revised thesis statement. Review the current and proposed
+statements and the cited sources before accepting or declining. Acceptance
+creates a reviewed thesis revision and prompts the execution worker to assess
+the new inputs under the existing calculator policy.
+
+The [coordinated release above](#release-and-operation) includes the
+`execution_challenges` table. Activate the pilot after the final schema
+attestation and matching API and frontend are deployed.
+Enable **Challenge this rationale** using `EXECUTION_CHALLENGE_ENABLED=true`
+with the existing execution provider and reviewer settings. Enable production
+thesis acceptance separately with `EXECUTION_CHALLENGE_ACCEPTANCE_ENABLED=true`
+and the guarded publication permissions. A release readback should open a
+completed recommendation, submit one question, check the exact saved source
+references and reopen it from Review. For an authorized thesis publication,
+read back the new thesis revision, preserved originals, and the next completed
+execution review.
+
+## Calculator
+
 Execution Pace is the portfolio timing decision downstream of the accepted
 strategic target architecture. It answers how quickly to move toward that
 target under current, comparable investment conditions. It is separate from

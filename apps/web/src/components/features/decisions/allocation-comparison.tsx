@@ -53,6 +53,14 @@ const allocationColumns: TableColumn<AllocationEntry>[] = [
     sortValue: ({ row }) => row.company.name,
   },
   {
+    id: "gap",
+    label: "Gap to target",
+    kind: "number",
+    unit: "pp",
+    read: ({ review }) => review?.gap ?? null,
+    title: "Accepted target minus current weight, in percentage points.",
+  },
+  {
     id: "current",
     label: "Current weight",
     kind: "number",
@@ -65,14 +73,6 @@ const allocationColumns: TableColumn<AllocationEntry>[] = [
     kind: "number",
     unit: "%",
     read: ({ row }) => row.target_weight,
-  },
-  {
-    id: "gap",
-    label: "Gap",
-    kind: "number",
-    unit: "pp",
-    read: ({ review }) => review?.gap ?? null,
-    title: "Accepted target minus current weight, in percentage points.",
   },
   {
     id: "signal",
@@ -168,10 +168,12 @@ function AllocationCell({
   column,
   entry,
   inlineSignal,
+  onSelect,
 }: {
   column: TableColumn<AllocationEntry>;
   entry: AllocationEntry;
   inlineSignal: boolean;
+  onSelect: () => void;
 }) {
   const value = column.read(entry);
   if (column.group === "score")
@@ -188,19 +190,31 @@ function AllocationCell({
         target={column.id === "target"}
       />
     );
-  if (column.id === "gap")
+  if (column.id === "gap") {
+    const gap = value === null ? null : Number(value);
+    if (gap === null)
+      return <span className="text-muted-foreground">{formatGap(value)}</span>;
+    const direction =
+      gap > 0 ? "Below target" : gap < 0 ? "Above target" : "At target";
     return (
       <>
-        <span className={value === null ? "text-muted-foreground" : undefined}>
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-label={`Inspect ${entry.row.company.name} target · ${formatGap(value)} · ${direction}`}
+          className="rounded-sm font-semibold tabular-nums text-primary hover:underline focus-visible:outline-ring"
+        >
           {formatGap(value)}
-        </span>
-        {inlineSignal && entry.review && (
+        </button>
+        <span className="block text-xs text-muted-foreground">{direction}</span>
+        {inlineSignal && entry.review && entry.review.label !== direction && (
           <span className="block text-xs text-muted-foreground">
             {entry.review.label}
           </span>
         )}
       </>
     );
+  }
   return <span className="text-xs">{value ?? "Unavailable"}</span>;
 }
 
@@ -326,6 +340,7 @@ export function AllocationComparison({
                       column={column}
                       entry={entry}
                       inlineSignal={inlineSignal}
+                      onSelect={() => onSelect(row.company.id)}
                     />
                   </td>
                 ))}

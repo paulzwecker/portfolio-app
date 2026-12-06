@@ -21,6 +21,26 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     name: "Unheld Example",
   };
   const time = "2026-12-03T19:00:00Z";
+  const challenge = {
+    id: "30000000-0000-4000-8000-000000000030",
+    portfolio_id: id,
+    run_id: "30000000-0000-4000-8000-000000000031",
+    company_id: issuer.company.id,
+    company_name: issuer.company.name,
+    ticker: listing.ticker,
+    question: "Did the reporting definition for retention change?",
+    status: "QUEUED",
+    market_session: "2026-12-03",
+    original_pace: "BUILD",
+    original_rationale: "Retention weakened in the most recent report.",
+    attempts: 0,
+    retryable: false,
+    created_at: time,
+    completed_at: null,
+    error_message: null,
+    result: null,
+    decision: null,
+  };
   const taskId = "a".repeat(64);
   const triggerId = "30000000-0000-4000-8000-000000000003";
   const draftId = "30000000-0000-4000-8000-000000000004";
@@ -104,6 +124,27 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
         reviewed_at: time,
         passage: "Core payments volume grew 9%.",
       },
+      {
+        ...issuerRow,
+        company_id: merchant.company.id,
+        company: merchant.company.name,
+        listing_id: merchant.positions[0].listing_id,
+        listing:
+          merchant.positions[0].venue + ":" + merchant.positions[0].ticker,
+        release_check_available: false,
+        title: "Evergreen operating outlook",
+        url: "https://example.com/evergreen-outlook",
+        published_at: "2026-11-25",
+        outcome: "READY",
+        model_id: "30000000-0000-4000-8000-000000000033",
+        proposal_id: "30000000-0000-4000-8000-000000000034",
+        irr_before: "0.1625",
+        irr_after: "0.134",
+        impact_bps: "-285",
+        crosses_hurdle: true,
+        price_status: "FRESH",
+        return_label: "Enterprise IRR",
+      },
     ],
   };
   const estimate = {
@@ -142,6 +183,22 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     source_snapshot: { prior_value: "18.4", current_value: "17.9", unit: "%" },
     queue_task_id: null,
     queue_condition_fingerprint: null,
+  };
+  const material = {
+    ...kpi,
+    id: "30000000-0000-4000-8000-000000000035",
+    event_key: "fixture:irr",
+    source_domain: "financial_model_revision",
+    trigger_type: "EXPECTED_IRR_CHANGE",
+    title: "Atlas expected IRR changed materially",
+    reason: "The accepted revision reflects lower long-term margins.",
+    effective_at: "2026-12-01T10:00:00Z",
+    source_snapshot: {
+      severity: "HIGH",
+      prior_value: "22%",
+      current_value: "17%",
+      unit: "Expected IRR",
+    },
   };
   const task = {
     task_id: taskId,
@@ -186,8 +243,8 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     contract_version: "1.2.0",
     content_fingerprint: "d".repeat(64),
     external_revision_id: "fixture-r4",
-    base_revision_id: null,
-    model_id: null,
+    base_revision_id: analysisModel.revision_id,
+    model_id: analysisModel.id,
     company_id: issuer.company.id,
     valuation_listing_id: listing.listing_id,
     company_name: issuer.company.name,
@@ -200,7 +257,21 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     issue: null,
     status: "READY",
     preview_status: "READY",
-    preview_data: null,
+    preview_data: {
+      status: "READY",
+      model_id: analysisModel.id,
+      current_revision_id: analysisModel.revision_id,
+      current_outputs: {
+        status: "COMPLETE",
+        model_currency: "EUR",
+        weighted_fv: "52",
+      },
+      calculated_outputs: {
+        status: "COMPLETE",
+        model_currency: "EUR",
+        weighted_fv: "45",
+      },
+    },
     previewed_at: null,
     accepted_revision_id: null,
     reviewer: null,
@@ -302,6 +373,11 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     const responses: Record<string, unknown> = {
       "/api/research/portfolios": [overview.portfolio],
       [base + "/overview"]: overview,
+      [base + "/execution-challenges"]: {
+        items: [challenge],
+        enabled: true,
+        acceptance_enabled: false,
+      },
       [base + "/decisions"]: [
         {
           company_id: issuer.company.id,
@@ -350,6 +426,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
         triggers: [
           estimate,
           kpi,
+          material,
           {
             ...kpi,
             id: "30000000-0000-4000-8000-000000000007",
@@ -371,7 +448,18 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
       },
       "/api/research/research-queue/history": [],
       "/api/research/model-revision-proposals": [],
-      "/api/research/company-observation-proposals": [observation],
+      "/api/research/company-observation-proposals": [
+        observation,
+        {
+          ...observation,
+          id: "30000000-0000-4000-8000-000000000009",
+          status: "ACCEPTED",
+          reviewed_at: time,
+          decision_note: "Earlier KPI review accepted.",
+          reviewer_id: "fixture-reviewer",
+          accepted_record_ids: ["30000000-0000-4000-8000-000000000010"],
+        },
+      ],
       "/api/research/google-sheets-sync/candidates": [sheetModel],
       "/api/research/google-sheets-research-sync/candidates": [],
       "/api/research/universe": [
@@ -406,6 +494,19 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   riskAvailable = true;
   await feed.getByRole("button", { name: "Retry sources" }).click();
   await expect(feed.getByText("Couldn’t load risk inbox.")).toHaveCount(0);
+  const reviewItems = feed.getByRole("list", { name: "Review items" });
+  const firstItem = reviewItems.getByRole("listitem").nth(0);
+  await expect(firstItem).toContainText("Evergreen operating outlook");
+  await expect(firstItem).toContainText("Crosses return hurdle");
+  await expect(firstItem).toContainText("Enterprise IRR 16.25% → 13.4%");
+  const secondItem = reviewItems.getByRole("listitem").nth(1);
+  await expect(secondItem).toContainText(
+    "Atlas expected IRR changed materially",
+  );
+  await expect(secondItem).toContainText("22% → 17% Expected IRR");
+  const thirdItem = reviewItems.getByRole("listitem").nth(2);
+  await expect(thirdItem).toContainText("Operating cash flow DCF");
+  await expect(thirdItem).toContainText("Previewed fair value €52.00 → €45.00");
   await expect(
     feed.getByRole("link", { name: /Northline fourth-quarter results/ }),
   ).toHaveAttribute(
@@ -419,7 +520,31 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   await expect(feed.getByText("Unheld company evidence")).toHaveCount(0);
   expect(writes).toEqual([]);
 
+  await feed.getByRole("button", { name: "Challenge", exact: true }).click();
+  const challengeCard = feed.getByRole("link", {
+    name: /Did the reporting definition for retention change/,
+  });
+  await expect(challengeCard).toHaveAttribute(
+    "href",
+    `/portfolio?portfolio=${id}&executionRun=${challenge.run_id}&executionCompany=${challenge.company_id}&executionChallenge=${challenge.id}#decision-execution`,
+  );
+  await expect(
+    challengeCard.getByText("Queued", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    challengeCard.getByText("Northline Instruments · NLI"),
+  ).toBeVisible();
+  await expect(feed.getByText("FY2027 revenue consensus raised")).toHaveCount(
+    0,
+  );
+
   await feed.getByRole("button", { name: "KPI", exact: true }).click();
+  await feed
+    .getByRole("button", { name: "Recent changes", exact: true })
+    .click();
+  await expect(feed.getByText("Earlier KPI review accepted.")).toBeVisible();
+  await feed.getByRole("button", { name: /Needs review/ }).click();
+  await expect(feed.getByText("Earlier KPI review accepted.")).toHaveCount(0);
   await expect(
     feed.getByRole("link", { name: /KPI observation proposal/ }),
   ).toHaveAttribute(
@@ -440,6 +565,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     `/research?view=reviews&proposal=MODEL%3A${modelId}#proposal-review-heading`,
   );
 
+  await page.getByText("Run a check", { exact: true }).click();
   await page.getByText("Review a holding", { exact: true }).click();
   await expect(
     actions.getByRole("button", { name: "Scan evidence" }),
@@ -522,6 +648,10 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     });
   }
 
+  const holdingFilter = feed.getByRole("combobox", {
+    name: "Filter by holding",
+  });
+  await holdingFilter.selectOption(issuer.company.id);
   await feed.getByRole("link", { name: /Earnings assessment draft/ }).click();
   await expect(
     page
@@ -532,6 +662,8 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     page.getByText("Evergreen reported higher payment volume"),
   ).toHaveCount(0);
   await page.goBack();
+  await expect(holdingFilter).toHaveValue(issuer.company.id);
+  await holdingFilter.selectOption("");
   await page
     .getByRole("link", { name: /FY2027 revenue consensus raised/ })
     .click();

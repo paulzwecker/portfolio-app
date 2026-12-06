@@ -473,6 +473,7 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
     },
   );
   await page.goto("/decisions#decision-execution");
+  await page.getByText("Calculator runs", { exact: true }).click();
   const selector = page.getByRole("combobox", {
     name: "Timing reviews",
     exact: true,
@@ -485,6 +486,7 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
   ).toBeVisible();
   targetRevision = uuid(998);
   await page.reload();
+  await page.getByText("Calculator runs", { exact: true }).click();
   await selector.selectOption("exit");
   await expect(
     page.getByText("No companies match this timing view."),
@@ -497,6 +499,7 @@ test("exit timing stays tied to its recorded portfolio and accepted allocation",
   ).toBeVisible();
   runPortfolio = uuid(997);
   await page.reload();
+  await page.getByText("Calculator runs", { exact: true }).click();
   await selector.selectOption("earlier");
   await expect(
     page.getByText("No companies match this timing view."),
@@ -543,6 +546,7 @@ test("Portfolio Allocation keeps target authority, return cohorts, and REVIEW st
     page.getByText("IRR Unavailable").filter({ visible: true }).first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Execution", exact: true }).click();
+  await page.getByText("Calculator runs", { exact: true }).click();
   await expect(
     page.getByText("Review required; no timing pace is available.").first(),
   ).toBeVisible();
@@ -582,6 +586,7 @@ test("Allocation decisions remain usable on mobile without horizontal overflow",
   await expect(
     page.getByRole("heading", { name: "Execution Pace" }),
   ).toBeVisible();
+  await page.getByText("Calculator runs", { exact: true }).click();
   await expect(
     page.getByText("Review required; no timing pace is available.").first(),
   ).toBeVisible();

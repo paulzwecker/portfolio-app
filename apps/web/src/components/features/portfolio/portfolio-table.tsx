@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   ArrowDown,
   ArrowDownUp,
@@ -14,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { cn } from "@/lib/utils";
 import type { SortDirection } from "./portfolio-data";
+import { usePortfolioSession } from "./portfolio-session";
 import {
   TablePopover,
   ColumnFilterForm,
@@ -28,6 +35,7 @@ export type TableColumn<Row> = {
   kind: "number" | "date" | "category" | "text";
   read: (entry: Row) => string | null;
   sortValue?: (entry: Row) => string | null;
+  currency?: (entry: Row) => string | null;
   display?: (value: string, entry: Row) => string;
   title?: string;
   align?: "left";
@@ -80,12 +88,14 @@ export function usePortfolioTable(
     () => "",
   );
   const [localColumns, setLocalColumns] = useState<string[] | null>(null);
-  const [sort, setSort] = useState({
+  const [sort, setSort] = usePortfolioSession(preference + ":sort", {
     id: initialSort,
     direction: "descending" as SortDirection,
   });
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Record<string, ColumnFilter>>({});
+  const [search, setSearch] = usePortfolioSession(preference + ":search", "");
+  const [filters, setFilters] = usePortfolioSession<
+    Record<string, ColumnFilter>
+  >(preference + ":filters", {});
   const selected = localColumns ?? columnSelection(stored, defaults);
   function chooseColumns(ids: string[]) {
     try {
@@ -132,6 +142,7 @@ export function PortfolioTable<Row>({
   status,
   empty,
   noMatches,
+  mobileSummary = false,
   renderRow,
 }: {
   controls: ReturnType<typeof usePortfolioTable>;
@@ -146,7 +157,12 @@ export function PortfolioTable<Row>({
   status?: ReactNode;
   empty: string;
   noMatches: string;
-  renderRow: (entry: Row, columns: TableColumn<Row>[]) => ReactNode;
+  mobileSummary?: boolean;
+  renderRow: (
+    entry: Row,
+    columns: TableColumn<Row>[],
+    compact: boolean,
+  ) => ReactNode;
 }) {
   const {
     preference,
@@ -161,9 +177,31 @@ export function PortfolioTable<Row>({
     chooseColumns,
     applyFilter,
   } = controls;
+  const [fullTable, setFullTable] = usePortfolioSession(
+    mobileSummary ? preference + ":full-table" : null,
+    false,
+  );
+  const position = usePortfolioSession(preference + ":page", {
+    scope: "",
+    page: 0,
+  });
+  const frame = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!mobileSummary || !frame.current) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setNarrow(entry.contentRect.width < 576),
+    );
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [mobileSummary]);
+  const compact = mobileSummary && narrow && !fullTable;
   const visible = columns.filter(
     ({ id }) => id === pinned || selected.includes(id),
   );
+  const displayed = compact
+    ? visible.filter(({ id }) => id === pinned)
+    : visible;
   const active = columns.flatMap((column) =>
     filters[column.id] ? [{ column, filter: filters[column.id] }] : [],
   );
@@ -178,7 +216,12 @@ export function PortfolioTable<Row>({
     : rows;
   const filtered = searched.filter((entry) =>
     active.every(({ column, filter }) =>
-      matchesColumnFilter(column.read(entry), column, filter),
+      matchesColumnFilter(
+        column.read(entry),
+        column,
+        filter,
+        column.currency?.(entry),
+      ),
     ),
   );
   const sortDirection = sortsBy.id === sort.id ? sort.direction : "ascending";
@@ -188,6 +231,12 @@ export function PortfolioTable<Row>({
     const right = sortValue(b);
     if (left === null) return right === null ? 0 : 1;
     if (right === null) return -1;
+    if (sortsBy.currency) {
+      const byCurrency = (sortsBy.currency(a) ?? "").localeCompare(
+        sortsBy.currency(b) ?? "",
+      );
+      if (byCurrency) return byCurrency;
+    }
     const comparison =
       sortsBy.kind === "number"
         ? Number(left) - Number(right)
@@ -198,12 +247,29 @@ export function PortfolioTable<Row>({
     sorted,
     JSON.stringify([preference, search, sortsBy.id, sortDirection, filters]),
     12,
+    position,
   );
   const withFilters = query || active.length > 0;
   return (
-    <div className="@container/portfolio-table min-w-0 overflow-hidden rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3">
-        <div className="relative min-w-0 max-w-md flex-1">
+    <div
+      ref={frame}
+      className="@container/portfolio-table min-w-0 overflow-hidden rounded-xl border bg-card"
+    >
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3",
+          mobileSummary && narrow && fullTable && "flex-wrap",
+        )}
+      >
+        <div
+          className={cn(
+            "relative min-w-0 max-w-md flex-1",
+            mobileSummary &&
+              narrow &&
+              fullTable &&
+              "max-w-none flex-[1_1_100%]",
+          )}
+        >
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -227,6 +293,17 @@ export function PortfolioTable<Row>({
             </button>
           )}
         </div>
+        {mobileSummary && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 @min-[36rem]/portfolio-table:hidden"
+            onClick={() => setFullTable(!fullTable)}
+          >
+            {fullTable ? "Summary" : "Full table"}
+          </Button>
+        )}
         <TablePopover
           title="Visible columns"
           buttonLabel="Choose columns"
@@ -235,11 +312,14 @@ export function PortfolioTable<Row>({
               <Columns3 aria-hidden="true" /> Columns
             </>
           }
-          triggerClassName={buttonVariants({
-            variant: "outline",
-            size: "sm",
-            className: "h-9",
-          })}
+          triggerClassName={cn(
+            buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "h-9",
+            }),
+            compact && "hidden",
+          )}
         >
           {(close) => (
             <>
@@ -335,11 +415,14 @@ export function PortfolioTable<Row>({
       >
         <table
           aria-label={tableLabel}
-          className="min-w-full border-separate border-spacing-0"
+          className={cn(
+            "min-w-full border-separate border-spacing-0",
+            compact && "w-full table-fixed",
+          )}
         >
           <thead>
             <tr>
-              {visible.map((column) => {
+              {displayed.map((column) => {
                 const { id, label } = column;
                 const selectedSort = sortsBy.id === id;
                 const SortIcon = !selectedSort
@@ -375,7 +458,11 @@ export function PortfolioTable<Row>({
                           selectedSort && "text-primary",
                         )}
                         aria-label={`Sort by ${label}`}
-                        title={`Sort by ${label}`}
+                        title={
+                          column.currency
+                            ? `Sort by ${label} within each currency`
+                            : `Sort by ${label}`
+                        }
                         onClick={() =>
                           setSort({
                             id,
@@ -410,6 +497,9 @@ export function PortfolioTable<Row>({
                           <ColumnFilterForm
                             column={column}
                             values={searched.map(column.read)}
+                            currencies={
+                              column.currency && searched.map(column.currency)
+                            }
                             filter={filter}
                             onApply={(next) => applyFilter(id, next)}
                             close={close}
@@ -422,7 +512,9 @@ export function PortfolioTable<Row>({
               })}
             </tr>
           </thead>
-          <tbody>{page.items.map((entry) => renderRow(entry, visible))}</tbody>
+          <tbody>
+            {page.items.map((entry) => renderRow(entry, displayed, compact))}
+          </tbody>
         </table>
       </div>
       {page.pages > 1 && (

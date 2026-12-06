@@ -3,8 +3,16 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export function useListPage<T>(items: T[], scope = "", pageSize = 5) {
-  const [position, setPosition] = useState({ scope, page: 0 });
+type ListPosition = { scope: string; page: number };
+
+export function useListPage<T>(
+  items: T[],
+  scope = "",
+  pageSize = 5,
+  savedPosition?: readonly [ListPosition, (position: ListPosition) => void],
+) {
+  const local = useState({ scope, page: 0 });
+  const [position, setPosition] = savedPosition ?? local;
   const pages = Math.ceil(items.length / pageSize);
   const page = Math.max(
     0,

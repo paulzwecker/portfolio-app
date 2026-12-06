@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useRef,
-  useState,
-  type FormEvent,
-  type InputHTMLAttributes,
-} from "react";
+import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -35,6 +30,11 @@ import { tradeInputs, transactionFields } from "./manual-activity";
 import { preparedFields, type PreparedBooking } from "./prepared-bookings";
 import { LedgerListingSearch } from "./ledger-listing-search";
 import { CashEffect, ReceiptRow } from "./activity-capture-receipt";
+import {
+  readPortfolioSession,
+  usePortfolioSession,
+  writePortfolioSession,
+} from "./portfolio-session";
 
 const fieldClass =
   "mt-1 block min-h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-ring";
@@ -216,13 +216,38 @@ export function ActivityCaptureReview({
   const [includedInSnapshot, setIncludedInSnapshot] = useState<string | null>(
     null,
   );
-  const [values, setValues] = useState(
-    () =>
+  const draftKey =
+    manual && !edit && !prepared
+      ? `portfolio:manual-booking:${portfolioId}`
+      : null;
+  const [form, setForm] = usePortfolioSession(draftKey, () => {
+    const values =
       initial ??
       (prepared
         ? preparedFields(prepared.booking)
-        : transactionFields(edit?.receipt.draft, baseCurrency)),
-  );
+        : transactionFields(edit?.receipt.draft, baseCurrency));
+    return {
+      values,
+      selectedListing: edit?.receipt.listing as
+        LedgerListing | null | undefined,
+      netOnly:
+        (manual &&
+          !edit &&
+          (!prepared || prepared.booking.net_cash !== undefined)) ||
+        Boolean(
+          values.amount && !(values.grossCash && values.fees && values.taxes),
+        ),
+      unitPrice: prepared?.booking.unit_price ?? "",
+      sourceSha: hash ?? edit?.receipt.draft.source_sha256,
+    };
+  });
+  const { values, selectedListing, netOnly, unitPrice } = form;
+  function changeForm<K extends keyof typeof form>(
+    key: K,
+    value: (typeof form)[K],
+  ) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
   const showSourceFields = !manual;
   const security =
     values.kind === "BUY" ||
@@ -242,23 +267,12 @@ export function ActivityCaptureReview({
   const sameDayConfirmation = Boolean(
     !edit && snapshot && values.activityDate === snapshotDay,
   );
-  const [selectedListing, setListing] = useState<
-    LedgerListing | null | undefined
-  >(edit?.receipt.listing);
   const listing =
     selectedListing === undefined
       ? (anchor.data?.listings.find(
           (row) => row.listing_id === prepared?.booking.listing_id,
         ) ?? null)
       : selectedListing;
-  const [netOnly, setNetOnly] = useState(
-    (manual &&
-      !edit &&
-      (!prepared || prepared.booking.net_cash !== undefined)) ||
-      Boolean(
-        values.amount && !(values.grossCash && values.fees && values.taxes),
-      ),
-  );
   const [settlementConfirmed, setSettlementConfirmed] = useState(
     edit?.receipt.draft.settlement_currency_confirmed === true,
   );
@@ -280,10 +294,6 @@ export function ActivityCaptureReview({
     : initial || prepared || edit
       ? ""
       : (currencies[0] ?? "");
-  const [unitPrice, setUnitPrice] = useState(
-    prepared?.booking.unit_price ?? "",
-  );
-  const sourceKey = useRef(hash ?? edit?.receipt.draft.source_sha256);
   const [preview, setPreview] = useState<ActivityPreview | null>(null);
   const [ack, setAck] = useState(false);
   const matching = useResearch(
@@ -360,7 +370,10 @@ export function ActivityCaptureReview({
     key: K,
     value: BrokerActivityDraft[K],
   ) => {
-    setValues((old) => ({ ...old, [key]: value }));
+    setForm((current) => ({
+      ...current,
+      values: { ...current.values, [key]: value },
+    }));
     setError("");
   };
   async function getPreview(event: FormEvent) {
@@ -383,14 +396,16 @@ export function ActivityCaptureReview({
     setError("");
     setAck(false);
     try {
-      if (!sourceKey.current) {
+      let sourceSha = form.sourceSha;
+      if (!sourceSha) {
         const token = await crypto.subtle.digest(
           "SHA-256",
           new TextEncoder().encode(prepared?.sourceId ?? crypto.randomUUID()),
         );
-        sourceKey.current = Array.from(new Uint8Array(token), (byte) =>
+        sourceSha = Array.from(new Uint8Array(token), (byte) =>
           byte.toString(16).padStart(2, "0"),
         ).join("");
+        changeForm("sourceSha", sourceSha);
       }
       const snapshotId = edit
         ? edit.receipt.draft.balance_snapshot_id
@@ -401,7 +416,7 @@ export function ActivityCaptureReview({
           ? snapshot.id
           : undefined;
       const draft: ActivityDraft = {
-        source_sha256: sourceKey.current,
+        source_sha256: sourceSha,
         ...(edit
           ? { source_method: edit.receipt.draft.source_method ?? "SCREENSHOT" }
           : manual
@@ -460,6 +475,7 @@ export function ActivityCaptureReview({
     setPending(true);
     onLock?.(true);
     setError("");
+    const submittedDraft = draftKey ? readPortfolioSession(draftKey) : null;
     try {
       if (edit) {
         await edit.approve(preview, preview.possible_duplicate_id ?? undefined);
@@ -485,6 +501,8 @@ export function ActivityCaptureReview({
         throw new Error(
           "The receipt could not be verified. Check recent activity before retrying.",
         );
+      if (draftKey && readPortfolioSession(draftKey) === submittedDraft)
+        writePortfolioSession(draftKey, null);
       onSaved?.(result, Boolean(preview.existing_id));
     } catch (failure) {
       setError(
@@ -521,7 +539,12 @@ export function ActivityCaptureReview({
             />
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Net cash movement
+            {preview.cash_effect.startsWith("-")
+              ? "Debited from"
+              : /^0(?:\.0+)?$/.test(preview.cash_effect)
+                ? "No movement in"
+                : "Credited to"}{" "}
+            {preview.draft.currency} cash
             {preview.quantity_effect
               ? " · " + quantity(preview.quantity_effect) + " shares"
               : ""}
@@ -550,7 +573,7 @@ export function ActivityCaptureReview({
             ["Gross amount", preview.draft.gross_cash],
             [
               "Settlement currency",
-              preview.draft.settlement_currency_confirmed
+              showSourceFields && preview.draft.settlement_currency_confirmed
                 ? preview.draft.currency + " · broker confirmed"
                 : null,
             ],
@@ -742,18 +765,21 @@ export function ActivityCaptureReview({
                 const kind = e.target.value as BrokerActivityDraft["kind"];
                 setSettlementConfirmed(false);
                 if (!manual || edit) return change("kind", kind);
-                setValues((old) => ({
-                  ...old,
-                  kind,
-                  amount: "",
-                  grossCash: "",
-                  quantity: "",
-                  fees: "0",
-                  taxes: "0",
-                  tradeDate: "",
-                  settlementDate: "",
+                setForm((current) => ({
+                  ...current,
+                  values: {
+                    ...current.values,
+                    kind,
+                    amount: "",
+                    grossCash: "",
+                    quantity: "",
+                    fees: "0",
+                    taxes: "0",
+                    tradeDate: "",
+                    settlementDate: "",
+                  },
+                  unitPrice: "",
                 }));
-                setUnitPrice("");
                 setError("");
               }}
             >
@@ -809,7 +835,7 @@ export function ActivityCaptureReview({
               hint={values.securityHint}
               listing={listing}
               onChange={(item) => {
-                setListing(item);
+                changeForm("selectedListing", item);
                 setSettlementConfirmed(false);
               }}
             />
@@ -855,7 +881,7 @@ export function ActivityCaptureReview({
                   <MoneyField
                     label={`Price per share · ${currency}`}
                     value={calculatedTrade.price}
-                    onChange={setUnitPrice}
+                    onChange={(value) => changeForm("unitPrice", value)}
                     required={false}
                     calculated={calculatedTrade.calculated === "price"}
                   />
@@ -877,7 +903,9 @@ export function ActivityCaptureReview({
               <select
                 className={fieldClass}
                 value={netOnly ? "net" : "gross"}
-                onChange={(e) => setNetOnly(e.target.value === "net")}
+                onChange={(e) =>
+                  changeForm("netOnly", e.target.value === "net")
+                }
               >
                 <option value="gross">Gross amount, fees and taxes</option>
                 <option value="net">Net credit only</option>
@@ -1045,6 +1073,25 @@ export function ActivityCaptureReview({
                 Cancel
               </Button>
             )}
+            {draftKey &&
+              (form.sourceSha ||
+                values.amount ||
+                values.quantity ||
+                values.grossCash ||
+                unitPrice ||
+                selectedListing) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    writePortfolioSession(draftKey, null);
+                    setIncludedInSnapshot(null);
+                    setError("");
+                  }}
+                >
+                  Discard draft
+                </Button>
+              )}
           </div>
         </fieldset>
       </form>

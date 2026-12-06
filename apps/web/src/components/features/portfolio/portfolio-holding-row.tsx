@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Overview } from "@/lib/domain-contracts";
 import { dateTime, marketDate, quantity, statusLabel } from "@/lib/display";
 import { formatGap } from "./allocation-review";
@@ -19,6 +19,7 @@ import {
   type HoldingEntry,
 } from "./holdings-columns";
 import { cn } from "@/lib/utils";
+import { usePortfolioSession } from "./portfolio-session";
 
 function PositionReviewLink({
   row,
@@ -96,15 +97,20 @@ export function HoldingRow({
   entry,
   overview,
   columns,
+  compact,
   onChooseModel,
 }: {
   entry: HoldingEntry;
   overview: Overview;
   columns: HoldingColumn[];
+  compact: boolean;
   onChooseModel: (id: string) => void;
 }) {
   const { row, gap: companyGap, model, models } = entry;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = usePortfolioSession(
+    `portfolio:holding-row:${overview.portfolio.id}:${row.listingId}`,
+    false,
+  );
   const baseCurrency = overview.valuation_currency;
   const company = holdingName(row);
   const listing = [row.ticker, row.venue].filter(Boolean).join(" ") || company;
@@ -163,53 +169,70 @@ export function HoldingRow({
           scope="row"
           className="sticky left-0 z-[1] w-[10.25rem] min-w-[10.25rem] border-b bg-card p-0 text-left @min-[42rem]/portfolio-table:w-[15rem]"
         >
-          <button
-            type="button"
-            aria-label={`Position details for ${listing}`}
-            aria-expanded={open}
-            aria-controls={detailsId}
-            onClick={() => setOpen(!open)}
-            className="flex min-h-14 w-full items-center gap-2 px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
-          >
-            <ChevronDown
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                open && "rotate-180",
-              )}
-              aria-hidden="true"
-            />
-            <span
-              aria-hidden="true"
-              style={{
-                color: ink,
-                backgroundColor: `color-mix(in srgb, ${ink} 12%, var(--card))`,
-              }}
-              className={`hidden size-8 shrink-0 place-items-center rounded-full font-bold tracking-tight @min-[42rem]/portfolio-table:grid ${mark.length > 3 ? "text-[.56rem]" : "text-[.68rem]"}`}
+          <div className="flex items-center">
+            <button
+              type="button"
+              aria-label={`Position details for ${listing}`}
+              aria-expanded={open}
+              aria-controls={detailsId}
+              onClick={() => setOpen(!open)}
+              className="flex min-h-14 min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
             >
-              {mark}
-            </span>
-            <span className="min-w-0">
+              <ChevronDown
+                className={cn(
+                  "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                  open && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
               <span
-                className="block truncate text-sm font-semibold"
-                title={company}
+                aria-hidden="true"
+                style={{
+                  color: ink,
+                  backgroundColor: `color-mix(in srgb, ${ink} 12%, var(--card))`,
+                }}
+                className={`hidden size-8 shrink-0 place-items-center rounded-full font-bold tracking-tight @min-[42rem]/portfolio-table:grid ${mark.length > 3 ? "text-[.56rem]" : "text-[.68rem]"}`}
               >
-                {company}
+                {mark}
               </span>
-              <span className="block truncate text-xs font-normal text-muted-foreground">
-                {listingLabel || "Listing unavailable"}
+              <span className="min-w-0">
+                <span
+                  className="block truncate text-sm font-semibold"
+                  title={company}
+                >
+                  {company}
+                </span>
+                <span className="block truncate text-xs font-normal text-muted-foreground">
+                  {listingLabel || "Listing unavailable"}
+                </span>
+                {row.priceFreshness === "STALE" && (
+                  <span className="block text-xs font-normal text-warning">
+                    Price needs updating
+                  </span>
+                )}
+                {row.priceProvider === "EODHD_DEMO" && (
+                  <span className="block text-xs font-normal text-warning">
+                    Indicative test-drive data
+                  </span>
+                )}
               </span>
-              {row.priceFreshness === "STALE" && (
-                <span className="block text-xs font-normal text-warning">
-                  Price needs updating
+            </button>
+            {compact && (
+              <span className="min-w-0 max-w-[46%] py-2 pr-2.5 text-right tabular-nums @min-[36rem]/portfolio-table:hidden">
+                <span
+                  className="block text-sm font-semibold [overflow-wrap:anywhere]"
+                  data-testid="holding-summary-value"
+                >
+                  <span className="sr-only">Market value </span>
+                  {value}
                 </span>
-              )}
-              {row.priceProvider === "EODHD_DEMO" && (
-                <span className="block text-xs font-normal text-warning">
-                  Indicative test-drive data
+                <span className="block text-xs font-normal text-muted-foreground">
+                  <span className="sr-only">Portfolio weight </span>
+                  {weight}
                 </span>
-              )}
-            </span>
-          </button>
+              </span>
+            )}
+          </div>
         </th>
         {columns.slice(1).map((column) => {
           const raw = column.read(entry);

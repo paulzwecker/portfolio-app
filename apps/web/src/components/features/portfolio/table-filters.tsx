@@ -25,6 +25,7 @@ export type ColumnFilter = {
   text: string;
   choices: string[];
   missing: Missing;
+  currency?: string;
 };
 
 const empty: ColumnFilter = {
@@ -39,7 +40,9 @@ export function matchesColumnFilter(
   value: string | null,
   column: FilterColumn,
   filter: ColumnFilter,
+  currency?: string | null,
 ) {
+  if (filter.currency && filter.currency !== currency) return false;
   if (value === null) return filter.missing !== "hide";
   if (filter.missing === "only") return false;
   if (column.kind === "text")
@@ -67,17 +70,18 @@ function categoryValues(value: string, column: FilterColumn) {
 }
 
 export function columnFilterLabel(column: FilterColumn, filter: ColumnFilter) {
-  if (filter.missing === "only") return "Only missing";
-  const suffix = column.unit
-    ? column.unit === "%"
-      ? "%"
-      : ` ${column.unit}`
-    : "";
+  if (filter.missing === "only")
+    return filter.currency
+      ? "Only missing · " + filter.currency
+      : "Only missing";
+  const unit = filter.currency || column.unit;
+  const suffix = unit ? (unit === "%" ? "%" : ` ${unit}`) : "";
   if (filter.min && filter.max) return `${filter.min}–${filter.max}${suffix}`;
   if (filter.min) return `≥ ${filter.min}${suffix}`;
   if (filter.max) return `≤ ${filter.max}${suffix}`;
   if (filter.choices.length) return filter.choices.join(", ");
   if (filter.text) return filter.text;
+  if (filter.currency) return filter.currency;
   return "Values present";
 }
 
@@ -98,9 +102,14 @@ export function TablePopover({
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  function close() {
+    document.getElementById(id)?.hidePopover();
+    document.getElementById(id + "-trigger")?.focus();
+  }
   return (
     <>
       <button
+        id={id + "-trigger"}
         ref={button}
         type="button"
         aria-label={buttonLabel}
@@ -116,12 +125,18 @@ export function TablePopover({
         ref={panel}
         role="dialog"
         aria-labelledby={id + "-title"}
+        tabIndex={-1}
         popover="auto"
         onBeforeToggle={(event) => {
           const shown = event.newState === "open";
           setOpen(shown);
           const anchor = button.current?.getBoundingClientRect();
-          if (!shown || !anchor || !panel.current) return;
+          if (!shown) {
+            if (panel.current?.contains(document.activeElement))
+              queueMicrotask(() => button.current?.focus());
+            return;
+          }
+          if (!anchor || !panel.current) return;
           const width = Math.min(336, window.innerWidth - 24);
           const below = window.innerHeight - anchor.bottom;
           const above = anchor.top;
@@ -135,13 +150,17 @@ export function TablePopover({
               : "auto",
             maxHeight: `${Math.max(above, below) - 16}px`,
           });
+          requestAnimationFrame(() => {
+            if (panel.current?.matches(":popover-open"))
+              panel.current.focus({ preventScroll: true });
+          });
         }}
         className="fixed inset-auto m-0 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-left text-sm font-normal text-popover-foreground shadow-xl"
       >
         <h3 id={id + "-title"} className="mb-3 text-sm font-semibold">
           {title}
         </h3>
-        {open && children(() => document.getElementById(id)?.hidePopover())}
+        {open && children(close)}
       </div>
     </>
   );
@@ -200,21 +219,39 @@ function Histogram({
 export function ColumnFilterForm({
   column,
   values,
+  currencies,
   filter,
   onApply,
   close,
 }: {
   column: FilterColumn;
   values: (string | null)[];
+  currencies?: (string | null)[];
   filter?: ColumnFilter;
   onApply: (filter?: ColumnFilter) => void;
   close: () => void;
 }) {
-  const [draft, setDraft] = useState(filter ?? empty);
+  const currencyOptions = [
+    ...new Set([filter?.currency, ...(currencies ?? [])]),
+  ]
+    .filter((currency): currency is string => Boolean(currency))
+    .sort();
+  const defaultCurrency =
+    currencyOptions.length === 1 &&
+    currencies?.every((currency) => currency === currencyOptions[0])
+      ? currencyOptions[0]
+      : "";
+  const [draft, setDraft] = useState(
+    filter ?? { ...empty, currency: defaultCurrency },
+  );
   const group = useId();
-  const available = values.filter((value) => value !== null);
+  const needsCurrency = !!currencies && !draft.currency;
+  const scopedValues = draft.currency
+    ? values.filter((_, index) => currencies?.[index] === draft.currency)
+    : values;
+  const available = scopedValues.filter((value) => value !== null);
   const numberValues =
-    column.kind === "number"
+    column.kind === "number" && !needsCurrency
       ? available
           .map((value) => filterNumber(value, column.unit))
           .filter((value) => value !== null)
@@ -240,7 +277,11 @@ export function ColumnFilterForm({
     ...new Set(available.flatMap((value) => categoryValues(value, column))),
   ].sort((a, b) => a.localeCompare(b));
   const hasCriteria = Boolean(
-    draft.min || draft.max || draft.text.trim() || draft.choices.length,
+    draft.min ||
+    draft.max ||
+    draft.text.trim() ||
+    draft.choices.length ||
+    (draft.currency && draft.currency !== defaultCurrency),
   );
   const isRange = column.kind === "number" || column.kind === "date";
   function changeRange(field: "min" | "max", value: string) {
@@ -256,15 +297,42 @@ export function ColumnFilterForm({
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (reversed) return;
+        if (reversed || (needsCurrency && (draft.min || draft.max))) return;
         onApply(
           hasCriteria || draft.missing !== "show"
-            ? { ...draft, text: draft.text.trim() }
+            ? {
+                ...draft,
+                currency: draft.currency || undefined,
+                text: draft.text.trim(),
+              }
             : undefined,
         );
         close();
       }}
     >
+      {currencies && (
+        <label className="block text-xs font-medium">
+          Booking currency
+          <select
+            className={fieldClass}
+            value={draft.currency ?? ""}
+            onChange={(event) => {
+              const currency = event.target.value;
+              setDraft((current) => ({
+                ...current,
+                currency,
+                min: "",
+                max: "",
+              }));
+            }}
+          >
+            <option value="">All currencies</option>
+            {currencyOptions.map((currency) => (
+              <option key={currency}>{currency}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {column.kind === "number" && numberValues.length > 0 && (
         <Histogram
           values={numberValues}
@@ -273,10 +341,12 @@ export function ColumnFilterForm({
         />
       )}
       <p className="text-xs text-muted-foreground">
-        {available.length} values · {values.length - available.length} missing
+        {needsCurrency
+          ? "Choose a booking currency to filter by amount."
+          : `${available.length} values · ${scopedValues.length - available.length} missing`}
       </p>
       <fieldset
-        disabled={draft.missing === "only"}
+        disabled={draft.missing === "only" || needsCurrency}
         className="space-y-2 disabled:opacity-50"
       >
         {column.kind === "number" &&
