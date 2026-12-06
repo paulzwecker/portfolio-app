@@ -8,13 +8,10 @@ const landingAssets = new Set([
   "/landing/index.html",
   "/landing/landing.css",
   "/landing/landing.js",
-  "/landing/tour-contribution.webp",
-  "/landing/tour-execution-calder.webp",
   "/landing/tour-execution-detail.webp",
   "/landing/tour-execution.webp",
   "/landing/tour-model-detail.webp",
   "/landing/tour-model.webp",
-  "/landing/tour-overview.webp",
   "/landing/tour-scoring-detail.webp",
   "/landing/tour-scoring.webp",
 ]);

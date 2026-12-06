@@ -35,12 +35,16 @@
     if (event.key === null || event.key === themeKey) loadTheme();
   });
 })();
+
 (() => {
   const player = document.querySelector("[data-product-tour]");
   const root = document.documentElement;
-  const layer = player.querySelector(".tour-layer");
   const shot = player.querySelector(".tour-image");
-  const pointer = player.querySelector(".tour-pointer");
+  const source = player.querySelector(".tour-source");
+  const before = player.querySelector(".tour-before");
+  const highlight = player.querySelector(".tour-statement mark");
+  const after = player.querySelector(".tour-after");
+  const progress = player.querySelector(".tour-progress");
   const expand = player.querySelector("[data-zoom]");
   const headline = player.querySelector(".tour-headline");
   const detail = player.querySelector(".tour-detail");
@@ -51,115 +55,80 @@
   const sizeControl = dialog.querySelector(".viewer-size");
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   // Frames are captured from the Portfolio UI with a fictional account.
-  // Pointer positions are percentages of each capture, independent of screen size.
   const frames = [
     {
-      chapter: "payday",
-      image: "tour-overview",
-      point: [50.97, 55.02],
-      click: true,
-      title: "Your paycheck leaves €500 to invest.",
-      description:
-        "Select the cash slice in Portfolio Overview to see what’s available.",
-      alt: "Portfolio Overview shows a €12,100 fictional account, five holdings and its execution priorities.",
-      ratio: 1.572327,
-    },
-    {
-      chapter: "payday",
-      image: "tour-contribution",
-      point: [40.1, 57.6],
-      click: false,
-      title: "€500 in cash, ready for a decision.",
-      description:
-        "Before adding to an underweight holding, check whether its model still reflects the latest filing.",
-      alt: "The selected cash slice on the Portfolio Overview gauge displays EUR cash of €500 in the fictional account.",
-      ratio: 1.572327,
-    },
-    {
-      chapter: "model",
+      chapter: "filing",
       image: "tour-model",
-      point: [87.3, 10.4],
-      click: true,
-      title: "The filing changed. The accepted model still says 20.5%.",
-      description:
-        "Aster Vale now guides to 18–19% operating margins. Open the agent’s proposed revision.",
-      alt: "Aster Vale’s pending model proposal links the Q2 shareholder letter and offers Preview changes.",
-      ratio: 1.750332,
+      position: "center 55%",
+      source: "Aster Vale · Q2 letter, p. 6",
+      before: "“We now expect full-year operating margin of ",
+      emphasis: "18–19%",
+      after: "…”",
+      title: "The accepted model still assumes 20.5%.",
+      description: "Portfolio’s agent flags the outdated margin.",
+      alt: "Aster Vale’s model review cites its Q2 shareholder letter and a cut from 20–21% guidance to 18–19%.",
+      duration: 5200,
     },
     {
       chapter: "model",
       image: "tour-model-detail",
-      point: [71, 69],
-      click: false,
-      title: "The revised model falls below the 15% hurdle.",
+      position: "center 48%",
+      source: "Valuation preview · base case",
+      before: "Modeled IRR falls from 16.2% to ",
+      emphasis: "14.8%",
+      after: ".",
+      title: "Aster Vale falls below your 15% hurdle.",
       description:
-        "At an 18.5% base margin, modeled IRR falls from 16.2% to 14.8%. You decide whether to accept the change.",
-      alt: "Valuation preview compares the accepted and proposed EBIT margin, fair value per share and enterprise cash-flow IRR.",
-      duration: 5500,
-      ratio: 1.750332,
+        "The agent proposes an 18.5% base margin, the midpoint of guidance.",
+      alt: "The valuation preview compares the accepted 20.5% EBIT margin with 18.5% proposed, and enterprise cash-flow IRR of 16.2% with 14.8%.",
+      duration: 5300,
     },
     {
       chapter: "allocation",
       image: "tour-execution",
-      point: [96.7, 56.6],
-      click: true,
-      title: "Both holdings are underweight. Their recommendations differ.",
+      position: "center 43%",
+      source: "Execution pace · €500 available",
+      before: "Calder clears the hurdle at ",
+      emphasis: "17.2%",
+      after: ".",
+      title: "Wait on Aster Vale. Add to Calder in stages.",
       description:
-        "With the revision accepted in this example, open Aster Vale’s recommendation to see why.",
-      alt: "Execution Pace lists Calder Instruments at Add in stages and Aster Vale Industries at Wait for a limit.",
-      ratio: 1.726959,
-    },
-    {
-      chapter: "allocation",
-      image: "tour-execution-detail",
-      point: [96.7, 45],
-      click: true,
-      title: "Aster Vale waits at its current weight.",
-      description:
-        "Its 14.8% modeled return falls short. Open Calder’s review to compare the second candidate.",
-      alt: "Aster Vale’s expanded recommendation shows the 14.8% modeled IRR, 15% hurdle and rationale for waiting.",
-      ratio: 1.726959,
-    },
-    {
-      chapter: "allocation",
-      image: "tour-execution-calder",
-      point: [63, 62],
-      click: false,
-      title: "Calder clears the hurdle. Add in stages.",
-      description:
-        "At 17.2% modeled IRR and a 4% weight against a 6% target, Calder earns a staged addition. You choose how much of the €500 to invest.",
-      alt: "Calder’s expanded execution recommendation shows 17.2% expected IRR against a 15% hurdle and a staged addition.",
-      duration: 6400,
-      ratio: 1.726959,
+        "With the revision accepted, you choose how much of the €500 to invest.",
+      alt: "Execution Pace shows both holdings underweight. Calder Instruments is marked Add in stages and Aster Vale is marked Wait for a limit.",
+      duration: 5500,
     },
   ];
 
   let current = 0;
   let playing = !reduced.matches;
   let visible = true;
-  let travel;
+  let clock;
   let opener;
   function syncPlayback() {
     root.dataset.motion = playing ? "playing" : "paused";
     const label = playing ? "Pause motion" : "Play motion";
     control.setAttribute("aria-label", label);
     control.title = label;
-    if (!travel) return;
-    if (playing && visible && !document.hidden && !dialog.open) travel.play();
-    else travel.pause();
+    if (!clock) return;
+    if (playing && visible && !document.hidden && !dialog.open) clock.play();
+    else clock.pause();
   }
 
   function showFrame(index) {
-    if (travel) {
-      travel.onfinish = null;
-      travel.cancel();
+    if (clock) {
+      clock.onfinish = null;
+      clock.cancel();
     }
     current = index;
     const frame = frames[index];
     const url = "/landing/" + frame.image + ".webp";
     shot.src = url;
     shot.alt = frame.alt;
-    layer.style.setProperty("--shot-ratio", frame.ratio);
+    shot.style.objectPosition = frame.position;
+    source.textContent = frame.source;
+    before.textContent = frame.before;
+    highlight.textContent = frame.emphasis;
+    after.textContent = frame.after;
     expand.href = url;
     expand.dataset.caption = frame.title;
     headline.textContent = frame.title;
@@ -170,31 +139,11 @@
         String(button.dataset.chapter === frame.chapter),
       ),
     );
-    const [x, y] = frame.point;
-    pointer.style.left = x + "%";
-    pointer.style.top = y + "%";
-    pointer.hidden = false;
-    const startX = x > 50 ? x - 24 : x + 24;
-    const startY = y > 45 ? y - 16 : y + 16;
-    const rest = { left: startX + "%", top: startY + "%", opacity: 0 };
-    const target = { left: x + "%", top: y + "%", opacity: 1 };
-    const normal = "translate(-12%,-10%) scale(1)";
-    travel = pointer.animate(
-      [
-        { ...rest, transform: normal, offset: 0 },
-        { ...rest, transform: normal, offset: 0.18 },
-        { ...target, transform: normal, easing: "ease-out", offset: 0.68 },
-        { ...target, transform: normal, offset: 0.86 },
-        {
-          ...target,
-          transform: frame.click ? "translate(-12%,-10%) scale(.68)" : normal,
-          offset: 0.94,
-        },
-        { ...target, transform: normal, offset: 1 },
-      ],
-      { duration: frame.duration || 4300, fill: "both" },
+    clock = progress.firstElementChild.animate(
+      [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+      { duration: frame.duration, fill: "both" },
     );
-    travel.onfinish = () => showFrame((current + 1) % frames.length);
+    clock.onfinish = () => showFrame((current + 1) % frames.length);
     syncPlayback();
     const next = new Image();
     next.src =
@@ -233,6 +182,7 @@
     }).observe(player);
   }
   document.addEventListener("visibilitychange", syncPlayback);
+  progress.hidden = false;
   showFrame(0);
   player.querySelector(".tour-controls").hidden = false;
 
@@ -291,92 +241,102 @@
     syncPlayback();
   });
 })();
+
 (() => {
-  const breakpoint = window.matchMedia("(max-width: 680px)");
+  const section = document.querySelector("[data-investor-challenge]");
+  if (!section) return;
 
-  function connectTabs(tablist, verticalOnDesktop = false) {
-    const tabs = Array.from(tablist.querySelectorAll("a[href^='#']"));
-    const panels = tabs.map((tab) =>
-      document.getElementById(tab.hash.slice(1)),
+  const question = section.querySelector("#challenge-question");
+  const passage = section.querySelector("#challenge-passage");
+  const choices = section.querySelectorAll('input[name="challenge-decision"]');
+  const saved = section.querySelector("[data-challenge-saved]");
+  const storageKey = "portfolio-landing-margin-review-v1";
+
+  function revealSource() {
+    passage.open = true;
+    passage.querySelector("summary").focus();
+  }
+
+  section.querySelectorAll(".challenge-citation").forEach((citation) => {
+    citation.addEventListener("click", revealSource);
+  });
+
+  try {
+    const previous = sessionStorage.getItem(storageKey);
+    const choice = Array.from(choices).find(
+      (option) => option.value === previous,
     );
-    tablist.setAttribute("role", "tablist");
-    let active = 0;
+    if (choice) {
+      choice.checked = true;
+      question.open = true;
+      saved.hidden = false;
+    }
+  } catch {
+    // The native controls work when storage is disabled.
+  }
 
-    function select(index, focus = false) {
-      active = index;
-      tabs.forEach((tab, i) => {
-        const selected = i === active;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        panels[i].hidden = !selected;
-      });
-      if (focus) tabs[index].focus();
-    }
-    function followFragment() {
-      const index = tabs.findIndex((tab) => tab.hash === window.location.hash);
-      if (index >= 0) select(index);
-    }
-    function orient() {
-      tablist.setAttribute(
-        "aria-orientation",
-        verticalOnDesktop && !breakpoint.matches ? "vertical" : "horizontal",
-      );
-    }
-    orient();
-    if (verticalOnDesktop) breakpoint.addEventListener("change", orient);
-    tabs.forEach((tab, index) => {
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", panels[index].id);
-      panels[index].setAttribute("role", "tabpanel");
-      panels[index].setAttribute("aria-labelledby", tab.id);
-      panels[index].tabIndex = 0;
-      tab.addEventListener("click", (event) => {
-        event.preventDefault();
-        select(index);
-      });
-      tab.addEventListener("keydown", (event) => {
-        const vertical =
-          tablist.getAttribute("aria-orientation") === "vertical";
-        let target;
-        if (event.key === (vertical ? "ArrowDown" : "ArrowRight"))
-          target = (index + 1) % tabs.length;
-        else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft"))
-          target = (index - 1 + tabs.length) % tabs.length;
-        else if (event.key === "Home") target = 0;
-        else if (event.key === "End") target = tabs.length - 1;
-        else if (event.key === " ") target = index;
-        else return;
-        event.preventDefault();
-        select(target, true);
-      });
+  choices.forEach((choice) => {
+    choice.addEventListener("change", () => {
+      try {
+        sessionStorage.setItem(storageKey, choice.value);
+        saved.hidden = false;
+      } catch {
+        saved.hidden = true;
+      }
     });
-    select(active);
-    followFragment();
-    window.addEventListener("hashchange", followFragment);
-  }
-
-  const showcase = document.querySelector("[data-capabilities]");
-  connectTabs(showcase.querySelector(".feature-tabs"));
-  const display = showcase.querySelector(".feature-display");
-  display.dataset.enhanced = "";
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        display.classList.add("feat-present");
-        observer.disconnect();
-      },
-      { threshold: 0.12 },
-    );
-    observer.observe(display);
-  } else {
-    display.classList.add("feat-present");
-  }
-
-  const review = document.querySelector("[data-review-example]");
-  connectTabs(review.querySelector(".review-stage-links"), true);
-  review.dataset.enhanced = "";
+  });
 })();
+
+(() => {
+  const tabsRoot = document.querySelector("[data-capabilities] .feature-tabs");
+  const tabs = Array.from(tabsRoot.querySelectorAll("a[href^='#']"));
+  const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
+  function select(index, focus = false) {
+    tabs.forEach((tab, i) => {
+      const selected = i === index;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      panels[i].hidden = !selected;
+    });
+    if (focus) tabs[index].focus();
+  }
+  function followFragment() {
+    const index = tabs.findIndex((tab) => tab.hash === window.location.hash);
+    if (index >= 0) select(index);
+  }
+  tabsRoot.setAttribute("role", "tablist");
+  tabsRoot.setAttribute("aria-orientation", "horizontal");
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", panels[i].id);
+    panels[i].setAttribute("role", "tabpanel");
+    panels[i].setAttribute("aria-labelledby", tab.id);
+    panels[i].tabIndex = 0;
+    tab.addEventListener("click", (event) => {
+      event.preventDefault();
+      select(i);
+    });
+    tab.addEventListener("keydown", (event) => {
+      const targets = {
+        ArrowRight: (i + 1) % tabs.length,
+        ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+        " ": i,
+      };
+      if (!Object.hasOwn(targets, event.key)) return;
+      event.preventDefault();
+      select(targets[event.key], true);
+    });
+  });
+  select(0);
+  followFragment();
+  window.addEventListener("hashchange", followFragment);
+  const display = document.querySelector(".feature-display");
+  display.dataset.enhanced = "";
+  display.classList.add("feat-present");
+})();
+
 document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const figure = document.getElementById(button.getAttribute("aria-controls"));
   const link = figure.querySelector("[data-zoom]");

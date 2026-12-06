@@ -1,11 +1,11 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` shows a fictional €500 contribution in the real
-Portfolio interface. Its playable tour links available cash, a proposed
-model revision and execution pace. Visitors can inspect the underlying
-score history and valuation changes. The private workspace opens at
-`/portfolio`, and existing links with a `portfolio` query still open the
-selected portfolio. Verify both entry points on the production alias after release.
+The landing page at `/` follows a fictional guidance cut from filing to
+model review and a €500 allocation decision. Visitors can challenge the
+agent’s assumption, inspect the reason for the resulting decision, and
+trace Booking’s November 2026 model review to its public disclosures.
+The tour supports manual playback and reduced motion. The signed-in
+workspace remains at `/portfolio`. Verify both entry points after release.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

@@ -15,36 +15,37 @@ test("visitors can explore the platform before opening the workspace", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   const tour = page.locator("#product-tour");
-  const payday = tour.getByRole("button", { name: "Payday", exact: true });
-  const modelReview = tour.getByRole("button", {
-    name: "Model review",
-    exact: true,
-  });
+  const filing = tour.getByRole("button", { name: "Filing", exact: true });
+  const model = tour.getByRole("button", { name: "Model", exact: true });
   const allocation = tour.getByRole("button", {
-    name: "Allocation",
+    name: "Next €500",
     exact: true,
   });
+  const next = tour.getByRole("button", { name: "Next action" });
   const enlarge = tour.getByRole("link", { name: "Enlarge product screen" });
-  await expect(payday).toHaveAttribute("aria-pressed", "true");
-  const caption = tour.locator("figcaption");
-  const initialCaption = await caption.innerText();
-  await tour.getByRole("button", { name: "Next action" }).click();
-  await expect(caption).not.toHaveText(initialCaption);
-  await modelReview.click();
-  await expect(modelReview).toHaveAttribute("aria-pressed", "true");
-  await expect(payday).toHaveAttribute("aria-pressed", "false");
+
+  await expect(filing).toHaveAttribute("aria-pressed", "true");
+  await expect(enlarge).toHaveAttribute("href", "/landing/tour-model.webp");
+  await next.click();
+  await expect(model).toHaveAttribute("aria-pressed", "true");
+  await expect(enlarge).toHaveAttribute(
+    "href",
+    "/landing/tour-model-detail.webp",
+  );
+  await expect(tour).toContainText("14.8%");
   await allocation.focus();
   await allocation.press("Enter");
   await expect(allocation).toHaveAttribute("aria-pressed", "true");
+  await expect(filing).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
-  const allocationCapture = await enlarge.getAttribute("href");
-  expect(allocationCapture).toMatch(/^\/landing\/tour-execution/);
+  const allocationCapture = "/landing/tour-execution.webp";
+  await expect(enlarge).toHaveAttribute("href", allocationCapture);
   await enlarge.click();
   const enlarged = page.getByRole("dialog");
   await expect(enlarged).toBeVisible();
   await expect(enlarged.getByRole("img")).toHaveJSProperty(
     "src",
-    new URL(allocationCapture!, page.url()).href,
+    new URL(allocationCapture, page.url()).href,
   );
   await expect
     .poll(() =>
@@ -62,7 +63,9 @@ test("visitors can explore the platform before opening the workspace", async ({
   await page.keyboard.press("Escape");
   await expect(enlarged).toHaveCount(0);
   await expect(enlarge).toBeFocused();
-  await page.getByRole("link", { name: "Explore the platform" }).click();
+  await page
+    .getByRole("link", { name: "Explore the platform", exact: true })
+    .click();
   const platform = page.locator("#platform");
   const scoring = platform.getByRole("tab", { name: "Company scoring" });
   await expect(scoring).toHaveAttribute("aria-selected", "true");
@@ -103,23 +106,83 @@ test("visitors can explore the platform before opening the workspace", async ({
   await platform.getByRole("tab", { name: "Model workflow" }).click();
   await expect(featurePanel).toContainText("18.5%");
 
-  await page
-    .getByRole("link", { name: "Follow a model review", exact: true })
-    .first()
-    .click();
-  const review = page.locator("#model-review");
-  const reviewPanel = review.getByRole("tabpanel");
-  await expect(reviewPanel).toContainText("shareholder letter");
-  const model = review.getByRole("tab", { name: /Model/ });
-  await model.click();
-  await expect(reviewPanel).toContainText("18.5%");
-  await model.press("End");
-  await expect(reviewPanel).toContainText("14.8%");
-  await expect(review.getByRole("tab", { name: /Mandate/ })).toBeFocused();
   expect(apiRequests).toEqual([]);
 
   await page.getByRole("link", { name: "Open workspace" }).first().click();
   await expect(page).toHaveURL(/\/portfolio$/);
+});
+
+test("visitors can challenge a margin assumption and inspect the record of their decision", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
+      requests.push(request.url());
+    }
+  });
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Challenge the assumption", exact: true })
+    .click();
+  const review = page.locator("#model-review");
+  const question = review.locator("#challenge-question summary");
+  await expect(question).toHaveText(
+    "What if margin pressure lasts just two quarters?",
+  );
+  await question.focus();
+  await question.press("Enter");
+  await expect(review.getByText("16.5%", { exact: true })).toBeVisible();
+  const requestRecovery = review.getByRole("radio", {
+    name: "Request a recovery scenario",
+  });
+  await requestRecovery.check();
+  const memory = review.locator("#challenge-memory");
+  const recovery = memory.getByRole("heading", {
+    name: "Recovery scenario requested.",
+  });
+  await expect(recovery).toBeVisible();
+  await expect(memory.getByText(/Keep the accepted 20.5%/)).toBeVisible();
+  await page.reload();
+  await expect(requestRecovery).toBeChecked();
+  const accept = review.getByRole("radio", {
+    name: "Accept the year-one revision",
+  });
+  await accept.check();
+  await expect(
+    memory.getByRole("heading", { name: "18.5% accepted for year one." }),
+  ).toBeVisible();
+  await expect(memory.getByText(/14.8%/)).toBeVisible();
+  await expect(recovery).toBeHidden();
+  await memory.getByRole("link", { name: /shareholder letter/ }).click();
+  await expect(review.locator("#challenge-passage")).toHaveAttribute(
+    "open",
+    "",
+  );
+
+  await page.locator('a[href="#case-study"]').first().click();
+  const evidence = page.locator("#case-study");
+  await expect(evidence).toContainText(/Booking/i);
+  await evidence
+    .getByText("Inspect the source figures and the next review", {
+      exact: true,
+    })
+    .click();
+  await expect(
+    evidence.getByRole("link", { name: /FY2025 results/ }),
+  ).toBeVisible();
+  await expect(evidence.getByRole("link", { name: /EDGAR/ })).toBeVisible();
+  const sources = await evidence
+    .getByRole("link")
+    .evaluateAll((anchors) =>
+      anchors.map(
+        (anchor) => new URL((anchor as HTMLAnchorElement).href).origin,
+      ),
+    );
+  expect(new Set(sources)).toEqual(
+    new Set(["https://www.bookingholdings.com", "https://www.sec.gov"]),
+  );
+  expect(requests).toEqual([]);
 });
 
 test("landing respects the workspace appearance and motion preferences", async ({
