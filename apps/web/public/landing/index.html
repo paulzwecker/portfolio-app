@@ -16,7 +16,7 @@
     />
     <meta
       name="description"
-      content="Score a business, review the evidence behind a model revision and weigh the pace of a portfolio decision."
+      content="Where does your next €500 go? Tour the Portfolio workspace as a new filing changes a model and an investor reviews where to add."
     />
     <meta
       property="og:title"
@@ -24,12 +24,12 @@
     />
     <meta
       property="og:description"
-      content="Follow a filing through the scorecard, the valuation model and an investment mandate."
+      content="Follow a new contribution through the real Portfolio interface, from an earnings revision to an execution recommendation."
     />
     <meta property="og:type" content="website" />
     <meta
       property="og:image"
-      content="https://portfolio-research-omega.vercel.app/landing/model-form.webp"
+      content="https://portfolio-research-omega.vercel.app/landing/tour-overview.webp"
     />
     <link
       rel="icon"
@@ -106,74 +106,152 @@
       </div>
     </header>
     <main id="main">
-      <section class="frame hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">
-            <span class="rule"></span>Agentic investment research
-          </p>
-          <h1 id="hero-title">
-            A living model<br />for every <em>thesis.</em>
-          </h1>
-          <p class="hero-intro">
-            Portfolio’s agents trace new filings back to the assumptions in your
-            financial models. You review what changed and decide whether the
-            investment still earns its place.
-          </p>
-          <div class="hero-actions">
-            <a class="button button-primary" href="#platform"
-              >Explore the platform</a
-            ><a class="quiet-link" href="#model-review"
-              >Follow a model review</a
-            >
+      <section
+        id="product-tour"
+        class="hero-shell"
+        aria-labelledby="hero-title"
+      >
+        <div class="frame hero">
+          <div class="hero-copy">
+            <p class="eyebrow">
+              <span class="rule"></span>Agentic investment research
+            </p>
+            <h1 id="hero-title">
+              Where does your next
+              <span class="hero-amount"><em>€500</em> go?</span>
+            </h1>
+            <p class="hero-intro">
+              It’s payday, and one of your holdings just cut its forecast.
+              Portfolio’s agents flag the stale margin assumption. Review the
+              change, then see which holding still clears your hurdle for new
+              cash.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#platform"
+                >Explore the platform</a
+              ><a class="quiet-link" href="#model-review"
+                >Follow a model review</a
+              >
+            </div>
           </div>
+          <figure
+            class="tour-player"
+            data-product-tour
+            aria-labelledby="tour-label"
+          >
+            <div class="tour-titlebar">
+              <span class="tour-label" id="tour-label"
+                ><svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="14" rx="2" />
+                  <path d="M8 21h8m-4-3v3" /></svg
+                >Workspace tour</span
+              >
+              <span class="tour-fiction">Fictional portfolio</span>
+            </div>
+            <div class="tour-backdrop">
+              <div class="tour-viewport">
+                <div class="tour-layer" style="--shot-ratio: 1.572327">
+                  <img
+                    class="tour-image"
+                    src="/landing/tour-overview.webp"
+                    alt="Portfolio Overview shows a €12,100 fictional account, five holdings and its execution priorities."
+                    width="1500"
+                    height="954"
+                    fetchpriority="high"
+                  />
+                  <div class="tour-pointer" aria-hidden="true" hidden>
+                    <svg viewBox="0 0 30 34">
+                      <path
+                        d="M4 3l2.2 23 6.3-6.1 5.3 10.1 5-2.7-5.3-9.9 9.5-.8z"
+                        fill="#087d73"
+                        stroke="white"
+                        stroke-width="2.1"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <a
+                class="screen-expand"
+                data-zoom
+                href="/landing/tour-overview.webp"
+                aria-label="Enlarge product screen"
+                title="Enlarge product screen"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg
+              ></a>
+            </div>
+            <figcaption class="tour-summary">
+              <strong class="tour-headline"
+                >Your paycheck leaves €500 to invest.</strong
+              >
+              <span class="tour-detail"
+                >Select the cash slice in Portfolio Overview to see what’s
+                available.</span
+              >
+            </figcaption>
+            <div class="tour-controls" hidden>
+              <div
+                role="group"
+                aria-label="Tour chapters"
+                class="tour-chapters"
+              >
+                <button type="button" aria-pressed="true" data-chapter="payday">
+                  Payday
+                </button>
+                <button type="button" aria-pressed="false" data-chapter="model">
+                  Model review
+                </button>
+                <button
+                  type="button"
+                  aria-pressed="false"
+                  data-chapter="allocation"
+                >
+                  Allocation
+                </button>
+              </div>
+              <div class="tour-transport">
+                <button
+                  class="player-button motion-control"
+                  type="button"
+                  aria-label="Pause motion"
+                  title="Pause motion"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      class="pause-icon"
+                      d="M6 4v12m8-12v12"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="3"
+                    />
+                    <path
+                      class="play-icon"
+                      d="m5 3 12 7-12 7z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </button>
+                <button
+                  class="player-button tour-next"
+                  type="button"
+                  aria-label="Next action"
+                  title="Next action"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="m3.5 3.5 10 6.5-10 6.5z" fill="currentColor" />
+                    <path
+                      d="M16 3.5v13"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </figure>
         </div>
-        <figure
-          class="model-stage"
-          data-model-stage
-          aria-labelledby="stage-caption"
-        >
-          <div class="stage-head">
-            <span class="stage-title"
-              ><svg aria-hidden="true"><use href="#activity-icon" /></svg>Model
-              activity</span
-            ><button
-              class="motion-control"
-              type="button"
-              aria-label="Pause motion"
-              title="Pause motion"
-              hidden
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16">
-                <path
-                  class="pause-icon"
-                  d="M5 3v10m6-10v10"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                />
-                <path class="play-icon" d="m5 2 9 6-9 6z" fill="currentColor" />
-              </svg>
-            </button>
-          </div>
-          <div class="stage-field" aria-hidden="true">
-            <img
-              src="/landing/model-form.webp"
-              width="1536"
-              height="1024"
-              fetchpriority="high"
-              alt=""
-            /><span class="field-grid"></span>
-          </div>
-          <figcaption class="stage-caption" id="stage-caption">
-            Aster Vale Industries <span>Fictional review</span>
-          </figcaption>
-          <ol class="stage-rail" aria-label="Review sequence">
-            <li class="is-current">
-              <span class="step-track"></span>Filing linked
-            </li>
-            <li><span class="step-track"></span>Revision proposed</li>
-            <li><span class="step-track"></span>Investor review</li>
-          </ol>
-        </figure>
       </section>
       <section
         id="platform"
@@ -219,54 +297,62 @@
                   What makes the business worth owning?
                 </h3>
                 <p>
-                  Assess durability, compounding potential, management execution
-                  and risk separately. A company can deliver on its plans and
-                  still carry meaningful risk.
+                  Aster Vale scores 4/5 on 10Y Durability and Compounder
+                  Quality. Higher costs bring Execution down to 3/5. Risk sits
+                  at 2/5, reflecting dependence on a few suppliers. Each score
+                  has a history you can inspect.
                 </p>
-              </div>
-              <div class="feature-product">
-                <div class="feature-product-head">
-                  <p>Aster Vale Industries</p>
-                  <span>Fictional scorecard</span>
+                <div class="feature-actions">
+                  <button
+                    type="button"
+                    class="feature-action"
+                    aria-controls="screen-scoring"
+                    data-screen-action
+                    data-detail-src="/landing/tour-scoring-detail.webp"
+                    data-detail-caption="Execution score history"
+                    data-detail-alt="The score history shows Execution moving from 4/5 in April to 3/5 in July and cites each quarter’s shareholder letter."
+                    data-return-label="Back to scorecard"
+                    hidden
+                  >
+                    Open score history
+                  </button>
+                  <noscript
+                    ><a
+                      class="feature-action"
+                      href="/landing/tour-scoring-detail.webp"
+                      >Open score history</a
+                    ></noscript
+                  >
                 </div>
-                <dl class="feature-scores">
-                  <div style="--level: 80%; --delay: 0ms">
-                    <dt>10Y Durability <small>0–5</small></dt>
-                    <dd>
-                      <span class="feat-score-bar" aria-hidden="true"
-                        ><i></i></span
-                      ><strong>4<span>/5</span></strong>
-                    </dd>
-                  </div>
-                  <div style="--level: 80%; --delay: 90ms">
-                    <dt>Compounder Quality <small>0–5</small></dt>
-                    <dd>
-                      <span class="feat-score-bar" aria-hidden="true"
-                        ><i></i></span
-                      ><strong>4<span>/5</span></strong>
-                    </dd>
-                  </div>
-                  <div style="--level: 60%; --delay: 180ms">
-                    <dt>Execution <small>1–5</small></dt>
-                    <dd>
-                      <span class="feat-score-bar" aria-hidden="true"
-                        ><i></i></span
-                      ><strong>3<span>/5</span></strong>
-                    </dd>
-                  </div>
-                  <div class="feat-risk" style="--level: 40%; --delay: 270ms">
-                    <dt>Risk <small>1–5</small></dt>
-                    <dd>
-                      <span class="feat-score-bar" aria-hidden="true"
-                        ><i></i></span
-                      ><strong>2<span>/5</span></strong>
-                    </dd>
-                  </div>
-                </dl>
-                <p class="feature-footnote">
-                  Higher risk scores indicate greater risk.
-                </p>
               </div>
+              <figure id="screen-scoring" class="feature-screen">
+                <a
+                  data-zoom
+                  href="/landing/tour-scoring.webp"
+                  aria-label="Enlarge the company scoring screen"
+                >
+                  <img
+                    src="/landing/tour-scoring.webp"
+                    width="1488"
+                    height="932"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Aster Vale’s investment quality view shows Durability 4/5, Quality 4/5, Execution 3/5 and Risk 2/5, each with a rationale and score history."
+                  />
+                  <span class="feature-enlarge" aria-hidden="true"
+                    ><svg viewBox="0 0 20 20">
+                      <path
+                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                      /></svg
+                    >Enlarge</span
+                  >
+                </a>
+                <figcaption>
+                  <span data-screen-caption aria-live="polite"
+                    >Company · Investment quality</span
+                  ><small>Illustrative portfolio</small>
+                </figcaption>
+              </figure>
             </section>
             <section
               id="cap-execution"
@@ -278,40 +364,66 @@
                   How quickly should you close a target gap?
                 </h3>
                 <p>
-                  The calculator sets a maximum pace. In this execution-review
-                  preview, the agent can keep or slow it and explain when to
-                  revisit the decision.
+                  Both companies are below target weight. Calder’s 17.2% modeled
+                  return clears the 15% hurdle and its pace is
+                  <strong>Add in stages</strong>. At 14.8%, Aster Vale’s
+                  recommendation is <strong>Wait for a limit</strong>.
                 </p>
-              </div>
-              <div class="feature-product">
-                <div class="feature-product-head">
-                  <p>Aster Vale Industries</p>
-                  <span>Fictional pace review</span>
-                </div>
-                <dl class="feat-pace-metrics">
-                  <div>
-                    <dt>Position / target</dt>
-                    <dd>3.0% / 5.0%</dd>
-                  </div>
-                  <div>
-                    <dt>Expected return</dt>
-                    <dd>14.8%</dd>
-                  </div>
-                  <div>
-                    <dt>Return hurdle</dt>
-                    <dd>15.0%</dd>
-                  </div>
-                </dl>
-                <div class="feat-verdict">
-                  <p>Agent recommendation</p>
-                  <strong>Wait / limit</strong
-                  ><span>Matches calculator pace</span>
-                </div>
-                <p class="feature-footnote">
-                  The company is underweight. Revisit additions when its
-                  expected return clears the hurdle.
+                <p class="feature-detail">
+                  Open a recommendation to see the reasoning and what to check
+                  before you add.
                 </p>
+                <div class="feature-actions">
+                  <button
+                    type="button"
+                    class="feature-action"
+                    aria-controls="screen-execution"
+                    data-screen-action
+                    data-detail-src="/landing/tour-execution-detail.webp"
+                    data-detail-caption="Aster Vale · Execution rationale"
+                    data-detail-alt="Aster Vale’s expanded recommendation shows the 14.8% expected IRR, 15% model hurdle and the instruction to review again when the hurdle is reached."
+                    data-return-label="Back to queue"
+                    hidden
+                  >
+                    Inspect Aster Vale
+                  </button>
+                  <noscript
+                    ><a
+                      class="feature-action"
+                      href="/landing/tour-execution-detail.webp"
+                      >Inspect Aster Vale</a
+                    ></noscript
+                  >
+                </div>
               </div>
+              <figure id="screen-execution" class="feature-screen">
+                <a
+                  data-zoom
+                  href="/landing/tour-execution.webp"
+                  aria-label="Enlarge the execution recommendation screen"
+                >
+                  <img
+                    src="/landing/tour-execution.webp"
+                    width="1499"
+                    height="868"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Calder Instruments and Aster Vale are both two percentage points below target. The execution queue assigns Add in stages to Calder and Wait for a limit to Aster Vale."
+                  />
+                  <span class="feature-enlarge" aria-hidden="true"
+                    ><svg viewBox="0 0 20 20">
+                      <path
+                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                      /></svg
+                    >Enlarge</span
+                  >
+                </a>
+                <figcaption>
+                  <span data-screen-caption aria-live="polite"
+                    >Allocation · Execution</span
+                  ><small>Feature preview</small>
+                </figcaption>
+              </figure>
             </section>
             <section
               id="cap-workflow"
@@ -323,54 +435,65 @@
                   Which assumption changed, and why?
                 </h3>
                 <p>
-                  An agent ties its proposed edit to the source. You inspect the
-                  difference before accepting it, and each accepted version
-                  keeps its history.
+                  Aster Vale cuts its margin outlook. The agent flags the 20.5%
+                  base-case margin in your model and proposes 18.5%. Open the
+                  change preview to inspect the proposed revision before
+                  deciding whether to accept it.
                 </p>
-                <a class="feature-link" href="#model-review"
-                  >Follow the margin revision</a
-                >
-              </div>
-              <div class="feature-product">
-                <div class="feature-product-head">
-                  <p>Aster Vale Industries</p>
-                  <span>Fictional revision</span>
+                <div class="feature-actions">
+                  <button
+                    type="button"
+                    class="feature-action"
+                    aria-controls="screen-workflow"
+                    data-screen-action
+                    data-detail-src="/landing/tour-model-detail.webp"
+                    data-detail-caption="Model proposal · Valuation preview"
+                    data-detail-alt="The preview compares 20.5% with 18.5% base-case EBIT margin and $132.50 with $124 weighted fair value per share."
+                    data-return-label="Back to proposal"
+                    hidden
+                  >
+                    Preview changes
+                  </button>
+                  <noscript
+                    ><a
+                      class="feature-action"
+                      href="/landing/tour-model-detail.webp"
+                      >Preview changes</a
+                    ></noscript
+                  >
+                  <a class="feature-link" href="#model-review"
+                    >Follow the margin revision</a
+                  >
                 </div>
-                <ol class="feat-flow">
-                  <li>
-                    <span class="feat-node" aria-hidden="true"></span>
-                    <div>
-                      <strong>Evidence found</strong>
-                      <p>Q2 letter lowers margin guidance to 18–19%.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span class="feat-node" aria-hidden="true"></span>
-                    <div>
-                      <strong>Agent proposal</strong>
-                      <p>
-                        Base-case operating margin moves from 20.5% to 18.5%.
-                      </p>
-                    </div>
-                  </li>
-                  <li>
-                    <span class="feat-node" aria-hidden="true"></span>
-                    <div>
-                      <strong>Investor review</strong>
-                      <p>Compare the proposed input with the source passage.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span class="feat-node" aria-hidden="true"></span>
-                    <div>
-                      <strong>Revision history</strong>
-                      <p>
-                        Acceptance records a new version alongside the original.
-                      </p>
-                    </div>
-                  </li>
-                </ol>
               </div>
+              <figure id="screen-workflow" class="feature-screen">
+                <a
+                  data-zoom
+                  href="/landing/tour-model.webp"
+                  aria-label="Enlarge the financial model screen"
+                >
+                  <img
+                    src="/landing/tour-model.webp"
+                    width="1318"
+                    height="753"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Aster Vale’s pending Q2 margin proposal links the revised outlook to its source letter and offers a preview of the changes."
+                  />
+                  <span class="feature-enlarge" aria-hidden="true"
+                    ><svg viewBox="0 0 20 20">
+                      <path
+                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                      /></svg
+                    >Enlarge</span
+                  >
+                </a>
+                <figcaption>
+                  <span data-screen-caption aria-live="polite"
+                    >Agent model proposals</span
+                  ><small>Illustrative portfolio</small>
+                </figcaption>
+              </figure>
             </section>
           </div>
         </div>
@@ -489,7 +612,9 @@
                   <p class="review-kicker">After investor acceptance</p>
                   <h3>Does it still clear the hurdle?</h3>
                   <div class="review-comparison">
-                    <p class="review-table-label">Expected annualized return</p>
+                    <p class="review-table-label">
+                      Modeled enterprise cash-flow IRR
+                    </p>
                     <dl class="review-values">
                       <div>
                         <dt>Revised model</dt>
@@ -549,6 +674,24 @@
         </dl>
       </section>
     </main>
+    <dialog id="screen-viewer" aria-labelledby="screen-title">
+      <div class="viewer-toolbar">
+        <h2 id="screen-title">Product screen</h2>
+        <div class="viewer-tools">
+          <button class="viewer-size" type="button" aria-pressed="false">
+            Actual size</button
+          ><button class="viewer-close" type="button" autofocus>Close</button>
+        </div>
+      </div>
+      <div
+        class="viewer-body"
+        tabindex="0"
+        role="region"
+        aria-label="Product screen image"
+      >
+        <img alt="" />
+      </div>
+    </dialog>
     <footer class="footer">
       <div class="frame footer-inner">
         <a class="wordmark" href="#top" aria-label="Portfolio home"

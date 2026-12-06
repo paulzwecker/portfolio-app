@@ -10,13 +10,67 @@ test("visitors can explore the platform before opening the workspace", async ({
     }
   });
 
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  const tour = page.locator("#product-tour");
+  const payday = tour.getByRole("button", { name: "Payday", exact: true });
+  const modelReview = tour.getByRole("button", {
+    name: "Model review",
+    exact: true,
+  });
+  const allocation = tour.getByRole("button", {
+    name: "Allocation",
+    exact: true,
+  });
+  const enlarge = tour.getByRole("link", { name: "Enlarge product screen" });
+  await expect(payday).toHaveAttribute("aria-pressed", "true");
+  const caption = tour.locator("figcaption");
+  const initialCaption = await caption.innerText();
+  await tour.getByRole("button", { name: "Next action" }).click();
+  await expect(caption).not.toHaveText(initialCaption);
+  await modelReview.click();
+  await expect(modelReview).toHaveAttribute("aria-pressed", "true");
+  await expect(payday).toHaveAttribute("aria-pressed", "false");
+  await allocation.focus();
+  await allocation.press("Enter");
+  await expect(allocation).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+  const allocationCapture = await enlarge.getAttribute("href");
+  expect(allocationCapture).toMatch(/^\/landing\/tour-execution/);
+  await enlarge.click();
+  const enlarged = page.getByRole("dialog");
+  await expect(enlarged).toBeVisible();
+  await expect(enlarged.getByRole("img")).toHaveJSProperty(
+    "src",
+    new URL(allocationCapture!, page.url()).href,
+  );
+  await expect
+    .poll(() =>
+      enlarged
+        .getByRole("img")
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const actualSize = enlarged.getByRole("button", { name: "Actual size" });
+  await actualSize.click();
+  await expect(enlarged.locator(".viewer-size")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(enlarged).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
   await page.getByRole("link", { name: "Explore the platform" }).click();
   const platform = page.locator("#platform");
   const scoring = platform.getByRole("tab", { name: "Company scoring" });
   await expect(scoring).toHaveAttribute("aria-selected", "true");
   const featurePanel = platform.getByRole("tabpanel");
+  await expect(featurePanel.getByRole("img")).toHaveAttribute(
+    "src",
+    "/landing/tour-scoring.webp",
+  );
   for (const dimension of [
     "10Y Durability",
     "Compounder Quality",
@@ -25,14 +79,29 @@ test("visitors can explore the platform before opening the workspace", async ({
   ]) {
     await expect(featurePanel).toContainText(dimension);
   }
+  await featurePanel
+    .getByRole("button", { name: "Open score history" })
+    .click();
+  await expect(featurePanel.getByRole("img")).toHaveAttribute(
+    "src",
+    "/landing/tour-scoring-detail.webp",
+  );
+  await expect(
+    featurePanel.getByRole("link", { name: /Enlarge/ }),
+  ).toHaveAttribute("href", "/landing/tour-scoring-detail.webp");
+  await featurePanel.getByRole("button", { name: "Back to scorecard" }).click();
+  await expect(featurePanel.getByRole("img")).toHaveAttribute(
+    "src",
+    "/landing/tour-scoring.webp",
+  );
   await scoring.press("ArrowRight");
   await expect(
     platform.getByRole("tab", { name: "Execution pace" }),
   ).toBeFocused();
-  await expect(featurePanel).toContainText("Wait / limit");
+  await expect(featurePanel).toContainText("Wait for a limit");
   await expect(featurePanel).toContainText("14.8%");
   await platform.getByRole("tab", { name: "Model workflow" }).click();
-  await expect(featurePanel).toContainText("Investor review");
+  await expect(featurePanel).toContainText("18.5%");
 
   await page
     .getByRole("link", { name: "Follow a model review", exact: true })

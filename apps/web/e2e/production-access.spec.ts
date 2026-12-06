@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -20,16 +20,17 @@ test("the public landing page and its assets open without credentials", async ({
   expect(page.status).toBe(200);
   expect(page.headers.get("content-type")).toContain("text/html");
   expect(await page.text()).toContain('href="/portfolio"');
-  for (const asset of [
-    "index.html",
-    "landing.css",
-    "landing.js",
-    "model-form.webp",
-  ]) {
+  const files = readdirSync(new URL("../public/landing/", import.meta.url));
+  for (const asset of files) {
     const response = await fetch(new URL(`/landing/${asset}`, baseURL), {
       method: "HEAD",
     });
-    expect(response.status).toBe(200);
+    expect(response.status, asset).toBe(200);
+    if (asset.endsWith(".webp")) {
+      expect(response.headers.get("content-type"), asset).toContain(
+        "image/webp",
+      );
+    }
   }
 });
 
