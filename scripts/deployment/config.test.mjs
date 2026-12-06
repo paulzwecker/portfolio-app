@@ -120,11 +120,13 @@ test("production migrations stay manual and distinguish empty first activation f
   assert.match(runbook, /fresh populated-state clone/i);
 });
 
-test("activity migration requires an exact main dispatch and keeps replay read-only", () => {
+test("Execution migration verifies the maintenance window and keeps replay read-only", () => {
   const workflow = read(".github/workflows/holding-return-migration.yml");
   assert.match(workflow, /on:\s+workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^  (?:push|schedule|pull_request):/m);
   assert.match(workflow, /if: github.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /maintenance_window:[\s\S]*default: false/);
+  assert.match(workflow, /test "\$WINDOW_OPEN" = true/);
   assert.match(workflow, /test "\$GITHUB_SHA" = "\$EXPECTED_CHECKOUT_SHA"/);
   assert.match(
     workflow,
@@ -134,6 +136,14 @@ test("activity migration requires an exact main dispatch and keeps replay read-o
     workflow,
     /quarterly_sec_mappings|br-calm-morning|ep-summer-bread/,
   );
+  assert.match(
+    workflow,
+    /MIGRATION_CONFIRMATION: MIGRATE \S+\/b6392c0f1a74->cb219bd7a6e4/,
+  );
+  assert.match(
+    workflow,
+    /Confirm production collection and migration jobs have drained/,
+  );
   const apply = workflow.split("true)")[1].split("false)")[0];
   const replay = workflow.split("false)")[1];
   assert.match(
@@ -141,6 +151,7 @@ test("activity migration requires an exact main dispatch and keeps replay read-o
     /migration-preflight[\s\S]*db:migrate[\s\S]*schema-check --prior-inventory/,
   );
   assert.equal((workflow.match(/db:migrate/g) ?? []).length, 1);
+  assert.match(apply, /db:migrate > \/dev\/null 2>&1/);
   assert.match(replay, /schema-check/);
   assert.doesNotMatch(replay, /WRITES_AUTHORIZED=true|db:migrate/);
 });

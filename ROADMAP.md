@@ -55,7 +55,10 @@ Execution reviews use the verified portfolio close, accepted targets and
 models, and sourced company evidence. The calculator limits the agent's pace.
 Allocation shows the rationale and review status, and Overview links the five
 most urgent actionable holdings. The protected schema release and the first
-manual and automatic production readbacks are the release gates.
+manual and automatic production readbacks are the release gates. The protected
+manual workflow applies the reviewed Execution migrations and checks the
+recovery copy and original inventory. Promote the attestation after production
+readback.
 [Execution reviews](docs/execution-pace.md#portfolio-execution-reviews)
 
 Execution uses the Holdings table controls and shows current and target weights
