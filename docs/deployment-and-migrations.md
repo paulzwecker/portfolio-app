@@ -284,10 +284,10 @@ SHA before native deployments and authenticated readback. Manual deployments kee
 the same gates. Ordinary same-schema changes retain the fast native workflow.
 Database guards, readiness and investment acceptance remain independent.
 
-### Release the private portfolio export
+### Historical private portfolio export release
 
-The **Reviewed portfolio export migration** workflow on trusted `main` applies
-the additive revision `f091ba712c63` → `b6392c0f1a74`. It creates
+The [historical portfolio export workflow](https://github.com/paulzwecker/portfolio-app/blob/73715ab8cac935193870e9ed9f0e86e2ec476ea3/.github/workflows/holding-return-migration.yml)
+applied the additive revision `f091ba712c63` → `b6392c0f1a74`. It creates
 `portfolio_activity_exports` and `portfolio_export_activities`. The migration
 creates empty tables. Import the private file in a separate transaction after
 the schema and the newly deployed reader have been verified.
@@ -299,12 +299,11 @@ the schema and the newly deployed reader have been verified.
    `br-square-butterfly-bacw0rn5`, endpoint `ep-floral-cake-bae16liy`,
    database `neondb`. Verify its direct compute within the four-hour recovery
    window.
-2. Dispatch `holding-return-migration.yml` on `main` with that SHA and the
-   recovery branch and endpoint IDs. The job compares primary and recovery
-   inventories, records the pre-migration digest, applies the reviewed revision,
-   verifies both new tables are empty and compares every original table count.
-   If verification was interrupted after DDL, read the applying run and supply
-   its original digest as `prior_inventory` to complete read-only verification.
+2. The protected job compared primary and recovery inventories, recorded the
+   pre-migration digest, applied the reviewed revision, verified both new tables
+   were empty and compared every original table count. Use the historical run's
+   digest to inspect an interrupted verification with the applicable immutable
+   release checkout.
 3. Independently read the Alembic revision, both new table counts and retained
    holdings and transaction receipts. Verify the app reader can select both
    tables and the import role can select and insert in them. Record the UTC

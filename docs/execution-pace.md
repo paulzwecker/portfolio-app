@@ -41,9 +41,18 @@ Use the production identity, owner approvals, deployment and writer freezes,
 fresh recovery point and process-scoped write authorization in the coordinated
 [migration procedure](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration).
 
-Run the read-only and migration preflights from the clean, reviewed merged
-`main` checkout with `EXPECTED_CHECKOUT_SHA` set to that commit. For this
-release use the exact confirmation below.
+For a remote release, use **Reviewed Execution schema migration** in GitHub
+Actions after confirming the maintenance window and drain. Dispatch
+`holding-return-migration.yml` on `main` with the full reviewed main SHA and
+the fresh populated recovery branch and direct compute IDs. The job uses the
+protected `production-migration` environment and logs the pre-migration
+inventory digest before applying the migration. If the applying job stops
+after DDL commits, verify the live revision and use the applying run's digest
+as `prior_inventory` for a read-only check.
+
+For a local release, run the read-only and migration preflights from the
+clean, reviewed merged `main` checkout with `EXPECTED_CHECKOUT_SHA` set to that
+commit. Use the exact confirmation below.
 
 ```text
 MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/b6392c0f1a74->cb219bd7a6e4
