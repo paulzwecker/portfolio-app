@@ -1,5 +1,11 @@
 # Capability roadmap and execution ledger
 
+The landing page at `/` follows one investment decision from the investor's
+philosophy, universe, watchlist, holdings and model through a new Booking filing,
+a source-linked agent proposal, investor review and a revised contribution plan.
+Public-safe Portfolio captures show the product alongside the worked example.
+The signed-in workspace opens at `/portfolio`. Verify both routes after release.
+
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline
 leads the KPI cards, which form a swipeable row on mobile. Period KPIs and all

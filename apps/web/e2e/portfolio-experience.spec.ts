@@ -388,7 +388,7 @@ test("The combined Overview distinguishes dated estimates from account history",
         },
       }),
   );
-  await page.goto("/");
+  await page.goto("/portfolio");
   await expect(page).toHaveURL((url) => url.pathname === "/portfolio");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   await expect(chart).toHaveCount(1);

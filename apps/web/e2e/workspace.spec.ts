@@ -174,7 +174,7 @@ test("overview keeps published gain history usable when other performance inputs
         },
       }),
   );
-  await page.goto("/");
+  await page.goto("/portfolio");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   const modes = chart.getByRole("group", { name: "Performance metric" });
   const inspect = chart.getByRole("slider", {
@@ -208,7 +208,7 @@ test("empty workspace is usable without horizontal overflow", async ({
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/");
+  await page.goto("/portfolio");
   await expect(
     page.getByRole("heading", { name: "Portfolio", exact: true, level: 1 }),
   ).toBeVisible();
