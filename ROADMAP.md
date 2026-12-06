@@ -1,11 +1,13 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` shows how a fundamental equity manager uses portfolio
-coverage, filings and mandate rules to review model changes. The Booking replay
-distinguishes the recorded capex and revenue-growth decisions from an illustrative
-valuation and sizing exercise. Visitors can request a one-holding pilot by email
-or prepare a review brief in their browser.
-The authenticated app opens at `/portfolio`. Verify both routes after release.
+The landing page at `/` connects the recorded Booking review to its public
+case note. A retrospective Microsoft filing replay uses the native UFCF engine
+to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.
+Inputs, outputs and boundary checks are downloadable. The ASML brief compares
+its earlier FY 2025 margin scenario with revised guidance and a dated follow-up.
+Visitors can try either filing or bring their own model row, export their
+decision and compare the agent's work with a manual review of the next release.
+The authenticated app opens at `/portfolio`.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

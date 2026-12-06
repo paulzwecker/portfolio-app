@@ -16,7 +16,7 @@
     />
     <meta
       name="description"
-      content="Research agents for fundamental equity portfolios. See how a filing becomes a source-linked model proposal, an investment decision and a position-sizing review."
+      content="Research agents for equity fund managers and private investors with their own models. Test a filing against a saved assumption and see whether the position still clears your hurdle."
     />
     <meta
       property="og:title"
@@ -24,7 +24,7 @@
     />
     <meta
       property="og:description"
-      content="Replay two Booking Holdings decisions. Follow the evidence from the filing to the model, then test the decision under your own mandate."
+      content="Inspect a documented Booking review, test a material model revision and bring one holding to a founder-led pilot."
     />
     <meta property="og:type" content="website" />
     <meta
@@ -121,14 +121,17 @@
         ></span>
         <div class="frame fund-hero-layout">
           <header class="fund-hero-copy">
-            <p class="fund-audience">For fundamental public-equity funds</p>
+            <p class="fund-audience">
+              For equity fund managers and private investors with their own
+              models
+            </p>
             <h1 id="hero-title">
               Which holdings need a decision <em>after earnings?</em>
             </h1>
             <p class="fund-hero-lede">
-              Your research agents compare new filings with the assumptions
-              behind each position. Review what changed, then see what it means
-              for fair value and position sizing under your mandate.
+              Your research agents know why you own each position. They check
+              new filings against your assumptions and show when a revision
+              changes the price you’d pay.
             </p>
             <div class="fund-hero-actions">
               <a class="button button-primary" href="#booking-review"
@@ -140,8 +143,8 @@
           <figure class="fund-proof" data-fund-proof>
             <div class="fund-proof-chrome">
               <span class="fund-proof-crumb"
-                ><svg aria-hidden="true"><use href="#brandmark" /></svg>
-                Portfolio <span>/</span> <b>Model review</b></span
+                ><svg aria-hidden="true"><use href="#brandmark" /></svg
+                ><b>Portfolio</b><i>/</i>Research<i>/</i>Model review</span
               >
               <time datetime="2026-11-25">25 Nov 2026</time>
             </div>
@@ -150,62 +153,122 @@
                 <span class="fund-proof-ticker">BKNG</span
                 ><strong>Booking Holdings</strong>
               </div>
-              <p class="fund-proof-field">
-                Capital spending as a share of revenue
-              </p>
+              <h2 class="fund-proof-field">Year 1 capital spending</h2>
               <div class="fund-diff">
                 <div>
-                  <span>Saved assumption</span
-                  ><strong>1.50<small>%</small></strong>
+                  <small>Saved model</small><strong>1.50<span>%</span></strong>
                 </div>
-                <span class="fund-diff-mark" aria-hidden="true"
-                  ><svg viewBox="0 0 42 17">
-                    <path d="M1 8.5h37m-7-7 7 7-7 7" /></svg
-                ></span>
+                <svg
+                  class="fund-diff-mark"
+                  viewBox="0 0 42 17"
+                  aria-hidden="true"
+                >
+                  <path d="M1 8.5h37m-7-7 7 7-7 7" />
+                </svg>
                 <div class="fund-diff-revised">
-                  <span>Agent proposal</span
-                  ><strong>1.20<small>%</small></strong>
+                  <small>Approved revision</small
+                  ><strong>1.20<span>%</span></strong>
                 </div>
               </div>
-              <p class="fund-source-line">
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path
-                    d="M4.5 2h7.6l3.4 3.4V18h-11zM12 2v4h3.5M7 10h6m-6 3.2h4"
-                  /></svg
-                ><span>FY 2025 and Q3 2026 cash flow statements</span>
+              <p class="fund-proof-unit">
+                Capital spending as a share of revenue
               </p>
             </div>
-            <a
-              class="fund-proof-capture"
-              data-zoom
-              data-caption="Booking Holdings · Accepted capital-spending revision"
-              href="/landing/booking-proposal.webp"
-              aria-label="Enlarge the Booking model review screen"
-            >
-              <img
-                src="/landing/booking-proposal.webp"
-                width="1390"
-                height="775"
-                fetchpriority="high"
-                alt="The Portfolio model review records acceptance and cites Booking’s capital spending of 1.20% of revenue in 2025 and 1.15% in the first nine months of 2026."
-              />
-              <span class="fund-proof-mobile"
-                ><strong>Acceptance recorded</strong
-                ><span
-                  >Reported capex was 1.20% of revenue in FY 2025 and 1.15%
-                  through Q3 2026.</span
-                ></span
+            <div class="fund-inspector">
+              <fieldset class="fund-inspect-tabs">
+                <legend class="fund-visually-hidden">
+                  Inspect the Booking review
+                </legend>
+                <label
+                  ><input
+                    id="fund-screen"
+                    type="radio"
+                    name="fund-view"
+                    checked
+                  /><span>Review record</span></label
+                >
+                <label
+                  ><input
+                    id="fund-evidence"
+                    type="radio"
+                    name="fund-view"
+                  /><span>Source figures</span></label
+                >
+              </fieldset>
+              <div class="fund-inspect-screen">
+                <a
+                  class="fund-proof-capture"
+                  data-zoom
+                  data-caption="Booking Holdings · Accepted capital-spending revision"
+                  href="/landing/booking-proposal.webp"
+                  aria-label="Enlarge the Booking model review screen"
+                >
+                  <img
+                    src="/landing/booking-proposal.webp"
+                    width="1390"
+                    height="775"
+                    fetchpriority="high"
+                    alt="The actual model review records acceptance and cites Booking’s capital spending of 1.20% of revenue in 2025 and 1.15% in the first nine months of 2026."
+                  />
+                  <span class="fund-proof-enlarge"
+                    ><svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path
+                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                      /></svg
+                    >Full app screen</span
+                  >
+                </a>
+              </div>
+              <div class="fund-inspect-source">
+                <table>
+                  <caption class="fund-visually-hidden">
+                    Source figures for the approved capex revision
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Reporting period</th>
+                      <th scope="col">Capex</th>
+                      <th scope="col">Revenue</th>
+                      <th scope="col">Share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">
+                        <a
+                          href="https://www.bookingholdings.com/wp-content/uploads/2026/02/Q4-25-BKNG-Earnings-Release.pdf#page=5"
+                          >FY 2025</a
+                        >
+                      </th>
+                      <td>$322m</td>
+                      <td>$26.917bn</td>
+                      <td>1.20%</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <a
+                          href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=5"
+                          >9M 2026</a
+                        >
+                      </th>
+                      <td>$251m</td>
+                      <td>$21.777bn</td>
+                      <td>1.15%</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p>Booking income and cash flow statements, pp. 5–6.</p>
+              </div>
+            </div>
+            <a class="fund-sizing-bridge" href="#booking-plan">
+              <span class="fund-bridge-note"
+                >Sizing illustration · Same $83 price</span
               >
-              <span class="fund-proof-enlarge"
-                ><svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path
-                    d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
-                  /></svg
-                ><span>Open screen</span></span
-              >
+              <span><b>15% entry discount</b> Add 25 bp</span
+              ><span><b>20% entry discount</b> Hold</span>
             </a>
             <figcaption class="fund-proof-caption">
-              Documented review shown in an example account.
+              Documented review <span>·</span> Replayed in an example account
             </figcaption>
           </figure>
         </div>
@@ -239,12 +302,12 @@
               <h2 id="cv-title">What reaches <em>your desk?</em></h2>
             </div>
             <p>
-              Your agents follow filings, news and prices across your holdings,
-              watchlist and research universe. Your investment philosophy and
-              saved models tell them what deserves a second look.
+              Feeds match filings and market closes to the companies you cover.
+              Agents check each event against your thesis, its saved model and
+              your entry rules. Change the hurdle to see what reaches the
+              reviewer.
             </p>
           </header>
-
           <div class="cv-workspace">
             <aside class="cv-mandate" aria-labelledby="cv-mandate-title">
               <h3 id="cv-mandate-title">
@@ -252,15 +315,31 @@
                   <path
                     d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13a2 2 0 0 1 2-2h12M9 8h6"
                   /></svg
-                >Example mandate
+                >Example investment mandate
               </h3>
               <blockquote>
                 “Own businesses that can grow cash flow per share.”
               </blockquote>
-              <p>
-                Revisit assumptions when the business changes. Revisit sizing
-                when the price changes.
-              </p>
+              <fieldset class="cv-hurdle">
+                <legend>Minimum modeled entry return</legend>
+                <div class="cv-hurdle-options">
+                  <label
+                    ><input
+                      id="cv-return-15"
+                      name="cv-return"
+                      type="radio"
+                      checked
+                    /><span>15%</span></label
+                  >
+                  <label
+                    ><input
+                      id="cv-return-14"
+                      name="cv-return"
+                      type="radio"
+                    /><span>14%</span></label
+                  >
+                </div>
+              </fieldset>
               <a
                 class="cv-universe"
                 href="/landing/research-universe.webp"
@@ -285,6 +364,15 @@
                 <h3>Coverage review</h3>
                 <span>Illustrative queue</span>
               </div>
+              <p class="cv-queue-totals" role="status" aria-atomic="true">
+                <span class="cv-hit"
+                  ><strong class="cv-default">1</strong
+                  ><strong class="cv-lowered">2</strong> to review</span
+                ><span class="cv-watched"
+                  ><strong class="cv-default">1</strong
+                  ><strong class="cv-lowered">0</strong> on watch</span
+                ><span class="cv-filed"><strong>1</strong> filed</span>
+              </p>
               <details class="cv-row cv-review" name="cv-events" open>
                 <summary>
                   <span class="cv-company"
@@ -302,10 +390,9 @@
                 </summary>
                 <div class="cv-reason">
                   <p>
-                    The model assumes capital spending of
-                    <strong>1.50% of revenue</strong>. Two reporting periods
-                    came in lower. Review the agent’s proposed
-                    <strong>1.20%</strong>.
+                    The cash flow statement calls a reinvestment assumption into
+                    question. The agent brings the affected model input and the
+                    original source to the reviewer.
                   </p>
                   <a href="#booking-review">Inspect the Booking review</a>
                 </div>
@@ -316,7 +403,10 @@
                     ><b>Aster Vale</b
                     ><small>Watchlist · Closing price</small></span
                   >
-                  <span class="cv-verdict">Monitor price</span>
+                  <span class="cv-verdict"
+                    ><span class="cv-default">Monitor price</span
+                    ><span class="cv-lowered">Review entry</span></span
+                  >
                   <svg
                     class="cv-chevron"
                     viewBox="0 0 16 16"
@@ -326,10 +416,15 @@
                   </svg>
                 </summary>
                 <div class="cv-reason">
-                  <p>
-                    At the new close, modeled return is <strong>14.8%</strong>.
-                    This portfolio requires <strong>15%</strong> to enter. Keep
-                    Aster on watch and check again at the next close.
+                  <p class="cv-default">
+                    At the latest close, the modeled return is
+                    <strong>14.8%</strong>. It falls short of this mandate’s 15%
+                    entry hurdle. Keep monitoring the price.
+                  </p>
+                  <p class="cv-lowered">
+                    The same <strong>14.8%</strong> modeled return clears this
+                    mandate’s 14% hurdle. Surface Aster for an entry review
+                    before committing capital.
                   </p>
                 </div>
               </details>
@@ -339,7 +434,7 @@
                     ><b>Calder Instruments</b
                     ><small>Research universe · News</small></span
                   >
-                  <span class="cv-verdict">No action</span>
+                  <span class="cv-verdict">Filed</span>
                   <svg
                     class="cv-chevron"
                     viewBox="0 0 16 16"
@@ -350,14 +445,23 @@
                 </summary>
                 <div class="cv-reason">
                   <p>
-                    A trade publication repeats guidance already in the
-                    company’s investor update. The original source is on file
-                    and the published figures match the saved thesis.
+                    A trade publication repeats guidance already in the original
+                    investor update. File the repeat and leave the thesis in
+                    place.
                   </p>
                 </div>
               </details>
             </div>
           </div>
+          <details class="cv-archive">
+            <summary>What does a coverage record preserve?</summary>
+            <p>
+              In the November 2026 filing archive, each of 21 issuers had three
+              reporting periods. Each record keeps the filing date, a
+              fingerprint of the original report and the cited passages for the
+              reviewer to check.
+            </p>
+          </details>
         </div>
       </section>
       <section
@@ -371,13 +475,15 @@
         <div class="frame br-frame">
           <header class="br-intro">
             <div>
-              <p class="br-label">Booking Holdings · Research record</p>
+              <p class="br-label">
+                Booking Holdings · In the Portfolio research record
+              </p>
               <h2 id="br-record-title">One filing. <em>Two judgments.</em></h2>
             </div>
             <p class="br-standfirst">
-              Booking reported 345 million room nights. Two reviews of the same
-              earnings release led to different conclusions about the saved
-              model.
+              Booking reported 345 million room nights. The reviewer looked past
+              that headline to test the model’s reinvestment needs and annual
+              growth forecast.
             </p>
           </header>
           <div class="br-ledger">
@@ -395,9 +501,8 @@
                 ><strong aria-hidden="true">1.20%</strong>
               </div>
               <p>
-                Capital spending was 1.20% of revenue in 2025 and 1.15% through
-                September 2026. The reviewer accepted the agent’s proposal to
-                use the full-year figure.
+                Two periods showed lower spending. The reviewer accepted the
+                full-year figure. Only the base-case Year 1 input changed.
               </p>
               <details class="br-detail">
                 <summary>Inspect the source figures</summary>
@@ -434,9 +539,9 @@
                 <strong>8.7%</strong><small>retained</small>
               </div>
               <p>
-                Reported quarterly revenue fell 1%. Adjusted revenue rose 9%.
-                Neither figure settled the annual growth question, so the agent
-                recommended waiting for comparable full-year results.
+                Reported revenue fell 1%, while adjusted revenue grew 9%. The
+                annual forecast stayed in place pending comparable full-year
+                results.
               </p>
               <details class="br-detail">
                 <summary>Inspect the revenue adjustment</summary>
@@ -455,137 +560,151 @@
               </details>
             </article>
           </div>
-        </div>
-      </section>
-      <section
-        id="booking-plan"
-        class="br-plan"
-        aria-labelledby="br-plan-title"
-      >
-        <span class="anchor-alias" id="flow-values" aria-hidden="true"></span
-        ><span
-          class="anchor-alias"
-          id="desk-portfolio"
-          aria-hidden="true"
-        ></span>
-        <div class="frame br-frame">
-          <div class="br-scenario">
-            <div class="br-controls">
-              <p class="br-label">Position sizing · Illustrative scenario</p>
-              <h2 id="br-plan-title">Would you <em>add here?</em></h2>
-              <p class="br-standfirst">
-                Your position is 2.50% against a 3.00% target. Try a different
-                capex assumption or entry discount and see what the agent would
-                recommend at $83 a share.
-              </p>
-              <fieldset class="br-field">
-                <legend>Year 1 capex / revenue</legend>
-                <div class="br-options">
-                  <label
-                    ><input
-                      id="br-accept"
-                      name="br-capex"
-                      type="radio"
-                      value="accept"
-                      checked
-                    /><span>Adopt 1.20%</span></label
-                  >
-                  <label
-                    ><input
-                      id="br-retain"
-                      name="br-capex"
-                      type="radio"
-                      value="retain"
-                    /><span>Retain 1.50%</span></label
-                  >
-                </div>
-              </fieldset>
-              <fieldset class="br-field">
-                <legend>Required discount to fair value</legend>
-                <div class="br-options">
-                  <label
-                    ><input
-                      id="br-fifteen"
-                      name="br-hurdle"
-                      type="radio"
-                      value="15"
-                      checked
-                    /><span>15% discount</span></label
-                  >
-                  <label
-                    ><input
-                      id="br-twenty"
-                      name="br-hurdle"
-                      type="radio"
-                      value="20"
-                    /><span>20% discount</span></label
-                  >
-                </div>
-              </fieldset>
-            </div>
-            <div class="br-ticket">
-              <div class="br-ticket-head">
-                <span>Execution recommendation</span><b>BKNG</b>
-              </div>
-              <div class="br-metrics">
-                <div>
-                  <span>Model fair value</span
-                  ><strong class="br-price"
-                    ><span class="br-show-adopt">$100.14</span
-                    ><span class="br-show-retain">$100.00</span></strong
-                  >
-                </div>
-                <div>
-                  <span>Highest entry price</span
-                  ><strong class="br-price"
-                    ><span class="br-a15">$85.12</span
-                    ><span class="br-r15">$85.00</span
-                    ><span class="br-a20">$80.11</span
-                    ><span class="br-r20">$80.00</span></strong
-                  >
-                </div>
-              </div>
-              <div class="br-ticket-decision">
-                <div class="br-show-add">
-                  <h3>Stage a 25 bp add.</h3>
-                  <p>
-                    At $83, the position clears your entry hurdle. A first
-                    tranche would take its weight to <b>2.75%</b>, halfway to
-                    target.
-                  </p>
-                </div>
-                <div class="br-show-wait">
-                  <h3>Hold at 2.50%.</h3>
-                  <p>
-                    The position is underweight, but $83 exceeds your entry
-                    limit. Revisit at <b class="br-a20">$80.11</b
-                    ><b class="br-r20">$80.00</b> or when new evidence changes
-                    fair value.
-                  </p>
-                </div>
-              </div>
-              <details class="br-detail br-ticket-detail">
-                <summary>See the model and sizing rule</summary>
-                <div class="br-detail-body">
-                  <p>
-                    This sensitivity uses hypothetical figures. Start at $100
-                    fair value and $50 of Year 1 revenue per share. Cutting Year
-                    1 capex by 0.30 percentage points adds $0.15 of cash per
-                    share, worth $0.14 today at a 10% discount rate. Later years
-                    stay fixed.
-                  </p>
-                  <p>
-                    Apply the chosen entry discount to unrounded fair value. At
-                    or below that price, stage half the gap to the 3.00% target.
-                    The manager decides whether to trade.
-                  </p>
-                </div>
-              </details>
-            </div>
-            <p class="br-status" role="status" aria-atomic="true"></p>
+          <div class="br-memo">
+            <span
+              >Only the reviewer can accept the change. The original model and
+              its revision stay on record.</span
+            ><a href="/landing/booking-review-note.pdf" download
+              >Download the review note <small>PDF · 1 page</small></a
+            >
           </div>
         </div>
       </section>
+      <details id="booking-sensitivity" class="br-fold">
+        <summary>
+          <span>Test two entry rules</span
+          ><small>Interactive Booking sensitivity</small>
+        </summary>
+        <section
+          id="booking-plan"
+          class="br-plan"
+          aria-labelledby="br-plan-title"
+        >
+          <span class="anchor-alias" id="flow-values" aria-hidden="true"></span
+          ><span
+            class="anchor-alias"
+            id="desk-portfolio"
+            aria-hidden="true"
+          ></span>
+          <div class="frame br-frame">
+            <div class="br-scenario">
+              <div class="br-controls">
+                <p class="br-label">Position sizing · Illustrative scenario</p>
+                <h2 id="br-plan-title">Would you <em>add here?</em></h2>
+                <p class="br-standfirst">
+                  At an example price of $83, the small capex revision barely
+                  moves fair value. Try two entry discounts to see which mandate
+                  permits an addition to a 2.50% position.
+                </p>
+                <fieldset class="br-field">
+                  <legend>Year 1 capex / revenue</legend>
+                  <div class="br-options">
+                    <label
+                      ><input
+                        id="br-accept"
+                        name="br-capex"
+                        type="radio"
+                        value="accept"
+                        checked
+                      /><span>Adopt 1.20%</span></label
+                    >
+                    <label
+                      ><input
+                        id="br-retain"
+                        name="br-capex"
+                        type="radio"
+                        value="retain"
+                      /><span>Retain 1.50%</span></label
+                    >
+                  </div>
+                </fieldset>
+                <fieldset class="br-field">
+                  <legend>Required discount to fair value</legend>
+                  <div class="br-options">
+                    <label
+                      ><input
+                        id="br-fifteen"
+                        name="br-hurdle"
+                        type="radio"
+                        value="15"
+                        checked
+                      /><span>15% discount</span></label
+                    >
+                    <label
+                      ><input
+                        id="br-twenty"
+                        name="br-hurdle"
+                        type="radio"
+                        value="20"
+                      /><span>20% discount</span></label
+                    >
+                  </div>
+                </fieldset>
+              </div>
+              <div class="br-ticket">
+                <div class="br-ticket-head">
+                  <span>Execution recommendation</span><b>BKNG</b>
+                </div>
+                <div class="br-metrics">
+                  <div>
+                    <span>Model fair value</span
+                    ><strong class="br-price"
+                      ><span class="br-show-adopt">$100.14</span
+                      ><span class="br-show-retain">$100.00</span></strong
+                    >
+                  </div>
+                  <div>
+                    <span>Highest entry price</span
+                    ><strong class="br-price"
+                      ><span class="br-a15">$85.12</span
+                      ><span class="br-r15">$85.00</span
+                      ><span class="br-a20">$80.11</span
+                      ><span class="br-r20">$80.00</span></strong
+                    >
+                  </div>
+                </div>
+                <div class="br-ticket-decision">
+                  <div class="br-show-add">
+                    <h3>Stage a 25 bp add.</h3>
+                    <p>
+                      At $83, the position clears your entry hurdle. A first
+                      tranche would take its weight to <b>2.75%</b>, halfway to
+                      target.
+                    </p>
+                  </div>
+                  <div class="br-show-wait">
+                    <h3>Hold at 2.50%.</h3>
+                    <p>
+                      The position is underweight, but $83 exceeds your entry
+                      limit. Revisit at <b class="br-a20">$80.11</b
+                      ><b class="br-r20">$80.00</b> or when new evidence changes
+                      fair value.
+                    </p>
+                  </div>
+                </div>
+                <details class="br-detail br-ticket-detail">
+                  <summary>See the model and sizing rule</summary>
+                  <div class="br-detail-body">
+                    <p>
+                      This sensitivity uses hypothetical figures. Start at $100
+                      fair value and $50 of Year 1 revenue per share. Cutting
+                      Year 1 capex by 0.30 percentage points adds $0.15 of cash
+                      per share, worth $0.14 today at a 10% discount rate. Later
+                      years stay fixed.
+                    </p>
+                    <p>
+                      Apply the chosen entry discount to unrounded fair value.
+                      At or below that price, stage half the gap to the 3.00%
+                      target. The manager decides whether to trade.
+                    </p>
+                  </div>
+                </details>
+              </div>
+              <p class="br-status" role="status" aria-atomic="true"></p>
+            </div>
+          </div>
+        </section>
+      </details>
       <section
         id="platform"
         class="feature-section"
@@ -593,94 +712,92 @@
         aria-labelledby="feat-title"
       >
         <div class="frame">
-          <div class="feature-heading">
-            <h2 id="feat-title">Inside the research workspace.</h2>
-          </div>
-          <div class="feature-tabs" aria-label="Portfolio capabilities">
-            <a id="cap-tab-scoring" href="#cap-scoring"
-              ><svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 19.5h18M5.5 16v-4.5M11.5 16V4.5M17.5 16V8" /></svg
-              >Company scoring</a
-            >
-            <a id="cap-tab-execution" href="#cap-execution"
-              ><svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 17.5h5v-5h7v-6h6M3 21h18" /></svg
-              >Execution pace</a
-            >
-            <a id="cap-tab-workflow" href="#cap-workflow"
-              ><svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="6" cy="5.5" r="2" />
-                <circle cx="18" cy="10" r="2" />
-                <circle cx="6" cy="19" r="2" />
-                <path d="M6 7.5V17m0-3.5c0-2.2 1.5-3.5 3.5-3.5H16" /></svg
-              >Model workflow</a
-            >
-          </div>
-          <div class="feature-display">
-            <section
-              id="cap-scoring"
-              class="feature-panel"
-              aria-labelledby="cap-scoring-heading"
-            >
-              <div class="feature-narrative">
-                <h3 id="cap-scoring-heading">Aster Vale’s scorecard</h3>
-                <p class="feature-brief">
-                  Higher costs cut its execution score.
+          <article
+            id="msft-replay"
+            class="msft-replay"
+            aria-labelledby="feat-title"
+          >
+            <header class="feature-heading av-intro">
+              <div>
+                <p class="eyebrow">
+                  <span class="rule"></span>Microsoft · Public filing replay
                 </p>
-                <dl class="feature-scores">
-                  <div style="--score: 80%">
-                    <dt>10Y Durability</dt>
-                    <dd>4/5</dd>
+                <h2 id="feat-title">
+                  One filing lowers the entry limit <em>by $5.36.</em>
+                </h2>
+              </div>
+              <p>
+                Microsoft’s cash spending on property and equipment rose from 23
+                to 35 cents per revenue dollar. We tested just that change in
+                Portfolio’s three-case DCF, with a fixed 10% return hurdle.
+              </p>
+            </header>
+            <div class="msft-terminal">
+              <div class="msft-controls">
+                <fieldset class="av-switch">
+                  <legend>Assume this capex rate for Year 1</legend>
+                  <label
+                    ><input
+                      id="msft-prior"
+                      name="msft-rate"
+                      type="radio"
+                    /><span>FY2025 <b>22.91%</b></span></label
+                  >
+                  <label
+                    ><input
+                      id="msft-updated"
+                      name="msft-rate"
+                      type="radio"
+                      checked
+                    /><span>FY2026 <b>34.94%</b></span></label
+                  >
+                </fieldset>
+                <dl class="msft-metrics">
+                  <div>
+                    <dt>Year 1 base free cash flow</dt>
+                    <dd>
+                      <span class="msft-prior-only">$91.57bn</span
+                      ><span class="msft-updated-only">$47.67bn</span>
+                    </dd>
                   </div>
-                  <div style="--score: 80%">
-                    <dt>Compounder Quality</dt>
-                    <dd>4/5</dd>
-                  </div>
-                  <div style="--score: 60%">
-                    <dt>Execution</dt>
-                    <dd>3/5</dd>
-                  </div>
-                  <div style="--score: 40%">
-                    <dt>Risk</dt>
-                    <dd>2/5</dd>
+                  <div>
+                    <dt>Highest qualifying bid</dt>
+                    <dd>
+                      <span class="msft-prior-only">$244.92</span
+                      ><span class="msft-updated-only">$239.56</span>
+                    </dd>
                   </div>
                 </dl>
-                <div class="feature-actions">
-                  <button
-                    type="button"
-                    class="feature-action"
-                    aria-controls="screen-scoring"
-                    data-screen-action
-                    data-detail-src="/landing/tour-scoring-detail.webp"
-                    data-detail-caption="Execution score history"
-                    data-detail-alt="The score history shows Execution moving from 4/5 in April to 3/5 in July and cites each quarter’s shareholder letter."
-                    data-return-label="Back to scorecard"
-                    hidden
-                  >
-                    Open score history
-                  </button>
-                  <noscript
-                    ><a
-                      class="feature-action"
-                      href="/landing/tour-scoring-detail.webp"
-                      >Open score history</a
-                    ></noscript
-                  >
-                </div>
+                <p class="msft-decision msft-updated-only">
+                  <strong>$239.57–$244.92 now misses the hurdle.</strong> Every
+                  bid in that range qualified under the earlier assumption. At
+                  the $250 test price, both models say to wait.
+                </p>
+                <p class="msft-decision msft-prior-only">
+                  <strong>Bids through $244.92 clear the hurdle.</strong> At the
+                  $250 test price, the modeled enterprise return is 9.72%, below
+                  the 10% requirement.
+                </p>
+                <span
+                  class="av-status msft-status"
+                  role="status"
+                  aria-atomic="true"
+                ></span>
               </div>
-              <figure id="screen-scoring" class="feature-screen">
+              <figure class="msft-capture">
                 <a
                   data-zoom
-                  href="/landing/tour-scoring.webp"
-                  aria-label="Enlarge the company scoring screen"
+                  data-caption="Microsoft · Portfolio model replay"
+                  href="/landing/microsoft-model-preview.webp"
+                  aria-label="Enlarge the Microsoft model preview screen"
                 >
                   <img
-                    src="/landing/tour-scoring.webp"
-                    width="1488"
-                    height="932"
+                    src="/landing/microsoft-model-preview.webp"
+                    width="1181"
+                    height="583"
                     loading="lazy"
                     decoding="async"
-                    alt="Aster Vale’s investment quality view shows Durability 4/5, Quality 4/5, Execution 3/5 and Risk 2/5, each with a rationale and score history."
+                    alt="The Portfolio model review compares 22.91% and 34.94% capex in all three cases. Weighted fair value falls from $244.93 to $239.57 and modeled enterprise IRR at $250 falls from 9.72% to 9.42%."
                   />
                   <span class="feature-enlarge" aria-hidden="true"
                     ><svg viewBox="0 0 20 20">
@@ -691,177 +808,393 @@
                   >
                 </a>
                 <figcaption>
-                  <span data-screen-caption aria-live="polite"
-                    >Company · Investment quality</span
-                  ><small>Illustrative portfolio</small>
+                  Portfolio model preview · Hypothetical assumptions
                 </figcaption>
               </figure>
-            </section>
-            <section
-              id="cap-execution"
-              class="feature-panel"
-              aria-labelledby="cap-execution-heading"
-            >
-              <div class="feature-narrative">
-                <h3 id="cap-execution-heading">Two underweight holdings</h3>
-                <p class="feature-brief">Modeled return against a 15% hurdle</p>
-                <dl class="feature-pace">
-                  <div>
-                    <dt>Calder</dt>
-                    <dd><strong>17.2%</strong><span>Add in stages</span></dd>
-                  </div>
-                  <div>
-                    <dt>Aster Vale</dt>
-                    <dd><strong>14.8%</strong><span>Wait for a limit</span></dd>
-                  </div>
-                </dl>
-                <div class="feature-actions">
-                  <button
-                    type="button"
-                    class="feature-action"
-                    aria-controls="screen-execution"
-                    data-screen-action
-                    data-detail-src="/landing/tour-execution-detail.webp"
-                    data-detail-caption="Aster Vale · Execution rationale"
-                    data-detail-alt="Aster Vale’s expanded recommendation shows the 14.8% expected IRR, 15% model hurdle and the instruction to review again when the hurdle is reached."
-                    data-return-label="Back to queue"
-                    hidden
-                  >
-                    Inspect Aster Vale
-                  </button>
-                  <noscript
-                    ><a
-                      class="feature-action"
-                      href="/landing/tour-execution-detail.webp"
-                      >Inspect Aster Vale</a
-                    ></noscript
+            </div>
+            <div class="msft-evidence">
+              <a
+                class="msft-source"
+                href="https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+                >Microsoft FY2026 Form 10-K</a
+              >
+              <details>
+                <summary>Inspect the engine run</summary>
+                <div class="msft-basis">
+                  <p>
+                    <strong>Reported.</strong> Cash additions to property and
+                    equipment were $64.551bn on $281.724bn of FY2025 revenue and
+                    $115.948bn on $331.839bn in FY2026. Both years are from
+                    Microsoft’s filing of 29 July 2026.
+                  </p>
+                  <p>
+                    <strong>Modeled.</strong> Portfolio’s native DCF changes
+                    only FY2027 capex intensity across bear, base and bull
+                    cases. Later years use the same path. Weighted fair value
+                    moves from $244.93 to $239.57. The entry limit is the
+                    highest whole-cent price returning at least 10% on
+                    enterprise cash flows. These scenario results come from an
+                    isolated model replay.
+                  </p>
+                  <a
+                    class="msft-source"
+                    href="/landing/microsoft-model-replay.json"
+                    download
+                    >Download the engine inputs and outputs (JSON)</a
                   >
                 </div>
-              </div>
-              <figure id="screen-execution" class="feature-screen">
-                <a
-                  data-zoom
-                  href="/landing/tour-execution.webp"
-                  aria-label="Enlarge the execution recommendation screen"
-                >
-                  <img
-                    src="/landing/tour-execution.webp"
-                    width="1499"
-                    height="868"
-                    loading="lazy"
-                    decoding="async"
-                    alt="Calder Instruments and Aster Vale are both two percentage points below target. The execution queue assigns Add in stages to Calder and Wait for a limit to Aster Vale."
-                  />
-                  <span class="feature-enlarge" aria-hidden="true"
-                    ><svg viewBox="0 0 20 20">
-                      <path
-                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
-                      /></svg
-                    >Enlarge</span
-                  >
-                </a>
-                <figcaption>
-                  <span data-screen-caption aria-live="polite"
-                    >Allocation · Execution</span
-                  ><small>Illustrative portfolio</small>
-                </figcaption>
-              </figure>
-            </section>
-            <section
-              id="cap-workflow"
-              class="feature-panel"
-              aria-labelledby="cap-workflow-heading"
-            >
-              <div class="feature-narrative">
-                <h3 id="cap-workflow-heading">A revised margin outlook</h3>
-                <p class="feature-brief">
-                  Aster Vale’s year-one operating margin
-                </p>
-                <dl class="feature-revision">
-                  <div>
-                    <dt>Accepted</dt>
-                    <dd>20.5%</dd>
+              </details>
+            </div>
+          </article>
+          <details id="product-screen-gallery" class="msft-gallery">
+            <summary>
+              Explore the model, execution queue and scorecard<span
+                aria-hidden="true"
+                >+</span
+              >
+            </summary>
+            <p class="msft-gallery-caption">
+              Aster Vale · Illustrative portfolio · $102 share price · 15%
+              return hurdle
+            </p>
+            <div class="feature-tabs" aria-label="Portfolio capabilities">
+              <a id="cap-tab-workflow" href="#cap-workflow"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="6" cy="5.5" r="2" />
+                  <circle cx="18" cy="10" r="2" />
+                  <circle cx="6" cy="19" r="2" />
+                  <path d="M6 7.5V17m0-3.5c0-2.2 1.5-3.5 3.5-3.5H16" /></svg
+                >Model review</a
+              >
+              <a id="cap-tab-execution" href="#cap-execution"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 17.5h5v-5h7v-6h6M3 21h18" /></svg
+                >Execution pace</a
+              >
+              <a id="cap-tab-scoring" href="#cap-scoring"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 19.5h18M5.5 16v-4.5M11.5 16V4.5M17.5 16V8" /></svg
+                >Company scoring</a
+              >
+            </div>
+            <div class="feature-display">
+              <section
+                id="cap-workflow"
+                class="feature-panel av-panel"
+                aria-labelledby="cap-workflow-heading"
+              >
+                <div class="feature-narrative av-narrative">
+                  <h3 id="cap-workflow-heading">Aster Vale Industries</h3>
+                  <fieldset class="av-switch">
+                    <legend>Year 1 operating margin</legend>
+                    <label
+                      ><input
+                        id="av-saved"
+                        name="av-margin"
+                        type="radio"
+                        checked
+                      /><span>Saved <b>20.5%</b></span></label
+                    >
+                    <label
+                      ><input
+                        id="av-proposed"
+                        name="av-margin"
+                        type="radio"
+                      /><span>Proposed <b>18.5%</b></span></label
+                    >
+                  </fieldset>
+                  <div class="av-metrics">
+                    <dl>
+                      <div>
+                        <dt>Fair value / share</dt>
+                        <dd>
+                          <span class="av-saved-only">$132.50</span
+                          ><span class="av-proposed-only">$124.00</span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Modeled return</dt>
+                        <dd>
+                          <span class="av-saved-only">16.2%</span
+                          ><span class="av-proposed-only">14.8%</span>
+                        </dd>
+                      </div>
+                    </dl>
+                    <div class="av-rail" aria-hidden="true"><i></i><b></b></div>
+                    <div class="av-threshold">15% hurdle</div>
                   </div>
-                  <div>
-                    <dt>Proposed</dt>
-                    <dd>18.5%</dd>
+                  <div class="av-verdict av-saved-only">
+                    <strong>Hurdle cleared</strong>
+                    <p>
+                      The saved model clears the minimum return by 1.2
+                      percentage points.
+                    </p>
                   </div>
-                </dl>
-                <div class="feature-actions">
-                  <button
-                    type="button"
-                    class="feature-action"
-                    aria-controls="screen-workflow"
-                    data-screen-action
-                    data-detail-src="/landing/tour-model-detail.webp"
-                    data-detail-caption="Model proposal · Valuation preview"
-                    data-detail-alt="The preview compares 20.5% with 18.5% base-case EBIT margin and $132.50 with $124 weighted fair value per share."
-                    data-return-label="Back to proposal"
-                    hidden
-                  >
-                    Preview changes
-                  </button>
-                  <noscript
-                    ><a
-                      class="feature-action"
+                  <div class="av-verdict av-proposed-only">
+                    <strong>Wait for a limit</strong>
+                    <p>
+                      At the same price, the revised model misses the hurdle by
+                      0.2 points. The manager decides whether to accept the
+                      change.
+                    </p>
+                  </div>
+                  <span
+                    class="av-status"
+                    role="status"
+                    aria-atomic="true"
+                  ></span>
+                </div>
+                <div class="feature-screen av-screens">
+                  <figure class="av-capture av-saved-only">
+                    <a
+                      data-zoom
+                      data-caption="Agent proposal · Evidence and rationale"
+                      href="/landing/tour-model.webp"
+                      aria-label="Enlarge the evidence and rationale screen"
+                    >
+                      <img
+                        src="/landing/tour-model.webp"
+                        width="1318"
+                        height="753"
+                        loading="lazy"
+                        decoding="async"
+                        alt="Aster Vale’s proposal cites its Q2 shareholder letter and a new 18–19% operating-margin outlook."
+                      />
+                      <span class="feature-enlarge" aria-hidden="true"
+                        ><svg viewBox="0 0 20 20">
+                          <path
+                            d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                          /></svg
+                        >Enlarge</span
+                      >
+                    </a>
+                    <figcaption>
+                      Agent proposal · Evidence and rationale
+                    </figcaption>
+                  </figure>
+                  <figure class="av-capture av-proposed-only">
+                    <a
+                      data-zoom
+                      data-caption="Model review · Valuation preview"
                       href="/landing/tour-model-detail.webp"
-                      >Preview changes</a
-                    ></noscript
-                  >
+                      aria-label="Enlarge the valuation preview screen"
+                    >
+                      <img
+                        src="/landing/tour-model-detail.webp"
+                        width="1318"
+                        height="753"
+                        loading="lazy"
+                        decoding="async"
+                        alt="The model preview compares base operating margin of 20.5% and 18.5% with fair values of $132.50 and $124.00 per share."
+                      />
+                      <span class="feature-enlarge" aria-hidden="true"
+                        ><svg viewBox="0 0 20 20">
+                          <path
+                            d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                          /></svg
+                        >Enlarge</span
+                      >
+                    </a>
+                    <figcaption>Model review · Valuation preview</figcaption>
+                  </figure>
                 </div>
-              </div>
-              <figure id="screen-workflow" class="feature-screen">
-                <a
-                  data-zoom
-                  href="/landing/tour-model.webp"
-                  aria-label="Enlarge the financial model screen"
-                >
-                  <img
-                    src="/landing/tour-model.webp"
-                    width="1318"
-                    height="753"
-                    loading="lazy"
-                    decoding="async"
-                    alt="Aster Vale’s pending Q2 margin proposal links the revised outlook to its source letter and offers a preview of the changes."
-                  />
-                  <span class="feature-enlarge" aria-hidden="true"
-                    ><svg viewBox="0 0 20 20">
-                      <path
-                        d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
-                      /></svg
-                    >Enlarge</span
+              </section>
+              <section
+                id="cap-execution"
+                class="feature-panel"
+                aria-labelledby="cap-execution-heading"
+              >
+                <div class="feature-narrative">
+                  <h3 id="cap-execution-heading">Two underweight holdings</h3>
+                  <p class="feature-brief">
+                    Modeled return against a 15% hurdle
+                  </p>
+                  <dl class="feature-pace">
+                    <div>
+                      <dt>Calder</dt>
+                      <dd><strong>17.2%</strong><span>Add in stages</span></dd>
+                    </div>
+                    <div>
+                      <dt>Aster Vale</dt>
+                      <dd>
+                        <strong>14.8%</strong><span>Wait for a limit</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <div class="feature-actions">
+                    <button
+                      type="button"
+                      class="feature-action"
+                      aria-controls="screen-execution"
+                      data-screen-action
+                      data-detail-src="/landing/tour-execution-detail.webp"
+                      data-detail-caption="Aster Vale · Execution rationale"
+                      data-detail-alt="Aster Vale’s expanded recommendation shows the 14.8% expected IRR, 15% model hurdle and the instruction to review again when the hurdle is reached."
+                      data-return-label="Back to queue"
+                      hidden
+                    >
+                      Inspect Aster Vale
+                    </button>
+                    <noscript
+                      ><a
+                        class="feature-action"
+                        href="/landing/tour-execution-detail.webp"
+                        >Inspect Aster Vale</a
+                      ></noscript
+                    >
+                  </div>
+                </div>
+                <figure id="screen-execution" class="feature-screen">
+                  <a
+                    data-zoom
+                    href="/landing/tour-execution.webp"
+                    aria-label="Enlarge the execution recommendation screen"
                   >
-                </a>
-                <figcaption>
-                  <span data-screen-caption aria-live="polite"
-                    >Agent model proposals</span
-                  ><small>Illustrative portfolio</small>
-                </figcaption>
-              </figure>
-            </section>
-          </div>
+                    <img
+                      src="/landing/tour-execution.webp"
+                      width="1499"
+                      height="868"
+                      loading="lazy"
+                      decoding="async"
+                      alt="Calder Instruments and Aster Vale are both two percentage points below target. The execution queue assigns Add in stages to Calder and Wait for a limit to Aster Vale."
+                    />
+                    <span class="feature-enlarge" aria-hidden="true"
+                      ><svg viewBox="0 0 20 20">
+                        <path
+                          d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                        /></svg
+                      >Enlarge</span
+                    >
+                  </a>
+                  <figcaption>
+                    <span data-screen-caption aria-live="polite"
+                      >Allocation · Execution</span
+                    ><small>Example account</small>
+                  </figcaption>
+                </figure>
+              </section>
+              <section
+                id="cap-scoring"
+                class="feature-panel"
+                aria-labelledby="cap-scoring-heading"
+              >
+                <div class="feature-narrative">
+                  <h3 id="cap-scoring-heading">Aster Vale’s scorecard</h3>
+                  <p class="feature-brief">
+                    Higher costs cut its execution score.
+                  </p>
+                  <dl class="feature-scores">
+                    <div style="--score: 80%">
+                      <dt>10Y Durability</dt>
+                      <dd>4/5</dd>
+                    </div>
+                    <div style="--score: 80%">
+                      <dt>Compounder Quality</dt>
+                      <dd>4/5</dd>
+                    </div>
+                    <div style="--score: 60%">
+                      <dt>Execution</dt>
+                      <dd>3/5</dd>
+                    </div>
+                    <div style="--score: 40%">
+                      <dt>Risk</dt>
+                      <dd>2/5</dd>
+                    </div>
+                  </dl>
+                  <div class="feature-actions">
+                    <button
+                      type="button"
+                      class="feature-action"
+                      aria-controls="screen-scoring"
+                      data-screen-action
+                      data-detail-src="/landing/tour-scoring-detail.webp"
+                      data-detail-caption="Execution score history"
+                      data-detail-alt="The score history shows Execution moving from 4/5 in April to 3/5 in July and cites each quarter’s shareholder letter."
+                      data-return-label="Back to scorecard"
+                      hidden
+                    >
+                      Open score history
+                    </button>
+                    <noscript
+                      ><a
+                        class="feature-action"
+                        href="/landing/tour-scoring-detail.webp"
+                        >Open score history</a
+                      ></noscript
+                    >
+                  </div>
+                </div>
+                <figure id="screen-scoring" class="feature-screen">
+                  <a
+                    data-zoom
+                    href="/landing/tour-scoring.webp"
+                    aria-label="Enlarge the company scoring screen"
+                  >
+                    <img
+                      src="/landing/tour-scoring.webp"
+                      width="1488"
+                      height="932"
+                      loading="lazy"
+                      decoding="async"
+                      alt="Aster Vale’s investment quality view shows Durability 4/5, Quality 4/5, Execution 3/5 and Risk 2/5, each with a rationale and score history."
+                    />
+                    <span class="feature-enlarge" aria-hidden="true"
+                      ><svg viewBox="0 0 20 20">
+                        <path
+                          d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                        /></svg
+                      >Enlarge</span
+                    >
+                  </a>
+                  <figcaption>
+                    <span data-screen-caption aria-live="polite"
+                      >Company · Investment quality</span
+                    ><small>Illustrative portfolio</small>
+                  </figcaption>
+                </figure>
+              </section>
+            </div>
+          </details>
         </div>
       </section>
       <section id="one-holding" class="oh-section" aria-labelledby="oh-title">
         <div class="frame oh-layout">
           <div class="oh-intro">
             <p class="eyebrow"><span class="rule"></span>One-holding pilot</p>
-            <h2 id="oh-title">
-              Bring a holding.<br /><em>Test your thesis.</em>
-            </h2>
-            <p>
-              For fund managers and private investors who build their own
-              models. Send Paul a ticker and the assumption you want to
-              challenge. Walk through the source filing, the proposed revision
-              and what it would mean for your position.
+            <h2 id="oh-title">Bring one row<br />from <em>your model.</em></h2>
+            <p class="oh-lede">
+              Review one holding with Paul Zwecker, creator of Portfolio. Bring
+              a forecast from your fund or personal portfolio and the rule you
+              use to size it. Your workbook stays with you.
             </p>
+            <dl class="oh-agenda">
+              <div>
+                <dt>In session</dt>
+                <dd>
+                  Compare the filing with your forecast. Record the decision,
+                  the sizing implication and what would reopen the question.
+                </dd>
+              </div>
+              <div>
+                <dt>Next release</dt>
+                <dd>
+                  Compare the agent’s brief with your own review. Log missed
+                  signals and minutes spent checking the evidence to decide
+                  whether to extend the pilot.
+                </dd>
+              </div>
+            </dl>
             <div class="oh-contact">
               <a
                 class="button button-primary"
-                href="mailto:paul.zwecker@gmail.com?subject=One-holding%20pilot%20review&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20to%20explore%20a%20one-holding%20pilot.%0A%0ACompany%20or%20ticker%3A%20%0AThe%20model%20assumption%20I%20want%20to%20test%3A%20%0A%0A"
+                href="mailto:paul.zwecker@gmail.com?subject=One-holding%20pilot%20review&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20a%2020-minute%20one-holding%20review.%0A%0ATicker%3A%20%0AResearch%20question%20%28optional%29%3A%20%0A"
                 >Request a one-holding review</a
-              ><a class="oh-address" href="mailto:paul.zwecker@gmail.com"
-                >paul.zwecker@gmail.com</a
+              >
+              <span
+                >Email a public ticker for a 20-minute session.<br /><a
+                  href="mailto:paul.zwecker@gmail.com"
+                  >paul.zwecker@gmail.com</a
+                ></span
               >
             </div>
             <p class="oh-access">
@@ -869,107 +1202,400 @@
               <a href="/research?view=earnings">Open the earnings inbox</a>
             </p>
           </div>
-          <div class="oh-panel">
-            <form class="oh-form" id="oh-form" hidden>
-              <div class="oh-labelrow">
-                <h3>Try a review yourself</h3>
+
+          <div class="oh-paper">
+            <div class="oh-paper-head">
+              <span>Decision brief</span
+              ><span id="oh-type">Filing library</span>
+            </div>
+            <div class="oh-paper-body" id="oh-sample">
+              <h3>Load a public filing.</h3>
+              <p class="oh-library-intro">
+                Open a prepared case with the figures, source and model question
+                already filled in. Decide what to carry forward.
+              </p>
+              <div id="oh-filings" class="oh-filings" hidden>
+                <button type="button" class="oh-filing" data-filing="booking">
+                  <span
+                    ><strong>Booking Holdings</strong
+                    ><small>FY 2025 results · Capital spending</small></span
+                  ><span class="oh-file-action">Load brief</span>
+                </button>
+                <button type="button" class="oh-filing" data-filing="asml">
+                  <span
+                    ><strong>ASML</strong
+                    ><small>FY 2025 outlook · Gross margin</small></span
+                  ><span class="oh-file-action">Load brief</span>
+                </button>
+                <button type="button" class="oh-filing" data-filing="microsoft">
+                  <span
+                    ><strong>Microsoft</strong
+                    ><small>FY 2026 10-K · Capital spending</small></span
+                  ><span class="oh-file-action">Load brief</span>
+                </button>
+              </div>
+              <div class="oh-actions">
+                <button type="button" class="oh-text" id="oh-start" hidden>
+                  Try my own holding
+                </button>
+              </div>
+              <noscript
+                ><p class="oh-source">
+                  Source documents ·
+                  <a
+                    class="oh-text"
+                    href="https://www.bookingholdings.com/wp-content/uploads/2026/02/Q4-25-BKNG-Earnings-Release.pdf#page=5"
+                    >Booking FY 2025</a
+                  >
+                  ·
+                  <a
+                    class="oh-text"
+                    href="https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+                    >Microsoft FY 2026</a
+                  >
+                  ·
+                  <a
+                    class="oh-text"
+                    href="https://investor.asml.com/news-releases/news-release-details/asml-reports-eu7.5-billion-total-net-sales-and-eu2.1-billion-net-income-q3-2024"
+                    >ASML updated FY 2025 outlook</a
+                  >
+                </p></noscript
+              >
+              <noscript
+                ><a
+                  class="quiet-link"
+                  download="one-holding-review.txt"
+                  href="data:text/plain;charset=utf-8,ONE-HOLDING%20REVIEW%0A%0AHolding%3A%20%0AModel%20assumption%3A%20%0AReported%20figure%3A%20%0ASource%20and%20period%3A%20%0A%0ADecision%20%28retain%2C%20revise%2C%20or%20request%20evidence%29%3A%20%0ARationale%3A%20%0AEffect%20on%20fair%20value%20and%20position%20limit%3A%20%0ANext%20evidence%20to%20check%3A%20"
+                  >Download the blank brief</a
+                ></noscript
+              >
+            </div>
+
+            <form class="oh-paper-body oh-form" id="oh-form" hidden>
+              <div class="oh-form-head">
+                <h3>Your holding</h3>
                 <span>Private to this browser</span>
               </div>
-              <label
-                >Holding<input
-                  id="oh-holding"
-                  type="text"
-                  required
-                  maxlength="100"
-                  placeholder="Company or ticker"
-                  autocomplete="off"
-              /></label>
-              <label
-                >Model assumption<select id="oh-metric">
-                  <option value="capex">Capital spending / revenue</option>
-                  <option value="margin">Operating margin</option>
-                  <option value="growth">Revenue growth</option>
-                </select></label
-              >
-              <div class="oh-pair">
+              <div class="oh-fields">
                 <label
-                  >In your model
-                  <span class="oh-number"
-                    ><input
-                      id="oh-model"
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="1.50"
-                      inputmode="decimal"
-                    /><span>%</span></span
-                  ></label
-                >
+                  >Holding<input
+                    id="oh-holding"
+                    type="text"
+                    required
+                    maxlength="100"
+                    placeholder="Company or ticker"
+                    autocomplete="off"
+                /></label>
                 <label
-                  >In the filing
-                  <span class="oh-number"
-                    ><input
-                      id="oh-reported"
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="1.20"
-                      inputmode="decimal"
-                    /><span>%</span></span
-                  ></label
+                  >Model assumption<select id="oh-metric">
+                    <option value="gross">Gross margin outlook</option>
+                    <option value="capex" selected>
+                      Capital spending / revenue
+                    </option>
+                    <option value="margin">Operating margin</option>
+                    <option value="growth">Revenue growth</option>
+                  </select></label
                 >
               </div>
+              <div class="oh-fields">
+                <label
+                  ><span id="oh-baseline-label">In your model (%)</span
+                  ><input
+                    id="oh-model"
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="1.50"
+                    inputmode="decimal"
+                /></label>
+                <label
+                  ><span id="oh-updated-label">In the filing (%)</span
+                  ><input
+                    id="oh-reported"
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="1.20"
+                    inputmode="decimal"
+                /></label>
+              </div>
               <label
-                >Source or reporting period
-                <span class="oh-optional">(optional)</span
+                >Source or reporting period <span>(optional)</span
                 ><input
                   id="oh-source"
                   type="text"
                   maxlength="350"
-                  placeholder="e.g. FY2025 annual report, p. 6"
+                  placeholder="Report, page or source URL"
                   autocomplete="off"
               /></label>
-              <button class="button button-primary oh-make" type="submit">
-                Build my review brief
-              </button>
+              <div class="oh-actions">
+                <button class="button oh-secondary" type="submit">
+                  Build my review brief</button
+                ><button type="button" class="oh-text" id="oh-back">
+                  Filing library
+                </button>
+              </div>
             </form>
-            <div id="oh-sample">
-              <h3>One-holding review brief</h3>
-              <p>
-                Record the holding, the assumption in your model and the
-                reported figure. Check that the figures cover comparable periods
-                and use the same definition.
-              </p>
-              <a
-                class="quiet-link"
-                download="one-holding-review.txt"
-                href="data:text/plain;charset=utf-8,ONE-HOLDING%20REVIEW%0A%0AHolding%3A%20%0AModel%20assumption%3A%20%0AReported%20figure%3A%20%0ASource%20and%20period%3A%20%0A%0ACompare%20the%20period%20and%20definition.%0ADifference%20in%20basis%20points%3A%20%0AReason%20to%20retain%20or%20revise%3A%20%0AEffect%20on%20fair%20value%20and%20position%20limit%3A%20%0ANext%20evidence%20to%20check%3A%20"
-                >Download the blank brief</a
-              >
-            </div>
+
             <div
               id="oh-result"
-              class="oh-result"
+              class="oh-paper-body"
               aria-labelledby="oh-result-title"
               hidden
             >
-              <p class="oh-result-label">Review brief</p>
+              <p class="oh-overline">Your research record</p>
               <h3 id="oh-result-title" tabindex="-1"></h3>
-              <p class="oh-change" id="oh-change"></p>
+              <strong class="oh-change" id="oh-change"></strong>
               <p id="oh-evidence"></p>
-              <p class="oh-note" id="oh-note"></p>
-              <div class="oh-result-actions">
+              <p class="oh-source" id="oh-result-source"></p>
+              <p id="oh-excerpt" class="oh-raw" hidden></p>
+              <a
+                id="oh-source-link"
+                class="oh-source-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                >Open original filing</a
+              >
+              <a
+                id="oh-prior-link"
+                class="oh-source-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                >Open prior outlook</a
+              >
+              <details id="oh-followup" hidden>
+                <summary>Check the eventual result</summary>
+                <p id="oh-followup-text"></p>
+                <a
+                  id="oh-followup-link"
+                  class="oh-source-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open FY 2025 results</a
+                >
+              </details>
+              <p id="oh-note"></p>
+              <fieldset class="oh-decision">
+                <legend>Your judgment</legend>
+                <label
+                  ><input
+                    type="radio"
+                    name="oh-verdict"
+                    value="retain"
+                  />Retain</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="oh-verdict"
+                    value="revise"
+                  />Revise</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="oh-verdict"
+                    value="investigate"
+                    checked
+                  />Seek evidence</label
+                >
+              </fieldset>
+              <div id="oh-replay" hidden>
+                <p id="oh-replay-summary"></p>
+                <a class="oh-source-link" href="#msft-replay"
+                  >Inspect the Microsoft model replay</a
+                >
+              </div>
+              <details id="oh-judgment-notes">
+                <summary>Rationale &amp; next review</summary>
+                <div class="oh-edit-notes">
+                  <label
+                    >Decision rationale<textarea
+                      id="oh-reason"
+                      maxlength="700"
+                      rows="2"
+                    ></textarea>
+                  </label>
+                  <label
+                    >Position implication<textarea
+                      id="oh-size"
+                      maxlength="700"
+                      rows="2"
+                    ></textarea>
+                  </label>
+                  <label
+                    >Next review trigger<textarea
+                      id="oh-trigger"
+                      maxlength="500"
+                      rows="2"
+                    ></textarea>
+                  </label>
+                </div>
+              </details>
+              <div class="oh-actions">
                 <a
                   id="oh-download"
-                  class="button button-primary"
+                  class="button oh-secondary"
                   download="holding-review.txt"
                   >Download brief (.txt)</a
-                ><button type="button" class="oh-edit" id="oh-edit">
-                  Edit inputs
+                ><button type="button" class="oh-text" id="oh-edit">
+                  Edit inputs</button
+                ><button type="button" class="oh-text" id="oh-library">
+                  Filing library
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      </section>
+      <section id="material-case" class="mc-case" aria-labelledby="mc-title">
+        <div class="frame mc-frame">
+          <details class="mc-dossier" id="netflix-history">
+            <summary>
+              <span class="mc-summary-label"
+                >Further reading · Investment history</span
+              >
+              <span class="mc-summary-title"
+                >When a filing breaks the thesis</span
+              >
+              <span class="mc-summary-open">Read the Netflix case</span>
+            </summary>
+            <header class="mc-intro">
+              <p class="mc-kicker">Independent public case · 2022</p>
+              <h2 id="mc-title">Why Pershing Square <em>sold Netflix.</em></h2>
+              <p>
+                Subscriber growth was central to the fund’s valuation. One
+                quarter put the reliability of that forecast in question.
+              </p>
+            </header>
+            <div class="mc-file">
+              <figure class="mc-exhibit" aria-labelledby="mc-exhibit-title">
+                <figcaption>
+                  <span class="mc-date">19 Apr 2022 · Netflix Q1 results</span>
+                  <h3 id="mc-exhibit-title">Paid membership change</h3>
+                </figcaption>
+                <dl
+                  class="mc-chart"
+                  aria-label="Quarterly net paid membership additions, millions"
+                >
+                  <div class="mc-chart-row mc-forecast">
+                    <dt>Company forecast</dt>
+                    <dd>
+                      <span class="mc-bar" aria-hidden="true"></span
+                      ><strong>+2.5m</strong>
+                    </dd>
+                  </div>
+                  <div class="mc-chart-row mc-reported">
+                    <dt>As reported</dt>
+                    <dd>
+                      <span class="mc-bar" aria-hidden="true"></span
+                      ><strong>−0.2m</strong>
+                    </dd>
+                  </div>
+                  <div class="mc-chart-row mc-adjusted">
+                    <dt>Excluding Russia*</dt>
+                    <dd>
+                      <span class="mc-bar" aria-hidden="true"></span
+                      ><strong>+0.5m</strong>
+                    </dd>
+                  </div>
+                </dl>
+                <p class="mc-footnote">
+                  *Suspending service in Russia reduced net additions by 0.7m.
+                  Excluding that effect, growth still fell short of guidance.
+                </p>
+                <a
+                  class="mc-source"
+                  href="https://www.sec.gov/Archives/edgar/data/1065280/000106528022000144/ex991_q122.htm"
+                  >Netflix’s Q1 shareholder letter, p. 4</a
+                >
+              </figure>
+              <div class="mc-decision">
+                <div class="mc-stage">
+                  <p class="mc-date">
+                    <time datetime="2022-01-26">26 Jan 2022</time> · Original
+                    investment
+                  </p>
+                  <h3>More than 3.1m shares bought.</h3>
+                  <p>
+                    Pershing Square expected a growing subscriber base to spread
+                    content costs and expand margins.
+                  </p>
+                  <a
+                    class="mc-source"
+                    href="https://assets.pershingsquareholdings.com/2022/01/26170421/Pershing-Square-Capital-Management-L.P.-Releases-Letter-to-Investors-01-26-2022.pdf#page=1"
+                    >Read the entry thesis</a
+                  >
+                </div>
+                <div class="mc-stage mc-exit">
+                  <p class="mc-date">
+                    <time datetime="2022-04-20">20 Apr 2022</time> · Portfolio
+                    decision
+                  </p>
+                  <h3>Entire position sold.</h3>
+                  <p>
+                    With ads and paid sharing on the table, Pershing Square
+                    could no longer forecast growth and margins with the
+                    confidence its concentrated fund required.
+                  </p>
+                  <a
+                    class="mc-source"
+                    href="https://assets.pershingsquareholdings.com/2022/04/20184527/Letter-to-Shareholders-4.20.2022.pdf#page=1"
+                    >Read the exit decision</a
+                  >
+                </div>
+              </div>
+            </div>
+            <details class="mc-replay">
+              <summary>
+                Try the same filing under your mandate<span
+                  aria-hidden="true"
+                ></span>
+              </summary>
+              <div class="mc-sandbox">
+                <fieldset>
+                  <legend>Illustrative agent review</legend>
+                  <div class="mc-choices">
+                    <label
+                      ><input
+                        id="mc-predictable"
+                        name="mc-mandate"
+                        type="radio"
+                        checked
+                      /><span>Predictable compounders</span></label
+                    >
+                    <label
+                      ><input
+                        id="mc-turnaround"
+                        name="mc-mandate"
+                        type="radio"
+                      /><span>Turnarounds</span></label
+                    >
+                  </div>
+                </fieldset>
+                <div class="mc-reading" aria-live="polite">
+                  <div class="mc-a">
+                    <h3>Reopen the core-holding thesis.</h3>
+                    <p>
+                      Your model relies on subscriber growth expanding margins.
+                      Review how wide the valuation range becomes before
+                      committing more capital.
+                    </p>
+                  </div>
+                  <div class="mc-b">
+                    <h3>Define what a recovery must earn.</h3>
+                    <p>
+                      Your thesis depends on converting shared accounts. Keep
+                      the name on watch and set a review for the first disclosed
+                      paid-sharing results.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </details>
         </div>
       </section>
     </main>

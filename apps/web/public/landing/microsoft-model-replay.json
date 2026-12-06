@@ -1,0 +1,480 @@
+{
+  "title": "Microsoft annual cash capex: isolated forecast Year 1 sensitivity",
+  "classification": "Reproducible retrospective using a hypothetical model. No accepted revision, position, order or return is represented.",
+  "fiscal_year_end": "2026-06-30",
+  "filing_date": "2026-07-29",
+  "source": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+  "reported": {
+    "FY2025": {
+      "revenue_usd_m": 281724,
+      "cash_additions_to_ppe_usd_m": 64551
+    },
+    "FY2026": {
+      "revenue_usd_m": 331839,
+      "cash_additions_to_ppe_usd_m": 115948
+    }
+  },
+  "fy2026_weighted_average_diluted_shares_m": 7453,
+  "forecast": "FY2026 is the common base in both runs. Forecast Year 1 represents FY2027. The only independent change is Year 1 capex/revenue in all three scenarios. Later years use the prior reference path in both runs so the sensitivity does not assume the capital-spending surge persists. Neither run is a recorded point-in-time portfolio model.",
+  "assumptions": "Illustrative annual revenue growth 8/10/12%; EBIT margins 40/45/50%; 25/50/25% weights; tax 20%; D&A/revenue 12%; NWC and net cash/debt zero. Fixed $250 test share price; all scenarios use 10% discount rates and 3% terminal/Year 10 growth. The native method fades cash flow in years 6\u201310.",
+  "units": "Reported statements, model revenue, capex, and UFCF are USD millions; diluted shares in millions. Fair values in USD/share. IRR, hurdle and excess are decimal annual rates. Expected cash-flow IRR is an enterprise UFCF return, not shareholder total return.",
+  "engine": "apps/api/src/portfolio_api/financial_models.py::calculate_ufcf_dcf",
+  "engine_sha256": "9818c8aaa84c4aaabf138e52d025814e018b22aede14b25589fd5040b129bb88",
+  "return_methodology_code": "UFCF_ENTERPRISE_IRR",
+  "cases": {
+    "prior_ratio": {
+      "input": {
+        "base": {
+          "base_revenue": "331839",
+          "base_ebit_margin": "0.45",
+          "base_tax_rate": "0.20",
+          "base_da_to_revenue": "0.12",
+          "base_capex_to_revenue": "0.349410406853926151",
+          "base_nwc_to_revenue": "0",
+          "net_cash_debt": "0",
+          "diluted_shares": "7453"
+        },
+        "scenarios": [
+          {
+            "scenario": "BEAR",
+            "probability": "0.25",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          },
+          {
+            "scenario": "BASE",
+            "probability": "0.50",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          },
+          {
+            "scenario": "BULL",
+            "probability": "0.25",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          }
+        ]
+      },
+      "output": {
+        "bear_fv": "182.33983369718215563969836055564315611",
+        "base_fv": "242.12438283676974843820576311775155507",
+        "bull_fv": "313.11141743890933138279328130720909454",
+        "weighted_fv": "244.92500420240774597472579202458884020",
+        "current_price": "250",
+        "expected_cash_flow_irr": "0.09717184606639065087084896901842610785",
+        "hurdle": "0.1000",
+        "expected_excess": "-0.00282815393360934912915103098157389215",
+        "status": "COMPLETE"
+      },
+      "fixed_10_percent_hurdle": {
+        "last_qualifying_cent": {
+          "price_usd": "244.92",
+          "enterprise_irr": "0.10000282518135468779688086345802550686",
+          "meets_hurdle": true
+        },
+        "next_cent": {
+          "price_usd": "244.93",
+          "enterprise_irr": "0.09999717963653453263156293082496791455",
+          "meets_hurdle": false
+        }
+      },
+      "base_forecast_year_1": {
+        "revenue": "365022.90",
+        "capex": "83637.15273778591827599400",
+        "unlevered_free_cash_flow": "91573.83926221408172400600"
+      }
+    },
+    "revised_ratio": {
+      "input": {
+        "base": {
+          "base_revenue": "331839",
+          "base_ebit_margin": "0.45",
+          "base_tax_rate": "0.20",
+          "base_da_to_revenue": "0.12",
+          "base_capex_to_revenue": "0.349410406853926151",
+          "base_nwc_to_revenue": "0",
+          "net_cash_debt": "0",
+          "diluted_shares": "7453"
+        },
+        "scenarios": [
+          {
+            "scenario": "BEAR",
+            "probability": "0.25",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.349410406853926151",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.08",
+                "ebit_margin": "0.40",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          },
+          {
+            "scenario": "BASE",
+            "probability": "0.50",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.349410406853926151",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.10",
+                "ebit_margin": "0.45",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          },
+          {
+            "scenario": "BULL",
+            "probability": "0.25",
+            "terminal_growth": "0.03",
+            "year10_ufcf_growth": "0.03",
+            "rationale": "Illustrative operating case to isolate forecast Year 1 cash capex.",
+            "years": [
+              {
+                "forecast_year": 1,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.349410406853926151",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 2,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 3,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 4,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              },
+              {
+                "forecast_year": 5,
+                "revenue_growth": "0.12",
+                "ebit_margin": "0.50",
+                "tax_rate": "0.20",
+                "da_to_revenue": "0.12",
+                "capex_to_revenue": "0.229128508753247860",
+                "nwc_to_revenue": "0",
+                "discount_rate": "0.10"
+              }
+            ],
+            "tail_ufcf_growth": null
+          }
+        ]
+      },
+      "output": {
+        "bear_fv": "177.08174814694156160438360993661238143",
+        "base_fv": "236.76892533189506932816296156133132160",
+        "bull_fv": "307.65858797940056719802242881339940228",
+        "weighted_fv": "239.56954669753306686468299046816860673",
+        "current_price": "250",
+        "expected_cash_flow_irr": "0.09424989889710596258193423157634363345",
+        "hurdle": "0.1000",
+        "expected_excess": "-0.00575010110289403741806576842365636655",
+        "status": "COMPLETE"
+      },
+      "fixed_10_percent_hurdle": {
+        "last_qualifying_cent": {
+          "price_usd": "239.56",
+          "enterprise_irr": "0.10000540461940773425335453556998009634",
+          "meets_hurdle": true
+        },
+        "next_cent": {
+          "price_usd": "239.57",
+          "enterprise_irr": "0.09999974338102734456576896522261768425",
+          "meets_hurdle": false
+        }
+      },
+      "base_forecast_year_1": {
+        "revenue": "365022.90",
+        "capex": "127542.80000000000002385790",
+        "unlevered_free_cash_flow": "47668.19199999999997614210"
+      }
+    }
+  },
+  "changed_eligibility_at_fixed_rule": {
+    "rule": "Enterprise expected cash-flow IRR >= 10% at a whole-cent hypothetical share price.",
+    "inclusive_low_usd": "239.57",
+    "inclusive_high_usd": "244.92",
+    "outcome": "Every hypothetical cent price in this interval clears the same 10% hurdle with the older Year 1 capex and fails it with the revised capex. The $250 test quote fails both."
+  }
+}
