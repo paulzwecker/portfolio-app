@@ -1,11 +1,10 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` embeds a public demonstration of the Portfolio
-workspace. Booking's reported room nights lead to an illustrative
-investment-thesis review, investor counterproposal, updated fair value
-and a staged contribution or a decision to wait. The documented Booking
-capital-spending revision is available separately. The signed-in
-workspace remains at `/portfolio`. Verify both entry points after release.
+The landing page at `/` follows one investment decision from the investor's
+philosophy, universe, watchlist, holdings and model through a new Booking filing,
+a source-linked agent proposal, investor review and a revised contribution plan.
+Public-safe Portfolio captures show the product alongside the worked example.
+The signed-in workspace opens at `/portfolio`. Verify both routes after release.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

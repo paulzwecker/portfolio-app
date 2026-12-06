@@ -16,7 +16,7 @@
     />
     <meta
       name="description"
-      content="Your research agents read filings and news against your investment thesis. Follow a Booking earnings report from room nights to your next contribution."
+      content="Portfolio agents follow the businesses you own and watch. See how a new disclosure becomes a reviewed thesis, an updated financial model and a plan for your next contribution."
     />
     <meta
       property="og:title"
@@ -24,12 +24,12 @@
     />
     <meta
       property="og:description"
-      content="Step into the Portfolio workspace and follow Booking’s reported room nights through an investor’s model review and next contribution."
+      content="See how your investment philosophy, watchlist and models guide agents from a new filing to the next portfolio decision."
     />
     <meta property="og:type" content="website" />
     <meta
       property="og:image"
-      content="https://portfolio-research-omega.vercel.app/landing/tour-model-detail.webp"
+      content="https://portfolio-research-omega.vercel.app/landing/portfolio-overview.webp"
     />
     <link
       rel="icon"
@@ -88,9 +88,9 @@
           >Portfolio<span class="brand-period">.</span></a
         >
         <nav class="main-nav" aria-label="Main navigation">
-          <a href="#booking-workflow">How it works</a
-          ><a href="#case-study">Model history</a
-          ><a href="#platform">Platform</a>
+          <a href="#investor-context">Your strategy</a
+          ><a href="#booking-workflow">Agent workflow</a
+          ><a href="#platform">Product screens</a>
         </nav>
         <div class="header-actions">
           <label class="theme-control" title="Appearance" hidden
@@ -106,366 +106,609 @@
       </div>
     </header>
     <main id="main">
-      <section id="product-tour" class="desk-hero" aria-labelledby="hero-title">
-        <div class="frame desk-layout">
-          <div class="desk-pitch">
-            <h1 id="hero-title">An analyst who knows <em>your thesis.</em></h1>
-            <p>
-              Between paychecks, your agents sift filings and news for evidence
-              that changes your investment case. Review their reasoning before
-              deciding where your next €500 goes.
-            </p>
-            <a class="button button-primary" href="#booking-workflow"
-              >Follow the Booking review</a
-            >
-          </div>
-
-          <div
-            class="desk-app"
-            data-research-workspace
-            role="region"
-            aria-label="Example Portfolio workspace"
-          >
-            <svg
-              class="symbol-sheet"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <symbol id="dk-portfolio" viewBox="0 0 24 24">
-                <rect x="3" y="7" width="18" height="14" rx="2" />
-                <path
-                  d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12c5 3 13 3 18 0m-9 0v3"
-                />
-              </symbol>
-              <symbol id="dk-universe" viewBox="0 0 24 24">
-                <path
-                  d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1zm0 0v15"
-                />
-              </symbol>
-              <symbol id="dk-research" viewBox="0 0 24 24">
-                <rect x="5" y="4" width="14" height="17" rx="2" />
-                <rect x="9" y="2.5" width="6" height="4" rx="1" />
-                <path d="M9 11h6m-6 4h6" />
-              </symbol>
-              <symbol id="dk-company" viewBox="0 0 24 24">
-                <path
-                  d="M3 21h18M5 21V5l10-2v18m0-14 4 2v12M8 8h1m2-1h1m-4 5h1m2-1h1m-4 5h1m2-1h1"
-                />
-              </symbol>
-              <symbol id="dk-modeling" viewBox="0 0 24 24">
-                <path d="M3 7h6m4 0h8M3 17h10m4 0h4" />
-                <circle cx="11" cy="7" r="2" />
-                <circle cx="15" cy="17" r="2" />
-              </symbol>
-              <symbol id="dk-search" viewBox="0 0 24 24">
-                <circle cx="10.5" cy="10.5" r="6.5" />
-                <path d="m16 16 5 5" />
-              </symbol>
-              <symbol id="dk-chevron" viewBox="0 0 24 24">
-                <path d="m9 6 6 6-6 6" />
-              </symbol>
-              <symbol id="dk-document" viewBox="0 0 24 24">
-                <path
-                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 13h8m-8 4h6"
-                />
-              </symbol>
-            </svg>
-            <nav class="desk-side" aria-label="Example workspace navigation">
-              <a
-                class="dk-brand"
-                href="#desk-portfolio"
-                data-desk-go="portfolio"
-                aria-label="Example portfolio home"
-                ><span
-                  ><svg aria-hidden="true"><use href="#brandmark" /></svg></span
-                ><b>Portfolio<span>.</span></b></a
+      <section id="product-tour" class="opening" aria-labelledby="hero-title">
+        <div class="frame opening-inner">
+          <div class="opening-copy">
+            <h1 id="hero-title">Where should your <em>next €500</em> go?</h1>
+            <div class="opening-lede">
+              <p>
+                Your agents know why you own each business and what you’re
+                watching. Between paychecks, they bring you new evidence,
+                propose model changes, and show how your decisions affect the
+                next contribution.
+              </p>
+              <a class="button button-primary" href="#investor-context"
+                >Follow the investment decision</a
               >
-              <div class="dk-nav-group">
-                <span class="dk-nav-title">Workspace</span>
-                <a
-                  data-desk-go="portfolio"
-                  href="#desk-portfolio"
-                  aria-label="Portfolio"
-                  ><svg aria-hidden="true"><use href="#dk-portfolio" /></svg
-                  ><span>Portfolio</span></a
-                >
+            </div>
+          </div>
+          <div class="product-pane" data-product-views>
+            <div class="product-panel-head">
+              <div class="product-switch" aria-label="Explore the product">
+                <a id="tab-overview" href="#overview-screen"
+                  >Portfolio overview</a
+                ><a id="tab-inbox" href="#inbox-screen">Earnings inbox</a>
               </div>
-              <div class="dk-nav-group">
-                <span class="dk-nav-title">Research</span>
+              <span class="product-fixture"
+                ><span class="photo-caption-staged"
+                  >Example · With revision accepted</span
+                ><span class="photo-caption-wait"
+                  >Example · With your counterproposal</span
+                ><span class="inbox-caption"
+                  >Example research account</span
+                ></span
+              >
+            </div>
+            <div id="overview-screen" class="product-page">
+              <figure class="real-overview" data-overview-result="staged">
                 <a
-                  data-desk-go="universe"
-                  href="#desk-universe"
-                  aria-label="Universe"
-                  ><svg aria-hidden="true"><use href="#dk-universe" /></svg
-                  ><span>Universe</span></a
+                  data-zoom
+                  data-responsive-zoom
+                  href="/landing/portfolio-overview.webp"
+                  aria-label="Enlarge the portfolio overview"
+                  data-caption="Portfolio overview · Staged contribution"
                 >
+                  <picture
+                    ><source
+                      media="(max-width:640px)"
+                      width="527"
+                      height="1229"
+                      srcset="/landing/portfolio-overview-mobile.webp" />
+                    <img
+                      src="/landing/portfolio-overview.webp"
+                      width="1688"
+                      height="1027"
+                      fetchpriority="high"
+                      alt="Portfolio overview in the app, showing €500 of available cash, Booking Holdings among the largest exposures, and a staged-add recommendation."
+                  /></picture>
+                  <span class="capture-enlarge" aria-hidden="true"
+                    ><svg viewBox="0 0 20 20">
+                      <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" /></svg
+                  ></span>
+                </a>
+              </figure>
+              <figure class="real-overview" data-overview-result="wait">
                 <a
-                  data-desk-go="research"
-                  href="#desk-research"
-                  aria-label="Research"
-                  ><svg aria-hidden="true"><use href="#dk-research" /></svg
-                  ><span>Research</span></a
+                  data-zoom
+                  data-responsive-zoom
+                  href="/landing/portfolio-overview-wait.webp"
+                  aria-label="Enlarge the portfolio overview"
+                  data-caption="Portfolio overview · Waiting for an entry price"
                 >
-              </div>
-              <div class="dk-nav-group">
-                <span class="dk-nav-title">Company</span>
-                <a
-                  data-desk-go="company"
-                  href="#desk-company"
-                  aria-label="Booking Holdings"
-                  ><svg aria-hidden="true"><use href="#dk-company" /></svg
-                  ><span>Booking Holdings</span></a
+                  <picture
+                    ><source
+                      media="(max-width:640px)"
+                      width="527"
+                      height="1229"
+                      srcset="/landing/portfolio-overview-mobile-wait.webp" />
+                    <img
+                      src="/landing/portfolio-overview-wait.webp"
+                      width="1688"
+                      height="1027"
+                      decoding="async"
+                      loading="lazy"
+                      alt="Portfolio overview in the app, showing €500 of available cash, Booking Holdings among the largest exposures, and no actionable equity recommendations for this close."
+                  /></picture>
+                  <span class="capture-enlarge" aria-hidden="true"
+                    ><svg viewBox="0 0 20 20">
+                      <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" /></svg
+                  ></span>
+                </a>
+              </figure>
+            </div>
+            <div id="inbox-screen" class="product-page">
+              <div
+                class="desk-app"
+                data-research-workspace
+                role="region"
+                aria-label="Example Portfolio workspace"
+              >
+                <svg
+                  class="symbol-sheet"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
                 >
-                <a
-                  data-desk-go="modeling"
-                  href="#desk-modeling"
-                  aria-label="Modeling"
-                  ><svg aria-hidden="true"><use href="#dk-modeling" /></svg
-                  ><span>Modeling</span></a
+                  <symbol id="dk-portfolio" viewBox="0 0 24 24">
+                    <rect x="3" y="7" width="18" height="14" rx="2" />
+                    <path
+                      d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12c5 3 13 3 18 0m-9 0v3"
+                    />
+                  </symbol>
+                  <symbol id="dk-universe" viewBox="0 0 24 24">
+                    <path
+                      d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1zm0 0v15"
+                    />
+                  </symbol>
+                  <symbol id="dk-research" viewBox="0 0 24 24">
+                    <rect x="5" y="4" width="14" height="17" rx="2" />
+                    <rect x="9" y="2.5" width="6" height="4" rx="1" />
+                    <path d="M9 11h6m-6 4h6" />
+                  </symbol>
+                  <symbol id="dk-company" viewBox="0 0 24 24">
+                    <path
+                      d="M3 21h18M5 21V5l10-2v18m0-14 4 2v12M8 8h1m2-1h1m-4 5h1m2-1h1m-4 5h1m2-1h1"
+                    />
+                  </symbol>
+                  <symbol id="dk-modeling" viewBox="0 0 24 24">
+                    <path d="M3 7h6m4 0h8M3 17h10m4 0h4" />
+                    <circle cx="11" cy="7" r="2" />
+                    <circle cx="15" cy="17" r="2" />
+                  </symbol>
+                  <symbol id="dk-search" viewBox="0 0 24 24">
+                    <circle cx="10.5" cy="10.5" r="6.5" />
+                    <path d="m16 16 5 5" />
+                  </symbol>
+                  <symbol id="dk-chevron" viewBox="0 0 24 24">
+                    <path d="m9 6 6 6-6 6" />
+                  </symbol>
+                  <symbol id="dk-document" viewBox="0 0 24 24">
+                    <path
+                      d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 13h8m-8 4h6"
+                    />
+                  </symbol>
+                </svg>
+                <nav
+                  class="desk-side"
+                  aria-label="Example workspace navigation"
                 >
-              </div>
-            </nav>
-            <div class="desk-work">
-              <div class="dk-topbar">
-                <div class="dk-crumb">
-                  <span>Portfolio</span
-                  ><svg aria-hidden="true"><use href="#dk-chevron" /></svg
-                  ><b data-desk-crumb>Workspace</b>
-                </div>
-                <details class="dk-finder">
-                  <summary>
-                    <svg aria-hidden="true"><use href="#dk-search" /></svg
-                    ><span>Company or ticker</span
-                    ><span class="dk-sr"> · Search the example workspace</span>
-                  </summary>
-                  <div class="dk-finder-list">
-                    <label hidden
-                      ><span class="dk-sr"
-                        >Company or ticker in the example workspace</span
-                      ><input
-                        type="search"
-                        placeholder="Search company or ticker"
-                        autocomplete="off"
-                    /></label>
-                    <a data-desk-go="company" href="#desk-company"
-                      ><b>Booking Holdings</b><span>NASDAQ · BKNG</span></a
+                  <a
+                    class="dk-brand"
+                    href="#desk-portfolio"
+                    data-desk-go="portfolio"
+                    aria-label="Example portfolio home"
+                    ><span
+                      ><svg aria-hidden="true">
+                        <use href="#brandmark" /></svg></span
+                    ><b>Portfolio<span>.</span></b></a
+                  >
+                  <div class="dk-nav-group">
+                    <span class="dk-nav-title">Workspace</span>
+                    <a
+                      data-desk-go="portfolio"
+                      href="#desk-portfolio"
+                      aria-label="Portfolio"
+                      ><svg aria-hidden="true"><use href="#dk-portfolio" /></svg
+                      ><span>Portfolio</span></a
                     >
-                    <p hidden>No matching company in this example.</p>
                   </div>
-                </details>
-              </div>
-              <div class="dk-content">
-                <section
-                  class="dk-view"
-                  id="desk-research"
-                  data-desk-view="research"
-                  aria-labelledby="dk-research-title"
-                >
-                  <div class="dk-view-head">
-                    <h2 id="dk-research-title">Earnings inbox</h2>
-                    <span class="dk-example">Example workspace</span>
+                  <div class="dk-nav-group">
+                    <span class="dk-nav-title">Research</span>
+                    <a
+                      data-desk-go="universe"
+                      href="#desk-universe"
+                      aria-label="Universe"
+                      ><svg aria-hidden="true"><use href="#dk-universe" /></svg
+                      ><span>Universe</span></a
+                    >
+                    <a
+                      data-desk-go="research"
+                      href="#desk-research"
+                      aria-label="Research"
+                      ><svg aria-hidden="true"><use href="#dk-research" /></svg
+                      ><span>Research</span></a
+                    >
                   </div>
-                  <article class="dk-card dk-report">
-                    <div class="dk-company-head">
-                      <span class="dk-company-icon"
-                        ><svg aria-hidden="true"><use href="#dk-company" /></svg
-                      ></span>
-                      <div>
-                        <h3>Booking Holdings</h3>
-                        <span>NASDAQ · BKNG</span>
-                      </div>
-                      <span class="dk-period">Q3 2026</span>
+                  <div class="dk-nav-group">
+                    <span class="dk-nav-title">Company</span>
+                    <a
+                      data-desk-go="company"
+                      href="#desk-company"
+                      aria-label="Booking Holdings"
+                      ><svg aria-hidden="true"><use href="#dk-company" /></svg
+                      ><span>Booking Holdings</span></a
+                    >
+                    <a
+                      data-desk-go="modeling"
+                      href="#desk-modeling"
+                      aria-label="Modeling"
+                      ><svg aria-hidden="true"><use href="#dk-modeling" /></svg
+                      ><span>Modeling</span></a
+                    >
+                  </div>
+                </nav>
+                <div class="desk-work">
+                  <div class="dk-topbar">
+                    <div class="dk-crumb">
+                      <span>Portfolio</span
+                      ><svg aria-hidden="true"><use href="#dk-chevron" /></svg
+                      ><b data-desk-crumb>Workspace</b>
                     </div>
-                    <div class="dk-evidence">
-                      <div class="dk-stat">
-                        <span>Room nights booked</span
-                        ><strong>345<span>M</span></strong
-                        ><small>323M a year earlier</small>
+                    <details class="dk-finder">
+                      <summary>
+                        <svg aria-hidden="true"><use href="#dk-search" /></svg
+                        ><span>Company or ticker</span
+                        ><span class="dk-sr">
+                          · Search the example workspace</span
+                        >
+                      </summary>
+                      <div class="dk-finder-list">
+                        <label hidden
+                          ><span class="dk-sr"
+                            >Company or ticker in the example workspace</span
+                          ><input
+                            type="search"
+                            placeholder="Search company or ticker"
+                            autocomplete="off"
+                        /></label>
+                        <a data-desk-go="company" href="#desk-company"
+                          ><b>Booking Holdings</b><span>NASDAQ · BKNG</span></a
+                        >
+                        <p hidden>No matching company in this example.</p>
                       </div>
-                      <div
-                        class="dk-chart"
-                        role="img"
-                        aria-label="Room-night growth year over year in 2026: 5.9% in Q1, 5.3% in Q2, and 6.7% in Q3."
-                      >
-                        <span>Growth year over year</span>
-                        <div class="dk-bars">
+                    </details>
+                  </div>
+                  <div class="dk-content">
+                    <section
+                      class="dk-view"
+                      id="desk-research"
+                      data-desk-view="research"
+                      aria-labelledby="dk-research-title"
+                    >
+                      <div class="dk-view-head">
+                        <h2 id="dk-research-title">Earnings inbox</h2>
+                        <span class="dk-example">Example workspace</span>
+                      </div>
+                      <article class="dk-card dk-report">
+                        <div class="dk-company-head">
+                          <span class="dk-company-icon"
+                            ><svg aria-hidden="true">
+                              <use href="#dk-company" /></svg
+                          ></span>
                           <div>
-                            <b>5.9%</b><i style="--column: 4.2rem"></i
-                            ><span>Q1</span>
+                            <h3>Booking Holdings</h3>
+                            <span>NASDAQ · BKNG</span>
                           </div>
-                          <div>
-                            <b>5.3%</b><i style="--column: 3.78rem"></i
-                            ><span>Q2</span>
+                          <span class="dk-period">Q3 2026</span>
+                        </div>
+                        <div class="dk-evidence">
+                          <div class="dk-stat">
+                            <span>Room nights booked</span
+                            ><strong>345<span>M</span></strong
+                            ><small>323M a year earlier</small>
                           </div>
-                          <div>
-                            <b>6.7%</b><i style="--column: 4.78rem"></i
-                            ><span>Q3</span>
+                          <div
+                            class="dk-chart"
+                            role="img"
+                            aria-label="Room-night growth year over year in 2026: 5.9% in Q1, 5.3% in Q2, and 6.7% in Q3."
+                          >
+                            <span>Growth year over year</span>
+                            <div class="dk-bars">
+                              <div>
+                                <b>5.9%</b><i style="--column: 4.2rem"></i
+                                ><span>Q1</span>
+                              </div>
+                              <div>
+                                <b>5.3%</b><i style="--column: 3.78rem"></i
+                                ><span>Q2</span>
+                              </div>
+                              <div>
+                                <b>6.7%</b><i style="--column: 4.78rem"></i
+                                ><span>Q3</span>
+                              </div>
+                            </div>
                           </div>
                         </div>
+                        <a
+                          class="dk-source"
+                          href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=15"
+                          target="_blank"
+                          rel="noreferrer"
+                          ><svg aria-hidden="true">
+                            <use href="#dk-document" /></svg
+                          >Investor relations <span>· Earnings release</span></a
+                        >
+                      </article>
+                      <div class="dk-review-row">
+                        <span class="dk-review-icon"
+                          ><svg aria-hidden="true">
+                            <use href="#dk-modeling" /></svg
+                        ></span>
+                        <div>
+                          <small data-dk-revision-status
+                            ><span class="decision-copy" data-for="pending"
+                              >Five-year room-night growth</span
+                            ><span class="decision-copy" data-for="accept"
+                              >Accepted room-night growth</span
+                            ><span class="decision-copy" data-for="challenge"
+                              >Revised room-night growth</span
+                            ></small
+                          ><strong data-dk-revision-line
+                            ><span
+                              class="decision-copy"
+                              data-for="pending accept"
+                              >4.5% → 6.5%</span
+                            ><span class="decision-copy" data-for="challenge"
+                              >4.5% → 5.5%</span
+                            ></strong
+                          >
+                        </div>
+                        <a
+                          class="dk-action"
+                          href="#desk-modeling"
+                          data-desk-go="modeling"
+                          data-dk-open
+                          ><span class="decision-copy" data-for="pending"
+                            >Open proposal</span
+                          ><span
+                            class="decision-copy"
+                            data-for="accept challenge"
+                            >View revision</span
+                          ></a
+                        >
                       </div>
-                    </div>
-                    <a
-                      class="dk-source"
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=15"
-                      target="_blank"
-                      rel="noreferrer"
-                      ><svg aria-hidden="true"><use href="#dk-document" /></svg
-                      >Investor relations <span>· Earnings release</span></a
-                    >
-                  </article>
-                  <div class="dk-review-row">
-                    <span class="dk-review-icon"
-                      ><svg aria-hidden="true"><use href="#dk-modeling" /></svg
-                    ></span>
-                    <div>
-                      <small data-dk-revision-status
-                        >Five-year room-night growth</small
-                      ><strong data-dk-revision-line>4.5% → 6.5%</strong>
-                    </div>
-                    <a
-                      class="dk-action"
-                      href="#desk-modeling"
-                      data-desk-go="modeling"
-                      data-dk-open
-                      >Open proposal</a
-                    >
-                  </div>
-                </section>
+                    </section>
 
-                <section
-                  class="dk-view"
-                  id="desk-modeling"
-                  data-desk-view="modeling"
-                  aria-labelledby="dk-modeling-title"
-                >
-                  <div class="dk-view-head">
-                    <h2 id="dk-modeling-title">Model review</h2>
-                    <span class="dk-example">Illustrative model</span>
-                  </div>
-                  <article class="dk-card dk-detail">
-                    <div class="dk-line-head">
-                      <span class="dk-small">Booking Holdings</span
-                      ><span class="dk-status" data-dk-model-status
-                        >Proposed</span
-                      >
-                    </div>
-                    <h3>Five-year room-night growth</h3>
-                    <dl class="dk-pair">
-                      <div>
-                        <dt data-dk-base-label>Accepted model</dt>
-                        <dd>4.5%</dd>
-                      </div>
-                      <div>
-                        <dt data-dk-revised-label>Agent proposal</dt>
-                        <dd data-dk-revised-value>6.5%</dd>
-                      </div>
-                    </dl>
-                    <p data-dk-model-note>
-                      Room nights grew 6.7% this quarter. Your five-year model
-                      still assumes 4.5% a year.
-                    </p>
-                    <a class="dk-action" href="#booking-workflow"
-                      >Review the evidence</a
+                    <section
+                      class="dk-view"
+                      id="desk-modeling"
+                      data-desk-view="modeling"
+                      aria-labelledby="dk-modeling-title"
                     >
-                  </article>
-                </section>
-                <section
-                  class="dk-view"
-                  id="desk-company"
-                  data-desk-view="company"
-                  aria-labelledby="dk-company-title"
-                >
-                  <div class="dk-view-head">
-                    <h2 id="dk-company-title">Company Explorer</h2>
-                    <span class="dk-example">Example workspace</span>
-                  </div>
-                  <article class="dk-card dk-detail">
-                    <span class="dk-small">NASDAQ · BKNG</span>
-                    <h3>Booking Holdings</h3>
-                    <dl class="dk-list">
-                      <div>
-                        <dt>Investment thesis</dt>
-                        <dd>Room-night growth drives long-term cash flow.</dd>
+                      <div class="dk-view-head">
+                        <h2 id="dk-modeling-title">Model review</h2>
+                        <span class="dk-example">Illustrative model</span>
                       </div>
-                      <div>
-                        <dt>Operating measure</dt>
-                        <dd>Room nights booked</dd>
-                      </div>
-                      <div>
-                        <dt>Latest evidence in this example</dt>
-                        <dd>Q3 2026 results</dd>
-                      </div>
-                    </dl>
-                    <a
-                      class="dk-action"
-                      href="#desk-research"
-                      data-desk-go="research"
-                      >Open earnings inbox</a
+                      <article class="dk-card dk-detail">
+                        <div class="dk-line-head">
+                          <span class="dk-small">Booking Holdings</span
+                          ><span class="dk-status" data-dk-model-status
+                            ><span class="decision-copy" data-for="pending"
+                              >Proposed</span
+                            ><span class="decision-copy" data-for="accept"
+                              >Accepted</span
+                            ><span class="decision-copy" data-for="challenge"
+                              >Counter accepted</span
+                            ></span
+                          >
+                        </div>
+                        <h3>Five-year room-night growth</h3>
+                        <dl class="dk-pair">
+                          <div>
+                            <dt data-dk-base-label>
+                              <span class="decision-copy" data-for="pending"
+                                >Accepted model</span
+                              ><span
+                                class="decision-copy"
+                                data-for="accept challenge"
+                                >Previous model</span
+                              >
+                            </dt>
+                            <dd>4.5%</dd>
+                          </div>
+                          <div>
+                            <dt data-dk-revised-label>
+                              <span class="decision-copy" data-for="pending"
+                                >Agent proposal</span
+                              ><span
+                                class="decision-copy"
+                                data-for="accept challenge"
+                                >Reviewed model</span
+                              >
+                            </dt>
+                            <dd data-dk-revised-value>
+                              <span
+                                class="decision-copy"
+                                data-for="pending accept"
+                                >6.5%</span
+                              ><span class="decision-copy" data-for="challenge"
+                                >5.5%</span
+                              >
+                            </dd>
+                          </div>
+                        </dl>
+                        <p data-dk-model-note>
+                          <span class="decision-copy" data-for="pending"
+                            >Room nights grew 6.7% this quarter. Your five-year
+                            model still assumes 4.5% a year.</span
+                          ><span class="decision-copy" data-for="accept"
+                            >The updated growth assumption lifts the
+                            illustrative fair value to $138.78 per share.</span
+                          ><span class="decision-copy" data-for="challenge"
+                            >Your counter sets illustrative fair value at
+                            $133.08 per share.</span
+                          >
+                        </p>
+                        <a class="dk-action" href="#booking-workflow"
+                          >Review the evidence</a
+                        >
+                      </article>
+                    </section>
+                    <section
+                      class="dk-view"
+                      id="desk-company"
+                      data-desk-view="company"
+                      aria-labelledby="dk-company-title"
                     >
-                  </article>
-                </section>
-                <section
-                  class="dk-view"
-                  id="desk-portfolio"
-                  data-desk-view="portfolio"
-                  aria-labelledby="dk-portfolio-title"
-                >
-                  <div class="dk-view-head">
-                    <h2 id="dk-portfolio-title">Portfolio</h2>
-                    <span class="dk-example">Example workspace</span>
-                  </div>
-                  <article class="dk-card dk-detail">
-                    <span class="dk-small">Execution recommendation</span>
-                    <h3>Next contribution</h3>
-                    <dl class="dk-pair">
-                      <div>
-                        <dt>Available to allocate</dt>
-                        <dd>€500</dd>
+                      <div class="dk-view-head">
+                        <h2 id="dk-company-title">Company Explorer</h2>
+                        <span class="dk-example">Example workspace</span>
                       </div>
-                      <div>
-                        <dt data-dk-holding-state>Holding in review</dt>
-                        <dd>BKNG</dd>
-                      </div>
-                    </dl>
-                    <p data-dk-decision-note>
-                      A proposed model revision could change where the next €500
-                      goes.
-                    </p>
-                    <a class="dk-action" href="#booking-workflow"
-                      >See the decision</a
+                      <article class="dk-card dk-detail">
+                        <span class="dk-small">NASDAQ · BKNG</span>
+                        <h3>Booking Holdings</h3>
+                        <dl class="dk-list">
+                          <div>
+                            <dt>Investment thesis</dt>
+                            <dd>
+                              Room-night growth drives long-term cash flow.
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Operating measure</dt>
+                            <dd>Room nights booked</dd>
+                          </div>
+                          <div>
+                            <dt>Latest evidence in this example</dt>
+                            <dd>Q3 2026 results</dd>
+                          </div>
+                        </dl>
+                        <a
+                          class="dk-action"
+                          href="#desk-research"
+                          data-desk-go="research"
+                          >Open earnings inbox</a
+                        >
+                      </article>
+                    </section>
+                    <section
+                      class="dk-view"
+                      id="desk-portfolio"
+                      data-desk-view="portfolio"
+                      aria-labelledby="dk-portfolio-title"
                     >
-                  </article>
-                </section>
-                <section
-                  class="dk-view"
-                  id="desk-universe"
-                  data-desk-view="universe"
-                  aria-labelledby="dk-universe-title"
-                >
-                  <div class="dk-view-head">
-                    <h2 id="dk-universe-title">Universe</h2>
-                    <span class="dk-example">Example workspace</span>
+                      <div class="dk-view-head">
+                        <h2 id="dk-portfolio-title">Portfolio</h2>
+                        <span class="dk-example">Example workspace</span>
+                      </div>
+                      <article class="dk-card dk-detail">
+                        <span class="dk-small">Execution recommendation</span>
+                        <h3>Next contribution</h3>
+                        <dl class="dk-pair">
+                          <div>
+                            <dt>Available to allocate</dt>
+                            <dd>€500</dd>
+                          </div>
+                          <div>
+                            <dt data-dk-holding-state>
+                              <span class="decision-copy" data-for="pending"
+                                >Holding in review</span
+                              ><span
+                                class="decision-copy"
+                                data-for="accept challenge"
+                                >Holding reviewed</span
+                              >
+                            </dt>
+                            <dd>BKNG</dd>
+                          </div>
+                        </dl>
+                        <p data-dk-decision-note>
+                          <span class="decision-copy" data-for="pending"
+                            >A proposed model revision could change where the
+                            next €500 goes.</span
+                          ><span class="decision-copy" data-for="accept"
+                            >At the example price of $122, stage €250 in Booking
+                            and keep €250 in reserve.</span
+                          ><span class="decision-copy" data-for="challenge"
+                            >The example price of $122 leaves less than a 10%
+                            margin of safety. Keep the €500 in reserve.</span
+                          >
+                        </p>
+                        <a class="dk-action" href="#booking-workflow"
+                          >See the decision</a
+                        >
+                      </article>
+                    </section>
+                    <section
+                      class="dk-view"
+                      id="desk-universe"
+                      data-desk-view="universe"
+                      aria-labelledby="dk-universe-title"
+                    >
+                      <div class="dk-view-head">
+                        <h2 id="dk-universe-title">Universe</h2>
+                        <span class="dk-example">Example workspace</span>
+                      </div>
+                      <article class="dk-card dk-detail">
+                        <span class="dk-small">Companies in this example</span>
+                        <h3>Company universe</h3>
+                        <a
+                          class="dk-universe-row"
+                          href="#desk-company"
+                          data-desk-go="company"
+                          ><span class="dk-company-icon"
+                            ><svg aria-hidden="true">
+                              <use href="#dk-company" /></svg></span
+                          ><span
+                            ><b>Booking Holdings</b
+                            ><small>NASDAQ · BKNG</small></span
+                          ><svg aria-hidden="true">
+                            <use href="#dk-chevron" /></svg
+                        ></a>
+                      </article>
+                    </section>
                   </div>
-                  <article class="dk-card dk-detail">
-                    <span class="dk-small">Companies in this example</span>
-                    <h3>Company universe</h3>
-                    <a
-                      class="dk-universe-row"
-                      href="#desk-company"
-                      data-desk-go="company"
-                      ><span class="dk-company-icon"
-                        ><svg aria-hidden="true">
-                          <use href="#dk-company" /></svg></span
-                      ><span
-                        ><b>Booking Holdings</b
-                        ><small>NASDAQ · BKNG</small></span
-                      ><svg aria-hidden="true"><use href="#dk-chevron" /></svg
-                    ></a>
-                  </article>
-                </section>
+                </div>
               </div>
             </div>
           </div>
+        </div>
+      </section>
+      <section
+        id="investor-context"
+        class="ctx-chapter"
+        aria-labelledby="ctx-title"
+      >
+        <div class="frame ctx-frame">
+          <header class="ctx-heading">
+            <div>
+              <p class="eyebrow">
+                <span class="rule"></span>Investment philosophy
+              </p>
+              <h2 id="ctx-title">
+                What you own.<br /><em>Why you own it.</em>
+              </h2>
+            </div>
+            <p class="ctx-intro">
+              Your agents know your holdings, watchlist and wider investment
+              universe. They review new evidence against the assumptions in your
+              financial models and the reasons you chose them.
+            </p>
+          </header>
+          <figure class="ctx-figure">
+            <div class="ctx-image-mat">
+              <a
+                class="ctx-screen"
+                data-zoom
+                data-caption="Universe · Example portfolio"
+                href="/landing/research-universe.webp"
+                aria-label="Enlarge the investment universe"
+              >
+                <img
+                  src="/landing/research-universe.webp"
+                  alt="The Portfolio Universe view lists Booking Holdings in the portfolio, Aster Vale on the watchlist, and Calder Instruments as a research candidate."
+                  loading="lazy"
+                  decoding="async"
+                  width="1688"
+                  height="891"
+                />
+                <span class="ctx-enlarge" aria-hidden="true"
+                  ><svg viewBox="0 0 20 20">
+                    <path
+                      d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
+                    /></svg
+                  >Enlarge</span
+                >
+              </a>
+            </div>
+            <figcaption class="ctx-caption">
+              <span
+                >Booking is held. Aster Vale is a watchlist alternative.</span
+              ><small>Example portfolio</small>
+            </figcaption>
+          </figure>
+          <dl class="ctx-brief" aria-label="How this investor models Booking">
+            <div>
+              <dt>Investor’s rule</dt>
+              <dd>
+                Own businesses that grow cash per share. Buy at least 10% below
+                fair value.
+              </dd>
+            </div>
+            <div>
+              <dt>Booking thesis</dt>
+              <dd>
+                More room nights should grow cash per share if the cash earned
+                per night holds.
+              </dd>
+            </div>
+            <div class="ctx-input">
+              <dt>Booking model assumption</dt>
+              <dd>
+                <strong>4.5%</strong
+                ><span>annual room-night growth<br />over five years</span>
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
       <section
@@ -476,243 +719,327 @@
         <span class="anchor-alias" id="approach" aria-hidden="true"></span
         ><span class="anchor-alias" id="model-flow" aria-hidden="true"></span
         ><span class="anchor-alias" id="flow-models" aria-hidden="true"></span>
-        <div class="frame bk-layout">
-          <header class="bk-intro">
-            <p class="eyebrow">
-              <span class="rule"></span>Inside a model review
-            </p>
-            <h2 id="bk-title">
-              Booking reported.<br /><em>What changes for you?</em>
-            </h2>
-            <nav class="bk-index" aria-label="Booking research workflow">
-              <a href="#booking-evidence">The signal</a>
-              <a href="#booking-review">The reasoning</a>
-              <a href="#booking-plan">Your decision</a>
-            </nav>
-          </header>
-          <div class="bk-board">
-            <div class="bk-mast">
-              <span class="bk-monogram" aria-hidden="true">B.</span>
-              <span class="bk-company">Booking Holdings</span>
-              <span class="bk-ticker">NASDAQ <b>BKNG</b></span>
-            </div>
-            <section
-              id="booking-evidence"
-              class="bk-stage"
-              aria-labelledby="bk-source-title"
-              tabindex="-1"
+        <section
+          id="booking-evidence"
+          class="bk-source-scene bk-stage"
+          aria-labelledby="bk-title"
+          tabindex="-1"
+        >
+          <span
+            class="anchor-alias"
+            id="flow-signals"
+            aria-hidden="true"
+          ></span>
+          <div class="frame bk-evidence-layout">
+            <header class="bk-copy">
+              <p class="bk-kicker">Booking Holdings · Earnings review</p>
+              <h2 id="bk-title">
+                An earnings release <em>starts a review.</em>
+              </h2>
+              <p class="bk-lede">
+                Your feeds collect filings, prices and exchange rates. Booking’s
+                release matches a holding and a metric you follow, triggering an
+                agent review of your demand forecast.
+              </p>
+              <nav class="bk-index" aria-label="Booking research workflow">
+                <a href="#booking-evidence">The evidence</a
+                ><a href="#booking-review">The proposal</a
+                ><a href="#booking-plan">Your decision</a>
+              </nav>
+            </header>
+            <figure class="bk-source-figure">
+              <figcaption class="bk-pane-head">
+                <span class="bk-pane-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <path
+                      d="M3 6h4l3 6-3 6H3m8-6h10m-4-4 4 4-4 4"
+                    /></svg></span
+                ><strong>Research inbox</strong><span>3 Nov 2026</span>
+              </figcaption>
+              <ul class="bk-sources">
+                <li class="bk-source-selected">
+                  <span class="bk-source-glyph" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24">
+                      <path
+                        d="M5 3h10l4 4v14H5zM14 3v6h5M8 13h8m-8 4h6"
+                      /></svg></span
+                  ><span
+                    ><b>Investor relations</b
+                    ><small>Booking publishes Q3 results</small></span
+                  ><span class="bk-source-role">Opens review</span>
+                </li>
+                <li>
+                  <span class="bk-source-glyph" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24">
+                      <path
+                        d="M3 9 12 4l9 5M3 20h18M6 10v7m4-7v7m4-7v7m4-7v7"
+                      /></svg></span
+                  ><span
+                    ><b>SEC filing</b
+                    ><small>Same issuer and reporting period</small></span
+                  ><span class="bk-source-role">Cross-check</span>
+                </li>
+                <li>
+                  <span class="bk-source-glyph" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24">
+                      <path d="M3 18h18M3 5v13m2-4 4-5 4 3 6-7" /></svg></span
+                  ><span
+                    ><b>Prices &amp; exchange rates</b
+                    ><small>Market close and currency conversion</small></span
+                  ><span class="bk-source-role">Portfolio inputs</span>
+                </li>
+              </ul>
+              <div class="bk-source-slip">
+                <div class="bk-slip-title">
+                  <span class="bk-source-id">BKNG</span
+                  ><span>Q3 operating results</span>
+                </div>
+                <div class="bk-stat-line">
+                  <strong>345M</strong><span>room nights booked</span>
+                </div>
+                <p>Up <b>6.7%</b> from 323M a year earlier.</p>
+                <a
+                  class="bk-source-link"
+                  href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=15"
+                  >Read the earnings release</a
+                >
+              </div>
+            </figure>
+          </div>
+        </section>
+
+        <section
+          id="booking-review"
+          class="bk-review-scene bk-stage"
+          aria-labelledby="bk-review-title"
+          tabindex="-1"
+        >
+          <span class="anchor-alias" id="model-review" aria-hidden="true"></span
+          ><span
+            class="anchor-alias"
+            id="flow-review"
+            aria-hidden="true"
+          ></span>
+          <div class="frame">
+            <header class="bk-review-header">
+              <div>
+                <p class="bk-kicker">Agent research · Illustrative proposal</p>
+                <h2 id="bk-review-title">
+                  What does that change <em>in your model?</em>
+                </h2>
+              </div>
+              <p class="bk-lede">
+                Your Booking thesis ties room nights to cash per share. The
+                agent brings the new figures back to the assumption you last
+                approved.
+              </p>
+            </header>
+            <article
+              class="bk-proposal"
+              aria-label="Source-linked proposed revision"
             >
-              <span
-                class="anchor-alias"
-                id="flow-signals"
-                aria-hidden="true"
-              ></span>
-              <div class="bk-origin">
-                <h3 id="bk-source-title" class="bk-label">
-                  Your model tracks room-night growth
-                </h3>
-                <div class="bk-source-grid">
-                  <ul class="bk-feed">
-                    <li>
-                      <span class="bk-dot"></span
-                      ><span>Share price alert<small>Entry timing</small></span>
-                    </li>
-                    <li class="bk-match">
-                      <span class="bk-dot"></span
-                      ><span
-                        >Investor relations<small>Model evidence</small></span
-                      >
-                    </li>
-                    <li>
-                      <span class="bk-dot"></span
-                      ><span>Travel headlines<small>Background</small></span>
-                    </li>
-                  </ul>
-                  <svg
-                    class="bk-feed-wire"
-                    viewBox="0 0 42 100"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path pathLength="1" d="M1 50H42" />
-                  </svg>
-                  <div class="bk-reported">
-                    <p class="bk-overline">Q3 2026 · Reported</p>
-                    <p class="bk-room">
-                      <strong>345M</strong> room nights booked
-                    </p>
-                    <p class="bk-yoy">
-                      +6.7% <span>vs. 323M a year earlier</span>
-                    </p>
-                    <a
-                      class="bk-source"
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=15"
-                      >Read the earnings release</a
+              <div class="bk-pane-head">
+                <span class="bk-pane-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <path d="M4 5h16M4 12h16M4 19h16" />
+                    <circle cx="9" cy="5" r="2" />
+                    <circle cx="16" cy="12" r="2" />
+                    <circle cx="8" cy="19" r="2" /></svg></span
+                ><strong>Model proposal</strong><span>Booking · Base case</span>
+              </div>
+              <div class="bk-diff">
+                <div class="bk-diff-before">
+                  <p class="bk-diff-label">Your saved thesis</p>
+                  <blockquote>
+                    “Expect steady growth in room nights. Keep cash earned per
+                    night flat.”
+                  </blockquote>
+                  <div class="bk-assumption">
+                    <strong>4.5%</strong
+                    ><span
+                      >annual room-night growth<br />
+                      over five years</span
+                    >
+                  </div>
+                </div>
+                <div class="bk-diff-after">
+                  <p class="bk-diff-label">Agent’s proposed thesis</p>
+                  <blockquote>
+                    “Demand is picking up. Raise the volume forecast and keep
+                    cash per night flat.”
+                  </blockquote>
+                  <div class="bk-assumption">
+                    <strong>6.5%</strong
+                    ><span
+                      >annual room-night growth<br />
+                      over five years</span
                     >
                   </div>
                 </div>
               </div>
-            </section>
-            <section
-              id="booking-review"
-              class="bk-stage"
-              aria-labelledby="bk-review-title"
-              tabindex="-1"
-            >
-              <span
-                class="anchor-alias"
-                id="model-review"
-                aria-hidden="true"
-              ></span
-              ><span
-                class="anchor-alias"
-                id="flow-review"
-                aria-hidden="true"
-              ></span>
-              <span class="bk-stem" aria-hidden="true"></span>
-              <div class="bk-card bk-analysis">
-                <div class="bk-thesis">
-                  <p class="bk-overline">Your thesis · Example</p>
-                  <p>
-                    “More room nights can grow cash per share if cash earned per
-                    night holds.”
-                  </p>
-                </div>
-                <div class="bk-proposal">
-                  <h3 id="bk-review-title" class="bk-label">
-                    Agent’s proposed revision
-                  </h3>
-                  <div class="bk-change">
-                    <span>4.5%</span
-                    ><svg viewBox="0 0 36 16" aria-hidden="true">
-                      <path d="M1 8h32m-7-6 7 6-7 6" /></svg
-                    ><strong>6.5%</strong>
-                  </div>
-                  <p class="bk-model-field">
-                    Annual room-night growth over five years
-                  </p>
-                  <p class="bk-rationale">
-                    I use the price alert for entry timing. For demand, growth
-                    rose from 5.3% in Q2 to 6.7% in Q3. I’d raise volume and
-                    keep cash per night flat.
-                  </p>
-                </div>
+              <div class="bk-research-note">
+                <b>Reasoning</b>
+                <p>
+                  Room-night growth rose from 5.3% in Q2 to 6.7% in Q3. The
+                  proposal assumes stronger demand persists.
+                  <a
+                    href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=15"
+                    >Source, p. 15</a
+                  >
+                </p>
               </div>
-            </section>
-            <section
-              id="booking-plan"
-              class="bk-stage bk-decision"
-              aria-labelledby="bk-choice-title"
-              tabindex="-1"
-            >
-              <span
-                class="anchor-alias"
-                id="flow-values"
-                aria-hidden="true"
-              ></span>
-              <span class="bk-stem" aria-hidden="true"></span>
+            </article>
+          </div>
+        </section>
+
+        <section
+          id="booking-plan"
+          class="bk-plan-scene bk-stage"
+          aria-labelledby="bk-plan-title"
+          tabindex="-1"
+        >
+          <span class="anchor-alias" id="flow-values" aria-hidden="true"></span>
+          <div class="frame bk-plan-layout">
+            <header class="bk-copy">
+              <p class="bk-kicker">Portfolio execution · Worked example</p>
+              <h2 id="bk-plan-title">Give your <em>next €500</em> a plan.</h2>
+              <p class="bk-lede">
+                Booking is below its target weight. Your strategy allows a
+                staged purchase at a 10% discount to fair value. Does the
+                revised thesis clear that bar?
+              </p>
               <fieldset class="bk-choices">
-                <legend id="bk-choice-title" class="bk-label">
-                  How would you review it? <small>Illustrative decision</small>
-                </legend>
-                <div class="bk-options">
-                  <label
-                    ><input
-                      type="radio"
-                      name="booking-decision"
-                      value="accept"
-                    /><span class="bk-option-title">Accept revision</span
-                    ><span class="bk-why">Use 6.5% in my model.</span></label
-                  >
-                  <label
-                    ><input
-                      type="radio"
-                      name="booking-decision"
-                      value="challenge"
-                    /><span class="bk-option-title">Challenge assumption</span
-                    ><span class="bk-why"
-                      >“One quarter isn’t a trend. Use 5.5%.”</span
-                    ></label
-                  >
-                </div>
+                <legend>Review the agent’s proposal</legend>
+                <label
+                  ><input
+                    type="radio"
+                    name="booking-decision"
+                    value="accept"
+                  /><span
+                    ><strong>Accept revision</strong
+                    ><small
+                      >Adopt the stronger-demand thesis at 6.5%.</small
+                    ></span
+                  ></label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="booking-decision"
+                    value="challenge"
+                  /><span
+                    ><strong>Challenge assumption</strong
+                    ><small>“One quarter isn’t a trend. Use 5.5%.”</small></span
+                  ></label
+                >
               </fieldset>
-              <span class="bk-stem" aria-hidden="true"></span>
-              <div class="bk-result" data-bk-case="prior">
-                <h4>Current model</h4>
-                <div class="bk-result-grid">
+            </header>
+            <div class="bk-execution">
+              <div class="bk-pane-head">
+                <span class="bk-pane-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <path d="M3 18h5v-6h6V6h7M3 21h18" /></svg></span
+                ><strong>Execution recommendation</strong><span>BKNG</span>
+              </div>
+              <article class="bk-result" data-bk-case="prior">
+                <h3>Awaiting your review</h3>
+                <div class="bk-value-row">
                   <div>
-                    <p class="bk-overline">Fair value / share</p>
-                    <p class="bk-price">$127.57</p>
+                    <small>Fair value / share</small
+                    ><strong class="bk-price">$127.57</strong>
                   </div>
                   <div>
-                    <p class="bk-overline">Next €500</p>
-                    <p class="bk-allocation">Hold €500</p>
+                    <small>Entry ceiling</small><strong>$114.82</strong>
                   </div>
                 </div>
-                <p class="bk-result-note">
-                  At the example price of $122, your 10% margin of safety
-                  requires a price of $114.82 or less.
+                <div class="bk-allocation-block">
+                  <small>Next contribution</small>
+                  <p class="bk-allocation">Hold €500</p>
+                  <p>
+                    The example price of $122 is above the entry ceiling in your
+                    accepted model.
+                  </p>
+                </div>
+                <p class="bk-next">
+                  <b>Next review</b> Decide whether the new room-night figures
+                  change your five-year view.
                 </p>
-              </div>
-              <div class="bk-result" data-bk-case="accept">
-                <h4>Revision accepted</h4>
-                <div class="bk-result-grid">
+              </article>
+              <article class="bk-result" data-bk-case="accept">
+                <h3>Revision accepted · 6.5% growth</h3>
+                <div class="bk-value-row">
                   <div>
-                    <p class="bk-overline">Fair value / share</p>
-                    <p class="bk-price"><small>$127.57</small> $138.78</p>
+                    <small>Updated fair value / share</small
+                    ><strong class="bk-price">$138.78</strong>
                   </div>
                   <div>
-                    <p class="bk-overline">Next €500</p>
-                    <p class="bk-allocation">Stage €250 now</p>
+                    <small>Entry ceiling</small><strong>$124.90</strong>
                   </div>
                 </div>
-                <p class="bk-result-note">
-                  At 6.5% growth, $122 is below your $124.90 entry ceiling. Keep
-                  the other €250 in reserve.
+                <div class="bk-allocation-block">
+                  <small>Next contribution</small>
+                  <p class="bk-allocation">Stage €250 now</p>
+                  <p>
+                    The example price of $122 qualifies. Keep €250 in reserve
+                    for the next review.
+                  </p>
+                </div>
+                <p class="bk-next">
+                  <b>Next review</b> Check room-night growth and cash per night
+                  when Booking reports again.
                 </p>
-              </div>
-              <div class="bk-result" data-bk-case="challenge">
-                <h4>Agent’s response to your challenge</h4>
-                <div class="bk-result-grid">
+              </article>
+              <article class="bk-result" data-bk-case="challenge">
+                <h3>Your counterproposal applied · 5.5% growth</h3>
+                <div class="bk-value-row">
                   <div>
-                    <p class="bk-overline">Fair value / share</p>
-                    <p class="bk-price">$133.08</p>
+                    <small>Updated fair value / share</small
+                    ><strong class="bk-price">$133.08</strong>
                   </div>
                   <div>
-                    <p class="bk-overline">Next €500</p>
-                    <p class="bk-allocation">Hold €500</p>
+                    <small>Entry ceiling</small><strong>$119.77</strong>
                   </div>
                 </div>
-                <p class="bk-result-note">
-                  Nine-month room-night growth was 6.0%. Using a more cautious
-                  5.5% puts your entry ceiling at $119.77, below $122.
+                <div class="bk-allocation-block">
+                  <small>Next contribution</small>
+                  <p class="bk-allocation">Hold €500</p>
+                  <p>
+                    Nine-month room-night growth was 6.0%. Your more cautious
+                    forecast leaves $122 above the entry ceiling.
+                  </p>
+                </div>
+                <p class="bk-next">
+                  <b>Next review</b> Revisit at $119.77 or less, or when a new
+                  release changes the demand outlook.
                 </p>
-              </div>
+              </article>
+              <a class="bk-portfolio-link" href="#desk-portfolio"
+                >View in the portfolio</a
+              >
               <p class="bk-live" role="status" aria-atomic="true"></p>
               <details class="bk-math">
                 <summary>Illustrative model and entry rule</summary>
                 <p>
-                  Only the room-night figures are reported results. This example
-                  starts with $8 of annual owner cash per share and holds cash
-                  per room night and share count constant. Each year’s cash flow
-                  grows at the chosen volume rate for five years. The model
-                  discounts annual cash flows at 9.5% and assumes 2.5% perpetual
-                  growth after year five.
+                  The room-night figures come from Booking. The model, position
+                  and $122 share price are illustrative. Start with $8 of annual
+                  owner cash per share. With cash per night and shares constant,
+                  owner cash grows at the chosen volume rate for five years.
+                  Discount year-end cash flows at 9.5% and apply 2.5% perpetual
+                  growth from year six.
                 </p>
                 <p>
-                  The illustrative strategy requires a 10% discount to estimated
-                  fair value. At a hypothetical $122 share price, invest half
-                  the next €500 contribution if the price qualifies. Otherwise,
-                  keep the full contribution in cash.
+                  The entry ceiling is 90% of estimated fair value. For an
+                  underweight holding priced at or below that ceiling, suggest
+                  half of the €500 contribution. Otherwise keep it in cash.
                   <a
                     href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/bkng-20260930.htm"
-                    >Read Booking’s Form 10-Q</a
-                  >.
+                    >Booking’s Form 10-Q</a
+                  >
                 </p>
               </details>
-            </section>
+            </div>
           </div>
-        </div>
+        </section>
       </section>
       <section
         id="case-study"
@@ -751,6 +1078,31 @@
                 ><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg
               ></span>
             </summary>
+            <figure class="history-capture">
+              <a
+                data-zoom
+                data-caption="Booking · Accepted November capital-spending revision"
+                href="/landing/booking-proposal.webp"
+                aria-label="Enlarge the accepted Booking model review"
+              >
+                <img
+                  src="/landing/booking-proposal.webp"
+                  alt="The app’s model review shows the accepted capital-spending revision, its 1.50% to 1.20% rationale and links to the source evidence."
+                  width="1390"
+                  height="775"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="capture-enlarge" aria-hidden="true"
+                  ><svg viewBox="0 0 20 20">
+                    <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" /></svg
+                ></span>
+              </a>
+              <figcaption>
+                Model review in Portfolio · Recreated in an example account from
+                the documented decision.
+              </figcaption>
+            </figure>
             <div class="case-disclosure">
               <div>
                 <h3>Reported capital spending</h3>
@@ -803,7 +1155,7 @@
       >
         <div class="frame">
           <div class="feature-heading">
-            <h2 id="feat-title">Explore the workspace.</h2>
+            <h2 id="feat-title">A closer look at the app.</h2>
           </div>
           <div class="feature-tabs" aria-label="Portfolio capabilities">
             <a id="cap-tab-scoring" href="#cap-scoring"

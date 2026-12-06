@@ -138,69 +138,6 @@
     }
   });
 
-  const defaultFields = {
-    revisionStatus: "Five-year room-night growth",
-    revisionLine: "4.5% → 6.5%",
-    open: "Open proposal",
-    modelStatus: "Proposed",
-    baseLabel: "Accepted model",
-    revisedLabel: "Agent proposal",
-    revisedValue: "6.5%",
-    modelNote:
-      "Room nights grew 6.7% this quarter. Your five-year model still assumes 4.5% a year.",
-    holdingState: "Holding in review",
-    decisionNote:
-      "A proposed model revision could change where the next €500 goes.",
-  };
-  const reviewedFields = {
-    accept: {
-      revisionStatus: "Accepted room-night growth",
-      revisionLine: "4.5% → 6.5%",
-      modelStatus: "Accepted",
-      revisedValue: "6.5%",
-      modelNote:
-        "The updated growth assumption lifts the illustrative fair value to $138.78 per share.",
-      decisionNote:
-        "At the example price of $122, stage €250 in Booking and keep €250 in reserve.",
-    },
-    counter: {
-      revisionStatus: "Revised room-night growth",
-      revisionLine: "4.5% → 5.5%",
-      modelStatus: "Counter accepted",
-      revisedValue: "5.5%",
-      modelNote:
-        "Your counter sets illustrative fair value at $133.08 per share.",
-      decisionNote:
-        "The example price of $122 leaves less than a 10% margin of safety. Keep the €500 in reserve.",
-    },
-  };
-  const fields = Object.keys(defaultFields).map((name) => {
-    const attribute = name.replace(
-      /[A-Z]/g,
-      (letter) => "-" + letter.toLowerCase(),
-    );
-    return [name, workspace.querySelector("[data-dk-" + attribute + "]")];
-  });
-  function reflectDecision(decision) {
-    const values = Object.hasOwn(reviewedFields, decision)
-      ? {
-          ...defaultFields,
-          open: "View revision",
-          baseLabel: "Previous model",
-          revisedLabel: "Reviewed model",
-          holdingState: "Holding reviewed",
-          ...reviewedFields[decision],
-        }
-      : defaultFields;
-    fields.forEach(([name, element]) => {
-      element.textContent = values[name];
-    });
-  }
-  reflectDecision(document.documentElement.dataset.bookingDecision);
-  document.addEventListener("booking-review", (event) =>
-    reflectDecision(event.detail?.decision),
-  );
-
   if (
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
     "IntersectionObserver" in window
@@ -283,9 +220,9 @@
     );
     if (!result) return;
     notice.textContent =
-      result.querySelector("h4").textContent +
+      result.querySelector("h3").textContent +
       ". " +
-      result.querySelector(".bk-price").lastChild.textContent.trim() +
+      result.querySelector(".bk-price").textContent +
       " fair value. " +
       result.querySelector(".bk-allocation").textContent +
       ".";
@@ -328,7 +265,9 @@
     event.preventDefault();
     opener = link;
     const image = link.querySelector("img");
-    viewerImage.src = link.href;
+    viewerImage.src = link.hasAttribute("data-responsive-zoom")
+      ? image.currentSrc || image.src
+      : link.href;
     viewerImage.alt = image.alt;
     dialog.querySelector("#screen-title").textContent =
       link.dataset.caption ||
@@ -366,52 +305,76 @@
   });
 })();
 (() => {
-  const tabsRoot = document.querySelector("[data-capabilities] .feature-tabs");
-  const tabs = Array.from(tabsRoot.querySelectorAll("a[href^='#']"));
-  const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
-  function select(index, focus = false) {
-    tabs.forEach((tab, i) => {
-      const selected = i === index;
-      tab.setAttribute("aria-selected", String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-      panels[i].hidden = !selected;
+  function prepareTabs(bar, owner, readyAttribute) {
+    const links = Array.from(bar.querySelectorAll("a[href^='#']"));
+    const panels = links.map((link) =>
+      document.getElementById(link.hash.slice(1)),
+    );
+    function select(index, focus) {
+      links.forEach((link, i) => {
+        const active = i === index;
+        link.setAttribute("aria-selected", String(active));
+        link.tabIndex = active ? 0 : -1;
+        panels[i].hidden = !active;
+      });
+      if (focus) links[index].focus();
+    }
+    function followFragment() {
+      const target = document.getElementById(location.hash.slice(1));
+      const index = panels.findIndex(
+        (panel) => target && panel.contains(target),
+      );
+      if (index < 0) return;
+      const hidden = panels[index].hidden;
+      select(index, false);
+      if (hidden)
+        requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+    }
+    bar.setAttribute("role", "tablist");
+    links.forEach((link, i) => {
+      link.setAttribute("role", "tab");
+      link.setAttribute("aria-controls", panels[i].id);
+      panels[i].setAttribute("role", "tabpanel");
+      panels[i].setAttribute("aria-labelledby", link.id);
+      panels[i].tabIndex = 0;
+      link.addEventListener("click", (event) => {
+        if (
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.defaultPrevented
+        )
+          return;
+        event.preventDefault();
+        select(i, false);
+      });
+      link.addEventListener("keydown", (event) => {
+        const target = {
+          ArrowRight: (i + 1) % links.length,
+          ArrowLeft: (i + links.length - 1) % links.length,
+          Home: 0,
+          End: links.length - 1,
+          " ": i,
+        }[event.key];
+        if (target === undefined) return;
+        event.preventDefault();
+        select(target, true);
+      });
     });
-    if (focus) tabs[index].focus();
+    owner.setAttribute(readyAttribute, "");
+    select(0, false);
+    followFragment();
+    window.addEventListener("hashchange", followFragment);
   }
-  function followFragment() {
-    const index = tabs.findIndex((tab) => tab.hash === window.location.hash);
-    if (index >= 0) select(index);
-  }
-  tabsRoot.setAttribute("role", "tablist");
-  tabsRoot.setAttribute("aria-orientation", "horizontal");
-  tabs.forEach((tab, i) => {
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", panels[i].id);
-    panels[i].setAttribute("role", "tabpanel");
-    panels[i].setAttribute("aria-labelledby", tab.id);
-    panels[i].tabIndex = 0;
-    tab.addEventListener("click", (event) => {
-      event.preventDefault();
-      select(i);
-    });
-    tab.addEventListener("keydown", (event) => {
-      const targets = {
-        ArrowRight: (i + 1) % tabs.length,
-        ArrowLeft: (i - 1 + tabs.length) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1,
-        " ": i,
-      };
-      if (!Object.hasOwn(targets, event.key)) return;
-      event.preventDefault();
-      select(targets[event.key], true);
-    });
-  });
-  select(0);
-  followFragment();
-  window.addEventListener("hashchange", followFragment);
+  const hero = document.querySelector("[data-product-views]");
+  prepareTabs(hero.querySelector(".product-switch"), hero, "data-view-tabs");
   const display = document.querySelector(".feature-display");
-  display.dataset.enhanced = "";
+  prepareTabs(
+    document.querySelector(".feature-tabs"),
+    display,
+    "data-enhanced",
+  );
   display.classList.add("feat-present");
 })();
 document.querySelectorAll("[data-screen-action]").forEach((button) => {
