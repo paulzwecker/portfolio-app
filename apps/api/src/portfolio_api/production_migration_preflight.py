@@ -40,10 +40,10 @@ PROJECT_ID = "blue-pond-96398788"
 PRIMARY_BRANCH_ID = "br-square-butterfly-bacw0rn5"
 PRIMARY_ENDPOINT_ID = "ep-floral-cake-bae16liy"
 DATABASE_NAME = "neondb"
-# Bind the manual release to the single reviewed additive migration.
-PRODUCTION_BASE_REVISION = "2a7f4e91c6d3"
+# Bind the manual release to the reviewed additive execution migrations.
+PRODUCTION_BASE_REVISION = "b6392c0f1a74"
 RELEASE_HEAD = "cb219bd7a6e4"
-ADDITIVE_TABLES = frozenset({"execution_challenges"})
+ADDITIVE_TABLES = frozenset({"execution_review_runs", "execution_challenges"})
 EARNINGS_TABLE_TRIGGERS = {
     "earnings_expectation_captures": "immutable_earnings_expectation_capture",
     "expectation_review_decisions": "immutable_expectation_review_decision",

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { SourceReference } from "@/components/app/source-reference";
@@ -17,6 +16,7 @@ import {
 import { sourceUrl } from "@/lib/earnings-expectations";
 import { isExposureHistory } from "@/lib/investor-agents";
 import { companyResearchHref } from "../company/company-navigation";
+import { usePortfolioSession } from "./portfolio-session";
 
 function words(text: string) {
   return (
@@ -27,9 +27,19 @@ function words(text: string) {
   );
 }
 
+function plural(word: string) {
+  if (!/^[a-z]{3,}$/.test(word)) return word;
+  if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + "ies";
+  if (/(s|x|z|ch|sh)$/.test(word)) return word + "es";
+  return word + "s";
+}
+
 function matches(query: string[], text: (string | null)[]) {
-  const searchable = new Set(words(text.join(" ")));
-  return query.every((term) => searchable.has(term));
+  const tokens = words(text.join(" "));
+  const searchable = new Set(tokens.flatMap((word) => [word, plural(word)]));
+  return query.every(
+    (term) => searchable.has(term) || searchable.has(plural(term)),
+  );
 }
 
 function evidenceHref(evidence: RiskAssessmentEvidence) {
@@ -38,15 +48,19 @@ function evidenceHref(evidence: RiskAssessmentEvidence) {
 
 export function PortfolioEventExposure({ overview }: { overview: Overview }) {
   const portfolioId = overview.portfolio.id;
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
+  const [input, setInput] = usePortfolioSession(
+    `portfolio:event-exposure:${portfolioId}:input`,
+    "",
+  );
+  const [query, setQuery] = usePortfolioSession(
+    `portfolio:event-exposure:${portfolioId}:query`,
+    "",
+  );
   const terms = words(query);
   const searching = terms.length > 0;
   const assessments = useResearch(
     `portfolios/${portfolioId}/risk-assessments`,
     isPortfolioRiskAssessments,
-    0,
-    searching,
   );
   const exposures = useResearch(
     `portfolios/${portfolioId}/agents/shared-exposures`,
@@ -68,7 +82,7 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
       )
       .map((row) => [row.company.id, row]),
   );
-  const findings = (accepted?.current ?? [])
+  const activeFindings = (accepted?.current ?? [])
     .filter(({ portfolio_id }) => portfolio_id === portfolioId)
     .flatMap((revision) =>
       revision.findings.flatMap((finding) => {
@@ -77,24 +91,25 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
           ? held.get(finding.company_id)
           : undefined;
         if (finding.scope === "COMPANY" && !holding) return [];
-        return matches(terms, [
-          finding.title,
-          finding.description,
-          finding.rationale,
-          statusLabel(finding.category),
-          finding.company_name,
-          ...finding.evidence.flatMap(
-            ({ source_name, source_document_title, excerpt }) => [
-              source_name,
-              source_document_title,
-              excerpt,
-            ],
-          ),
-        ])
-          ? [{ finding, revision, holding }]
-          : [];
+        return [{ finding, revision, holding }];
       }),
     );
+  const findings = activeFindings.filter(({ finding }) =>
+    matches(terms, [
+      finding.title,
+      finding.description,
+      finding.rationale,
+      statusLabel(finding.category),
+      finding.company_name,
+      ...finding.evidence.flatMap(
+        ({ source_name, source_document_title, excerpt }) => [
+          source_name,
+          source_document_title,
+          excerpt,
+        ],
+      ),
+    ]),
+  );
   const matchingThemes =
     analysis?.themes.filter(({ label }) => matches(terms, [label])) ?? [];
   const page = useListPage(findings, query, 6);
@@ -116,6 +131,17 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
     (!assessments.data && !assessments.error) ||
     (!exposures.data && !exposures.error);
   const count = findings.length + matchingThemes.length;
+  const suggestions = [
+    ...new Set([
+      ...(analysis?.themes.map(({ label }) => label) ?? []),
+      ...activeFindings.map(({ finding }) => statusLabel(finding.category)),
+    ]),
+  ].slice(0, 4);
+
+  function search(text: string) {
+    setInput(text);
+    setQuery(text.trim());
+  }
 
   return (
     <Card role="region" aria-labelledby="event-exposure-title">
@@ -127,8 +153,8 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
           Event exposure
         </h3>
         <p className="text-sm text-muted-foreground">
-          Search reviewed findings and saved exposure themes for an event or
-          keyword.
+          Search saved evidence from reviewed risk findings and portfolio
+          exposure themes.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -136,7 +162,7 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            setQuery(input.trim());
+            search(input);
           }}
         >
           <input
@@ -156,9 +182,26 @@ export function PortfolioEventExposure({ overview }: { overview: Overview }) {
             variant="outline"
             disabled={!words(input).length}
           >
-            Check exposure
+            Search evidence
           </Button>
         </form>
+        {suggestions.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            aria-label="Saved evidence topics"
+          >
+            {suggestions.map((topic) => (
+              <button
+                type="button"
+                key={topic}
+                onClick={() => search(topic)}
+                className="min-h-8 rounded-full border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
+        )}
 
         {searching && (
           <>

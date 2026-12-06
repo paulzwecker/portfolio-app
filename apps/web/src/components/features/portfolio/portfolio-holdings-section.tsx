@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { PageSection } from "@/components/app/page-section";
 import { useResearch } from "@/hooks/use-research";
 import type { Overview } from "@/lib/domain-contracts";
@@ -11,6 +11,7 @@ import { HoldingRow } from "./portfolio-holding-row";
 import { countNote, type PortfolioHoldingRow } from "./portfolio-data";
 import { holdingsColumns, type HoldingEntry } from "./holdings-columns";
 import { PortfolioTable, usePortfolioTable } from "./portfolio-table";
+import { usePortfolioSession } from "./portfolio-session";
 
 const defaultColumns = [
   "holding",
@@ -39,7 +40,9 @@ export function PortfolioHoldingsSection({
     "value",
   );
   const { selected, filters } = controls;
-  const [chosenModels, setChosenModels] = useState<Record<string, string>>({});
+  const [chosenModels, setChosenModels] = usePortfolioSession<
+    Record<string, string>
+  >(`portfolio:holding-models:${overview.portfolio.id}`, {});
   const columns = useMemo(
     () => holdingsColumns(overview.valuation_currency),
     [overview.valuation_currency],
@@ -99,6 +102,7 @@ export function PortfolioHoldingsSection({
     >
       <PortfolioTable
         controls={controls}
+        mobileSummary
         columns={columns}
         rows={entries}
         pinned="holding"
@@ -149,12 +153,13 @@ export function PortfolioHoldingsSection({
             </p>
           )
         }
-        renderRow={(entry, visible) => (
+        renderRow={(entry, visible, compact) => (
           <HoldingRow
             key={entry.row.listingId}
             entry={entry}
             overview={overview}
             columns={visible}
+            compact={compact}
             onChooseModel={(modelId) =>
               setChosenModels((current) => ({
                 ...current,

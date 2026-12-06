@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { PageSection } from "@/components/app/page-section";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -17,6 +16,7 @@ import {
 import { companyResearchHref } from "../company/company-navigation";
 import { SharedExposures } from "../investor-agents/shared-exposures";
 import { PortfolioEventExposure } from "./portfolio-event-exposure";
+import { usePortfolioSession } from "./portfolio-session";
 import { sortPortfolioRows, type PortfolioHoldingRow } from "./portfolio-data";
 import {
   hasRiskPoint,
@@ -102,9 +102,16 @@ export function PortfolioRiskSection({
   rows: PortfolioHoldingRow[];
 }) {
   const portfolioId = overview.portfolio.id;
-  const [window, setWindow] = useState<RiskWindow>("1Y");
-  const [selected, setSelected] = useState<string[] | null>(null);
-  const [query, setQuery] = useState("");
+  const session = `portfolio:risk:${portfolioId}`;
+  const [window, setWindow] = usePortfolioSession<RiskWindow>(
+    session + ":period",
+    "1Y",
+  );
+  const [selected, setSelected] = usePortfolioSession<string[] | null>(
+    session + ":holdings",
+    null,
+  );
+  const [query, setQuery] = usePortfolioSession(session + ":search", "");
   const risk = useResearch(
     `portfolios/${portfolioId}/risk?window=${window}`,
     isPortfolioRisk,
@@ -142,7 +149,7 @@ export function PortfolioRiskSection({
         {
           key: "benchmark",
           kind: "benchmark",
-          point: view.benchmark,
+          point: { ...view.benchmark, label: "SPYY fund" },
           color: "var(--chart-4)",
         },
         ...view.holdings.flatMap((point, index): ScatterSeries[] =>
@@ -168,7 +175,9 @@ export function PortfolioRiskSection({
             <div className="min-w-0">
               <h3 className="text-lg font-semibold">Risk and return</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                Weekly EUR returns{view && ` through ${dateOnly(view.through)}`}
+                {view
+                  ? `Through ${dateOnly(view.through)}`
+                  : "Weekly EUR returns"}
               </p>
             </div>
             <div
@@ -202,6 +211,17 @@ export function PortfolioRiskSection({
               />
             ) : (
               <>
+                <p
+                  className="text-xs tabular-nums text-muted-foreground"
+                  aria-label="Comparison coverage"
+                >
+                  {window} · Weekly EUR returns
+                  {hasRiskPoint(view.portfolio) &&
+                  hasRiskPoint(view.benchmark) &&
+                  view.portfolio.observations === view.benchmark.observations
+                    ? ` · ${view.portfolio.observations} / ${view.expected_weeks} shared weeks for Portfolio and SPYY fund`
+                    : ` · Portfolio ${view.portfolio.observations} / ${view.expected_weeks} weeks · SPYY fund ${view.benchmark.observations} / ${view.expected_weeks} weeks`}
+                </p>
                 {view.holdings.length > 0 && (
                   <details className="space-y-3 rounded-lg border px-3 py-2.5">
                     <summary className="cursor-pointer text-sm font-medium">
@@ -271,6 +291,7 @@ export function PortfolioRiskSection({
                   </details>
                 )}
                 <RiskReturnScatter
+                  portfolioId={portfolioId}
                   series={series}
                   expectedWeeks={view.expected_weeks}
                   minimumWeeks={view.minimum_weeks}

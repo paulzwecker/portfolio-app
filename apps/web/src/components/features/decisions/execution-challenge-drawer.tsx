@@ -26,6 +26,7 @@ import {
   challengeNoteMax,
   challengeQuestionMax,
   challengeQuestionMin,
+  executionChallengeFollowHash,
   executionChallengeIsPending,
   executionChallengeListPath,
   executionChallengeRefreshInterval,
@@ -684,7 +685,7 @@ export function ExecutionChallengeDrawer({
                         : "The agent is checking the evidence."}
                     </p>
                     <a
-                      href="#portfolio-decision-context"
+                      href={executionChallengeFollowHash(active.id)}
                       onClick={onClose}
                       className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >

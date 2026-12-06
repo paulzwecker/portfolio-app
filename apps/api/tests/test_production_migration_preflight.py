@@ -10,6 +10,7 @@ from alembic.util.exc import CommandError
 from pydantic import SecretStr
 from sqlalchemy import insert, select, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import ProgrammingError
 
 from portfolio_api.domain.models import Company, Portfolio, PortfolioTransactionCorrection
 from portfolio_api.migrations import alembic_config, expected_heads
@@ -387,7 +388,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/2a7f4e91c6d3->cb219bd7a6e4"
+        "ep-floral-cake-bae16liy/neondb/b6392c0f1a74->cb219bd7a6e4"
     )
 
 
@@ -679,23 +680,23 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "2a7f4e91c6d3"
+    assert PRODUCTION_BASE_REVISION == "b6392c0f1a74"
     assert RELEASE_HEAD == "cb219bd7a6e4"
-    # This runbook cannot migrate from the older, previously reviewed release.
+    # An intermediate revision requires a separately reviewed recovery procedure.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
     ):
-        migration_required({"b6392c0f1a74"}, {RELEASE_HEAD})
+        migration_required({"2a7f4e91c6d3"}, {RELEASE_HEAD})
     # A stale repository checkout and an old target confirmation are not sufficient.
     with pytest.raises(
         ProductionMigrationPreflightError, match="repository_migration_head_unexpected"
     ):
-        migration_required({PRODUCTION_BASE_REVISION}, {"b59f16c8a203"})
+        migration_required({PRODUCTION_BASE_REVISION}, {"2a7f4e91c6d3"})
     with pytest.raises(ProductionMigrationPreflightError, match="requires_new_review"):
         migration_required({"6c2eaf0b8147"}, {RELEASE_HEAD})
 
 
-EMPTY_REVIEW_TABLES = {"execution_challenges": 0}
+EMPTY_REVIEW_TABLES = {"execution_review_runs": 0, "execution_challenges": 0}
 
 
 @pytest.mark.parametrize("table", list(EMPTY_REVIEW_TABLES))
@@ -716,7 +717,6 @@ def test_release_readback_requires_an_empty_review_table(table: str) -> None:
     [
         "portfolio_activity_captures",
         "investor_agent_runs",
-        "execution_review_runs",
         "portfolio_transaction_corrections",
         "portfolio_export_activities",
     ],
@@ -726,7 +726,6 @@ def test_review_migration_preserves_existing_receipts(changed_table: str) -> Non
         "companies": 3,
         "portfolio_activity_captures": 2,
         "investor_agent_runs": 4,
-        "execution_review_runs": 6,
         "portfolio_transaction_corrections": 1,
         "portfolio_export_activities": 3,
     }
@@ -764,11 +763,13 @@ def test_review_migration_preserves_populated_inventory_and_is_retryable(
         connection.execute(insert(Company).values(name="Migration fixture"))
     before, fingerprint, _ = _database_inventory(postgres_engine, schema=schema)
     assert before["companies"] == 1
+    assert before.keys().isdisjoint(EMPTY_REVIEW_TABLES)
     assert migration_required(_current_heads(postgres_engine), expected_heads())
-    with postgres_engine.begin() as connection:
+    with postgres_engine.connect() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, RELEASE_HEAD)
     after, _, _ = _database_inventory(postgres_engine, schema=schema)
+    assert after == {**before, **EMPTY_REVIEW_TABLES}
     _verify_additive_inventory(after, fingerprint)
     assert not migration_required(_current_heads(postgres_engine), expected_heads())
     with postgres_engine.begin() as connection:
@@ -785,6 +786,27 @@ def test_review_migration_preserves_populated_inventory_and_is_retryable(
         )
         with pytest.raises(ProductionMigrationPreflightError, match="immutability_triggers"):
             _check_earnings_triggers(connection)
+
+
+@pytest.mark.integration
+def test_execution_migration_rolls_back_both_steps_if_the_second_fails(
+    postgres_engine: Engine,
+) -> None:
+    config = alembic_config()
+    with postgres_engine.begin() as connection:
+        schema = str(connection.scalar(text("SELECT current_schema()")))
+        config.attributes["connection"] = connection
+        command.downgrade(config, PRODUCTION_BASE_REVISION)
+        connection.execute(text("CREATE TABLE execution_challenges (id integer PRIMARY KEY)"))
+    before, _, _ = _database_inventory(postgres_engine, schema=schema)
+
+    with postgres_engine.connect() as connection:
+        config.attributes["connection"] = connection
+        with pytest.raises(ProgrammingError, match="execution_challenges.*already exists"):
+            command.upgrade(config, RELEASE_HEAD)
+
+    assert _current_heads(postgres_engine) == {PRODUCTION_BASE_REVISION}
+    assert _database_inventory(postgres_engine, schema=schema)[0] == before
 
 
 @pytest.mark.integration

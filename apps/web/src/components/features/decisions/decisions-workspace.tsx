@@ -264,12 +264,14 @@ export function DecisionsWorkspace({
           ) : (
             <>
               <ReturnComparison
+                sessionKey={`portfolio:allocation:${overview.portfolio.id}:portfolio-opportunities`}
                 title="Portfolio Rank"
                 description="Where additional capital ranks among your portfolio companies."
                 rows={portfolioOpportunities}
                 onSelect={setSelectedCompanyId}
               />
               <ReturnComparison
+                sessionKey={`portfolio:allocation:${overview.portfolio.id}:watchlist-opportunities`}
                 title="Watchlist Rank"
                 description="How potential investments rank among companies on your watchlist."
                 rows={watchlistOpportunities}
@@ -321,6 +323,7 @@ export function DecisionsWorkspace({
         ) : (
           <>
             <ExecutionRationale
+              portfolioId={overview.portfolio.id}
               rows={companies}
               paceRows={portfolioPace}
               snapshotId={overview.snapshot?.id}

@@ -234,6 +234,9 @@ test("Execution priorities and review share the current recommendations", async 
   const why = execution.getByRole("button", { name: "Why Meridian Payments?" });
   await expect(why).toBeFocused();
   await execution.getByRole("button", { name: "Latest review" }).click();
+  await expect(
+    execution.getByText("Close Oct 15, 2026", { exact: true }),
+  ).toBeVisible();
   const table = execution.getByRole("table", {
     name: "Execution recommendations",
   });
@@ -243,6 +246,32 @@ test("Execution priorities and review share the current recommendations", async 
   await expect(
     table.getByRole("columnheader", { name: /Urgency/ }),
   ).toHaveAttribute("aria-sort", "descending");
+  const underweight = table.getByRole("row").filter({
+    has: page.getByRole("rowheader", { name: /Northstar Software/ }),
+  });
+  const currentWeight = underweight.getByText("4.6% now", { exact: true });
+  const targetWeight = underweight.getByText("→ 7.5% target", { exact: true });
+  if (testInfo.project.name === "mobile") {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ ...viewport, width: 320 });
+    await underweight.getByRole("rowheader").scrollIntoViewIfNeeded();
+    await expect(
+      underweight.getByText("ACCELERATE", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(currentWeight).toBeInViewport({ ratio: 1 });
+    await expect(targetWeight).toBeInViewport({ ratio: 1 });
+    await expect(
+      table
+        .getByRole("row")
+        .filter({
+          has: page.getByRole("rowheader", { name: /Aster Networks/ }),
+        })
+        .getByText("No target", { exact: true }),
+    ).toBeVisible();
+    await page.setViewportSize(viewport);
+  } else {
+    await expect(currentWeight).toBeHidden();
+  }
   if (process.env.DESIGN_REVIEW_SCREENSHOTS) {
     await execution.screenshot({
       path: path.join(

@@ -34,13 +34,33 @@ The Execution view retains the earlier review and its recorded date.
 
 ### Release and operation
 
-The guarded production migration advances `b6392c0f1a74` to `2a7f4e91c6d3`.
-Follow the coordinated recovery, readback and separate attestation process in
-[deployment and migrations](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration)
-with this exact revision pair. The API writer needs the app's normal source
-reads and `SELECT, INSERT, UPDATE` on `execution_review_runs`. The table retains
-completed results and run history. The queue is scoped to one active request
-per portfolio.
+Execution review and challenges share one coordinated production release from
+`b6392c0f1a74` through `2a7f4e91c6d3` to `cb219bd7a6e4`. The two Alembic
+upgrades create `execution_review_runs` and `execution_challenges` in order.
+Use the production identity, owner approvals, deployment and writer freezes,
+fresh recovery point and process-scoped write authorization in the coordinated
+[migration procedure](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration).
+
+Run the read-only and migration preflights from the clean, reviewed merged
+`main` checkout with `EXPECTED_CHECKOUT_SHA` set to that commit. For this
+release use the exact confirmation below.
+
+```text
+MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/b6392c0f1a74->cb219bd7a6e4
+```
+
+After the owner-authorized `npm run db:migrate`, remove write authorization
+and run `npm run db:production-preflight -- schema-check --prior-inventory <fingerprint>`
+with the preflight inventory fingerprint. Require the exact final revision, no
+metadata drift, intact earnings immutability triggers, both new tables empty,
+and the original table inventory preserved. Confirm accepted portfolio data
+during the readback. Any failure or intermediate revision requires a new
+review while the freezes stay in effect. Promote the independently verified
+`cb219bd7a6e4` attestation before deploying the exact CI-passing main commit.
+
+The API writer needs the app's normal source reads and `SELECT, INSERT, UPDATE`
+on `execution_review_runs`. The table retains completed results and run
+history. The queue is scoped to one active request per portfolio.
 
 For an approved server-side activation, configure `EXECUTION_REVIEW_ENABLED=true`,
 `EXECUTION_REVIEW_MODEL` for the reviewed JSON-capable model, and
@@ -76,10 +96,9 @@ statements and the cited sources before accepting or declining. Acceptance
 creates a reviewed thesis revision and prompts the execution worker to assess
 the new inputs under the existing calculator policy.
 
-Release this pilot after `2a7f4e91c6d3` is live and attested. The guarded
-additive migration advances `2a7f4e91c6d3` to `cb219bd7a6e4` and creates
-`execution_challenges`. Use the coordinated recovery and independent schema
-attestation steps in [deployment and migrations](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration).
+The [coordinated release above](#release-and-operation) includes the
+`execution_challenges` table. Activate the pilot after the final schema
+attestation and matching API and frontend are deployed.
 Enable **Challenge this rationale** using `EXECUTION_CHALLENGE_ENABLED=true`
 with the existing execution provider and reviewer settings. Enable production
 thesis acceptance separately with `EXECUTION_CHALLENGE_ACCEPTANCE_ENABLED=true`

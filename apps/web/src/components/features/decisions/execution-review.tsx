@@ -325,6 +325,8 @@ function ExecutionCell({
   scale: number;
 }) {
   switch (column.id) {
+    case "recommendation":
+      return <span>{rowStatus(row)}</span>;
     case "urgency":
       return <PriorityStatus row={row} />;
     case "current":
@@ -351,6 +353,7 @@ function ExecutionTableRow({
   scale: number;
   onInspect?: (button: HTMLButtonElement) => void;
 }) {
+  const showsWeights = columns.some(({ id }) => id === "current");
   return (
     <tr className="hover:bg-muted/20">
       <th
@@ -387,6 +390,23 @@ function ExecutionTableRow({
           }
         >
           <ExecutionCell column={column} row={row} scale={scale} />
+          {showsWeights && column.id === "recommendation" && (
+            <span
+              aria-hidden="true"
+              className="mt-1 flex max-w-36 flex-wrap gap-x-1 text-xs leading-tight text-muted-foreground tabular-nums @min-[42rem]/portfolio-table:hidden"
+            >
+              <span>
+                {row.current_weight === null
+                  ? "Current weight unavailable"
+                  : `${weight(row.current_weight)} now`}
+              </span>
+              <span>
+                {row.target_weight === null
+                  ? "No target"
+                  : `→ ${weight(row.target_weight)} target`}
+              </span>
+            </span>
+          )}
         </td>
       ))}
     </tr>

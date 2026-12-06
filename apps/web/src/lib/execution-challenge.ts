@@ -13,6 +13,16 @@ export const challengeQuestionMax = 1200;
 export const challengeNoteMax = 500;
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const followHashPrefix = "#portfolio-decision-context/challenge/";
+
+export function executionChallengeFollowHash(challengeId: string) {
+  return followHashPrefix + challengeId;
+}
+
+export function followedExecutionChallengeId(hash: string) {
+  const id = hash.slice(followHashPrefix.length);
+  return hash.startsWith(followHashPrefix) && uuid.test(id) ? id : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

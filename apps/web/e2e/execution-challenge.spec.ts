@@ -231,6 +231,17 @@ test("challenges a saved pace, reopens it from Review and accepts a sourced insi
     return route.fulfill({ json: [] });
   });
 
+  await page.goto("/portfolio#portfolio-decision-context");
+  const feed = page.getByRole("region", { name: "Portfolio review feed" });
+  const recent = feed.getByRole("button", { name: "Recent changes" });
+  const kpi = feed.getByRole("button", { name: "KPI", exact: true });
+  const holdingFilter = feed.getByRole("combobox", {
+    name: "Filter by holding",
+  });
+  const otherCompanyId = overview.companies[1].company.id;
+  await recent.click();
+  await kpi.click();
+  await holdingFilter.selectOption(otherCompanyId);
   await page.goto("/portfolio#decision-execution");
   await page.getByRole("button", { name: /Why.*Meridian Payments/i }).click();
   const panel = page.getByRole("dialog");
@@ -240,20 +251,13 @@ test("challenges a saved pace, reopens it from Review and accepts a sourced insi
   await panel.getByRole("button", { name: "Send for review" }).click();
   await expect(panel.getByText(question, { exact: true })).toBeVisible();
   expect(created).toBe(1);
-  if (info.project.name === "mobile") {
-    await panel
-      .getByRole("link", { name: "Follow in Portfolio Review" })
-      .click();
-  } else {
-    await panel.press("Escape");
-    await page
-      .getByRole("navigation", { name: "Portfolio sections" })
-      .getByRole("link", { name: "Review", exact: true })
-      .click();
-  }
+  await panel.getByRole("link", { name: "Follow in Portfolio Review" }).click();
   saved = ready;
-  const feed = page.getByRole("region", { name: "Portfolio review feed" });
-  await expect(feed.getByText(question, { exact: true })).toBeVisible();
+  const followed = feed.getByRole("list", { name: "Followed challenge" });
+  await expect(followed.getByText(question, { exact: true })).toBeVisible();
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+  await expect(kpi).toHaveAttribute("aria-pressed", "true");
+  await expect(holdingFilter).toHaveValue(otherCompanyId);
   await expect(feed.getByText(/Couldn.t load/)).toHaveCount(0);
   if (process.env.DESIGN_REVIEW_SCREENSHOTS)
     await page.screenshot({
@@ -263,7 +267,7 @@ test("challenges a saved pace, reopens it from Review and accepts a sourced insi
       ),
       style: "nextjs-portal { display: none !important; }",
     });
-  await feed.getByRole("link", { name: /Meridian Payments/ }).click();
+  await followed.getByRole("link", { name: /Meridian Payments/ }).click();
   await expect(panel.getByText(ready.result!.summary)).toBeVisible();
   await expect(
     panel.getByRole("link", { name: "Quarterly shareholder letter" }),

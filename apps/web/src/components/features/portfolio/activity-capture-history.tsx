@@ -25,6 +25,7 @@ import {
   type TableColumn,
 } from "./portfolio-table";
 import { useTransactionHistory } from "./use-transaction-history";
+import { usePortfolioSession } from "./portfolio-session";
 
 function sourceLabel(row: Transaction) {
   if (row.source === "PARQET_EXPORT") return "Parqet export";
@@ -214,10 +215,12 @@ function cashAmount(amount: string, row: Transaction) {
     : quantity(amount);
 }
 
+const bookingCurrency = (row: Transaction) => row.draft.currency ?? null;
+
 const transactionColumns: TableColumn<Transaction>[] = [
   {
     id: "time",
-    label: "Time",
+    label: "Booking date",
     kind: "date",
     title:
       "Booking date and source time, when available. Filter by booking date.",
@@ -243,17 +246,20 @@ const transactionColumns: TableColumn<Transaction>[] = [
   },
   {
     id: "volume",
-    label: "Volume",
+    label: "Cash effect",
     kind: "number",
-    title:
-      "Gross amount where recorded, otherwise the available booked cash amount. Filter by currency to compare amounts in the same currency.",
+    title: "Signed net movement in the booking currency.",
+    currency: bookingCurrency,
+    read: (row) => (row.draft.currency ? row.cash_effect : null),
+  },
+  {
+    id: "gross",
+    label: "Gross amount",
+    kind: "number",
+    title: "Gross amount before fees and taxes, where recorded.",
+    currency: bookingCurrency,
     read: ({ draft }) =>
-      draft.kind === "SPLIT" || draft.kind === "SECURITY_TRANSFER"
-        ? null
-        : (("gross_cash" in draft ? draft.gross_cash : null) ??
-          ("amount" in draft ? draft.amount : null) ??
-          ("net_cash" in draft ? draft.net_cash : null) ??
-          null),
+      "gross_cash" in draft ? (draft.gross_cash ?? null) : null,
     display: cashAmount,
   },
   {
@@ -261,6 +267,7 @@ const transactionColumns: TableColumn<Transaction>[] = [
     label: "Fees",
     kind: "number",
     title: "Recorded fees in the booking currency.",
+    currency: bookingCurrency,
     read: ({ draft }) =>
       draft.kind === "FEE"
         ? (draft.amount ?? null)
@@ -274,6 +281,7 @@ const transactionColumns: TableColumn<Transaction>[] = [
     label: "Taxes",
     kind: "number",
     title: "Recorded taxes in the booking currency.",
+    currency: bookingCurrency,
     read: ({ draft }) =>
       draft.kind === "TAX"
         ? (draft.amount ?? null)
@@ -365,6 +373,8 @@ function TransactionRow({
                   <span aria-hidden="true">—</span>
                   <span className="sr-only">Unavailable</span>
                 </>
+              ) : column.id === "volume" && row.draft.currency ? (
+                <CashEffect value={value} currency={row.draft.currency} />
               ) : (
                 (column.display?.(value, row) ?? value)
               )}
@@ -394,7 +404,10 @@ function TransactionRow({
 }
 
 export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = usePortfolioSession<string | null>(
+    `portfolio:transaction-detail:${portfolioId}`,
+    null,
+  );
   const history = useTransactionHistory(portfolioId);
   const controls = usePortfolioTable(
     `portfolio:transaction-columns:${portfolioId}`,
@@ -424,7 +437,8 @@ export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
           role="status"
           className="rounded-xl border bg-card p-4 text-sm text-muted-foreground"
         >
-          Loading transactions…
+          Loading the complete history so search and filters include older
+          transactions…
         </p>
       ) : (
         <PortfolioTable

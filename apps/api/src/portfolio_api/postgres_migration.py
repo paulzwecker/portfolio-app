@@ -801,6 +801,25 @@ def _normalize_constraint_definition(value: str) -> str:
     return re.sub(r"\]\s*::text\[\]", "]", normalized)
 
 
+def _normalize_index_definition(index_name: str, definition: str) -> str:
+    if index_name not in {"uq_execution_review_active", "uq_execution_challenge_active"}:
+        return definition
+    # PostgreSQL 18 deparses the restored varchar-array cast as individual
+    # literal casts. Retain the source spelling for existing fingerprints and
+    # compare the rest of the index and any other predicates verbatim.
+    restored = (
+        " WHERE ((status)::text = ANY (ARRAY[('QUEUED'::character varying)::text, "
+        "('RUNNING'::character varying)::text]))"
+    )
+    if not definition.endswith(restored):
+        return definition
+    source = (
+        " WHERE ((status)::text = ANY ((ARRAY['QUEUED'::character varying, "
+        "'RUNNING'::character varying])::text[]))"
+    )
+    return definition.removesuffix(restored) + source
+
+
 def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[str, Any]:
     tables = connection.execute(
         """
@@ -850,6 +869,10 @@ def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[
         """,
         (schema,),
     ).fetchall()
+    normalized_indexes = [
+        (table, name, _normalize_index_definition(str(name), str(definition)))
+        for table, name, definition in indexes
+    ]
     sequences = connection.execute(
         """
         SELECT sequence.relname, pg_catalog.format_type(seq.seqtypid, NULL),
@@ -917,7 +940,7 @@ def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[
         "tables": tables,
         "columns": columns,
         "constraints": normalized_constraints,
-        "indexes": indexes,
+        "indexes": normalized_indexes,
         "sequences": sequences,
         "types": types,
         "triggers": triggers,

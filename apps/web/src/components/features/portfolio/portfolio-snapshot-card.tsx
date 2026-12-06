@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Overview } from "@/lib/domain-contracts";
-import { dateTime, statusLabel } from "@/lib/display";
+import { dateTime, marketDate, statusLabel } from "@/lib/display";
 import { allocationItems } from "./portfolio-allocation-data";
 import {
   countNote,
@@ -51,6 +51,16 @@ export function PortfolioSnapshotCard({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const stale = overview.holdings_freshness === "STALE";
+  const issue = stale
+    ? overview.holdings_age_days == null
+      ? "Holdings need confirmation"
+      : `Holdings need confirmation · snapshot ${countNote(overview.holdings_age_days, "day")} old`
+    : overview.valuation_gaps.length
+      ? countNote(overview.valuation_gaps.length, "missing valuation input")
+      : overview.snapshot?.completeness === "PARTIAL"
+        ? "Incomplete holdings snapshot"
+        : null;
   const allocation = allocationItems(overview);
   const available = allocation.filter(
     (item) => (nullableNumber(item.weight) ?? 0) > 0,
@@ -191,6 +201,23 @@ export function PortfolioSnapshotCard({
             ? `Valued ${dateTime(overview.valuation_as_of)}`
             : `Portfolio total ${statusLabel(overview.valuation_status).toLowerCase()}`}
         </p>
+        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-center text-xs text-muted-foreground">
+          {overview.snapshot?.effective_at && (
+            <span>
+              Holdings snapshot {dateTime(overview.snapshot.effective_at)}
+            </span>
+          )}
+          {overview.market_data_through && (
+            <span>
+              Latest selected price {marketDate(overview.market_data_through)}
+            </span>
+          )}
+        </div>
+        {issue && (
+          <p className="text-center text-xs font-medium text-warning">
+            {issue}
+          </p>
+        )}
         <div className="flex flex-wrap justify-center gap-x-3 border-t pt-3 text-sm">
           <span>
             <strong className="font-semibold tabular-nums">

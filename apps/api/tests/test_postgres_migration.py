@@ -34,6 +34,7 @@ from portfolio_api.postgres_migration import (
     _canonical_json,
     _native_tool_environment,
     _neon_api_json,
+    _normalize_index_definition,
     _pg_restore,
     _schema_difference_summary,
     backup,
@@ -186,6 +187,28 @@ def test_every_mapped_application_table_has_a_migration_group() -> None:
     assert ledger_history.isdisjoint(EXCLUDED_ARCHIVE_TABLES)
     assert "investor_agent_runs" in TABLE_GROUPS["research_thesis_risk_and_evidence"]
     assert "investor_agent_runs" not in EXCLUDED_ARCHIVE_TABLES
+
+
+def test_execution_index_fingerprint_retains_other_index_and_predicate_differences() -> None:
+    index_name = "uq_execution_challenge_active"
+    restored = (
+        "CREATE UNIQUE INDEX uq_execution_challenge_active ON public.execution_challenges "
+        "USING btree (portfolio_id, company_id) "
+        "WHERE ((status)::text = ANY (ARRAY[('QUEUED'::character varying)::text, "
+        "('RUNNING'::character varying)::text]))"
+    )
+    source = _normalize_index_definition(index_name, restored)
+    assert source != restored
+    assert _normalize_index_definition(index_name, source) == source
+
+    different_status = restored.replace("'RUNNING'", "'COMPLETE'")
+    assert _normalize_index_definition(index_name, different_status) == different_status
+    assert _normalize_index_definition("other_active_index", restored) == restored
+
+    different_columns = restored.replace("(portfolio_id, company_id)", "(company_id)")
+    assert _normalize_index_definition(index_name, different_columns) == source.replace(
+        "(portfolio_id, company_id)", "(company_id)"
+    )
 
 
 @pytest.mark.integration
