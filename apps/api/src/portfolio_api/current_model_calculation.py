@@ -226,6 +226,7 @@ def current_native_model_calculation(
     *,
     as_of: date | datetime,
     known_at: datetime,
+    price_observation_id: UUID | None = None,
 ) -> NativeCurrentCalculation | None:
     """Recalculate one accepted revision against its exact listing at two cutoffs."""
     from portfolio_api.domain import queries
@@ -257,6 +258,7 @@ def current_native_model_calculation(
         history_limit=0,
         market_as_of=effective_cutoff.date(),
         known_at=knowledge_cutoff,
+        price_observation_id=price_observation_id,
     )
     quote = market.latest
     quote_id = quote.listing_id if quote else None
@@ -374,6 +376,7 @@ def current_native_model_results(
     *,
     as_of: date,
     known_at: datetime,
+    closing_price_ids: dict[UUID, UUID] | None = None,
 ) -> list[NativeCurrentCalculation]:
     """Return derived current quotes for accepted native revisions known at the cutoffs."""
 
@@ -391,6 +394,9 @@ def current_native_model_results(
     )
     results: list[NativeCurrentCalculation] = []
     for model in models:
+        price_id = closing_price_ids.get(model.valuation_listing_id) if closing_price_ids else None
+        if closing_price_ids is not None and price_id is None:
+            continue
         revision = session.scalar(
             select(FinancialModelRevision)
             .where(
@@ -413,6 +419,7 @@ def current_native_model_results(
             revision,
             as_of=as_of,
             known_at=knowledge_cutoff,
+            price_observation_id=price_id,
         )
         if result is not None:
             results.append(result)
@@ -420,11 +427,16 @@ def current_native_model_results(
 
 
 def current_native_model_calculations(
-    session: Session, company_id: UUID, *, as_of: date, known_at: datetime
+    session: Session,
+    company_id: UUID,
+    *,
+    as_of: date,
+    known_at: datetime,
+    closing_price_ids: dict[UUID, UUID] | None = None,
 ) -> list[s.CurrentNativeModelCalculationRead]:
     return [
         result.read
         for result in current_native_model_results(
-            session, company_id, as_of=as_of, known_at=known_at
+            session, company_id, as_of=as_of, known_at=known_at, closing_price_ids=closing_price_ids
         )
     ]

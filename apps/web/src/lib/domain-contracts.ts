@@ -2757,7 +2757,7 @@ const executionDecisionStatuses = [
   "NOT_APPLICABLE",
 ] as const;
 
-function isExecutionPaceInputSnapshot(
+export function isExecutionPaceInputSnapshot(
   v: unknown,
 ): v is ExecutionPaceInputSnapshot {
   if (

@@ -442,15 +442,17 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
     storage_engine: Engine,
 ) -> None:
     from alembic import command as alembic_command
+    from alembic.runtime.migration import MigrationContext
     from sqlalchemy import inspect
 
     from portfolio_api.database import Base
     from portfolio_api.migrations import alembic_config, expected_heads
 
-    assert expected_heads() == {"b6392c0f1a74"}
     with storage_engine.begin() as connection:
         config = alembic_config()
         config.attributes["connection"] = connection
+        revisions = MigrationContext.configure(connection)
+        assert set(revisions.get_current_heads()) == expected_heads()
         before = set(inspect(connection).get_table_names())
         alembic_command.downgrade(config, "a832e94d6f10")
         assert set(inspect(connection).get_table_names()) == before - {
@@ -474,9 +476,12 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
             "company_guidance_observations",
             "financial_model_driver_projections",
             "company_observation_proposals",
+            "execution_review_runs",
+            "execution_challenges",
         }
         alembic_command.upgrade(config, "head")
         alembic_command.upgrade(config, "head")
+        assert set(revisions.get_current_heads()) == expected_heads()
         assert set(inspect(connection).get_table_names()) == before
         assert {
             item["name"]

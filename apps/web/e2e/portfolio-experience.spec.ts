@@ -107,6 +107,9 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
       ),
     });
   }
+  await expect(
+    page.getByText("Holdings need confirmation · snapshot 6 days old"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Valuation details" }).click();
   await expect(
     page.getByText("Holdings snapshot is 6 days old."),
@@ -301,7 +304,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     page
       .getByRole("table", { name: "Portfolio holdings and current valuation" })
-      .locator("tbody > tr:not([hidden])"),
+      .getByRole("rowheader"),
   ).toHaveCount(12);
   await sections.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(
@@ -595,7 +598,9 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   const periods = chart.getByRole("group", {
     name: "Performance chart period",
   });
-  const compare = chart.getByRole("button", { name: "Compare with SPYY" });
+  const compare = chart.getByRole("button", {
+    name: "Compare with SPYY shadow portfolio",
+  });
   const slider = chart.getByRole("slider");
   const figures = indicators
     .locator("dd")
@@ -605,8 +610,8 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   );
   await expect(indicators.locator("dt")).toHaveText([
     "Account value including cash · EUR",
-    "TTWROR",
-    "Internal rate of return",
+    "Time-weighted return",
+    "Annualized IRR",
     "Maximum drawdown",
     "Total dividends",
   ]);
@@ -702,8 +707,7 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
     "SPYY €11,960.00",
     "Account 10%",
     "SPYY 4%",
-    "Account Unavailable",
-    "SPYY 672.98% p.a.",
+    "Account Needs 1 year",
     "Account -3.2%",
     "SPYY -0.33%",
     "Account €2.00",
@@ -747,7 +751,9 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
       );
     }
     if (tab === "Return") {
-      await expect(indicators.locator("dt").first()).toHaveText("TTWROR");
+      await expect(indicators.locator("dt").first()).toHaveText(
+        "Time-weighted return",
+      );
       await expect(figures.first()).toHaveText("Account 10%");
       await expect(indicators.locator("dt")).toHaveCount(4);
       await slider.press("Home");
@@ -765,6 +771,26 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
       ).toBeVisible();
     }
   }
+  await modes.getByRole("button", { name: "Return", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+  await tabs
+    .getByRole("link", { name: "Holdings", exact: true })
+    .evaluate((link) => {
+      if (!(link instanceof HTMLAnchorElement))
+        throw new Error("Missing Holdings link");
+      link.click();
+    });
+  await tabs.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(compare).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    periods.getByRole("button", { name: "Week", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    modes.getByRole("button", { name: "Return", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
   await modes.getByRole("button", { name: "Dividends", exact: true }).click();
   await expect(indicators.locator("dt").first()).toHaveText("Total dividends");
   await expect(figures.first()).toHaveText("Account €2.00");
