@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test("visitors can follow a model review before opening the workspace", async ({
+  page,
+}) => {
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
+      apiRequests.push(request.url());
+    }
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Explore a model review" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("shareholder letter");
+  const model = page.getByRole("tab", { name: /Model/ });
+  await model.click();
+  await expect(page.getByRole("tabpanel")).toContainText("18.5%");
+  await model.press("End");
+  await expect(page.getByRole("tabpanel")).toContainText("14.8%");
+  await expect(page.getByRole("tab", { name: /Mandate/ })).toBeFocused();
+  expect(apiRequests).toEqual([]);
+
+  await page.getByRole("link", { name: "Open workspace" }).first().click();
+  await expect(page).toHaveURL(/\/portfolio$/);
+});
+
 test("company finder resolves canonical companies and preserves company context", async ({
   page,
 }, testInfo) => {
@@ -62,7 +88,7 @@ test("company finder resolves canonical companies and preserves company context"
     route.fulfill({ status: 404, json: { detail: "Not found" } }),
   );
 
-  await page.goto("/");
+  await page.goto("/portfolio");
   const search = page.getByRole("combobox", {
     name: "Search companies and listings",
   });
@@ -124,7 +150,7 @@ test("mobile navigation has direct destinations and an accessible full menu", as
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
-  await page.goto("/");
+  await page.goto("/portfolio");
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
   await expect(page).toHaveURL(/\/portfolio$/);
   const quick = page.getByRole("navigation", { name: "Quick navigation" });

@@ -13,11 +13,33 @@ test.skip(
   "Use --managed-production with its isolated HTTPS source.",
 );
 
+test("the public landing page and its assets open without credentials", async ({
+  baseURL,
+}) => {
+  const page = await fetch(new URL("/", baseURL));
+  expect(page.status).toBe(200);
+  expect(page.headers.get("content-type")).toContain("text/html");
+  expect(await page.text()).toContain('href="/portfolio"');
+  for (const asset of [
+    "index.html",
+    "landing.css",
+    "landing.js",
+    "model-form.webp",
+  ]) {
+    const response = await fetch(new URL(`/landing/${asset}`, baseURL), {
+      method: "HEAD",
+    });
+    expect(response.status).toBe(200);
+  }
+});
+
 test("production access rejects absent and incorrect credentials on pages and proxy routes", async ({
   baseURL,
 }) => {
   for (const pathname of [
-    "/",
+    "/portfolio",
+    "/?portfolio=selected",
+    "/landing/unlisted.json",
     "/api/health",
     `/api/research/financial-models/${modelId}/sensitivity?base_revision_id=${revisionId}`,
   ]) {
@@ -28,7 +50,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
   }
   expect(
     (
-      await fetch(new URL("/", baseURL), {
+      await fetch(new URL("/portfolio", baseURL), {
         headers: { authorization: "Basic aW52YWxpZDppbnZhbGlk" },
       })
     ).status,
@@ -38,7 +60,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
 test("production access forwards authenticated read-only sensitivity through verified HTTPS", async ({
   request,
 }) => {
-  expect((await request.get("/")).status()).toBe(200);
+  expect((await request.get("/portfolio")).status()).toBe(200);
   const endpoint = `/api/research/financial-models/${modelId}/sensitivity`;
   const response = await request.get(
     `${endpoint}?base_revision_id=${revisionId}&password=discarded`,
