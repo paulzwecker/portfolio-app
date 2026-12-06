@@ -63,9 +63,7 @@ test("visitors can explore the platform before opening the workspace", async ({
   await page.keyboard.press("Escape");
   await expect(enlarged).toHaveCount(0);
   await expect(enlarge).toBeFocused();
-  await page
-    .getByRole("link", { name: "Explore the platform", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Platform", exact: true }).click();
   const platform = page.locator("#platform");
   const scoring = platform.getByRole("tab", { name: "Company scoring" });
   await expect(scoring).toHaveAttribute("aria-selected", "true");
@@ -112,6 +110,50 @@ test("visitors can explore the platform before opening the workspace", async ({
   await expect(page).toHaveURL(/\/portfolio$/);
 });
 
+test("the model workflow follows the reader and compares two investors on the same evidence", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const compare = page.getByRole("link", {
+    name: "Compare two investors",
+    exact: true,
+  });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Agents that know your thesis.",
+  );
+  await expect(page.locator("#product-tour")).toContainText(
+    "Since your last contribution",
+  );
+  await compare.click();
+  const flow = page.locator("#model-flow");
+  const controls = flow.getByRole("navigation", { name: "Model workflow" });
+  const first = controls.locator('a[href="#flow-models"]');
+  const last = controls.locator('a[href="#flow-values"]');
+
+  await last.focus();
+  await last.press("Enter");
+  await expect(last).toHaveAttribute("aria-current", "step");
+  const comparison = flow.locator("#flow-values");
+  await expect(comparison).toBeInViewport();
+  await expect(comparison).toContainText("€115");
+  await expect(comparison).toContainText("€83");
+  await comparison.locator("summary").click();
+  await expect(comparison.locator("details[open]")).toContainText("€95");
+  await expect(comparison).toContainText("Add in stages");
+  await expect(comparison).toContainText("Wait");
+
+  // A reader may revisit the source evidence directly, without using the nav.
+  const signals = flow.locator("#flow-signals");
+  await signals.evaluate((stage) => stage.scrollIntoView({ block: "start" }));
+  await expect(controls.locator('a[href="#flow-signals"]')).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await first.click();
+  await expect(first).toHaveAttribute("aria-current", "step");
+});
+
 test("visitors can challenge a margin assumption and inspect the record of their decision", async ({
   page,
 }) => {
@@ -123,9 +165,13 @@ test("visitors can challenge a margin assumption and inspect the record of their
   });
   await page.goto("/");
   await page
-    .getByRole("link", { name: "Challenge the assumption", exact: true })
+    .getByRole("link", { name: "Review what changed", exact: true })
     .click();
   const review = page.locator("#model-review");
+  await expect(review.locator(".review-disclosure")).toHaveAttribute(
+    "open",
+    "",
+  );
   const question = review.locator("#challenge-question summary");
   await expect(question).toHaveText(
     "What if margin pressure lasts just two quarters?",

@@ -16,7 +16,7 @@
     />
     <meta
       name="description"
-      content="Follow a guidance cut into a financial model, challenge the agent’s assumptions and see which holding earns the next €500."
+      content="Portfolio’s agents follow your investment philosophy. See how two investors value the same company using different assumptions."
     />
     <meta
       property="og:title"
@@ -24,7 +24,7 @@
     />
     <meta
       property="og:description"
-      content="See how Portfolio flags stale assumptions, records your reasoning and helps you decide where your next contribution goes."
+      content="Follow one filing through two investors’ models, from their original assumptions to their next investment decision."
     />
     <meta property="og:type" content="website" />
     <meta
@@ -88,8 +88,9 @@
           >Portfolio<span class="brand-period">.</span></a
         >
         <nav class="main-nav" aria-label="Main navigation">
-          <a href="#model-review">Challenge a model</a
-          ><a href="#case-study">Case study</a><a href="#platform">Platform</a>
+          <a href="#model-flow">How it works</a
+          ><a href="#case-study">Model history</a
+          ><a href="#platform">Platform</a>
         </nav>
         <div class="header-actions">
           <label class="theme-control" title="Appearance" hidden
@@ -112,21 +113,16 @@
       >
         <div class="frame hero">
           <div class="hero-copy">
-            <p class="eyebrow">
-              <span class="rule"></span>A holding just cut its outlook
-            </p>
-            <h1 id="hero-title">
-              Does it still earn your next <em class="hero-amount">€500?</em>
-            </h1>
+            <h1 id="hero-title">Agents that know <em>your thesis.</em></h1>
             <p class="hero-intro">
-              Portfolio’s agents read new filings, flag stale assumptions, and
-              show how a revision changes the modeled return. You decide where
-              your next contribution goes.
+              Between paychecks, your agents check filings, news and prices
+              against your financial models and the reasons you own each
+              holding.
             </p>
             <div class="hero-actions">
-              <a class="button button-primary" href="#model-review"
-                >Challenge the assumption</a
-              ><a class="quiet-link" href="#platform">Explore the platform</a>
+              <a class="button button-primary" href="#model-flow"
+                >Compare two investors</a
+              >
             </div>
           </div>
           <figure
@@ -139,17 +135,16 @@
                 ><svg aria-hidden="true" viewBox="0 0 24 24">
                   <rect x="3" y="4" width="18" height="14" rx="2" />
                   <path d="M8 21h8m-4-3v3" /></svg
-                >Workspace tour</span
+                >Since your last contribution</span
               >
               <span class="tour-fiction">Fictional portfolio</span>
             </div>
             <div class="tour-backdrop">
               <div class="tour-reading">
-                <p class="tour-source">Aster Vale · Q2 letter, p. 6</p>
+                <p class="tour-source">Aster Vale · Q2 shareholder letter</p>
                 <p class="tour-statement">
-                  <span class="tour-before"
-                    >“We now expect full-year operating margin of </span
-                  ><mark>18–19%</mark><span class="tour-after">…”</span>
+                  <span class="tour-before">Margin outlook cut to </span
+                  ><mark>18–19%</mark><span class="tour-after">.</span>
                 </p>
               </div>
               <div class="tour-viewport">
@@ -177,10 +172,10 @@
             </div>
             <figcaption class="tour-summary">
               <strong class="tour-headline"
-                >The accepted model still assumes 20.5%.</strong
+                >Your model still assumes 20.5%.</strong
               >
-              <span class="tour-detail"
-                >Portfolio’s agent flags the outdated margin.</span
+              <a class="tour-review" href="#model-review"
+                >Review what changed</a
               >
             </figcaption>
             <div class="tour-controls" hidden>
@@ -266,247 +261,275 @@
         </div>
       </section>
 
-      <section
-        id="model-review"
-        class="challenge-section"
-        aria-labelledby="review-heading"
-        data-investor-challenge
-      >
-        <div class="frame">
-          <div class="challenge-heading">
-            <p class="eyebrow"><span class="rule"></span>Investor review</p>
-            <h2 id="review-heading">Challenge the <em>assumption.</em></h2>
-            <p>
-              Management gave a full-year forecast. Ask the agent to test a
-              faster recovery, then decide which assumption belongs in your
-              model.
-            </p>
+      <section id="model-flow" class="mf-section" aria-labelledby="mf-title">
+        <div id="approach" class="frame mf-layout">
+          <div class="mf-intro">
+            <p class="eyebrow"><span class="rule"></span>How the agents work</p>
+            <h2 id="mf-title">One company.<br /><em>Two fair values.</em></h2>
+            <nav class="mf-nav" aria-label="Model workflow">
+              <a href="#flow-models">Investor models</a>
+              <a href="#flow-signals">New evidence</a>
+              <a href="#flow-review">Assumption review</a>
+              <a href="#flow-values">Fair values</a>
+            </nav>
           </div>
-          <article
-            class="challenge-case"
-            aria-labelledby="challenge-case-title"
-          >
-            <header class="challenge-case-heading">
-              <div class="challenge-company">
-                <span class="challenge-monogram" aria-hidden="true">AV</span>
-                <div>
-                  <h3 id="challenge-case-title">Aster Vale Industries</h3>
-                  <p>Operating margin review</p>
+
+          <div class="mf-sheet">
+            <header class="mf-sheet-title">
+              <span
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 19V9l6 3V7l6 3V4h4l2 15H3Z" />
+                  <path d="M7 16h1m4 0h1m4 0h1" /></svg
+                >Linden Grid</span
+              >
+              <small>Fictional holding</small>
+            </header>
+
+            <section
+              id="flow-models"
+              class="mf-stage mf-models"
+              data-flow-stage
+              tabindex="-1"
+              aria-labelledby="mf-model-heading"
+            >
+              <h3 id="mf-model-heading" class="mf-label">Investor models</h3>
+              <div class="mf-pair">
+                <div class="mf-node mf-model mf-comp">
+                  <h4>Compounder</h4>
+                  <p>Back recurring service revenue.</p>
+                  <strong>12% <small>cash-flow growth</small></strong>
+                </div>
+                <div class="mf-node mf-model mf-guard">
+                  <h4>Downside first</h4>
+                  <p>Count capacity once it earns cash.</p>
+                  <strong>7% <small>cash-flow growth</small></strong>
                 </div>
               </div>
-              <p class="challenge-fiction">Fictional case</p>
-            </header>
-            <div class="challenge-layout">
-              <aside
-                class="challenge-source"
-                aria-labelledby="challenge-source-title"
+            </section>
+
+            <section
+              id="flow-signals"
+              class="mf-stage"
+              data-flow-stage
+              tabindex="-1"
+              aria-labelledby="mf-signal-heading"
+            >
+              <svg
+                class="mf-wire"
+                viewBox="0 0 600 42"
+                preserveAspectRatio="none"
+                aria-hidden="true"
               >
-                <p class="challenge-label">Management guidance</p>
-                <h4 id="challenge-source-title">Full-year operating margin</h4>
-                <p class="challenge-guidance">18–19<span>%</span></p>
-                <p class="challenge-prior">
-                  Previous outlook <strong>20–21%</strong>
-                </p>
-                <details class="challenge-passage" id="challenge-passage">
-                  <summary>
-                    <span>Q2 shareholder letter, p. 6</span
-                    ><svg aria-hidden="true" viewBox="0 0 16 16">
-                      <path d="m4 6 4 4 4-4" />
-                    </svg>
-                  </summary>
-                  <blockquote>
-                    “We now expect full-year operating margin of 18–19%,
-                    compared with our previous outlook of 20–21%.”
-                  </blockquote>
-                </details>
-              </aside>
-              <div class="challenge-dialogue">
-                <p class="challenge-label">Agent proposal</p>
-                <p class="challenge-proposal">
-                  Revise the year-one margin from <strong>20.5%</strong> to
-                  <strong>18.5%</strong>.
-                </p>
-                <details class="challenge-question" id="challenge-question">
-                  <summary>
-                    <span
-                      >What if margin pressure lasts just two quarters?</span
-                    >
-                    <svg aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="m6 12 12 0m-5-5 5 5-5 5" />
-                    </svg>
-                  </summary>
-                  <div class="challenge-answer">
-                    <p class="challenge-label">Agent’s evidence check</p>
-                    <p>
-                      The letter supports <strong>18.5% for year one</strong>.
-                      It gives no date for a recovery. Could two weak quarters
-                      fit the same outlook?
-                    </p>
-                    <div class="challenge-sensitivity">
-                      <p>
-                        Illustrative recovery test
-                        <span>Equal sales in each half</span>
-                      </p>
-                      <dl>
-                        <div>
-                          <dt>First half, implied</dt>
-                          <dd>16.5%</dd>
-                        </div>
-                        <div>
-                          <dt>Second half, assumed</dt>
-                          <dd>20.5%</dd>
-                        </div>
-                        <div>
-                          <dt>Full-year midpoint</dt>
-                          <dd>18.5%</dd>
-                        </div>
-                      </dl>
-                    </div>
-                    <p>
-                      A return to 20.5% in the second half would require a 16.5%
-                      first half. Check reported margins and management’s
-                      recovery timeline before recalculating the return. The
-                      current proposal still yields
-                      <strong>14.8%</strong> against your
-                      <strong>15%</strong> hurdle.
-                    </p>
-                    <fieldset class="challenge-choices">
-                      <legend>Your review decision</legend>
-                      <label
-                        ><input
-                          id="challenge-accept"
-                          name="challenge-decision"
-                          type="radio"
-                          value="accept"
-                        /><span>Accept the year-one revision</span></label
-                      >
-                      <label
-                        ><input
-                          id="challenge-revise"
-                          name="challenge-decision"
-                          type="radio"
-                          value="revise"
-                        /><span>Request a recovery scenario</span></label
-                      >
-                    </fieldset>
-                    <div
-                      id="challenge-memory"
-                      class="challenge-memory"
-                      aria-live="polite"
-                      aria-atomic="true"
-                    >
-                      <div
-                        class="challenge-record"
-                        data-decision-record="accept"
-                      >
-                        <p class="challenge-label">Decision record</p>
-                        <h4>18.5% accepted for year one.</h4>
-                        <p>
-                          The Q2 letter supports the midpoint. At a 14.8%
-                          modeled return, new cash for Aster Vale can wait.
-                          Revisit the assumption when Aster Vale reports its
-                          next quarter.
-                        </p>
-                        <a href="#challenge-passage" class="challenge-citation"
-                          >Q2 shareholder letter, p. 6</a
-                        >
-                      </div>
-                      <div
-                        class="challenge-record"
-                        data-decision-record="revise"
-                      >
-                        <p class="challenge-label">Decision record</p>
-                        <h4>Recovery scenario requested.</h4>
-                        <p>
-                          Keep the accepted 20.5% assumption under review. Ask
-                          for quarterly margins to test a two-quarter recovery
-                          before committing more cash.
-                        </p>
-                        <a href="#challenge-passage" class="challenge-citation"
-                          >Q2 shareholder letter, p. 6</a
-                        >
-                      </div>
-                    </div>
-                    <p data-challenge-saved class="challenge-saved" hidden>
-                      This demo remembers your decision in this tab.
-                    </p>
-                  </div>
-                </details>
+                <path
+                  class="mf-mobile-wire"
+                  pathLength="1"
+                  d="M150 0V8Q150 14 156 14H294Q300 14 300 20V42M450 0V8Q450 14 444 14H306Q300 14 300 20V42"
+                />
+                <path
+                  pathLength="1"
+                  d="M150 0V8Q150 14 156 14H294Q300 14 300 20"
+                />
+                <path
+                  pathLength="1"
+                  d="M450 0V8Q450 14 444 14H306Q300 14 300 20"
+                />
+                <path
+                  pathLength="1"
+                  d="M300 20V42M300 20V23Q300 28 294 28H106Q100 28 100 34V42M300 20V23Q300 28 306 28H494Q500 28 500 34V42"
+                />
+              </svg>
+              <h3 id="mf-signal-heading" class="mf-sr">New evidence</h3>
+              <div class="mf-signals">
+                <div class="mf-node mf-signal">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />
+                  </svg>
+                  <h4>Investor relations</h4>
+                  <p>94% contract renewal</p>
+                </div>
+                <div class="mf-node mf-signal">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 5h14v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zM18 10h3v9a2 2 0 0 1-2 2M7 9h8m-8 4h3m2 0h3m-8 4h8"
+                    />
+                  </svg>
+                  <h4>Industry news</h4>
+                  <p>Plant delayed one quarter</p>
+                </div>
+                <div class="mf-node mf-signal">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 4v16h18M6 8l5 4 4-2 5 6m-4 0h4v-4" />
+                  </svg>
+                  <h4>Share price</h4>
+                  <p>€110 to €95</p>
+                </div>
               </div>
-            </div>
-          </article>
+            </section>
+
+            <section
+              id="flow-review"
+              class="mf-stage"
+              data-flow-stage
+              tabindex="-1"
+              aria-labelledby="mf-review-heading"
+            >
+              <svg
+                class="mf-wire mf-gather"
+                viewBox="0 0 600 40"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path class="mf-mobile-wire" pathLength="1" d="M300 0V40" />
+                <path
+                  pathLength="1"
+                  d="M100 0V11Q100 17 106 17H294Q300 17 300 23V40M300 0V40M500 0V11Q500 17 494 17H306Q300 17 300 23V40"
+                />
+              </svg>
+              <h3 id="mf-review-heading" class="mf-junction">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m12 3 9 9-9 9-9-9zM9 12l2 2 4-4" /></svg
+                >Review the growth assumption
+              </h3>
+              <svg
+                class="mf-wire mf-fork"
+                viewBox="0 0 600 40"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  pathLength="1"
+                  class="mf-line-comp"
+                  d="M300 0V9Q300 15 294 15H156Q150 15 150 21V40"
+                />
+                <path
+                  pathLength="1"
+                  class="mf-line-guard"
+                  d="M300 0V9Q300 15 306 15H444Q450 15 450 21V40"
+                />
+              </svg>
+              <div class="mf-pair">
+                <div class="mf-node mf-choice mf-comp">
+                  <h4>Keep <b>12%</b></h4>
+                  <p>Renewals support the service thesis.</p>
+                </div>
+                <div class="mf-node mf-choice mf-guard">
+                  <h4>Trim to <b>4%</b></h4>
+                  <p>The delay pushes cash receipts out.</p>
+                </div>
+              </div>
+            </section>
+
+            <section
+              id="flow-values"
+              class="mf-stage"
+              data-flow-stage
+              tabindex="-1"
+              aria-labelledby="mf-values-heading"
+            >
+              <svg
+                class="mf-wire mf-pipes"
+                viewBox="0 0 600 30"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path class="mf-line-comp" pathLength="1" d="M150 0V30" />
+                <path class="mf-line-guard" pathLength="1" d="M450 0V30" />
+              </svg>
+              <h3 id="mf-values-heading" class="mf-sr">
+                Fair values and investment decisions
+              </h3>
+              <div class="mf-pair">
+                <div class="mf-node mf-outcome mf-comp">
+                  <h4>Compounder</h4>
+                  <div class="mf-number">€115<span>fair value</span></div>
+                  <span class="mf-outcome-action">Add in stages</span>
+                </div>
+                <div class="mf-node mf-outcome mf-guard">
+                  <h4>Downside first</h4>
+                  <div class="mf-number">€83<span>fair value</span></div>
+                  <span class="mf-outcome-action">Wait</span>
+                </div>
+              </div>
+              <p class="mf-market">
+                Both compare fair value with the same
+                <strong>€95 share price.</strong>
+              </p>
+              <details class="mf-math">
+                <summary>Inspect the model and entry rule</summary>
+                <p>
+                  Both models start with €6 of annual free cash flow to equity
+                  per share. Each projects five years at its investor’s growth
+                  rate, discounts year-end cash flows at 10%, then values cash
+                  flows beyond year five at 2% perpetual growth. Fair value is
+                  €115.39 at 12% growth and €83.23 at 4%.
+                </p>
+                <p>
+                  Both investors require a price at least 10% below their fair
+                  value. At €95 only the compounder’s model qualifies. The price
+                  move changes the entry decision. Revising cash-flow growth
+                  changes fair value.
+                </p>
+              </details>
+            </section>
+          </div>
         </div>
       </section>
 
       <section id="case-study" class="case-study" aria-labelledby="case-title">
-        <div class="frame case-layout">
-          <header class="case-heading">
-            <p class="eyebrow">
-              <span class="rule"></span>Documented review · November 2026
-            </p>
-            <h2 id="case-title">What changed in the Booking Holdings model?</h2>
-            <p class="case-subtitle">
-              Portfolio’s model for Booking assumed it would spend a larger
-              share of revenue on property and equipment than its recent results
-              suggested.
-            </p>
-            <div
-              class="case-metric"
-              role="group"
-              aria-label="First-year capital spending as a share of revenue changed from 1.50% to 1.20%"
-            >
-              <div aria-hidden="true">
-                <span>1.50%</span><span class="case-arrow">→</span
-                ><strong>1.20%</strong>
-              </div>
-              <p>First-year capital spending as a share of revenue</p>
-            </div>
-          </header>
-          <div class="case-history">
-            <ol
-              class="case-events"
-              aria-label="Booking Holdings review history for November 2026"
-            >
-              <li>
-                <time datetime="2026-11-03">03 Nov</time>
+        <div class="frame">
+          <p class="eyebrow">
+            <span class="rule"></span>Documented model review · November 2026
+          </p>
+          <h2 id="case-title">Booking Holdings</h2>
+          <div class="case-proof">
+            <figure class="case-forecast">
+              <figcaption>
+                First-year capital spending <span>as a share of revenue</span>
+              </figcaption>
+              <dl class="case-values">
                 <div>
-                  <h3>Booking releases Q3 results.</h3>
-                  <p>
-                    Capital spending was 1.15% of revenue through September,
-                    after 1.20% in full-year 2025.
-                  </p>
+                  <dt>Previous model</dt>
+                  <dd>1.50%</dd>
                 </div>
+                <div>
+                  <dt>Accepted revision</dt>
+                  <dd>1.20%</dd>
+                </div>
+              </dl>
+            </figure>
+            <ol class="case-events" aria-label="November 2026 review timeline">
+              <li>
+                <time datetime="2026-11-03">03 Nov</time
+                ><span>Booking releases Q3 results</span>
               </li>
               <li>
-                <time datetime="2026-11-24T14:02:23Z">24 Nov</time>
-                <div>
-                  <h3>The agent flags the 1.50% assumption.</h3>
-                  <p>
-                    It proposes testing 1.20% for the first forecast year. A
-                    pickup in fourth-quarter investment could still support the
-                    higher figure.
-                  </p>
-                </div>
+                <time datetime="2026-11-24T14:02:23Z">24 Nov</time
+                ><span>Agent proposes 1.20%</span>
               </li>
               <li>
-                <time datetime="2026-11-25">25 Nov</time>
-                <div>
-                  <h3>The reviewer accepts 1.20%.</h3>
-                  <p>
-                    Revision 2 records the change to that single input and links
-                    it to Booking’s disclosures.
-                  </p>
-                </div>
+                <time datetime="2026-11-25">25 Nov</time
+                ><span>Reviewer accepts revision 2</span>
               </li>
             </ol>
-            <details class="case-evidence">
-              <summary>Inspect the source figures and the next review</summary>
+          </div>
+          <details class="case-evidence">
+            <summary>Inspect the source figures and the next review</summary>
+            <div class="case-disclosure">
               <div>
+                <h3>Reported capital spending</h3>
                 <p>
                   Booking spent $322 million on property and equipment against
-                  $26.917 billion of revenue in 2025. In the first nine months
-                  of 2026, it spent $251 million against $21.777 billion. Both
-                  ratios use reported revenue.
+                  $26.917 billion of revenue in 2025 (1.20%). In the first nine
+                  months of 2026, it spent $251 million against $21.777 billion
+                  (1.15%). Both ratios use reported revenue.
                 </p>
                 <p class="case-links">
                   <a
@@ -517,21 +540,30 @@
                     >Q3 2026 results, pp. 5–6 (PDF)</a
                   >
                 </p>
+              </div>
+              <div>
+                <h3>What the review established</h3>
                 <p>
-                  <strong>28 November · Revenue growth.</strong> Booking
-                  reported a 1% quarterly decline and 9% adjusted growth. The
-                  review kept the annual assumption at 8.7% until full-year
-                  results could reconcile the two measures.
+                  The agent prepared its review at 14:02 UTC on 24 November. The
+                  time it first detected the filing is unknown. A fourth-quarter
+                  spending increase was still possible. The reviewer accepted
+                  the lower capital spending assumption on 25 November.
+                </p>
+                <p>
+                  <strong>28 November.</strong> Reported quarterly revenue fell
+                  1%, while adjusted revenue grew 9%. The review kept the annual
+                  growth assumption at 8.7% pending comparable full-year
+                  results.
                 </p>
                 <p class="case-links">
                   <a
                     href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000044/q3-26bkngearningsrelease.htm"
-                    >Inspect the Q3 earnings exhibit on EDGAR</a
+                    >Q3 earnings exhibit on EDGAR</a
                   >
                 </p>
               </div>
-            </details>
-          </div>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -543,10 +575,7 @@
       >
         <div class="frame">
           <div class="feature-heading">
-            <p class="eyebrow">
-              <span class="rule"></span>Platform capabilities
-            </p>
-            <h2 id="feat-title">Inside the research workspace.</h2>
+            <h2 id="feat-title">Explore the workspace.</h2>
           </div>
           <div class="feature-tabs" aria-label="Portfolio capabilities">
             <a id="cap-tab-scoring" href="#cap-scoring"
@@ -575,15 +604,28 @@
               aria-labelledby="cap-scoring-heading"
             >
               <div class="feature-narrative">
-                <h3 id="cap-scoring-heading">
-                  What makes the business worth owning?
-                </h3>
-                <p>
-                  Aster Vale scores 4/5 on 10Y Durability and Compounder
-                  Quality. Higher costs bring Execution down to 3/5. Risk sits
-                  at 2/5, reflecting dependence on a few suppliers. Each score
-                  has a history you can inspect.
+                <h3 id="cap-scoring-heading">Aster Vale’s scorecard</h3>
+                <p class="feature-brief">
+                  Higher costs cut its execution score.
                 </p>
+                <dl class="feature-scores">
+                  <div style="--score: 80%">
+                    <dt>10Y Durability</dt>
+                    <dd>4/5</dd>
+                  </div>
+                  <div style="--score: 80%">
+                    <dt>Compounder Quality</dt>
+                    <dd>4/5</dd>
+                  </div>
+                  <div style="--score: 60%">
+                    <dt>Execution</dt>
+                    <dd>3/5</dd>
+                  </div>
+                  <div style="--score: 40%">
+                    <dt>Risk</dt>
+                    <dd>2/5</dd>
+                  </div>
+                </dl>
                 <div class="feature-actions">
                   <button
                     type="button"
@@ -642,19 +684,18 @@
               aria-labelledby="cap-execution-heading"
             >
               <div class="feature-narrative">
-                <h3 id="cap-execution-heading">
-                  How quickly should you close a target gap?
-                </h3>
-                <p>
-                  Both companies are below target weight. Calder’s 17.2% modeled
-                  return clears the 15% hurdle and its pace is
-                  <strong>Add in stages</strong>. At 14.8%, Aster Vale’s
-                  recommendation is <strong>Wait for a limit</strong>.
-                </p>
-                <p class="feature-detail">
-                  Open a recommendation to see the reasoning and what to check
-                  before you add.
-                </p>
+                <h3 id="cap-execution-heading">Two underweight holdings</h3>
+                <p class="feature-brief">Modeled return against a 15% hurdle</p>
+                <dl class="feature-pace">
+                  <div>
+                    <dt>Calder</dt>
+                    <dd><strong>17.2%</strong><span>Add in stages</span></dd>
+                  </div>
+                  <div>
+                    <dt>Aster Vale</dt>
+                    <dd><strong>14.8%</strong><span>Wait for a limit</span></dd>
+                  </div>
+                </dl>
                 <div class="feature-actions">
                   <button
                     type="button"
@@ -713,15 +754,20 @@
               aria-labelledby="cap-workflow-heading"
             >
               <div class="feature-narrative">
-                <h3 id="cap-workflow-heading">
-                  Which assumption changed, and why?
-                </h3>
-                <p>
-                  Aster Vale cuts its margin outlook. The agent flags the 20.5%
-                  base-case margin in your model and proposes 18.5%. Open the
-                  change preview to inspect the proposed revision before
-                  deciding whether to accept it.
+                <h3 id="cap-workflow-heading">A revised margin outlook</h3>
+                <p class="feature-brief">
+                  Aster Vale’s year-one operating margin
                 </p>
+                <dl class="feature-revision">
+                  <div>
+                    <dt>Accepted</dt>
+                    <dd>20.5%</dd>
+                  </div>
+                  <div>
+                    <dt>Proposed</dt>
+                    <dd>18.5%</dd>
+                  </div>
+                </dl>
                 <div class="feature-actions">
                   <button
                     type="button"
@@ -742,9 +788,6 @@
                       href="/landing/tour-model-detail.webp"
                       >Preview changes</a
                     ></noscript
-                  >
-                  <a class="feature-link" href="#model-review"
-                    >Challenge the margin assumption</a
                   >
                 </div>
               </div>
@@ -781,33 +824,174 @@
         </div>
       </section>
 
-      <section id="approach" class="approach" aria-label="Investment approach">
+      <section
+        id="model-review"
+        class="challenge-section"
+        aria-label="Investor review"
+        data-investor-challenge
+      >
         <div class="frame">
-          <details>
-            <summary>What earns a place in the portfolio?</summary>
-            <dl class="principles">
-              <div>
-                <dt>Business quality</dt>
-                <dd>
-                  Can the company defend its margins and reinvest at attractive
-                  rates?
-                </dd>
+          <details class="review-disclosure" id="review-disclosure">
+            <summary>
+              <span>Challenge the Aster Vale revision</span
+              ><span class="review-plus" aria-hidden="true"></span>
+            </summary>
+            <article
+              class="challenge-case"
+              aria-labelledby="challenge-case-title"
+            >
+              <header class="challenge-case-heading">
+                <div class="challenge-company">
+                  <span class="challenge-monogram" aria-hidden="true">AV</span>
+                  <div>
+                    <h3 id="challenge-case-title">Aster Vale Industries</h3>
+                    <p>Operating margin review</p>
+                  </div>
+                </div>
+                <p class="challenge-fiction">Fictional case</p>
+              </header>
+              <div class="challenge-layout">
+                <aside
+                  class="challenge-source"
+                  aria-labelledby="challenge-source-title"
+                >
+                  <p class="challenge-label">Management guidance</p>
+                  <h4 id="challenge-source-title">
+                    Full-year operating margin
+                  </h4>
+                  <p class="challenge-guidance">18–19<span>%</span></p>
+                  <p class="challenge-prior">
+                    Previous outlook <strong>20–21%</strong>
+                  </p>
+                  <details class="challenge-passage" id="challenge-passage">
+                    <summary>
+                      <span>Q2 shareholder letter, p. 6</span
+                      ><svg aria-hidden="true" viewBox="0 0 16 16">
+                        <path d="m4 6 4 4 4-4" />
+                      </svg>
+                    </summary>
+                    <blockquote>
+                      “We now expect full-year operating margin of 18–19%,
+                      compared with our previous outlook of 20–21%.”
+                    </blockquote>
+                  </details>
+                </aside>
+                <div class="challenge-dialogue">
+                  <p class="challenge-label">Agent proposal</p>
+                  <p class="challenge-proposal">
+                    Revise the year-one margin from <strong>20.5%</strong> to
+                    <strong>18.5%</strong>.
+                  </p>
+                  <details class="challenge-question" id="challenge-question">
+                    <summary>
+                      <span
+                        >What if margin pressure lasts just two quarters?</span
+                      >
+                      <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="m6 12 12 0m-5-5 5 5-5 5" />
+                      </svg>
+                    </summary>
+                    <div class="challenge-answer">
+                      <p class="challenge-label">Agent’s evidence check</p>
+                      <p>
+                        The guidance covers the full year. A two-quarter
+                        recovery could fit the same midpoint.
+                      </p>
+                      <div class="challenge-sensitivity">
+                        <p>
+                          Illustrative recovery test
+                          <span>Equal sales in each half</span>
+                        </p>
+                        <dl>
+                          <div>
+                            <dt>First half, implied</dt>
+                            <dd>16.5%</dd>
+                          </div>
+                          <div>
+                            <dt>Second half, assumed</dt>
+                            <dd>20.5%</dd>
+                          </div>
+                          <div>
+                            <dt>Full-year midpoint</dt>
+                            <dd>18.5%</dd>
+                          </div>
+                        </dl>
+                      </div>
+                      <p>
+                        At the 18.5% midpoint, the model yields
+                        <strong>14.8%</strong> against your
+                        <strong>15%</strong> hurdle. Check quarterly margins
+                        before assuming a recovery.
+                      </p>
+                      <fieldset class="challenge-choices">
+                        <legend>Your review decision</legend>
+                        <label
+                          ><input
+                            id="challenge-accept"
+                            name="challenge-decision"
+                            type="radio"
+                            value="accept"
+                          /><span>Accept the year-one revision</span></label
+                        >
+                        <label
+                          ><input
+                            id="challenge-revise"
+                            name="challenge-decision"
+                            type="radio"
+                            value="revise"
+                          /><span>Request a recovery scenario</span></label
+                        >
+                      </fieldset>
+                      <div
+                        id="challenge-memory"
+                        class="challenge-memory"
+                        aria-live="polite"
+                        aria-atomic="true"
+                      >
+                        <div
+                          class="challenge-record"
+                          data-decision-record="accept"
+                        >
+                          <p class="challenge-label">Decision record</p>
+                          <h4>18.5% accepted for year one.</h4>
+                          <p>
+                            The Q2 letter supports the midpoint. At a 14.8%
+                            modeled return, new cash for Aster Vale can wait.
+                            Revisit the assumption when Aster Vale reports its
+                            next quarter.
+                          </p>
+                          <a
+                            href="#challenge-passage"
+                            class="challenge-citation"
+                            >Q2 shareholder letter, p. 6</a
+                          >
+                        </div>
+                        <div
+                          class="challenge-record"
+                          data-decision-record="revise"
+                        >
+                          <p class="challenge-label">Decision record</p>
+                          <h4>Recovery scenario requested.</h4>
+                          <p>
+                            Keep the accepted 20.5% assumption under review. Ask
+                            for quarterly margins to test a two-quarter recovery
+                            before committing more cash.
+                          </p>
+                          <a
+                            href="#challenge-passage"
+                            class="challenge-citation"
+                            >Q2 shareholder letter, p. 6</a
+                          >
+                        </div>
+                      </div>
+                      <p data-challenge-saved class="challenge-saved" hidden>
+                        This demo remembers your decision in this tab.
+                      </p>
+                    </div>
+                  </details>
+                </div>
               </div>
-              <div>
-                <dt>Price and return</dt>
-                <dd>
-                  Does the modeled return at today’s price clear your hurdle?
-                  How much depends on the bull case?
-                </dd>
-              </div>
-              <div>
-                <dt>Portfolio fit</dt>
-                <dd>
-                  How close is the holding to its target weight, and what
-                  exposure would another purchase add?
-                </dd>
-              </div>
-            </dl>
+            </article>
           </details>
         </div>
       </section>
@@ -830,7 +1014,6 @@
         <img alt="" />
       </div>
     </dialog>
-
     <footer class="footer">
       <div class="frame footer-inner">
         <a class="wordmark" href="#top" aria-label="Portfolio home"

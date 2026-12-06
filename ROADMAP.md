@@ -1,10 +1,10 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` follows a fictional guidance cut from filing to
-model review and a €500 allocation decision. Visitors can challenge the
-agent’s assumption, inspect the reason for the resulting decision, and
-trace Booking’s November 2026 model review to its public disclosures.
-The tour supports manual playback and reduced motion. The signed-in
+The landing page at `/` illustrates how investors’ philosophies and
+cash-flow assumptions lead to different fair values for one fictional
+holding. The scrollable comparison links disclosures, news and prices to
+the review and the next decision. Visitors can also explore the Portfolio
+interface and inspect a documented Booking model revision. The signed-in
 workspace remains at `/portfolio`. Verify both entry points after release.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and

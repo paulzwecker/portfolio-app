@@ -47,7 +47,6 @@
   const progress = player.querySelector(".tour-progress");
   const expand = player.querySelector("[data-zoom]");
   const headline = player.querySelector(".tour-headline");
-  const detail = player.querySelector(".tour-detail");
   const chapters = [...player.querySelectorAll("[data-chapter]")];
   const control = player.querySelector(".motion-control");
   const dialog = document.getElementById("screen-viewer");
@@ -60,12 +59,11 @@
       chapter: "filing",
       image: "tour-model",
       position: "center 55%",
-      source: "Aster Vale · Q2 letter, p. 6",
-      before: "“We now expect full-year operating margin of ",
+      source: "Aster Vale · Q2 shareholder letter",
+      before: "Margin outlook cut to ",
       emphasis: "18–19%",
-      after: "…”",
-      title: "The accepted model still assumes 20.5%.",
-      description: "Portfolio’s agent flags the outdated margin.",
+      after: ".",
+      title: "Your model still assumes 20.5%.",
       alt: "Aster Vale’s model review cites its Q2 shareholder letter and a cut from 20–21% guidance to 18–19%.",
       duration: 5200,
     },
@@ -73,13 +71,11 @@
       chapter: "model",
       image: "tour-model-detail",
       position: "center 48%",
-      source: "Valuation preview · base case",
-      before: "Modeled IRR falls from 16.2% to ",
+      source: "Aster Vale · Proposed revision",
+      before: "Modeled return falls from 16.2% to ",
       emphasis: "14.8%",
       after: ".",
-      title: "Aster Vale falls below your 15% hurdle.",
-      description:
-        "The agent proposes an 18.5% base margin, the midpoint of guidance.",
+      title: "The proposed revision falls below your 15% hurdle.",
       alt: "The valuation preview compares the accepted 20.5% EBIT margin with 18.5% proposed, and enterprise cash-flow IRR of 16.2% with 14.8%.",
       duration: 5300,
     },
@@ -87,13 +83,12 @@
       chapter: "allocation",
       image: "tour-execution",
       position: "center 43%",
-      source: "Execution pace · €500 available",
-      before: "Calder clears the hurdle at ",
+      source: "Execution · €500 available",
+      before: "Calder clears your hurdle at ",
       emphasis: "17.2%",
       after: ".",
-      title: "Wait on Aster Vale. Add to Calder in stages.",
-      description:
-        "With the revision accepted, you choose how much of the €500 to invest.",
+      title:
+        "With the revision accepted, wait on Aster Vale. Add to Calder in stages.",
       alt: "Execution Pace shows both holdings underweight. Calder Instruments is marked Add in stages and Aster Vale is marked Wait for a limit.",
       duration: 5500,
     },
@@ -132,7 +127,6 @@
     expand.href = url;
     expand.dataset.caption = frame.title;
     headline.textContent = frame.title;
-    detail.textContent = frame.description;
     chapters.forEach((button) =>
       button.setAttribute(
         "aria-pressed",
@@ -243,6 +237,61 @@
 })();
 
 (() => {
+  const section = document.getElementById("model-flow");
+  if (!section) return;
+  const stages = [...section.querySelectorAll("[data-flow-stage]")];
+  const links = [...section.querySelectorAll(".mf-nav a")];
+  let selected = -1;
+  let marker = 0;
+  let queued = false;
+
+  function update() {
+    queued = false;
+    const reveal = window.innerHeight * 0.84;
+    let active = 0;
+    for (let i = 0; i < stages.length; i++) {
+      const stage = stages[i];
+      const top = stage.getBoundingClientRect().top;
+      if (top <= marker) active = i;
+      if (top <= reveal && !stage.hasAttribute("data-flow-drawn"))
+        stage.dataset.flowDrawn = "";
+    }
+    if (active === selected) return;
+    selected = active;
+    stages.forEach((stage, index) => {
+      stage.dataset.flowState =
+        index === active ? "current" : index < active ? "passed" : "upcoming";
+      if (index === active) links[index].setAttribute("aria-current", "step");
+      else links[index].removeAttribute("aria-current");
+    });
+  }
+
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(update);
+  }
+
+  function measure() {
+    // Align the navigation marker with the browser's native anchor landing position.
+    marker =
+      (parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingTop,
+      ) || 0) +
+      (parseFloat(getComputedStyle(stages[0]).scrollMarginTop) || 0) +
+      2;
+    schedule();
+  }
+
+  measure();
+  update();
+  section.dataset.flowReady = "";
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", measure, { passive: true });
+  window.addEventListener("pageshow", schedule);
+})();
+
+(() => {
   const section = document.querySelector("[data-investor-challenge]");
   if (!section) return;
 
@@ -252,6 +301,21 @@
   const saved = section.querySelector("[data-challenge-saved]");
   const storageKey = "portfolio-landing-margin-review-v1";
 
+  const review = section.querySelector(".review-disclosure");
+  function openDeepLink() {
+    const id = location.hash.slice(1);
+    const target = document.getElementById(id);
+    if (!target || !section.contains(target)) return;
+    review.open = true;
+    if (target === passage || target === question) target.open = true;
+  }
+  openDeepLink();
+  window.addEventListener("hashchange", openDeepLink);
+  document.querySelectorAll('a[href="#model-review"]').forEach((link) => {
+    link.addEventListener("click", () => {
+      review.open = true;
+    });
+  });
   function revealSource() {
     passage.open = true;
     passage.querySelector("summary").focus();
