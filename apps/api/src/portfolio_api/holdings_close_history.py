@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from itertools import batched
@@ -49,6 +49,8 @@ class CloseQuotes:
     known_at: datetime
     prices: dict[UUID, Decimal]
     rates: dict[str, Decimal]
+    price_ids: dict[UUID, UUID] = field(default_factory=dict)
+    fx_ids: dict[str, UUID] = field(default_factory=dict)
 
 
 def selected_close(
@@ -397,7 +399,12 @@ def _source_values(
 
 
 def paired_close_quotes(
-    db: Session, portfolio_id: UUID, snapshots: dict[UUID, HoldingSnapshot], known_at: datetime
+    db: Session,
+    portfolio_id: UUID,
+    snapshots: dict[UUID, HoldingSnapshot],
+    known_at: datetime,
+    *,
+    for_day: date | None = None,
 ) -> dict[date, CloseQuotes]:
     """One bulk read of public unit marks; quantities, balances and totals stay private."""
     if not snapshots:
@@ -420,6 +427,7 @@ def paired_close_quotes(
                 continue
             if (
                 inputs.snapshot in snapshots
+                and (for_day is None or inputs.day == for_day)
                 and snapshots[inputs.snapshot].recorded_at <= inputs.known <= known_at
                 and snapshots[inputs.snapshot].effective_at
                 <= datetime.combine(inputs.day, time(16), NEW_YORK)
@@ -470,7 +478,15 @@ def paired_close_quotes(
         day = reference.day
         known = max(receipts[name].known for name in needed)
         if day not in quotes or known > quotes[day].known_at:
-            quotes[day] = CloseQuotes(sid, known, prices, rates)
+            price_ids = (
+                {price_facts[ref][0]: ref for ref in receipts["MARKET_DATA"].inputs}
+                if "MARKET_DATA" in needed
+                else {}
+            )
+            fx_ids = (
+                {fx_facts[ref][0]: ref for ref in receipts["FX"].inputs} if "FX" in needed else {}
+            )
+            quotes[day] = CloseQuotes(sid, known, prices, rates, price_ids, fx_ids)
     return quotes
 
 

@@ -37,6 +37,13 @@ reviewed findings and saved exposure themes for user-entered events. Review sour
 coverage and the official €STR series after the API release.
 [Allocation and risk](docs/portfolio-dashboard.md#risk-and-return)
 
+Execution reviews use the verified portfolio close, accepted targets and
+models, and sourced company evidence. The calculator limits the agent's pace.
+Allocation shows the rationale and review status, and Overview links the five
+most urgent actionable holdings. The protected schema release and the first
+manual and automatic production readbacks are the release gates.
+[Execution reviews](docs/execution-pace.md#portfolio-execution-reviews)
+
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.
 Start with reviewed issuer product and service disclosures. Preserve source

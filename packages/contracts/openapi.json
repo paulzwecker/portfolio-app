@@ -10702,6 +10702,97 @@
         "title": "EstimateMomentumWindowRead",
         "type": "object"
       },
+      "ExecutionAgentChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Evidence Keys",
+            "type": "array"
+          },
+          "next_check": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Next Check",
+            "type": "string"
+          },
+          "pace": {
+            "$ref": "#/components/schemas/ExecutionPace"
+          },
+          "rationale": {
+            "maxLength": 420,
+            "minLength": 8,
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "pace",
+          "rationale",
+          "next_check",
+          "evidence_keys"
+        ],
+        "title": "ExecutionAgentChoice",
+        "type": "object"
+      },
+      "ExecutionEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "record_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Id"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "detail"
+        ],
+        "title": "ExecutionEvidence",
+        "type": "object"
+      },
       "ExecutionPace": {
         "enum": [
           "ACCELERATE",
@@ -11873,6 +11964,351 @@
         ],
         "title": "ExecutionPaceRunStatus",
         "type": "string"
+      },
+      "ExecutionReviewRead": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionReviewRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "expected_session": {
+            "format": "date",
+            "title": "Expected Session",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionReviewRunRead"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionReviewResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "NOT_RUN",
+              "QUEUED",
+              "RUNNING",
+              "CURRENT",
+              "OUTDATED",
+              "FAILED",
+              "HISTORICAL"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "enabled",
+          "state",
+          "expected_session",
+          "current",
+          "result",
+          "history"
+        ],
+        "title": "ExecutionReviewRead",
+        "type": "object"
+      },
+      "ExecutionReviewResult": {
+        "additionalProperties": false,
+        "properties": {
+          "blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocker"
+          },
+          "calculator_version": {
+            "title": "Calculator Version",
+            "type": "string"
+          },
+          "holdings_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings Snapshot Id"
+          },
+          "market_session": {
+            "format": "date",
+            "title": "Market Session",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "priority_company_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Priority Company Ids",
+            "type": "array"
+          },
+          "provider_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Model"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionReviewRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source_fingerprint": {
+            "title": "Source Fingerprint",
+            "type": "string"
+          },
+          "target_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision Id"
+          }
+        },
+        "required": [
+          "market_session",
+          "holdings_snapshot_id",
+          "target_revision_id",
+          "policy_version",
+          "calculator_version",
+          "source_fingerprint",
+          "blocker",
+          "rows"
+        ],
+        "title": "ExecutionReviewResult",
+        "type": "object"
+      },
+      "ExecutionReviewRow": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_paces": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionPace"
+            },
+            "title": "Allowed Paces",
+            "type": "array"
+          },
+          "baseline_pace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionPace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline_reason": {
+            "title": "Baseline Reason",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "current_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Weight"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionPaceInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionAgentChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "urgency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewUrgency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "company_id",
+          "company_name",
+          "ticker",
+          "listing_id",
+          "current_weight",
+          "target_weight",
+          "gap",
+          "baseline_reason"
+        ],
+        "title": "ExecutionReviewRow",
+        "type": "object"
+      },
+      "ExecutionReviewRunRead": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ReviewTrigger"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "requested_at",
+          "completed_at",
+          "failure_code"
+        ],
+        "title": "ExecutionReviewRunRead",
+        "type": "object"
       },
       "ExpectationCaptureCreate": {
         "additionalProperties": false,
@@ -41502,6 +41938,31 @@
         "title": "Review",
         "type": "object"
       },
+      "ReviewStatus": {
+        "enum": [
+          "QUEUED",
+          "RUNNING",
+          "COMPLETE",
+          "FAILED",
+          "SUPERSEDED"
+        ],
+        "type": "string"
+      },
+      "ReviewTrigger": {
+        "enum": [
+          "MANUAL",
+          "INPUT_CHANGE"
+        ],
+        "type": "string"
+      },
+      "ReviewUrgency": {
+        "enum": [
+          "HIGH",
+          "STANDARD",
+          "WATCH"
+        ],
+        "type": "string"
+      },
       "RevisionRead": {
         "additionalProperties": false,
         "properties": {
@@ -55047,6 +55508,127 @@
           }
         },
         "summary": "Get Activity Capture",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/agents/execution-review": {
+      "get": {
+        "operationId": "get_execution_review_v1_portfolios__portfolio_id__agents_execution_review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionReviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Execution Review",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "request_execution_review_v1_portfolios__portfolio_id__agents_execution_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorAgentStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionReviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Execution Review",
         "tags": [
           "Portfolio research"
         ]

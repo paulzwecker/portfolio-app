@@ -9,6 +9,7 @@ import { StatusIndicator } from "@/components/app/status-indicator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PortfolioSnapshotCard } from "./portfolio-snapshot-card";
+import { ExecutionPriorities } from "../decisions/execution-review";
 import { ValuationFxEvidence } from "@/components/features/portfolio/valuation-fx-evidence";
 import type { Overview } from "@/lib/domain-contracts";
 import { dateTime, marketDate, statusLabel } from "@/lib/display";
@@ -416,6 +417,9 @@ export function PortfolioOverviewSection({
         </div>
       </div>
       <PortfolioSnapshotCard overview={overview} />
+      {!overview.portfolio.is_demo && (
+        <ExecutionPriorities portfolioId={overview.portfolio.id} />
+      )}
     </section>
   );
 }

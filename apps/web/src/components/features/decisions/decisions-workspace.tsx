@@ -12,6 +12,7 @@ import {
   watchlistOpportunity,
 } from "./decision-data";
 import { ExecutionRationale } from "./execution-rationale";
+import { ExecutionReviewSection } from "./execution-review";
 import { ReturnComparison } from "./return-comparison";
 import { RecordDecisionRun } from "./record-decision-run";
 import { DataQualityCard } from "../portfolio/decision-components";
@@ -89,10 +90,11 @@ export function DecisionsWorkspace({
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(
     null,
   );
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
   const needsOpportunity =
     section === "decision-opportunity" || selectedCompanyId !== null;
   const needsTiming =
-    section !== "portfolio-allocation" || selectedCompanyId !== null;
+    needsOpportunity || (section === "decision-execution" && calculatorOpen);
   const rankingView = useResearch(
     "universe/ranking-summary",
     isUniverseRankingSummary,
@@ -298,7 +300,22 @@ export function DecisionsWorkspace({
         </section>
       )}
 
+      {section === "decision-execution" && (
+        <>
+          <ExecutionReviewSection portfolioId={overview.portfolio.id} />
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={calculatorOpen}
+            className="w-full justify-start rounded-xl bg-card px-4"
+            onClick={() => setCalculatorOpen(!calculatorOpen)}
+          >
+            Calculator runs
+          </Button>
+        </>
+      )}
       {section === "decision-execution" &&
+        calculatorOpen &&
         (!paceView.data ? (
           <PendingOrError error={paceView.error} retry={paceView.retry} />
         ) : (

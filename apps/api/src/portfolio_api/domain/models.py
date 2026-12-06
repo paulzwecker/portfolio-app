@@ -549,6 +549,37 @@ class InvestorAgentRun(Base):
     result: Mapped[dict[str, object]] = mapped_column(JSON)
 
 
+class ExecutionReviewRun(Base):
+    """A portfolio-scoped request and its retained execution recommendation."""
+
+    __tablename__ = "execution_review_runs"
+    __table_args__ = (
+        CheckConstraint("trigger IN ('MANUAL','INPUT_CHANGE')", name="trigger"),
+        CheckConstraint(
+            "status IN ('QUEUED','RUNNING','COMPLETE','FAILED','SUPERSEDED')", name="status"
+        ),
+        CheckConstraint("length(basis_sha256) = 64", name="basis_sha256"),
+        Index(
+            "uq_execution_review_active",
+            "portfolio_id",
+            unique=True,
+            postgresql_where=text("status IN ('QUEUED','RUNNING')"),
+        ),
+        Index("ix_execution_review_history", "portfolio_id", "requested_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id", ondelete="RESTRICT"))
+    trigger: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    basis_sha256: Mapped[str] = mapped_column(String(64))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_code: Mapped[str | None] = mapped_column(String(40))
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+
+
 class HoldingSnapshot(Audit, Base):
     __tablename__ = "holding_snapshots"
     __table_args__ = (
@@ -4388,6 +4419,19 @@ def protect_history(session: Session, flush_context: object, instances: object) 
     for item in session.dirty.union(session.deleted):
         if isinstance(item, immutable):
             raise ValueError("Historical observations are append-only")
+        if isinstance(item, ExecutionReviewRun):
+            state = inspect(item)
+            status_history = state.attrs.status.history
+            previous = status_history.deleted[0] if status_history.deleted else item.status
+            if (
+                item in session.deleted
+                or previous not in {"QUEUED", "RUNNING"}
+                or any(
+                    state.attrs[name].history.has_changes()
+                    for name in ("portfolio_id", "trigger", "basis_sha256", "requested_at")
+                )
+            ):
+                raise ValueError("Execution review requests and completed results are retained")
         if isinstance(item, AgentModelRevisionProposal):
             if item in session.deleted:
                 raise ValueError("Agent model proposals are retained")

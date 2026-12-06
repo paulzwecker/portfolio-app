@@ -28,6 +28,7 @@ from portfolio_api.domain.models import (
     ExecutionPaceRunStatus,
     Lifecycle,
     LifecycleEvent,
+    Listing,
     Portfolio,
 )
 
@@ -406,8 +407,23 @@ def preview_execution_pace(
         )
 
     portfolio_view = queries.overview(session, portfolio.id, cutoff)
+    return preview_portfolio_execution_pace(session, portfolio_view, cutoff)
+
+
+def preview_portfolio_execution_pace(
+    session: Session,
+    portfolio_view: s.PortfolioOverview,
+    cutoff: datetime,
+    *,
+    company_ids: set[UUID] | None = None,
+    closing_price_ids: dict[UUID, UUID] | None = None,
+) -> ExecutionPacePreview:
+    """Evaluate the existing pace rules for an explicit portfolio and issuer scope."""
     contexts = {context.company.id: context for context in portfolio_view.companies}
-    companies = list(session.scalars(select(Company).order_by(Company.name, Company.id)))
+    statement = select(Company).order_by(Company.name, Company.id)
+    if company_ids is not None:
+        statement = statement.where(Company.id.in_(company_ids))
+    companies = list(session.scalars(statement))
     lifecycle_rows = session.scalars(
         select(LifecycleEvent)
         .where(
@@ -439,7 +455,7 @@ def preview_execution_pace(
             continue
         estimate = queries.company_estimate_momentum(session, company.id, cutoff.date(), cutoff)
         return_history = queries.company_expected_return_history(
-            session, company.id, cutoff.date(), cutoff
+            session, company.id, cutoff.date(), cutoff, closing_price_ids=closing_price_ids
         )
         model_point, model_issue = _select_current_model_point(
             return_history.history,
@@ -455,16 +471,25 @@ def preview_execution_pace(
             ),
             None,
         )
-        market_rows = queries.company_market_data(
-            session, company.id, history_limit=0, market_as_of=cutoff.date(), known_at=cutoff
+        price_id = (
+            closing_price_ids.get(model_point.valuation_listing_id)
+            if closing_price_ids and model_point and model_point.valuation_listing_id
+            else None
         )
-        market = next(
-            (
-                item
-                for item in market_rows
-                if model_point is not None and item.listing.id == model_point.valuation_listing_id
-            ),
-            None,
+        market = (
+            queries.listing_market_data(
+                session,
+                listing,
+                history_limit=0,
+                market_as_of=cutoff.date(),
+                known_at=cutoff,
+                price_observation_id=price_id,
+            )
+            if model_point
+            and model_point.valuation_listing_id
+            and (closing_price_ids is None or price_id is not None)
+            and (listing := session.get(Listing, model_point.valuation_listing_id))
+            else None
         )
         snapshot = _build_snapshot(
             lifecycle=lifecycle,
@@ -495,7 +520,7 @@ def preview_execution_pace(
         else ExecutionPaceRunStatus.COMPLETE
     )
     return ExecutionPacePreview(
-        portfolio_id=portfolio.id,
+        portfolio_id=portfolio_view.portfolio.id,
         as_of=cutoff,
         status=run_status,
         decisions=entries,

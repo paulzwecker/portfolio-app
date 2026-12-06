@@ -55,9 +55,12 @@ The page structure and interaction rationale are recorded in
    cash weight, strategic target and signed gap. The cash target applies to the
    total cash allocation.
    **Opportunities** compares Portfolio and Watchlist rank cohorts by valuation
-   method. **Execution** ties recorded timing to the current portfolio, holdings
-   snapshot and accepted targets. Record runs through the existing guarded
-   actions. `/decisions` and its Opportunity and Execution hashes open these
+   method. **Execution** shows the agent's recommended pace against the
+   calculator, the current and target weights, blockers and cited evidence.
+   **Review now** starts the scoped review and enrolls the portfolio for input
+   changes. Overview shows the five highest-urgency actionable equity
+   recommendations when they are current. See [execution pace](execution-pace.md).
+   `/decisions` and its Opportunity and Execution hashes open these
    views. The holding-level `/portfolio/{id}/decisions` evidence page remains
    available from Allocation and company links.
 4. **Performance** lives in Portfolio Overview. The `#portfolio-performance`

@@ -1,4 +1,8 @@
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
+import {
+  executionReviewPath,
+  isScopedExecutionReview,
+} from "@/lib/execution-review";
 import { isModelNarrative } from "@/lib/model-narrative";
 import {
   isCaptureRequest,
@@ -386,6 +390,8 @@ function legacySnapshotInstant(
 }
 
 function validWrite(path: string, data: unknown): boolean {
+  if (executionReviewPath.test(path))
+    return isScopedExecutionReview(path, data);
   if (investorAgentPath.test(path))
     return (
       isScopedAgentHistory(path, data) &&
@@ -543,6 +549,8 @@ function validWrite(path: string, data: unknown): boolean {
 }
 
 function validRead(path: string, data: unknown): boolean {
+  if (executionReviewPath.test(path))
+    return isScopedExecutionReview(path, data);
   if (investorAgentPath.test(path)) return isScopedAgentHistory(path, data);
   if (narrativePath.test(path))
     return (
@@ -833,6 +841,7 @@ async function proxy(request: Request, path: string[]) {
     !(request.method === "GET" ? readable : writable).test(joined) &&
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
+    !executionReviewPath.test(joined) &&
     !activitiesPath.test(joined) &&
     !(request.method === "POST" && holdingConfirmationPath.test(joined)) &&
     !(
@@ -895,6 +904,20 @@ async function proxy(request: Request, path: string[]) {
         { detail: "Unexpected analyst filter." },
         { status: 400, headers },
       );
+    if (executionReviewPath.test(joined) && search.size) {
+      const run = search.get("run_id");
+      if (
+        request.method !== "GET" ||
+        search.size !== 1 ||
+        !run ||
+        !exactUuid.test(run)
+      )
+        return Response.json(
+          { detail: "Select one completed execution review." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("run_id", run);
+    }
     if (narrativePath.test(joined) && search.size)
       return Response.json(
         { detail: "Unexpected narrative filter." },
@@ -1337,7 +1360,8 @@ async function proxy(request: Request, path: string[]) {
         try {
           submitted = JSON.parse(body);
           if (
-            investorAgentPath.test(joined) &&
+            (investorAgentPath.test(joined) ||
+              executionReviewPath.test(joined)) &&
             (!isRecord(submitted) ||
               Array.isArray(submitted) ||
               Object.keys(submitted).length !== 0)
@@ -1393,7 +1417,9 @@ async function proxy(request: Request, path: string[]) {
         correctionPath.test(joined));
     const modelProposalReview =
       (request.method === "POST" &&
-        (narrativePath.test(joined) || investorAgentPath.test(joined))) ||
+        (narrativePath.test(joined) ||
+          investorAgentPath.test(joined) ||
+          executionReviewPath.test(joined))) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
@@ -1532,7 +1558,7 @@ async function proxy(request: Request, path: string[]) {
           },
         );
       }
-      if (investorAgentPath.test(joined)) {
+      if (investorAgentPath.test(joined) || executionReviewPath.test(joined)) {
         const statuses = [400, 401, 403, 404, 409, 422, 503];
         return Response.json(
           { detail: "The agent analysis could not be completed." },

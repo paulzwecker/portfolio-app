@@ -97,6 +97,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "research_priority_inputs",
         "execution_pace_runs",
         "execution_pace_decisions",
+        "execution_review_runs",
         "candidate_pipeline_revisions",
         "candidate_pipeline_gate_assessments",
         "candidate_pipeline_evidence",

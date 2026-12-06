@@ -56,6 +56,7 @@ from portfolio_api.data_universe_public_evidence import filing_html_text
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import (
     ACTIVITY_WRITE_OPERATION,
+    EXECUTION_REVIEW_WRITE_OPERATION,
     HOLDINGS_CONFIRMATION_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
     DatabaseWriteTargetError,
@@ -88,6 +89,8 @@ from portfolio_api.domain.models import (
     now,
 )
 from portfolio_api.execution_pace import create_execution_pace_run
+from portfolio_api.execution_review import ExecutionReviewRead
+from portfolio_api.execution_review_worker import execution_review_read, execution_reviews_enabled
 from portfolio_api.expected_return_attribution import company_expected_return_attribution
 from portfolio_api.export_transaction_corrections import ExportCorrectionReview
 from portfolio_api.filing_documents import filing_documents
@@ -2459,10 +2462,7 @@ def get_model_narrative(model_id: UUID, db: LedgerDb) -> model_narrative.ModelNa
     return model_narrative.read_narrative(db, model_id)
 
 
-def investor_agent_session(
-    request: Request,
-    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
-) -> Iterator[Session]:
+def _investor_analysis_session(request: Request, operation: str) -> Iterator[Session]:
     settings = cast(Settings, request.app.state.settings)
     app_production = settings.app_env == "production"
     target_production = settings.database_target_environment == "production"
@@ -2471,7 +2471,7 @@ def investor_agent_session(
             403, "The investor agent write target is not configured for production."
         )
     engine = (
-        create_database_engine(settings, write_operation=INVESTOR_AGENT_WRITE_OPERATION)
+        create_database_engine(settings, write_operation=operation)
         if app_production
         else cast(Engine | None, request.app.state.database_engine)
     )
@@ -2479,8 +2479,8 @@ def investor_agent_session(
         # Bind the accepted revision, receipt baseline and source rows to one database snapshot.
         stable = (
             engine.execution_options(isolation_level="REPEATABLE READ")
-            if engine is not None
-            else None
+            if engine is not None and operation == INVESTOR_AGENT_WRITE_OPERATION
+            else engine
         )
         yield from _transaction(stable)
     except DatabaseWriteTargetError:
@@ -2490,7 +2490,47 @@ def investor_agent_session(
             engine.dispose()
 
 
+def investor_agent_session(
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[Session]:
+    yield from _investor_analysis_session(request, INVESTOR_AGENT_WRITE_OPERATION)
+
+
 AgentDb = Annotated[Session, Depends(investor_agent_session, scope="function")]
+
+
+def execution_review_session(
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[Session]:
+    if not execution_reviews_enabled(cast(Settings, request.app.state.settings)):
+        raise HTTPException(503, "The execution reviewer is not configured.")
+    yield from _investor_analysis_session(request, EXECUTION_REVIEW_WRITE_OPERATION)
+
+
+ExecutionReviewDb = Annotated[Session, Depends(execution_review_session, scope="function")]
+
+
+@router.get("/portfolios/{portfolio_id}/agents/execution-review")
+def get_execution_review(
+    portfolio_id: UUID, request: Request, db: LedgerDb, run_id: UUID | None = None
+) -> ExecutionReviewRead:
+    return execution_review_read(
+        db, cast(Settings, request.app.state.settings), portfolio_id, run_id=run_id
+    )
+
+
+@router.post("/portfolios/{portfolio_id}/agents/execution-review", status_code=202)
+def request_execution_review(
+    portfolio_id: UUID,
+    value: investor_agents.InvestorAgentStart,
+    request: Request,
+    db: ExecutionReviewDb,
+) -> ExecutionReviewRead:
+    return execution_review_read(
+        db, cast(Settings, request.app.state.settings), portfolio_id, request_run=True
+    )
 
 
 @router.get("/financial-models/{model_id}/agents/market-expectations")

@@ -14,7 +14,14 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from portfolio_api.database import create_database_engine
-from portfolio_api.database_write_target import INVESTOR_AGENT_WRITE_OPERATION
+from portfolio_api.database_write_target import (
+    EXECUTION_REVIEW_WRITE_OPERATION,
+    INVESTOR_AGENT_WRITE_OPERATION,
+)
+from portfolio_api.execution_review_worker import (
+    execution_reviews_enabled,
+    process_execution_review,
+)
 from portfolio_api.investor_agents import AgentKind, run_investor_agent, watched_agent_scopes
 from portfolio_api.settings import Settings
 
@@ -127,21 +134,37 @@ def refresh_changed_analyses(
         progress.checked[scope] = (version, at)
 
 
-def _serve(settings: Settings, stop: Event) -> None:
-    engine = create_database_engine(settings, write_operation=INVESTOR_AGENT_WRITE_OPERATION)
-    if engine is None:
-        return
-    snapshots = engine.execution_options(isolation_level="REPEATABLE READ")
+def _serve(settings: Settings, stop: Event, refresh_existing: bool) -> None:
+    engine = (
+        create_database_engine(settings, write_operation=INVESTOR_AGENT_WRITE_OPERATION)
+        if refresh_existing
+        else None
+    )
+    reviews = (
+        create_database_engine(settings, write_operation=EXECUTION_REVIEW_WRITE_OPERATION)
+        if execution_reviews_enabled(settings)
+        else None
+    )
+    snapshots = engine.execution_options(isolation_level="REPEATABLE READ") if engine else None
     progress = RefreshProgress()
     try:
         while not stop.is_set():
-            try:
-                refresh_changed_analyses(snapshots, progress, stop=stop)
-            except Exception as exc:
-                logger.warning("Investor analysis check will retry (%s)", type(exc).__name__)
+            if snapshots is not None:
+                try:
+                    refresh_changed_analyses(snapshots, progress, stop=stop)
+                except Exception as exc:
+                    logger.warning("Investor analysis check will retry (%s)", type(exc).__name__)
+            if reviews is not None and not stop.is_set():
+                try:
+                    process_execution_review(reviews, settings)
+                except Exception as exc:
+                    logger.warning("Execution review check will retry (%s)", type(exc).__name__)
             stop.wait(CHECK_SECONDS)
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
+        if reviews is not None:
+            reviews.dispose()
 
 
 @asynccontextmanager
@@ -165,11 +188,11 @@ async def investor_agent_worker(settings: Settings) -> AsyncIterator[None]:
             )
         )
     )
-    if not enabled:
+    if not (enabled or (settings.database_url is not None and execution_reviews_enabled(settings))):
         yield
         return
     stop = Event()
-    runner = asyncio.create_task(asyncio.to_thread(_serve, settings, stop))
+    runner = asyncio.create_task(asyncio.to_thread(_serve, settings, stop, enabled))
     try:
         yield
     finally:

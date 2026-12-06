@@ -84,8 +84,8 @@ export function ExecutionRationale({
 
   return (
     <PageSection
-      id="decision-execution"
-      title="Execution Pace"
+      id="execution-calculator-history"
+      title="Calculator history"
       description="Recorded timing decisions for your portfolio. Choose a direction to review the decisions tied to your current holdings and target revisions."
     >
       {decisions.length > 0 && (

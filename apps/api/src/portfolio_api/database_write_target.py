@@ -37,6 +37,7 @@ _API_BASE = "https://console.neon.tech/api/v2"
 _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
 INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
+EXECUTION_REVIEW_WRITE_OPERATION = "execution_review"
 HOLDINGS_CONFIRMATION_WRITE_OPERATION = "reviewer_holdings_confirmation"
 ACTIVITY_WRITE_OPERATION = "reviewer_portfolio_activity"
 CLOUD_MARKET_WRITE_OPERATION = "cloud_tracked_market_ingestion"
@@ -155,6 +156,15 @@ def _write_permission_scope(
             "financial_models": frozenset({"SELECT"}),
             "portfolios": frozenset({"SELECT"}),
             "investor_agent_runs": frozenset({"SELECT", "INSERT"}),
+        }
+    if operation == EXECUTION_REVIEW_WRITE_OPERATION:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Execution reviews require application scope."
+            )
+        return {
+            "portfolios": frozenset({"SELECT"}),
+            "execution_review_runs": frozenset({"SELECT", "INSERT", "UPDATE"}),
         }
     if operation == "reviewer_model_narrative":
         if operation_kind != "application":
@@ -927,11 +937,18 @@ def validate_database_write_target(
             and operation_kind == "ingestion"
             and settings.recurring_operations_enabled
         )
+        scoped_execution_review = (
+            settings.app_env == "production"
+            and operation_kind == "application"
+            and operation == EXECUTION_REVIEW_WRITE_OPERATION
+            and settings.execution_review_configured
+        )
         if not (
             settings.database_production_writes_authorized
             or scoped_review
             or scoped_reviewer_publication
             or scheduled_drafts
+            or scoped_execution_review
         ):
             raise DatabaseWriteTargetError(
                 "production_write_not_authorized",

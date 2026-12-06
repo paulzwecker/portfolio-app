@@ -1,5 +1,67 @@
 # Execution Pace
 
+## Portfolio execution reviews
+
+**Allocation → Execution** shows the calculator's pace alongside a dated agent
+recommendation, its rationale, the next condition to check and the available
+evidence. **Review now** queues work against the selected portfolio. The first
+manual request enrolls the portfolio for input-change reviews in the existing
+investor analysis worker.
+
+The worker checks the latest completed weekday's paired price and required ECB
+FX receipt for the active holdings snapshot. The positions and cash must have
+complete weights on those marks. Each eligible public equity needs an explicit
+accepted target and a comparable current model return tied to the exact approved
+closing observation. Missing targets, incomplete inputs and noncomparable model
+quotes appear with a review reason. An explicit zero target retains its exit
+semantics.
+
+The deterministic rules set the available direction and maximum pace. The
+analyst uses the same return and hurdle, weight gap, upside and scenario range,
+price regime, fresh estimate direction, cash weight, scores, and applicable
+accepted risk and published earnings evidence. It can keep or slow the
+calculator's pace. Each returned company, pace and cited evidence key is
+validated against the submitted case. The provider receives bounded metrics
+and short evidence summaries. Broker bookings, cash balances and raw research
+documents stay in the application. The investor makes trading decisions.
+
+Overview shows up to five current actionable recommendations for held public
+equities. Accelerated additions, faster trims and normal exits have high
+urgency. Other actionable paces follow, ordered within each class by absolute
+target gap and ticker. Hold and wait recommendations stay available in
+Execution. Superseded inputs remove the recommendation from the Overview list.
+The Execution view retains the earlier review and its recorded date.
+
+### Release and operation
+
+The guarded production migration advances `b6392c0f1a74` to `2a7f4e91c6d3`.
+Follow the coordinated recovery, readback and separate attestation process in
+[deployment and migrations](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration)
+with this exact revision pair. The API writer needs the app's normal source
+reads and `SELECT, INSERT, UPDATE` on `execution_review_runs`. The table retains
+completed results and run history. The queue is scoped to one active request
+per portfolio.
+
+For an approved server-side activation, configure `EXECUTION_REVIEW_ENABLED=true`,
+`EXECUTION_REVIEW_MODEL` for the reviewed JSON-capable model, and
+`EXECUTION_REVIEW_API_KEY` through the secret store. The existing model proposal
+reviewer credentials authorize the manual action. Review requests use the same
+close and evidence workflow after each input change. The existing optional
+post-collection API wake also starts execution review checks on sleeping hosts.
+A restart can release an interrupted request after its lease expires.
+Transient provider failures allow up to three attempts for one unchanged
+input basis, with a 15-minute delay between attempts. A reviewer can request
+a new attempt. [Investor agent updates](investor-agents.md#how-updates-run)
+
+After deployment and activation, record the first authenticated **Review now**
+run. Compare an eligible row and a blocked row with their inputs, confirm
+Overview shows the same priorities, and replay the unchanged case. After the
+next verified close or relevant revision, confirm an automatic input-change run
+and inspect the preserved result. Check that the selected model accepts the
+[JSON mode contract](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode).
+
+## Calculator
+
 Execution Pace is the portfolio timing decision downstream of the accepted
 strategic target architecture. It answers how quickly to move toward that
 target under current, comparable investment conditions. It is separate from

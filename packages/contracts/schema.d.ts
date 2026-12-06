@@ -2243,6 +2243,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/agents/execution-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Execution Review */
+        get: operations["get_execution_review_v1_portfolios__portfolio_id__agents_execution_review_get"];
+        put?: never;
+        /** Request Execution Review */
+        post: operations["request_execution_review_v1_portfolios__portfolio_id__agents_execution_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/agents/shared-exposures": {
         parameters: {
             query?: never;
@@ -6419,6 +6437,34 @@ export interface components {
              */
             window: "12M" | "6M" | "3M";
         };
+        /** ExecutionAgentChoice */
+        ExecutionAgentChoice: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Evidence Keys */
+            evidence_keys: string[];
+            /** Next Check */
+            next_check: string;
+            pace: components["schemas"]["ExecutionPace"];
+            /** Rationale */
+            rationale: string;
+        };
+        /** ExecutionEvidence */
+        ExecutionEvidence: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Record Id */
+            record_id?: string | null;
+            /** Recorded At */
+            recorded_at?: string | null;
+        };
         /**
          * ExecutionPace
          * @enum {string}
@@ -6677,6 +6723,108 @@ export interface components {
          * @enum {string}
          */
         ExecutionPaceRunStatus: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+        /** ExecutionReviewRead */
+        ExecutionReviewRead: {
+            current: components["schemas"]["ExecutionReviewRunRead"] | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Expected Session
+             * Format: date
+             */
+            expected_session: string;
+            /** History */
+            history: components["schemas"]["ExecutionReviewRunRead"][];
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            result: components["schemas"]["ExecutionReviewResult"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NOT_RUN" | "QUEUED" | "RUNNING" | "CURRENT" | "OUTDATED" | "FAILED" | "HISTORICAL";
+        };
+        /** ExecutionReviewResult */
+        ExecutionReviewResult: {
+            /** Blocker */
+            blocker: string | null;
+            /** Calculator Version */
+            calculator_version: string;
+            /** Holdings Snapshot Id */
+            holdings_snapshot_id: string | null;
+            /**
+             * Market Session
+             * Format: date
+             */
+            market_session: string;
+            /** Policy Version */
+            policy_version: string;
+            /** Priority Company Ids */
+            priority_company_ids?: string[];
+            /** Provider Model */
+            provider_model?: string | null;
+            /** Rows */
+            rows: components["schemas"]["ExecutionReviewRow"][];
+            /** Source Fingerprint */
+            source_fingerprint: string;
+            /** Target Revision Id */
+            target_revision_id: string | null;
+        };
+        /** ExecutionReviewRow */
+        ExecutionReviewRow: {
+            /** Allowed Paces */
+            allowed_paces?: components["schemas"]["ExecutionPace"][];
+            baseline_pace?: components["schemas"]["ExecutionPace"] | null;
+            /** Baseline Reason */
+            baseline_reason: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Current Weight */
+            current_weight: string | null;
+            /** Evidence */
+            evidence?: components["schemas"]["ExecutionEvidence"][];
+            /** Gap */
+            gap: string | null;
+            inputs?: components["schemas"]["ExecutionPaceInputSnapshot"] | null;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            recommendation?: components["schemas"]["ExecutionAgentChoice"] | null;
+            /** Target Weight */
+            target_weight: string | null;
+            /** Ticker */
+            ticker: string;
+            urgency?: components["schemas"]["ReviewUrgency"] | null;
+        };
+        /** ExecutionReviewRunRead */
+        ExecutionReviewRunRead: {
+            /** Completed At */
+            completed_at: string | null;
+            /** Failure Code */
+            failure_code: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            status: components["schemas"]["ReviewStatus"];
+            trigger: components["schemas"]["ReviewTrigger"];
+        };
         /** ExpectationCaptureCreate */
         ExpectationCaptureCreate: {
             /** Context Actual Ids */
@@ -16141,6 +16289,12 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** @enum {string} */
+        ReviewStatus: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | "SUPERSEDED";
+        /** @enum {string} */
+        ReviewTrigger: "MANUAL" | "INPUT_CHANGE";
+        /** @enum {string} */
+        ReviewUrgency: "HIGH" | "STANDARD" | "WATCH";
         /** RevisionRead */
         RevisionRead: {
             /** Draft */
@@ -22347,6 +22501,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaptureReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_review_v1_portfolios__portfolio_id__agents_execution_review_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+            };
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionReviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_execution_review_v1_portfolios__portfolio_id__agents_execution_review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestorAgentStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionReviewRead"];
                 };
             };
             /** @description Validation Error */

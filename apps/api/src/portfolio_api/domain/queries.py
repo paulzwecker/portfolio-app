@@ -1,14 +1,19 @@
 """Read views combine stored observations; no prices, FX or invented allocation weights."""
 
+from __future__ import annotations
+
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
+
+if TYPE_CHECKING:
+    from portfolio_api.holdings_close_history import CloseQuotes
 
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain import services
@@ -193,14 +198,51 @@ def current_holdings_snapshot(
     )
 
 
+def current_target_revision(
+    session: Session, portfolio_id: UUID, cutoff: datetime
+) -> TargetRevision | None:
+    return session.scalar(
+        select(TargetRevision)
+        .where(
+            TargetRevision.portfolio_id == portfolio_id,
+            TargetRevision.status == "ACCEPTED",
+            TargetRevision.effective_at <= cutoff,
+            TargetRevision.recorded_at <= cutoff,
+            TargetRevision.accepted_at <= cutoff,
+        )
+        .order_by(TargetRevision.effective_at.desc(), TargetRevision.accepted_at.desc())
+        .limit(1)
+    )
+
+
 def overview(
-    session: Session, portfolio_id: UUID, as_of: datetime | None = None
+    session: Session,
+    portfolio_id: UUID,
+    as_of: datetime | None = None,
+    *,
+    closing_marks: CloseQuotes | None = None,
 ) -> s.PortfolioOverview:
     requested_cutoff = as_of or now()
     if requested_cutoff.tzinfo is None or requested_cutoff.utcoffset() is None:
         raise ValueError("Portfolio valuation cutoff must be timezone-aware")
     cutoff = requested_cutoff.astimezone(UTC)
     item = services.portfolio(session, portfolio_id)
+
+    def valuation_fx(currency: str | None) -> tuple[Decimal | None, datetime | None]:
+        if closing_marks is None:
+            return _fx_rate_details(session, currency, item.base_currency, cutoff, known_at=cutoff)
+        observation_id = closing_marks.fx_ids.get(currency or "")
+        if observation_id is None:
+            return None, None
+        return _fx_rate_details(
+            session,
+            currency,
+            item.base_currency,
+            cutoff,
+            known_at=cutoff,
+            observation_id=observation_id,
+        )
+
     reviews = {
         row.listing_id: row
         for row in session.scalars(
@@ -228,18 +270,7 @@ def overview(
         raise services.DomainError(
             "Current holdings conflict with accepted ledger ownership", status=409
         )
-    revision = session.scalar(
-        select(TargetRevision)
-        .where(
-            TargetRevision.portfolio_id == portfolio_id,
-            TargetRevision.status == "ACCEPTED",
-            TargetRevision.effective_at <= cutoff,
-            TargetRevision.recorded_at <= cutoff,
-            TargetRevision.accepted_at <= cutoff,
-        )
-        .order_by(TargetRevision.effective_at.desc(), TargetRevision.accepted_at.desc())
-        .limit(1)
-    )
+    revision = current_target_revision(session, portfolio_id, cutoff)
     snapshot_view = snapshot_read(session, snapshot) if snapshot else None
     target_view = target_read(session, revision) if revision else None
     targets = {a.company_id: a.weight for a in target_view.allocations} if target_view else {}
@@ -265,23 +296,30 @@ def overview(
         ).all()
         for listing, security in rows:
             quantity = quantities[listing.id]
-            market = listing_market_data(
-                session,
-                listing,
-                history_limit=0,
-                market_as_of=cutoff.date(),
-                known_at=cutoff,
+            price_id = closing_marks.price_ids.get(listing.id) if closing_marks else None
+            market = (
+                listing_market_data(
+                    session,
+                    listing,
+                    history_limit=0,
+                    market_as_of=cutoff.date(),
+                    known_at=cutoff,
+                    price_observation_id=price_id,
+                )
+                if closing_marks is None or price_id is not None
+                else None
             )
-            observation = market.latest
+            observation = market.latest if market else None
             if observation is not None:
                 market_dates.append(observation.market_date)
             valuation_price = observation.split_adjusted_close if observation else None
             price_basis: Literal["SPLIT_ADJUSTED_CLOSE", "UNADJUSTED_NATIVE_CLOSE"] | None = (
                 "SPLIT_ADJUSTED_CLOSE" if valuation_price is not None else None
             )
-            price_freshness = market.freshness
+            price_freshness = market.freshness if market else "NO_DATA"
             if (
-                observation is not None
+                market is not None
+                and observation is not None
                 and valuation_price is None
                 and observation.native_close is not None
             ):
@@ -306,13 +344,7 @@ def overview(
             elif listing.currency == item.base_currency:
                 valuation_status = "VALUED"
             else:
-                fx_rate, fx_effective_at = _fx_rate_details(
-                    session,
-                    listing.currency,
-                    item.base_currency,
-                    cutoff,
-                    known_at=cutoff,
-                )
+                fx_rate, fx_effective_at = valuation_fx(listing.currency)
                 valuation_status = "VALUED" if fx_rate is not None else "FX_UNAVAILABLE"
                 if fx_effective_at is not None:
                     fx_dates.append(fx_effective_at)
@@ -370,13 +402,7 @@ def overview(
         cash_fx_rate: Decimal | None = None
         cash_fx_effective_at: datetime | None = None
         if balance is not None and currency != item.base_currency:
-            cash_fx_rate, cash_fx_effective_at = _fx_rate_details(
-                session,
-                currency,
-                item.base_currency,
-                cutoff,
-                known_at=cutoff,
-            )
+            cash_fx_rate, cash_fx_effective_at = valuation_fx(currency)
             if cash_fx_effective_at is not None:
                 fx_dates.append(cash_fx_effective_at)
         base_value = (
@@ -577,6 +603,8 @@ def _fx_rate_details(
     target: str,
     as_of: object,
     known_at: datetime | None = None,
+    *,
+    observation_id: UUID | None = None,
 ) -> tuple[Decimal | None, datetime | None]:
     if not source:
         return None, None
@@ -609,7 +637,7 @@ def _fx_rate_details(
         .correlate(FxObservation)
         .exists()
     )
-    fx = session.scalar(
+    fx_query = (
         select(FxObservation)
         .outerjoin(MarketDataBatch, MarketDataBatch.id == FxObservation.batch_id)
         .where(
@@ -634,6 +662,9 @@ def _fx_rate_details(
         .order_by(FxObservation.effective_at.desc(), FxObservation.recorded_at.desc())
         .limit(1)
     )
+    if observation_id is not None:
+        fx_query = fx_query.where(FxObservation.id == observation_id)
+    fx = session.scalar(fx_query)
     if fx is None:
         return None, None
     if fx.base_currency == source:
@@ -858,6 +889,8 @@ def listing_market_data(
     history_limit: int = 90,
     market_as_of: date | None = None,
     known_at: datetime | None = None,
+    *,
+    price_observation_id: UUID | None = None,
 ) -> s.ListingMarketData:
     market_end, knowledge_cutoff = _market_cutoffs(market_as_of, known_at)
     price_filters = [
@@ -869,11 +902,27 @@ def listing_market_data(
     ]
     if market_end is not None:
         price_filters.append(PriceObservation.market_date <= market_end)
+    latest = select(PriceObservation).where(*price_filters)
+    if price_observation_id is not None:
+        replacement = aliased(PriceObservation)
+        close_superseded = (
+            select(replacement.id)
+            .where(
+                replacement.supersedes_observation_id == price_observation_id,
+                replacement.listing_id == listing.id,
+                replacement.price_kind == "DAILY_CLOSE",
+                replacement.recorded_at <= knowledge_cutoff,
+                or_(replacement.observed_at.is_(None), replacement.observed_at <= knowledge_cutoff),
+            )
+            .exists()
+        )
+        latest = latest.where(
+            PriceObservation.id == price_observation_id,
+            PriceObservation.price_kind == "DAILY_CLOSE",
+            ~close_superseded,
+        )
     latest_model = session.scalar(
-        select(PriceObservation)
-        .where(*price_filters)
-        .order_by(PriceObservation.market_date.desc(), *_price_ordering())
-        .limit(1)
+        latest.order_by(PriceObservation.market_date.desc(), *_price_ordering()).limit(1)
     )
     ranked = (
         select(
@@ -2047,6 +2096,8 @@ def company_expected_return_history(
     company_id: UUID,
     as_of: date | None = None,
     known_at: datetime | None = None,
+    *,
+    closing_price_ids: dict[UUID, UUID] | None = None,
 ) -> s.CompanyExpectedReturnHistoryRead:
     """Compose imported outputs and immutable native revisions without persisting a new series."""
     services.company(session, company_id)
@@ -2548,6 +2599,7 @@ def company_expected_return_history(
         company_id,
         as_of=as_of_date,
         known_at=knowledge_cutoff,
+        closing_price_ids=closing_price_ids,
     )
     return s.CompanyExpectedReturnHistoryRead(
         company_id=company_id,
@@ -3092,7 +3144,7 @@ def financial_model_revision(
 
 
 def _score_definition_rows(
-    session: Session, *, current_only: bool = False
+    session: Session, *, current_only: bool = False, as_of: datetime | None = None
 ) -> list[ScoreDefinition]:
     statement = select(ScoreDefinition).order_by(
         ScoreDefinition.dimension, ScoreDefinition.version.desc()
@@ -3100,7 +3152,7 @@ def _score_definition_rows(
     if current_only:
         statement = statement.where(
             ScoreDefinition.status == ScoreDefinitionStatus.ACTIVE,
-            ScoreDefinition.effective_from <= now(),
+            ScoreDefinition.effective_from <= (as_of or now()),
         )
     return list(session.scalars(statement))
 
@@ -3117,35 +3169,38 @@ def score_definitions(
 
 
 def _latest_scores(
-    session: Session, companies: list[Company], definitions: list[ScoreDefinition]
+    session: Session,
+    companies: list[Company],
+    definitions: list[ScoreDefinition],
+    *,
+    as_of: datetime | None = None,
 ) -> dict[tuple[UUID, UUID], s.ScoreAssessmentRead]:
     if not companies or not definitions:
         return {}
-    ranked = (
-        select(
-            ScoreAssessment.id.label("assessment_id"),
-            func.row_number()
-            .over(
-                partition_by=(ScoreAssessment.company_id, ScoreAssessment.score_definition_id),
-                order_by=(
-                    ScoreAssessment.effective_at.desc(),
-                    ScoreAssessment.recorded_at.desc(),
-                    ScoreAssessment.id.desc(),
-                ),
-            )
-            .label("position"),
+    ranked = select(
+        ScoreAssessment.id.label("assessment_id"),
+        func.row_number()
+        .over(
+            partition_by=(ScoreAssessment.company_id, ScoreAssessment.score_definition_id),
+            order_by=(
+                ScoreAssessment.effective_at.desc(),
+                ScoreAssessment.recorded_at.desc(),
+                ScoreAssessment.id.desc(),
+            ),
         )
-        .where(
-            ScoreAssessment.company_id.in_([company.id for company in companies]),
-            ScoreAssessment.score_definition_id.in_([definition.id for definition in definitions]),
-            ScoreAssessment.effective_at <= now(),
-        )
-        .subquery()
+        .label("position"),
+    ).where(
+        ScoreAssessment.company_id.in_([company.id for company in companies]),
+        ScoreAssessment.score_definition_id.in_([definition.id for definition in definitions]),
+        ScoreAssessment.effective_at <= (as_of or now()),
     )
+    if as_of is not None:
+        ranked = ranked.where(ScoreAssessment.recorded_at <= as_of)
+    ranked_scores = ranked.subquery()
     assessments = session.scalars(
         select(ScoreAssessment)
-        .join(ranked, ranked.c.assessment_id == ScoreAssessment.id)
-        .where(ranked.c.position == 1)
+        .join(ranked_scores, ranked_scores.c.assessment_id == ScoreAssessment.id)
+        .where(ranked_scores.c.position == 1)
     ).all()
     return {
         (item.company_id, item.score_definition_id): s.ScoreAssessmentRead.model_validate(item)
