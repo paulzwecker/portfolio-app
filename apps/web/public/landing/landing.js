@@ -34,152 +34,284 @@
   window.addEventListener("storage", (event) => {
     if (event.key === null || event.key === themeKey) loadTheme();
   });
-})();
 
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function applyMotion() {
+    root.dataset.motion = motion.matches ? "paused" : "playing";
+  }
+  applyMotion();
+  motion.addEventListener("change", applyMotion);
+})();
 (() => {
-  const player = document.querySelector("[data-product-tour]");
-  const root = document.documentElement;
-  const shot = player.querySelector(".tour-image");
-  const source = player.querySelector(".tour-source");
-  const before = player.querySelector(".tour-before");
-  const highlight = player.querySelector(".tour-statement mark");
-  const after = player.querySelector(".tour-after");
-  const progress = player.querySelector(".tour-progress");
-  const expand = player.querySelector("[data-zoom]");
-  const headline = player.querySelector(".tour-headline");
-  const chapters = [...player.querySelectorAll("[data-chapter]")];
-  const control = player.querySelector(".motion-control");
+  const workspace = document.querySelector("[data-research-workspace]");
+  if (!workspace) return;
+  const panels = Array.from(workspace.querySelectorAll("[data-desk-view]"));
+  const nav = workspace.querySelector(".desk-side");
+  const crumb = workspace.querySelector("[data-desk-crumb]");
+  const finder = workspace.querySelector(".dk-finder");
+  const input = finder.querySelector("input");
+  const result = finder.querySelector("[data-desk-go]");
+  const noResults = finder.querySelector("p");
+  const labels = {
+    research: "Research",
+    modeling: "Modeling",
+    company: "Booking Holdings",
+    portfolio: "Portfolio",
+    universe: "Universe",
+  };
+
+  function show(view) {
+    if (!Object.hasOwn(labels, view)) return;
+    panels.forEach((panel) => {
+      panel.toggleAttribute(
+        "data-desk-active",
+        panel.dataset.deskView === view,
+      );
+    });
+    nav.querySelectorAll(".dk-nav-group [data-desk-go]").forEach((link) => {
+      if (link.dataset.deskGo === view)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    crumb.textContent = labels[view];
+  }
+  workspace.dataset.deskReady = "";
+  function syncHash() {
+    show(
+      location.hash.startsWith("#desk-") ? location.hash.slice(6) : "research",
+    );
+  }
+  syncHash();
+  window.addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#desk-")) syncHash();
+  });
+
+  function filterCompanies() {
+    const matches = "booking holdings nasdaq bkng".includes(
+      input.value.trim().toLowerCase(),
+    );
+    result.hidden = !matches;
+    noResults.hidden = matches;
+  }
+  input.parentElement.hidden = false;
+  input.addEventListener("input", filterCompanies);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !result.hidden) {
+      event.preventDefault();
+      result.click();
+    }
+  });
+  finder.addEventListener("toggle", () => {
+    if (finder.open) {
+      input.focus({ preventScroll: true });
+    } else {
+      input.value = "";
+      filterCompanies();
+    }
+  });
+  finder.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && finder.open) {
+      finder.open = false;
+      finder.querySelector("summary").focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!finder.contains(event.target)) finder.open = false;
+  });
+  workspace.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-desk-go]");
+    if (
+      !link ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    finder.open = false;
+    show(link.dataset.deskGo);
+    if (!nav.contains(link)) {
+      const heading = workspace.querySelector("[data-desk-active] h2");
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  });
+
+  const defaultFields = {
+    revisionStatus: "Five-year room-night growth",
+    revisionLine: "4.5% → 6.5%",
+    open: "Open proposal",
+    modelStatus: "Proposed",
+    baseLabel: "Accepted model",
+    revisedLabel: "Agent proposal",
+    revisedValue: "6.5%",
+    modelNote:
+      "Room nights grew 6.7% this quarter. Your five-year model still assumes 4.5% a year.",
+    holdingState: "Holding in review",
+    decisionNote:
+      "A proposed model revision could change where the next €500 goes.",
+  };
+  const reviewedFields = {
+    accept: {
+      revisionStatus: "Accepted room-night growth",
+      revisionLine: "4.5% → 6.5%",
+      modelStatus: "Accepted",
+      revisedValue: "6.5%",
+      modelNote:
+        "The updated growth assumption lifts the illustrative fair value to $138.78 per share.",
+      decisionNote:
+        "At the example price of $122, stage €250 in Booking and keep €250 in reserve.",
+    },
+    counter: {
+      revisionStatus: "Revised room-night growth",
+      revisionLine: "4.5% → 5.5%",
+      modelStatus: "Counter accepted",
+      revisedValue: "5.5%",
+      modelNote:
+        "Your counter sets illustrative fair value at $133.08 per share.",
+      decisionNote:
+        "The example price of $122 leaves less than a 10% margin of safety. Keep the €500 in reserve.",
+    },
+  };
+  const fields = Object.keys(defaultFields).map((name) => {
+    const attribute = name.replace(
+      /[A-Z]/g,
+      (letter) => "-" + letter.toLowerCase(),
+    );
+    return [name, workspace.querySelector("[data-dk-" + attribute + "]")];
+  });
+  function reflectDecision(decision) {
+    const values = Object.hasOwn(reviewedFields, decision)
+      ? {
+          ...defaultFields,
+          open: "View revision",
+          baseLabel: "Previous model",
+          revisedLabel: "Reviewed model",
+          holdingState: "Holding reviewed",
+          ...reviewedFields[decision],
+        }
+      : defaultFields;
+    fields.forEach(([name, element]) => {
+      element.textContent = values[name];
+    });
+  }
+  reflectDecision(document.documentElement.dataset.bookingDecision);
+  document.addEventListener("booking-review", (event) =>
+    reflectDecision(event.detail?.decision),
+  );
+
+  if (
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    "IntersectionObserver" in window
+  ) {
+    const arrival = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          workspace.dataset.deskArrived = "";
+          arrival.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    arrival.observe(workspace);
+    workspace.addEventListener("animationend", (event) => {
+      if (event.animationName === "dk-review-arrive")
+        delete workspace.dataset.deskArrived;
+    });
+  }
+})();
+(() => {
+  const section = document.getElementById("booking-workflow");
+  if (!section) return;
+
+  const links = Array.from(section.querySelectorAll(".bk-index a"));
+  const stops = links.map((link) => section.querySelector(link.hash));
+  if (stops.some((stop) => !stop)) return;
+
+  function markActive() {
+    const marker = Math.max(50, Math.min(window.innerHeight * 0.19, 155));
+    let current = 0;
+    for (let index = 1; index < stops.length; index += 1) {
+      if (stops[index].getBoundingClientRect().top <= marker) current = index;
+    }
+    links.forEach((link, index) => {
+      if (index === current) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
+  if ("IntersectionObserver" in window) {
+    section.dataset.bkReady = "";
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.dataset.bkSeen = "";
+          observer.unobserve(entry.target);
+        });
+      },
+      { rootMargin: "0px 0px -6% 0px" },
+    );
+    stops.forEach((stop) => observer.observe(stop));
+  }
+
+  let pending = false;
+  function onScroll() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      markActive();
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  markActive();
+
+  const notice = section.querySelector(".bk-live");
+  function synchronize(choice, announce) {
+    const decision =
+      choice?.value === "challenge" ? "counter" : choice?.value || "pending";
+    document.documentElement.dataset.bookingDecision = decision;
+    document.dispatchEvent(
+      new CustomEvent("booking-review", { detail: { decision } }),
+    );
+    if (!choice || !announce) return;
+    const result = section.querySelector(
+      '[data-bk-case="' + choice.value + '"]',
+    );
+    if (!result) return;
+    notice.textContent =
+      result.querySelector("h4").textContent +
+      ". " +
+      result.querySelector(".bk-price").lastChild.textContent.trim() +
+      " fair value. " +
+      result.querySelector(".bk-allocation").textContent +
+      ".";
+  }
+  function readChoice() {
+    synchronize(
+      section.querySelector('input[name="booking-decision"]:checked'),
+      false,
+    );
+  }
+  readChoice();
+  window.addEventListener("pageshow", readChoice);
+  section.addEventListener("change", (event) => {
+    const choice = event.target;
+    if (
+      choice instanceof HTMLInputElement &&
+      choice.name === "booking-decision"
+    )
+      synchronize(choice, true);
+  });
+})();
+(() => {
   const dialog = document.getElementById("screen-viewer");
   const viewerImage = dialog.querySelector("img");
   const sizeControl = dialog.querySelector(".viewer-size");
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  // Frames are captured from the Portfolio UI with a fictional account.
-  const frames = [
-    {
-      chapter: "filing",
-      image: "tour-model",
-      position: "center 55%",
-      source: "Aster Vale · Q2 shareholder letter",
-      before: "Margin outlook cut to ",
-      emphasis: "18–19%",
-      after: ".",
-      title: "Your model still assumes 20.5%.",
-      alt: "Aster Vale’s model review cites its Q2 shareholder letter and a cut from 20–21% guidance to 18–19%.",
-      duration: 5200,
-    },
-    {
-      chapter: "model",
-      image: "tour-model-detail",
-      position: "center 48%",
-      source: "Aster Vale · Proposed revision",
-      before: "Modeled return falls from 16.2% to ",
-      emphasis: "14.8%",
-      after: ".",
-      title: "The proposed revision falls below your 15% hurdle.",
-      alt: "The valuation preview compares the accepted 20.5% EBIT margin with 18.5% proposed, and enterprise cash-flow IRR of 16.2% with 14.8%.",
-      duration: 5300,
-    },
-    {
-      chapter: "allocation",
-      image: "tour-execution",
-      position: "center 43%",
-      source: "Execution · €500 available",
-      before: "Calder clears your hurdle at ",
-      emphasis: "17.2%",
-      after: ".",
-      title:
-        "With the revision accepted, wait on Aster Vale. Add to Calder in stages.",
-      alt: "Execution Pace shows both holdings underweight. Calder Instruments is marked Add in stages and Aster Vale is marked Wait for a limit.",
-      duration: 5500,
-    },
-  ];
-
-  let current = 0;
-  let playing = !reduced.matches;
-  let visible = true;
-  let clock;
   let opener;
-  function syncPlayback() {
-    root.dataset.motion = playing ? "playing" : "paused";
-    const label = playing ? "Pause motion" : "Play motion";
-    control.setAttribute("aria-label", label);
-    control.title = label;
-    if (!clock) return;
-    if (playing && visible && !document.hidden && !dialog.open) clock.play();
-    else clock.pause();
-  }
-
-  function showFrame(index) {
-    if (clock) {
-      clock.onfinish = null;
-      clock.cancel();
-    }
-    current = index;
-    const frame = frames[index];
-    const url = "/landing/" + frame.image + ".webp";
-    shot.src = url;
-    shot.alt = frame.alt;
-    shot.style.objectPosition = frame.position;
-    source.textContent = frame.source;
-    before.textContent = frame.before;
-    highlight.textContent = frame.emphasis;
-    after.textContent = frame.after;
-    expand.href = url;
-    expand.dataset.caption = frame.title;
-    headline.textContent = frame.title;
-    chapters.forEach((button) =>
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.chapter === frame.chapter),
-      ),
-    );
-    clock = progress.firstElementChild.animate(
-      [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
-      { duration: frame.duration, fill: "both" },
-    );
-    clock.onfinish = () => showFrame((current + 1) % frames.length);
-    syncPlayback();
-    const next = new Image();
-    next.src =
-      "/landing/" + frames[(index + 1) % frames.length].image + ".webp";
-  }
-
-  function select(index) {
-    playing = false;
-    player.querySelector("figcaption").setAttribute("aria-live", "polite");
-    showFrame(index);
-  }
-  chapters.forEach((button) =>
-    button.addEventListener("click", () =>
-      select(
-        frames.findIndex((frame) => frame.chapter === button.dataset.chapter),
-      ),
-    ),
-  );
-  player
-    .querySelector(".tour-next")
-    .addEventListener("click", () => select((current + 1) % frames.length));
-  control.addEventListener("click", () => {
-    playing = !playing;
-    if (playing)
-      player.querySelector("figcaption").setAttribute("aria-live", "off");
-    syncPlayback();
-  });
-  reduced.addEventListener("change", () => {
-    playing = !reduced.matches;
-    syncPlayback();
-  });
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      syncPlayback();
-    }).observe(player);
-  }
-  document.addEventListener("visibilitychange", syncPlayback);
-  progress.hidden = false;
-  showFrame(0);
-  player.querySelector(".tour-controls").hidden = false;
-
   if (typeof dialog.showModal !== "function") return;
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[data-zoom]");
@@ -195,7 +327,7 @@
       return;
     event.preventDefault();
     opener = link;
-    const image = link.querySelector("img") || shot;
+    const image = link.querySelector("img");
     viewerImage.src = link.href;
     viewerImage.alt = image.alt;
     dialog.querySelector("#screen-title").textContent =
@@ -208,7 +340,6 @@
     dialog.classList.remove("is-native");
     sizeControl.setAttribute("aria-pressed", "false");
     dialog.showModal();
-    syncPlayback();
   });
   sizeControl.addEventListener("click", () => {
     sizeControl.setAttribute(
@@ -232,125 +363,8 @@
   });
   dialog.addEventListener("close", () => {
     opener?.focus({ preventScroll: true });
-    syncPlayback();
   });
 })();
-
-(() => {
-  const section = document.getElementById("model-flow");
-  if (!section) return;
-  const stages = [...section.querySelectorAll("[data-flow-stage]")];
-  const links = [...section.querySelectorAll(".mf-nav a")];
-  let selected = -1;
-  let marker = 0;
-  let queued = false;
-
-  function update() {
-    queued = false;
-    const reveal = window.innerHeight * 0.84;
-    let active = 0;
-    for (let i = 0; i < stages.length; i++) {
-      const stage = stages[i];
-      const top = stage.getBoundingClientRect().top;
-      if (top <= marker) active = i;
-      if (top <= reveal && !stage.hasAttribute("data-flow-drawn"))
-        stage.dataset.flowDrawn = "";
-    }
-    if (active === selected) return;
-    selected = active;
-    stages.forEach((stage, index) => {
-      stage.dataset.flowState =
-        index === active ? "current" : index < active ? "passed" : "upcoming";
-      if (index === active) links[index].setAttribute("aria-current", "step");
-      else links[index].removeAttribute("aria-current");
-    });
-  }
-
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    window.requestAnimationFrame(update);
-  }
-
-  function measure() {
-    // Align the navigation marker with the browser's native anchor landing position.
-    marker =
-      (parseFloat(
-        getComputedStyle(document.documentElement).scrollPaddingTop,
-      ) || 0) +
-      (parseFloat(getComputedStyle(stages[0]).scrollMarginTop) || 0) +
-      2;
-    schedule();
-  }
-
-  measure();
-  update();
-  section.dataset.flowReady = "";
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", measure, { passive: true });
-  window.addEventListener("pageshow", schedule);
-})();
-
-(() => {
-  const section = document.querySelector("[data-investor-challenge]");
-  if (!section) return;
-
-  const question = section.querySelector("#challenge-question");
-  const passage = section.querySelector("#challenge-passage");
-  const choices = section.querySelectorAll('input[name="challenge-decision"]');
-  const saved = section.querySelector("[data-challenge-saved]");
-  const storageKey = "portfolio-landing-margin-review-v1";
-
-  const review = section.querySelector(".review-disclosure");
-  function openDeepLink() {
-    const id = location.hash.slice(1);
-    const target = document.getElementById(id);
-    if (!target || !section.contains(target)) return;
-    review.open = true;
-    if (target === passage || target === question) target.open = true;
-  }
-  openDeepLink();
-  window.addEventListener("hashchange", openDeepLink);
-  document.querySelectorAll('a[href="#model-review"]').forEach((link) => {
-    link.addEventListener("click", () => {
-      review.open = true;
-    });
-  });
-  function revealSource() {
-    passage.open = true;
-    passage.querySelector("summary").focus();
-  }
-
-  section.querySelectorAll(".challenge-citation").forEach((citation) => {
-    citation.addEventListener("click", revealSource);
-  });
-
-  try {
-    const previous = sessionStorage.getItem(storageKey);
-    const choice = Array.from(choices).find(
-      (option) => option.value === previous,
-    );
-    if (choice) {
-      choice.checked = true;
-      question.open = true;
-      saved.hidden = false;
-    }
-  } catch {
-    // The native controls work when storage is disabled.
-  }
-
-  choices.forEach((choice) => {
-    choice.addEventListener("change", () => {
-      try {
-        sessionStorage.setItem(storageKey, choice.value);
-        saved.hidden = false;
-      } catch {
-        saved.hidden = true;
-      }
-    });
-  });
-})();
-
 (() => {
   const tabsRoot = document.querySelector("[data-capabilities] .feature-tabs");
   const tabs = Array.from(tabsRoot.querySelectorAll("a[href^='#']"));
@@ -400,7 +414,6 @@
   display.dataset.enhanced = "";
   display.classList.add("feat-present");
 })();
-
 document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const figure = document.getElementById(button.getAttribute("aria-controls"));
   const link = figure.querySelector("[data-zoom]");

@@ -1,68 +1,117 @@
 import { expect, test } from "@playwright/test";
 
-test("visitors can explore the platform before opening the workspace", async ({
+test("visitors can use the embedded research workspace before opening their portfolio", async ({
   page,
 }) => {
   const apiRequests: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) {
+    if (new URL(request.url()).pathname.startsWith("/api/"))
       apiRequests.push(request.url());
-    }
   });
-
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-
-  const tour = page.locator("#product-tour");
-  const filing = tour.getByRole("button", { name: "Filing", exact: true });
-  const model = tour.getByRole("button", { name: "Model", exact: true });
-  const allocation = tour.getByRole("button", {
-    name: "Next €500",
-    exact: true,
+  const shell = page.getByRole("region", {
+    name: "Example Portfolio workspace",
   });
-  const next = tour.getByRole("button", { name: "Next action" });
-  const enlarge = tour.getByRole("link", { name: "Enlarge product screen" });
+  const nav = shell.getByRole("navigation", {
+    name: "Example workspace navigation",
+  });
+  await expect(
+    shell.getByRole("heading", { name: "Earnings inbox" }),
+  ).toBeVisible();
+  await expect(shell.getByText("345M", { exact: true })).toBeVisible();
+  await expect(
+    shell.getByRole("button", { name: /(?:play|pause|skip|next action)/i }),
+  ).toHaveCount(0);
+  await shell.getByRole("link", { name: "Open proposal" }).click();
+  await expect(nav.getByRole("link", { name: "Modeling" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    shell.getByRole("heading", { name: "Model review" }),
+  ).toBeVisible();
+  await expect(shell.getByText("6.5%", { exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Universe" }).click();
+  await shell
+    .locator("#desk-universe")
+    .getByRole("link", { name: /Booking Holdings/ })
+    .click();
+  await expect(
+    shell.getByRole("heading", { name: "Company Explorer" }),
+  ).toBeVisible();
+  await nav.getByRole("link", { name: "Portfolio", exact: true }).click();
+  await expect(
+    shell.getByRole("heading", { name: "Next contribution" }),
+  ).toBeVisible();
+  await nav.getByRole("link", { name: "Research", exact: true }).click();
+  await expect(
+    shell.getByRole("heading", { name: "Earnings inbox" }),
+  ).toBeVisible();
+  expect(apiRequests).toEqual([]);
+  await page.getByRole("link", { name: "Open workspace" }).first().click();
+  await expect(page).toHaveURL(/\/portfolio$/);
+});
 
-  await expect(filing).toHaveAttribute("aria-pressed", "true");
-  await expect(enlarge).toHaveAttribute("href", "/landing/tour-model.webp");
-  await next.click();
-  await expect(model).toHaveAttribute("aria-pressed", "true");
-  await expect(enlarge).toHaveAttribute(
+test("Booking's reported room nights lead to different model revisions and contribution plans", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#booking-workflow");
+  const flow = page.locator("#booking-workflow");
+  const steps = flow.getByRole("navigation");
+  const evidence = flow.locator("#booking-evidence");
+  await expect(evidence).toContainText("345M");
+  await expect(evidence).toContainText("6.7%");
+  await expect(
+    evidence.getByRole("link", { name: /earnings release/i }),
+  ).toHaveAttribute("href", /bookingholdings\.com\/.*Q3-26/);
+  await steps.locator('a[href="#booking-review"]').click();
+  await expect(flow.locator("#booking-review")).toBeInViewport();
+  await expect(flow.locator("#booking-review")).toContainText("4.5%");
+  await expect(flow.locator("#booking-review")).toContainText("6.5%");
+  const decision = steps.locator('a[href="#booking-plan"]');
+  await decision.focus();
+  await decision.press("Enter");
+  const plan = flow.locator("#booking-plan");
+  const original = plan.locator('[data-bk-case="prior"]');
+  const accepted = plan.locator('[data-bk-case="accept"]');
+  const challenged = plan.locator('[data-bk-case="challenge"]');
+  await expect(original).toBeVisible();
+  await expect(original).toContainText("$127.57");
+  await expect(challenged).toBeHidden();
+  await plan.getByRole("radio", { name: /Accept revision/i }).check();
+  await expect(original).toBeHidden();
+  await expect(accepted).toBeVisible();
+  await expect(accepted).toContainText("$138.78");
+  await expect(accepted).toContainText("€250");
+  await plan.getByRole("radio", { name: /Challenge assumption/i }).check();
+  await expect(accepted).toBeHidden();
+  await expect(challenged).toBeVisible();
+  await expect(challenged).toContainText("$133.08");
+  await expect(challenged).toContainText(/hold €500/i);
+  await plan.locator("summary").click();
+  await expect(plan.locator("details[open]")).toContainText("$122");
+  const nav = page.getByRole("navigation", {
+    name: "Example workspace navigation",
+  });
+  await nav.getByRole("link", { name: "Portfolio", exact: true }).click();
+  await expect(page.locator("#desk-portfolio")).toContainText(
+    /keep the €500 in reserve/i,
+  );
+  const history = page.locator("#case-study");
+  await history.locator("summary").click();
+  await expect(
+    history.getByRole("link", { name: /FY2025 results/ }),
+  ).toHaveAttribute("href", /^https:\/\/www\.bookingholdings\.com\//);
+  await expect(history.getByRole("link", { name: /EDGAR/ })).toHaveAttribute(
     "href",
-    "/landing/tour-model-detail.webp",
+    /^https:\/\/www\.sec\.gov\//,
   );
-  await expect(tour).toContainText("14.8%");
-  await allocation.focus();
-  await allocation.press("Enter");
-  await expect(allocation).toHaveAttribute("aria-pressed", "true");
-  await expect(filing).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
-  const allocationCapture = "/landing/tour-execution.webp";
-  await expect(enlarge).toHaveAttribute("href", allocationCapture);
-  await enlarge.click();
-  const enlarged = page.getByRole("dialog");
-  await expect(enlarged).toBeVisible();
-  await expect(enlarged.getByRole("img")).toHaveJSProperty(
-    "src",
-    new URL(allocationCapture, page.url()).href,
-  );
-  await expect
-    .poll(() =>
-      enlarged
-        .getByRole("img")
-        .evaluate((image: HTMLImageElement) => image.naturalWidth),
-    )
-    .toBeGreaterThan(0);
-  const actualSize = enlarged.getByRole("button", { name: "Actual size" });
-  await actualSize.click();
-  await expect(enlarged.locator(".viewer-size")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.keyboard.press("Escape");
-  await expect(enlarged).toHaveCount(0);
-  await expect(enlarge).toBeFocused();
+});
+
+test("visitors can inspect the real product screens", async ({ page }) => {
+  await page.goto("/");
   await page.getByRole("link", { name: "Platform", exact: true }).click();
   const platform = page.locator("#platform");
   const scoring = platform.getByRole("tab", { name: "Company scoring" });
@@ -104,148 +153,75 @@ test("visitors can explore the platform before opening the workspace", async ({
   await platform.getByRole("tab", { name: "Model workflow" }).click();
   await expect(featurePanel).toContainText("18.5%");
 
-  expect(apiRequests).toEqual([]);
-
-  await page.getByRole("link", { name: "Open workspace" }).first().click();
-  await expect(page).toHaveURL(/\/portfolio$/);
+  const enlarge = featurePanel.getByRole("link", { name: /Enlarge/ });
+  await enlarge.click();
+  const enlarged = page.getByRole("dialog");
+  await expect(enlarged).toBeVisible();
+  await expect
+    .poll(() =>
+      enlarged
+        .getByRole("img")
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await enlarged.getByRole("button", { name: "Actual size" }).click();
+  await expect(enlarged.locator(".viewer-size")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(enlarged).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
 });
 
-test("the model workflow follows the reader and compares two investors on the same evidence", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  const compare = page.getByRole("link", {
-    name: "Compare two investors",
-    exact: true,
-  });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Agents that know your thesis.",
-  );
-  await expect(page.locator("#product-tour")).toContainText(
-    "Since your last contribution",
-  );
-  await compare.click();
-  const flow = page.locator("#model-flow");
-  const controls = flow.getByRole("navigation", { name: "Model workflow" });
-  const first = controls.locator('a[href="#flow-models"]');
-  const last = controls.locator('a[href="#flow-values"]');
-
-  await last.focus();
-  await last.press("Enter");
-  await expect(last).toHaveAttribute("aria-current", "step");
-  const comparison = flow.locator("#flow-values");
-  await expect(comparison).toBeInViewport();
-  await expect(comparison).toContainText("€115");
-  await expect(comparison).toContainText("€83");
-  await comparison.locator("summary").click();
-  await expect(comparison.locator("details[open]")).toContainText("€95");
-  await expect(comparison).toContainText("Add in stages");
-  await expect(comparison).toContainText("Wait");
-
-  // A reader may revisit the source evidence directly, without using the nav.
-  const signals = flow.locator("#flow-signals");
-  await signals.evaluate((stage) => stage.scrollIntoView({ block: "start" }));
-  await expect(controls.locator('a[href="#flow-signals"]')).toHaveAttribute(
-    "aria-current",
-    "step",
-  );
-  await first.click();
-  await expect(first).toHaveAttribute("aria-current", "step");
-});
-
-test("visitors can challenge a margin assumption and inspect the record of their decision", async ({
-  page,
-}) => {
-  const requests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) {
-      requests.push(request.url());
-    }
-  });
-  await page.goto("/");
-  await page
-    .getByRole("link", { name: "Review what changed", exact: true })
-    .click();
-  const review = page.locator("#model-review");
-  await expect(review.locator(".review-disclosure")).toHaveAttribute(
-    "open",
-    "",
-  );
-  const question = review.locator("#challenge-question summary");
-  await expect(question).toHaveText(
-    "What if margin pressure lasts just two quarters?",
-  );
-  await question.focus();
-  await question.press("Enter");
-  await expect(review.getByText("16.5%", { exact: true })).toBeVisible();
-  const requestRecovery = review.getByRole("radio", {
-    name: "Request a recovery scenario",
-  });
-  await requestRecovery.check();
-  const memory = review.locator("#challenge-memory");
-  const recovery = memory.getByRole("heading", {
-    name: "Recovery scenario requested.",
-  });
-  await expect(recovery).toBeVisible();
-  await expect(memory.getByText(/Keep the accepted 20.5%/)).toBeVisible();
-  await page.reload();
-  await expect(requestRecovery).toBeChecked();
-  const accept = review.getByRole("radio", {
-    name: "Accept the year-one revision",
-  });
-  await accept.check();
-  await expect(
-    memory.getByRole("heading", { name: "18.5% accepted for year one." }),
-  ).toBeVisible();
-  await expect(memory.getByText(/14.8%/)).toBeVisible();
-  await expect(recovery).toBeHidden();
-  await memory.getByRole("link", { name: /shareholder letter/ }).click();
-  await expect(review.locator("#challenge-passage")).toHaveAttribute(
-    "open",
-    "",
-  );
-
-  await page.locator('a[href="#case-study"]').first().click();
-  const evidence = page.locator("#case-study");
-  await expect(evidence).toContainText(/Booking/i);
-  await evidence
-    .getByText("Inspect the source figures and the next review", {
-      exact: true,
-    })
-    .click();
-  await expect(
-    evidence.getByRole("link", { name: /FY2025 results/ }),
-  ).toBeVisible();
-  await expect(evidence.getByRole("link", { name: /EDGAR/ })).toBeVisible();
-  const sources = await evidence
-    .getByRole("link")
-    .evaluateAll((anchors) =>
-      anchors.map(
-        (anchor) => new URL((anchor as HTMLAnchorElement).href).origin,
-      ),
-    );
-  expect(new Set(sources)).toEqual(
-    new Set(["https://www.bookingholdings.com", "https://www.sec.gov"]),
-  );
-  expect(requests).toEqual([]);
-});
-
-test("landing respects the workspace appearance and motion preferences", async ({
+test("landing respects workspace appearance and reduced motion", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  await page.addInitScript(() => {
-    localStorage.setItem("personal-universe-theme", "dark");
-  });
+  await page.addInitScript(() =>
+    localStorage.setItem("personal-universe-theme", "dark"),
+  );
   await page.goto("/");
-  const document = page.locator("html");
-  await expect(document).toHaveAttribute("data-theme", "dark");
-  await expect(document).toHaveAttribute("data-motion", "paused");
-  await page.getByRole("button", { name: "Play motion" }).click();
-  await expect(document).toHaveAttribute("data-motion", "playing");
-  await page.getByRole("button", { name: "Pause motion" }).click();
-  await expect(document).toHaveAttribute("data-motion", "paused");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page
+    .getByRole("combobox", { name: "Appearance" })
+    .selectOption("light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect
+    .poll(() =>
+      page
+        .locator("#product-tour")
+        .evaluate((hero) => hero.getAnimations({ subtree: true }).length),
+    )
+    .toBe(0);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the embedded model and Booking decisions remain readable and interactive", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const shell = page.getByRole("region", {
+      name: "Example Portfolio workspace",
+    });
+    await shell.getByRole("link", { name: "Open proposal" }).click();
+    await expect(
+      shell.getByRole("heading", { name: "Model review" }),
+    ).toBeVisible();
+    await expect(
+      shell.getByRole("heading", { name: "Earnings inbox" }),
+    ).toBeHidden();
+    await page.locator('#booking-workflow a[href="#booking-plan"]').click();
+    const plan = page.locator("#booking-plan");
+    await plan.getByRole("radio", { name: /Challenge assumption/i }).check();
+    await expect(plan.locator('[data-bk-case="challenge"]')).toBeVisible();
+    await plan.getByRole("radio", { name: /Accept revision/i }).check();
+    await expect(plan.locator('[data-bk-case="accept"]')).toBeVisible();
+    await expect(plan.locator('[data-bk-case="challenge"]')).toBeHidden();
+    await plan.locator("summary").click();
+    await expect(plan.locator("details[open]")).toContainText("$122");
+  });
 });
 
 test("company finder resolves canonical companies and preserves company context", async ({

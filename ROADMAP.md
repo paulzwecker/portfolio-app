@@ -1,10 +1,10 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` illustrates how investors’ philosophies and
-cash-flow assumptions lead to different fair values for one fictional
-holding. The scrollable comparison links disclosures, news and prices to
-the review and the next decision. Visitors can also explore the Portfolio
-interface and inspect a documented Booking model revision. The signed-in
+The landing page at `/` embeds a public demonstration of the Portfolio
+workspace. Booking's reported room nights lead to an illustrative
+investment-thesis review, investor counterproposal, updated fair value
+and a staged contribution or a decision to wait. The documented Booking
+capital-spending revision is available separately. The signed-in
 workspace remains at `/portfolio`. Verify both entry points after release.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
