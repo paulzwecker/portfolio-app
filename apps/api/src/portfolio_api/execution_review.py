@@ -18,10 +18,14 @@ from portfolio_api.domain.models import (
     Company,
     ConsensusEstimateObservation,
     EarningsReleaseDraft,
+    ExecutionChallenge,
     ExecutionPace,
     FinancialModel,
     FxObservation,
     HoldingPosition,
+    InvestmentThesisClaim,
+    InvestmentThesisEvidence,
+    InvestmentThesisRevision,
     Listing,
     MarketDataBatch,
     PortfolioActivityCapture,
@@ -36,6 +40,7 @@ from portfolio_api.domain.models import (
     ScoreAssessment,
     Security,
 )
+from portfolio_api.execution_challenge_thesis import CHALLENGE_SOURCE, THESIS_STREAM
 from portfolio_api.execution_pace import METHODOLOGY_VERSION, preview_portfolio_execution_pace
 from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import CloseQuotes, paired_close_quotes
@@ -144,11 +149,54 @@ class ReviewBasis:
     target_id: UUID | None
     close: CloseQuotes | None
     fingerprint: str
+    thesis_revision_ids: tuple[UUID, ...] = ()
 
 
 def _fingerprint(value: object) -> str:
     normalized = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _execution_thesis_revisions(
+    db: Session, company_ids: set[UUID], at: datetime
+) -> tuple[UUID, ...]:
+    revision = InvestmentThesisRevision
+    # A withdrawal or security-scoped revision can supersede the company stream.
+    # Choose the canonical head before filtering for an eligible accepted finding.
+    heads = (
+        select(
+            revision.id,
+            func.row_number()
+            .over(partition_by=revision.company_id, order_by=revision.revision_number.desc())
+            .label("latest"),
+        )
+        .where(
+            revision.company_id.in_(company_ids),
+            revision.stream_key == THESIS_STREAM,
+            revision.recorded_at <= at,
+            revision.observed_at <= at,
+        )
+        .subquery()
+    )
+    return tuple(
+        db.scalars(
+            select(revision.id)
+            .join(heads, heads.c.id == revision.id)
+            .where(
+                heads.c.latest == 1,
+                revision.security_id.is_(None),
+                revision.status == "PUBLISHED",
+                revision.source_id == CHALLENGE_SOURCE,
+                select(ExecutionChallenge.id)
+                .where(
+                    ExecutionChallenge.accepted_thesis_revision_id == revision.id,
+                    ExecutionChallenge.company_id == revision.company_id,
+                )
+                .exists(),
+            )
+            .order_by(revision.id)
+        )
+    )
 
 
 def current_review_basis(
@@ -166,13 +214,25 @@ def current_review_basis(
         else None
     )
     positions = db.execute(
-        select(Listing.id, Security.company_id)
+        select(Listing.id, Security.company_id, Security.security_type, HoldingPosition.quantity)
         .join(Security, Listing.security_id == Security.id)
         .join(HoldingPosition, HoldingPosition.listing_id == Listing.id)
         .where(HoldingPosition.snapshot_id == (snapshot.id if snapshot else None))
         .order_by(Listing.id)
     ).all()
     company_ids = {row.company_id for row in positions if row.company_id is not None}
+    thesis_revision_ids = _execution_thesis_revisions(
+        db,
+        {
+            row.company_id
+            for row in positions
+            if row.company_id is not None
+            and row.security_type in PUBLIC_EQUITIES
+            and row.quantity is not None
+            and row.quantity > 0
+        },
+        at,
+    )
     listings = {row.id for row in positions}
     models = db.execute(
         select(FinancialModel.id, FinancialModel.current_revision_id)
@@ -267,12 +327,15 @@ def current_review_basis(
         "definitions": [d.id for d in q._score_definition_rows(db, current_only=True, as_of=at)],
         "sources": tuple(newest_sources),
     }
+    if thesis_revision_ids:
+        basis["accepted_execution_challenges"] = thesis_revision_ids
     return ReviewBasis(
         session_day,
         snapshot.id if snapshot else None,
         target.id if target else None,
         close,
         _fingerprint(basis),
+        thesis_revision_ids,
     )
 
 
@@ -350,11 +413,39 @@ def _close_blocker(overview: s.PortfolioOverview, basis: ReviewBasis) -> str | N
 
 
 def _add_company_evidence(
-    db: Session, overview: s.PortfolioOverview, rows: list[ExecutionReviewRow], at: datetime
+    db: Session,
+    overview: s.PortfolioOverview,
+    rows: list[ExecutionReviewRow],
+    at: datetime,
+    thesis_revision_ids: tuple[UUID, ...],
 ) -> None:
     row_by_id = {row.company_id: row for row in rows if row.allowed_paces}
     if not row_by_id:
         return
+    thesis = InvestmentThesisRevision
+    claim = InvestmentThesisClaim
+    receipt = InvestmentThesisEvidence
+    if thesis_revision_ids:
+        for accepted, statement in db.execute(
+            select(thesis, claim.statement)
+            .join(claim, claim.revision_id == thesis.id)
+            .join(receipt, receipt.claim_id == claim.id)
+            .where(
+                thesis.id.in_(thesis_revision_ids),
+                thesis.company_id.in_(row_by_id),
+                receipt.external_identifier == thesis.external_revision_id,
+                receipt.source_name == "Execution challenge review",
+            )
+        ):
+            row_by_id[accepted.company_id].evidence.append(
+                ExecutionEvidence(
+                    key="accepted_thesis",
+                    label="Accepted thesis finding",
+                    detail=statement[:600],
+                    record_id=accepted.id,
+                    recorded_at=accepted.recorded_at,
+                )
+            )
     companies = list(db.scalars(select(Company).where(Company.id.in_(row_by_id))))
     definitions = q._score_definition_rows(db, current_only=True, as_of=at)
     scores = q._latest_scores(db, companies, definitions, as_of=at)
@@ -574,7 +665,7 @@ def prepare_execution_review(
                     )
                 )
         rows.append(row)
-    _add_company_evidence(db, overview, rows, at)
+    _add_company_evidence(db, overview, rows, at, basis.thesis_revision_ids)
     rows.sort(key=lambda row: (row.ticker, str(row.company_id)))
     return ExecutionReviewResult(
         market_session=basis.market_session,

@@ -2398,6 +2398,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/execution-challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Execution Challenges */
+        get: operations["get_execution_challenges_v1_portfolios__portfolio_id__execution_challenges_get"];
+        put?: never;
+        /** Request Execution Challenge */
+        post: operations["request_execution_challenge_v1_portfolios__portfolio_id__execution_challenges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/execution-challenges/{challenge_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Execution Challenge */
+        post: operations["decide_execution_challenge_v1_portfolios__portfolio_id__execution_challenges__challenge_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/gain-history": {
         parameters: {
             query?: never;
@@ -4170,6 +4205,73 @@ export interface components {
              */
             valuation_status: "VALUED" | "FX_UNAVAILABLE" | "BALANCE_UNAVAILABLE";
         };
+        /** @enum {string} */
+        ChallengeAction: "ACCEPT" | "REJECT";
+        /** ChallengeDecisionRead */
+        ChallengeDecisionRead: {
+            action: components["schemas"]["ChallengeAction"];
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Note */
+            note?: string | null;
+            /** Reviewer Id */
+            reviewer_id: string;
+            /** Thesis Revision Id */
+            thesis_revision_id: string | null;
+        };
+        /** ChallengeDecisionRequest */
+        ChallengeDecisionRequest: {
+            action: components["schemas"]["ChallengeAction"];
+            /** Note */
+            note?: string | null;
+        };
+        /** ChallengeEvidenceRead */
+        ChallengeEvidenceRead: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Published At */
+            published_at: string | null;
+            /** Recorded At */
+            recorded_at: string | null;
+            relationship: components["schemas"]["SourceRelationship"];
+            /** Source Url */
+            source_url: string | null;
+        };
+        /** ChallengeFindingRead */
+        ChallengeFindingRead: {
+            /** Evidence */
+            evidence: components["schemas"]["ChallengeEvidenceRead"][];
+            outcome: components["schemas"]["ChallengeOutcome"];
+            proposal: components["schemas"]["ChallengeProposalRead"] | null;
+            /** Provider Model */
+            provider_model: string | null;
+            /** Summary */
+            summary: string;
+        };
+        /** @enum {string} */
+        ChallengeOutcome: "VIEW_HOLDS" | "INCONCLUSIVE" | "PROPOSED_UPDATE";
+        /** ChallengeProposalRead */
+        ChallengeProposalRead: {
+            /** Claim Key */
+            claim_key?: string | null;
+            /** Previous Statement */
+            previous_statement: string | null;
+            /** Rationale */
+            rationale: string;
+            /** Statement */
+            statement: string;
+            /** Uncertainty */
+            uncertainty?: string | null;
+        };
+        /** @enum {string} */
+        ChallengeStatus: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED";
         /** CheckResult */
         CheckResult: {
             /** Listing */
@@ -6451,6 +6553,83 @@ export interface components {
             pace: components["schemas"]["ExecutionPace"];
             /** Rationale */
             rationale: string;
+        };
+        /** ExecutionChallengeRead */
+        ExecutionChallengeRead: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            decision: components["schemas"]["ChallengeDecisionRead"] | null;
+            /** Error Message */
+            error_message: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Market Session
+             * Format: date
+             */
+            market_session: string;
+            original_pace: components["schemas"]["ExecutionPace"];
+            /** Original Rationale */
+            original_rationale: string;
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Question */
+            question: string;
+            result: components["schemas"]["ChallengeFindingRead"] | null;
+            /** Retryable */
+            retryable: boolean;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            status: components["schemas"]["ChallengeStatus"];
+            /** Ticker */
+            ticker: string;
+        };
+        /** ExecutionChallengeRequest */
+        ExecutionChallengeRequest: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Question */
+            question: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /** ExecutionChallengesRead */
+        ExecutionChallengesRead: {
+            /** Acceptance Enabled */
+            acceptance_enabled: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Items */
+            items: components["schemas"]["ExecutionChallengeRead"][];
         };
         /** ExecutionEvidence */
         ExecutionEvidence: {
@@ -17163,6 +17342,8 @@ export interface components {
          * @enum {string}
          */
         SourceDocumentType: "10-K" | "10-Q" | "8-K" | "20-F" | "6-K" | "ANNUAL_REPORT" | "EARNINGS_RELEASE" | "OTHER";
+        /** @enum {string} */
+        SourceRelationship: "SUPPORTS" | "CONTRADICTS" | "CONTEXT";
         /** SourceScenarioInput */
         SourceScenarioInput: {
             /** Cells */
@@ -22884,6 +23065,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_challenges_v1_portfolios__portfolio_id__execution_challenges_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+                company_id?: string | null;
+                challenge_id?: string | null;
+            };
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionChallengesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_execution_challenge_v1_portfolios__portfolio_id__execution_challenges_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionChallengeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_execution_challenge_v1_portfolios__portfolio_id__execution_challenges__challenge_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallengeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionChallengeRead"];
                 };
             };
             /** @description Validation Error */

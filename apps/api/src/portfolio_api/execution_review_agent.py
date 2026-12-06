@@ -55,9 +55,9 @@ def _case(row: ExecutionReviewRow) -> dict[str, object]:
     }
 
 
-def _recommend(
-    settings: Settings, rows: tuple[ExecutionReviewRow, ...]
-) -> tuple[str, ExecutionAgentBatch]:
+def request_execution_agent(
+    settings: Settings, instructions: str, data: dict[str, object]
+) -> tuple[str, str]:
     if settings.execution_review_api_key is None or settings.execution_review_model is None:
         raise ValueError("Execution review provider is unavailable")
     request = Request(
@@ -69,10 +69,10 @@ def _recommend(
                 "max_completion_tokens": 4000,
                 "response_format": {"type": "json_object"},
                 "messages": [
-                    {"role": "system", "content": _INSTRUCTIONS},
+                    {"role": "system", "content": instructions},
                     {
                         "role": "user",
-                        "content": json.dumps({"cases": [_case(row) for row in rows]}, default=str),
+                        "content": json.dumps(data, default=str),
                     },
                 ],
             }
@@ -94,7 +94,19 @@ def _recommend(
         or len(model) > 160
     ):
         raise ValueError("Incomplete execution review response")
-    return model, ExecutionAgentBatch.model_validate_json(choice["message"]["content"])
+    content = choice["message"]["content"]
+    if not isinstance(content, str):
+        raise ValueError("Incomplete execution review response")
+    return model, content
+
+
+def _recommend(
+    settings: Settings, rows: tuple[ExecutionReviewRow, ...]
+) -> tuple[str, ExecutionAgentBatch]:
+    model, content = request_execution_agent(
+        settings, _INSTRUCTIONS, {"cases": [_case(row) for row in rows]}
+    )
+    return model, ExecutionAgentBatch.model_validate_json(content)
 
 
 def apply_agent_batch(

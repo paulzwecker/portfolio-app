@@ -35,6 +35,7 @@ from portfolio_api import earnings_expectations as expectations
 from portfolio_api import earnings_inbox as earnings
 from portfolio_api import earnings_release_review as release_review
 from portfolio_api import (
+    execution_challenges,
     holding_confirmations,
     investor_agents,
     model_narrative,
@@ -56,6 +57,8 @@ from portfolio_api.data_universe_public_evidence import filing_html_text
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import (
     ACTIVITY_WRITE_OPERATION,
+    EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION,
+    EXECUTION_CHALLENGE_WRITE_OPERATION,
     EXECUTION_REVIEW_WRITE_OPERATION,
     HOLDINGS_CONFIRMATION_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
@@ -2530,6 +2533,79 @@ def request_execution_review(
 ) -> ExecutionReviewRead:
     return execution_review_read(
         db, cast(Settings, request.app.state.settings), portfolio_id, request_run=True
+    )
+
+
+@router.get("/portfolios/{portfolio_id}/execution-challenges")
+def get_execution_challenges(
+    portfolio_id: UUID,
+    request: Request,
+    db: LedgerDb,
+    run_id: UUID | None = None,
+    company_id: UUID | None = None,
+    challenge_id: UUID | None = None,
+) -> execution_challenges.ExecutionChallengesRead:
+    return execution_challenges.list_execution_challenges(
+        db,
+        cast(Settings, request.app.state.settings),
+        portfolio_id,
+        run_id=run_id,
+        company_id=company_id,
+        challenge_id=challenge_id,
+    )
+
+
+def execution_challenge_session(
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[Session]:
+    if not execution_challenges.execution_challenges_enabled(
+        cast(Settings, request.app.state.settings)
+    ):
+        raise HTTPException(503, "Execution challenges are not configured.")
+    yield from _investor_analysis_session(request, EXECUTION_CHALLENGE_WRITE_OPERATION)
+
+
+@router.post("/portfolios/{portfolio_id}/execution-challenges", status_code=202)
+def request_execution_challenge(
+    portfolio_id: UUID,
+    value: execution_challenges.ExecutionChallengeRequest,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: Annotated[Session, Depends(execution_challenge_session, scope="function")],
+) -> execution_challenges.ExecutionChallengeRead:
+    return execution_challenges.request_execution_challenge(db, portfolio_id, value, reviewer_id)
+
+
+def execution_challenge_decision_session(
+    request: Request,
+    value: execution_challenges.ChallengeDecisionRequest,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[tuple[Session, execution_challenges.ChallengeDecisionRequest]]:
+    settings = cast(Settings, request.app.state.settings)
+    if not execution_challenges.execution_challenges_enabled(settings):
+        raise HTTPException(503, "Execution challenges are not configured.")
+    operation = EXECUTION_CHALLENGE_WRITE_OPERATION
+    if value.action == "ACCEPT":
+        if not execution_challenges.thesis_acceptance_enabled(settings):
+            raise HTTPException(403, "Thesis publication requires separate owner authorization.")
+        operation = EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION
+    with contextmanager(_investor_analysis_session)(request, operation) as db:
+        yield db, value
+
+
+@router.post("/portfolios/{portfolio_id}/execution-challenges/{challenge_id}/decision")
+def decide_execution_challenge(
+    portfolio_id: UUID,
+    challenge_id: UUID,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    decision: Annotated[
+        tuple[Session, execution_challenges.ChallengeDecisionRequest],
+        Depends(execution_challenge_decision_session, scope="function"),
+    ],
+) -> execution_challenges.ExecutionChallengeRead:
+    db, value = decision
+    return execution_challenges.decide_execution_challenge(
+        db, portfolio_id, challenge_id, value, reviewer_id
     )
 
 

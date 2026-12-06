@@ -38,6 +38,8 @@ _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
 INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
 EXECUTION_REVIEW_WRITE_OPERATION = "execution_review"
+EXECUTION_CHALLENGE_WRITE_OPERATION = "execution_challenge"
+EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION = "execution_challenge_decision"
 HOLDINGS_CONFIRMATION_WRITE_OPERATION = "reviewer_holdings_confirmation"
 ACTIVITY_WRITE_OPERATION = "reviewer_portfolio_activity"
 CLOUD_MARKET_WRITE_OPERATION = "cloud_tracked_market_ingestion"
@@ -166,6 +168,42 @@ def _write_permission_scope(
             "portfolios": frozenset({"SELECT"}),
             "execution_review_runs": frozenset({"SELECT", "INSERT", "UPDATE"}),
         }
+    if operation in {
+        EXECUTION_CHALLENGE_WRITE_OPERATION,
+        EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION,
+    }:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Execution challenges require application scope."
+            )
+        permissions = {
+            name: frozenset({"SELECT"})
+            for name in (
+                "portfolios",
+                "companies",
+                "company_provider_identifiers",
+                "securities",
+                "execution_review_runs",
+                "investment_thesis_revisions",
+                "investment_thesis_claims",
+                "investment_thesis_evidence",
+                "source_documents",
+                "reported_fundamental_observations",
+                "filing_inspections",
+                "external_raw_payloads",
+            )
+        }
+        permissions["execution_challenges"] = frozenset({"SELECT", "INSERT", "UPDATE"})
+        if operation == EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION:
+            # The canonical thesis publisher locks the issuer and appends a revision.
+            permissions["companies"] = frozenset({"SELECT", "UPDATE"})
+            for table in (
+                "investment_thesis_revisions",
+                "investment_thesis_claims",
+                "investment_thesis_evidence",
+            ):
+                permissions[table] = frozenset({"SELECT", "INSERT"})
+        return permissions
     if operation == "reviewer_model_narrative":
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
@@ -943,12 +981,25 @@ def validate_database_write_target(
             and operation == EXECUTION_REVIEW_WRITE_OPERATION
             and settings.execution_review_configured
         )
+        scoped_execution_challenge = (
+            settings.app_env == "production"
+            and operation_kind == "application"
+            and settings.execution_challenge_configured
+            and (
+                operation == EXECUTION_CHALLENGE_WRITE_OPERATION
+                or (
+                    operation == EXECUTION_CHALLENGE_DECISION_WRITE_OPERATION
+                    and settings.execution_challenge_acceptance_enabled
+                )
+            )
+        )
         if not (
             settings.database_production_writes_authorized
             or scoped_review
             or scoped_reviewer_publication
             or scheduled_drafts
             or scoped_execution_review
+            or scoped_execution_challenge
         ):
             raise DatabaseWriteTargetError(
                 "production_write_not_authorized",

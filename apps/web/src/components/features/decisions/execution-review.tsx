@@ -1,38 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, RefreshCw } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { PendingOrError } from "@/components/app/empty-state";
 import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
+import { dateTime, formatPercent, marketDate } from "@/lib/display";
 import {
-  dateTime,
-  formatPercent,
-  marketDate,
-  statusLabel,
-} from "@/lib/display";
-import {
+  executionReviewPaceLabel,
   isExecutionReview,
   type ExecutionReview,
   type ExecutionReviewRow,
 } from "@/lib/execution-review";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "@/components/features/portfolio/portfolio-table";
+import { ExecutionChallengeDrawer } from "./execution-challenge-drawer";
 
-const executionHref = "/portfolio#decision-execution";
-const paceLabels: Record<string, string> = {
-  SMALL_LADDER: "Small staged additions",
-  LADDER: "Add in stages",
-  SLOW_LIMIT: "Add slowly at a limit",
-  WAIT_LIMIT: "Wait for a limit",
-  NORMAL_BUILD: "Build at normal pace",
-};
-
-function paceLabel(pace: string) {
-  return paceLabels[pace] ?? statusLabel(pace);
-}
-
+const executionHash = "#decision-execution";
+const executionRunParam = "executionRun";
+const executionCompanyParam = "executionCompany";
+const executionChallengeParam = "executionChallenge";
 function weight(value: string | null) {
   return formatPercent(value, 2, "Unavailable");
 }
@@ -50,8 +44,29 @@ function reviewPath(portfolioId: string) {
   return `portfolios/${portfolioId}/agents/execution-review`;
 }
 
+function executionHref(
+  portfolioId: string,
+  runId?: string,
+  companyId?: string,
+) {
+  const query = new URLSearchParams({ portfolio: portfolioId });
+  if (runId) query.set(executionRunParam, runId);
+  if (companyId) query.set(executionCompanyParam, companyId);
+  return `/portfolio?${query}${executionHash}`;
+}
+
+function selectReview(runId: string | null) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(executionRunParam);
+  url.searchParams.delete(executionCompanyParam);
+  url.searchParams.delete(executionChallengeParam);
+  if (runId) url.searchParams.set(executionRunParam, runId);
+  window.history.replaceState(null, "", url);
+}
+
 function rowStatus(row: ExecutionReviewRow) {
-  if (row.recommendation) return paceLabel(row.recommendation.pace);
+  if (row.recommendation)
+    return executionReviewPaceLabel(row.recommendation.pace);
   if (row.target_weight === null) return "Needs target";
   return row.baseline_pace ? "Awaiting agent review" : "Needs review";
 }
@@ -77,8 +92,22 @@ function stateMessage(review: ExecutionReview) {
   }
 }
 
+const urgencyDisplay = {
+  HIGH: { label: "High urgency", order: "3" },
+  STANDARD: { label: "Standard", order: "2" },
+  WATCH: { label: "Watch", order: "1" },
+  REVIEW: { label: "Needs review", order: "0" },
+};
+
+function urgencyLabel(row: ExecutionReviewRow) {
+  return urgencyDisplay[row.urgency ?? "REVIEW"].label;
+}
+
+function urgencyOrder(row: ExecutionReviewRow) {
+  return urgencyDisplay[row.urgency ?? "REVIEW"].order;
+}
+
 function PriorityStatus({ row }: { row: ExecutionReviewRow }) {
-  if (!row.urgency) return null;
   return (
     <StatusIndicator
       tone={
@@ -88,13 +117,7 @@ function PriorityStatus({ row }: { row: ExecutionReviewRow }) {
             ? "info"
             : "neutral"
       }
-      label={
-        row.urgency === "HIGH"
-          ? "High urgency"
-          : row.urgency === "STANDARD"
-            ? "Standard"
-            : "Watch"
-      }
+      label={urgencyLabel(row)}
       className="shrink-0"
     />
   );
@@ -129,7 +152,7 @@ export function ExecutionPriorities({ portfolioId }: { portfolioId: string }) {
           )}
         </div>
         <Link
-          href={executionHref}
+          href={executionHref(portfolioId)}
           className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-primary hover:underline focus-visible:outline-ring"
         >
           View execution <ArrowRight className="size-4" aria-hidden="true" />
@@ -140,7 +163,11 @@ export function ExecutionPriorities({ portfolioId }: { portfolioId: string }) {
           {rows.map((row) => (
             <li key={row.company_id}>
               <Link
-                href={`/portfolio?executionCompany=${row.company_id}#decision-execution`}
+                href={executionHref(
+                  portfolioId,
+                  data?.current?.id,
+                  row.company_id,
+                )}
                 className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-accent/50 focus-visible:outline-ring sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] sm:px-5"
               >
                 <span className="min-w-0 break-words text-sm font-medium">
@@ -183,13 +210,65 @@ export function ExecutionPriorities({ portfolioId }: { portfolioId: string }) {
   );
 }
 
-type Filter = "all" | "actionable" | "watch" | "review";
-function matches(row: ExecutionReviewRow, filter: Filter) {
-  if (filter === "all") return true;
-  if (filter === "review") return !row.recommendation;
-  if (filter === "watch") return row.urgency === "WATCH";
-  return row.urgency === "HIGH" || row.urgency === "STANDARD";
-}
+const executionColumns: TableColumn<ExecutionReviewRow>[] = [
+  {
+    id: "company",
+    label: "Company",
+    kind: "text",
+    read: (row) => row.company_name,
+  },
+  {
+    id: "recommendation",
+    label: "Recommendation",
+    kind: "category",
+    align: "left",
+    read: rowStatus,
+  },
+  {
+    id: "urgency",
+    label: "Urgency",
+    kind: "category",
+    align: "left",
+    read: urgencyLabel,
+    sortValue: urgencyOrder,
+  },
+  {
+    id: "current",
+    label: "Current weight",
+    title: "Current and target weights with the gap to target",
+    kind: "number",
+    align: "left",
+    unit: "%",
+    read: (row) => row.current_weight,
+    group: "allocation",
+  },
+  {
+    id: "target",
+    label: "Target weight",
+    kind: "number",
+    unit: "%",
+    read: (row) => row.target_weight,
+    group: "allocation",
+  },
+  {
+    id: "gap",
+    label: "Gap to target",
+    kind: "number",
+    unit: "pp",
+    read: (row) => row.gap,
+    group: "allocation",
+  },
+  {
+    id: "calculator",
+    label: "Calculator pace",
+    kind: "category",
+    align: "left",
+    read: (row) =>
+      row.baseline_pace ? executionReviewPaceLabel(row.baseline_pace) : null,
+  },
+];
+
+const defaultColumns = ["company", "recommendation", "urgency", "current"];
 
 function WeightComparison({
   row,
@@ -199,7 +278,7 @@ function WeightComparison({
   scale: number;
 }) {
   return (
-    <span className="space-y-1.5 tabular-nums">
+    <span className="block min-w-56 max-w-72 space-y-1.5 tabular-nums">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         <span>
           <span className="text-muted-foreground">Current </span>
@@ -236,77 +315,175 @@ function WeightComparison({
   );
 }
 
-function RecommendationDetails({ row }: { row: ExecutionReviewRow }) {
-  const inputs = row.inputs;
-  const review = row.recommendation;
-  const cited = review
-    ? (row.evidence ?? []).filter((evidence) =>
-        review.evidence_keys.includes(evidence.key),
-      )
-    : [];
+function ExecutionCell({
+  column,
+  row,
+  scale,
+}: {
+  column: TableColumn<ExecutionReviewRow>;
+  row: ExecutionReviewRow;
+  scale: number;
+}) {
+  switch (column.id) {
+    case "urgency":
+      return <PriorityStatus row={row} />;
+    case "current":
+      return <WeightComparison row={row} scale={scale} />;
+    case "gap":
+      return gapLabel(row.gap);
+    case "target":
+      return row.target_weight === null
+        ? "No target"
+        : weight(row.target_weight);
+    default:
+      return column.read(row) ?? "Unavailable";
+  }
+}
+
+function ExecutionTableRow({
+  row,
+  columns,
+  scale,
+  onInspect,
+}: {
+  row: ExecutionReviewRow;
+  columns: TableColumn<ExecutionReviewRow>[];
+  scale: number;
+  onInspect?: (button: HTMLButtonElement) => void;
+}) {
   return (
-    <div className="min-w-0 space-y-4 border-t bg-background/35 p-3.5 text-sm sm:p-4">
-      {review && (
-        <div className="space-y-2">
-          <p className="break-words">{review.rationale}</p>
-          <p className="break-words">
-            <span className="font-medium">Review again when </span>
-            {review.next_check}
-          </p>
-        </div>
-      )}
-      <p className="break-words text-muted-foreground">
-        {row.baseline_pace && (
-          <span className="font-medium text-foreground">
-            Calculator · {paceLabel(row.baseline_pace)}.{" "}
-          </span>
-        )}
-        {row.baseline_reason}
-      </p>
-      {inputs && (
-        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          {(
-            [
-              ["Expected IRR", weight(inputs.expected_irr)],
-              ["Model hurdle", weight(inputs.hurdle)],
-              ["Modeled upside", weight(inputs.weighted_upside)],
-              [
-                "Estimate trend",
-                inputs.estimate_momentum_direction
-                  ? statusLabel(inputs.estimate_momentum_direction)
-                  : "Unavailable",
-              ],
-            ] as const
-          ).map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="mt-1 font-medium tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {cited.length > 0 && (
-        <ul className="grid gap-2 border-t pt-3 text-xs sm:grid-cols-2">
-          {cited.map((evidence) => (
-            <li key={evidence.key} className="min-w-0 break-words">
-              <span className="font-medium">{evidence.label}</span>
-              {evidence.recorded_at && (
-                <span className="ml-2 text-muted-foreground">
-                  {marketDate(evidence.recorded_at)}
-                </span>
-              )}
-              <p className="mt-0.5 text-muted-foreground">{evidence.detail}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Link
-        href={`/company/${row.company_id}`}
-        className="inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-medium text-primary hover:underline focus-visible:outline-ring"
+    <tr className="hover:bg-muted/20">
+      <th
+        scope="row"
+        className="sticky left-0 z-[1] w-32 min-w-32 border-b bg-card px-2.5 py-2 text-left @min-[42rem]/portfolio-table:w-52 @min-[42rem]/portfolio-table:px-3"
       >
-        Open company <ArrowRight className="size-3.5" aria-hidden="true" />
-      </Link>
-    </div>
+        <span className="block break-words text-sm leading-tight font-semibold">
+          {row.company_name}
+        </span>
+        <span className="mt-0.5 flex flex-wrap items-center justify-between gap-x-1.5 text-xs font-normal text-muted-foreground">
+          <span>{row.ticker}</span>
+          {onInspect && (
+            <Button
+              id={`execution-reason-${row.company_id}`}
+              type="button"
+              size="sm"
+              variant="link"
+              aria-label={`Why ${row.company_name}?`}
+              className="h-8 px-1 text-xs"
+              onClick={(event) => onInspect(event.currentTarget)}
+            >
+              Why?
+            </Button>
+          )}
+        </span>
+      </th>
+      {columns.slice(1).map((column) => (
+        <td
+          key={column.id}
+          className={
+            column.align === "left"
+              ? "border-b px-2.5 py-2 text-left text-sm @min-[42rem]/portfolio-table:px-3"
+              : "border-b px-2.5 py-2 text-right text-sm whitespace-nowrap tabular-nums @min-[42rem]/portfolio-table:px-3"
+          }
+        >
+          <ExecutionCell column={column} row={row} scale={scale} />
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+type CompleteRun = NonNullable<ExecutionReview["current"]>;
+type Reasoning = {
+  row: ExecutionReviewRow;
+  run: CompleteRun;
+  marketSession: string;
+  trigger?: HTMLButtonElement;
+  challengeId?: string;
+};
+
+function linkedReasoning(
+  review: ExecutionReview | undefined,
+  companyId: string | null,
+  challengeId: string | null,
+): Reasoning | null {
+  if (!companyId || review?.current?.status !== "COMPLETE" || !review.result)
+    return null;
+  const row = review.result.rows.find((row) => row.company_id === companyId);
+  if (!row) return null;
+  return {
+    row,
+    run: review.current,
+    marketSession: review.result.market_session,
+    challengeId: challengeId ?? undefined,
+  };
+}
+
+function ExecutionTable({
+  controls,
+  review,
+  onInspect,
+}: {
+  controls: ReturnType<typeof usePortfolioTable>;
+  review: ExecutionReview;
+  onInspect: (next: Reasoning) => void;
+}) {
+  const result = review.result;
+  const run = review.current;
+  if (!result || !result.rows.length) return null;
+  const rows = result.rows;
+  const priorities = result.priority_company_ids ?? [];
+  const byCompany = new Map(rows.map((row) => [row.company_id, row]));
+  const ordered = [
+    ...priorities.flatMap((id) => {
+      const row = byCompany.get(id);
+      return row ? [row] : [];
+    }),
+    ...rows.filter((row) => !priorities.includes(row.company_id)),
+  ];
+  const scale = Math.max(
+    0.01,
+    ...rows.flatMap((row) => [
+      Number(row.current_weight),
+      Number(row.target_weight),
+    ]),
+  );
+  return (
+    <PortfolioTable
+      controls={controls}
+      columns={executionColumns}
+      rows={ordered}
+      pinned="company"
+      groups={[
+        ["Execution", undefined],
+        ["Weights", "allocation"],
+      ]}
+      searchLabel="Find a company or ticker"
+      searchValues={(row) => [row.company_name, row.ticker]}
+      tableLabel="Execution recommendations"
+      paginationLabel="execution recommendations"
+      empty="No equity recommendations in this review."
+      noMatches="No matching execution recommendations."
+      renderRow={(row, columns) => (
+        <ExecutionTableRow
+          key={row.company_id}
+          row={row}
+          columns={columns}
+          scale={scale}
+          onInspect={
+            run?.status === "COMPLETE"
+              ? (trigger) =>
+                  onInspect({
+                    row,
+                    run,
+                    trigger,
+                    marketSession: result.market_session,
+                  })
+              : undefined
+          }
+        />
+      )}
+    />
   );
 }
 
@@ -316,35 +493,52 @@ export function ExecutionReviewSection({
   portfolioId: string;
 }) {
   const path = reviewPath(portfolioId);
-  const [selectedRun, setSelectedRun] = useState<string | null>(null);
+  const search = useSearchParams();
+  const selectedRun = search.get(executionRunParam);
+  const linkedCompany = search.get(executionCompanyParam);
+  const linkedChallenge = search.get(executionChallengeParam);
   const { data, error, retry } = useResearch(
-    selectedRun ? `${path}?run_id=${selectedRun}` : path,
+    selectedRun
+      ? `${path}?${new URLSearchParams({ run_id: selectedRun })}`
+      : path,
     isExecutionReview,
     selectedRun ? 0 : 12_000,
   );
-  const [filter, setFilter] = useState<Filter>("all");
+  const controls = usePortfolioTable(
+    `portfolio:execution-columns:${portfolioId}`,
+    defaultColumns,
+    "urgency",
+  );
+  const [opened, setOpened] = useState<Reasoning | null>(null);
   const [sending, setSending] = useState(false);
   const [writeError, setWriteError] = useState("");
-  const [focusedCompany] = useState(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("executionCompany"),
-  );
+  const content = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef<Pick<Reasoning, "row" | "trigger"> | null>(null);
   const busy = sending || data?.state === "QUEUED" || data?.state === "RUNNING";
   const result = data?.result;
-  const rows = result?.rows ?? [];
-  const scale = Math.max(
-    0.01,
-    ...rows.flatMap((row) => [
-      Number(row.current_weight),
-      Number(row.target_weight),
-    ]),
-  );
-  const priority = result?.priority_company_ids ?? [];
-  const listed = [
-    ...priority.flatMap((id) => rows.filter((row) => row.company_id === id)),
-    ...rows.filter((row) => !priority.includes(row.company_id)),
-  ].filter((row) => matches(row, filter));
+  const reasoning =
+    opened ?? linkedReasoning(data, linkedCompany, linkedChallenge);
+  const drawerOpen = reasoning !== null;
+  const message = data ? stateMessage(data) : null;
+
+  useEffect(() => {
+    if (drawerOpen || !restoreFocus.current) return;
+    const { row, trigger } = restoreFocus.current;
+    restoreFocus.current = null;
+    (trigger?.isConnected
+      ? trigger
+      : (document.getElementById(`execution-reason-${row.company_id}`) ??
+        content.current)
+    )?.focus();
+  }, [drawerOpen]);
+
+  function closeReasoning(showLatest = false) {
+    if (!reasoning) return;
+    restoreFocus.current = reasoning;
+    setOpened(null);
+    if (showLatest || linkedCompany)
+      selectReview(showLatest ? null : selectedRun);
+  }
 
   async function runReview() {
     if (busy) return;
@@ -359,7 +553,7 @@ export function ExecutionReviewSection({
       if (!response.ok || !isExecutionReview(await response.json())) {
         throw new Error("Review request could not be verified");
       }
-      setSelectedRun(null);
+      selectReview(null);
       retry();
     } catch {
       setWriteError(
@@ -372,7 +566,7 @@ export function ExecutionReviewSection({
 
   return (
     <PageSection
-      id="decision-execution"
+      id={executionHash.slice(1)}
       title="Execution Pace"
       description="Timing recommendations for held equities, based on the verified close and your accepted targets."
       actions={
@@ -382,7 +576,7 @@ export function ExecutionReviewSection({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setSelectedRun(null)}
+              onClick={() => selectReview(null)}
             >
               Latest review
             </Button>
@@ -399,7 +593,11 @@ export function ExecutionReviewSection({
         </>
       }
     >
-      <div className="min-w-0 space-y-3">
+      <div
+        ref={content}
+        tabIndex={-1}
+        className="min-w-0 space-y-3 focus-visible:outline-ring"
+      >
         {writeError && (
           <p role="alert" className="text-sm text-negative">
             {writeError}
@@ -419,9 +617,9 @@ export function ExecutionReviewSection({
                     ? `${data.state === "CURRENT" ? "Close" : "Reviewed close"} ${marketDate(result.market_session)}`
                     : `Expected close ${marketDate(data.expected_session)}`}
                 </p>
-                {stateMessage(data) && (
+                {message && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {stateMessage(data)}
+                    {message}
                   </p>
                 )}
               </div>
@@ -431,85 +629,16 @@ export function ExecutionReviewSection({
                 </span>
               )}
             </div>
-            {rows.length > 0 && (
-              <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-                <div
-                  className="flex flex-wrap gap-1 border-b p-2"
-                  aria-label="Filter execution recommendations"
-                >
-                  {(
-                    [
-                      ["all", "All"],
-                      ["actionable", "Actionable"],
-                      ["watch", "Watch"],
-                      ["review", "Needs review"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={filter === value ? "secondary" : "ghost"}
-                      key={value}
-                      aria-pressed={filter === value}
-                      onClick={() => setFilter(value)}
-                    >
-                      {label}{" "}
-                      <span className="tabular-nums text-muted-foreground">
-                        {rows.filter((row) => matches(row, value)).length}
-                      </span>
-                    </Button>
-                  ))}
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_8.75rem] gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground lg:grid"
-                >
-                  <span>Company</span>
-                  <span>Current and target weights</span>
-                  <span>Recommendation</span>
-                  <span>Urgency</span>
-                </div>
-                <div className="divide-y">
-                  {listed.map((row) => (
-                    <details
-                      key={row.company_id}
-                      className="group min-w-0"
-                      open={focusedCompany === row.company_id || undefined}
-                    >
-                      <summary className="grid min-h-16 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3.5 py-3 hover:bg-accent/35 focus-visible:outline-ring [&::-webkit-details-marker]:hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_8.75rem] lg:px-4">
-                        <span className="min-w-0">
-                          <span className="block break-words text-sm font-medium">
-                            {row.company_name}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {row.ticker}
-                          </span>
-                        </span>
-                        <span className="col-start-1 row-start-2 lg:col-start-2 lg:row-start-1">
-                          <WeightComparison row={row} scale={scale} />
-                        </span>
-                        <span className="col-start-2 row-start-1 text-right text-xs font-medium lg:col-start-3 lg:text-left lg:text-sm">
-                          {rowStatus(row)}
-                        </span>
-                        <span className="col-start-2 row-start-2 flex min-w-0 items-center justify-end gap-2 lg:col-start-4 lg:row-start-1 lg:justify-between">
-                          <PriorityStatus row={row} />
-                          <ChevronDown
-                            className="ml-auto size-4 shrink-0 text-muted-foreground group-open:rotate-180"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </summary>
-                      <RecommendationDetails row={row} />
-                    </details>
-                  ))}
-                  {listed.length === 0 && (
-                    <p className="p-4 text-sm text-muted-foreground">
-                      No companies in this view.
-                    </p>
-                  )}
-                </div>
-              </div>
+            {linkedCompany && !reasoning && (
+              <p role="status" className="text-sm text-muted-foreground">
+                This company is unavailable in the selected execution review.
+              </p>
             )}
+            <ExecutionTable
+              controls={controls}
+              review={data}
+              onInspect={setOpened}
+            />
             {data.history.length > 0 && (
               <details className="rounded-lg border bg-card p-3.5 text-sm">
                 <summary className="cursor-pointer rounded font-medium focus-visible:outline-ring">
@@ -535,7 +664,7 @@ export function ExecutionReviewSection({
                             size="sm"
                             variant="ghost"
                             aria-pressed={selectedRun === run.id}
-                            onClick={() => setSelectedRun(run.id)}
+                            onClick={() => selectReview(run.id)}
                           >
                             Open result
                           </Button>
@@ -549,6 +678,18 @@ export function ExecutionReviewSection({
           </>
         )}
       </div>
+      {reasoning && (
+        <ExecutionChallengeDrawer
+          key={`${reasoning.run.id}:${reasoning.row.company_id}:${reasoning.challengeId ?? ""}`}
+          portfolioId={portfolioId}
+          row={reasoning.row}
+          run={reasoning.run}
+          marketSession={reasoning.marketSession}
+          challengeId={reasoning.challengeId}
+          onClose={() => closeReasoning()}
+          onViewLatest={() => closeReasoning(true)}
+        />
+      )}
     </PageSection>
   );
 }

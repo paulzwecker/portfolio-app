@@ -387,7 +387,7 @@ def test_migration_confirmation_binds_exact_target_and_revision_range() -> None:
         target=RELEASE_HEAD,
     ) == (
         "MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/"
-        "ep-floral-cake-bae16liy/neondb/b6392c0f1a74->2a7f4e91c6d3"
+        "ep-floral-cake-bae16liy/neondb/2a7f4e91c6d3->cb219bd7a6e4"
     )
 
 
@@ -679,13 +679,13 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         ProductionMigrationPreflightError, match="verified_neon_production_identity_required"
     ):
         validate_read_settings(retired)
-    assert PRODUCTION_BASE_REVISION == "b6392c0f1a74"
-    assert RELEASE_HEAD == "2a7f4e91c6d3"
+    assert PRODUCTION_BASE_REVISION == "2a7f4e91c6d3"
+    assert RELEASE_HEAD == "cb219bd7a6e4"
     # This runbook cannot migrate from the older, previously reviewed release.
     with pytest.raises(
         ProductionMigrationPreflightError, match="production_schema_head_requires_new_review"
     ):
-        migration_required({"4c9adf7e1632"}, {RELEASE_HEAD})
+        migration_required({"b6392c0f1a74"}, {RELEASE_HEAD})
     # A stale repository checkout and an old target confirmation are not sufficient.
     with pytest.raises(
         ProductionMigrationPreflightError, match="repository_migration_head_unexpected"
@@ -695,7 +695,7 @@ def test_current_release_plan_rejects_retired_target_and_previous_confirmation()
         migration_required({"6c2eaf0b8147"}, {RELEASE_HEAD})
 
 
-EMPTY_REVIEW_TABLES = {"execution_review_runs": 0}
+EMPTY_REVIEW_TABLES = {"execution_challenges": 0}
 
 
 @pytest.mark.parametrize("table", list(EMPTY_REVIEW_TABLES))
@@ -716,6 +716,7 @@ def test_release_readback_requires_an_empty_review_table(table: str) -> None:
     [
         "portfolio_activity_captures",
         "investor_agent_runs",
+        "execution_review_runs",
         "portfolio_transaction_corrections",
         "portfolio_export_activities",
     ],
@@ -725,6 +726,7 @@ def test_review_migration_preserves_existing_receipts(changed_table: str) -> Non
         "companies": 3,
         "portfolio_activity_captures": 2,
         "investor_agent_runs": 4,
+        "execution_review_runs": 6,
         "portfolio_transaction_corrections": 1,
         "portfolio_export_activities": 3,
     }

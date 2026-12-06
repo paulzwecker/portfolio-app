@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export function useResearch<T>(
   path: string,
   validate: (data: unknown) => data is T,
-  refreshIntervalMs = 0,
+  refreshIntervalMs: number | ((data: T | undefined) => number) = 0,
   enabled = true,
   conflictMessage?: string,
 ) {
@@ -74,14 +74,24 @@ export function useResearch<T>(
     };
   }, [path, validate, attempt, enabled, conflictMessage]);
 
+  const current = state?.path === path ? state : null;
+  const refreshAfterResponse = typeof refreshIntervalMs === "function";
+  const refreshState = refreshAfterResponse ? current : null;
+  const intervalMs = refreshAfterResponse
+    ? refreshIntervalMs(refreshState?.data)
+    : refreshIntervalMs;
+
   useEffect(() => {
-    if (refreshIntervalMs <= 0) return;
-    const interval = setInterval(
-      () => setAttempt((current) => current + 1),
-      refreshIntervalMs,
-    );
-    return () => clearInterval(interval);
-  }, [refreshIntervalMs]);
+    if (!enabled || intervalMs <= 0) return;
+    const refresh = () => setAttempt((current) => current + 1);
+    if (refreshAfterResponse) {
+      if (!refreshState) return;
+      const timer = setTimeout(refresh, intervalMs);
+      return () => clearTimeout(timer);
+    }
+    const timer = setInterval(refresh, intervalMs);
+    return () => clearInterval(timer);
+  }, [enabled, intervalMs, path, refreshAfterResponse, refreshState]);
 
   useEffect(() => {
     const refreshAfterManualOperation = () =>
@@ -97,7 +107,6 @@ export function useResearch<T>(
       );
   }, []);
 
-  const current = state?.path === path ? state : null;
   return {
     data: enabled ? current?.data : undefined,
     error: enabled ? current?.error : undefined,

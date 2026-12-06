@@ -15,8 +15,13 @@ from sqlalchemy.orm import Session
 
 from portfolio_api.database import create_database_engine
 from portfolio_api.database_write_target import (
+    EXECUTION_CHALLENGE_WRITE_OPERATION,
     EXECUTION_REVIEW_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
+)
+from portfolio_api.execution_challenges import (
+    execution_challenges_enabled,
+    process_execution_challenge,
 )
 from portfolio_api.execution_review_worker import (
     execution_reviews_enabled,
@@ -145,10 +150,20 @@ def _serve(settings: Settings, stop: Event, refresh_existing: bool) -> None:
         if execution_reviews_enabled(settings)
         else None
     )
+    challenges = (
+        create_database_engine(settings, write_operation=EXECUTION_CHALLENGE_WRITE_OPERATION)
+        if execution_challenges_enabled(settings)
+        else None
+    )
     snapshots = engine.execution_options(isolation_level="REPEATABLE READ") if engine else None
     progress = RefreshProgress()
     try:
         while not stop.is_set():
+            if challenges is not None:
+                try:
+                    process_execution_challenge(challenges, settings)
+                except Exception as exc:
+                    logger.warning("Execution challenge check will retry (%s)", type(exc).__name__)
             if snapshots is not None:
                 try:
                     refresh_changed_analyses(snapshots, progress, stop=stop)
@@ -165,6 +180,8 @@ def _serve(settings: Settings, stop: Event, refresh_existing: bool) -> None:
             engine.dispose()
         if reviews is not None:
             reviews.dispose()
+        if challenges is not None:
+            challenges.dispose()
 
 
 @asynccontextmanager

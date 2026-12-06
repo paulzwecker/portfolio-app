@@ -161,16 +161,33 @@ test("Execution priorities and review share the current recommendations", async 
   }
   let state: ExecutionReview["state"] = "CURRENT";
   let requests = 0;
+  const savedReviewsRead: string[] = [];
   await page.route(
-    `**/api/research/portfolios/${portfolioId}/agents/execution-review`,
+    new RegExp(
+      `/api/research/portfolios/${portfolioId}/agents/execution-review(?:\\?.*)?$`,
+    ),
     (route) => {
       if (route.request().method() === "POST") {
         requests++;
         state = "QUEUED";
         expect(route.request().postDataJSON()).toEqual({});
       }
+      const savedRun = new URL(route.request().url()).searchParams.get(
+        "run_id",
+      );
+      if (savedRun) {
+        savedReviewsRead.push(savedRun);
+        return route.fulfill({ json: { ...review, state: "HISTORICAL" } });
+      }
       return route.fulfill({ json: { ...review, state } });
     },
+  );
+  await page.route(
+    `**/api/research/portfolios/${portfolioId}/execution-challenges?**`,
+    (route) =>
+      route.fulfill({
+        json: { items: [], enabled: true, acceptance_enabled: true },
+      }),
   );
 
   await page.goto("/portfolio");
@@ -192,14 +209,40 @@ test("Execution priorities and review share the current recommendations", async 
     name: "Execution Pace",
     exact: true,
   });
+  const reasoning = page.getByRole("dialog", { name: "Why this pace?" });
+  await expect(reasoning).toBeVisible();
   await expect(
-    execution.getByText("Reduce the overweight position", { exact: false }),
+    reasoning.getByText("Reduce the overweight position", { exact: false }),
   ).toBeVisible();
+  await reasoning
+    .getByText("Inputs and cited evidence", { exact: true })
+    .click();
   await expect(
-    execution
-      .locator("details[open]")
-      .getByText("Accepted valuation", { exact: true }),
+    reasoning.getByText("Accepted valuation", { exact: true }),
   ).toBeVisible();
+  expect(savedReviewsRead).toContain(run.id);
+  if (process.env.DESIGN_REVIEW_SCREENSHOTS) {
+    await reasoning.screenshot({
+      path: path.join(
+        process.env.DESIGN_REVIEW_SCREENSHOTS,
+        `execution-reasoning-${testInfo.project.name}.png`,
+      ),
+    });
+  }
+  await reasoning.getByRole("button", { name: "Close details" }).click();
+  await expect(reasoning).toBeHidden();
+  const why = execution.getByRole("button", { name: "Why Meridian Payments?" });
+  await expect(why).toBeFocused();
+  await execution.getByRole("button", { name: "Latest review" }).click();
+  const table = execution.getByRole("table", {
+    name: "Execution recommendations",
+  });
+  await expect(table.getByRole("row").nth(1)).toContainText(
+    "Meridian Payments",
+  );
+  await expect(
+    table.getByRole("columnheader", { name: /Urgency/ }),
+  ).toHaveAttribute("aria-sort", "descending");
   if (process.env.DESIGN_REVIEW_SCREENSHOTS) {
     await execution.screenshot({
       path: path.join(
@@ -208,7 +251,29 @@ test("Execution priorities and review share the current recommendations", async 
       ),
     });
   }
-  await execution.getByRole("button", { name: /Needs review/ }).click();
+  await why.click();
+  await expect(reasoning).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reasoning).toBeHidden();
+  await expect(why).toBeFocused();
+
+  await table.getByRole("button", { name: "Sort by Company" }).click();
+  await expect(table.getByRole("row").nth(1)).toContainText("Aster Networks");
+  await execution.getByRole("button", { name: "Choose columns" }).click();
+  const columns = page.getByRole("dialog", { name: "Visible columns" });
+  await columns.getByRole("checkbox", { name: "Gap to target" }).check();
+  await columns.getByRole("button", { name: "Done" }).click();
+  await expect(
+    table.getByRole("columnheader", { name: /Gap to target/ }),
+  ).toBeVisible();
+  await table.getByRole("button", { name: "Filter Recommendation" }).click();
+  const recommendationFilter = page.getByRole("dialog", {
+    name: "Filter Recommendation",
+  });
+  await recommendationFilter
+    .getByRole("checkbox", { name: "Needs target" })
+    .check();
+  await recommendationFilter.getByRole("button", { name: "Done" }).click();
   await expect(
     execution.getByText("Needs target", { exact: true }),
   ).toBeVisible();

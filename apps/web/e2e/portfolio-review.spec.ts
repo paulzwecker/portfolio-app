@@ -21,6 +21,26 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     name: "Unheld Example",
   };
   const time = "2026-12-03T19:00:00Z";
+  const challenge = {
+    id: "30000000-0000-4000-8000-000000000030",
+    portfolio_id: id,
+    run_id: "30000000-0000-4000-8000-000000000031",
+    company_id: issuer.company.id,
+    company_name: issuer.company.name,
+    ticker: listing.ticker,
+    question: "Did the reporting definition for retention change?",
+    status: "QUEUED",
+    market_session: "2026-12-03",
+    original_pace: "BUILD",
+    original_rationale: "Retention weakened in the most recent report.",
+    attempts: 0,
+    retryable: false,
+    created_at: time,
+    completed_at: null,
+    error_message: null,
+    result: null,
+    decision: null,
+  };
   const taskId = "a".repeat(64);
   const triggerId = "30000000-0000-4000-8000-000000000003";
   const draftId = "30000000-0000-4000-8000-000000000004";
@@ -302,6 +322,11 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     const responses: Record<string, unknown> = {
       "/api/research/portfolios": [overview.portfolio],
       [base + "/overview"]: overview,
+      [base + "/execution-challenges"]: {
+        items: [challenge],
+        enabled: true,
+        acceptance_enabled: false,
+      },
       [base + "/decisions"]: [
         {
           company_id: issuer.company.id,
@@ -418,6 +443,24 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   await expect(feed.getByText("1820 → 1950 EUR m")).toBeVisible();
   await expect(feed.getByText("Unheld company evidence")).toHaveCount(0);
   expect(writes).toEqual([]);
+
+  await feed.getByRole("button", { name: "Challenge", exact: true }).click();
+  const challengeCard = feed.getByRole("link", {
+    name: /Did the reporting definition for retention change/,
+  });
+  await expect(challengeCard).toHaveAttribute(
+    "href",
+    `/portfolio?portfolio=${id}&executionRun=${challenge.run_id}&executionCompany=${challenge.company_id}&executionChallenge=${challenge.id}#decision-execution`,
+  );
+  await expect(
+    challengeCard.getByText("Queued", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    challengeCard.getByText("Northline Instruments · NLI"),
+  ).toBeVisible();
+  await expect(feed.getByText("FY2027 revenue consensus raised")).toHaveCount(
+    0,
+  );
 
   await feed.getByRole("button", { name: "KPI", exact: true }).click();
   await expect(

@@ -44,6 +44,15 @@ most urgent actionable holdings. The protected schema release and the first
 manual and automatic production readbacks are the release gates.
 [Execution reviews](docs/execution-pace.md#portfolio-execution-reviews)
 
+The Execution challenge pilot is stacked on PR #110. It brings the Holdings
+table controls to Execution and links a saved, company-specific question to
+the original recommendation, its evidence, and a reviewable thesis finding.
+Portfolio Review tracks the same question and opens its result. Accepting a
+sourced thesis proposal through the existing publication boundary refreshes
+the eligible execution recommendation. Release follows the execution-review
+schema and its separate attestation.
+[Challenge an execution recommendation](docs/execution-pace.md#challenge-an-execution-recommendation)
+
 After the page review, add revenue by product to Portfolio exposure and the
 portfolio agent inputs. The Overview card marks this feature as planned.
 Start with reviewed issuer product and service disclosures. Preserve source

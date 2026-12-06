@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronDown,
   ClipboardList,
+  MessageSquareText,
   Radar,
   Newspaper,
   Shield,
@@ -32,6 +33,11 @@ import {
   isReleaseDrafts,
   type EarningsInbox,
 } from "@/lib/earnings-inbox";
+import {
+  executionChallengeListPath,
+  executionChallengeRefreshInterval,
+  isExecutionChallengeList,
+} from "@/lib/execution-challenge";
 import { cn } from "@/lib/utils";
 import { SharedExposures } from "../investor-agents/shared-exposures";
 import { CompanyRefreshAction } from "../operations/company-refresh-action";
@@ -50,6 +56,7 @@ import {
 import type { PortfolioHoldingRow } from "./portfolio-data";
 
 const cardStyles = {
+  Challenge: { Icon: MessageSquareText, tone: "text-primary bg-primary/10" },
   Earnings: { Icon: Newspaper, tone: "text-primary bg-primary/10" },
   Estimate: { Icon: TrendingUp, tone: "text-info bg-info/10" },
   KPI: { Icon: Activity, tone: "text-warning bg-warning/10" },
@@ -85,7 +92,12 @@ function ReviewCard({ item }: { item: ReviewItem }) {
                 {statusLabel(item.status)}
               </Badge>
             </div>
-            <h3 className="mt-1 break-words text-base font-semibold leading-snug">
+            <h3
+              className={cn(
+                "mt-1 break-words text-base font-semibold leading-snug",
+                item.kind === "Challenge" && "line-clamp-2",
+              )}
+            >
               {item.title}
             </h3>
           </div>
@@ -369,6 +381,11 @@ export function PortfolioReviewSection({
 }) {
   const [filter, setFilter] = useState<ReviewKind | "All">("All");
   const prefix = `portfolios/${encodeURIComponent(portfolioId)}/earnings-inbox`;
+  const challenges = useResearch(
+    executionChallengeListPath(portfolioId),
+    isExecutionChallengeList,
+    executionChallengeRefreshInterval,
+  );
   const earnings = useResearch(prefix, isEarningsInbox);
   const drafts = useResearch(prefix + "/drafts", isReleaseDrafts);
   const queue = useResearch("research-queue", isResearchQueue);
@@ -400,6 +417,7 @@ export function PortfolioReviewSection({
   const items = portfolioReviewItems({
     portfolioId,
     holdings,
+    challenges: challenges.data?.items,
     earnings: earnings.data,
     drafts: drafts.data,
     queue: queue.data,
@@ -412,6 +430,7 @@ export function PortfolioReviewSection({
   });
 
   const sources = [
+    ["execution challenges", challenges],
     ["earnings inbox", earnings],
     ["earnings drafts", drafts],
     ["review queue", queue],
@@ -424,6 +443,13 @@ export function PortfolioReviewSection({
   ] as const;
   const failures = sources.filter(([, state]) => state.error);
   const pending = sources.some(([, state]) => !state.data && !state.error);
+  const kinds = reviewKinds.filter(
+    (kind) =>
+      kind !== "Challenge" ||
+      filter === "Challenge" ||
+      challenges.data?.enabled ||
+      items.some((item) => item.kind === "Challenge"),
+  );
   const filtered =
     filter === "All" ? items : items.filter((item) => item.kind === filter);
   const page = useListPage(filtered, filter, 8);
@@ -457,7 +483,7 @@ export function PortfolioReviewSection({
             role="group"
             aria-label="Review type"
           >
-            {(["All", ...reviewKinds] as const).map((kind) => (
+            {(["All", ...kinds] as const).map((kind) => (
               <button
                 type="button"
                 key={kind}

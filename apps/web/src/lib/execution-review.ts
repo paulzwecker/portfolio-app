@@ -3,10 +3,23 @@ import {
   executionPaces,
   isExecutionPaceInputSnapshot,
 } from "@/lib/domain-contracts";
+import { statusLabel } from "@/lib/display";
 
 type Schemas = components["schemas"];
 export type ExecutionReview = Schemas["ExecutionReviewRead"];
 export type ExecutionReviewRow = Schemas["ExecutionReviewRow"];
+
+const paceLabels: Record<string, string> = {
+  SMALL_LADDER: "Small staged additions",
+  LADDER: "Add in stages",
+  SLOW_LIMIT: "Add slowly at a limit",
+  WAIT_LIMIT: "Wait for a limit",
+  NORMAL_BUILD: "Build at normal pace",
+};
+
+export function executionReviewPaceLabel(pace: string) {
+  return paceLabels[pace] ?? statusLabel(pace);
+}
 
 const uuid = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const identity = new RegExp("^" + uuid + "$", "i");

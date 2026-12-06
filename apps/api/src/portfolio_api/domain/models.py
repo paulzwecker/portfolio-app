@@ -580,6 +580,50 @@ class ExecutionReviewRun(Base):
     result: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
 
 
+class ExecutionChallenge(Base):
+    """An investor's question anchored to one completed execution recommendation."""
+
+    __tablename__ = "execution_challenges"
+    __table_args__ = (
+        CheckConstraint("status IN ('QUEUED','RUNNING','COMPLETE','FAILED')", name="status"),
+        CheckConstraint("attempts BETWEEN 0 AND 3", name="attempts"),
+        CheckConstraint("length(request_sha256) = 64", name="request_sha256"),
+        UniqueConstraint(
+            "run_id", "company_id", "request_sha256", name="uq_execution_challenge_request"
+        ),
+        Index("ix_execution_challenge_history", "portfolio_id", "created_at", "id"),
+        Index(
+            "uq_execution_challenge_active",
+            "portfolio_id",
+            "company_id",
+            unique=True,
+            postgresql_where=text("status IN ('QUEUED','RUNNING')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id", ondelete="RESTRICT"))
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("execution_review_runs.id", ondelete="RESTRICT")
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id", ondelete="RESTRICT"))
+    question: Mapped[str] = mapped_column(Text)
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    requested_by: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_code: Mapped[str | None] = mapped_column(String(32))
+    context: Mapped[dict[str, object]] = mapped_column(JSON)
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+    decision: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+    accepted_thesis_revision_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("investment_thesis_revisions.id", ondelete="RESTRICT"),
+    )
+
+
 class HoldingSnapshot(Audit, Base):
     __tablename__ = "holding_snapshots"
     __table_args__ = (

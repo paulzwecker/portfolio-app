@@ -13,12 +13,18 @@ import {
   type ResearchTriggerRead,
 } from "@/lib/domain-contracts";
 import type { EarningsInbox } from "@/lib/earnings-inbox";
+import {
+  executionChallengeHref,
+  executionChallengeStatus,
+  type ExecutionChallenge,
+} from "@/lib/execution-challenge";
 import { companyResearchHref } from "../company/company-navigation";
 import type { PortfolioHoldingRow } from "./portfolio-data";
 
 type ReleaseDraft = components["schemas"]["Draft"];
 
 export const reviewKinds = [
+  "Challenge",
   "Earnings",
   "Estimate",
   "KPI",
@@ -160,9 +166,27 @@ export function reviewHoldings(rows: PortfolioHoldingRow[]) {
   );
 }
 
+function challengeItem(challenge: ExecutionChallenge): ReviewItem {
+  const { completed_at, created_at, decision, result } = challenge;
+  return {
+    id: "challenge:" + challenge.id,
+    kind: "Challenge",
+    subject: challenge.company_name + " · " + challenge.ticker,
+    title: challenge.question,
+    status: executionChallengeStatus(challenge),
+    date: decision?.decided_at ?? completed_at ?? created_at,
+    summary: result?.summary ?? challenge.error_message ?? null,
+    href: executionChallengeHref(challenge),
+    reviewed: Boolean(
+      decision || (result && result.outcome !== "PROPOSED_UPDATE"),
+    ),
+  };
+}
+
 export function portfolioReviewItems({
   portfolioId,
   holdings,
+  challenges,
   earnings,
   drafts,
   queue,
@@ -175,6 +199,7 @@ export function portfolioReviewItems({
 }: {
   portfolioId: string;
   holdings: PortfolioHoldingRow[];
+  challenges?: ExecutionChallenge[];
   earnings?: EarningsInbox;
   drafts?: ReleaseDraft[];
   queue?: ResearchQueue;
@@ -204,6 +229,10 @@ export function portfolioReviewItems({
   };
   const draftSources = new Set<string>();
   const coveredProposals = new Set<string>();
+
+  for (const challenge of challenges ?? []) {
+    if (challenge.portfolio_id === portfolioId) add(challengeItem(challenge));
+  }
 
   for (const draft of drafts ?? []) {
     const row = heldEarnings.find((entry) => entry.listing === draft.listing);

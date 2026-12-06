@@ -60,6 +60,35 @@ next verified close or relevant revision, confirm an automatic input-change run
 and inspect the preserved result. Check that the selected model accepts the
 [JSON mode contract](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode).
 
+## Challenge an execution recommendation
+
+Open **Why?** on a saved company recommendation in **Allocation → Execution**.
+The panel shows the calculator's pace, the agent's judgment and the applicable
+close. Choose **Challenge this rationale** to ask about a specific assumption
+or source. The question is saved against that exact company and review.
+**Portfolio → Review** shows its progress and opens the same result.
+
+The existing investor worker investigates one holding using its approved thesis,
+available stored sources and the original recommendation. The finding records
+the evidence and gives an outcome. It can confirm the view, identify an open
+question, or propose a revised thesis statement. Review the current and proposed
+statements and the cited sources before accepting or declining. Acceptance
+creates a reviewed thesis revision and prompts the execution worker to assess
+the new inputs under the existing calculator policy.
+
+Release this pilot after `2a7f4e91c6d3` is live and attested. The guarded
+additive migration advances `2a7f4e91c6d3` to `cb219bd7a6e4` and creates
+`execution_challenges`. Use the coordinated recovery and independent schema
+attestation steps in [deployment and migrations](deployment-and-migrations.md#existing-data-bearing-database-coordinated-schema-migration).
+Enable **Challenge this rationale** using `EXECUTION_CHALLENGE_ENABLED=true`
+with the existing execution provider and reviewer settings. Enable production
+thesis acceptance separately with `EXECUTION_CHALLENGE_ACCEPTANCE_ENABLED=true`
+and the guarded publication permissions. A release readback should open a
+completed recommendation, submit one question, check the exact saved source
+references and reopen it from Review. For an authorized thesis publication,
+read back the new thesis revision, preserved originals, and the next completed
+execution review.
+
 ## Calculator
 
 Execution Pace is the portfolio timing decision downstream of the accepted

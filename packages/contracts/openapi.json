@@ -2910,6 +2910,279 @@
         "title": "CashValuation",
         "type": "object"
       },
+      "ChallengeAction": {
+        "enum": [
+          "ACCEPT",
+          "REJECT"
+        ],
+        "type": "string"
+      },
+      "ChallengeDecisionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ChallengeAction"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reviewer_id": {
+            "title": "Reviewer Id",
+            "type": "string"
+          },
+          "thesis_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thesis Revision Id"
+          }
+        },
+        "required": [
+          "action",
+          "decided_at",
+          "reviewer_id",
+          "thesis_revision_id"
+        ],
+        "title": "ChallengeDecisionRead",
+        "type": "object"
+      },
+      "ChallengeDecisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ChallengeAction"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ChallengeDecisionRequest",
+        "type": "object"
+      },
+      "ChallengeEvidenceRead": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/SourceRelationship"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "key",
+          "relationship",
+          "label",
+          "detail",
+          "source_url",
+          "published_at",
+          "recorded_at"
+        ],
+        "title": "ChallengeEvidenceRead",
+        "type": "object"
+      },
+      "ChallengeFindingRead": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ChallengeEvidenceRead"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ChallengeOutcome"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeProposalRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Model"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "summary",
+          "evidence",
+          "proposal",
+          "provider_model"
+        ],
+        "title": "ChallengeFindingRead",
+        "type": "object"
+      },
+      "ChallengeOutcome": {
+        "enum": [
+          "VIEW_HOLDS",
+          "INCONCLUSIVE",
+          "PROPOSED_UPDATE"
+        ],
+        "type": "string"
+      },
+      "ChallengeProposalRead": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Key"
+          },
+          "previous_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Statement"
+          },
+          "rationale": {
+            "maxLength": 1200,
+            "minLength": 12,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "statement": {
+            "maxLength": 900,
+            "minLength": 12,
+            "title": "Statement",
+            "type": "string"
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty"
+          }
+        },
+        "required": [
+          "statement",
+          "rationale",
+          "previous_statement"
+        ],
+        "title": "ChallengeProposalRead",
+        "type": "object"
+      },
+      "ChallengeStatus": {
+        "enum": [
+          "QUEUED",
+          "RUNNING",
+          "COMPLETE",
+          "FAILED"
+        ],
+        "type": "string"
+      },
       "CheckResult": {
         "additionalProperties": false,
         "properties": {
@@ -10743,6 +11016,191 @@
           "evidence_keys"
         ],
         "title": "ExecutionAgentChoice",
+        "type": "object"
+      },
+      "ExecutionChallengeRead": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeDecisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "market_session": {
+            "format": "date",
+            "title": "Market Session",
+            "type": "string"
+          },
+          "original_pace": {
+            "$ref": "#/components/schemas/ExecutionPace"
+          },
+          "original_rationale": {
+            "title": "Original Rationale",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeFindingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChallengeStatus"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "run_id",
+          "company_id",
+          "company_name",
+          "ticker",
+          "market_session",
+          "original_pace",
+          "original_rationale",
+          "question",
+          "status",
+          "created_at",
+          "completed_at",
+          "attempts",
+          "retryable",
+          "error_message",
+          "result",
+          "decision"
+        ],
+        "title": "ExecutionChallengeRead",
+        "type": "object"
+      },
+      "ExecutionChallengeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1200,
+            "minLength": 10,
+            "title": "Question",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "company_id",
+          "question"
+        ],
+        "title": "ExecutionChallengeRequest",
+        "type": "object"
+      },
+      "ExecutionChallengesRead": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_enabled": {
+            "title": "Acceptance Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionChallengeRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "enabled",
+          "acceptance_enabled"
+        ],
+        "title": "ExecutionChallengesRead",
         "type": "object"
       },
       "ExecutionEvidence": {
@@ -44797,6 +45255,14 @@
         "title": "SourceDocumentType",
         "type": "string"
       },
+      "SourceRelationship": {
+        "enum": [
+          "SUPPORTS",
+          "CONTRADICTS",
+          "CONTEXT"
+        ],
+        "type": "string"
+      },
       "SourceScenarioInput": {
         "properties": {
           "cells": {
@@ -56164,6 +56630,234 @@
           }
         },
         "summary": "Publish Earnings Batch",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/execution-challenges": {
+      "get": {
+        "operationId": "get_execution_challenges_v1_portfolios__portfolio_id__execution_challenges_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "challenge_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Challenge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionChallengesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Execution Challenges",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "request_execution_challenge_v1_portfolios__portfolio_id__execution_challenges_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionChallengeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Execution Challenge",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/execution-challenges/{challenge_id}/decision": {
+      "post": {
+        "operationId": "decide_execution_challenge_v1_portfolios__portfolio_id__execution_challenges__challenge_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Challenge Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionChallengeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Execution Challenge",
         "tags": [
           "Portfolio research"
         ]
