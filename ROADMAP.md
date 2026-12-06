@@ -8,7 +8,10 @@ its earlier FY 2025 margin scenario with revised guidance and a dated follow-up.
 The public ticker lookup pairs a visitor's forecast with a dated operating
 metric for any of 21 issuers. Visitors can export their decision, set a private
 filing reminder and compare the agent's work with their own next-release review.
-The authenticated app opens at `/portfolio`.
+The free one-holding pilot runs through the next scheduled release. The
+landing page shows monthly founding prices and lets a visitor record their
+own decision rule, review time and missed signals. The authenticated app
+opens at `/portfolio`.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

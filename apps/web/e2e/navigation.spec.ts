@@ -198,7 +198,10 @@ test("one-holding review produces a private, downloadable brief", async ({
   await expect(pilot.locator("#oh-change")).toHaveText("−30 bps");
   await pilot.getByRole("button", { name: "Filing library" }).click();
   await pilot.getByRole("button", { name: "Try my own holding" }).click();
-  await pilot.getByLabel("Holding", { exact: true }).fill("QATEST Holding");
+  const manualHolding = pilot
+    .locator("#oh-form")
+    .getByLabel("Holding", { exact: true });
+  await manualHolding.fill("QATEST Holding");
   await pilot.getByLabel(/In your model/).fill("1.50");
   await pilot.getByLabel(/In the filing/).fill("1.20");
   await pilot.getByLabel(/Source or reporting period/).fill("FY 2025, p. 6");
@@ -221,9 +224,7 @@ test("one-holding review produces a private, downloadable brief", async ({
   expect(contents).toContain("Next annual filing");
   expect(contents).toMatch(/revise/i);
   await pilot.getByRole("button", { name: "Edit inputs" }).click();
-  await expect(pilot.getByLabel("Holding", { exact: true })).toHaveValue(
-    "QATEST Holding",
-  );
+  await expect(manualHolding).toHaveValue("QATEST Holding");
   await pilot.getByLabel(/In the filing/).fill("1.50");
   await pilot.getByRole("button", { name: "Build my review brief" }).click();
   await expect(pilot.getByText("0 bps", { exact: true })).toBeVisible();
@@ -297,6 +298,7 @@ test("Microsoft's revised brief connects the filing to the entry limit and pilot
   const contents = await readFile((await download.path()) as string, "utf8");
   expect(contents).toContain("Position implication: " + implication);
   expect(contents).toContain(new URL("/#msft-replay", page.url()).href);
+  expect(contents).toContain(new URL("/#pilot-scorecard", page.url()).href);
   expect(contents).toContain("Relevant changes the agent missed");
   expect(contents).toContain("Minutes reviewing manually");
   expect(contents).toContain("Minutes verifying the agent brief");
@@ -318,6 +320,15 @@ test("a visitor can look up an issuer, compare one figure and recognize unavaila
   await expect(page).toHaveURL(/#issuer-lookup$/);
   const lookup = pilot.getByRole("button", { name: "Find filing" });
   const symbol = pilot.getByLabel("Company or ticker");
+  const covered = pilot.locator("#oh-covered");
+  await covered.locator("summary").click();
+  await expect(covered.getByRole("link")).toHaveCount(21);
+  await covered.locator('[data-lookup-ticker="BKNG"]').press("Enter");
+  await expect(symbol).toHaveValue("BKNG");
+  await expect(pilot.locator("#oh-lookup-output")).toContainText(
+    "Booked room nights",
+  );
+  await expect(covered).toHaveJSProperty("open", false);
   await symbol.fill("not-on-file");
   await lookup.click();
   const missing = pilot.locator("#oh-lookup-missing");
@@ -448,6 +459,10 @@ test("the pilot invitation and next-review calendar stay under the visitor's con
   await pilot.getByRole("radio", { name: "By email" }).check();
   await expect(pilot.locator("#pilot-times")).toBeHidden();
   const written = new URL((await link.getAttribute("href"))!);
+  await expect(page.locator("#pricing-email")).toHaveAttribute(
+    "href",
+    written.href,
+  );
   expect(written.searchParams.get("body")).toContain("Public ticker: ASML");
   expect(written.searchParams.get("body")).toMatch(/by email/i);
   expect(written.searchParams.get("body")).not.toContain("QA-MANDATE");
@@ -507,6 +522,129 @@ test("the pilot invitation and next-review calendar stay under the visitor's con
   expect(submitted).toEqual([]);
 });
 
+test("a one-holding pilot preserves its baseline and exports the buyer's measured result", async ({
+  page,
+}) => {
+  const unexpectedRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" || request.url().includes("pilot-marker")) {
+      unexpectedRequests.push(request.url());
+    }
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /ASML.*Load brief/ }).click();
+  const scorecard = page.locator("#pilot-scorecard");
+  await page
+    .getByRole("link", { name: "Compare it with your own review" })
+    .click();
+  await expect(scorecard).toHaveJSProperty("open", true);
+  await scorecard.locator("#score-holding").fill("ASML");
+  const rule =
+    "pilot-marker: inspect gross margin outside the prior guidance range";
+  await scorecard.locator("#score-rule").fill(rule);
+  await scorecard
+    .locator("#score-release")
+    .fill("Next quarterly earnings release");
+  await scorecard.getByRole("button", { name: "Save pilot baseline" }).click();
+  await expect(scorecard.locator("#score-rule")).not.toBeEditable();
+  await expect(scorecard.locator("#score-download")).toBeVisible();
+  await page.reload();
+  await expect(scorecard).toHaveJSProperty("open", true);
+  await expect(scorecard.locator("#score-rule")).toHaveValue(rule);
+  await expect(scorecard.locator("#score-rule")).not.toBeEditable();
+  await scorecard.locator("#score-manual").fill("45");
+  await scorecard.locator("#score-verify").fill("20");
+  await scorecard.locator("#score-caught").fill("2");
+  await scorecard.locator("#score-missed").fill("1");
+  await scorecard.locator("#score-evidence").selectOption("verified");
+  await scorecard.locator("#score-decision").selectOption("finish");
+  await scorecard.getByRole("button", { name: "Save pilot result" }).click();
+  await expect(scorecard.locator("#score-time")).toContainText(
+    /25 minutes saved/i,
+  );
+  const downloadEvent = page.waitForEvent("download");
+  await scorecard.locator("#score-download").click();
+  const downloaded = await downloadEvent;
+  const contents = await readFile((await downloaded.path()) as string, "utf8");
+  expect(contents).toContain(rule);
+  expect(contents).toMatch(/25 minutes saved/i);
+  expect(contents).toMatch(/missed[^\n]*1/i);
+  expect(contents).toContain("Unnecessary alerts: Not recorded");
+  expect(contents).toMatch(/finish/i);
+  for (const count of ["0", "1"]) {
+    await scorecard.locator("#score-unnecessary").fill(count);
+    const exportUrl = (await scorecard
+      .locator("#score-download")
+      .getAttribute("href"))!;
+    expect(decodeURIComponent(exportUrl.split(",")[1])).toContain(
+      "Unnecessary alerts: " + count + "\n",
+    );
+  }
+  const paidOptions = scorecard.getByRole("link", {
+    name: "See paid coverage",
+  });
+  await expect(paidOptions).toBeHidden();
+  await scorecard.locator("#score-decision").selectOption("continue");
+  await expect(paidOptions).toBeHidden();
+  await scorecard.getByRole("button", { name: "Save pilot result" }).click();
+  await expect(paidOptions).toHaveAttribute("href", "#pricing");
+  await page.reload();
+  await expect(scorecard).toHaveJSProperty("open", true);
+  await expect(scorecard.locator("#score-unnecessary")).toHaveValue("1");
+  await paidOptions.click();
+  await expect(page).toHaveURL(/#pricing$/);
+  const pricingInquiry = new URL(
+    (await page
+      .getByRole("link", { name: "Discuss private coverage" })
+      .getAttribute("href"))!,
+  );
+  expect(pricingInquiry.searchParams.get("body")).not.toContain("pilot-marker");
+  await scorecard.locator("#score-manual").fill("46");
+  await expect(paidOptions).toBeHidden();
+  await scorecard.locator("#score-reset").click();
+  await expect(scorecard.locator("#score-rule")).toBeEditable();
+  await page.reload();
+  await scorecard.locator("summary").click();
+  await expect(scorecard.locator("#score-rule")).toHaveValue("");
+  expect(unexpectedRequests).toEqual([]);
+});
+
+test("the scorecard remains downloadable when local storage is unavailable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "portfolio.one-release-scorecard.v1")
+        throw new Error("storage unavailable");
+      write.call(this, key, value);
+    };
+  });
+  await page.goto("/");
+  const scorecard = page.locator("#pilot-scorecard");
+  await scorecard.locator("summary").click();
+  await scorecard.locator("#score-holding").fill("ASML");
+  await scorecard.locator("#score-rule").fill("Check the Q1 margin range");
+  await scorecard.locator("#score-release").fill("Q1 release");
+  await scorecard.getByRole("button", { name: "Save pilot baseline" }).click();
+  await expect(
+    scorecard
+      .getByRole("status")
+      .filter({ hasText: /storage is unavailable/i }),
+  ).toBeVisible();
+  await expect(scorecard.locator("#score-download")).toHaveAttribute(
+    "download",
+    "asml-pilot-scorecard.txt",
+  );
+  await scorecard.locator("#score-manual").fill("15");
+  await scorecard.locator("#score-verify").fill("22");
+  await expect(scorecard.locator("#score-time")).toContainText(
+    /7 minutes more/,
+  );
+  await scorecard.locator("#score-manual").fill("22");
+  await expect(scorecard.locator("#score-time")).toContainText(/same time/);
+});
+
 test("the public filing replay links the native results to both executable entry limits", async ({
   page,
 }) => {
@@ -526,6 +664,17 @@ test("the public filing replay links the native results to both executable entry
     ["#msft-updated", newCase],
   ] as const) {
     await demo.locator("label:has(" + label + ")").click();
+    const limit = Number(
+      revision.fixed_10_percent_hurdle.last_qualifying_cent.price_usd,
+    );
+    await expect(
+      demo.getByText(
+        242 <= limit
+          ? "Your planned $242 bid clears the hurdle."
+          : "Your planned $242 bid now misses the hurdle.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await expect(demo).toContainText(
       "$" + revision.fixed_10_percent_hurdle.last_qualifying_cent.price_usd,
       { useInnerText: true },
@@ -658,6 +807,77 @@ test("landing respects workspace appearance and reduced motion", async ({
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
+  test("pilot and monthly founding offers are accessible without an account or scripts", async ({
+    page,
+  }) => {
+    await page.goto("/#pricing");
+    const pricing = page.locator("#pricing");
+    await expect(
+      pricing.getByRole("heading", { name: "Founding prices" }),
+    ).toBeVisible();
+    await expect(pricing).toContainText(/next scheduled release/);
+    await expect(pricing.locator(".pricing-intro")).toContainText(
+      "within two business days of publication",
+    );
+    await expect(pricing).toContainText(/free pilot.*no card/i);
+    const privatePlan = pricing
+      .locator(".pricing-plan")
+      .filter({ hasText: "Private investor" });
+    const fundPlan = pricing
+      .locator(".pricing-plan")
+      .filter({ hasText: "Equity fund" });
+    await expect(privatePlan).toContainText(/€69\s*\/ month/);
+    await expect(privatePlan).toContainText("Up to 8 companies");
+    await expect(fundPlan).toContainText(/€349\s*\/ month/);
+    await expect(fundPlan).toContainText("Up to 20 companies");
+    for (const [plan, agreedPrice] of [
+      [privatePlan, "€69 per month for up to 8 agreed companies"],
+      [fundPlan, "€349 per month for up to 20 agreed companies"],
+    ] as const) {
+      const email = new URL(
+        (await plan.getByRole("link").getAttribute("href"))!,
+      );
+      expect(email.protocol).toBe("mailto:");
+      expect(email.pathname).toBe("paul.zwecker@gmail.com");
+      expect(email.searchParams.get("body")).toContain(agreedPrice);
+    }
+    await expect(pricing).toContainText("choose whether to continue");
+    await expect(
+      pricing.getByRole("link", { name: "Look up a ticker" }),
+    ).toHaveAttribute("href", "#issuer-lookup");
+    const request = new URL(
+      (await pricing
+        .getByRole("link", { name: "Request the free pilot" })
+        .getAttribute("href"))!,
+    );
+    expect(request.protocol).toBe("mailto:");
+    expect(request.pathname).toBe("paul.zwecker@gmail.com");
+    expect(request.searchParams.get("body")).toMatch(
+      /free one-holding pilot through its next scheduled release/i,
+    );
+    await pricing.getByRole("link", { name: "Look up a ticker" }).click();
+    await expect(page).toHaveURL(/#issuer-lookup$/);
+    const catalog = page.locator("#oh-covered");
+    await catalog.locator("summary").click();
+    await expect(catalog.getByRole("link")).toHaveCount(21);
+    await expect(
+      catalog.locator('[data-lookup-ticker="BKNG"]'),
+    ).toHaveAttribute("href", /^https:\/\/www\.sec\.gov\//);
+    const scorecard = page.locator("#pilot-scorecard");
+    await scorecard.locator("summary").click();
+    const blank = scorecard.getByRole("link", {
+      name: "Download the blank scorecard",
+    });
+    const downloadEvent = page.waitForEvent("download");
+    await blank.click();
+    const template = await downloadEvent;
+    expect(template.suggestedFilename()).toBe("one-release-scorecard.txt");
+    const text = await readFile((await template.path()) as string, "utf8");
+    expect(text).toContain("Before the release");
+    expect(text).toContain("Material changes missed");
+    expect(text).toContain("Unnecessary alerts (optional):");
+    expect(text).toContain("Decision about paid coverage");
+  });
   test("filing sources, mandate choices and the blank brief still work", async ({
     page,
   }) => {

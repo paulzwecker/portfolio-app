@@ -494,6 +494,8 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
         (trigger.value.trim() || "Pending next review trigger."),
       "",
       "NEXT-RELEASE PILOT SCORECARD",
+      "Open the pilot scorecard: " +
+        new URL("/#pilot-scorecard", location.origin).href,
       "Agreed filing and publication date: ",
       "Baseline comparison: " + evidence.comparison,
       "Investor’s saved rule to check: ",
@@ -715,6 +717,23 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const lookupOutput = byId("lookup-output");
   const lookupStatus = byId("lookup-status");
   const missing = byId("lookup-missing");
+  byId("covered").addEventListener("click", (event) => {
+    const company = event.target.closest("a[data-lookup-ticker]");
+    if (
+      !company ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    ticker.value = company.dataset.lookupTicker;
+    ticker.dispatchEvent(new Event("input", { bubbles: true }));
+    byId("covered").open = false;
+    lookup.requestSubmit();
+  });
   const dateFormat = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
@@ -1055,14 +1074,16 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const calendar = document.getElementById("pilot-calendar");
   if (!request || !calendar) return;
   const byId = (id) => document.getElementById(id);
-  const tickerLink = document.querySelector('a[href="#issuer-lookup"]');
-  tickerLink.addEventListener("click", () => {
+  function reopenLookup() {
     if (byId("oh-result").hidden === false) byId("oh-library").click();
     else if (byId("oh-form").hidden === false) byId("oh-back").click();
     requestAnimationFrame(() =>
       byId("oh-ticker").focus({ preventScroll: true }),
     );
-  });
+  }
+  for (const link of document.querySelectorAll('a[href="#issuer-lookup"]')) {
+    link.addEventListener("click", reopenLookup);
+  }
   const contact = byId("pilot-email");
   const copy = byId("pilot-copy");
   const status = byId("pilot-copy-status");
@@ -1087,6 +1108,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       written
         ? "Could we review one holding by email?"
         : "I’d like a 20-minute one-holding review.",
+      "I’d like to try the free pilot through its next scheduled release.",
       "Public ticker: " + ticker,
     ];
     if (!written && times) body.push("Times that work for me: " + times);
@@ -1098,6 +1120,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       encodeURIComponent(subject) +
       "&body=" +
       encodeURIComponent(body);
+    byId("pricing-email").href = contact.href;
     contact.textContent = written
       ? "Request a written review"
       : "Request a one-holding review";
@@ -1198,4 +1221,259 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       holding + " reminder ready for " + byId("pilot-review-day").value + ".";
     calendarFile.click();
   });
+})();
+(() => {
+  const panel = document.getElementById("pilot-scorecard");
+  if (!panel) return;
+  const field = (name) => document.getElementById("score-" + name);
+  const baseline = field("baseline");
+  const results = field("results");
+  const status = field("status");
+  const download = field("download");
+  const key = "portfolio.one-release-scorecard.v1";
+  const planKeys = ["holding", "rule", "release"];
+  const resultKeys = [
+    "manual",
+    "verify",
+    "caught",
+    "missed",
+    "unnecessary",
+    "evidence",
+    "note",
+    "decision",
+  ];
+  const numberKeys = ["manual", "verify", "caught", "missed", "unnecessary"];
+  const displayDate = new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
+  let record = null;
+
+  function readSaved() {
+    try {
+      const data = JSON.parse(localStorage.getItem(key));
+      if (!data || !Number.isFinite(Date.parse(data.recordedAt))) return null;
+      if (
+        !planKeys.every(
+          (name) => typeof data[name] === "string" && data[name].trim(),
+        )
+      )
+        return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  function store() {
+    try {
+      if (record) localStorage.setItem(key, JSON.stringify(record));
+      else localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function timeResult() {
+    const [manual, assisted] = [field("manual"), field("verify")];
+    if (
+      [manual, assisted].some(
+        (input) =>
+          input.value === "" ||
+          !input.validity.valid ||
+          !Number.isSafeInteger(input.valueAsNumber),
+      )
+    )
+      return "";
+    const delta = manual.valueAsNumber - assisted.valueAsNumber;
+    if (!delta) return "Both reviews took the same time.";
+    const minutes = Math.abs(delta) === 1 ? " minute" : " minutes";
+    return (
+      Math.abs(delta) +
+      minutes +
+      (delta > 0 ? " saved on this release." : " more with agent assistance.")
+    );
+  }
+
+  function updateExport() {
+    const time = timeResult();
+    field("time").textContent = time;
+    field("continue").hidden =
+      !record.completedAt || record.decision !== "continue";
+    const label = (name) => field(name).selectedOptions[0]?.textContent || "";
+    const text = [
+      "ONE-RELEASE PILOT SCORECARD",
+      "",
+      "BEFORE THE RELEASE",
+      "Holding: " + record.holding,
+      "Model row and review rule: " + record.rule,
+      "Filing or review date: " + record.release,
+      "Baseline recorded: " + record.recordedAt,
+      "",
+      "AFTER PUBLICATION",
+      "Manual review minutes: " + (record.manual || "Pending"),
+      "Agent-assisted minutes (setup, checks and corrections): " +
+        (record.verify || "Pending"),
+      "Observed time difference: " + (time || "Pending"),
+      "Material changes the agent caught: " + (record.caught || "Pending"),
+      "Material changes the agent missed: " + (record.missed || "Pending"),
+      "Unnecessary alerts: " + (record.unnecessary || "Not recorded"),
+      "Source verification: " +
+        (record.evidence ? label("evidence") : "Pending"),
+      "Evidence or missed signal: " + (record.note || "None recorded"),
+      "Investor’s decision: " +
+        (record.decision ? label("decision") : "Pending"),
+      record.completedAt
+        ? "Result saved: " + record.completedAt
+        : "Result awaiting final review",
+      "Paid coverage requires a separate request.",
+    ];
+    download.download =
+      (record.holding
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "holding") + "-pilot-scorecard.txt";
+    download.href =
+      "data:text/plain;charset=utf-8," +
+      encodeURIComponent(text.join("\n") + "\n");
+  }
+
+  function showRecord() {
+    baseline.hidden = false;
+    results.hidden = field("actions").hidden = !record;
+    field("lock").hidden = !!record;
+    field("stamp").hidden = !record;
+    for (const name of [...planKeys, ...resultKeys]) {
+      field(name).value =
+        typeof record?.[name] === "string" ? record[name] : "";
+      field(name).setCustomValidity("");
+    }
+    for (const name of planKeys) field(name).readOnly = !!record;
+    status.textContent = "";
+    if (record) {
+      field("recorded").dateTime = record.recordedAt;
+      field("recorded").textContent =
+        displayDate.format(new Date(record.recordedAt)) + " UTC";
+      updateExport();
+      status.textContent = record.completedAt
+        ? "Saved pilot result."
+        : "Baseline recorded. Complete the comparison after publication.";
+    } else {
+      field("recorded").textContent = "";
+      field("continue").hidden = true;
+      field("recorded").removeAttribute("datetime");
+      field("time").textContent = "";
+      download.removeAttribute("href");
+    }
+  }
+
+  function useBrief() {
+    const brief = document.getElementById("oh-result");
+    if (record || !panel.open || !brief || brief.hidden) return;
+    if (!field("holding").value)
+      field("holding").value =
+        document.getElementById("oh-result-title").textContent;
+    const metric = document
+      .getElementById("oh-evidence")
+      .textContent.split(" · ")[0];
+    if (metric)
+      field("rule").placeholder =
+        metric + ". What result would trigger a review?";
+  }
+
+  baseline.addEventListener("input", (event) =>
+    event.target.setCustomValidity(""),
+  );
+  baseline.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (record) return;
+    for (const name of planKeys) {
+      const input = field(name);
+      if (!input.value.trim()) {
+        input.setCustomValidity(
+          "Enter the " +
+            {
+              holding: "holding",
+              rule: "review rule",
+              release: "filing or date",
+            }[name] +
+            ".",
+        );
+        input.reportValidity();
+        return;
+      }
+    }
+    record = Object.fromEntries(
+      planKeys.map((name) => [name, field(name).value.trim()]),
+    );
+    record.recordedAt = new Date().toISOString();
+    const saved = store();
+    showRecord();
+    status.textContent = saved
+      ? "Baseline saved on this device."
+      : "Browser storage is unavailable. Download your baseline to keep a copy.";
+    download.focus();
+  });
+
+  function captureResults() {
+    for (const name of resultKeys) record[name] = field(name).value;
+    updateExport();
+    return store();
+  }
+
+  results.addEventListener("input", (event) => {
+    if (!record) return;
+    const input = event.target;
+    if (numberKeys.some((name) => field(name) === input)) {
+      input.setCustomValidity(
+        input.value && !Number.isSafeInteger(input.valueAsNumber)
+          ? "Enter a whole number within the supported range."
+          : "",
+      );
+    }
+    record.completedAt = "";
+    const saved = captureResults();
+    status.textContent = saved
+      ? "Review draft saved on this device."
+      : "Browser storage is unavailable. Download the scorecard to keep your draft.";
+  });
+  results.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!record) return;
+    record.completedAt = new Date().toISOString();
+    const saved = captureResults();
+    status.textContent = saved
+      ? "Pilot result saved on this device."
+      : "Pilot result ready to download. Browser storage is unavailable.";
+  });
+  field("reset").addEventListener("click", () => {
+    record = null;
+    const removed = store();
+    showRecord();
+    status.textContent = removed
+      ? "Scorecard cleared from this device."
+      : "Scorecard cleared for this visit. Browser storage is unavailable.";
+    field("holding").focus();
+  });
+  panel.addEventListener("toggle", useBrief);
+  function openLinkedScorecard() {
+    if (location.hash === "#pilot-scorecard") panel.open = true;
+  }
+  window.addEventListener("hashchange", openLinkedScorecard);
+  document.querySelectorAll('a[href="#pilot-scorecard"]').forEach((link) =>
+    link.addEventListener("click", () => {
+      panel.open = true;
+    }),
+  );
+  openLinkedScorecard();
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) {
+      record = readSaved();
+      showRecord();
+    }
+  });
+  record = readSaved();
+  showRecord();
 })();
