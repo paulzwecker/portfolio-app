@@ -1,6 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-test("visitors can use the embedded research workspace before opening their portfolio", async ({
+test("fund managers can inspect the reviewed model and triage portfolio coverage", async ({
   page,
 }) => {
   const apiRequests: string[] = [];
@@ -10,181 +11,140 @@ test("visitors can use the embedded research workspace before opening their port
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /Which holdings need a decision after earnings\?/,
+  );
   const hero = page.locator("#product-tour");
-  const overview = hero.locator("#overview-screen");
-  await expect(overview).toBeVisible();
-  const screenshot = overview.getByRole("img").first();
-  await expect(screenshot).toBeVisible();
+  const opener = hero.getByRole("link", {
+    name: /Enlarge the Booking model review/,
+  });
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  const image = dialog.getByRole("img");
+  await expect(image).toHaveAttribute(
+    "src",
+    /\/landing\/booking-proposal\.webp$/,
+  );
   await expect
-    .poll(() =>
-      screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth),
-    )
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
-  await expect(screenshot).toHaveJSProperty(
-    "currentSrc",
-    new URL(
-      test.info().project.name === "mobile"
-        ? "/landing/portfolio-overview-mobile.webp"
-        : "/landing/portfolio-overview.webp",
-      page.url(),
-    ).href,
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  const coverage = page.locator("#coverage");
+  await coverage.getByText("Aster Vale", { exact: true }).click();
+  await expect(coverage.locator("details[open]")).toContainText("14.8%");
+  await coverage.getByText("Calder Instruments", { exact: true }).click();
+  await expect(coverage.locator("details[open]")).toContainText(
+    /already|original source/i,
   );
-  await hero
-    .getByRole("tab", { name: "Portfolio overview" })
-    .press("ArrowRight");
-  await expect(hero.getByRole("tab", { name: "Earnings inbox" })).toBeFocused();
-  await expect(hero.locator("#inbox-screen")).toBeVisible();
-  const shell = page.getByRole("region", {
-    name: "Example Portfolio workspace",
-  });
-  const nav = shell.getByRole("navigation", {
-    name: "Example workspace navigation",
-  });
-  await expect(
-    shell.getByRole("heading", { name: "Earnings inbox" }),
-  ).toBeVisible();
-  await expect(shell.getByText("345M", { exact: true })).toBeVisible();
-  await expect(
-    shell.getByRole("button", { name: /(?:play|pause|skip|next action)/i }),
-  ).toHaveCount(0);
-  await shell.getByRole("link", { name: "Open proposal" }).click();
-  await expect(nav.getByRole("link", { name: "Modeling" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  await coverage.getByRole("link", { name: /coverage list/ }).click();
+  await expect(image).toHaveAttribute(
+    "src",
+    /\/landing\/research-universe\.webp$/,
   );
-  await expect(
-    shell.getByRole("heading", { name: "Model review" }),
-  ).toBeVisible();
-  await expect(
-    shell.getByText("6.5%", { exact: true }).filter({ visible: true }),
-  ).toBeVisible();
-  await nav.getByRole("link", { name: "Universe" }).click();
-  await shell
-    .locator("#desk-universe")
-    .getByRole("link", { name: /Booking Holdings/ })
-    .click();
-  await expect(
-    shell.getByRole("heading", { name: "Company Explorer" }),
-  ).toBeVisible();
-  await nav.getByRole("link", { name: "Portfolio", exact: true }).click();
-  await expect(
-    shell.getByRole("heading", { name: "Next contribution" }),
-  ).toBeVisible();
-  await nav.getByRole("link", { name: "Research", exact: true }).click();
-  await expect(
-    shell.getByRole("heading", { name: "Earnings inbox" }),
-  ).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
   expect(apiRequests).toEqual([]);
-  await page.getByRole("link", { name: "Open workspace" }).first().click();
-  await expect(page).toHaveURL(/\/portfolio$/);
 });
 
-test("Booking's reported room nights lead to different model revisions and contribution plans", async ({
+test("the Booking research record connects filing evidence to mandate-specific sizing", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page
-    .getByRole("link", { name: "Follow the investment decision" })
+    .getByRole("link", { name: "Replay the Booking review", exact: true })
+    .first()
     .click();
-  const context = page.locator("#investor-context");
-  await expect(context).toBeInViewport();
-  await expect(context).toContainText(/watchlist/i);
-  await expect(context).toContainText(/holdings|portfolio/i);
-  await expect(context).toContainText(/model/i);
-  await expect(context).toContainText(/philosophy|strategy|investment rules/i);
-  const universe = context.getByRole("link", {
-    name: "Enlarge the investment universe",
-  });
-  await universe.click();
-  const viewer = page.getByRole("dialog");
-  await expect(viewer).toBeVisible();
-  await expect
-    .poll(() =>
-      viewer
-        .getByRole("img")
-        .evaluate((image: HTMLImageElement) => image.naturalWidth),
-    )
-    .toBeGreaterThan(0);
-  await page.keyboard.press("Escape");
-  const flow = page.locator("#booking-workflow");
-  const steps = flow.getByRole("navigation");
-  const evidence = flow.locator("#booking-evidence");
-  await expect(evidence).toContainText(/SEC|filings/i);
-  await expect(evidence).toContainText(/FX|exchange rates/i);
-  await expect(evidence).toContainText("345M");
-  await expect(evidence).toContainText("6.7%");
+  const record = page.locator("#booking-review");
+  await expect(record).toBeInViewport();
+  await expect(record).toContainText("1.50%");
+  await expect(record).toContainText("1.20%");
+  await expect(record).toContainText("8.7%");
+  await record.getByText("Inspect the source figures", { exact: true }).click();
   await expect(
-    evidence.getByRole("link", { name: /earnings release/i }),
-  ).toHaveAttribute("href", /bookingholdings\.com\/.*Q3-26/);
-  await steps.locator('a[href="#booking-review"]').click();
-  await expect(flow.locator("#booking-review")).toBeInViewport();
-  await expect(flow.locator("#booking-review")).toContainText(/saved thesis/i);
-  await expect(flow.locator("#booking-review")).toContainText(
-    /proposed thesis/i,
-  );
-  await expect(flow.locator("#booking-review")).toContainText("4.5%");
-  await expect(flow.locator("#booking-review")).toContainText("6.5%");
-  const decision = steps.locator('a[href="#booking-plan"]');
-  await decision.focus();
-  await decision.press("Enter");
-  const plan = flow.locator("#booking-plan");
-  const original = plan.locator('[data-bk-case="prior"]');
-  const accepted = plan.locator('[data-bk-case="accept"]');
-  const challenged = plan.locator('[data-bk-case="challenge"]');
-  await expect(original).toBeVisible();
-  await expect(original).toContainText("$127.57");
-  await expect(challenged).toBeHidden();
-  await plan.getByRole("radio", { name: /Accept revision/i }).check();
-  await expect(original).toBeHidden();
-  await expect(accepted).toBeVisible();
-  await expect(accepted).toContainText("$138.78");
-  await expect(accepted).toContainText("$124.90");
-  await expect(accepted).toContainText("€250");
-  await plan.getByRole("radio", { name: /Challenge assumption/i }).check();
-  await expect(accepted).toBeHidden();
-  await expect(challenged).toBeVisible();
-  await expect(challenged).toContainText("$133.08");
-  await expect(challenged).toContainText("$119.77");
-  await expect(challenged).toContainText(/hold €500/i);
-  await expect(challenged).toContainText(/next review/i);
-  await plan.locator("summary").click();
-  await expect(plan.locator("details[open]")).toContainText("$122");
-  await plan.getByRole("link", { name: "View in the portfolio" }).click();
-  await expect(page.locator("#desk-portfolio")).toBeVisible();
-  await expect(
-    page.locator("#desk-portfolio").getByText(/keep the €500 in reserve/i),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Portfolio overview" }).click();
-  const waitImage = page.locator(
-    '#overview-screen [data-overview-result="wait"] img',
-  );
-  await expect(waitImage).toBeVisible();
-  await expect(
-    page.locator('#overview-screen [data-overview-result="staged"]'),
-  ).toBeHidden();
-  await expect(waitImage).toHaveJSProperty(
-    "currentSrc",
-    new URL(
-      test.info().project.name === "mobile"
-        ? "/landing/portfolio-overview-mobile-wait.webp"
-        : "/landing/portfolio-overview-wait.webp",
-      page.url(),
-    ).href,
-  );
-  const history = page.locator("#case-study");
-  await history.locator("summary").click();
-  await expect(history.getByRole("img")).toHaveAttribute(
-    "src",
-    "/landing/booking-proposal.webp",
-  );
-  await expect(
-    history.getByRole("link", { name: /FY2025 results/ }),
+    record.getByRole("link", { name: /FY 2025 results/ }),
   ).toHaveAttribute("href", /^https:\/\/www\.bookingholdings\.com\//);
-  await expect(history.getByRole("link", { name: /EDGAR/ })).toHaveAttribute(
-    "href",
-    /^https:\/\/www\.sec\.gov\//,
+  await record
+    .getByText("Inspect the revenue adjustment", { exact: true })
+    .click();
+  await expect(
+    record.getByRole("link", { name: /reconciliation/ }),
+  ).toHaveAttribute("href", /^https:\/\/www\.bookingholdings\.com\//);
+  const plan = page.locator("#booking-plan");
+  await expect(plan.getByText("$100.14", { exact: true })).toBeVisible();
+  await expect(plan.getByRole("heading", { name: /25 bp add/ })).toBeVisible();
+  await plan.getByText("Retain 1.50%", { exact: true }).click();
+  await expect(plan.getByText("$100.00", { exact: true })).toBeVisible();
+  await expect(plan.getByText("$85.00", { exact: true })).toBeVisible();
+  await plan.getByRole("radio", { name: "15% discount" }).press("ArrowRight");
+  await expect(
+    plan.getByRole("heading", { name: /Hold at 2.50/ }),
+  ).toBeVisible();
+  await expect(plan.getByRole("heading", { name: /25 bp add/ })).toBeHidden();
+  await plan.getByText("Adopt 1.20%", { exact: true }).click();
+  await expect(plan.getByText("$80.11", { exact: true }).first()).toBeVisible();
+  await plan
+    .getByText("See the model and sizing rule", { exact: true })
+    .click();
+  await expect(plan.locator("details[open]")).toContainText(
+    "0.30 percentage points",
   );
+});
+
+test("one-holding review produces a private, downloadable brief", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Discuss a pilot", exact: true })
+    .first()
+    .click();
+  const pilot = page.locator("#one-holding");
+  const contact = pilot.getByRole("link", {
+    name: "Request a one-holding review",
+  });
+  const email = new URL((await contact.getAttribute("href")) as string);
+  expect(email.protocol).toBe("mailto:");
+  expect(email.pathname).toBe("paul.zwecker@gmail.com");
+  expect(email.searchParams.get("subject")).toMatch(/one-holding/i);
+  const outgoing: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() !== "GET" ||
+      request.url().includes("QATEST") ||
+      request.url().includes("/api/")
+    )
+      outgoing.push(request.url());
+  });
+  await pilot.getByLabel("Holding", { exact: true }).fill("QATEST Holding");
+  await pilot.getByLabel(/In your model/).fill("1.50");
+  await pilot.getByLabel(/In the filing/).fill("1.20");
+  await pilot.getByLabel(/Source or reporting period/).fill("FY 2025, p. 6");
+  await pilot.getByRole("button", { name: "Build my review brief" }).click();
+  await expect(pilot.getByText("−30 bps", { exact: true })).toBeVisible();
+  const downloadEvent = page.waitForEvent("download");
+  await pilot.getByRole("link", { name: /Download brief/ }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("qatest-holding-review.txt");
+  const contents = await readFile((await download.path()) as string, "utf8");
+  expect(contents).toContain("FY 2025, p. 6");
+  expect(contents).toContain("−30 bps");
+  await pilot.getByRole("button", { name: "Edit inputs" }).click();
+  await expect(pilot.getByLabel("Holding", { exact: true })).toHaveValue(
+    "QATEST Holding",
+  );
+  await pilot.getByLabel(/In the filing/).fill("1.50");
+  await pilot.getByRole("button", { name: "Build my review brief" }).click();
+  await expect(pilot.getByText("0 bps", { exact: true })).toBeVisible();
+  expect(outgoing).toEqual([]);
+  const inbox = pilot.getByRole("link", { name: "Open the earnings inbox" });
+  await expect(inbox).toHaveAttribute("href", "/research?view=earnings");
+  await inbox.click();
+  await expect(page).toHaveURL(/\/research\?view=earnings$/);
 });
 
 test("visitors can inspect the real product screens", async ({ page }) => {
@@ -277,46 +237,26 @@ test("landing respects workspace appearance and reduced motion", async ({
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
-  test("the embedded model and Booking decisions remain readable and interactive", async ({
+  test("filing sources, mandate choices and the blank brief still work", async ({
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Earnings inbox" }).click();
-    const shell = page.getByRole("region", {
-      name: "Example Portfolio workspace",
-    });
-    await shell.getByRole("link", { name: "Open proposal" }).click();
-    await expect(
-      shell.getByRole("heading", { name: "Model review" }),
-    ).toBeVisible();
-    await expect(
-      shell.getByRole("heading", { name: "Earnings inbox" }),
-    ).toBeHidden();
-    await page.locator('#booking-workflow a[href="#booking-plan"]').click();
     const plan = page.locator("#booking-plan");
-    const accepted = plan.locator('[data-bk-case="accept"]');
-    const challenged = plan.locator('[data-bk-case="challenge"]');
-    const portfolio = shell.locator("#desk-portfolio");
-    const wait = portfolio.getByText(/keep the €500 in reserve/i);
-    const staged = portfolio.getByText(/stage €250 in Booking/i);
-
-    await plan.getByRole("radio", { name: /Accept revision/i }).check();
-    await expect(accepted).toBeVisible();
-    await expect(challenged).toBeHidden();
-    await plan.getByRole("link", { name: "View in the portfolio" }).click();
-    await expect(portfolio).toBeVisible();
-    await expect(staged).toBeVisible();
-    await expect(wait).toBeHidden();
-
-    await plan.getByRole("radio", { name: /Challenge assumption/i }).check();
-    await expect(challenged).toBeVisible();
-    await expect(accepted).toBeHidden();
-    await plan.locator("summary").click();
-    await expect(plan.locator("details[open]")).toContainText("$122");
-    await plan.getByRole("link", { name: "View in the portfolio" }).click();
-    await expect(page.locator("#inbox-screen")).toBeVisible();
-    await expect(wait).toBeVisible();
-    await expect(staged).toBeHidden();
+    await plan.getByText("20% discount", { exact: true }).click();
+    await expect(
+      plan.getByRole("heading", { name: /Hold at 2.50/ }),
+    ).toBeVisible();
+    await plan.getByText("15% discount", { exact: true }).click();
+    await expect(
+      plan.getByRole("heading", { name: /25 bp add/ }),
+    ).toBeVisible();
+    const brief = page.getByRole("link", { name: /Download the blank brief/ });
+    await expect(brief).toBeVisible();
+    const downloaded = page.waitForEvent("download");
+    await brief.click();
+    expect((await downloaded).suggestedFilename()).toBe(
+      "one-holding-review.txt",
+    );
   });
 });
 

@@ -43,208 +43,6 @@
   motion.addEventListener("change", applyMotion);
 })();
 (() => {
-  const workspace = document.querySelector("[data-research-workspace]");
-  if (!workspace) return;
-  const panels = Array.from(workspace.querySelectorAll("[data-desk-view]"));
-  const nav = workspace.querySelector(".desk-side");
-  const crumb = workspace.querySelector("[data-desk-crumb]");
-  const finder = workspace.querySelector(".dk-finder");
-  const input = finder.querySelector("input");
-  const result = finder.querySelector("[data-desk-go]");
-  const noResults = finder.querySelector("p");
-  const labels = {
-    research: "Research",
-    modeling: "Modeling",
-    company: "Booking Holdings",
-    portfolio: "Portfolio",
-    universe: "Universe",
-  };
-
-  function show(view) {
-    if (!Object.hasOwn(labels, view)) return;
-    panels.forEach((panel) => {
-      panel.toggleAttribute(
-        "data-desk-active",
-        panel.dataset.deskView === view,
-      );
-    });
-    nav.querySelectorAll(".dk-nav-group [data-desk-go]").forEach((link) => {
-      if (link.dataset.deskGo === view)
-        link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
-    crumb.textContent = labels[view];
-  }
-  workspace.dataset.deskReady = "";
-  function syncHash() {
-    show(
-      location.hash.startsWith("#desk-") ? location.hash.slice(6) : "research",
-    );
-  }
-  syncHash();
-  window.addEventListener("hashchange", () => {
-    if (location.hash.startsWith("#desk-")) syncHash();
-  });
-
-  function filterCompanies() {
-    const matches = "booking holdings nasdaq bkng".includes(
-      input.value.trim().toLowerCase(),
-    );
-    result.hidden = !matches;
-    noResults.hidden = matches;
-  }
-  input.parentElement.hidden = false;
-  input.addEventListener("input", filterCompanies);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !result.hidden) {
-      event.preventDefault();
-      result.click();
-    }
-  });
-  finder.addEventListener("toggle", () => {
-    if (finder.open) {
-      input.focus({ preventScroll: true });
-    } else {
-      input.value = "";
-      filterCompanies();
-    }
-  });
-  finder.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && finder.open) {
-      finder.open = false;
-      finder.querySelector("summary").focus({ preventScroll: true });
-    }
-  });
-  document.addEventListener("click", (event) => {
-    if (!finder.contains(event.target)) finder.open = false;
-  });
-  workspace.addEventListener("click", (event) => {
-    const link = event.target.closest("a[data-desk-go]");
-    if (
-      !link ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    event.preventDefault();
-    finder.open = false;
-    show(link.dataset.deskGo);
-    if (!nav.contains(link)) {
-      const heading = workspace.querySelector("[data-desk-active] h2");
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
-  });
-
-  if (
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    "IntersectionObserver" in window
-  ) {
-    const arrival = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          workspace.dataset.deskArrived = "";
-          arrival.disconnect();
-        }
-      },
-      { threshold: 0.2 },
-    );
-    arrival.observe(workspace);
-    workspace.addEventListener("animationend", (event) => {
-      if (event.animationName === "dk-review-arrive")
-        delete workspace.dataset.deskArrived;
-    });
-  }
-})();
-(() => {
-  const section = document.getElementById("booking-workflow");
-  if (!section) return;
-
-  const links = Array.from(section.querySelectorAll(".bk-index a"));
-  const stops = links.map((link) => section.querySelector(link.hash));
-  if (stops.some((stop) => !stop)) return;
-
-  function markActive() {
-    const marker = Math.max(50, Math.min(window.innerHeight * 0.19, 155));
-    let current = 0;
-    for (let index = 1; index < stops.length; index += 1) {
-      if (stops[index].getBoundingClientRect().top <= marker) current = index;
-    }
-    links.forEach((link, index) => {
-      if (index === current) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    });
-  }
-
-  if ("IntersectionObserver" in window) {
-    section.dataset.bkReady = "";
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          entry.target.dataset.bkSeen = "";
-          observer.unobserve(entry.target);
-        });
-      },
-      { rootMargin: "0px 0px -6% 0px" },
-    );
-    stops.forEach((stop) => observer.observe(stop));
-  }
-
-  let pending = false;
-  function onScroll() {
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame(() => {
-      pending = false;
-      markActive();
-    });
-  }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", onScroll);
-  markActive();
-
-  const notice = section.querySelector(".bk-live");
-  function synchronize(choice, announce) {
-    const decision =
-      choice?.value === "challenge" ? "counter" : choice?.value || "pending";
-    document.documentElement.dataset.bookingDecision = decision;
-    document.dispatchEvent(
-      new CustomEvent("booking-review", { detail: { decision } }),
-    );
-    if (!choice || !announce) return;
-    const result = section.querySelector(
-      '[data-bk-case="' + choice.value + '"]',
-    );
-    if (!result) return;
-    notice.textContent =
-      result.querySelector("h3").textContent +
-      ". " +
-      result.querySelector(".bk-price").textContent +
-      " fair value. " +
-      result.querySelector(".bk-allocation").textContent +
-      ".";
-  }
-  function readChoice() {
-    synchronize(
-      section.querySelector('input[name="booking-decision"]:checked'),
-      false,
-    );
-  }
-  readChoice();
-  window.addEventListener("pageshow", readChoice);
-  section.addEventListener("change", (event) => {
-    const choice = event.target;
-    if (
-      choice instanceof HTMLInputElement &&
-      choice.name === "booking-decision"
-    )
-      synchronize(choice, true);
-  });
-})();
-(() => {
   const dialog = document.getElementById("screen-viewer");
   const viewerImage = dialog.querySelector("img");
   const sizeControl = dialog.querySelector(".viewer-size");
@@ -265,10 +63,12 @@
     event.preventDefault();
     opener = link;
     const image = link.querySelector("img");
-    viewerImage.src = link.hasAttribute("data-responsive-zoom")
-      ? image.currentSrc || image.src
-      : link.href;
-    viewerImage.alt = image.alt;
+    viewerImage.src =
+      image && link.hasAttribute("data-responsive-zoom")
+        ? image.currentSrc || image.src
+        : link.href;
+    viewerImage.alt =
+      image?.alt || link.dataset.caption || link.textContent.trim();
     dialog.querySelector("#screen-title").textContent =
       link.dataset.caption ||
       link
@@ -367,8 +167,6 @@
     followFragment();
     window.addEventListener("hashchange", followFragment);
   }
-  const hero = document.querySelector("[data-product-views]");
-  prepareTabs(hero.querySelector(".product-switch"), hero, "data-view-tabs");
   const display = document.querySelector(".feature-display");
   prepareTabs(
     document.querySelector(".feature-tabs"),
@@ -415,3 +213,136 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     }
   });
 });
+(() => {
+  const proof = document.querySelector("[data-fund-proof]");
+  if (
+    !proof ||
+    !("IntersectionObserver" in window) ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      proof.setAttribute("data-entered", "");
+      observer.disconnect();
+    }
+  });
+  observer.observe(proof);
+})();
+(() => {
+  const scenario = document.querySelector(".br-scenario");
+  if (!scenario) return;
+
+  const status = scenario.querySelector(".br-status");
+  // CSS also swaps the results when JavaScript is unavailable.
+  scenario.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const visibleText = (selector) =>
+      Array.from(scenario.querySelectorAll(selector)).find(
+        (element) => element.getClientRects().length,
+      )?.textContent;
+    const prices = [...scenario.querySelectorAll(".br-price")].map((price) =>
+      price.innerText.trim(),
+    );
+    const action = visibleText(".br-ticket-decision h3");
+    status.textContent = `Fair value ${prices[0]}. Highest entry price ${prices[1]}. ${action}`;
+  });
+})();
+(() => {
+  const section = document.getElementById("one-holding");
+  if (!section) return;
+  const form = section.querySelector("#oh-form");
+  const sample = section.querySelector("#oh-sample");
+  const result = section.querySelector("#oh-result");
+  const holding = section.querySelector("#oh-holding");
+  const metric = section.querySelector("#oh-metric");
+  const model = section.querySelector("#oh-model");
+  const reported = section.querySelector("#oh-reported");
+  const source = section.querySelector("#oh-source");
+  const heading = section.querySelector("#oh-result-title");
+  const download = section.querySelector("#oh-download");
+  const format = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+  const checks = {
+    capex:
+      "Check spending through a full investment cycle. A delayed project can lower one period’s capital spending without changing the amount the business needs.",
+    margin:
+      "Reconcile reported and adjusted operating profit. Separate a recurring margin change from one-off costs before revising the forecast.",
+    growth:
+      "Match periods, currencies and acquisition treatment. A quarterly growth rate needs corroboration before it becomes a long-term assumption.",
+  };
+  sample.hidden = true;
+  form.hidden = false;
+  holding.addEventListener("input", () => holding.setCustomValidity(""));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = holding.value.trim();
+    if (!name) {
+      holding.setCustomValidity("Enter the holding you want to review.");
+      holding.reportValidity();
+      return;
+    }
+    const label = metric.selectedOptions[0].textContent;
+    const saved = model.valueAsNumber;
+    const actual = reported.valueAsNumber;
+    const bps = Math.round(actual * 100) - Math.round(saved * 100);
+    if (!Number.isSafeInteger(bps)) {
+      reported.setCustomValidity(
+        "Enter percentages within the supported numeric range.",
+      );
+      reported.reportValidity();
+      return;
+    }
+    const delta =
+      bps === 0
+        ? "0 bps"
+        : (bps > 0 ? "+" : "−") + format.format(Math.abs(bps)) + " bps";
+    const comparison =
+      label +
+      " · Model " +
+      format.format(saved) +
+      "% · Filing " +
+      format.format(actual) +
+      "%";
+    const check = checks[metric.value];
+    const record =
+      source.value.trim() || "Add the filing, page and reporting period.";
+    const brief = [
+      "ONE-HOLDING REVIEW",
+      name,
+      "",
+      comparison,
+      "Reported minus model: " + delta,
+      "Source or period: " + record,
+      "",
+      "Comparability check",
+      check,
+      "",
+      "Investment decision",
+      "Record why you would retain or revise this assumption:",
+      "If revised, rerun the model and compare fair value and position limits:",
+      "Next evidence and date to revisit:",
+    ].join("\n");
+    heading.textContent = name;
+    section.querySelector("#oh-change").textContent = delta;
+    section.querySelector("#oh-evidence").textContent = comparison;
+    section.querySelector("#oh-note").textContent = check;
+    download.href =
+      "data:text/plain;charset=utf-8," + encodeURIComponent(brief);
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    download.download = (slug || "holding") + "-review.txt";
+    form.hidden = true;
+    result.hidden = false;
+    heading.focus();
+  });
+  [model, reported].forEach((input) =>
+    input.addEventListener("input", () => reported.setCustomValidity("")),
+  );
+  section.querySelector("#oh-edit").addEventListener("click", () => {
+    result.hidden = true;
+    form.hidden = false;
+    holding.focus();
+  });
+})();
