@@ -307,8 +307,19 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const reason = byId("reason");
   const size = byId("size");
   const trigger = byId("trigger");
+  const ticker = byId("ticker");
+  const expectation = byId("expectation");
+  const sensitivityInput = byId("sensitivity-input");
   const decisions = [...section.querySelectorAll('input[name="oh-verdict"]')];
   const format = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+  const modeledFormat = new Intl.NumberFormat("en", {
+    maximumFractionDigits: 6,
+  });
+  function setPilotTicker(value) {
+    document.dispatchEvent(
+      new CustomEvent("portfolio:public-ticker", { detail: value }),
+    );
+  }
   const checks = {
     gross: {
       question:
@@ -440,6 +451,9 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       ...(evidence.filing
         ? [evidence.filing.figures, evidence.filing.url]
         : []),
+      ...(evidence.filing?.locator
+        ? ["Source location: " + evidence.filing.locator]
+        : []),
       ...(evidence.filing?.priorUrl
         ? ["Prior outlook: " + evidence.filing.priorUrl]
         : []),
@@ -457,6 +471,14 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
             "Illustrative valuation replay",
             evidence.replay.summary,
             evidence.replay.url,
+          ]
+        : []),
+      ...(evidence.impact
+        ? [
+            "",
+            "Sensitivity under your assumptions",
+            evidence.impact.summary,
+            evidence.impact.math,
           ]
         : []),
       "",
@@ -489,8 +511,10 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     const draft = drafts[next];
     reason.value = draft?.reason ?? judgments[next].reason;
     const sizing =
-      next === "revise" && evidence.replay
-        ? evidence.replay.summary
+      next === "revise"
+        ? (evidence.replay?.summary ??
+          evidence.impact?.implication ??
+          judgments[next].size)
         : judgments[next].size;
     size.value = draft?.size ?? sizing;
     trigger.value = draft?.trigger ?? evidence.check.trigger;
@@ -510,6 +534,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     holding.focus();
   }
   start.addEventListener("click", () => {
+    setPilotTicker("");
     if (loaded) form.reset();
     loaded = undefined;
     showForm();
@@ -518,6 +543,11 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   filingList.hidden = false;
   for (const button of filingList.querySelectorAll("button[data-filing]")) {
     button.addEventListener("click", () => {
+      setPilotTicker(
+        { booking: "BKNG", asml: "ASML", microsoft: "MSFT" }[
+          button.dataset.filing
+        ],
+      );
       loaded = filings[button.dataset.filing];
       form.reset();
       holding.setCustomValidity("");
@@ -530,7 +560,14 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       form.requestSubmit();
     });
   }
-  byId("edit").addEventListener("click", showForm);
+  byId("edit").addEventListener("click", () => {
+    if (evidence?.fromLookup) {
+      show(sample);
+      expectation.focus();
+    } else {
+      showForm();
+    }
+  });
   function showLibrary() {
     show(sample);
     filingList.querySelector("button").focus();
@@ -590,18 +627,13 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       " " +
       format.format(actual) +
       "%";
-    const changed =
-      !evidence ||
-      evidence.name !== name ||
-      evidence.comparison !== comparison ||
-      evidence.source !== reference;
     const check =
       original && saved === original.saved
         ? original.check
         : checks[metric.value];
     const replay =
       original && saved === original.saved ? original.replay : undefined;
-    evidence = {
+    displayEvidence({
       name,
       comparison,
       delta,
@@ -609,8 +641,27 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       check,
       filing: original,
       replay,
-    };
+    });
+  });
+
+  function displayEvidence(next) {
+    const changed =
+      !evidence ||
+      evidence.name !== next.name ||
+      evidence.comparison !== next.comparison ||
+      evidence.source !== next.source ||
+      evidence.impact?.math !== next.impact?.math;
+    evidence = next;
+    const {
+      name,
+      comparison,
+      delta,
+      source: reference,
+      filing: original,
+      replay,
+    } = evidence;
     if (changed) {
+      document.dispatchEvent(new Event("portfolio:brief-changed"));
       drafts = {};
       decisions.find((input) => input.value === "investigate").checked = true;
       showJudgment("investigate");
@@ -620,6 +671,11 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     byId("change").textContent = delta;
     byId("evidence").textContent = comparison;
     byId("result-source").textContent = reference;
+    byId("brief-locator").hidden = !original?.locator;
+    byId("brief-locator").textContent = original?.locator || "";
+    byId("impact").hidden = !evidence.impact;
+    byId("impact-summary").textContent = evidence.impact?.summary || "";
+    byId("impact-math").textContent = evidence.impact?.math || "";
     const originalLink = byId("source-link");
     const excerpt = byId("excerpt");
     originalLink.hidden = excerpt.hidden = !original;
@@ -651,6 +707,335 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
         .replace(/^-|-$/g, "") || "holding") + "-review.txt";
     show(result);
     byId("result-title").focus();
+  }
+  // Load a fixed public asset. Tickers and forecasts stay in this browser.
+  let catalogRequest;
+  let activeIssuer;
+  const lookup = byId("lookup");
+  const lookupOutput = byId("lookup-output");
+  const lookupStatus = byId("lookup-status");
+  const missing = byId("lookup-missing");
+  const dateFormat = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const dateLabel = (iso) => dateFormat.format(new Date(iso + "T00:00:00Z"));
+  const normalize = (term) =>
+    term
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+
+  function getCatalog() {
+    if (!catalogRequest) {
+      catalogRequest = fetch("/landing/filing-lookup.json")
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Filing index unavailable");
+          const { issuers } = await response.json();
+          if (!Array.isArray(issuers) || !issuers.length)
+            throw new Error("Filing index unavailable");
+          const options = byId("ticker-options");
+          for (const issuer of issuers)
+            options.append(new Option(issuer.name, issuer.ticker));
+          return issuers;
+        })
+        .catch((error) => {
+          catalogRequest = undefined;
+          throw error;
+        });
+    }
+    return catalogRequest;
+  }
+  lookup.hidden = false;
+  ticker.addEventListener(
+    "focus",
+    () => {
+      getCatalog().catch(() => {});
+    },
+    { once: true },
+  );
+  ticker.addEventListener("input", () => {
+    setPilotTicker("");
+    ticker.setCustomValidity("");
+    activeIssuer = undefined;
+    lookupOutput.hidden = missing.hidden = true;
+    lookupStatus.textContent = "";
+  });
+  lookup.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = ticker.value.trim(),
+      key = normalize(query);
+    if (!key) {
+      ticker.setCustomValidity("Enter a company name or ticker.");
+      ticker.reportValidity();
+      return;
+    }
+    lookupOutput.hidden = missing.hidden = true;
+    activeIssuer = undefined;
+    lookupStatus.textContent = "Reading the filing archive…";
+    let issuers;
+    try {
+      issuers = await getCatalog();
+    } catch {
+      if (normalize(ticker.value) === key)
+        lookupStatus.textContent =
+          "The filing index could not be loaded. Try again or open a case below.";
+      return;
+    }
+    if (normalize(ticker.value) !== key || sample.hidden) return;
+    activeIssuer = issuers.find((issuer) =>
+      [issuer.ticker, issuer.name, ...issuer.aliases].some(
+        (alias) => normalize(alias) === key,
+      ),
+    );
+    if (!activeIssuer) {
+      setPilotTicker("");
+      lookupStatus.textContent =
+        query +
+        " is outside this 21-company archive. Choose a company from the list or open its public filings.";
+      byId("lookup-edgar").href =
+        "https://www.sec.gov/edgar/search/#/entityName=" +
+        encodeURIComponent(query);
+      byId("lookup-request").href =
+        "mailto:paul.zwecker@gmail.com?" +
+        new URLSearchParams({
+          subject: "One-holding pilot review",
+          body:
+            "Hi Paul,\n\nI’d like to review a public filing for " +
+            query +
+            " in a 20-minute one-holding session.",
+        })
+          .toString()
+          .replace(/\+/g, "%20");
+      missing.hidden = false;
+      return;
+    }
+    const issuer = activeIssuer,
+      latest = issuer.periods.at(-1);
+    setPilotTicker(issuer.ticker);
+    byId("lookup-name").textContent = issuer.name + " · " + issuer.ticker;
+    byId("lookup-metric").textContent = issuer.metric;
+    byId("lookup-value").textContent = format.format(latest.value);
+    byId("lookup-unit").textContent = issuer.unit;
+    byId("lookup-date").textContent =
+      latest.period +
+      " · ended " +
+      dateLabel(latest.end) +
+      " · published " +
+      dateLabel(latest.published);
+    byId("lookup-url").href = latest.url;
+    byId("lookup-locator").textContent = latest.locator;
+    byId("lookup-question").textContent = issuer.question;
+    byId("forecast-unit").textContent =
+      " · " + latest.period + " · " + issuer.unit;
+    const history = byId("lookup-history");
+    history.replaceChildren();
+    for (const period of issuer.periods) {
+      const row = document.createElement("div");
+      const label = document.createElement("dt");
+      const value = document.createElement("dd");
+      const link = document.createElement("a");
+      label.textContent = period.period;
+      link.textContent =
+        period.value === null
+          ? "Quarter unavailable"
+          : format.format(period.value);
+      link.href = period.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.setAttribute(
+        "aria-label",
+        period.period + " source · " + link.textContent,
+      );
+      link.title = period.locator;
+      value.append(link);
+      row.append(label, value);
+      history.append(row);
+    }
+    lookupOutput.querySelector("details").open = false;
+    lookupOutput.hidden = false;
+    byId("reported-figure").hidden = byId("forecast-first").checked;
+    lookupStatus.textContent = "";
+    expectation.value = "";
+    expectation.setCustomValidity("");
+    expectation.removeAttribute("max");
+    if (issuer.ticker === "TSM") expectation.max = "100";
+    if (issuer.unit === "percent" && issuer.ticker !== "TSM")
+      expectation.removeAttribute("min");
+    else expectation.min = "0";
+    sensitivityInput.value = "";
+    sensitivityInput.setCustomValidity("");
+    sensitivityInput.disabled = !issuer.sensitivity;
+    byId("sensitivity-field").hidden = !issuer.sensitivity;
+    if (issuer.sensitivity) {
+      const { parameter, inputUnit, operation, allowNegative } =
+        issuer.sensitivity;
+      byId("sensitivity-label").textContent =
+        parameter + " (" + inputUnit + ")";
+      if (allowNegative) sensitivityInput.removeAttribute("min");
+      else sensitivityInput.min = "0";
+      if (operation === "percent") sensitivityInput.max = "100";
+      else sensitivityInput.removeAttribute("max");
+    }
+    byId("sensitivity-preview").hidden = true;
+    byId("sensitivity-preview").textContent = "";
+    byId("lookup-metric").focus();
+  });
+  function getImpact() {
+    const sensitivity = activeIssuer?.sensitivity;
+    if (
+      !sensitivity ||
+      !expectation.value ||
+      !sensitivityInput.value ||
+      !expectation.validity.valid ||
+      !sensitivityInput.validity.valid
+    )
+      return;
+    const issuer = activeIssuer,
+      reported = issuer.periods.at(-1).value,
+      forecast = expectation.valueAsNumber;
+    const parameter = sensitivityInput.valueAsNumber;
+    const forecastCents = Math.round(forecast * 100),
+      reportedCents = Math.round(reported * 100);
+    const parameterCents = Math.round(parameter * 100);
+    const forecastProduct = forecastCents * parameterCents,
+      reportedProduct = reportedCents * parameterCents;
+    const difference = reportedProduct - forecastProduct;
+    if (
+      ![
+        forecastCents,
+        reportedCents,
+        parameterCents,
+        forecastProduct,
+        reportedProduct,
+        difference,
+      ].every(Number.isSafeInteger)
+    ) {
+      sensitivityInput.setCustomValidity(
+        "These inputs exceed the precision supported by this calculation.",
+      );
+      return;
+    }
+    // Both inputs use hundredths. A percentage adds one further division by 100.
+    const divisor = sensitivity.operation === "percent" ? 1000000 : 10000;
+    const signedDelta =
+      (difference > 0 ? "+" : difference < 0 ? "−" : "") +
+      modeledFormat.format(Math.abs(difference) / divisor);
+    const term =
+      format.format(parameter) +
+      (sensitivity.operation === "percent" ? "%" : " " + sensitivity.inputUnit);
+    const line = sensitivity.output;
+    const summary =
+      signedDelta + " " + sensitivity.unit + " in modeled " + line + ".";
+    const unit = " " + sensitivity.unit;
+    const math =
+      "Your " +
+      sensitivity.parameter.toLowerCase() +
+      " of " +
+      term +
+      " implies " +
+      modeledFormat.format(forecastProduct / divisor) +
+      unit +
+      " on your forecast and " +
+      modeledFormat.format(reportedProduct / divisor) +
+      unit +
+      " on the reported driver. (" +
+      format.format(reported) +
+      " − " +
+      format.format(forecast) +
+      ") " +
+      issuer.unit +
+      " × " +
+      term +
+      " = " +
+      signedDelta +
+      unit +
+      ".";
+    return {
+      summary,
+      math,
+      implication:
+        summary +
+        " Recheck the valuation and entry rule using this revised model line.",
+    };
+  }
+  function updateImpact() {
+    expectation.setCustomValidity("");
+    sensitivityInput.setCustomValidity("");
+    const impact = getImpact();
+    const preview = byId("sensitivity-preview");
+    const reveal = impact && !byId("forecast-first").checked;
+    preview.hidden = !reveal;
+    preview.textContent = reveal ? impact.summary + " " + impact.math : "";
+  }
+  byId("forecast-first").addEventListener("change", (event) => {
+    byId("reported-figure").hidden = event.currentTarget.checked;
+    updateImpact();
+  });
+  for (const input of [expectation, sensitivityInput])
+    input.addEventListener("input", updateImpact);
+  byId("compare").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!activeIssuer) return;
+    const issuer = activeIssuer,
+      latest = issuer.periods.at(-1);
+    const forecast = expectation.valueAsNumber;
+    const cents = Math.round(latest.value * 100) - Math.round(forecast * 100);
+    if (!Number.isSafeInteger(cents)) {
+      expectation.setCustomValidity(
+        "Enter a forecast within the supported numeric range.",
+      );
+      expectation.reportValidity();
+      return;
+    }
+    const difference =
+      (cents < 0 ? "−" : cents > 0 ? "+" : "") +
+      format.format(Math.abs(cents) / 100);
+    const delta =
+      difference +
+      (issuer.unit === "percent" ? " percentage points" : " " + issuer.unit);
+    const saved = format.format(forecast) + " " + issuer.unit;
+    const reported = format.format(latest.value) + " " + issuer.unit;
+    const figures =
+      issuer.name +
+      " reported " +
+      reported +
+      " for " +
+      latest.period +
+      ", ending " +
+      dateLabel(latest.end) +
+      ".";
+    const impact = getImpact();
+    if (!sensitivityInput.validity.valid) {
+      sensitivityInput.reportValidity();
+      return;
+    }
+    displayEvidence({
+      fromLookup: true,
+      name: issuer.name,
+      comparison:
+        issuer.metric + " · Your forecast " + saved + " · Reported " + reported,
+      delta,
+      source:
+        latest.period +
+        " · " +
+        issuer.ticker +
+        " · published " +
+        dateLabel(latest.published),
+      filing: { figures, url: latest.url, locator: latest.locator },
+      impact,
+      check: {
+        question: issuer.question,
+        trigger:
+          "Check " +
+          issuer.metric.toLowerCase() +
+          " against the next comparable report from " +
+          issuer.name +
+          ".",
+      },
+    });
   });
   for (const input of decisions) {
     input.addEventListener("change", () => {
@@ -664,4 +1049,153 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   }
   for (const input of [reason, size, trigger])
     input.addEventListener("input", buildDownload);
+})();
+(() => {
+  const request = document.getElementById("pilot-request-options");
+  const calendar = document.getElementById("pilot-calendar");
+  if (!request || !calendar) return;
+  const byId = (id) => document.getElementById(id);
+  const tickerLink = document.querySelector('a[href="#issuer-lookup"]');
+  tickerLink.addEventListener("click", () => {
+    if (byId("oh-result").hidden === false) byId("oh-library").click();
+    else if (byId("oh-form").hidden === false) byId("oh-back").click();
+    requestAnimationFrame(() =>
+      byId("oh-ticker").focus({ preventScroll: true }),
+    );
+  });
+  const contact = byId("pilot-email");
+  const copy = byId("pilot-copy");
+  const status = byId("pilot-copy-status");
+  const fallback = byId("pilot-copy-fallback");
+  const recipient = new URL(contact.href).pathname;
+  const subject = "One-holding pilot review";
+  const tickerInput = byId("pilot-ticker");
+  const context = byId("pilot-ticker-context");
+  let body = "";
+  request.hidden = copy.hidden = calendar.hidden = false;
+
+  function updateRequest() {
+    const written = request.querySelector("input:checked").value === "written";
+    byId("pilot-times-label").hidden = written;
+    const ticker = tickerInput.value.trim();
+    const times = byId("pilot-times").value.trim();
+    context.hidden = !ticker;
+    context.textContent = ticker ? "Ticker for your review · " + ticker : "";
+    body = [
+      "Hi Paul,",
+      "",
+      written
+        ? "Could we review one holding by email?"
+        : "I’d like a 20-minute one-holding review.",
+      "Public ticker: " + ticker,
+    ];
+    if (!written && times) body.push("Times that work for me: " + times);
+    body = body.join("\n");
+    contact.href =
+      "mailto:" +
+      recipient +
+      "?subject=" +
+      encodeURIComponent(subject) +
+      "&body=" +
+      encodeURIComponent(body);
+    contact.textContent = written
+      ? "Request a written review"
+      : "Request a one-holding review";
+    status.textContent = "";
+    fallback.hidden = true;
+  }
+  updateRequest();
+  request.addEventListener("input", updateRequest);
+  document.addEventListener("portfolio:public-ticker", (event) => {
+    tickerInput.value = event.detail;
+    updateRequest();
+    clearCalendarReceipt();
+  });
+
+  copy.addEventListener("click", async () => {
+    const message =
+      "To: " + recipient + "\nSubject: " + subject + "\n\n" + body;
+    try {
+      await navigator.clipboard.writeText(message);
+      status.textContent = "Copied. Paste the request into your email app.";
+    } catch {
+      fallback.value = message;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+      status.textContent = "The request is selected for copying.";
+    }
+  });
+
+  // RFC 5545 TEXT escaping and 75-octet folding for Unicode holding names and notes.
+  function calendarText(value) {
+    return value
+      .replace(/\\/g, "\\\\")
+      .replace(/\r\n|\r|\n/g, "\\n")
+      .replace(/([,;])/g, "\\$1");
+  }
+  function foldLine(value) {
+    const encoder = new TextEncoder();
+    let line = "",
+      size = 0;
+    for (const char of value) {
+      const bytes = encoder.encode(char).length;
+      if (size + bytes > 75) {
+        line += "\r\n ";
+        size = 1;
+      }
+      line += char;
+      size += bytes;
+    }
+    return line;
+  }
+  const calendarFile = byId("pilot-calendar-file");
+  document.addEventListener("portfolio:brief-changed", () => {
+    clearCalendarReceipt();
+    byId("pilot-review-day").value = "";
+    calendar.open = false;
+  });
+  function clearCalendarReceipt() {
+    byId("pilot-calendar-status").textContent = "";
+    calendarFile.hidden = true;
+    calendarFile.removeAttribute("href");
+  }
+  byId("pilot-review-day").addEventListener("input", clearCalendarReceipt);
+  document
+    .querySelectorAll('input[name="oh-verdict"], #oh-trigger')
+    .forEach((input) => input.addEventListener("input", clearCalendarReceipt));
+  byId("pilot-calendar-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const day = byId("pilot-review-day").value.replaceAll("-", "");
+    if (!/^\d{8}$/.test(day)) return;
+    const holding = byId("oh-result-title").textContent;
+    const brief = byId("oh-download");
+    const trigger = byId("oh-trigger").value;
+    const judgment = document
+      .querySelector('input[name="oh-verdict"]:checked')
+      .parentElement.textContent.trim();
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Portfolio//Filing review//EN",
+      "BEGIN:VEVENT",
+      "UID:" + crypto.randomUUID() + "@portfolio-review",
+      "DTSTAMP:" +
+        new Date().toISOString().replace(/[-:]/g, "").split(".")[0] +
+        "Z",
+      "DTSTART;VALUE=DATE:" + day,
+      "SUMMARY:" + calendarText("Review " + holding + " filing"),
+      "DESCRIPTION:" + calendarText(judgment + ". " + trigger),
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ];
+    calendarFile.download = brief.download.replace(/\.txt$/i, ".ics");
+    calendarFile.href =
+      "data:text/calendar;charset=utf-8," +
+      encodeURIComponent(lines.map(foldLine).join("\r\n") + "\r\n");
+    calendarFile.hidden = false;
+    byId("pilot-calendar-status").textContent =
+      holding + " reminder ready for " + byId("pilot-review-day").value + ".";
+    calendarFile.click();
+  });
 })();

@@ -10,6 +10,7 @@ const landingAssets = new Set([
   "/landing/landing.js",
   "/landing/booking-proposal.webp",
   "/landing/booking-review-note.pdf",
+  "/landing/filing-lookup.json",
   "/landing/microsoft-model-preview.webp",
   "/landing/microsoft-model-replay.json",
   "/landing/portfolio-overview.webp",

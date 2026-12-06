@@ -37,8 +37,25 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
   await hero.locator("label:has(#fund-screen)").click();
   await expect(opener).toBeVisible();
   const coverage = page.locator("#coverage");
+  await expect(coverage.locator(".cv-row[open]")).toContainText("Microsoft");
+  await expect(
+    coverage.locator('.cv-row[open] a[href="#msft-replay"]'),
+  ).toBeVisible();
+  const audit = page.locator("#coverage-audit");
+  await audit.locator("summary").click();
+  await expect(audit).toContainText("130 of 132");
+  await expect(audit).toContainText("44–45bn");
+  await expect(audit.getByRole("link")).toHaveCount(2);
+  const ruleHistory = page.locator("#asml-rule-replay");
+  await ruleHistory.locator("summary").click();
+  const quarterRows = ruleHistory.locator("tbody tr");
+  await expect(quarterRows).toHaveCount(4);
+  await expect(quarterRows.filter({ hasText: /Review/ })).toHaveCount(2);
+  await expect(quarterRows.filter({ hasText: /Within range/ })).toHaveCount(2);
+  await expect(quarterRows.nth(1)).toContainText("0.7 pp above");
+  await expect(ruleHistory.getByRole("table").getByRole("link")).toHaveCount(8);
   await coverage.getByText("Aster Vale", { exact: true }).click();
-  await expect(coverage.locator("details[open]")).toContainText("14.8%");
+  await expect(coverage.locator(".cv-row[open]")).toContainText("14.8%");
   await coverage.locator("label:has(#cv-return-14)").click();
   await expect(
     coverage.getByText("Review entry", { exact: true }),
@@ -47,7 +64,7 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
     /2\s*to review/,
   );
   await coverage.getByText("Calder Instruments", { exact: true }).click();
-  await expect(coverage.locator("details[open]")).toContainText(
+  await expect(coverage.locator(".cv-row[open]")).toContainText(
     /already|original source/i,
   );
   await coverage.getByRole("link", { name: /coverage list/ }).click();
@@ -291,6 +308,205 @@ test("Microsoft's revised brief connects the filing to the entry limit and pilot
   await expect(page.locator("#msft-replay")).toBeInViewport();
 });
 
+test("a visitor can look up an issuer, compare one figure and recognize unavailable coverage", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const pilot = page.locator("#one-holding");
+  const openLookup = page.getByRole("link", { name: "Check a ticker" });
+  await openLookup.click();
+  await expect(page).toHaveURL(/#issuer-lookup$/);
+  const lookup = pilot.getByRole("button", { name: "Find filing" });
+  const symbol = pilot.getByLabel("Company or ticker");
+  await symbol.fill("not-on-file");
+  await lookup.click();
+  const missing = pilot.locator("#oh-lookup-missing");
+  await expect(missing).toBeVisible();
+  await expect(
+    missing.getByRole("link", { name: "Search SEC filings" }),
+  ).toHaveAttribute("href", /sec\.gov/);
+  await symbol.fill("Adyen");
+  await lookup.click();
+  const found = pilot.locator("#oh-lookup-output");
+  await found
+    .getByText("See the three reporting periods", { exact: true })
+    .click();
+  await expect(
+    found.getByRole("link", { name: /Q2.*Quarter unavailable/i }),
+  ).toBeVisible();
+  await symbol.fill("AMD");
+  await lookup.click();
+  await expect(missing).toBeHidden();
+  await expect(found.locator("#oh-lookup-metric")).toContainText(
+    /data center revenue/i,
+  );
+  await expect(found.locator("#oh-lookup-value")).toContainText("8,546");
+  await expect(
+    found.getByRole("link", { name: "Open issuer filing" }),
+  ).toHaveAttribute("href", /^https:/);
+  await found.getByLabel("Your forecast", { exact: false }).fill("8000");
+  await found.getByRole("button", { name: "Compare with my model" }).click();
+  await expect(pilot.locator("#oh-change")).toContainText("+546");
+  await expect(pilot.locator("#oh-result-source")).toContainText(/2026/);
+  const downloading = page.waitForEvent("download");
+  await pilot.getByRole("link", { name: /Download brief/ }).click();
+  const contents = await readFile((await (await downloading).path())!, "utf8");
+  expect(contents).toContain("8,546");
+  expect(contents).toContain("8,000");
+  expect(contents).toContain("+546");
+  expect(contents).toMatch(/data center revenue/i);
+  await openLookup.click();
+  await expect(symbol).toBeVisible();
+  await expect(symbol).toBeFocused();
+});
+
+test("a chosen MercadoLibre forecast flows into the source-backed sensitivity and pilot", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const pilot = page.locator("#one-holding");
+  await pilot.getByLabel("Company or ticker").fill("MELI");
+  await pilot.getByRole("button", { name: "Find filing" }).click();
+  const found = pilot.locator("#oh-lookup-output");
+  await expect(found.locator("#oh-lookup-value")).toHaveText("22,818");
+  await expect(found.locator("#oh-lookup-locator")).toContainText(
+    /gross merchandise volume/i,
+  );
+  const locatorText = await found.locator("#oh-lookup-locator").innerText();
+  expect(locatorText).toContain("table 126, row 7, cell 4");
+  await found.getByLabel("Your forecast", { exact: false }).fill("22000");
+  await found.getByLabel(/take rate/i).fill("10");
+  await expect(found.locator("#oh-sensitivity-preview")).toContainText("81.8");
+  await found.getByRole("button", { name: "Compare with my model" }).click();
+  await expect(pilot.locator("#oh-change")).toContainText("+818");
+  await expect(pilot.locator("#oh-impact-summary")).toContainText("81.8");
+  await expect(pilot.locator("#oh-impact-math")).toContainText("2,281.8");
+  await expect(pilot.locator("#oh-impact-math")).toContainText("2,200");
+  const downloading = page.waitForEvent("download");
+  await pilot.getByRole("link", { name: /Download brief/ }).click();
+  const exported = await readFile((await (await downloading).path())!, "utf8");
+  expect(exported).toContain("81.8");
+  expect(exported).toContain("10%");
+  expect(exported).toContain(locatorText);
+  await expect(pilot.locator("#pilot-ticker-context")).toContainText("MELI");
+  await pilot.locator("#pilot-request-options > summary").click();
+  const publicTicker = pilot.locator("#pilot-ticker");
+  await expect(publicTicker).toHaveValue("MELI");
+  const contact = pilot.locator("#pilot-email");
+  expect(
+    new URL((await contact.getAttribute("href"))!).searchParams.get("body"),
+  ).toContain("MELI");
+  await publicTicker.fill("MSFT");
+  expect(
+    new URL((await contact.getAttribute("href"))!).searchParams.get("body"),
+  ).toContain("MSFT");
+});
+
+test("forecast-first mode conceals the source figure and sensitivity until comparison", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const pilot = page.locator("#one-holding");
+  await pilot.getByLabel("Hide the reported figure until I compare").check();
+  await pilot.getByLabel("Company or ticker").fill("MELI");
+  await pilot.getByRole("button", { name: "Find filing" }).click();
+  const found = pilot.locator("#oh-lookup-output");
+  await expect(found.locator("#oh-lookup-metric")).toBeVisible();
+  await expect(found.locator("#oh-lookup-value")).toBeHidden();
+  await expect(found.locator("#oh-lookup-locator")).toBeHidden();
+  await found.getByLabel("Your forecast", { exact: false }).fill("22000");
+  await found.getByLabel(/take rate/i).fill("12");
+  await expect(found.locator("#oh-sensitivity-preview")).toBeHidden();
+  await found.getByRole("button", { name: "Compare with my model" }).click();
+  await expect(pilot.locator("#oh-evidence")).toContainText("22,818");
+  await expect(pilot.locator("#oh-impact-summary")).toContainText(
+    "+98.16 USD million",
+  );
+  await expect(pilot.locator("#oh-brief-locator")).toContainText(
+    "table 126, row 7, cell 4",
+  );
+});
+
+test("the pilot invitation and next-review calendar stay under the visitor's control", async ({
+  page,
+}) => {
+  const submitted: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" || request.url().includes("QA-MANDATE"))
+      submitted.push(request.url());
+  });
+  await page.goto("/");
+  const pilot = page.locator("#one-holding");
+  await pilot.locator("#pilot-request-options > summary").click();
+  await pilot.locator("#pilot-ticker").fill("ASML");
+  await pilot.locator("#pilot-times").fill("QA-MANDATE Tue & Thu");
+  const link = pilot.locator("#pilot-email");
+  const call = new URL((await link.getAttribute("href"))!);
+  expect(call.protocol).toBe("mailto:");
+  expect(call.pathname).toBe("paul.zwecker@gmail.com");
+  expect(call.searchParams.get("body")).toContain("QA-MANDATE Tue & Thu");
+  await pilot.getByRole("radio", { name: "By email" }).check();
+  await expect(pilot.locator("#pilot-times")).toBeHidden();
+  const written = new URL((await link.getAttribute("href"))!);
+  expect(written.searchParams.get("body")).toContain("Public ticker: ASML");
+  expect(written.searchParams.get("body")).toMatch(/by email/i);
+  expect(written.searchParams.get("body")).not.toContain("QA-MANDATE");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    }),
+  );
+  await pilot.getByRole("button", { name: "Copy email request" }).click();
+  await expect(pilot.getByLabel("Email request to copy")).toHaveValue(
+    /To: paul.zwecker@gmail\.com[\s\S]*Public ticker: ASML/,
+  );
+  await pilot.getByRole("button", { name: /ASML.*Load brief/ }).click();
+  await expect(pilot.locator("#pilot-ticker")).toHaveValue("ASML");
+  await expect(pilot.locator("#pilot-ticker-context")).toContainText("ASML");
+  await pilot.getByText("Retain", { exact: true }).click();
+  await pilot.locator("#oh-judgment-notes > summary").click();
+  const nextTrigger =
+    "EUV shipment timing, costs; check\nQ2 including " + "€".repeat(30);
+  await pilot.getByLabel("Next review trigger").fill(nextTrigger);
+  await pilot.locator("#pilot-calendar > summary").click();
+  await pilot.locator("#pilot-review-day").fill("2030-01-30");
+  const downloading = page.waitForEvent("download");
+  await pilot.locator("#pilot-save-date").click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/\.ics$/);
+  const calendar = await readFile((await download.path())!, "utf8");
+  expect(
+    calendar.split("\r\n").every((line) => Buffer.byteLength(line) <= 75),
+  ).toBe(true);
+  const event = calendar.replace(/\r\n[ \t]/g, "");
+  expect(event).toContain("BEGIN:VCALENDAR");
+  expect(event).toContain("DTSTART;VALUE=DATE:20300130");
+  expect(event).toContain("ASML");
+  expect(event).toMatch(/retain/i);
+  expect(event).toContain(
+    "EUV shipment timing\\, costs\\; check\\nQ2 including " + "€".repeat(30),
+  );
+  const confirmation = pilot.locator("#pilot-calendar-status");
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText("ASML");
+  await expect(confirmation).toContainText("2030");
+  const calendarAgain = pilot.locator("#pilot-calendar-file");
+  await expect(calendarAgain).toBeVisible();
+  await expect(calendarAgain).toHaveAttribute(
+    "download",
+    download.suggestedFilename(),
+  );
+  const retrying = page.waitForEvent("download");
+  await calendarAgain.click();
+  const retried = await retrying;
+  expect(await readFile((await retried.path())!, "utf8")).toBe(calendar);
+  await pilot.locator("#pilot-review-day").fill("2030-01-31");
+  await expect(calendarAgain).toBeHidden();
+
+  expect(submitted).toEqual([]);
+});
+
 test("the public filing replay links the native results to both executable entry limits", async ({
   page,
 }) => {
@@ -446,6 +662,12 @@ test.describe("without JavaScript", () => {
     page,
   }) => {
     await page.goto("/");
+    const quarterly = page.locator("#asml-rule-replay");
+    await quarterly.locator("summary").click();
+    await expect(quarterly.getByRole("table").getByRole("row")).toHaveCount(5);
+    await expect(
+      quarterly.getByRole("link", { name: /Q3 result of 51.6 percent/ }),
+    ).toHaveAttribute("href", /q3-2025-financial-results/);
     await page.locator("#booking-sensitivity > summary").click();
     const plan = page.locator("#booking-plan");
     await plan.getByText("20% discount", { exact: true }).click();

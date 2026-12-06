@@ -129,13 +129,13 @@
               Which holdings need a decision <em>after earnings?</em>
             </h1>
             <p class="fund-hero-lede">
-              Your research agents know why you own each position. They check
-              new filings against your assumptions and show when a revision
-              changes the price you’d pay.
+              Your agents check each filing against the thesis behind your
+              position. You decide which assumptions change. Portfolio
+              recalculates the price you’d pay.
             </p>
             <div class="fund-hero-actions">
-              <a class="button button-primary" href="#booking-review"
-                >Replay the Booking review</a
+              <a class="button button-primary" href="#issuer-lookup"
+                >Check a ticker</a
               >
               <a class="quiet-link" href="#one-holding">Discuss a pilot</a>
             </div>
@@ -196,28 +196,48 @@
                 >
               </fieldset>
               <div class="fund-inspect-screen">
-                <a
-                  class="fund-proof-capture"
-                  data-zoom
-                  data-caption="Booking Holdings · Accepted capital-spending revision"
-                  href="/landing/booking-proposal.webp"
-                  aria-label="Enlarge the Booking model review screen"
-                >
-                  <img
-                    src="/landing/booking-proposal.webp"
-                    width="1390"
-                    height="775"
-                    fetchpriority="high"
-                    alt="The actual model review records acceptance and cites Booking’s capital spending of 1.20% of revenue in 2025 and 1.15% in the first nine months of 2026."
-                  />
-                  <span class="fund-proof-enlarge"
+                <div class="fund-record-rail" aria-hidden="true">
+                  <i class="fund-rail-brand"></i
+                  ><i class="fund-rail-portfolio"></i
+                  ><i class="fund-rail-universe"></i
+                  ><i class="fund-rail-research"></i>
+                </div>
+                <div class="fund-record-body">
+                  <h3>Capital spending in the filings</h3>
+                  <dl class="fund-filed-figures">
+                    <div>
+                      <dt>
+                        <a
+                          href="https://www.bookingholdings.com/wp-content/uploads/2026/02/Q4-25-BKNG-Earnings-Release.pdf#page=5"
+                          >FY 2025</a
+                        >
+                      </dt>
+                      <dd>1.20%</dd>
+                    </div>
+                    <div>
+                      <dt>
+                        <a
+                          href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=5"
+                          >9M 2026</a
+                        >
+                      </dt>
+                      <dd>1.15%</dd>
+                    </div>
+                  </dl>
+                  <p>The reviewer adopted the full-year rate for Year 1.</p>
+                  <a
+                    class="fund-proof-enlarge"
+                    data-zoom
+                    data-caption="Booking Holdings · Accepted capital-spending revision"
+                    href="/landing/booking-proposal.webp"
+                    aria-label="Enlarge the Booking model review screen"
                     ><svg viewBox="0 0 20 20" aria-hidden="true">
                       <path
                         d="M3.5 8V3.5H8m4 0h4.5V8m0 4v4.5H12m-4 0H3.5V12"
                       /></svg
-                    >Full app screen</span
+                    >View original review</a
                   >
-                </a>
+                </div>
               </div>
               <div class="fund-inspect-source">
                 <table>
@@ -264,11 +284,16 @@
               <span class="fund-bridge-note"
                 >Sizing illustration · Same $83 price</span
               >
-              <span><b>15% entry discount</b> Add 25 bp</span
-              ><span><b>20% entry discount</b> Hold</span>
+              <span class="fund-bridge-choice"
+                ><b>15% entry discount</b><strong>Add 25 bp</strong></span
+              >
+              <span class="fund-bridge-choice"
+                ><b>20% entry discount</b><strong>Hold</strong></span
+              >
             </a>
             <figcaption class="fund-proof-caption">
-              Documented review <span>·</span> Replayed in an example account
+              <a href="#booking-review">Replay the Booking review</a>
+              <span>·</span> Documented decision in an example account
             </figcaption>
           </figure>
         </div>
@@ -302,10 +327,9 @@
               <h2 id="cv-title">What reaches <em>your desk?</em></h2>
             </div>
             <p>
-              Feeds match filings and market closes to the companies you cover.
-              Agents check each event against your thesis, its saved model and
-              your entry rules. Change the hurdle to see what reaches the
-              reviewer.
+              Agents check filings, news and closing prices against your models
+              and entry rules. Change your return hurdle to see which company
+              comes up for review.
             </p>
           </header>
           <div class="cv-workspace">
@@ -376,8 +400,8 @@
               <details class="cv-row cv-review" name="cv-events" open>
                 <summary>
                   <span class="cv-company"
-                    ><b>Booking Holdings</b
-                    ><small>Holding · Earnings filing</small></span
+                    ><b>Microsoft</b
+                    ><small>Holding · Annual cash flow statement</small></span
                   >
                   <span class="cv-verdict">Review proposal</span>
                   <svg
@@ -390,11 +414,13 @@
                 </summary>
                 <div class="cv-reason">
                   <p>
-                    The cash flow statement calls a reinvestment assumption into
-                    question. The agent brings the affected model input and the
-                    original source to the reviewer.
+                    Cash capital spending rose from <strong>22.91%</strong> to
+                    <strong>34.94%</strong> of revenue. Would you carry the
+                    higher rate into next year’s forecast?
                   </p>
-                  <a href="#booking-review">Inspect the Booking review</a>
+                  <a href="#msft-replay"
+                    >See the $5.36 change in the entry limit</a
+                  >
                 </div>
               </details>
               <details class="cv-row cv-monitor" name="cv-events">
@@ -453,6 +479,135 @@
               </details>
             </div>
           </div>
+          <details class="cv-archive" id="coverage-audit">
+            <summary>What did the quarterly check miss?</summary>
+            <p>
+              Portfolio’s 2026 operating-metric catalog covered 44 metrics at 21
+              companies across three reporting periods. It recorded
+              <strong>130 of 132 quarterly figures</strong>. Two stayed open.
+              Adyen disclosed half-year totals for processed volume and net
+              revenue, so its standalone Q2 rows remain blank.
+            </p>
+            <p>
+              <strong>A number can also fall outside the tracking plan.</strong>
+              ASML’s Q3 record for operating metrics contains 113 new systems
+              sold and €3.289bn of installed-base sales. The same release put
+              its annual sales outlook at €44–45bn. That range sits outside
+              those two tracked fields. An investor whose thesis depends on
+              guidance needs to check it separately.
+            </p>
+            <p>
+              <a
+                href="https://www.adyen.com/press-and-media/adyen-publishes-h1-2026-financial-results-3wjne"
+                >Adyen half-year disclosure</a
+              >
+              ·
+              <a
+                href="https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm"
+                >ASML quarterly release</a
+              >
+            </p>
+          </details>
+          <details class="cv-archive" id="asml-rule-replay">
+            <summary>Would ASML’s margin have triggered a review?</summary>
+            <p>
+              Suppose your rule is to review each quarter that lands outside
+              management’s prior gross-margin range. We transcribed ASML’s
+              guidance and results for all four quarters of FY2025, then
+              replayed that rule using Portfolio’s earnings comparison.
+            </p>
+            <table class="asml-band-table">
+              <caption>
+                ASML · Reported US GAAP gross margin
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Quarter</th>
+                  <th scope="col">Prior guidance</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">Rule outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Q1</th>
+                  <td>
+                    <a
+                      aria-label="Q1 guidance of 52 to 53 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q4-2024-financial-results"
+                      >52–53%</a
+                    >
+                  </td>
+                  <td>
+                    <a
+                      aria-label="Q1 result of 54.0 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q1-2025-financial-results"
+                      >54.0%</a
+                    >
+                  </td>
+                  <td><strong>Review</strong> · 1.0 pp above</td>
+                </tr>
+                <tr>
+                  <th scope="row">Q2</th>
+                  <td>
+                    <a
+                      aria-label="Q2 guidance of 50 to 53 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q1-2025-financial-results"
+                      >50–53%</a
+                    >
+                  </td>
+                  <td>
+                    <a
+                      aria-label="Q2 result of 53.7 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q2-2025-financial-results"
+                      >53.7%</a
+                    >
+                  </td>
+                  <td><strong>Review</strong> · 0.7 pp above</td>
+                </tr>
+                <tr>
+                  <th scope="row">Q3</th>
+                  <td>
+                    <a
+                      aria-label="Q3 guidance of 50 to 52 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q2-2025-financial-results"
+                      >50–52%</a
+                    >
+                  </td>
+                  <td>
+                    <a
+                      aria-label="Q3 result of 51.6 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q3-2025-financial-results"
+                      >51.6%</a
+                    >
+                  </td>
+                  <td>Within range</td>
+                </tr>
+                <tr>
+                  <th scope="row">Q4</th>
+                  <td>
+                    <a
+                      aria-label="Q4 guidance of 51 to 53 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q3-2025-financial-results"
+                      >51–53%</a
+                    >
+                  </td>
+                  <td>
+                    <a
+                      aria-label="Q4 result of 52.2 percent, source"
+                      href="https://investor.asml.com/news-releases/news-release-details/q4-2025-financial-results"
+                      >52.2%</a
+                    >
+                  </td>
+                  <td>Within range</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Both exceptions prompt a quarterly review. The investor still
+              decides whether the annual model needs a change.
+            </p>
+          </details>
           <details class="cv-archive">
             <summary>What does a coverage record preserve?</summary>
             <p>
@@ -478,15 +633,47 @@
               <p class="br-label">
                 Booking Holdings · In the Portfolio research record
               </p>
-              <h2 id="br-record-title">One filing. <em>Two judgments.</em></h2>
+              <h2 id="br-record-title">
+                Which assumptions <em>survive earnings?</em>
+              </h2>
             </div>
             <p class="br-standfirst">
-              Booking reported 345 million room nights. The reviewer looked past
-              that headline to test the model’s reinvestment needs and annual
-              growth forecast.
+              Booking reported 345 million room nights. Did that change the
+              annual growth thesis? The reviewer kept the growth forecast and
+              revised how much cash the business needs.
             </p>
           </header>
           <div class="br-ledger">
+            <article class="br-entry br-retained">
+              <p class="br-dateline">
+                <time datetime="2026-11-28">28 Nov 2026</time
+                ><span>Assumption retained</span>
+              </p>
+              <h3>Year 1 revenue growth</h3>
+              <div class="br-change">
+                <strong>8.7%</strong><small>retained</small>
+              </div>
+              <p>
+                Reported revenue fell 1%, while adjusted revenue grew 9%. The
+                annual forecast stayed in place pending comparable full-year
+                results.
+              </p>
+              <details class="br-detail">
+                <summary>Inspect the revenue adjustment</summary>
+                <div class="br-detail-body">
+                  <p>
+                    A $900m FTC adjustment explains the gap between reported and
+                    adjusted revenue. The model uses reported annual revenue.
+                  </p>
+                  <div class="br-sources">
+                    <a
+                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=10"
+                      >Booking’s revenue reconciliation, p. 10</a
+                    >
+                  </div>
+                </div>
+              </details>
+            </article>
             <article class="br-entry">
               <p class="br-dateline">
                 <time datetime="2026-11-25">25 Nov 2026</time
@@ -529,41 +716,11 @@
                 </div>
               </details>
             </article>
-            <article class="br-entry br-retained">
-              <p class="br-dateline">
-                <time datetime="2026-11-28">28 Nov 2026</time
-                ><span>Assumption retained</span>
-              </p>
-              <h3>Year 1 revenue growth</h3>
-              <div class="br-change">
-                <strong>8.7%</strong><small>retained</small>
-              </div>
-              <p>
-                Reported revenue fell 1%, while adjusted revenue grew 9%. The
-                annual forecast stayed in place pending comparable full-year
-                results.
-              </p>
-              <details class="br-detail">
-                <summary>Inspect the revenue adjustment</summary>
-                <div class="br-detail-body">
-                  <p>
-                    A $900m FTC adjustment explains the gap between reported and
-                    adjusted revenue. The model uses reported annual revenue.
-                  </p>
-                  <div class="br-sources">
-                    <a
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=10"
-                      >Booking’s revenue reconciliation, p. 10</a
-                    >
-                  </div>
-                </div>
-              </details>
-            </article>
           </div>
           <div class="br-memo">
             <span
-              >Only the reviewer can accept the change. The original model and
-              its revision stay on record.</span
+              >Each judgment keeps its source, rationale and model
+              revision.</span
             ><a href="/landing/booking-review-note.pdf" download
               >Download the review note <small>PDF · 1 page</small></a
             >
@@ -1185,17 +1342,73 @@
               </div>
             </dl>
             <div class="oh-contact">
-              <a
-                class="button button-primary"
-                href="mailto:paul.zwecker@gmail.com?subject=One-holding%20pilot%20review&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20a%2020-minute%20one-holding%20review.%0A%0ATicker%3A%20%0AResearch%20question%20%28optional%29%3A%20%0A"
-                >Request a one-holding review</a
-              >
+              <p id="pilot-ticker-context" hidden></p>
+              <details id="pilot-request-options" hidden>
+                <summary>Personalize your request</summary>
+                <div class="pilot-request-fields">
+                  <label
+                    >Public ticker
+                    <input
+                      type="text"
+                      id="pilot-ticker"
+                      maxlength="24"
+                      autocomplete="off"
+                      placeholder="e.g. ASML"
+                  /></label>
+                  <fieldset>
+                    <legend>How would you like to review it?</legend>
+                    <label
+                      ><input
+                        type="radio"
+                        name="pilot-format"
+                        value="call"
+                        checked
+                      />20-minute call</label
+                    >
+                    <label
+                      ><input
+                        type="radio"
+                        name="pilot-format"
+                        value="written"
+                      />By email</label
+                    >
+                  </fieldset>
+                  <label id="pilot-times-label"
+                    >Times that work for you <span>(optional)</span
+                    ><input
+                      type="text"
+                      id="pilot-times"
+                      maxlength="160"
+                      placeholder="e.g. Tue or Thu after 16:00 CET"
+                      autocomplete="off"
+                  /></label>
+                </div>
+              </details>
+              <div class="pilot-request-actions">
+                <a
+                  id="pilot-email"
+                  class="button button-primary"
+                  href="mailto:paul.zwecker@gmail.com?subject=One-holding%20pilot%20review&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20a%2020-minute%20one-holding%20review.%0A%0APublic%20ticker%3A%20"
+                  >Request a one-holding review</a
+                >
+                <button type="button" class="oh-text" id="pilot-copy" hidden>
+                  Copy email request
+                </button>
+              </div>
               <span
-                >Email a public ticker for a 20-minute session.<br /><a
-                  href="mailto:paul.zwecker@gmail.com"
+                >Send a public ticker to
+                <a href="mailto:paul.zwecker@gmail.com"
                   >paul.zwecker@gmail.com</a
-                ></span
+                >.</span
               >
+              <span id="pilot-copy-status" role="status"></span>
+              <textarea
+                id="pilot-copy-fallback"
+                rows="5"
+                aria-label="Email request to copy"
+                readonly
+                hidden
+              ></textarea>
             </div>
             <p class="oh-access">
               Already have access?
@@ -1203,17 +1416,120 @@
             </p>
           </div>
 
-          <div class="oh-paper">
+          <div class="oh-paper" id="issuer-lookup">
             <div class="oh-paper-head">
               <span>Decision brief</span
               ><span id="oh-type">Filing library</span>
             </div>
             <div class="oh-paper-body" id="oh-sample">
-              <h3>Load a public filing.</h3>
+              <h3>Find a holding’s reported driver.</h3>
               <p class="oh-library-intro">
-                Open a prepared case with the figures, source and model question
-                already filled in. Decide what to carry forward.
+                Choose from 21 companies in the 2026 filing archive. Portfolio
+                retrieves the operating figure and its source. Bring your own
+                forecast to compare.
               </p>
+              <form class="oh-lookup" id="oh-lookup" hidden>
+                <label for="oh-ticker">Company or ticker</label>
+                <div class="oh-lookup-controls">
+                  <input
+                    id="oh-ticker"
+                    type="search"
+                    list="oh-ticker-options"
+                    autocomplete="off"
+                    required
+                    maxlength="80"
+                    placeholder="e.g. AMD, Uber or ASML"
+                  /><datalist id="oh-ticker-options"></datalist
+                  ><button class="button oh-secondary" type="submit">
+                    Find filing
+                  </button>
+                </div>
+                <label class="oh-forecast-first"
+                  ><input type="checkbox" id="oh-forecast-first" />Hide the
+                  reported figure until I compare</label
+                >
+              </form>
+              <p
+                id="oh-lookup-status"
+                class="oh-source"
+                role="status"
+                aria-live="polite"
+              ></p>
+              <div id="oh-lookup-missing" class="oh-lookup-missing" hidden>
+                <a
+                  class="oh-text"
+                  id="oh-lookup-edgar"
+                  href="https://www.sec.gov/edgar/search/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Search SEC filings</a
+                ><a
+                  class="oh-text"
+                  id="oh-lookup-request"
+                  href="mailto:paul.zwecker@gmail.com"
+                  >Request this ticker for a pilot</a
+                >
+              </div>
+              <div id="oh-lookup-output" class="oh-lookup-output" hidden>
+                <p class="oh-overline" id="oh-lookup-name"></p>
+                <h4 id="oh-lookup-metric" tabindex="-1"></h4>
+                <div id="oh-reported-figure">
+                  <p class="oh-lookup-figure">
+                    <strong id="oh-lookup-value"></strong>
+                    <span id="oh-lookup-unit"></span>
+                  </p>
+                  <p class="oh-source" id="oh-lookup-date"></p>
+                  <a
+                    class="oh-source-link"
+                    id="oh-lookup-url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open issuer filing</a
+                  >
+                  <p class="oh-source" id="oh-lookup-locator"></p>
+                  <details class="oh-track">
+                    <summary>See the three reporting periods</summary>
+                    <dl id="oh-lookup-history"></dl>
+                  </details>
+                </div>
+                <p id="oh-lookup-question"></p>
+                <form id="oh-compare" class="oh-lookup">
+                  <label for="oh-expectation"
+                    >Your forecast <span id="oh-forecast-unit"></span
+                  ></label>
+                  <input
+                    id="oh-expectation"
+                    class="oh-number"
+                    type="number"
+                    step="0.01"
+                    required
+                    inputmode="decimal"
+                    placeholder="Same period and units"
+                  />
+                  <div id="oh-sensitivity-field" hidden>
+                    <label for="oh-sensitivity-input"
+                      ><span id="oh-sensitivity-label"></span>
+                      <small>(optional)</small></label
+                    >
+                    <input
+                      id="oh-sensitivity-input"
+                      class="oh-number"
+                      type="number"
+                      step="0.01"
+                      inputmode="decimal"
+                    />
+                  </div>
+                  <output
+                    id="oh-sensitivity-preview"
+                    for="oh-expectation oh-sensitivity-input"
+                    hidden
+                  ></output>
+                  <button class="button oh-secondary" type="submit">
+                    Compare with my model
+                  </button>
+                </form>
+              </div>
+              <p class="oh-library-label">Walk through a historical decision</p>
               <div id="oh-filings" class="oh-filings" hidden>
                 <button type="button" class="oh-filing" data-filing="booking">
                   <span
@@ -1258,6 +1574,10 @@
                     class="oh-text"
                     href="https://investor.asml.com/news-releases/news-release-details/asml-reports-eu7.5-billion-total-net-sales-and-eu2.1-billion-net-income-q3-2024"
                     >ASML updated FY 2025 outlook</a
+                  >
+                  ·
+                  <a class="oh-text" href="/landing/filing-lookup.json" download
+                    >Download the 21-company filing index</a
                   >
                 </p></noscript
               >
@@ -1349,6 +1669,7 @@
               <p id="oh-evidence"></p>
               <p class="oh-source" id="oh-result-source"></p>
               <p id="oh-excerpt" class="oh-raw" hidden></p>
+              <p id="oh-brief-locator" class="oh-source" hidden></p>
               <a
                 id="oh-source-link"
                 class="oh-source-link"
@@ -1377,6 +1698,10 @@
                 >
               </details>
               <p id="oh-note"></p>
+              <div id="oh-impact" class="oh-impact" hidden>
+                <h4 id="oh-impact-summary"></h4>
+                <p id="oh-impact-math"></p>
+              </div>
               <fieldset class="oh-decision">
                 <legend>Your judgment</legend>
                 <label
@@ -1432,6 +1757,26 @@
                       rows="2"
                     ></textarea>
                   </label>
+                </div>
+              </details>
+              <details id="pilot-calendar" hidden>
+                <summary>Revisit this holding at its next filing</summary>
+                <form id="pilot-calendar-form" class="pilot-calendar-form">
+                  <label
+                    >My review date<input
+                      type="date"
+                      id="pilot-review-day"
+                      required
+                  /></label>
+                  <button type="submit" class="oh-text" id="pilot-save-date">
+                    Download calendar reminder
+                  </button>
+                </form>
+                <div class="pilot-calendar-receipt" aria-live="polite">
+                  <span id="pilot-calendar-status"></span>
+                  <a class="oh-source-link" id="pilot-calendar-file" hidden
+                    >Save .ics file</a
+                  >
                 </div>
               </details>
               <div class="oh-actions">

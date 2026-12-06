@@ -5,8 +5,9 @@ case note. A retrospective Microsoft filing replay uses the native UFCF engine
 to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.
 Inputs, outputs and boundary checks are downloadable. The ASML brief compares
 its earlier FY 2025 margin scenario with revised guidance and a dated follow-up.
-Visitors can try either filing or bring their own model row, export their
-decision and compare the agent's work with a manual review of the next release.
+The public ticker lookup pairs a visitor's forecast with a dated operating
+metric for any of 21 issuers. Visitors can export their decision, set a private
+filing reminder and compare the agent's work with their own next-release review.
 The authenticated app opens at `/portfolio`.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
