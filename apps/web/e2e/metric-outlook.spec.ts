@@ -246,3 +246,85 @@ test("Financials keeps the linked model revision across metric selection and bro
     0,
   );
 });
+
+test("Financials keeps older outlooks and each provider visible by target period", async ({
+  page,
+}) => {
+  const { companyId, rows, common } = await setupFinancials(page);
+  const annual = {
+    ...common,
+    metric: "revenue",
+    fiscal_period: "FY2026",
+    period_end: "2026-12-31",
+    unit: "EUR billion",
+  };
+  rows.push(
+    {
+      ...annual,
+      id: "january-low",
+      kind: "MANAGEMENT_GUIDANCE",
+      as_of: "2026-01-28",
+      value: "34",
+      publisher: "ASML",
+      basis: "Consolidated total net sales guidance, low end",
+    },
+    {
+      ...annual,
+      id: "october-low",
+      kind: "MANAGEMENT_GUIDANCE",
+      as_of: "2026-10-14",
+      value: "44",
+      publisher: "ASML",
+      basis: "Consolidated total net sales guidance, low end",
+    },
+    ...["Provider A", "Provider B"].map((publisher) => ({
+      ...annual,
+      id: publisher,
+      kind: "ANALYST_CONSENSUS",
+      as_of: "2026-12-01",
+      value: "44.1",
+      publisher,
+      basis: "Consolidated sales consensus",
+    })),
+    {
+      ...annual,
+      id: "next-year",
+      fiscal_period: "FY2027",
+      period_end: "2027-12-31",
+      kind: "ANALYST_CONSENSUS",
+      as_of: "2026-12-01",
+      value: "57.3",
+      publisher: "Provider A",
+      basis: "Consolidated sales consensus",
+    },
+  );
+  await page.goto(
+    `/company/${companyId}?view=financials&metric=revenue#consensus-estimates`,
+  );
+  const revisions = page.locator("details").filter({
+    has: page.getByText("Outlook and estimate revisions", { exact: true }),
+  });
+  await revisions.locator("summary").click();
+  await expect(
+    revisions.getByText("4 source figures across 3 dates"),
+  ).toBeVisible();
+  for (const value of [
+    "34 EUR billion",
+    "44 EUR billion",
+    "Provider A",
+    "Provider B",
+  ]) {
+    await expect(
+      revisions.getByText(value, { exact: value.endsWith("billion") }),
+    ).toBeVisible();
+  }
+  await revisions.getByLabel("Target fiscal period").selectOption({
+    label: await revisions.getByRole("option", { name: /FY2027/ }).innerText(),
+  });
+  await expect(
+    revisions.getByText("57.3 EUR billion", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    revisions.getByText("34 EUR billion", { exact: true }),
+  ).toHaveCount(0);
+});

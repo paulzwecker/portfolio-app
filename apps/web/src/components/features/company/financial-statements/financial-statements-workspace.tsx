@@ -16,6 +16,7 @@ import { FinancialPeriodControls } from "./financial-period-controls";
 import { FilingIndex } from "../filing-index";
 import { FilingHistory } from "../filing-history";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
+import { AsmlIssuerDisclosures } from "./asml-issuer-disclosures";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
 import {
   FinancialMetricSelector,
@@ -50,8 +51,10 @@ const order = [
 
 export function FinancialStatementsWorkspace({
   companyId,
+  showAsmlDisclosures = false,
 }: {
   companyId: string;
+  showAsmlDisclosures?: boolean;
 }) {
   const [chosenSection, setSection] = useState<
     "statements" | "estimates" | "filings" | null
@@ -457,8 +460,9 @@ export function FinancialStatementsWorkspace({
           </>
         )}
         {section === "estimates" && (
-          <div id="consensus-estimates" className="scroll-mt-20">
+          <div id="consensus-estimates" className="scroll-mt-20 space-y-4">
             <AnalystEvidencePanel companyId={companyId} state={evidenceState} />
+            {showAsmlDisclosures && <AsmlIssuerDisclosures />}
           </div>
         )}
         {section === "filings" && (

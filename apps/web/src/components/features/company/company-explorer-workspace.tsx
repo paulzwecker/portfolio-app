@@ -144,7 +144,12 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           />
         )}
         {view === "financials" && (
-          <FinancialStatementsWorkspace companyId={detail.company.id} />
+          <FinancialStatementsWorkspace
+            companyId={detail.company.id}
+            showAsmlDisclosures={detail.listings.some(
+              (listing) => listing.venue === "AMS" && listing.ticker === "ASML",
+            )}
+          />
         )}
         {view === "operating" && (
           <CompanyOperatingDriversWorkspace

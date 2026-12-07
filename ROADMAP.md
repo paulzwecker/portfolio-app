@@ -1,5 +1,9 @@
 # Capability roadmap and execution ledger
 
+Company Financials adds source-date outlook and consensus revision history
+by target period. ASML’s disclosure panel adds annual revenue geography and
+dated outlook notes beside its existing model evidence.
+
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine
 to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.

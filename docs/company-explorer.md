@@ -34,6 +34,19 @@ The workspace uses six keyboard-accessible tabs and preserves legacy section lin
 | Evidence         | Filing/source documents and accepted qualitative risk assessments with their portfolio baseline.                                                                                        |
 | Prices & history | Listing-specific market history, Estimate Momentum, point-in-time forecast-versus-outcome alignment, expected-return history, rankings and Execution Pace.                              |
 
+In **Financials → Estimates**, select a metric and open **Outlook and estimate
+revisions** to compare earlier source figures for one target fiscal period.
+The history orders model evidence by source date and retains provider, unit,
+basis and source link. Management range endpoints remain individually labeled.
+The fiscal-period charts continue to show the latest eligible observation.
+
+ASML’s **Revenue geography and outlook notes** includes the issuer’s FY2023–FY2025
+total sales by customer facility, including reported regional buckets. The
+same panel lists dated qualitative statements and the separate Investor Day
+scenario. Reported technology and end-use sales are available in the metric
+selector from model evidence. The annual geography uses total sales as its
+denominator.
+
 Reported metric exploration supports only canonical facts returned by the reported
 fundamentals API (including revenue, operating income/EBIT, cash-flow, balance-sheet
 and shares facts). The selectable chart is presentation-only, supports multiple rows,

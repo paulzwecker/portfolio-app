@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -33,6 +34,126 @@ function SourceLink({ url }: { url?: string | null }) {
   );
 }
 
+const metricLabels: Readonly<Record<string, string>> = {
+  "asml.duv_system_sales": "DUV system sales",
+  "asml.euv_system_sales": "EUV system sales",
+  "asml.installed_base_sales": "Installed Base Management sales",
+  "asml.logic_system_sales": "Logic system sales",
+  "asml.memory_system_sales": "Memory system sales",
+  "asml.metrology_inspection_system_sales":
+    "Metrology and inspection system sales",
+  "asml.net_bookings": "Net bookings",
+  "asml.new_systems": "New lithography systems sold",
+  adjusted_eps: "Adjusted EPS",
+  adjusted_diluted_eps: "Adjusted diluted EPS",
+  research_development_expense: "R&D costs",
+  selling_general_admin_expense: "SG&A costs",
+};
+
+function metricLabel(metric: string, fallback: string) {
+  return (
+    metricLabels[metricKey(metric)] ??
+    statusLabel(fallback).replace(/^./, (letter) => letter.toUpperCase())
+  );
+}
+
+function ForecastRevisions({ rows }: { rows: ModelInputEvidence[] }) {
+  const [selectedPeriod, setSelectedPeriod] = useState("");
+  const periods = new Map<string, ModelInputEvidence[]>();
+  for (const row of rows) {
+    if (row.kind === "REPORTED_ACTUAL") continue;
+    const key = JSON.stringify([
+      row.period_end,
+      row.fiscal_period
+        .toUpperCase()
+        .replace(/\s+/g, "")
+        .replace(/^(Q[1-4])FY(?=\d{4}$)/, "$1"),
+    ]);
+    const period = periods.get(key);
+    if (period) period.push(row);
+    else periods.set(key, [row]);
+  }
+  const options = [...periods.entries()].sort(
+    ([, a], [, b]) =>
+      b[0].period_end.localeCompare(a[0].period_end) ||
+      a[0].fiscal_period.localeCompare(b[0].fiscal_period),
+  );
+  const defaultPeriod = options.reduce<(typeof options)[number] | undefined>(
+    (best, option) =>
+      !best ||
+      new Set(option[1].map((row) => row.as_of)).size >
+        new Set(best[1].map((row) => row.as_of)).size
+        ? option
+        : best,
+    undefined,
+  );
+  if (!defaultPeriod) return null;
+  const activePeriod = periods.has(selectedPeriod)
+    ? selectedPeriod
+    : defaultPeriod[0];
+  const revisions = [...(periods.get(activePeriod) ?? [])].sort(
+    (a, b) =>
+      b.as_of.localeCompare(a.as_of) ||
+      a.kind.localeCompare(b.kind) ||
+      a.publisher.localeCompare(b.publisher) ||
+      a.basis.localeCompare(b.basis),
+  );
+  const revisionDays = new Set(revisions.map((row) => row.as_of));
+  const multipleModels =
+    new Set(revisions.map((row) => row.revision_id)).size > 1;
+
+  return (
+    <details className="rounded-xl border bg-card px-4 py-3">
+      <summary className="cursor-pointer text-sm font-medium">
+        Outlook and estimate revisions
+      </summary>
+      <div className="mt-3 space-y-3">
+        <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          Target fiscal period
+          <select
+            value={activePeriod}
+            onChange={(event) => setSelectedPeriod(event.target.value)}
+            className="min-h-10 min-w-0 max-w-full rounded-md border bg-card px-3"
+          >
+            {options.map(([key, period]) => (
+              <option key={key} value={key}>
+                {period[0].fiscal_period} · {dateOnly(period[0].period_end)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {revisions.length} source figures across {revisionDays.size} dates
+        </p>
+        <ol className="divide-y">
+          {revisions.map((row) => (
+            <li key={row.id} className="grid gap-1 py-2 text-sm">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>
+                  {dateOnly(row.as_of)} · {evidenceLabels[row.kind]}
+                </span>
+                <strong className="tabular-nums">
+                  {quantity(row.value)} {row.unit}
+                </strong>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {row.publisher} · {row.basis}
+                {multipleModels
+                  ? ` · Revision ${row.revision_id.slice(0, 8)}`
+                  : ""}
+              </p>
+              <p className="text-xs">{row.locator}</p>
+              <div className="text-xs">
+                <SourceLink url={row.source_url} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </details>
+  );
+}
+
 function OutlookSection({
   group,
   title,
@@ -46,8 +167,7 @@ function OutlookSection({
       .map((point) => ({ point, line })),
   );
   const basis = [...new Set(group.sources.map((row) => row.basis))];
-  const heading =
-    title ?? group.label.replace(/^./, (letter) => letter.toUpperCase());
+  const heading = title ?? metricLabel(group.metric, group.label);
   const cadence =
     group.cadence === "quarterly"
       ? "Quarterly"
@@ -252,10 +372,7 @@ export function AnalystEvidencePanel({
   ]) {
     const key = metricKey(group.metric);
     if (!options.has(key))
-      options.set(
-        key,
-        statusLabel(group.label).replace(/^./, (l) => l.toUpperCase()),
-      );
+      options.set(key, metricLabel(group.metric, group.label));
   }
   // Keep estimates that failed alignment discoverable without plotting them.
   const recordedAnalystMetrics = new Set(
@@ -419,6 +536,10 @@ export function AnalystEvidencePanel({
         </label>
       )}
       {coverage}
+      <ForecastRevisions
+        key={`${companyId}:${revision ?? ""}:${active ?? ""}`}
+        rows={sourceRows.filter((row) => metricKey(row.metric) === active)}
+      />
       {groups.map((group) => (
         <OutlookSection key={group.id} group={group} />
       ))}
