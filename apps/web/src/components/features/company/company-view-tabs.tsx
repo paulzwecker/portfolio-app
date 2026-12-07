@@ -24,6 +24,7 @@ const legacyAnchorViews: Record<string, CompanyView> = {
   "company-metric-observations": "operating",
   "management-guidance": "operating",
   "model-driver-projections": "operating",
+  "observation-proposals": "operating",
   "source-documents": "research",
   "consensus-estimates": "financials",
   "estimate-momentum": "history",
@@ -58,18 +59,27 @@ export function companyViewFromLocation(
   return legacyAnchorViews[hash.replace(/^#/, "")] ?? "overview";
 }
 
+export function isOperatingCompanyAnchor(hash: string) {
+  return legacyAnchorViews[hash.replace(/^#/, "")] === "operating";
+}
+
 export function CompanyViewTabs({
   value,
   onChange,
+  unifiedFinancials = false,
 }: {
   value: CompanyView;
   onChange: (value: CompanyView) => void;
+  unifiedFinancials?: boolean;
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const views = unifiedFinancials
+    ? companyViews.filter((view) => view.id !== "operating")
+    : companyViews;
+  const selectedIndex = views.findIndex((view) => view.id === value);
 
   useEffect(() => {
-    const tab =
-      tabRefs.current[companyViews.findIndex((view) => view.id === value)];
+    const tab = tabRefs.current[selectedIndex];
     const rail = tab?.parentElement;
     if (!tab || !rail) return;
     const offset =
@@ -77,20 +87,18 @@ export function CompanyViewTabs({
     if (offset < 0) rail.scrollLeft += offset;
     else if (offset + tab.offsetWidth > rail.clientWidth)
       rail.scrollLeft += offset + tab.offsetWidth - rail.clientWidth;
-  }, [value]);
+  }, [selectedIndex]);
 
   function moveFocus(currentIndex: number, key: string) {
     let nextIndex = currentIndex;
-    if (key === "ArrowRight")
-      nextIndex = (currentIndex + 1) % companyViews.length;
+    if (key === "ArrowRight") nextIndex = (currentIndex + 1) % views.length;
     if (key === "ArrowLeft")
-      nextIndex =
-        (currentIndex - 1 + companyViews.length) % companyViews.length;
+      nextIndex = (currentIndex - 1 + views.length) % views.length;
     if (key === "Home") nextIndex = 0;
-    if (key === "End") nextIndex = companyViews.length - 1;
+    if (key === "End") nextIndex = views.length - 1;
     if (nextIndex === currentIndex) return;
     tabRefs.current[nextIndex]?.focus();
-    onChange(companyViews[nextIndex].id);
+    onChange(views[nextIndex].id);
   }
 
   return (
@@ -99,7 +107,7 @@ export function CompanyViewTabs({
       aria-label="Company research views"
       className="my-3 flex max-w-full min-w-0 items-stretch gap-1 overflow-x-auto border-b"
     >
-      {companyViews.map((view, index) => (
+      {views.map((view, index) => (
         <button
           key={view.id}
           ref={(node) => {

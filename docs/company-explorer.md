@@ -40,12 +40,21 @@ The history orders model evidence by source date and retains provider, unit,
 basis and source link. Management range endpoints remain individually labeled.
 The fiscal-period charts continue to show the latest eligible observation.
 
-ASML’s **Revenue geography and outlook notes** includes the issuer’s FY2023–FY2025
-total sales by customer facility, including reported regional buckets. The
-same panel lists dated qualitative statements and the separate Investor Day
-scenario. Reported technology and end-use sales are available in the metric
-selector from model evidence. The annual geography uses total sales as its
-denominator.
+ASML opens **Financials → Overview** with its latest reported figures and a
+shared metric and period selector for reported results, cash flow, operating
+KPIs, and sales mix. The chart and fiscal-period comparisons use the same
+selection. Open a period to see the original figure, source, measurement basis,
+and earlier guidance or consensus snapshots. The Statements and Filings
+sections still provide the full financial statements and document history.
+Operating KPIs review links open their review controls inside Financials.
+
+The pilot includes issuer-reported results for Q1–Q3 2026 alongside annual
+statement history. Quarterly technology, end-use, and ship-to shares use net
+system sales as the denominator. The separate **Revenue geography and outlook
+notes** disclosure uses FY2023–FY2025 total sales by customer facility and
+preserves reported regional buckets, dated statements, and the Investor Day
+scenario. Figures with a conflicting or unconfirmed measurement basis remain
+available in their source history.
 
 Reported metric exploration supports only canonical facts returned by the reported
 fundamentals API (including revenue, operating income/EBIT, cash-flow, balance-sheet
