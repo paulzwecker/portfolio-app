@@ -16,7 +16,11 @@ import { FinancialPeriodControls } from "./financial-period-controls";
 import { FilingIndex } from "../filing-index";
 import { FilingHistory } from "../filing-history";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
+import { AsmlIssuerDisclosures } from "./asml-issuer-disclosures";
+import { AsmlMetricWorkspace } from "./asml-metric-workspace";
+import { CompanyOperatingDriversWorkspace } from "../company-operating-drivers";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
+import { isOperatingCompanyAnchor } from "../company-view-tabs";
 import {
   FinancialMetricSelector,
   type FinancialSourceKind,
@@ -48,28 +52,82 @@ const order = [
   "FREE_CASH_FLOW",
 ];
 
-export function FinancialStatementsWorkspace({
+const asmlSections = [
+  ["overview", "Overview"],
+  ["statements", "Statements"],
+  ["filings", "Filings"],
+] as const;
+
+const financialSections = [
+  ["statements", "Statements"],
+  ["estimates", "Estimates & actuals"],
+  ["filings", "Filings"],
+] as const;
+
+function AsmlOperatingReview({
   companyId,
+  initiallyOpen,
+  observationId,
 }: {
   companyId: string;
+  initiallyOpen: boolean;
+  observationId?: string;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <details
+      id="operating-metrics"
+      className="scroll-mt-20 rounded-xl border bg-card px-4 py-3"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="min-h-6 cursor-pointer text-sm font-medium">
+        Operating KPIs &amp; model drivers
+      </summary>
+      {open && (
+        <div className="mt-4">
+          <CompanyOperatingDriversWorkspace
+            companyId={companyId}
+            observationId={observationId}
+          />
+        </div>
+      )}
+    </details>
+  );
+}
+
+export function FinancialStatementsWorkspace({
+  companyId,
+  asmlPilot = false,
+  operatingReviewRequested = false,
+  observationId,
+}: {
+  companyId: string;
+  asmlPilot?: boolean;
+  operatingReviewRequested?: boolean;
+  observationId?: string;
 }) {
   const [chosenSection, setSection] = useState<
-    "statements" | "estimates" | "filings" | null
+    "overview" | "statements" | "estimates" | "filings" | null
   >(null);
   useEffect(() => {
     function followAnchor() {
-      if (window.location.hash === "#consensus-estimates")
-        setSection("estimates");
-      if (
-        window.location.hash === "#reported-fundamentals" ||
-        window.location.hash === "#research-forecasts"
-      )
+      const { hash } = window.location;
+      if (hash === "#reported-fundamentals" || hash === "#research-forecasts")
         setSection("statements");
+      else if (
+        asmlPilot &&
+        (hash === "#consensus-estimates" ||
+          isOperatingCompanyAnchor(hash) ||
+          operatingReviewRequested)
+      )
+        setSection("overview");
+      else if (hash === "#consensus-estimates") setSection("estimates");
     }
     followAnchor();
     window.addEventListener("hashchange", followAnchor);
     return () => window.removeEventListener("hashchange", followAnchor);
-  }, []);
+  }, [asmlPilot, operatingReviewRequested]);
   const [periodType, setPeriodType] = useState<"ANNUAL" | "QUARTERLY">(
     "ANNUAL",
   );
@@ -79,12 +137,18 @@ export function FinancialStatementsWorkspace({
     `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
     isModelInputEvidenceList,
     0,
-    !cutoff && chosenSection !== "filings",
+    !cutoff &&
+      chosenSection !== "filings" &&
+      !(asmlPilot && chosenSection === "statements"),
   );
   const section = cutoff
     ? "statements"
     : (chosenSection ??
-      (evidenceState.data?.length ? "estimates" : "statements"));
+      (asmlPilot
+        ? "overview"
+        : evidenceState.data?.length
+          ? "estimates"
+          : "statements"));
   const [statement, setStatement] = useState<Statement>("INCOME_STATEMENT");
   const [sources, setSources] = useState<FinancialSourceKind[]>([
     "REPORTED_ACTUAL",
@@ -219,11 +283,13 @@ export function FinancialStatementsWorkspace({
     <section id="reported-fundamentals" className="scroll-mt-5">
       <PageSection
         title={
-          section === "estimates"
-            ? "Analyst estimates & reported actuals"
-            : section === "filings"
-              ? "Company filings"
-              : "Financial statements"
+          section === "overview"
+            ? "Financials"
+            : section === "estimates"
+              ? "Analyst estimates & reported actuals"
+              : section === "filings"
+                ? "Company filings"
+                : "Financial statements"
         }
 
         contentClassName="space-y-4"
@@ -247,13 +313,7 @@ export function FinancialStatementsWorkspace({
           aria-label="Financial information"
           className="flex gap-1 overflow-x-auto border-b"
         >
-          {(
-            [
-              ["statements", "Statements"],
-              ["estimates", "Estimates & actuals"],
-              ["filings", "Filings"],
-            ] as const
-          ).map(([id, label]) => (
+          {(asmlPilot ? asmlSections : financialSections).map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -271,6 +331,27 @@ export function FinancialStatementsWorkspace({
             </button>
           ))}
         </nav>
+        {section === "overview" && (
+          <>
+            <div id="consensus-estimates" className="scroll-mt-20">
+              <AsmlMetricWorkspace
+                companyId={companyId}
+                evidenceState={evidenceState}
+              />
+            </div>
+            <AsmlOperatingReview
+              key={
+                operatingReviewRequested
+                  ? (observationId ?? "linked")
+                  : "closed"
+              }
+              companyId={companyId}
+              initiallyOpen={operatingReviewRequested}
+              observationId={observationId}
+            />
+            <AsmlIssuerDisclosures />
+          </>
+        )}
         {section === "statements" && (
           <>
             <FinancialPeriodControls
@@ -457,7 +538,7 @@ export function FinancialStatementsWorkspace({
           </>
         )}
         {section === "estimates" && (
-          <div id="consensus-estimates" className="scroll-mt-20">
+          <div id="consensus-estimates" className="scroll-mt-20 space-y-4">
             <AnalystEvidencePanel companyId={companyId} state={evidenceState} />
           </div>
         )}

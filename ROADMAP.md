@@ -1,5 +1,11 @@
 # Capability roadmap and execution ledger
 
+ASML pilots a unified Company Financials overview with quarterly results, cash
+flow, operating KPIs and sales mix. Reported figures, guidance and consensus
+share a metric and fiscal-period selection. Each period opens to source-dated
+revisions. Annual revenue geography, filings and the complete statements
+remain available for deeper review.
+
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine
 to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.
