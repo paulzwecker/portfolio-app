@@ -93,6 +93,7 @@
           ><a href="#platform">Product screens</a><a href="#pricing">Pricing</a>
         </nav>
         <div class="header-actions">
+          <a class="phone-nav-price" href="#pricing">Pricing</a>
           <label class="theme-control" title="Appearance" hidden
             ><svg aria-hidden="true"><use href="#appearance-icon" /></svg
             ><select id="theme-choice" aria-label="Appearance">
@@ -102,6 +103,20 @@
             </select></label
           >
           <a class="button button-header" href="/portfolio">Open workspace</a>
+          <details class="phone-nav-menu">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16" /></svg
+              >Menu
+            </summary>
+            <nav aria-label="Mobile navigation">
+              <a href="#coverage">Coverage</a>
+              <a href="#booking-review">Booking review</a>
+              <a href="#platform">Product screens</a>
+              <a href="#one-holding">Discuss a pilot</a>
+              <a href="/portfolio">Open workspace</a>
+            </nav>
+          </details>
         </div>
       </div>
     </header>
@@ -122,22 +137,36 @@
         <div class="frame fund-hero-layout">
           <header class="fund-hero-copy">
             <p class="fund-audience">
-              For equity fund managers and private investors with their own
-              models
+              <span class="hero-wide-copy"
+                >For equity fund managers and private investors with their own
+                models</span
+              ><span class="hero-phone-copy"
+                >For equity funds &amp; private investors</span
+              >
             </p>
             <h1 id="hero-title">
-              Which holdings need a decision <em>after earnings?</em>
+              <span class="hero-wide-copy"
+                >Which holdings need a decision <em>after earnings?</em></span
+              ><span class="hero-phone-copy"
+                >Does your buy price <em>still hold?</em></span
+              >
             </h1>
             <p class="fund-hero-lede">
-              Your agents check each filing against the thesis behind your
-              position. You decide which assumptions change. Portfolio
-              recalculates the price you’d pay.
+              <span class="hero-wide-copy"
+                >Your agents check each filing against the thesis behind your
+                position. You decide which assumptions change. Portfolio
+                recalculates the price you’d pay.</span
+              ><span class="hero-phone-copy"
+                >Agents check filings against your thesis. You approve the
+                revisions.</span
+              >
             </p>
             <div class="fund-hero-actions">
               <a class="button button-primary" href="#issuer-lookup"
                 >Check a ticker</a
               >
               <a class="quiet-link" href="#one-holding">Discuss a pilot</a>
+              <span class="phone-demo-scope">21-company filing demo</span>
             </div>
           </header>
           <figure class="fund-proof" data-fund-proof>
@@ -153,7 +182,10 @@
                 <span class="fund-proof-ticker">BKNG</span
                 ><strong>Booking Holdings</strong>
               </div>
-              <h2 class="fund-proof-field">Year 1 capital spending</h2>
+              <h2 class="fund-proof-field">
+                <span class="hero-wide-copy">Year 1 capital spending</span
+                ><span class="hero-phone-copy">Year 1 capex / revenue</span>
+              </h2>
               <div class="fund-diff">
                 <div>
                   <small>Saved model</small><strong>1.50<span>%</span></strong>
@@ -174,7 +206,17 @@
                 Capital spending as a share of revenue
               </p>
             </div>
-            <div class="fund-inspector">
+            <details class="fund-evidence-fold">
+              <summary aria-controls="fund-hero-inspector">
+                Review the evidence
+              </summary>
+              <p>
+                <time datetime="2026-11-25">25 Nov 2026</time> · Recorded in a
+                sample account
+              </p>
+              <a href="#booking-review">Replay the Booking review</a>
+            </details>
+            <div class="fund-inspector" id="fund-hero-inspector">
               <fieldset class="fund-inspect-tabs">
                 <legend class="fund-visually-hidden">
                   Inspect the Booking review
@@ -282,13 +324,25 @@
             </div>
             <a class="fund-sizing-bridge" href="#booking-plan">
               <span class="fund-bridge-note"
-                >Sizing illustration · Same $83 price</span
+                ><span class="hero-wide-copy"
+                  >Sizing illustration · Same $83 price</span
+                ><span class="hero-phone-copy"
+                  >Example position weight at $83</span
+                ></span
               >
               <span class="fund-bridge-choice"
-                ><b>15% entry discount</b><strong>Add 25 bp</strong></span
+                ><b>15% entry discount</b
+                ><strong
+                  ><span class="hero-wide-copy">Add 25 bp</span
+                  ><span class="hero-phone-copy">Raise to 2.75%</span></strong
+                ><small class="phone-weight">2.50% → 2.75% weight</small></span
               >
               <span class="fund-bridge-choice"
-                ><b>20% entry discount</b><strong>Hold</strong></span
+                ><b>20% entry discount</b
+                ><strong
+                  ><span class="hero-wide-copy">Hold</span
+                  ><span class="hero-phone-copy">Hold at 2.50%</span></strong
+                ><small class="phone-weight">Keep 2.50% weight</small></span
               >
             </a>
             <figcaption class="fund-proof-caption">
@@ -327,9 +381,14 @@
               <h2 id="cv-title">What reaches <em>your desk?</em></h2>
             </div>
             <p>
-              Agents check filings, news and closing prices against your models
-              and entry rules. Change your return hurdle to see which company
-              comes up for review.
+              <span class="pw-wide"
+                >Agents check filings, news and closing prices against your
+                models and entry rules. Change your return hurdle to see which
+                company comes up for review.</span
+              ><span class="pw-phone"
+                >Your agents filter filings, prices and news through your
+                investment rules.</span
+              >
             </p>
           </header>
           <div class="cv-workspace">
@@ -339,7 +398,8 @@
                   <path
                     d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13a2 2 0 0 1 2-2h12M9 8h6"
                   /></svg
-                >Example investment mandate
+                ><span class="pw-wide">Example investment mandate</span
+                ><span class="pw-phone">Example mandate</span>
               </h3>
               <blockquote>
                 “Own businesses that can grow cash flow per share.”
@@ -379,7 +439,8 @@
                   decoding="async"
                   alt="The Portfolio Universe screen groups Booking, Aster Vale and Calder Instruments by coverage status."
                 />
-                <span>View the app’s coverage list</span>
+                <span class="pw-wide">View the app’s coverage list</span
+                ><span class="pw-phone">Coverage list</span>
               </a>
             </aside>
 
@@ -414,9 +475,15 @@
                 </summary>
                 <div class="cv-reason">
                   <p>
-                    Cash capital spending rose from <strong>22.91%</strong> to
-                    <strong>34.94%</strong> of revenue. Would you carry the
-                    higher rate into next year’s forecast?
+                    <span class="pw-wide"
+                      >Cash capital spending rose from
+                      <strong>22.91%</strong> to <strong>34.94%</strong> of
+                      revenue. Would you carry the higher rate into next year’s
+                      forecast?</span
+                    ><span class="pw-phone"
+                      >Capex rose from <strong>22.91%</strong> to
+                      <strong>34.94%</strong> of sales.</span
+                    >
                   </p>
                   <a href="#msft-replay"
                     >See the $5.36 change in the entry limit</a
@@ -479,6 +546,15 @@
               </details>
             </div>
           </div>
+          <button
+            type="button"
+            class="pw-toggle"
+            id="pw-audit-toggle"
+            aria-expanded="false"
+            aria-controls="coverage-audit asml-rule-replay pw-archive"
+          >
+            Coverage checks and exceptions
+          </button>
           <details class="cv-archive" id="coverage-audit">
             <summary>What did the quarterly check miss?</summary>
             <p>
@@ -608,7 +684,7 @@
               decides whether the annual model needs a change.
             </p>
           </details>
-          <details class="cv-archive">
+          <details class="cv-archive" id="pw-archive">
             <summary>What does a coverage record preserve?</summary>
             <p>
               In the November 2026 filing archive, each of 21 issuers had three
@@ -628,102 +704,151 @@
         ><span class="anchor-alias" id="flow-review" aria-hidden="true"></span
         ><span class="anchor-alias" id="case-study" aria-hidden="true"></span>
         <div class="frame br-frame">
-          <header class="br-intro">
-            <div>
-              <p class="br-label">
-                Booking Holdings · In the Portfolio research record
-              </p>
-              <h2 id="br-record-title">
-                Which assumptions <em>survive earnings?</em>
-              </h2>
-            </div>
-            <p class="br-standfirst">
-              Booking reported 345 million room nights. Did that change the
-              annual growth thesis? The reviewer kept the growth forecast and
-              revised how much cash the business needs.
-            </p>
-          </header>
-          <div class="br-ledger">
-            <article class="br-entry br-retained">
-              <p class="br-dateline">
-                <time datetime="2026-11-28">28 Nov 2026</time
-                ><span>Assumption retained</span>
-              </p>
-              <h3>Year 1 revenue growth</h3>
-              <div class="br-change">
-                <strong>8.7%</strong><small>retained</small>
-              </div>
-              <p>
-                Reported revenue fell 1%, while adjusted revenue grew 9%. The
-                annual forecast stayed in place pending comparable full-year
-                results.
-              </p>
-              <details class="br-detail">
-                <summary>Inspect the revenue adjustment</summary>
-                <div class="br-detail-body">
-                  <p>
-                    A $900m FTC adjustment explains the gap between reported and
-                    adjusted revenue. The model uses reported annual revenue.
-                  </p>
-                  <div class="br-sources">
-                    <a
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=10"
-                      >Booking’s revenue reconciliation, p. 10</a
-                    >
-                  </div>
-                </div>
-              </details>
-            </article>
-            <article class="br-entry">
-              <p class="br-dateline">
-                <time datetime="2026-11-25">25 Nov 2026</time
-                ><span>Revision accepted</span>
-              </p>
-              <h3>Year 1 capital spending</h3>
-              <div class="br-change">
-                <span class="br-a11y"
-                  >Capital spending as a share of revenue revised from 1.50% to
-                  1.20%.</span
-                ><s aria-hidden="true">1.50%</s><span aria-hidden="true">→</span
-                ><strong aria-hidden="true">1.20%</strong>
-              </div>
-              <p>
-                Two periods showed lower spending. The reviewer accepted the
-                full-year figure. Only the base-case Year 1 input changed.
-              </p>
-              <details class="br-detail">
-                <summary>Inspect the source figures</summary>
-                <div class="br-detail-body">
-                  <dl class="br-source-ledger">
-                    <div>
-                      <dt>FY 2025</dt>
-                      <dd>$322m capex / $26.917bn revenue</dd>
-                    </div>
-                    <div>
-                      <dt>9M 2026</dt>
-                      <dd>$251m capex / $21.777bn revenue</dd>
-                    </div>
-                  </dl>
-                  <div class="br-sources">
-                    <a
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/02/Q4-25-BKNG-Earnings-Release.pdf#page=5"
-                      >FY 2025 results, pp. 5–6</a
-                    ><a
-                      href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=5"
-                      >Q3 2026 results, pp. 5–6</a
-                    >
-                  </div>
-                </div>
-              </details>
-            </article>
-          </div>
-          <div class="br-memo">
-            <span
-              >Each judgment keeps its source, rationale and model
-              revision.</span
-            ><a href="/landing/booking-review-note.pdf" download
-              >Download the review note <small>PDF · 1 page</small></a
+          <button
+            class="pw-toggle"
+            id="pw-booking-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="booking-full-record"
+          >
+            <span class="record-file-icon" aria-hidden="true"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+              >
+                <path d="M5 3.5h8l6 6v11H5z" />
+                <path d="M13 3.5v6h6M8 13h8m-8 3h6" /></svg
+            ></span>
+            <span class="record-file-label"
+              ><small>Recorded decision</small
+              ><strong>Booking’s filing review</strong></span
             >
+          </button>
+          <div id="booking-full-record">
+            <header class="br-intro">
+              <div>
+                <p class="br-label">
+                  <span class="pw-wide"
+                    >Booking Holdings · In the Portfolio research record</span
+                  ><span class="pw-phone"
+                    >Booking Holdings · Review record</span
+                  >
+                </p>
+                <h2 id="br-record-title">
+                  <span class="pw-wide"
+                    >Which assumptions <em>survive earnings?</em></span
+                  ><span class="pw-phone"
+                    >One filing. <em>Two judgments.</em></span
+                  >
+                </h2>
+              </div>
+              <p class="br-standfirst">
+                <span class="pw-wide"
+                  >Booking reported 345 million room nights. Did that change the
+                  annual growth thesis? The reviewer kept the growth forecast
+                  and revised how much cash the business needs.</span
+                ><span class="pw-phone"
+                  >Booking reported 345 million room nights. The reviewer kept
+                  the growth forecast and cut modeled capex.</span
+                >
+              </p>
+            </header>
+            <dl class="pw-booking-ledger pw-phone">
+              <div>
+                <dt>Year 1 revenue growth</dt>
+                <dd><strong>8.7%</strong> <span>Kept</span></dd>
+              </div>
+              <div>
+                <dt>Year 1 capex / revenue</dt>
+                <dd><strong>1.20%</strong> <span>Revised</span></dd>
+              </div>
+            </dl>
+            <div class="br-ledger" id="pw-entries">
+              <article class="br-entry br-retained">
+                <p class="br-dateline">
+                  <time datetime="2026-11-28">28 Nov 2026</time
+                  ><span>Assumption retained</span>
+                </p>
+                <h3>Year 1 revenue growth</h3>
+                <div class="br-change">
+                  <strong>8.7%</strong><small>retained</small>
+                </div>
+                <p>
+                  Reported revenue fell 1%, while adjusted revenue grew 9%. The
+                  annual forecast stayed in place pending comparable full-year
+                  results.
+                </p>
+                <details class="br-detail">
+                  <summary>Inspect the revenue adjustment</summary>
+                  <div class="br-detail-body">
+                    <p>
+                      A $900m FTC adjustment explains the gap between reported
+                      and adjusted revenue. The model uses reported annual
+                      revenue.
+                    </p>
+                    <div class="br-sources">
+                      <a
+                        href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=10"
+                        >Booking’s revenue reconciliation, p. 10</a
+                      >
+                    </div>
+                  </div>
+                </details>
+              </article>
+              <article class="br-entry">
+                <p class="br-dateline">
+                  <time datetime="2026-11-25">25 Nov 2026</time
+                  ><span>Revision accepted</span>
+                </p>
+                <h3>Year 1 capital spending</h3>
+                <div class="br-change">
+                  <span class="br-a11y"
+                    >Capital spending as a share of revenue revised from 1.50%
+                    to 1.20%.</span
+                  ><s aria-hidden="true">1.50%</s
+                  ><span aria-hidden="true">→</span
+                  ><strong aria-hidden="true">1.20%</strong>
+                </div>
+                <p>
+                  Two periods showed lower spending. The reviewer accepted the
+                  full-year figure. Only the base-case Year 1 input changed.
+                </p>
+                <details class="br-detail">
+                  <summary>Inspect the source figures</summary>
+                  <div class="br-detail-body">
+                    <dl class="br-source-ledger">
+                      <div>
+                        <dt>FY 2025</dt>
+                        <dd>$322m capex / $26.917bn revenue</dd>
+                      </div>
+                      <div>
+                        <dt>9M 2026</dt>
+                        <dd>$251m capex / $21.777bn revenue</dd>
+                      </div>
+                    </dl>
+                    <div class="br-sources">
+                      <a
+                        href="https://www.bookingholdings.com/wp-content/uploads/2026/02/Q4-25-BKNG-Earnings-Release.pdf#page=5"
+                        >FY 2025 results, pp. 5–6</a
+                      ><a
+                        href="https://www.bookingholdings.com/wp-content/uploads/2026/11/Q3-26-BKNG-Earnings-Release-Final.pdf#page=5"
+                        >Q3 2026 results, pp. 5–6</a
+                      >
+                    </div>
+                  </div>
+                </details>
+              </article>
+            </div>
+            <div class="br-memo">
+              <span
+                >Each judgment keeps its source, rationale and model
+                revision.</span
+              ><a href="/landing/booking-review-note.pdf" download
+                >Download the review note <small>PDF · 1 page</small></a
+              >
+            </div>
           </div>
         </div>
       </section>
@@ -880,19 +1005,32 @@
                   <span class="rule"></span>Microsoft · Public filing replay
                 </p>
                 <h2 id="feat-title">
-                  One filing lowers the entry limit <em>by $5.36.</em>
+                  <span class="pw-wide"
+                    >One filing lowers the entry limit <em>by $5.36.</em></span
+                  ><span class="pw-phone"
+                    >Would <em>$242</em> still qualify?</span
+                  >
                 </h2>
               </div>
               <p>
-                Microsoft’s cash spending on property and equipment rose from 23
-                to 35 cents per revenue dollar. We tested just that change in
-                Portfolio’s three-case DCF, with a fixed 10% return hurdle.
+                <span class="pw-wide"
+                  >Microsoft’s cash spending on property and equipment rose from
+                  23 to 35 cents per revenue dollar. We tested just that change
+                  in Portfolio’s three-case DCF, with a fixed 10% return
+                  hurdle.</span
+                ><span class="pw-phone"
+                  >Change capex. Keep the 10% return hurdle.</span
+                >
               </p>
             </header>
             <div class="msft-terminal">
               <div class="msft-controls">
                 <fieldset class="av-switch">
-                  <legend>Assume this capex rate for Year 1</legend>
+                  <legend>
+                    <span class="pw-wide"
+                      >Assume this capex rate for Year 1</span
+                    ><span class="pw-phone">Year 1 capex / revenue</span>
+                  </legend>
                   <label
                     ><input
                       id="msft-prior"
@@ -925,12 +1063,16 @@
                     </dd>
                   </div>
                 </dl>
-                <p class="msft-decision msft-updated-only">
+                <div class="entry-scale" aria-hidden="true">
+                  <div class="entry-track"><i></i><b></b></div>
+                  <span>$242 bid</span>
+                </div>
+                <p class="msft-decision msft-updated-only" data-phone-detail="">
                   <strong>Your planned $242 bid now misses the hurdle.</strong>
                   Bids from $239.57 to $244.92 qualified before this change. At
                   the $250 test price, both models say to wait.
                 </p>
-                <p class="msft-decision msft-prior-only">
+                <p class="msft-decision msft-prior-only" data-phone-detail="">
                   <strong>Your planned $242 bid clears the hurdle.</strong> Bids
                   through $244.92 qualify. At the $250 test price, the modeled
                   enterprise return is 9.72%, below the 10% requirement.
@@ -1321,10 +1463,18 @@
               <span class="rule"></span>Free one-holding pilot
             </p>
             <h2 id="oh-title">Bring one row<br />from <em>your model.</em></h2>
+            <p class="phone-conversion phone-pilot-lede">
+              Tell Paul Zwecker which assumption to watch. Your workbook stays
+              private.
+            </p>
             <p class="oh-lede">
               Review one holding with Paul Zwecker, creator of Portfolio. Bring
               a forecast from your fund or personal portfolio and the rule you
               use to size it. Your workbook stays with you.
+            </p>
+            <p class="phone-conversion trial-delivery">
+              After the filing, Paul aims to email your sourced brief within two
+              business days.
             </p>
             <dl class="oh-agenda">
               <div>
@@ -1350,6 +1500,11 @@
               <details id="pilot-request-options" hidden>
                 <summary>Personalize your request</summary>
                 <div class="pilot-request-fields">
+                  <a
+                    class="phone-conversion trial-score-link"
+                    href="#pilot-scorecard"
+                    >Compare it with your own review</a
+                  >
                   <label
                     >Public ticker
                     <input
@@ -1426,13 +1581,47 @@
               ><span id="oh-type">Filing library</span>
             </div>
             <div class="oh-paper-body" id="oh-sample">
-              <h3>Find a holding’s reported driver.</h3>
+              <h3
+                class="phone-conversion"
+                id="phone-lookup-title"
+                tabindex="-1"
+              >
+                Check a holding.
+              </h3>
+              <h3 class="wide-lookup-title">
+                Find a holding’s reported driver.
+              </h3>
               <p class="oh-library-intro">
                 Try a company from the 2026 filing archive. Compare the figure
                 it reported with the forecast in your model.
               </p>
+              <div class="phone-conversion phone-examples">
+                <div
+                  class="phone-ticker-picks"
+                  role="group"
+                  aria-label="Example tickers"
+                >
+                  <a
+                    href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/bkng-20260930.htm"
+                    data-lookup-ticker="BKNG"
+                    >BKNG</a
+                  ><a
+                    href="https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm"
+                    data-lookup-ticker="ASML"
+                    >ASML</a
+                  ><a
+                    href="https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm"
+                    data-lookup-ticker="MSFT"
+                    >MSFT</a
+                  >
+                </div>
+              </div>
               <details id="oh-covered" class="oh-covered">
                 <summary>Browse all 21 demo companies</summary>
+                <p class="phone-conversion trial-price-examples">
+                  Entry-price examples <a href="#booking-plan">BKNG</a>
+                  <a href="#msft-replay">MSFT</a>
+                </p>
                 <div class="oh-covered-list">
                   <a
                     href="https://www.adyen.com/press-and-media/adyen-publishes-q3-2026-business-update-6r9vz0"
@@ -1600,11 +1789,25 @@
                     rel="noopener noreferrer"
                     >Open issuer filing</a
                   >
-                  <p class="oh-source" id="oh-lookup-locator"></p>
+                  <p
+                    class="oh-source trial-wide-locator"
+                    id="oh-lookup-locator"
+                  ></p>
                   <details class="oh-track">
                     <summary>See the three reporting periods</summary>
+                    <p class="phone-conversion" id="trial-period-locator"></p>
                     <dl id="oh-lookup-history"></dl>
                   </details>
+                </div>
+                <div
+                  class="phone-conversion phone-flat-option"
+                  id="oh-flat-option"
+                  hidden
+                >
+                  <span id="oh-flat-explanation"></span>
+                  <button type="submit" form="oh-compare" id="oh-flat-forecast">
+                    Try a flat forecast <span aria-hidden="true">→</span>
+                  </button>
                 </div>
                 <p id="oh-lookup-question"></p>
                 <form id="oh-compare" class="oh-lookup">
@@ -1643,6 +1846,15 @@
                   </button>
                 </form>
               </div>
+              <button
+                type="button"
+                class="pw-toggle"
+                id="trial-more"
+                aria-expanded="false"
+                aria-controls="oh-filings trial-manual"
+              >
+                Past reviews &amp; manual entry
+              </button>
               <p class="oh-library-label">Walk through a historical decision</p>
               <div id="oh-filings" class="oh-filings" hidden>
                 <button type="button" class="oh-filing" data-filing="booking">
@@ -1664,7 +1876,7 @@
                   ><span class="oh-file-action">Load brief</span>
                 </button>
               </div>
-              <div class="oh-actions">
+              <div class="oh-actions" id="trial-manual">
                 <button type="button" class="oh-text" id="oh-start" hidden>
                   Try my own holding
                 </button>
@@ -1781,6 +1993,29 @@
               <h3 id="oh-result-title" tabindex="-1"></h3>
               <strong class="oh-change" id="oh-change"></strong>
               <p id="oh-evidence"></p>
+              <div id="trial-record" class="phone-conversion" hidden>
+                <p id="trial-record-metric"></p>
+                <dl>
+                  <div>
+                    <dt id="trial-forecast-label">Your forecast</dt>
+                    <dd id="trial-forecast"></dd>
+                  </div>
+                  <div>
+                    <dt>Reported</dt>
+                    <dd id="trial-actual"></dd>
+                  </div>
+                </dl>
+              </div>
+
+              <button
+                type="button"
+                class="pw-toggle"
+                id="brief-evidence-toggle"
+                aria-expanded="false"
+                aria-controls="oh-result-source oh-excerpt oh-brief-locator oh-source-link oh-prior-link"
+              >
+                Filing &amp; sources
+              </button>
               <p class="oh-source" id="oh-result-source"></p>
               <p id="oh-excerpt" class="oh-raw" hidden></p>
               <p id="oh-brief-locator" class="oh-source" hidden></p>
@@ -1814,6 +2049,15 @@
               <p id="oh-note"></p>
               <div id="oh-impact" class="oh-impact" hidden>
                 <h4 id="oh-impact-summary"></h4>
+                <button
+                  class="phone-conversion phone-math-toggle"
+                  id="oh-toggle-math"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="oh-impact-math"
+                >
+                  Show calculation
+                </button>
                 <p id="oh-impact-math"></p>
               </div>
               <fieldset class="oh-decision">
@@ -1841,6 +2085,13 @@
                   />Seek evidence</label
                 >
               </fieldset>
+              <a
+                class="phone-conversion phone-outcome-link"
+                id="oh-price-example"
+                href="#msft-replay"
+                hidden
+                >Separate example · Microsoft’s $242 bid</a
+              >
               <div id="oh-replay" hidden>
                 <p id="oh-replay-summary"></p>
                 <a class="oh-source-link" href="#msft-replay"
@@ -1905,6 +2156,9 @@
                   Filing library
                 </button>
               </div>
+              <a class="phone-conversion phone-brief-pilot" href="#one-holding"
+                >Pilot this holding</a
+              >
             </div>
             <details class="score-card" id="pilot-scorecard">
               <summary>Score the next filing yourself</summary>
@@ -2094,7 +2348,10 @@
                 >Further reading · Investment history</span
               >
               <span class="mc-summary-title"
-                >When a filing breaks the thesis</span
+                ><span class="pw-wide">When a filing breaks the thesis</span
+                ><span class="pw-phone"
+                  >When Netflix broke the thesis</span
+                ></span
               >
               <span class="mc-summary-open">Read the Netflix case</span>
             </summary>
@@ -2243,6 +2500,10 @@
           <div class="pricing-invitation">
             <p class="pricing-kicker">Pilot and pricing</p>
             <h2 id="pricing-title">Put one holding <em>on watch.</em></h2>
+            <p class="phone-conversion phone-pricing-intro">
+              One holding through its next filing. Brief by email,
+              two-business-day target.
+            </p>
             <p class="pricing-intro">
               Choose one public holding and the assumption to watch through its
               next scheduled release. We aim to email your brief, with the
@@ -2260,12 +2521,16 @@
                 >Request the free pilot</a
               >
               <a class="pricing-lookup" href="#issuer-lookup"
-                >Look up a ticker</a
+                ><span class="phone-conversion">Try a ticker</span
+                ><span class="wide-pricing-lookup">Look up a ticker</span></a
               >
             </div>
           </div>
           <div class="pricing-ledger" aria-labelledby="pricing-plans">
             <h3 id="pricing-plans">Founding prices</h3>
+            <p class="phone-conversion trial-pricing-note">
+              Filing reviews, model proposals and entry limits.
+            </p>
             <p class="pricing-includes">
               Ongoing filing reviews, source-linked model proposals and updated
               entry limits for the companies you select.
@@ -2280,10 +2545,16 @@
                   Up to 8 companies. Check whether the price you planned to add
                   at still holds after earnings.
                 </p>
+                <p class="phone-conversion phone-plan-scope">
+                  Up to 8 companies.
+                </p>
                 <a
                   class="pricing-enquire"
                   href="mailto:paul.zwecker@gmail.com?subject=Private%20investor%20coverage&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20to%20discuss%20private%20investor%20coverage%20at%20%E2%82%AC69%20per%20month%20for%20up%20to%208%20agreed%20companies.%20Could%20we%20confirm%20the%20coverage%20list%20and%20start%20date%3F"
-                  >Discuss private coverage</a
+                  aria-label="Discuss private coverage"
+                  ><span class="trial-wide-enquire"
+                    >Discuss private coverage</span
+                  ><span class="phone-conversion">Discuss</span></a
                 >
               </div>
               <div class="pricing-plan">
@@ -2295,13 +2566,21 @@
                   Up to 20 companies. Bring the changed assumption, source and
                   position implication to your investment meeting.
                 </p>
+                <p class="phone-conversion phone-plan-scope">
+                  Up to 20 companies.
+                </p>
                 <a
                   class="pricing-enquire"
                   href="mailto:paul.zwecker@gmail.com?subject=Equity%20fund%20coverage&amp;body=Hi%20Paul%2C%0A%0AI%27d%20like%20to%20discuss%20equity%20fund%20coverage%20at%20%E2%82%AC349%20per%20month%20for%20up%20to%2020%20agreed%20companies.%20Could%20we%20confirm%20the%20coverage%20list%20and%20start%20date%3F"
-                  >Discuss fund coverage</a
+                  aria-label="Discuss fund coverage"
+                  ><span class="trial-wide-enquire">Discuss fund coverage</span
+                  ><span class="phone-conversion">Discuss</span></a
                 >
               </div>
             </div>
+            <p class="phone-conversion trial-pricing-end">
+              Continue monthly only if you choose.
+            </p>
             <p class="pricing-terms">
               Each price is the monthly total. After the pilot, you choose
               whether to continue and we agree on the companies to cover.
