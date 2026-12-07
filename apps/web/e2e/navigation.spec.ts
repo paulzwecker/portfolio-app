@@ -408,6 +408,12 @@ test("a visitor can look up an issuer, compare one figure and recognize unavaila
   await found.getByRole("button", { name: "Compare with my model" }).click();
   await expect(pilot.locator("#oh-change")).toContainText("+546");
   await expect(pilot.locator("#oh-result-source")).toContainText(/2026/);
+  if (!isMobile) {
+    await expect(pilot.locator("#brief-evidence-toggle")).toBeHidden();
+    await expect(
+      pilot.getByRole("link", { name: "Open original filing" }),
+    ).toBeVisible();
+  }
   const downloading = page.waitForEvent("download");
   await pilot.getByRole("link", { name: /Download brief/ }).click();
   const contents = await readFile((await (await downloading).path())!, "utf8");
@@ -964,6 +970,23 @@ test.describe("phone landing page", () => {
     await expect(lookup.locator("#oh-impact-summary")).toContainText(
       "+400 USD million",
     );
+    const sources = lookup.getByRole("button", { name: /filing & sources/i });
+    const original = lookup.locator("#oh-source-link");
+    const prior = lookup.locator("#oh-prior-link");
+    await expect(sources).toHaveAttribute("aria-expanded", "false");
+    await expect(original).toBeHidden();
+    await expect(prior).toBeHidden();
+    await sources.press("Enter");
+    await expect(sources).toHaveAttribute("aria-expanded", "true");
+    for (const filing of [original, prior]) {
+      await expect(filing).toBeVisible();
+      await expect(filing).toHaveAttribute(
+        "href",
+        /^https:\/\/www\.sec\.gov\//,
+      );
+    }
+    await sources.tap();
+    await expect(original).toBeHidden();
     const calculation = lookup.locator("#oh-toggle-math");
     await expect(calculation).toHaveAttribute("aria-expanded", "false");
     await calculation.tap();

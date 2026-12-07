@@ -5229,8 +5229,14 @@ main > section {
     font-variant-numeric: tabular-nums;
   }
   html.pw-enabled
-    #brief-evidence-toggle[aria-expanded="false"]
-    ~ :is(#oh-excerpt, #oh-brief-locator) {
+    #brief-evidence-toggle:not([hidden])[aria-expanded="false"]
+    ~ :is(
+      #oh-result-source,
+      #oh-excerpt,
+      #oh-brief-locator,
+      #oh-source-link,
+      #oh-prior-link
+    ) {
     display: none;
   }
   .phone-outcome-link {

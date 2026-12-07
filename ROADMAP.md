@@ -15,6 +15,9 @@ opens at `/portfolio`. On phones, the Booking review pairs the accepted capex
 revision with two illustrative sizing decisions. Visitors can open its source
 and decision record, test a bid against the Microsoft model, or compare their
 own forecast with a dated filing. Pilot terms sit beside the monthly prices.
+Mobile buyer reviews score text density and breathing room separately from
+readability. Count the words visible on entry and check how far a visitor
+scrolls from a filing result to their own decision on a small phone.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

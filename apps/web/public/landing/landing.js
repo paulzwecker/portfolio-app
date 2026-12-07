@@ -435,6 +435,15 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   let drafts = {};
 
   const narrowScreen = matchMedia("(max-width: 767px)");
+  const sourceToggle = document.getElementById("brief-evidence-toggle");
+  const decision = result.querySelector(".oh-decision");
+  function arrangeBrief() {
+    // Match focus order to the phone's model impact, decision and evidence.
+    if (narrowScreen.matches) sourceToggle.before(byId("impact"), decision);
+    else byId("note").after(byId("impact"), decision);
+  }
+  arrangeBrief();
+  narrowScreen.addEventListener("change", arrangeBrief);
   function focusReview(heading, panel) {
     if (narrowScreen.matches) {
       heading.focus({ preventScroll: true });
@@ -716,7 +725,12 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
         next.driver.actual,
       );
     }
-    const sourceToggle = document.getElementById("brief-evidence-toggle");
+    sourceToggle.textContent = [
+      "Filing & sources",
+      next.driver?.period || original?.period,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     sourceToggle.hidden = !original;
     sourceToggle.setAttribute("aria-expanded", "false");
     byId("price-example").hidden = !next.fromLookup;
@@ -1120,6 +1134,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       fromLookup: true,
       driver: {
         ticker: issuer.ticker,
+        period: latest.period,
         metric: issuer.metric,
         forecast,
         actual: latest.value,
