@@ -892,7 +892,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
         new URLSearchParams({
           subject: "One-holding pilot review",
           body:
-            "Hi Paul,\n\nI’d like to review a public filing for " +
+            "Hi Portfolio team,\n\nI’d like to review a public filing for " +
             query +
             " in a 20-minute one-holding session.",
         })
@@ -1226,7 +1226,7 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     context.hidden = !ticker;
     context.textContent = ticker ? "Ticker for your review · " + ticker : "";
     body = [
-      "Hi Paul,",
+      "Hi Portfolio team,",
       "",
       written
         ? "Could we review one holding by email?"
