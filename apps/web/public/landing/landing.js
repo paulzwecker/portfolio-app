@@ -694,6 +694,31 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
     byId("result-title").textContent = name;
     byId("change").textContent = delta;
     byId("evidence").textContent = comparison;
+    const record = document.getElementById("trial-record");
+    record.hidden = !next.driver;
+    if (next.driver) {
+      const booking = next.driver.ticker === "BKNG";
+      const example = byId("price-example");
+      example.href = booking ? "#booking-plan" : "#msft-replay";
+      example.textContent = booking
+        ? "Separate example · Booking sizing at $83"
+        : "Separate example · Microsoft’s $242 bid";
+      document.getElementById("trial-record-metric").textContent =
+        next.driver.metric;
+      document.getElementById("trial-forecast-label").textContent = next.driver
+        .sample
+        ? "Flat forecast"
+        : "Your forecast";
+      document.getElementById("trial-forecast").textContent = format.format(
+        next.driver.forecast,
+      );
+      document.getElementById("trial-actual").textContent = format.format(
+        next.driver.actual,
+      );
+    }
+    const sourceToggle = document.getElementById("brief-evidence-toggle");
+    sourceToggle.hidden = !original;
+    sourceToggle.setAttribute("aria-expanded", "false");
     byId("price-example").hidden = !next.fromLookup;
     byId("result-source").textContent = reference;
     byId("brief-locator").hidden = !original?.locator;
@@ -889,6 +914,8 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       dateLabel(latest.published);
     byId("lookup-url").href = latest.url;
     byId("lookup-locator").textContent = latest.locator;
+    document.getElementById("trial-period-locator").textContent =
+      latest.locator;
     byId("lookup-question").textContent = issuer.question;
     byId("forecast-unit").textContent =
       " · " + latest.period + " · " + issuer.unit;
@@ -1091,6 +1118,13 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       : "Your forecast";
     displayEvidence({
       fromLookup: true,
+      driver: {
+        ticker: issuer.ticker,
+        metric: issuer.metric,
+        forecast,
+        actual: latest.value,
+        sample: Boolean(samplePeriod),
+      },
       name: issuer.name,
       comparison:
         issuer.metric +
@@ -1559,10 +1593,17 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   const sizing = document.querySelector(".fund-sizing-bridge");
   const inspector = document.querySelector(".fund-inspector");
 
+  const sources = document.querySelector(".fund-evidence-fold");
   function syncHero() {
-    // Keep keyboard and screen-reader order aligned with the visible decision card.
-    if (phone.matches) inspector.before(sizing);
-    else if (sizing.nextElementSibling === inspector) inspector.after(sizing);
+    if (phone.matches) {
+      // Match the reading order to the phone card, including its expandable evidence.
+      sources.before(sizing);
+      sources.append(inspector);
+    } else if (sources.contains(inspector)) {
+      sources.after(inspector);
+      inspector.after(sizing);
+      sources.open = false;
+    }
     menu.open = false;
   }
   syncHero();
@@ -1604,6 +1645,17 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
   phone.addEventListener("change", updateDecisionNotes);
   updateDecisionNotes();
 
+  // Keep the mobile inbox quiet until a visitor chooses a signal.
+  const queue = document.querySelector(".cv-queue");
+  const firstSignal = queue.querySelector(".cv-review");
+  function setQueueDefault() {
+    if (phone.matches && firstSignal.open) firstSignal.open = false;
+    else if (!phone.matches && !queue.querySelector(".cv-row[open]"))
+      firstSignal.open = true;
+  }
+  setQueueDefault();
+  phone.addEventListener("change", setQueueDefault);
+
   function revealFragment() {
     if (!phone.matches) return;
     const target = document.getElementById(location.hash.slice(1));
@@ -1613,7 +1665,9 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       const ids = toggle.getAttribute("aria-controls").split(" ");
       if (
         toggle.getAttribute("aria-expanded") === "false" &&
-        ids.some((id) => document.getElementById(id)?.contains(target))
+        (ids.some((id) => document.getElementById(id)?.contains(target)) ||
+          (toggle.id === "pw-booking-toggle" &&
+            target.closest("#booking-review")))
       ) {
         toggle.setAttribute("aria-expanded", "true");
         changed = true;
@@ -1640,6 +1694,12 @@ document.querySelectorAll("[data-screen-action]").forEach((button) => {
       );
     });
   }
+  // A repeat visit to the same fragment does not fire hashchange.
+  document.querySelectorAll('a[href="#booking-review"]').forEach((link) => {
+    link.addEventListener("click", () => {
+      if (location.hash === "#booking-review") revealFragment();
+    });
+  });
   document.documentElement.classList.add("pw-enabled");
   window.addEventListener("hashchange", revealFragment);
   phone.addEventListener("change", revealFragment);

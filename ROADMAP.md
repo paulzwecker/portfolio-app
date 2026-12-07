@@ -11,10 +11,10 @@ filing reminder and compare the agent's work with their own next-release review.
 The free one-holding pilot runs through the next scheduled release. The
 landing page shows monthly founding prices and lets a visitor record their
 own decision rule, review time and missed signals. The authenticated app
-opens at `/portfolio`. On phones, the Booking review puts the accepted revision
-and two illustrative position sizes together. Visitors can open a dated filing
-with one tap, compare a sample or their own forecast, and take one holding
-through its next release with the free pilot.
+opens at `/portfolio`. On phones, the Booking review pairs the accepted capex
+revision with two illustrative sizing decisions. Visitors can open its source
+and decision record, test a bid against the Microsoft model, or compare their
+own forecast with a dated filing. Pilot terms sit beside the monthly prices.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

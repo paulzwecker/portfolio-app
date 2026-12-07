@@ -21,6 +21,10 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
   const opener = hero.getByRole("link", {
     name: /Enlarge the Booking model review/,
   });
+  if (isMobile) {
+    await expect(opener).toBeHidden();
+    await hero.locator(".fund-evidence-fold > summary").click();
+  }
   await opener.click();
   const dialog = page.getByRole("dialog");
   const image = dialog.getByRole("img");
@@ -40,6 +44,13 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
   await hero.locator("label:has(#fund-screen)").click();
   await expect(opener).toBeVisible();
   const coverage = page.locator("#coverage");
+  if (isMobile) {
+    await expect(coverage.locator(".cv-review")).toHaveJSProperty(
+      "open",
+      false,
+    );
+    await coverage.locator(".cv-review > summary").click();
+  }
   await expect(coverage.locator(".cv-row[open]")).toContainText("Microsoft");
   await expect(
     coverage.locator('.cv-row[open] a[href="#msft-replay"]'),
@@ -76,7 +87,7 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
   await expect(coverage.locator(".cv-row[open]")).toContainText(
     /already|original source/i,
   );
-  await coverage.getByRole("link", { name: /coverage list/ }).click();
+  await coverage.getByRole("link", { name: /coverage list/i }).click();
   await expect(image).toHaveAttribute(
     "src",
     /\/landing\/research-universe\.webp$/,
@@ -100,6 +111,7 @@ test("the Booking research record connects filing evidence to mandate-specific s
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  if (isMobile) await page.locator(".fund-evidence-fold > summary").click();
   await page
     .getByRole("link", { name: "Replay the Booking review", exact: true })
     .first()
@@ -111,9 +123,11 @@ test("the Booking research record connects filing evidence to mandate-specific s
   await expect(record).toContainText("8.7%");
   if (isMobile) {
     const showEntries = record.locator("#pw-booking-toggle");
-    await expect(showEntries).toHaveAttribute("aria-expanded", "false");
-    await showEntries.click();
     await expect(showEntries).toHaveAttribute("aria-expanded", "true");
+    await showEntries.click();
+    await expect(record.locator("#booking-full-record")).toBeHidden();
+    await showEntries.click();
+    await expect(record.locator("#booking-full-record")).toBeVisible();
   }
   await record.getByText("Inspect the source figures", { exact: true }).click();
   await expect(
@@ -213,6 +227,7 @@ test("one-holding review produces a private, downloadable brief", async ({
     )
       outgoing.push(request.url());
   });
+  if (isMobile) await pilot.locator("#trial-more").click();
   await pilot
     .getByRole("button", { name: /Booking Holdings.*Load brief/ })
     .click();
@@ -258,9 +273,11 @@ test("one-holding review produces a private, downloadable brief", async ({
 
 test("ASML distinguishes its original scenario, updated outlook and later actual", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/");
   const pilot = page.locator("#one-holding");
+  if (isMobile) await pilot.locator("#trial-more").click();
   await pilot.getByRole("button", { name: /ASML.*Load brief/ }).click();
   await expect(pilot.locator("#oh-evidence")).toContainText(
     "Prior FY 2025 scenario midpoint 55%",
@@ -269,6 +286,12 @@ test("ASML distinguishes its original scenario, updated outlook and later actual
     "Revised FY 2025 outlook midpoint 52%",
   );
   await expect(pilot.locator("#oh-change")).toHaveText("−300 bps");
+  if (isMobile) {
+    const sourceEvidence = pilot.locator("#brief-evidence-toggle");
+    await expect(pilot.locator("#oh-excerpt")).toBeHidden();
+    await sourceEvidence.click();
+    await expect(pilot.locator("#oh-excerpt")).toBeVisible();
+  }
   await expect(pilot.locator("#oh-excerpt")).toContainText("54–56%");
   await expect(pilot.locator("#oh-excerpt")).toContainText("51–53%");
   await expect(
@@ -290,9 +313,11 @@ test("ASML distinguishes its original scenario, updated outlook and later actual
 
 test("Microsoft's revised brief connects the filing to the entry limit and pilot evaluation", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/");
   const pilot = page.locator("#one-holding");
+  if (isMobile) await pilot.locator("#trial-more").click();
   await pilot.getByRole("button", { name: /Microsoft.*Load brief/ }).click();
   await expect(pilot.locator("#oh-evidence")).toContainText("22.91%");
   await expect(pilot.locator("#oh-evidence")).toContainText("34.94%");
@@ -344,7 +369,9 @@ test("a visitor can look up an issuer, compare one figure and recognize unavaila
   const symbol = pilot.getByLabel("Company or ticker");
   const covered = pilot.locator("#oh-covered");
   await covered.locator("summary").click();
-  await expect(covered.getByRole("link")).toHaveCount(21);
+  await expect(
+    covered.locator(".oh-covered-list").getByRole("link"),
+  ).toHaveCount(21);
   await covered.locator('[data-lookup-ticker="BKNG"]').press("Enter");
   await expect(symbol).toHaveValue("BKNG");
   await expect(pilot.locator("#oh-lookup-output")).toContainText(
@@ -464,6 +491,7 @@ test("forecast-first mode conceals the source figure and sensitivity until compa
 
 test("the pilot invitation and next-review calendar stay under the visitor's control", async ({
   page,
+  isMobile,
 }) => {
   const submitted: string[] = [];
   page.on("request", (request) => {
@@ -500,6 +528,7 @@ test("the pilot invitation and next-review calendar stay under the visitor's con
   await expect(pilot.getByLabel("Email request to copy")).toHaveValue(
     /To: paul.zwecker@gmail\.com[\s\S]*Public ticker: ASML/,
   );
+  if (isMobile) await pilot.locator("#trial-more").click();
   await pilot.getByRole("button", { name: /ASML.*Load brief/ }).click();
   await expect(pilot.locator("#pilot-ticker")).toHaveValue("ASML");
   await expect(pilot.locator("#pilot-ticker-context")).toContainText("ASML");
@@ -548,6 +577,7 @@ test("the pilot invitation and next-review calendar stay under the visitor's con
 
 test("a one-holding pilot preserves its baseline and exports the buyer's measured result", async ({
   page,
+  isMobile,
 }) => {
   const unexpectedRequests: string[] = [];
   page.on("request", (request) => {
@@ -556,8 +586,10 @@ test("a one-holding pilot preserves its baseline and exports the buyer's measure
     }
   });
   await page.goto("/");
+  if (isMobile) await page.locator("#trial-more").click();
   await page.getByRole("button", { name: /ASML.*Load brief/ }).click();
   const scorecard = page.locator("#pilot-scorecard");
+  if (isMobile) await page.locator("#pilot-request-options > summary").click();
   await page
     .getByRole("link", { name: "Compare it with your own review" })
     .click();
@@ -844,18 +876,32 @@ test.describe("phone landing page", () => {
     await page.goto("/");
     const hero = page.locator("#product-tour");
     const decisions = hero.locator(".fund-sizing-bridge");
+    const evidence = hero.locator(".fund-evidence-fold");
+    await expect(evidence).toHaveJSProperty("open", false);
+    await expect(hero.locator(".fund-inspector")).toBeHidden();
+    await expect(page.locator("#booking-full-record")).toBeHidden();
     await expect(
       hero.getByRole("link", { name: "Check a ticker" }),
     ).toBeInViewport();
     await expect(decisions).toBeInViewport({ ratio: 1 });
-    await expect(decisions).toContainText("$83", { useInnerText: true });
-    await expect(decisions).toContainText(/15%[\s\S]*add/i, {
+    await expect(decisions).toContainText("Example position weight at $83", {
       useInnerText: true,
     });
-    await expect(decisions).toContainText(/20%[\s\S]*hold/i, {
+    await expect(decisions).toContainText(/15%[\s\S]*raise to 2\.75%/i, {
+      useInnerText: true,
+    });
+    await expect(decisions).toContainText(/20%[\s\S]*hold at 2\.50%/i, {
       useInnerText: true,
     });
 
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(
+      decisions.getByText("Raise to 2.75%", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      decisions.getByText("Hold at 2.50%", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 390, height: 844 });
     const menu = page.locator(".phone-nav-menu > summary");
     await menu.press("Enter");
     await expect(
@@ -911,9 +957,9 @@ test.describe("phone landing page", () => {
       /^https:\/\/www\.sec\.gov\//,
     );
     await lookup.locator("#oh-flat-forecast").tap();
-    await expect(lookup.locator("#oh-evidence")).toContainText(
-      /illustrative flat forecast/i,
-    );
+    await expect(lookup.locator("#trial-record")).toBeVisible();
+    await expect(lookup.locator("#trial-forecast")).toHaveText("325");
+    await expect(lookup.locator("#trial-actual")).toHaveText("345");
     await expect(lookup.locator("#oh-change")).toBeVisible();
     await expect(lookup.locator("#oh-impact-summary")).toContainText(
       "+400 USD million",
@@ -926,9 +972,15 @@ test.describe("phone landing page", () => {
     await expect(
       lookup.getByRole("link", { name: /Download brief/ }),
     ).toBeVisible();
-    await lookup.locator("#oh-price-example").tap();
-    await expect(page).toHaveURL(/#msft-replay$/);
-    await expect(page.locator("#msft-replay")).toBeInViewport();
+    const sizingExample = lookup.locator("#oh-price-example");
+    await expect(sizingExample).toHaveAttribute("href", "#booking-plan");
+    await sizingExample.tap();
+    await expect(page).toHaveURL(/#booking-plan$/);
+    await expect(page.locator("#booking-sensitivity")).toHaveJSProperty(
+      "open",
+      true,
+    );
+    await expect(page.locator("#booking-plan")).toBeInViewport();
   });
 });
 
@@ -998,7 +1050,9 @@ test.describe("without JavaScript", () => {
     }
     const catalog = page.locator("#oh-covered");
     await catalog.locator("summary").click();
-    await expect(catalog.getByRole("link")).toHaveCount(21);
+    await expect(
+      catalog.locator(".oh-covered-list").getByRole("link"),
+    ).toHaveCount(21);
     await expect(
       catalog.locator('[data-lookup-ticker="BKNG"]'),
     ).toHaveAttribute("href", /^https:\/\/www\.sec\.gov\//);
@@ -1029,6 +1083,11 @@ test.describe("without JavaScript", () => {
       quarterly.getByRole("link", { name: /Q3 result of 51.6 percent/ }),
     ).toHaveAttribute("href", /q3-2025-financial-results/);
     if (isMobile) {
+      const hero = page.locator("#product-tour");
+      await expect(hero.locator(".fund-inspector")).toBeHidden();
+      await hero.locator(".fund-evidence-fold > summary").click();
+      await hero.locator("label:has(#fund-evidence)").click();
+      await expect(hero.getByRole("table").getByRole("link")).toHaveCount(2);
       await page.goto("/#booking-plan");
       await expect(page.locator("#booking-sensitivity")).toHaveJSProperty(
         "open",
