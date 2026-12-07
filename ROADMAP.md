@@ -1,10 +1,17 @@
 # Capability roadmap and execution ledger
 
-The landing page at `/` follows one investment decision from the investor's
-philosophy, universe, watchlist, holdings and model through a new Booking filing,
-a source-linked agent proposal, investor review and a revised contribution plan.
-Public-safe Portfolio captures show the product alongside the worked example.
-The signed-in workspace opens at `/portfolio`. Verify both routes after release.
+The landing page at `/` connects the recorded Booking review to its public
+case note. A retrospective Microsoft filing replay uses the native UFCF engine
+to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.
+Inputs, outputs and boundary checks are downloadable. The ASML brief compares
+its earlier FY 2025 margin scenario with revised guidance and a dated follow-up.
+The public ticker lookup pairs a visitor's forecast with a dated operating
+metric for any of 21 issuers. Visitors can export their decision, set a private
+filing reminder and compare the agent's work with their own next-release review.
+The free one-holding pilot runs through the next scheduled release. The
+landing page shows monthly founding prices and lets a visitor record their
+own decision rule, review time and missed signals. The authenticated app
+opens at `/portfolio`.
 
 The portfolio workspace opens on Overview. The snapshot card keeps pricing and
 valuation evidence behind its information button. The active chart's headline

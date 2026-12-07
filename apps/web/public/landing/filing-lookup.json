@@ -1,0 +1,805 @@
+{
+  "issuers": [
+    {
+      "ticker": "ADYEN",
+      "name": "Adyen",
+      "aliases": ["ADYEN.AS", "ADYEY"],
+      "metric": "Processed volume",
+      "unit": "EUR billion",
+      "question": "How much of the change in payment volume flows through to revenue at your assumed take rate?",
+      "sensitivity": {
+        "parameter": "Revenue take rate",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "Payment services net revenue",
+        "unit": "EUR billion"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-06",
+          "url": "https://www.adyen.com/press-and-media/adyen-publishes-q1-2026-business-update-4gyhh5",
+          "value": 382.0,
+          "locator": "Q1 2026 key metrics · “Processed volume was €382.0 billion”"
+        },
+        {
+          "period": "FY 2026 Q2 · H1 report only",
+          "end": "2026-06-30",
+          "published": "2026-08-13",
+          "url": "https://www.adyen.com/press-and-media/adyen-publishes-h1-2026-financial-results-3wjne",
+          "value": null,
+          "locator": "H1 2026 key metrics · €803.8 billion of processed volume covers January–June. The release gives no standalone Q2 figure."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-28",
+          "url": "https://www.adyen.com/press-and-media/adyen-publishes-q3-2026-business-update-6r9vz0",
+          "value": 451.1,
+          "locator": "Q3 2026 key metrics · “Processed volume was €451.1 billion”"
+        }
+      ]
+    },
+    {
+      "ticker": "AMD",
+      "name": "Advanced Micro Devices",
+      "aliases": [],
+      "metric": "Data Center revenue",
+      "unit": "USD million",
+      "question": "Does Data Center revenue support the accelerator demand in your forecast, and at what margin?",
+      "sensitivity": {
+        "parameter": "Data Center operating margin",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "Data Center operating profit",
+        "unit": "USD million",
+        "allowNegative": true
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-28",
+          "published": "2026-05-06",
+          "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000076/amd-20260328.htm",
+          "value": 5775,
+          "locator": "“Data Center” · HTML table 19, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-27",
+          "published": "2026-08-05",
+          "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000123/amd-20260627.htm",
+          "value": 6718,
+          "locator": "“Data Center” · HTML table 19, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-26",
+          "published": "2026-11-04",
+          "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+          "value": 8546,
+          "locator": "“Data Center” · HTML table 20, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "AMZN",
+      "name": "Amazon",
+      "aliases": ["Amazon.com"],
+      "metric": "AWS net sales",
+      "unit": "USD million",
+      "question": "Does AWS demand support the infrastructure spending built into your cash-flow forecast?",
+      "sensitivity": {
+        "parameter": "AWS operating margin",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "AWS operating profit",
+        "unit": "USD million",
+        "allowNegative": true
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000014/amzn-20260331.htm",
+          "value": 37587,
+          "locator": "“AWS” · HTML table 32, row 10, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-31",
+          "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000026/amzn-20260630.htm",
+          "value": 42232,
+          "locator": "“AWS” · HTML table 32, row 10, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm",
+          "value": 45984,
+          "locator": "“AWS” · HTML table 32, row 10, cell 3 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "ASML",
+      "name": "ASML",
+      "aliases": ["ASML.AS", "ASML Holding"],
+      "metric": "New lithography systems sold",
+      "unit": "systems",
+      "question": "Would the number of systems sold change your shipment forecast, or would you first check the mix of EUV and DUV tools?",
+      "sensitivity": {
+        "parameter": "Average selling price per new system",
+        "operation": "multiply",
+        "inputUnit": "EUR million per system",
+        "output": "New-system sales",
+        "unit": "EUR million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-29",
+          "published": "2026-04-15",
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026025147/pressreleasefinancialresul.htm",
+          "value": 67,
+          "locator": "“New lithography systems sold (units)” · HTML table 1, row 6, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-28",
+          "published": "2026-07-15",
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026048235/pressreleasefinancialresul.htm",
+          "value": 86,
+          "locator": "“New lithography systems sold (units)” · HTML table 1, row 6, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-27",
+          "published": "2026-10-14",
+          "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+          "value": 113,
+          "locator": "“New lithography systems sold (units)” · HTML table 1, row 6, cell 3 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "BKNG",
+      "name": "Booking Holdings",
+      "aliases": ["Booking", "Booking.com"],
+      "metric": "Booked room nights",
+      "unit": "million room nights",
+      "question": "How much of your revenue forecast depends on room nights, and how much on revenue earned per night?",
+      "sensitivity": {
+        "parameter": "Revenue per booked room night",
+        "operation": "multiply",
+        "inputUnit": "USD per room night",
+        "output": "Room-night-linked revenue",
+        "unit": "USD million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000025/bkng-20260331.htm",
+          "value": 338,
+          "locator": "MD&A · “Room nights”, 2026 three-month column (millions)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-04",
+          "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000037/bkng-20260630.htm",
+          "value": 325,
+          "locator": "MD&A · “Room nights”, 2026 three-month column (millions)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-03",
+          "url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/bkng-20260930.htm",
+          "value": 345,
+          "locator": "MD&A · “Room nights”, 2026 three-month column (millions)."
+        }
+      ]
+    },
+    {
+      "ticker": "CELH",
+      "name": "Celsius Holdings",
+      "aliases": ["Celsius"],
+      "metric": "North America revenue",
+      "unit": "USD thousand",
+      "question": "How much of North American revenue reflects underlying demand versus acquisitions or distributor orders?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-07",
+          "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000039/celh-20260331.htm",
+          "value": 747316,
+          "locator": "“North America” · HTML table 18, row 4, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-06",
+          "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000050/celh-20260630.htm",
+          "value": 790698,
+          "locator": "“North America” · HTML table 18, row 4, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-05",
+          "url": "https://www.sec.gov/Archives/edgar/data/1341766/000134176626000062/celh-20260930.htm",
+          "value": 806193,
+          "locator": "“North America” · HTML table 18, row 4, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "CPRT",
+      "name": "Copart",
+      "aliases": [],
+      "metric": "Auction and related service revenue",
+      "unit": "USD thousand",
+      "question": "Does the service revenue figure change your assumptions for vehicles sold or fees per vehicle?",
+      "periods": [
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-01-31",
+          "published": "2026-03-03",
+          "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526088593/cprt-20260131.htm",
+          "value": 952051,
+          "locator": "“Service revenues” · HTML table 8, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-04-30",
+          "published": "2026-05-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526245578/cprt-20260430.htm",
+          "value": 1056080,
+          "locator": "“Service revenues” · HTML table 8, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q4",
+          "end": "2026-07-31",
+          "published": "2026-09-10",
+          "url": "https://www.sec.gov/Archives/edgar/data/900075/000119312526387902/cprt-ex99_1.htm",
+          "value": 969544,
+          "locator": "“Service revenues” · HTML table 2, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "DLO",
+      "name": "dLocal",
+      "aliases": [],
+      "metric": "Total payment volume",
+      "unit": "USD million",
+      "question": "At the take rate in your model, how much revenue would the reported payment volume generate?",
+      "sensitivity": {
+        "parameter": "Revenue take rate",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "Payment-processing revenue",
+        "unit": "USD million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-14",
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000019/ex_991-dlocalearningsresul.htm",
+          "value": 14055,
+          "locator": "“TPV” · HTML table 1, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-13",
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000031/ex_991-dlocalxearningsxres.htm",
+          "value": 17694,
+          "locator": "“TPV” · HTML table 1, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-12",
+          "url": "https://www.sec.gov/Archives/edgar/data/1846832/000184683226000037/ex_991-dlocalxearningsxres.htm",
+          "value": 18345,
+          "locator": "“TPV” · HTML table 1, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "GOOGL",
+      "name": "Alphabet",
+      "aliases": ["GOOG", "Google"],
+      "metric": "Google Cloud revenue",
+      "unit": "USD million",
+      "question": "How much of Google Cloud’s sales growth would carry into operating profit at your assumed margin?",
+      "sensitivity": {
+        "parameter": "Google Cloud operating margin",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "Google Cloud operating profit",
+        "unit": "USD million",
+        "allowNegative": true
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000048/goog-20260331.htm",
+          "value": 20028,
+          "locator": "“Google Cloud” · HTML table 24, row 11, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-23",
+          "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000071/goog-20260630.htm",
+          "value": 24768,
+          "locator": "“Google Cloud” · HTML table 29, row 11, cell 3 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
+          "value": 30709,
+          "locator": "“Google Cloud” · HTML table 29, row 11, cell 3 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "HIMS",
+      "name": "Hims & Hers Health",
+      "aliases": ["Hims", "Hims and Hers"],
+      "metric": "Ending subscribers",
+      "unit": "thousand subscribers",
+      "question": "Does the ending subscriber count support the customer base in your next-quarter revenue forecast?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-11",
+          "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000076/hims-20260331.htm",
+          "value": 2584,
+          "locator": "“Subscribers (end of period)” · HTML table 38, row 8, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-10",
+          "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000163/hims-20260630.htm",
+          "value": 2891,
+          "locator": "“Subscribers (end of period)” · HTML table 41, row 8, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-09",
+          "url": "https://www.sec.gov/Archives/edgar/data/1773751/000177375126000246/hims-20260930.htm",
+          "value": 2788,
+          "locator": "“Subscribers (end of period)” · HTML table 40, row 8, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "ISRG",
+      "name": "Intuitive Surgical",
+      "aliases": [],
+      "metric": "Da Vinci procedures",
+      "unit": "thousand procedures",
+      "question": "How do reported procedure volumes compare with the utilization rate assumed for your installed system base?",
+      "sensitivity": {
+        "parameter": "Instruments and accessories revenue per procedure",
+        "operation": "multiply",
+        "inputUnit": "USD per procedure",
+        "output": "Procedure-linked instruments and accessories revenue",
+        "unit": "USD thousand"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-22",
+          "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000032/isrg-20260331.htm",
+          "value": 847,
+          "locator": "“Total Procedures” · HTML table 54, row 17, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-21",
+          "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000058/isrg-20260630.htm",
+          "value": 889,
+          "locator": "“Total Procedures” · HTML table 56, row 16, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-21",
+          "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000071/isrg-20260930.htm",
+          "value": 906,
+          "locator": "“Total Procedures” · HTML table 56, row 16, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "MA",
+      "name": "Mastercard",
+      "aliases": [],
+      "metric": "Switched transactions growth",
+      "unit": "percent",
+      "question": "Does growth in switched transactions support the processing-volume growth in your forecast?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000031/ma-20260331.htm",
+          "value": 9,
+          "locator": "“Switched transactions growth” · HTML table 60, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000083/ma-20260630.htm",
+          "value": 9,
+          "locator": "“Switched transactions growth” · HTML table 60, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000124/ma-20260930.htm",
+          "value": 9,
+          "locator": "“Switched transactions growth” · HTML table 62, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "MELI",
+      "name": "MercadoLibre",
+      "aliases": ["Mercado Libre"],
+      "metric": "Gross merchandise volume",
+      "unit": "USD million",
+      "question": "How much marketplace revenue would this merchandise volume generate at your assumed take rate?",
+      "sensitivity": {
+        "parameter": "Revenue take rate",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "GMV-linked marketplace revenue",
+        "unit": "USD million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-08",
+          "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000017/meli-20260331.htm",
+          "value": 18951,
+          "locator": "“Gross merchandise volume (4)” · HTML table 112, row 7, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-06",
+          "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000023/meli-20260630.htm",
+          "value": 21926,
+          "locator": "“Gross merchandise volume (4)” · HTML table 121, row 7, cell 4 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-05",
+          "url": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000029/meli-20260930.htm",
+          "value": 22818,
+          "locator": "“Gross merchandise volume (4)” · HTML table 126, row 7, cell 4 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "MORN",
+      "name": "Morningstar",
+      "aliases": [],
+      "metric": "License-based revenue",
+      "unit": "USD million",
+      "question": "Does license revenue support the renewal and pricing assumptions in your subscription forecast?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000025/morn-20260331.htm",
+          "value": 444.9,
+          "locator": "“License-based” · HTML table 29, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000041/morn-20260630.htm",
+          "value": 455.1,
+          "locator": "“License-based” · HTML table 29, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/1289419/000128941926000054/morn-20260930.htm",
+          "value": 459.0,
+          "locator": "“License-based” · HTML table 29, row 5, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "MSCI",
+      "name": "MSCI",
+      "aliases": ["MSCI Inc."],
+      "metric": "Total run rate",
+      "unit": "USD million",
+      "question": "How much of the quarter-end annualized run rate would convert into revenue over the next year?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-21",
+          "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000034/msci-20260331.htm",
+          "value": 3357.3,
+          "locator": "“Total Run Rate” · HTML table 53, row 16, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-21",
+          "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000046/msci-20260630.htm",
+          "value": 3479.7,
+          "locator": "“Total Run Rate” · HTML table 56, row 16, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-20",
+          "url": "https://www.sec.gov/Archives/edgar/data/1408198/000140819826000056/msci-20260930.htm",
+          "value": 3571.9,
+          "locator": "“Total Run Rate” · HTML table 56, row 16, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "name": "Microsoft",
+      "aliases": [],
+      "metric": "Commercial remaining performance obligation",
+      "unit": "USD billion",
+      "question": "How quickly must remaining contracted revenue convert to sales to meet your cloud growth forecast?",
+      "sensitivity": {
+        "parameter": "Contracted revenue recognized within 12 months",
+        "operation": "percent",
+        "inputUnit": "%",
+        "output": "Next 12 months’ revenue from existing contracts",
+        "unit": "USD billion"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-03-31",
+          "published": "2026-04-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526191507/msft-20260331.htm",
+          "value": 627,
+          "locator": "Filing text · “commercial remaining performance obligation increased 99% to $627 billion”"
+        },
+        {
+          "period": "FY 2026 Q4",
+          "end": "2026-06-30",
+          "published": "2026-07-29",
+          "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323632/msft-ex99_1.htm",
+          "value": 678,
+          "locator": "Filing text · “commercial remaining performance obligation increased 84% to $678 billion”"
+        },
+        {
+          "period": "FY 2027 Q1",
+          "end": "2026-09-30",
+          "published": "2026-10-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm",
+          "value": 677,
+          "locator": "Filing text · “commercial remaining performance obligation increased 73% to $677 billion”"
+        }
+      ]
+    },
+    {
+      "ticker": "NOVO-B",
+      "name": "Novo Nordisk",
+      "aliases": ["NVO", "NOVO-B.CO", "NOVO B"],
+      "metric": "Wegovy injectable adjusted sales",
+      "unit": "DKK million",
+      "question": "Would injectable Wegovy sales change your assumptions about demand or the shift to oral treatment?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-06",
+          "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000018/caq12026.htm",
+          "value": 18235,
+          "locator": "“Wegovy® injectable” · HTML table 7, row 15, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-04",
+          "url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000023/caq22026.htm",
+          "value": 19484,
+          "locator": "“Wegovy® injectable” · HTML table 7, row 15, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-04",
+          "url": "https://www.sec.gov/Archives/edgar/data/353278/000162828026069805/caq32026.htm",
+          "value": 20407,
+          "locator": "“Wegovy® injectable” · HTML table 8, row 15, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "RDDT",
+      "name": "Reddit",
+      "aliases": [],
+      "metric": "Global daily active uniques",
+      "unit": "million users",
+      "question": "Given the reported audience, how much revenue per user does your advertising forecast require?",
+      "sensitivity": {
+        "parameter": "Quarterly revenue per daily active unique",
+        "operation": "multiply",
+        "inputUnit": "USD per user",
+        "output": "Quarterly revenue",
+        "unit": "USD million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-01",
+          "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000069/rddt-20260331.htm",
+          "value": 126.8,
+          "locator": "Filing text · “DAUq”) were 126.8 million for the three months ended”"
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-31",
+          "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000100/rddt-20260630.htm",
+          "value": 130.3,
+          "locator": "Filing text · “DAUq”) were 130.3 million for the three months ended”"
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000116/rddt-20260930.htm",
+          "value": 130.3,
+          "locator": "Filing text · “DAUq”) were 130.3 million for the three months ended”"
+        }
+      ]
+    },
+    {
+      "ticker": "SPGI",
+      "name": "S&P Global",
+      "aliases": ["S and P Global"],
+      "metric": "Ratings transaction revenue",
+      "unit": "USD million",
+      "question": "Does ratings transaction revenue point to a change in debt issuance or in your assumed fees per issue?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000024/spgi-20260331.htm",
+          "value": 712,
+          "locator": "“Transaction revenue” · HTML table 44, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000045/spgi-20260630.htm",
+          "value": 746,
+          "locator": "“Transaction revenue” · HTML table 51, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-28",
+          "url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000058/spgi-20260930.htm",
+          "value": 677,
+          "locator": "“Transaction revenue” · HTML table 52, row 6, cell 2 (counting the label and excluding blank and currency-only cells)."
+        }
+      ]
+    },
+    {
+      "ticker": "TSM",
+      "name": "Taiwan Semiconductor Manufacturing Company",
+      "aliases": ["TSMC", "2330.TW", "2330"],
+      "metric": "3nm share of wafer revenue",
+      "unit": "percent",
+      "question": "How sensitive is your margin forecast to the share of wafer revenue coming from 3nm chips?",
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-04-16",
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000199/a1q26e_withguidancexfinal.htm",
+          "value": 25,
+          "locator": "Filing text · “3-nanometer accounted for 25%”"
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-07-16",
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26e_withguidancexfinal.htm",
+          "value": 30,
+          "locator": "Filing text · “3-nanometer accounted for 30%”"
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-10-15",
+          "url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000726/a3q26e_withguidancexfinal.htm",
+          "value": 33,
+          "locator": "Filing text · “3-nanometer accounted for 33%”"
+        }
+      ]
+    },
+    {
+      "ticker": "UBER",
+      "name": "Uber Technologies",
+      "aliases": ["Uber"],
+      "metric": "Platform trips",
+      "unit": "million trips",
+      "question": "Would these trips require more active consumers or more frequent use than your forecast assumes?",
+      "sensitivity": {
+        "parameter": "Revenue per completed trip",
+        "operation": "multiply",
+        "inputUnit": "USD per trip",
+        "output": "Trip-linked revenue",
+        "unit": "USD million"
+      },
+      "periods": [
+        {
+          "period": "FY 2026 Q1",
+          "end": "2026-03-31",
+          "published": "2026-05-06",
+          "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-First-Quarter-2026/default.aspx",
+          "value": 3643,
+          "locator": "Operating metrics table with monthly active platform consumers · “Trips”, 2026 three-month column (millions)."
+        },
+        {
+          "period": "FY 2026 Q2",
+          "end": "2026-06-30",
+          "published": "2026-08-05",
+          "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Second-Quarter-2026/default.aspx",
+          "value": 3867,
+          "locator": "Operating metrics table with monthly active platform consumers · “Trips”, 2026 three-month column (millions)."
+        },
+        {
+          "period": "FY 2026 Q3",
+          "end": "2026-09-30",
+          "published": "2026-11-04",
+          "url": "https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx",
+          "value": 4061,
+          "locator": "Operating metrics table with monthly active platform consumers · “Trips”, 2026 three-month column (millions)."
+        }
+      ]
+    }
+  ]
+}
