@@ -44,7 +44,9 @@ const kindLabels: Record<MetricHistoryKind, string> = {
   research: "Research forecast",
 };
 
-function fiscalTick(point: MetricHistoryPoint) {
+function fiscalTick(
+  point: Pick<MetricHistoryPoint, "periodLabel" | "periodEnd">,
+) {
   const year = /\d{4}/.exec(point.periodLabel)?.[0].slice(-2);
   const quarter = /Q[1-4]/i.exec(point.periodLabel)?.[0].toUpperCase();
   if (quarter && year) return `${quarter} ’${year}`;
@@ -88,6 +90,12 @@ export function MetricHistoryChart({
   periodSelection?: {
     periodEnd: string;
     onSelect: (periodEnd: string) => void;
+    grid?: {
+      columns: { periodEnd: string; periodLabel: string }[];
+      labelWidth: number;
+      minWidth: number;
+      valueScale: 1 | 1000;
+    };
   };
 }) {
   const { containerRef, width } = useChartWidth();
@@ -138,15 +146,29 @@ export function MetricHistoryChart({
   const { low, high } = chartBounds(
     validSeries.flatMap((line) => line.points.map((p) => Number(p.value))),
   );
-  const left = 58,
-    right = 12,
+  const grid = periodSelection?.grid;
+  const aligned =
+    grid &&
+    width >= Math.max(704, grid.minWidth) &&
+    new Set(grid.columns.map((column) => column.periodEnd)).size ===
+      grid.columns.length;
+  const gridDates = aligned
+    ? grid.columns.map((column) => column.periodEnd)
+    : [];
+  const left = aligned ? grid.labelWidth : 58,
+    right = aligned ? 0 : 12,
     top = 34,
     bottom = 35,
     height = 219;
-  const x = (time: number) =>
-    left +
-    (end === start ? 0.5 : (time - start) / (end - start)) *
-      (width - left - right);
+  const x = (date: string) => {
+    const time = Date.parse(date);
+    const fraction = aligned
+      ? (gridDates.indexOf(date) + 0.5) / gridDates.length
+      : end === start
+        ? 0.5
+        : (time - start) / (end - start);
+    return left + fraction * (width - left - right);
+  };
   const y = (value: string) =>
     top + ((high - Number(value)) / (high - low)) * (height - top - bottom);
   const actualEnds = validSeries
@@ -155,7 +177,9 @@ export function MetricHistoryChart({
   const lastActual = actualEnds.sort().at(-1);
   const forecastStart = lastActual && periods.find((date) => date > lastActual);
   const boundary = forecastStart
-    ? (x(Date.parse(lastActual!)) + x(Date.parse(forecastStart))) / 2
+    ? aligned
+      ? x(forecastStart) - (width - left) / gridDates.length / 2
+      : (x(lastActual!) + x(forecastStart)) / 2
     : null;
   const ticks = new Map(
     validSeries.flatMap((line) =>
@@ -165,21 +189,22 @@ export function MetricHistoryChart({
   const axisDates = [periods[0]];
   if (periodSelection && hasTrend) {
     const minSpacing = 83;
-    const endX = x(end);
+    const endX = x(last);
     for (const date of periods.slice(1, -1)) {
-      const currentX = x(Date.parse(date));
-      const previousX = x(Date.parse(axisDates.at(-1)!));
+      const currentX = x(date);
+      const previousX = x(axisDates.at(-1)!);
       if (currentX - previousX >= minSpacing && endX - currentX >= minSpacing)
         axisDates.push(date);
     }
     axisDates.push(last);
   }
   const axisScale =
-    periodSelection &&
+    grid?.valueScale ??
+    (periodSelection &&
     unit === "EUR million" &&
     Math.max(Math.abs(high), Math.abs(low)) >= 1000
       ? 1000
-      : 1;
+      : 1);
   const legend = periodSelection
     ? [...new Set(validSeries.map((line) => line.kind))].map((kind) => ({
         id: kind,
@@ -193,15 +218,19 @@ export function MetricHistoryChart({
     const target = ((event.clientX - rect.left) / rect.width) * width;
     selectPeriod(
       periods.reduce((nearest, date) =>
-        Math.abs(x(Date.parse(date)) - target) <
-        Math.abs(x(Date.parse(nearest)) - target)
+        Math.abs(x(date) - target) < Math.abs(x(nearest) - target)
           ? date
           : nearest,
       ),
     );
   }
   return (
-    <ChartContainer title={title}>
+    <ChartContainer
+      title={title}
+      className={
+        grid ? "rounded-none border-0 p-0 shadow-none sm:p-0" : undefined
+      }
+    >
       <div ref={containerRef} className="min-w-0">
         {hasTrend && (
           <>
@@ -253,6 +282,14 @@ export function MetricHistoryChart({
                 selectPeriod(periods[index]);
               }}
             >
+              {grid && (
+                <rect
+                  width={width}
+                  height={height}
+                  fill="transparent"
+                  aria-hidden="true"
+                />
+              )}
               {boundary !== null && (
                 <g aria-hidden="true">
                   <rect
@@ -273,7 +310,7 @@ export function MetricHistoryChart({
                   />
                   {(periodSelection || width - right - boundary > 68) && (
                     <text
-                      x={periodSelection ? width - right : boundary + 6}
+                      x={periodSelection ? width - right - 4 : boundary + 6}
                       y={top - 9}
                       textAnchor={periodSelection ? "end" : undefined}
                       className="fill-muted-foreground text-[11px]"
@@ -283,6 +320,19 @@ export function MetricHistoryChart({
                   )}
                 </g>
               )}
+              {gridDates.map((date) => (
+                <line
+                  key={date}
+                  data-fiscal-grid-date={date}
+                  x1={x(date)}
+                  x2={x(date)}
+                  y1={top}
+                  y2={height - bottom}
+                  className="stroke-border/70"
+                  strokeDasharray="3 5"
+                  aria-hidden="true"
+                />
+              ))}
               <ChartAxes
                 width={width}
                 height={height}
@@ -296,12 +346,18 @@ export function MetricHistoryChart({
                 end={end}
                 unit={axisScale === 1000 ? "EUR bn" : unit}
                 periodTicks={
-                  periodSelection
-                    ? axisDates.map((date) => ({
-                        time: Date.parse(date),
-                        label: ticks.get(date)!,
+                  aligned
+                    ? grid.columns.map((column) => ({
+                        time: Date.parse(column.periodEnd),
+                        label: fiscalTick(column),
+                        alignedAt: x(column.periodEnd),
                       }))
-                    : undefined
+                    : periodSelection
+                      ? axisDates.map((date) => ({
+                          time: Date.parse(date),
+                          label: ticks.get(date)!,
+                        }))
+                      : undefined
                 }
               />
               {validSeries.map((line) => (
@@ -314,7 +370,7 @@ export function MetricHistoryChart({
                         d={segment
                           .map(
                             (p, i) =>
-                              `${i === 0 ? "M" : "L"}${x(Date.parse(p.periodEnd))},${y(p.value)}`,
+                              `${i === 0 ? "M" : "L"}${x(p.periodEnd)},${y(p.value)}`,
                           )
                           .join(" ")}
                         fill="none"
@@ -327,7 +383,7 @@ export function MetricHistoryChart({
                   {line.points.map((point) => (
                     <circle
                       key={point.id}
-                      cx={x(Date.parse(point.periodEnd))}
+                      cx={x(point.periodEnd)}
                       cy={y(point.value)}
                       r={
                         point.periodEnd ===
@@ -348,8 +404,8 @@ export function MetricHistoryChart({
               ))}
               {inspectedPeriod === selected && (
                 <line
-                  x1={x(Date.parse(selected))}
-                  x2={x(Date.parse(selected))}
+                  x1={x(selected)}
+                  x2={x(selected)}
                   y1={top}
                   y2={height - bottom}
                   stroke="var(--muted-foreground)"

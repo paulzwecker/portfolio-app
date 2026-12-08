@@ -35,7 +35,7 @@ export function ChartAxes({
   end: number;
   unit: string;
   percent?: boolean;
-  periodTicks?: { time: number; label: string }[];
+  periodTicks?: { time: number; label: string; alignedAt?: number }[];
 }) {
   const sameDate =
     dateOnly(new Date(start).toISOString()) ===
@@ -83,17 +83,18 @@ export function ChartAxes({
         );
       })}
       {periodTicks ? (
-        periodTicks.map(({ time, label }, index) => (
+        periodTicks.map(({ time, label, alignedAt }, index) => (
           <text
             key={time}
             x={
+              alignedAt ??
               left +
-              (sameDate ? 0.5 : (time - start) / (end - start)) *
-                (width - left - right)
+                (sameDate ? 0.5 : (time - start) / (end - start)) *
+                  (width - left - right)
             }
             y={height - 8}
             textAnchor={
-              periodTicks.length === 1
+              alignedAt !== undefined || periodTicks.length === 1
                 ? "middle"
                 : index === 0
                   ? "start"

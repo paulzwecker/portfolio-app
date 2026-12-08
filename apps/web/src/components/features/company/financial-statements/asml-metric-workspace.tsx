@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { DetailDrawer } from "@/components/app/detail-drawer";
+import { Button } from "@/components/ui/button";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -148,7 +150,7 @@ const summaryValue = (row: AsmlObservation) =>
       ? `${formatNumber(String(Number(row.value) / 1000))} EUR bn`
       : displayValue(row.value, row.unit);
 
-const comparisonColumns = [
+const comparisonRows = [
   { label: "Reported", kinds: ["actual"] },
   { label: "Guidance", kinds: ["guidance"] },
   { label: "Consensus", kinds: ["consensus"] },
@@ -168,6 +170,10 @@ function comparisonQualifier(row: AsmlObservation, values: AsmlObservation[]) {
   return [publisher, detail].filter(Boolean).join(" · ");
 }
 
+const periodsPerView = 8;
+const seriesColumnWidth = 128;
+const minimumPeriodWidth = 88;
+
 function PeriodComparisons({
   title,
   cadence,
@@ -178,8 +184,12 @@ function PeriodComparisons({
   data: ReturnType<typeof asmlMetricData>;
 }) {
   const [inspected, setInspected] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [requestedStart, setRequestedStart] = useState<number | null>(null);
+  const [sourceSelection, setSourceSelection] = useState<{
+    period: string;
+    id?: string;
+  } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   const chartPoints = new Map(
     data.series.flatMap((line) =>
@@ -196,71 +206,158 @@ function PeriodComparisons({
     );
   const displayUnit = billions ? "EUR bn" : data.unit;
   const tableValue = (row: AsmlObservation) => {
-    const point = chartPoints.get(row.id)!;
-    return formatNumber(
-      billions ? shiftDecimal(point.value, -3) : point.value,
-      2,
-    );
+    const value = chartPoints.get(row.id)!.value;
+    return formatNumber(billions ? shiftDecimal(value, -3) : value, 2);
   };
-  const periods = new Map<string, AsmlObservation[]>();
+
+  const buckets = new Map<string, AsmlObservation[]>();
   for (const row of data.observations) {
     const key =
       evidenceCadence(row.periodLabel) === "other"
         ? `${row.periodEnd}:${row.periodLabel}`
         : row.periodEnd;
-    const period = periods.get(key) ?? [];
-    period.push(row);
-    periods.set(key, period);
+    const entries = buckets.get(key) ?? [];
+    entries.push(row);
+    buckets.set(key, entries);
   }
-  const sorted = [...periods].sort(([, a], [, b]) =>
-    b[0].periodEnd.localeCompare(a[0].periodEnd),
+  const periods = [...buckets]
+    .map(([key, observations]) => ({
+      key,
+      periodEnd: observations[0].periodEnd,
+      periodLabel: observations[0].periodLabel,
+      observations,
+      plotted: observations.filter((row) => chartPoints.has(row.id)),
+    }))
+    .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+
+  const latestActual = periods.findLastIndex((period) =>
+    period.plotted.some((row) => row.kind === "actual"),
   );
-  const latestActual = sorted.find(([, rows]) =>
-    rows.some((row) => row.kind === "actual" && chartPoints.has(row.id)),
+  const maxStart = Math.max(0, periods.length - periodsPerView);
+  const start = Math.min(
+    requestedStart ??
+      (latestActual >= 0 ? Math.min(latestActual, maxStart) : maxStart),
+    maxStart,
   );
-  const latestPlotted = sorted.find(([, rows]) =>
-    rows.some((row) => chartPoints.has(row.id)),
-  );
+  const visible = periods.slice(start, start + periodsPerView);
   const selected =
-    inspected && periods.has(inspected)
-      ? inspected
-      : (latestActual?.[0] ?? latestPlotted?.[0] ?? sorted[0][0]);
-  const visible = sorted.filter(
-    ([key], index) =>
-      showAll || index < 5 || key === selected || key === latestActual?.[0],
+    visible.find((period) => period.key === inspected) ??
+    visible.findLast((period) =>
+      period.plotted.some((row) => row.kind === "actual"),
+    ) ??
+    visible.findLast((period) => period.plotted.length > 0) ??
+    visible[0];
+  const visibleIds = new Set(
+    visible.flatMap((period) => period.plotted.map((row) => row.id)),
   );
-  const columns = comparisonColumns.filter(({ kinds }) =>
+  const visibleSeries = data.series
+    .map((line) => ({
+      ...line,
+      points: line.points.filter((point) => visibleIds.has(point.id)),
+    }))
+    .filter((line) => line.points.length);
+  const rowTypes = comparisonRows.filter(({ kinds }) =>
     data.observations.some(
       (row) =>
         kinds.some((kind) => kind === row.kind) && chartPoints.has(row.id),
     ),
   );
-  const periodEnd = periods.get(selected)?.[0].periodEnd ?? "";
-  const columnCount = columns.length + 1;
+  const sourceRows = sourceSelection && buckets.get(sourceSelection.period);
+  const orderedSources =
+    sourceRows && sourceSelection?.id
+      ? [
+          ...sourceRows.filter((row) => row.id === sourceSelection.id),
+          ...sourceRows.filter((row) => row.id !== sourceSelection.id),
+        ]
+      : sourceRows;
+  const minimumWidth = seriesColumnWidth + visible.length * minimumPeriodWidth;
 
-  function selectFromChart(date: string) {
-    const match = sorted.find(([, rows]) =>
-      rows.some((row) => row.periodEnd === date && chartPoints.has(row.id)),
-    );
-    if (!match || match[0] === selected) return;
-    setExpanded(null);
-    setInspected(match[0]);
-  }
+  useEffect(() => {
+    const region = scroller.current;
+    const heading = region
+      ?.querySelector('[aria-current="true"]')
+      ?.closest("th");
+    if (!region || !heading || region.clientWidth >= region.scrollWidth) return;
+    const viewport = region.getBoundingClientRect();
+    const cell = heading.getBoundingClientRect();
+    const next = heading.nextElementSibling?.getBoundingClientRect();
+    const rightEdge =
+      next && next.right - cell.left <= viewport.width - seriesColumnWidth
+        ? next.right
+        : cell.right;
+    if (cell.left < viewport.left + seriesColumnWidth)
+      region.scrollLeft += cell.left - viewport.left - seriesColumnWidth;
+    else if (rightEdge > viewport.right)
+      region.scrollLeft += rightEdge - viewport.right;
+  }, [selected.key]);
 
-  function inspectPeriod(key: string) {
+  function inspectPeriod(key: string, id?: string) {
     setInspected(key);
-    setExpanded((current) => (current === key ? null : key));
+    setSourceSelection({ period: key, id });
   }
 
   return (
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      {data.series.length > 0 ? (
+    <section
+      aria-label="Fiscal-period comparisons"
+      className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sm:p-5"
+    >
+      {maxStart > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-xs tabular-nums text-muted-foreground"
+            aria-live="polite"
+          >
+            {visible[0].periodLabel} – {visible.at(-1)?.periodLabel}
+          </span>
+          <div className="flex gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Earlier fiscal periods"
+              disabled={start === 0}
+              onClick={() =>
+                setRequestedStart(Math.max(0, start - periodsPerView))
+              }
+            >
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Later fiscal periods"
+              disabled={start === maxStart}
+              onClick={() =>
+                setRequestedStart(Math.min(maxStart, start + periodsPerView))
+              }
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
+      {visibleSeries.length ? (
         <MetricHistoryChart
           title={title}
           unit={data.unit}
           cadence={cadence}
-          series={data.series}
-          periodSelection={{ periodEnd, onSelect: selectFromChart }}
+          series={visibleSeries}
+          periodSelection={{
+            periodEnd: selected.periodEnd,
+            onSelect: (date) => {
+              const match = visible.find(
+                (period) => period.periodEnd === date && period.plotted.length,
+              );
+              if (match) setInspected(match.key);
+            },
+            grid: {
+              columns: visible,
+              labelWidth: seriesColumnWidth,
+              minWidth: minimumWidth,
+              valueScale: billions ? 1000 : 1,
+            },
+          }}
         />
       ) : (
         <EmptyState
@@ -268,177 +365,157 @@ function PeriodComparisons({
           description="Select a period to inspect its sources."
         />
       )}
-      <section
-        aria-label="Fiscal-period comparisons"
-        className="min-w-0 overflow-hidden rounded-xl border bg-card"
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="region"
+        aria-label="Fiscal-period table, scrollable periods"
+        className="w-full max-w-full overflow-x-auto overscroll-x-contain border-y outline-none [contain:inline-size_layout_paint] focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div className="flex items-center justify-between gap-2 px-3 py-3">
-          <h3 className="text-sm font-semibold">Compare fiscal periods</h3>
-          {displayUnit && (
-            <span className="text-xs text-muted-foreground">{displayUnit}</span>
-          )}
-        </div>
-        <table className="w-full table-fixed border-collapse text-[11px] tabular-nums sm:text-xs">
+        <table
+          className="w-full table-fixed border-separate border-spacing-0 text-xs tabular-nums"
+          style={{ minWidth: minimumWidth }}
+        >
           <caption className="sr-only">
-            {title} by fiscal period. Select a period to inspect its sources.
+            {title} by fiscal period. Select a value or period to inspect its
+            sources.
           </caption>
-          <thead className="border-y bg-muted/40 text-muted-foreground">
+          <colgroup>
+            <col style={{ width: seriesColumnWidth }} />
+            {visible.map((period) => (
+              <col key={period.key} />
+            ))}
+          </colgroup>
+          <thead className="text-muted-foreground">
             <tr>
               <th
                 scope="col"
-                className="w-[24%] px-2 py-2 text-left font-medium"
+                className="sticky left-0 z-10 border-r border-b bg-card px-2 text-left font-medium"
               >
-                Period
+                {displayUnit || "Period"}
               </th>
-              {columns.map(({ label }) => (
+              {visible.map((period) => {
+                const active = selected.key === period.key;
+                return (
+                  <th
+                    scope="col"
+                    key={period.key}
+                    data-fiscal-column-date={period.periodEnd}
+                    className={`border-b text-center ${active ? "bg-primary/10 text-foreground" : "bg-muted/40"}`}
+                  >
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => inspectPeriod(period.key)}
+                      className="min-h-11 w-full rounded-sm px-1 py-2 font-semibold leading-tight hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      {period.periodLabel}
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rowTypes.map(({ label, kinds }) => (
+              <tr key={label}>
                 <th
-                  scope="col"
-                  key={label}
-                  className="px-1 py-2 text-right font-medium sm:px-2"
+                  scope="row"
+                  className="sticky left-0 z-10 border-r border-b bg-card px-2 py-2 text-left font-medium"
                 >
                   {label}
                 </th>
-              ))}
-            </tr>
-          </thead>
-          {visible.map(([key, rows]) => {
-            const period = rows[0];
-            const active = selected === key;
-            const open = expanded === key;
-            const latest = rows.filter((row) => chartPoints.has(row.id));
-            return (
-              <tbody key={key} className="border-b last:border-b-0">
-                <tr className={active ? "bg-primary/10" : "hover:bg-muted/30"}>
-                  <th scope="row" className="border-r text-left align-middle">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-current={active ? "true" : undefined}
-                      onClick={() => inspectPeriod(key)}
-                      className="flex min-h-11 w-full items-center gap-1 rounded-sm px-2 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <ChevronRight
-                        aria-hidden="true"
-                        className={`size-3 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`}
-                      />
-                      <span>
-                        {period.periodLabel}
-                        {!latest.length && (
-                          <span className="block text-[10px] font-normal text-muted-foreground">
-                            Sources only
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </th>
-                  {columns.map(({ label, kinds }) => {
-                    const values = latest.filter((row) =>
-                      kinds.some((kind) => kind === row.kind),
-                    );
-                    return (
-                      <td key={label} className="p-0 text-right align-middle">
-                        {values.length ? (
-                          <button
-                            type="button"
-                            onClick={() => inspectPeriod(key)}
-                            aria-expanded={open}
-                            aria-label={`${period.periodLabel}, ${values.map((row) => `${chartPoints.get(row.id)?.label} ${tableValue(row)} ${displayUnit}`).join(", ")}, inspect sources`}
-                            className="min-h-11 w-full rounded-sm px-1 py-2 text-right font-medium hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring sm:px-2"
-                          >
-                            {values.map((row) => {
-                              const qualifier = comparisonQualifier(
-                                row,
-                                values,
-                              );
-                              return (
-                                <span
-                                  key={row.id}
-                                  className="block leading-tight [&+&]:mt-1.5"
-                                >
-                                  <span className="break-words">
-                                    {tableValue(row)}
-                                  </span>
-                                  {qualifier && (
-                                    <span
-                                      className="block truncate text-[10px] font-normal text-muted-foreground"
-                                      title={qualifier}
-                                    >
-                                      {qualifier}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            })}
-                          </button>
-                        ) : (
-                          <span className="mr-2 text-muted-foreground">
-                            —<span className="sr-only"> Unavailable</span>
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-                {open && (
-                  <tr>
+                {visible.map((period) => {
+                  const values = period.plotted.filter((row) =>
+                    kinds.some((kind) => kind === row.kind),
+                  );
+                  return (
                     <td
-                      colSpan={columnCount}
-                      className="border-t bg-muted/20 px-3 py-2"
+                      key={period.key}
+                      className={`border-b px-1 py-1 text-center align-middle ${selected.key === period.key ? "bg-primary/10" : ""}`}
                     >
-                      <p className="text-xs text-muted-foreground">
-                        Period ended {dateOnly(period.periodEnd)}
-                      </p>
-                      <table
-                        className="mt-1 w-full table-fixed border-collapse"
-                        aria-label={`${period.periodLabel} sources`}
-                      >
-                        <colgroup>
-                          <col />
-                          <col className="w-24" />
-                        </colgroup>
-                        <thead className="border-b text-xs text-muted-foreground">
-                          <tr>
-                            <th
-                              scope="col"
-                              className="pb-1 text-left font-medium"
+                      {values.length ? (
+                        values.map((row) => {
+                          const qualifier = comparisonQualifier(row, values);
+                          return (
+                            <button
+                              key={row.id}
+                              type="button"
+                              aria-haspopup="dialog"
+                              onClick={() => inspectPeriod(period.key, row.id)}
+                              aria-label={`${period.periodLabel}, ${chartPoints.get(row.id)?.label} ${tableValue(row)} ${displayUnit}, inspect source`}
+                              className="block min-h-8 w-full rounded-sm px-1 py-1 font-medium hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
                             >
-                              Source &amp; basis
-                            </th>
-                            <th
-                              scope="col"
-                              className="pb-1 text-right font-medium"
-                            >
-                              Original figure
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {rows.map((row) => (
-                            <Observation key={row.id} row={row} />
-                          ))}
-                        </tbody>
-                      </table>
+                              {tableValue(row)}
+                              {qualifier && (
+                                <span
+                                  className="block truncate text-[10px] font-normal text-muted-foreground"
+                                  title={qualifier}
+                                >
+                                  {qualifier}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <span className="text-muted-foreground">
+                          —<span className="sr-only"> Unavailable</span>
+                        </span>
+                      )}
                     </td>
-                  </tr>
-                )}
-              </tbody>
-            );
-          })}
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
         </table>
-        {sorted.length > 5 && (
-          <button
-            type="button"
-            className="min-h-11 w-full border-t px-3 text-left text-xs font-medium text-primary underline-offset-4 hover:underline"
-            aria-expanded={showAll}
-            onClick={() => setShowAll((value) => !value)}
+      </div>
+      <DetailDrawer
+        open={Boolean(sourceRows)}
+        onOpenChange={(open) => {
+          if (!open) setSourceSelection(null);
+        }}
+        title={
+          sourceRows
+            ? `${title} · ${sourceRows[0].periodLabel} sources`
+            : `${title} sources`
+        }
+        description={
+          sourceRows
+            ? `Period ended ${dateOnly(sourceRows[0].periodEnd)}`
+            : undefined
+        }
+      >
+        {orderedSources && (
+          <table
+            className="w-full table-fixed border-collapse"
+            aria-label="Original figures and sources"
           >
-            {showAll
-              ? "Show recent periods"
-              : `Show all ${sorted.length} periods`}
-          </button>
+            <colgroup>
+              <col />
+              <col className="w-24" />
+            </colgroup>
+            <thead className="border-b text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="pb-1 text-left font-medium">
+                  Source &amp; basis
+                </th>
+                <th scope="col" className="pb-1 text-right font-medium">
+                  Original figure
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {orderedSources.map((row) => (
+                <Observation key={row.id} row={row} />
+              ))}
+            </tbody>
+          </table>
         )}
-      </section>
-    </div>
+      </DetailDrawer>
+    </section>
   );
 }
 

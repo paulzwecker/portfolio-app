@@ -4,9 +4,10 @@ ASML pilots a single Company Financials view for results, cash flow, balance
 sheet, operating KPIs and sales mix. For a selected metric, comparable reported
 figures, management guidance, consensus and estimates share a chart and linked
 fiscal-period table. Canonical EUR revenue outlooks also use that chart when the
-financial-statements read provides an aligned source. Original figures and
-sources open inline. Full statement tables, source cutoffs, geography and
-filings remain available in disclosures.
+financial-statements read provides an aligned source. The table uses fiscal
+periods as columns, aligned to the chart grid on wide screens. Figures open a
+source drawer directly. Statement tables, driver review, geography and filings
+each have a direct control below the comparison.
 
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine

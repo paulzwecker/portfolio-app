@@ -57,38 +57,12 @@ const financialSections = [
   ["filings", "Filings"],
 ] as const;
 
-function AsmlOperatingReview({
-  companyId,
-  initiallyOpen,
-  observationId,
-}: {
-  companyId: string;
-  initiallyOpen: boolean;
-  observationId?: string;
-}) {
-  const [open, setOpen] = useState(initiallyOpen);
-  return (
-    <details
-      id="operating-metrics"
-      className="scroll-mt-20 rounded-xl border bg-card px-4 py-3"
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="min-h-6 cursor-pointer text-sm font-medium">
-        Operating KPIs &amp; model drivers
-      </summary>
-      {open && (
-        <div className="mt-4">
-          <CompanyOperatingDriversWorkspace
-            companyId={companyId}
-            observationId={observationId}
-            showCharts={false}
-          />
-        </div>
-      )}
-    </details>
-  );
-}
+const asmlReferenceViews = [
+  ["statements", "Statement tables"],
+  ["drivers", "Driver review"],
+  ["geography", "Geography & outlook"],
+  ["filings", "Filings"],
+] as const;
 
 export function FinancialStatementsWorkspace({
   companyId,
@@ -104,8 +78,19 @@ export function FinancialStatementsWorkspace({
   const [chosenSection, setSection] = useState<
     "statements" | "estimates" | "filings" | null
   >(null);
-  const [statementsOpen, setStatementsOpen] = useState(false);
-  const [filingsOpen, setFilingsOpen] = useState(false);
+  const [reference, setReference] = useState<{
+    view: (typeof asmlReferenceViews)[number][0];
+    reviewKey: string | null;
+  } | null>(null);
+  const reviewKey = operatingReviewRequested
+    ? (observationId ?? "linked")
+    : null;
+  const referenceView =
+    reference?.reviewKey === reviewKey
+      ? reference.view
+      : reviewKey
+        ? "drivers"
+        : null;
   useEffect(() => {
     if (asmlPilot) return;
     function followAnchor() {
@@ -133,7 +118,9 @@ export function FinancialStatementsWorkspace({
     ? "statements"
     : (chosenSection ??
       (evidenceState.data?.length ? "estimates" : "statements"));
-  const showStatements = asmlPilot ? statementsOpen : section === "statements";
+  const showStatements = asmlPilot
+    ? referenceView === "statements"
+    : section === "statements";
   const [statement, setStatement] = useState<Statement>("INCOME_STATEMENT");
   const [sources, setSources] = useState<FinancialSourceKind[]>([
     "REPORTED_ACTUAL",
@@ -264,8 +251,8 @@ export function FinancialStatementsWorkspace({
     setInspected({ rowId: row.id, periodEnd: cell.period_end });
     setDrawer(true);
   };
-  const StatementSection = asmlPilot ? "details" : "div";
-  const FilingSection = asmlPilot ? "details" : "div";
+  const Coverage = asmlPilot ? "section" : "details";
+  const CoverageLabel = asmlPilot ? "h3" : "summary";
   return (
     <section id="reported-fundamentals" className="scroll-mt-5">
       <PageSection
@@ -330,284 +317,274 @@ export function FinancialStatementsWorkspace({
                 evidenceState={evidenceState}
               />
             </div>
-            <AsmlOperatingReview
-              key={
-                operatingReviewRequested
-                  ? (observationId ?? "linked")
-                  : "closed"
-              }
-              companyId={companyId}
-              initiallyOpen={operatingReviewRequested}
-              observationId={observationId}
-            />
-            <AsmlIssuerDisclosures />
+            <div
+              role="group"
+              aria-label="Financial reference"
+              className="flex flex-wrap gap-2"
+            >
+              {asmlReferenceViews.map(([id, label]) => (
+                <Button
+                  type="button"
+                  key={id}
+                  variant={referenceView === id ? "secondary" : "outline"}
+                  aria-pressed={referenceView === id}
+                  onClick={() => setReference({ view: id, reviewKey })}
+                  className="min-h-10"
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            {referenceView === "drivers" && (
+              <section
+                id="operating-metrics"
+                className="scroll-mt-20 rounded-xl border bg-card p-4"
+              >
+                <CompanyOperatingDriversWorkspace
+                  key={observationId ?? companyId}
+                  companyId={companyId}
+                  observationId={observationId}
+                  showCharts={false}
+                />
+              </section>
+            )}
+            {referenceView === "geography" && <AsmlIssuerDisclosures />}
           </>
         )}
-        {(asmlPilot || showStatements) && (
-          <StatementSection
+        {showStatements && (
+          <section
+            aria-label={asmlPilot ? "Statement tables" : undefined}
             className={
               asmlPilot
                 ? "space-y-4 rounded-xl border bg-card px-4 py-3"
                 : "space-y-4"
             }
-            onToggle={
-              asmlPilot
-                ? (event) => {
-                    if (event.currentTarget instanceof HTMLDetailsElement)
-                      setStatementsOpen(event.currentTarget.open);
-                  }
-                : undefined
-            }
           >
             {asmlPilot && (
-              <summary className="min-h-6 cursor-pointer text-sm font-medium">
-                Full statement tables
-              </summary>
-            )}
-            {showStatements && (
-              <>
-                {asmlPilot && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">
-                      Source-aligned figures and point-in-time reporting.
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={!data}
-                      onClick={() => {
-                        setInspected(null);
-                        setDrawer(true);
-                      }}
-                    >
-                      Sources &amp; alignment
-                    </Button>
-                  </div>
-                )}
-                <FinancialPeriodControls
-                  periodType={periodType}
-                  onPeriodType={(value) => {
-                    setPeriodType(value);
-                    setRange(value === "ANNUAL" ? 10 : 16);
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  Source-aligned figures and point-in-time reporting.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => {
+                    setInspected(null);
+                    setDrawer(true);
                   }}
-                  range={range}
-                  onRange={setRange}
-                  cutoff={cutoff}
-                  onCutoff={setCutoff}
-                />
-                {cutoff && (
-                  <p role="note" className="text-sm text-warning">
-                    Historical issuer attribution has not been verified for this
-                    cutoff. Review source identities before relying on reported
-                    values.
+                >
+                  Sources &amp; alignment
+                </Button>
+              </div>
+            )}
+            <FinancialPeriodControls
+              periodType={periodType}
+              onPeriodType={(value) => {
+                setPeriodType(value);
+                setRange(value === "ANNUAL" ? 10 : 16);
+              }}
+              range={range}
+              onRange={setRange}
+              cutoff={cutoff}
+              onCutoff={setCutoff}
+            />
+            {cutoff && (
+              <p role="note" className="text-sm text-warning">
+                Historical issuer attribution has not been verified for this
+                cutoff. Review source identities before relying on reported
+                values.
+              </p>
+            )}
+            {!data ? (
+              <PendingOrError {...state} />
+            ) : (
+              <>
+                {demoEstimates && (
+                  <p
+                    role="note"
+                    className="rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground"
+                  >
+                    <strong className="text-foreground">
+                      EODHD demo · private evaluation.
+                    </strong>{" "}
+                    {demoEstimates.currency === null &&
+                      "Estimate currency is unverified. "}
+                    EPS accounting basis is unresolved.
                   </p>
                 )}
-                {!data ? (
-                  <PendingOrError {...state} />
-                ) : (
+                {!data.periods.length && (
+                  <EmptyState
+                    title="No aligned financial periods"
+                    description="No reported results or forecasts are available for these dates."
+                  />
+                )}
+                {data.periods.length > 0 && !hasAlignedCells && (
+                  <EmptyState
+                    title="No financial statement rows"
+                    description="No reported results or forecasts are available for these dates."
+                  />
+                )}
+                {hasAlignedCells && (
                   <>
-                    {demoEstimates && (
-                      <p
-                        role="note"
-                        className="rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground"
-                      >
-                        <strong className="text-foreground">
-                          EODHD demo · private evaluation.
-                        </strong>{" "}
-                        {demoEstimates.currency === null &&
-                          "Estimate currency is unverified. "}
-                        EPS accounting basis is unresolved.
+                    {chartAvailable && (
+                      <FinancialSeriesChart
+                        key={`${periodType}:${range}:${cutoff}`}
+                        data={data}
+                        rows={chartRows}
+                        onInspect={inspect}
+                        onRemove={toggle}
+                        comparisonMode={comparisonMode}
+                      />
+                    )}
+                    {!asmlPilot && (
+                      <div id="research-forecasts" className="scroll-mt-20" />
+                    )}
+                    <FinancialMetricSelector
+                      statement={statement}
+                      onStatement={setStatement}
+                      sources={sources}
+                      onSource={(kind) =>
+                        setSources(
+                          sources.includes(kind)
+                            ? sources.filter((item) => item !== kind)
+                            : [...sources, kind],
+                        )
+                      }
+                      comparisonMode={comparisonMode}
+                      onComparisonMode={setComparisonMode}
+                      canCompare={canCompare}
+                      chartAvailable={chartAvailable}
+                    />
+                    {notice && (
+                      <p role="status" className="text-sm text-warning">
+                        {notice}
                       </p>
                     )}
-                    {!data.periods.length && (
+                    {visibleRows.length ? (
+                      <FinancialStatementsTable
+                        data={data}
+                        rows={visibleRows}
+                        selected={selected}
+                        onToggle={toggle}
+                        onInspect={inspect}
+                        chartAvailable={chartAvailable}
+                      />
+                    ) : (
                       <EmptyState
-                        title="No aligned financial periods"
-                        description="No reported results or forecasts are available for these dates."
+                        title={
+                          statement === "ESTIMATES"
+                            ? "No aligned estimates"
+                            : `No ${statusLabel(statement).toLowerCase()} rows`
+                        }
+                        description="No figures match these statement and source selections."
+                        actions={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setInspected(null);
+                              setDrawer(true);
+                            }}
+                          >
+                            Inspect coverage
+                          </Button>
+                        }
                       />
                     )}
-                    {data.periods.length > 0 && !hasAlignedCells && (
-                      <EmptyState
-                        title="No financial statement rows"
-                        description="No reported results or forecasts are available for these dates."
-                      />
-                    )}
-                    {hasAlignedCells && (
-                      <>
-                        {chartAvailable && (
-                          <FinancialSeriesChart
-                            key={`${periodType}:${range}:${cutoff}`}
-                            data={data}
-                            rows={chartRows}
-                            onInspect={inspect}
-                            onRemove={toggle}
-                            comparisonMode={comparisonMode}
-                          />
-                        )}
-                        {!asmlPilot && (
-                          <div
-                            id="research-forecasts"
-                            className="scroll-mt-20"
-                          />
-                        )}
-                        <FinancialMetricSelector
-                          statement={statement}
-                          onStatement={setStatement}
-                          sources={sources}
-                          onSource={(kind) =>
-                            setSources(
-                              sources.includes(kind)
-                                ? sources.filter((item) => item !== kind)
-                                : [...sources, kind],
-                            )
-                          }
-                          comparisonMode={comparisonMode}
-                          onComparisonMode={setComparisonMode}
-                          canCompare={canCompare}
-                          chartAvailable={chartAvailable}
-                        />
-                        {notice && (
-                          <p role="status" className="text-sm text-warning">
-                            {notice}
-                          </p>
-                        )}
-                        {visibleRows.length ? (
-                          <FinancialStatementsTable
-                            data={data}
-                            rows={visibleRows}
-                            selected={selected}
-                            onToggle={toggle}
-                            onInspect={inspect}
-                            chartAvailable={chartAvailable}
-                          />
-                        ) : (
-                          <EmptyState
-                            title={
-                              statement === "ESTIMATES"
-                                ? "No aligned estimates"
-                                : `No ${statusLabel(statement).toLowerCase()} rows`
-                            }
-                            description="No figures match these statement and source selections."
-                            actions={
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setInspected(null);
-                                  setDrawer(true);
-                                }}
-                              >
-                                Inspect coverage
-                              </Button>
-                            }
-                          />
-                        )}
-                        <p className="text-xs text-muted-foreground">
-                          Parentheses indicate negative amounts. A dash means
-                          the value is unavailable.
-                        </p>
-                      </>
-                    )}
-                    <details className="rounded-xl border bg-card px-4 py-3 text-sm">
-                      <summary className="cursor-pointer font-medium">
-                        Coverage and reporting dates
-                      </summary>
-                      <div className="mt-3 space-y-2">
-                        <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                          <span>
-                            {cutoff
-                              ? `Known in the app by ${cutoff} · publication cutoff also applied`
-                              : "Latest known filings, analyst estimates and accepted research"}
-                          </span>
-                          {hasAlignedCells && data.latest_observed_at && (
-                            <span>
-                              Latest reported observation{" "}
-                              {dateTime(data.latest_observed_at)}
-                            </span>
-                          )}
-                          {demoEstimates?.latest_observed_at && (
-                            <span>
-                              Latest estimate retrieval{" "}
-                              {dateTime(demoEstimates.latest_observed_at)}
-                            </span>
-                          )}
-                        </div>
-                        {demoEstimates && (
-                          <p className="text-xs text-muted-foreground">
-                            Revision history starts with captured snapshots. The
-                            original values and basis are available in Sources
-                            &amp; alignment.
-                          </p>
-                        )}
-                        <p className="text-xs text-muted-foreground">
-                          {allRows.some(
-                            (row) =>
-                              row.source_kind === "CONSENSUS" &&
-                              row.cells.some((cell) =>
-                                periodEnds.has(cell.period_end),
-                              ),
-                          )
-                            ? "Consensus uses the selected provider only."
-                            : "No eligible aligned analyst consensus."}{" "}
-                          {allRows.some(
-                            (row) =>
-                              row.source_kind === "AGENT_FORECAST" &&
-                              row.cells.some((cell) =>
-                                periodEnds.has(cell.period_end),
-                              ),
-                          )
-                            ? "Agent forecasts retain separate author/scenario rows."
-                            : "No eligible aligned agent forecasts."}{" "}
-                          Model projections require a verified fiscal anchor;
-                          inspect their mapping status in Sources & alignment.
-                        </p>
-                      </div>
-                    </details>
-                    <FinancialSourceDrawer
-                      data={data}
-                      selection={inspected}
-                      open={drawer}
-                      onOpenChange={setDrawer}
-                    />
+                    <p className="text-xs text-muted-foreground">
+                      Parentheses indicate negative amounts. A dash means the
+                      value is unavailable.
+                    </p>
                   </>
                 )}
+                <Coverage className="rounded-xl border bg-card px-4 py-3 text-sm">
+                  <CoverageLabel
+                    className={
+                      asmlPilot ? "font-medium" : "cursor-pointer font-medium"
+                    }
+                  >
+                    Coverage and reporting dates
+                  </CoverageLabel>
+                  <div className="mt-3 space-y-2">
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {cutoff
+                          ? `Known in the app by ${cutoff} · publication cutoff also applied`
+                          : "Latest known filings, analyst estimates and accepted research"}
+                      </span>
+                      {hasAlignedCells && data.latest_observed_at && (
+                        <span>
+                          Latest reported observation{" "}
+                          {dateTime(data.latest_observed_at)}
+                        </span>
+                      )}
+                      {demoEstimates?.latest_observed_at && (
+                        <span>
+                          Latest estimate retrieval{" "}
+                          {dateTime(demoEstimates.latest_observed_at)}
+                        </span>
+                      )}
+                    </div>
+                    {demoEstimates && (
+                      <p className="text-xs text-muted-foreground">
+                        Revision history starts with captured snapshots. The
+                        original values and basis are available in Sources &amp;
+                        alignment.
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {allRows.some(
+                        (row) =>
+                          row.source_kind === "CONSENSUS" &&
+                          row.cells.some((cell) =>
+                            periodEnds.has(cell.period_end),
+                          ),
+                      )
+                        ? "Consensus uses the selected provider only."
+                        : "No eligible aligned analyst consensus."}{" "}
+                      {allRows.some(
+                        (row) =>
+                          row.source_kind === "AGENT_FORECAST" &&
+                          row.cells.some((cell) =>
+                            periodEnds.has(cell.period_end),
+                          ),
+                      )
+                        ? "Agent forecasts retain separate author/scenario rows."
+                        : "No eligible aligned agent forecasts."}{" "}
+                      Model projections require a verified fiscal anchor;
+                      inspect their mapping status in Sources & alignment.
+                    </p>
+                  </div>
+                </Coverage>
+                <FinancialSourceDrawer
+                  data={data}
+                  selection={inspected}
+                  open={drawer}
+                  onOpenChange={setDrawer}
+                />
               </>
             )}
-          </StatementSection>
+          </section>
         )}
         {!asmlPilot && section === "estimates" && (
           <div id="consensus-estimates" className="scroll-mt-20 space-y-4">
             <AnalystEvidencePanel companyId={companyId} state={evidenceState} />
           </div>
         )}
-        {(asmlPilot || section === "filings") && (
-          <FilingSection
+        {(asmlPilot ? referenceView === "filings" : section === "filings") && (
+          <section
+            aria-label="Filings"
             className={
               asmlPilot
                 ? "space-y-4 rounded-xl border bg-card px-4 py-3"
                 : "space-y-4"
             }
-            onToggle={
-              asmlPilot
-                ? (event) => {
-                    if (event.currentTarget instanceof HTMLDetailsElement)
-                      setFilingsOpen(event.currentTarget.open);
-                  }
-                : undefined
-            }
           >
-            {asmlPilot && (
-              <summary className="min-h-6 cursor-pointer text-sm font-medium">
-                Filings
-              </summary>
-            )}
-            {(!asmlPilot || filingsOpen) && (
-              <>
-                <FilingIndex key={companyId} companyId={companyId} />
-                <FilingHistory companyId={companyId} />
-                <CompanySecCoveragePanel companyId={companyId} />
-              </>
-            )}
-          </FilingSection>
+            <FilingIndex key={companyId} companyId={companyId} />
+            <FilingHistory companyId={companyId} />
+            <CompanySecCoveragePanel companyId={companyId} />
+          </section>
         )}
       </PageSection>
     </section>
