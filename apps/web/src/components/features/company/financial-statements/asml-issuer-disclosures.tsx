@@ -103,13 +103,16 @@ export function AsmlIssuerDisclosures() {
   >;
 
   return (
-    <details className="rounded-xl border bg-card px-4 py-3">
-      <summary className="cursor-pointer text-sm font-medium">
+    <section
+      className="rounded-xl border bg-card px-4 py-3"
+      aria-labelledby="asml-geography-outlook-title"
+    >
+      <h3 id="asml-geography-outlook-title" className="text-sm font-semibold">
         ASML revenue geography and outlook notes
-      </summary>
+      </h3>
       <div className="mt-4 space-y-5">
         <section className="space-y-2" aria-label="ASML revenue geography">
-          <h3 className="text-sm font-semibold">Annual revenue geography</h3>
+          <h4 className="text-sm font-semibold">Annual revenue geography</h4>
           <p className="text-xs text-muted-foreground">
             Total net sales by customer facility · EUR millions · IFRS
           </p>
@@ -207,6 +210,6 @@ export function AsmlIssuerDisclosures() {
           </ol>
         </section>
       </div>
-    </details>
+    </section>
   );
 }

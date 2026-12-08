@@ -157,9 +157,11 @@ function ForecastRevisions({ rows }: { rows: ModelInputEvidence[] }) {
 function OutlookSection({
   group,
   title,
+  showChart = true,
 }: {
   group: OutlookGroup;
   title?: string;
+  showChart?: boolean;
 }) {
   const points = group.series.flatMap((line) =>
     line.points
@@ -176,7 +178,7 @@ function OutlookSection({
         : "Source fiscal periods";
   return (
     <section className="min-w-0 space-y-2">
-      {group.series.length > 0 && (
+      {showChart && group.series.length > 0 && (
         <MetricHistoryChart
           title={`${heading} · ${cadence}`}
           unit={group.unit}
@@ -189,7 +191,8 @@ function OutlookSection({
           {basis.join(" · ")}
         </p>
       )}
-      {group.series.length > 0 &&
+      {showChart &&
+        group.series.length > 0 &&
         !group.series.some((series) => series.kind === "actual") && (
           <p className="text-xs text-muted-foreground">
             Comparable reported figures are unavailable for this metric and
@@ -268,15 +271,22 @@ function OutlookSection({
 export function EvidenceMetricHistory({
   rows,
   title,
+  showChart = true,
 }: {
   rows: ModelInputEvidence[];
   title?: string;
+  showChart?: boolean;
 }) {
   if (!rows.length) return null;
   return (
     <div className="space-y-4">
       {evidenceGroups(rows).map((group) => (
-        <OutlookSection key={group.id} group={group} title={title} />
+        <OutlookSection
+          key={group.id}
+          group={group}
+          title={title}
+          showChart={showChart}
+        />
       ))}
     </div>
   );
