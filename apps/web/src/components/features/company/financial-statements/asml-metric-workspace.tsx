@@ -10,11 +10,16 @@ import {
   type ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { dateOnly, formatNumber, quantity } from "@/lib/display";
+import { shiftDecimal } from "@/lib/model-decimal";
 import {
   MetricHistoryChart,
   type MetricHistoryCadence,
 } from "../metric-history-chart";
-import { asmlMetricData, type AsmlObservation } from "./asml-metric-data";
+import {
+  asmlMetricData,
+  asmlMetricKey,
+  type AsmlObservation,
+} from "./asml-metric-data";
 import { evidenceCadence } from "./metric-outlook";
 
 const results = [
@@ -86,6 +91,7 @@ const labels = {
   guidance: "Management outlook",
   consensus: "Analyst consensus",
   estimate: "Analyst estimate",
+  research: "Research forecast",
 } as const;
 
 function findGroup(metric: string) {
@@ -145,7 +151,8 @@ const summaryValue = (row: AsmlObservation) =>
 const comparisonColumns = [
   { label: "Reported", kinds: ["actual"] },
   { label: "Guidance", kinds: ["guidance"] },
-  { label: "Analysts", kinds: ["consensus", "estimate"] },
+  { label: "Consensus", kinds: ["consensus"] },
+  { label: "Estimates", kinds: ["estimate", "research"] },
 ] as const satisfies readonly {
   label: string;
   kinds: readonly AsmlObservation["kind"][];
@@ -153,10 +160,12 @@ const comparisonColumns = [
 
 function comparisonQualifier(row: AsmlObservation, values: AsmlObservation[]) {
   const endpoint = /\b(low|high) end\b/i.exec(row.basis)?.[1];
-  if (new Set(values.map((value) => value.publisher)).size > 1)
-    return [row.publisher, endpoint].filter(Boolean).join(" · ");
-  if (row.kind === "estimate") return "Estimate";
-  return endpoint;
+  const publisher =
+    new Set(values.map((value) => value.publisher)).size > 1
+      ? row.publisher
+      : null;
+  const detail = row.kind === "research" ? "Research" : endpoint;
+  return [publisher, detail].filter(Boolean).join(" · ");
 }
 
 function PeriodComparisons({
@@ -174,9 +183,25 @@ function PeriodComparisons({
 
   const chartPoints = new Map(
     data.series.flatMap((line) =>
-      line.points.map((point) => [point.id, line.label] as const),
+      line.points.map(
+        (point) =>
+          [point.id, { value: point.value, label: line.label }] as const,
+      ),
     ),
   );
+  const billions =
+    data.unit === "EUR million" &&
+    [...chartPoints.values()].some(
+      (point) => Math.abs(Number(point.value)) >= 1000,
+    );
+  const displayUnit = billions ? "EUR bn" : data.unit;
+  const tableValue = (row: AsmlObservation) => {
+    const point = chartPoints.get(row.id)!;
+    return formatNumber(
+      billions ? shiftDecimal(point.value, -3) : point.value,
+      2,
+    );
+  };
   const periods = new Map<string, AsmlObservation[]>();
   for (const row of data.observations) {
     const key =
@@ -247,10 +272,13 @@ function PeriodComparisons({
         aria-label="Fiscal-period comparisons"
         className="min-w-0 overflow-hidden rounded-xl border bg-card"
       >
-        <h3 className="px-3 py-3 text-sm font-semibold">
-          Compare fiscal periods
-        </h3>
-        <table className="w-full table-fixed border-collapse text-xs tabular-nums">
+        <div className="flex items-center justify-between gap-2 px-3 py-3">
+          <h3 className="text-sm font-semibold">Compare fiscal periods</h3>
+          {displayUnit && (
+            <span className="text-xs text-muted-foreground">{displayUnit}</span>
+          )}
+        </div>
+        <table className="w-full table-fixed border-collapse text-[11px] tabular-nums sm:text-xs">
           <caption className="sr-only">
             {title} by fiscal period. Select a period to inspect its sources.
           </caption>
@@ -258,7 +286,7 @@ function PeriodComparisons({
             <tr>
               <th
                 scope="col"
-                className="w-[28%] px-2 py-2 text-left font-medium"
+                className="w-[24%] px-2 py-2 text-left font-medium"
               >
                 Period
               </th>
@@ -266,7 +294,7 @@ function PeriodComparisons({
                 <th
                   scope="col"
                   key={label}
-                  className="px-2 py-2 text-right font-medium"
+                  className="px-1 py-2 text-right font-medium sm:px-2"
                 >
                   {label}
                 </th>
@@ -314,8 +342,8 @@ function PeriodComparisons({
                             type="button"
                             onClick={() => inspectPeriod(key)}
                             aria-expanded={open}
-                            aria-label={`${period.periodLabel}, ${values.map((row) => `${chartPoints.get(row.id)} ${summaryValue(row)}`).join(", ")}, inspect sources`}
-                            className="min-h-11 w-full rounded-sm px-2 py-2 text-right font-medium hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+                            aria-label={`${period.periodLabel}, ${values.map((row) => `${chartPoints.get(row.id)?.label} ${tableValue(row)} ${displayUnit}`).join(", ")}, inspect sources`}
+                            className="min-h-11 w-full rounded-sm px-1 py-2 text-right font-medium hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring sm:px-2"
                           >
                             {values.map((row) => {
                               const qualifier = comparisonQualifier(
@@ -328,7 +356,7 @@ function PeriodComparisons({
                                   className="block leading-tight [&+&]:mt-1.5"
                                 >
                                   <span className="break-words">
-                                    {summaryValue(row)}
+                                    {tableValue(row)}
                                   </span>
                                   {qualifier && (
                                     <span
@@ -415,9 +443,8 @@ function PeriodComparisons({
 }
 
 function matchesRequest(metric: string | null) {
-  const key = metric?.toLowerCase().replace(/\s+/g, "_") ?? "revenue";
-  const normalized = key === "net_revenue" ? "revenue" : key;
-  return findGroup(normalized) ? normalized : "revenue";
+  const key = asmlMetricKey(metric ?? "revenue");
+  return findGroup(key) ? key : "revenue";
 }
 
 export function AsmlMetricWorkspace({

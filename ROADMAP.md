@@ -1,11 +1,12 @@
 # Capability roadmap and execution ledger
 
-ASML pilots a unified Company Financials overview with quarterly results, cash
-flow, operating KPIs and sales mix. Reported figures, guidance and consensus
-share a linked chart and comparison table. The chart opens on the latest
-reported period, and table rows expand in place to show original sources and
-earlier figures. Annual revenue geography, filings and the complete statements
-remain available for deeper review.
+ASML pilots a single Company Financials view for results, cash flow, balance
+sheet, operating KPIs and sales mix. For a selected metric, comparable reported
+figures, management guidance, consensus and estimates share a chart and linked
+fiscal-period table. Canonical EUR revenue outlooks also use that chart when the
+financial-statements read provides an aligned source. Original figures and
+sources open inline. Full statement tables, source cutoffs, geography and
+filings remain available in disclosures.
 
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine

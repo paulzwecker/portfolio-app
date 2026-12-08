@@ -7,12 +7,12 @@ import type {
   MetricHistoryCadence,
   MetricHistorySeries,
 } from "../metric-history-chart";
-import { evidenceCadence, metricKey } from "./metric-outlook";
+import { evidenceCadence, metricKey, statementGroups } from "./metric-outlook";
 
 export type AsmlObservation = {
   id: string;
   metric: string;
-  kind: "actual" | "guidance" | "consensus" | "estimate";
+  kind: "actual" | "guidance" | "consensus" | "estimate" | "research";
   value: string;
   unit: string;
   periodEnd: string;
@@ -36,8 +36,15 @@ const kindLabels = {
   guidance: "Guidance",
   consensus: "Consensus",
   estimate: "Estimate",
+  research: "Research forecast",
 };
-const kindOrder = { actual: 0, guidance: 1, consensus: 2, estimate: 3 };
+const kindOrder = {
+  actual: 0,
+  guidance: 1,
+  consensus: 2,
+  estimate: 3,
+  research: 4,
+};
 const currencyScale = { thousand: 3, million: 6, billion: 9 };
 const statementConcepts: Record<string, readonly string[]> = {
   revenue: [
@@ -69,12 +76,84 @@ const instantMetrics = new Set([
 const normalized = (label: string) =>
   label.trim().toLowerCase().replace(/\s+/g, " ");
 
+export function asmlMetricKey(metric: string) {
+  const key = metricKey(metric);
+  return key === "net_revenue" ? "revenue" : key;
+}
+
 function fiscalKey(label: string, periodEnd: string) {
   const cadence = evidenceCadence(label);
   if (cadence === "other") return `${periodEnd}:${normalized(label)}`;
   const year = /\d{4}/.exec(label)?.[0];
   const quarter = /Q[1-4]/i.exec(label)?.[0].toUpperCase();
   return quarter ? `${year}-${quarter}` : `${year}-FY`;
+}
+
+function alignedSalesOutlook(
+  cadence: MetricHistoryCadence,
+  statements: CompanyFinancialStatements,
+  evidence: AsmlObservation[],
+): AsmlObservation[] {
+  const periodType = cadence === "annual" ? "ANNUAL" : "QUARTERLY";
+  if (cadence === "other" || statements.period_type !== periodType) return [];
+  const rows = statements.rows.filter(
+    (row) =>
+      row.metric === "REVENUE" &&
+      row.statement === "INCOME_STATEMENT" &&
+      row.currency === "EUR" &&
+      row.unit === "currency" &&
+      row.source_kind !== "REPORTED_ACTUAL",
+  );
+  // The canonical endpoint aligns forecast periods and gates availability.
+  // Group sales share a basis here; forecast EPS and FCF lack that guarantee.
+  return statementGroups({ ...statements, rows }).flatMap((group) =>
+    group.series.flatMap(({ kind, points }) => {
+      if (kind !== "consensus" && kind !== "research") return [];
+      return points.flatMap((point) => {
+        if (!point.selectedSourceId || !point.asOf || !point.source) return [];
+        const periodLabel = point.periodLabel.replace(
+          /^FY(\d{4})\s*·\s*(Q[1-4])$/,
+          "$2 $1",
+        );
+        if (
+          evidence.some(
+            (row) =>
+              chartable(row) &&
+              row.kind === kind &&
+              point.url &&
+              row.url === point.url &&
+              row.periodEnd === point.periodEnd &&
+              sameDecimal(chartValue(row).value, shiftDecimal(point.value, -6)),
+          )
+        )
+          return [];
+        const url =
+          point.url && /^https?:\/\//i.test(point.url) ? point.url : null;
+        return [
+          {
+            id: point.selectedSourceId,
+            metric: "revenue",
+            kind,
+            value: point.value,
+            unit: "EUR",
+            periodEnd: point.periodEnd,
+            periodLabel,
+            asOf: point.asOf,
+            publisher: point.source,
+            basis:
+              kind === "consensus"
+                ? "Aligned consolidated revenue consensus"
+                : ["Consolidated revenue", point.detail]
+                    .filter(Boolean)
+                    .join(" · "),
+            url,
+            locator: url ? null : (point.url ?? null),
+            flagged: false,
+          },
+        ];
+      });
+    }),
+  );
 }
 
 function canonicalActuals(
@@ -290,11 +369,11 @@ export function asmlMetricData(
   series: MetricHistorySeries[];
   unit: string;
 } {
-  const key = metricKey(metric);
+  const key = asmlMetricKey(metric);
   const rows = evidence
     .filter(
       (row) =>
-        metricKey(row.metric) === key &&
+        asmlMetricKey(row.metric) === key &&
         evidenceCadence(row.fiscal_period) === cadence,
     )
     .map((row): AsmlObservation => ({
@@ -315,6 +394,9 @@ export function asmlMetricData(
   const observations = [
     ...rows,
     ...canonicalActuals(key, cadence, statements, rows),
+    ...(key === "revenue" && statements
+      ? alignedSalesOutlook(cadence, statements, rows)
+      : []),
   ].sort(
     (a, b) =>
       (b.asOf ?? "").localeCompare(a.asOf ?? "") ||

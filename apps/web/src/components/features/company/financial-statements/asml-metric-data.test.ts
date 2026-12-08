@@ -105,6 +105,138 @@ function statement(
 }
 
 describe("ASML metric data", () => {
+  it("adds source-bound statement sales outlook to reported sales and issuer evidence", () => {
+    const data = statement();
+    const period_end = "2026-12-31";
+    data.periods.push({
+      period_end,
+      label: "FY2026",
+      fiscal_period: "FY",
+      fiscal_year: 2026,
+      is_forecast: true,
+    });
+    const baseRow = {
+      label: "Revenue",
+      metric: "REVENUE",
+      statement: "INCOME_STATEMENT",
+      currency: "EUR",
+      unit: "currency",
+      source_name: "Provider C",
+    } as const;
+    function cell(selected_source_id: string, value: string) {
+      return {
+        period_end,
+        value,
+        selected_source_id,
+        status: "AVAILABLE" as const,
+      };
+    }
+    data.rows.push(
+      {
+        ...baseRow,
+        id: "consensus",
+        source_kind: "CONSENSUS",
+        cells: [cell("aligned", "43400000000")],
+      },
+      {
+        ...baseRow,
+        id: "research",
+        source_name: "Research team",
+        scenario: "BASE",
+        source_kind: "AGENT_FORECAST",
+        cells: [cell("base-case", "43000000000")],
+      },
+      {
+        ...baseRow,
+        id: "unchecked",
+        source_kind: "CONSENSUS",
+        cells: [{ ...cell("unchecked", "90000000000"), status: "DATA_CHECK" }],
+      },
+      {
+        ...baseRow,
+        id: "dollars",
+        currency: "USD",
+        source_kind: "CONSENSUS",
+        cells: [cell("dollars", "44000000000")],
+      },
+      {
+        ...baseRow,
+        id: "unbound",
+        source_kind: "CONSENSUS",
+        cells: [cell("unbound", "95000000000")],
+      },
+    );
+    const snapshot = {
+      provider_id: "Provider C",
+      snapshot_date: "2026-12-01",
+      source_ref: "https://example.org/asml/consensus",
+    };
+    Object.assign(data, {
+      consensus: {
+        providers: [
+          {
+            periods: ["aligned", "unchecked", "dollars"].map((id) => ({
+              current_observation: { ...snapshot, id },
+            })),
+          },
+        ],
+      },
+      research: {
+        streams: [
+          {
+            history: [
+              {
+                author_id: "Research team",
+                observed_at: "2026-10-14T10:00:00Z",
+                source_reference: "https://example.org/asml/research",
+                forecasts: [{ id: "base-case" }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const sourced = evidence({
+      id: "published-guidance",
+      metric: "net_revenue",
+      kind: "MANAGEMENT_GUIDANCE",
+      value: "42",
+      period_end,
+      fiscal_period: "FY2026",
+    });
+    const result = asmlMetricData("revenue", "annual", [sourced], data);
+    expect(
+      result.series.map((line) => [line.kind, line.points[0].value]),
+    ).toEqual([
+      ["actual", "12345.678901234567890123"],
+      ["guidance", "42000"],
+      ["consensus", "43400"],
+      ["research", "43000"],
+    ]);
+    expect(
+      result.observations.find((row) => row.id === "aligned"),
+    ).toMatchObject({
+      periodLabel: "FY2026",
+      url: snapshot.source_ref,
+      asOf: snapshot.snapshot_date,
+      value: "43400000000",
+      unit: "EUR",
+    });
+    const duplicate = evidence({
+      ...sourced,
+      id: "captured-elsewhere",
+      kind: "ANALYST_CONSENSUS",
+      publisher: "Provider C",
+      value: "43.4",
+      source_url: snapshot.source_ref,
+    });
+    expect(
+      asmlMetricData("revenue", "annual", [duplicate], data).observations.map(
+        (observation) => observation.id,
+      ),
+    ).not.toContain("aligned");
+  });
+
   it("keeps all source vintages and separates bounds and publishers while scaling exactly", () => {
     const coverage = evidence({
       id: "fin-kut-old",

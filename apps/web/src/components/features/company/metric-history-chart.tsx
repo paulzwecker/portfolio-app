@@ -41,7 +41,7 @@ const kindLabels: Record<MetricHistoryKind, string> = {
   consensus: "Analyst consensus",
   estimate: "Analyst estimate",
   model: "Model",
-  research: "Research",
+  research: "Research forecast",
 };
 
 function fiscalTick(point: MetricHistoryPoint) {
