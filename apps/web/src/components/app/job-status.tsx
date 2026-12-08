@@ -31,7 +31,9 @@ export function JobStatus({
         <span className="font-normal text-muted-foreground">
           {job.scope_kind === "COMPANY"
             ? ` · ${statusLabel(job.job_name)} · ${job.lifecycle ? statusLabel(job.lifecycle) : "Lifecycle unassigned"}`
-            : " · Active universe"}
+            : job.scope_detail.selection_basis === "HELD_CLOSE"
+              ? " · Portfolio holdings"
+              : " · Active universe"}
         </span>
       </p>
       <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">

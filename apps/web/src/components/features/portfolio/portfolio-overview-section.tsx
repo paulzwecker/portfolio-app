@@ -9,6 +9,7 @@ import { StatusIndicator } from "@/components/app/status-indicator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PortfolioSnapshotCard } from "./portfolio-snapshot-card";
+import { PortfolioMarketRefreshAction } from "./portfolio-market-refresh-action";
 import { ExecutionPriorities } from "../decisions/execution-review";
 import { ValuationFxEvidence } from "@/components/features/portfolio/valuation-fx-evidence";
 import type { Overview } from "@/lib/domain-contracts";
@@ -40,26 +41,31 @@ export function PortfolioOverviewSection({
 
   return (
     <section aria-labelledby="portfolio-overview" className="min-w-0 space-y-3">
-      <div className="flex items-center gap-1">
-        <h2
-          id="portfolio-overview"
-          className="scroll-mt-20 text-xl font-semibold tracking-tight"
-        >
-          Portfolio at a glance
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Valuation details"
-          aria-expanded={detailsOpen}
-          aria-controls={detailsId}
-          title="Valuation details"
-          onClick={() => setDetailsOpen(!detailsOpen)}
-          className="size-10 rounded-full text-muted-foreground"
-        >
-          <Info aria-hidden="true" />
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <h2
+            id="portfolio-overview"
+            className="scroll-mt-20 text-xl font-semibold tracking-tight"
+          >
+            Portfolio at a glance
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Valuation details"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            title="Valuation details"
+            onClick={() => setDetailsOpen(!detailsOpen)}
+            className="size-10 rounded-full text-muted-foreground"
+          >
+            <Info aria-hidden="true" />
+          </Button>
+        </div>
+        {!overview.portfolio.is_demo && (
+          <PortfolioMarketRefreshAction portfolioId={overview.portfolio.id} />
+        )}
       </div>
       <div
         id={detailsId}

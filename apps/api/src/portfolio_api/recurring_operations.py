@@ -14,7 +14,7 @@ import logging
 import signal
 import time
 from collections.abc import Callable, MutableMapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from threading import Event
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -51,7 +51,7 @@ from portfolio_api.external_ingestion import PROVIDERS, run_scheduled
 from portfolio_api.google_sheets_sync import run_sync_check
 from portfolio_api.health import check_readiness
 from portfolio_api.holdings_close_history import provider_report
-from portfolio_api.manual_operations import JOB_DOMAINS, SEC_COMPANY_JOBS
+from portfolio_api.manual_operations import JOB_DOMAINS, SEC_COMPANY_JOBS, held_close_portfolio
 from portfolio_api.market_data_ingestion import DEFAULT_LOOKBACK_DAYS, active_market_listings
 from portfolio_api.market_data_startup import (
     ADVISORY_LOCK_KEY as MARKET_DATA_LOCK_KEY,
@@ -662,6 +662,8 @@ def _manual_job_steps(request: OperationalJobRequest) -> list[tuple[str, list[st
     if job_name == "DECISION_RECOMPUTE":
         return [("DECISION_RECOMPUTE", JOB_DOMAINS[job_name])]
     if job_name == "MARKET_AND_FX":
+        if held_close_portfolio(request) is not None:
+            return [(name, JOB_DOMAINS[name]) for name in ("MARKET_DATA", "FX")]
         return [("MARKET_AND_FX", JOB_DOMAINS[job_name])]
     if job_name in {
         "MARKET_DATA",
@@ -690,6 +692,42 @@ def _manual_result_status(result: dict[str, object]) -> str:
     return "FAILED"
 
 
+def _run_held_close_step(
+    session: Session,
+    settings: Settings,
+    request: OperationalJobRequest,
+    portfolio_id: UUID,
+    now_at: datetime,
+    *,
+    fx_only: bool,
+) -> dict[str, object]:
+    close_date = date.fromisoformat(str(request.scope_detail["close_date"]))
+    if fx_only:
+        settings = settings.model_copy(update={"fx_provider": "ECB_REFERENCE"})
+    outcome = run_cloud_incremental_refresh(
+        session,
+        settings,
+        now_at,
+        portfolio_id=portfolio_id,
+        holdings_fx_only=fx_only,
+        close_cycle=request.id.int,
+        close_date=close_date,
+        refresh_slot=f"dashboard-close-{request.id}",
+    )
+    coverage = outcome.get("close_history")
+    status = outcome.get("status")
+    if status == "NOT_APPLICABLE" or coverage in ("READY", "ALREADY_RECORDED"):
+        status = "SUCCEEDED"
+    elif status in ("COMPLETE", "SUCCEEDED"):
+        status = "PARTIAL"
+    return {
+        "status": status,
+        "close_date": close_date.isoformat(),
+        "close_history": coverage,
+        "failure_code": outcome.get("failure_code"),
+    }
+
+
 def _run_manual_market_step(
     engine: Engine,
     settings: Settings,
@@ -707,6 +745,7 @@ def _run_manual_market_step(
     if include_fx:
         domains.append(ExternalDataDomain.FX)
     company_ids = {request.company_id} if request and request.company_id else None
+    portfolio_id = held_close_portfolio(request) if request is not None else None
     tracked_request = (
         request is not None
         and request.job_name in {"MARKET_DATA", "MARKET_AND_FX"}
@@ -752,6 +791,10 @@ def _run_manual_market_step(
             if include_market and settings.market_data_provider == "YAHOO_FINANCE":
                 configure_yahoo_no_proxy()
             with Session(bind=connection) as session:
+                if portfolio_id is not None and request is not None:
+                    return _run_held_close_step(
+                        session, settings, request, portfolio_id, now_at, fx_only=not include_market
+                    )
                 if tracked_request and request is not None:
                     return run_cloud_incremental_refresh(
                         session,
@@ -921,7 +964,8 @@ def process_manual_job_requests(
                 attempt.error_code = "WORKER_INTERRUPTED"
                 attempt.error_message = "Worker stopped before this step recorded an outcome."
         request.status = "RUNNING"
-        request.started_at = request.started_at or current
+        if request.started_at is None or held_close_portfolio(request) is not None:
+            request.started_at = current
         request.finished_at = None
         request.next_attempt_at = None
         request.attempt_count += 1
@@ -954,11 +998,15 @@ def process_manual_job_requests(
             try:
                 result = _run_manual_step(engine, settings, job_snapshot, step_name, current)
             except Exception as error:
-                logger.exception("Manual operation step failed: %s", step_name)
+                held_close = held_close_portfolio(job_snapshot) is not None
+                if not held_close:
+                    logger.exception("Manual operation step failed: %s", step_name)
                 result = {
                     "status": "FAILED",
                     "failure_code": type(error).__name__,
-                    "failure_message": str(error)[:2000],
+                    "failure_message": (
+                        "Could not verify the refresh step." if held_close else str(error)[:2000]
+                    ),
                 }
             status = _manual_result_status(result)
             finished_at = datetime.now(UTC)

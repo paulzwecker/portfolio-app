@@ -27,6 +27,7 @@ from portfolio_api.fundamentals_bootstrap import (
     FundamentalsBootstrapError,
     _portfolio_research_selection,
 )
+from portfolio_api.holdings_close_dates import latest_closed_weekday
 
 JOB_DOMAINS: dict[str, list[str]] = {
     "MARKET_DATA": ["MARKET_DATA", "CORPORATE_ACTIONS"],
@@ -94,13 +95,26 @@ COOLDOWN = {
 }
 
 
-def _fingerprint(job_name: str, scope_kind: str, company_id: UUID | None) -> str:
+def _fingerprint(
+    job_name: str, scope_kind: str, company_id: UUID | None, portfolio_id: UUID | None
+) -> str:
+    scope = {"job_name": job_name, "scope_kind": scope_kind, "company_id": str(company_id or "")}
+    if portfolio_id is not None:
+        scope["portfolio_id"] = str(portfolio_id)
     value = json.dumps(
-        {"job_name": job_name, "scope_kind": scope_kind, "company_id": str(company_id or "")},
+        scope,
         sort_keys=True,
         separators=(",", ":"),
     )
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def held_close_portfolio(request: OperationalJobRequest) -> UUID | None:
+    if request.job_name == "MARKET_AND_FX" and request.scope_detail.get("selection_basis") == (
+        "HELD_CLOSE"
+    ):
+        return UUID(str(request.scope_detail["portfolio_id"]))
+    return None
 
 
 def company_refresh_options(
@@ -187,6 +201,7 @@ def create_job_request(
     now_at: datetime | None = None,
     retry_of: OperationalJobRequest | None = None,
     bypass_cooldown: bool = False,
+    portfolio_id: UUID | None = None,
 ) -> tuple[OperationalJobRequest, bool]:
     now = now_at or datetime.now(UTC)
     job_name = value.job_name
@@ -204,6 +219,21 @@ def create_job_request(
     company_name = None
     lifecycle = None
     scope_detail: dict[str, object] = {"scope_kind": scope_kind}
+    if portfolio_id is not None:
+        if job_name != "MARKET_AND_FX" or scope_kind != "ACTIVE_UNIVERSE":
+            raise ValueError("Held close refresh requires a portfolio market and FX request.")
+        portfolio = session.get(Portfolio, portfolio_id)
+        if portfolio is None or portfolio.is_demo:
+            raise ValueError("Choose an existing portfolio for held close refresh.")
+        scope_detail.update(
+            selection_basis="HELD_CLOSE",
+            portfolio_id=str(portfolio_id),
+            close_date=(
+                retry_of.scope_detail["close_date"]
+                if retry_of is not None
+                else latest_closed_weekday(now).isoformat()
+            ),
+        )
     if company_id is not None:
         try:
             options = company_refresh_options(session, company_id)
@@ -231,7 +261,7 @@ def create_job_request(
                 }
             )
 
-    fingerprint = _fingerprint(job_name, scope_kind, company_id)
+    fingerprint = _fingerprint(job_name, scope_kind, company_id, portfolio_id)
     if session.get_bind().dialect.name == "postgresql":
         # Serialize only queue creation, keeping concurrent submits within the
         # deduplication and queue-cap checks without a process-local mutex.
@@ -318,6 +348,7 @@ def retry_job_request(
         now_at=now_at,
         retry_of=original,
         bypass_cooldown=True,
+        portfolio_id=held_close_portfolio(original),
     )
     return request
 
@@ -377,7 +408,11 @@ def job_request_read(
 
 
 def list_job_requests(
-    session: Session, limit: int = 30, *, company_id: UUID | None = None
+    session: Session,
+    limit: int = 30,
+    *,
+    company_id: UUID | None = None,
+    portfolio_id: UUID | None = None,
 ) -> list[s.OperationalJobRequestRead]:
     # Keep accepted work visible in both Operations and the company view even
     # when later terminal requests exceed the history limit.
@@ -388,6 +423,11 @@ def list_job_requests(
         query = query.where(
             OperationalJobRequest.scope_kind == "COMPANY",
             OperationalJobRequest.company_id == company_id,
+        )
+    if portfolio_id is not None:
+        query = query.where(
+            OperationalJobRequest.request_fingerprint
+            == _fingerprint("MARKET_AND_FX", "ACTIVE_UNIVERSE", None, portfolio_id)
         )
     requests = list(
         session.scalars(

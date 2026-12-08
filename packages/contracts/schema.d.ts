@@ -2639,6 +2639,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/market-refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portfolio Market Refresh */
+        get: operations["get_portfolio_market_refresh_v1_portfolios__portfolio_id__market_refresh_get"];
+        put?: never;
+        /** Post Portfolio Market Refresh */
+        post: operations["post_portfolio_market_refresh_v1_portfolios__portfolio_id__market_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/overview": {
         parameters: {
             query?: never;
@@ -13971,6 +13989,19 @@ export interface components {
              */
             status: "OPENING_RECONCILED" | "ENDING_RECONCILED" | "BLOCKED";
         };
+        /** PortfolioMarketRefreshRead */
+        PortfolioMarketRefreshRead: {
+            /** Available */
+            available: boolean;
+            /** Can Resume */
+            can_resume: boolean;
+            latest: components["schemas"]["OperationalJobRequestRead"] | null;
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+        };
         /** PortfolioOverview */
         PortfolioOverview: {
             /**
@@ -23645,6 +23676,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioLedgerPreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_market_refresh_v1_portfolios__portfolio_id__market_refresh_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioMarketRefreshRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_portfolio_market_refresh_v1_portfolios__portfolio_id__market_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalJobRequestRead"];
                 };
             };
             /** @description Validation Error */
