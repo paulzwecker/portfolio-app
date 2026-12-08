@@ -47,8 +47,9 @@ function visit(search: string, ticker = "ASML") {
 it("keeps the ASML Financials overview compact until the driver review is opened", () => {
   const html = visit("view=financials");
   expect(html).toContain("Financial metric workspace");
-  expect(html).toContain("ASML revenue geography and outlook notes");
-  expect(html).toContain("Operating KPIs &amp; model drivers");
+  expect(html).toContain("Geography &amp; outlook");
+  expect(html).toContain("Driver review");
+  expect(html).not.toContain("<summary");
   expect(html).not.toContain('id="company-tab-operating"');
   expect(html).not.toContain('id="observation-proposals"');
 });

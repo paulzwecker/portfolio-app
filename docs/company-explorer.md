@@ -40,12 +40,20 @@ The history orders model evidence by source date and retains provider, unit,
 basis and source link. Management range endpoints remain individually labeled.
 The fiscal-period charts continue to show the latest eligible observation.
 
-ASML opens **Financials → Overview** with its latest reported figures and a
+ASML opens **Financials** with its latest reported figures and a
 shared metric and period selector for reported results, cash flow, operating
-KPIs, and sales mix. The chart and fiscal-period comparisons use the same
-selection. Open a period to see the original figure, source, measurement basis,
-and earlier guidance or consensus snapshots. The Statements and Filings
-sections still provide the full financial statements and document history.
+KPIs, and sales mix. The chart opens on the latest reported period when
+available. Fiscal periods run across the table and align with the chart grid
+at wide widths. On smaller screens the table scrolls horizontally with series
+labels pinned. Chart inspection highlights the matching period in the table.
+Selecting a period or value selects that period and opens a source drawer with
+original figures, source dates, measurement bases and earlier estimates.
+The compact chart legend groups lines by source type, while
+the table keeps each provider's figures and sources. Aligned canonical EUR
+revenue outlooks use the same chart alongside issuer and analyst evidence.
+Reported figures, guidance, consensus and estimates each have a row when
+available. The reference controls below the matrix open statement tables,
+driver review, geography or filings directly in the same view.
 Operating KPIs review links open their review controls inside Financials.
 
 The pilot includes issuer-reported results for Q1–Q3 2026 alongside annual

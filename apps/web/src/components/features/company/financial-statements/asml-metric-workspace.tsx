@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { DetailDrawer } from "@/components/app/detail-drawer";
+import { Button } from "@/components/ui/button";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -9,11 +12,16 @@ import {
   type ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { dateOnly, formatNumber, quantity } from "@/lib/display";
+import { shiftDecimal } from "@/lib/model-decimal";
 import {
   MetricHistoryChart,
   type MetricHistoryCadence,
 } from "../metric-history-chart";
-import { asmlMetricData, type AsmlObservation } from "./asml-metric-data";
+import {
+  asmlMetricData,
+  asmlMetricKey,
+  type AsmlObservation,
+} from "./asml-metric-data";
 import { evidenceCadence } from "./metric-outlook";
 
 const results = [
@@ -85,6 +93,7 @@ const labels = {
   guidance: "Management outlook",
   consensus: "Analyst consensus",
   estimate: "Analyst estimate",
+  research: "Research forecast",
 } as const;
 
 function findGroup(metric: string) {
@@ -103,14 +112,12 @@ function Observation({ row }: { row: AsmlObservation }) {
         <p className="font-medium">{labels[row.kind]}</p>
         <p className="break-words text-xs text-muted-foreground">
           {row.publisher}
-          {row.asOf && ` · ${dateOnly(row.asOf)}`}
+          {row.asOf && ` · As of ${dateOnly(row.asOf)}`}
         </p>
         <p className="mt-1 break-words text-xs text-muted-foreground">
           {row.basis}
           {row.flagged && (
-            <span className="block font-medium">
-              Shown in source history only
-            </span>
+            <span className="block font-medium">Excluded from the chart</span>
           )}
           {row.url && (
             <a
@@ -143,124 +150,378 @@ const summaryValue = (row: AsmlObservation) =>
       ? `${formatNumber(String(Number(row.value) / 1000))} EUR bn`
       : displayValue(row.value, row.unit);
 
+const comparisonRows = [
+  { label: "Reported", kinds: ["actual"] },
+  { label: "Guidance", kinds: ["guidance"] },
+  { label: "Consensus", kinds: ["consensus"] },
+  { label: "Estimates", kinds: ["estimate", "research"] },
+] as const satisfies readonly {
+  label: string;
+  kinds: readonly AsmlObservation["kind"][];
+}[];
+
+function comparisonQualifier(row: AsmlObservation, values: AsmlObservation[]) {
+  const endpoint = /\b(low|high) end\b/i.exec(row.basis)?.[1];
+  const publisher =
+    new Set(values.map((value) => value.publisher)).size > 1
+      ? row.publisher
+      : null;
+  const detail = row.kind === "research" ? "Research" : endpoint;
+  return [publisher, detail].filter(Boolean).join(" · ");
+}
+
+const periodsPerView = 8;
+const seriesColumnWidth = 128;
+const minimumPeriodWidth = 88;
+
 function PeriodComparisons({
-  observations,
-  chartPoints,
+  title,
+  cadence,
+  data,
 }: {
-  observations: AsmlObservation[];
-  chartPoints: Set<string>;
+  title: string;
+  cadence: MetricHistoryCadence;
+  data: ReturnType<typeof asmlMetricData>;
 }) {
-  const [all, setAll] = useState(false);
-  const periods = new Map<string, AsmlObservation[]>();
-  for (const row of observations) {
+  const [inspected, setInspected] = useState<string | null>(null);
+  const [requestedStart, setRequestedStart] = useState<number | null>(null);
+  const [sourceSelection, setSourceSelection] = useState<{
+    period: string;
+    id?: string;
+  } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const chartPoints = new Map(
+    data.series.flatMap((line) =>
+      line.points.map(
+        (point) =>
+          [point.id, { value: point.value, label: line.label }] as const,
+      ),
+    ),
+  );
+  const billions =
+    data.unit === "EUR million" &&
+    [...chartPoints.values()].some(
+      (point) => Math.abs(Number(point.value)) >= 1000,
+    );
+  const displayUnit = billions ? "EUR bn" : data.unit;
+  const tableValue = (row: AsmlObservation) => {
+    const value = chartPoints.get(row.id)!.value;
+    return formatNumber(billions ? shiftDecimal(value, -3) : value, 2);
+  };
+
+  const buckets = new Map<string, AsmlObservation[]>();
+  for (const row of data.observations) {
     const key =
       evidenceCadence(row.periodLabel) === "other"
         ? `${row.periodEnd}:${row.periodLabel}`
         : row.periodEnd;
-    const period = periods.get(key) ?? [];
-    period.push(row);
-    periods.set(key, period);
+    const entries = buckets.get(key) ?? [];
+    entries.push(row);
+    buckets.set(key, entries);
   }
-  const sorted = Array.from(periods.values()).sort((a, b) =>
-    b[0].periodEnd.localeCompare(a[0].periodEnd),
+  const periods = [...buckets]
+    .map(([key, observations]) => ({
+      key,
+      periodEnd: observations[0].periodEnd,
+      periodLabel: observations[0].periodLabel,
+      observations,
+      plotted: observations.filter((row) => chartPoints.has(row.id)),
+    }))
+    .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+
+  const latestActual = periods.findLastIndex((period) =>
+    period.plotted.some((row) => row.kind === "actual"),
   );
+  const maxStart = Math.max(0, periods.length - periodsPerView);
+  const start = Math.min(
+    requestedStart ??
+      (latestActual >= 0 ? Math.min(latestActual, maxStart) : maxStart),
+    maxStart,
+  );
+  const visible = periods.slice(start, start + periodsPerView);
+  const selected =
+    visible.find((period) => period.key === inspected) ??
+    visible.findLast((period) =>
+      period.plotted.some((row) => row.kind === "actual"),
+    ) ??
+    visible.findLast((period) => period.plotted.length > 0) ??
+    visible[0];
+  const visibleIds = new Set(
+    visible.flatMap((period) => period.plotted.map((row) => row.id)),
+  );
+  const visibleSeries = data.series
+    .map((line) => ({
+      ...line,
+      points: line.points.filter((point) => visibleIds.has(point.id)),
+    }))
+    .filter((line) => line.points.length);
+  const rowTypes = comparisonRows.filter(({ kinds }) =>
+    data.observations.some(
+      (row) =>
+        kinds.some((kind) => kind === row.kind) && chartPoints.has(row.id),
+    ),
+  );
+  const sourceRows = sourceSelection && buckets.get(sourceSelection.period);
+  const orderedSources =
+    sourceRows && sourceSelection?.id
+      ? [
+          ...sourceRows.filter((row) => row.id === sourceSelection.id),
+          ...sourceRows.filter((row) => row.id !== sourceSelection.id),
+        ]
+      : sourceRows;
+  const minimumWidth = seriesColumnWidth + visible.length * minimumPeriodWidth;
+
+  useEffect(() => {
+    const region = scroller.current;
+    const heading = region
+      ?.querySelector('[aria-current="true"]')
+      ?.closest("th");
+    if (!region || !heading || region.clientWidth >= region.scrollWidth) return;
+    const viewport = region.getBoundingClientRect();
+    const cell = heading.getBoundingClientRect();
+    const next = heading.nextElementSibling?.getBoundingClientRect();
+    const rightEdge =
+      next && next.right - cell.left <= viewport.width - seriesColumnWidth
+        ? next.right
+        : cell.right;
+    if (cell.left < viewport.left + seriesColumnWidth)
+      region.scrollLeft += cell.left - viewport.left - seriesColumnWidth;
+    else if (rightEdge > viewport.right)
+      region.scrollLeft += rightEdge - viewport.right;
+  }, [selected.key]);
+
+  function inspectPeriod(key: string, id?: string) {
+    setInspected(key);
+    setSourceSelection({ period: key, id });
+  }
+
   return (
     <section
       aria-label="Fiscal-period comparisons"
-      className="min-w-0 rounded-xl border bg-card px-4 py-3"
+      className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sm:p-5"
     >
-      <h3 className="font-semibold">Compare fiscal periods</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Open a period for the original figures and earlier releases.
-      </p>
-      <div className="mt-2 divide-y">
-        {sorted.slice(0, all ? undefined : 5).map((rows) => {
-          const period = rows[0];
-          const latest = rows.filter((row) => chartPoints.has(row.id));
-          const order = [
-            "actual",
-            "guidance",
-            "consensus",
-            "estimate",
-          ] as const;
-          return (
-            <details key={period.id} className="py-0.5">
-              <summary className="min-h-11 cursor-pointer py-2 text-sm">
-                <span className="ml-1 font-semibold">{period.periodLabel}</span>
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {rows.length}{" "}
-                  {rows.length === 1 ? "observation" : "observations"}
-                </span>
-                <span className="ml-5 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
-                  {order.map((kind) => {
-                    const matches = latest.filter((row) => row.kind === kind);
-                    return matches.length ? (
-                      <span key={kind} className="text-muted-foreground">
-                        {labels[kind]}{" "}
-                        <span className="font-semibold text-foreground">
-                          {matches.map(summaryValue).join(" / ")}
-                        </span>
-                      </span>
-                    ) : null;
-                  })}
-                </span>
-              </summary>
-              <p className="pl-5 pt-1 text-xs text-muted-foreground">
-                Period ended {dateOnly(period.periodEnd)}. Dates below are
-                publication or source as-of dates.
-              </p>
-              <table
-                className="mt-2 w-full table-fixed border-collapse"
-                aria-label={`${period.periodLabel} source history`}
-              >
-                <colgroup>
-                  <col />
-                  <col className="w-24" />
-                </colgroup>
-                <thead className="border-b text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="pb-1 text-left font-medium">
-                      Source &amp; basis
-                    </th>
-                    <th scope="col" className="pb-1 text-right font-medium">
-                      Original figure
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {[...rows]
-                    .sort(
-                      (a, b) =>
-                        (b.asOf ?? "").localeCompare(a.asOf ?? "") ||
-                        a.kind.localeCompare(b.kind),
-                    )
-                    .map((row) => (
-                      <Observation key={row.id} row={row} />
-                    ))}
-                </tbody>
-              </table>
-            </details>
-          );
-        })}
-      </div>
-      {sorted.length > 5 && (
-        <button
-          type="button"
-          className="mt-2 min-h-11 text-sm font-medium text-primary underline underline-offset-4"
-          aria-expanded={all}
-          onClick={() => setAll((value) => !value)}
-        >
-          {all ? "Show recent periods" : `Show all ${sorted.length} periods`}
-        </button>
+      {maxStart > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-xs tabular-nums text-muted-foreground"
+            aria-live="polite"
+          >
+            {visible[0].periodLabel} – {visible.at(-1)?.periodLabel}
+          </span>
+          <div className="flex gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Earlier fiscal periods"
+              disabled={start === 0}
+              onClick={() =>
+                setRequestedStart(Math.max(0, start - periodsPerView))
+              }
+            >
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Later fiscal periods"
+              disabled={start === maxStart}
+              onClick={() =>
+                setRequestedStart(Math.min(maxStart, start + periodsPerView))
+              }
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
       )}
+      {visibleSeries.length ? (
+        <MetricHistoryChart
+          title={title}
+          unit={data.unit}
+          cadence={cadence}
+          series={visibleSeries}
+          periodSelection={{
+            periodEnd: selected.periodEnd,
+            onSelect: (date) => {
+              const match = visible.find(
+                (period) => period.periodEnd === date && period.plotted.length,
+              );
+              if (match) setInspected(match.key);
+            },
+            grid: {
+              columns: visible,
+              labelWidth: seriesColumnWidth,
+              minWidth: minimumWidth,
+              valueScale: billions ? 1000 : 1,
+            },
+          }}
+        />
+      ) : (
+        <EmptyState
+          title="No comparable points to plot"
+          description="Select a period to inspect its sources."
+        />
+      )}
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="region"
+        aria-label="Fiscal-period table, scrollable periods"
+        className="w-full max-w-full overflow-x-auto overscroll-x-contain border-y outline-none [contain:inline-size_layout_paint] focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <table
+          className="w-full table-fixed border-separate border-spacing-0 text-xs tabular-nums"
+          style={{ minWidth: minimumWidth }}
+        >
+          <caption className="sr-only">
+            {title} by fiscal period. Select a value or period to inspect its
+            sources.
+          </caption>
+          <colgroup>
+            <col style={{ width: seriesColumnWidth }} />
+            {visible.map((period) => (
+              <col key={period.key} />
+            ))}
+          </colgroup>
+          <thead className="text-muted-foreground">
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-10 border-r border-b bg-card px-2 text-left font-medium"
+              >
+                {displayUnit || "Period"}
+              </th>
+              {visible.map((period) => {
+                const active = selected.key === period.key;
+                return (
+                  <th
+                    scope="col"
+                    key={period.key}
+                    data-fiscal-column-date={period.periodEnd}
+                    className={`border-b text-center ${active ? "bg-primary/10 text-foreground" : "bg-muted/40"}`}
+                  >
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => inspectPeriod(period.key)}
+                      className="min-h-11 w-full rounded-sm px-1 py-2 font-semibold leading-tight hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      {period.periodLabel}
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rowTypes.map(({ label, kinds }) => (
+              <tr key={label}>
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 border-r border-b bg-card px-2 py-2 text-left font-medium"
+                >
+                  {label}
+                </th>
+                {visible.map((period) => {
+                  const values = period.plotted.filter((row) =>
+                    kinds.some((kind) => kind === row.kind),
+                  );
+                  return (
+                    <td
+                      key={period.key}
+                      className={`border-b px-1 py-1 text-center align-middle ${selected.key === period.key ? "bg-primary/10" : ""}`}
+                    >
+                      {values.length ? (
+                        values.map((row) => {
+                          const qualifier = comparisonQualifier(row, values);
+                          return (
+                            <button
+                              key={row.id}
+                              type="button"
+                              aria-haspopup="dialog"
+                              onClick={() => inspectPeriod(period.key, row.id)}
+                              aria-label={`${period.periodLabel}, ${chartPoints.get(row.id)?.label} ${tableValue(row)} ${displayUnit}, inspect source`}
+                              className="block min-h-8 w-full rounded-sm px-1 py-1 font-medium hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              {tableValue(row)}
+                              {qualifier && (
+                                <span
+                                  className="block truncate text-[10px] font-normal text-muted-foreground"
+                                  title={qualifier}
+                                >
+                                  {qualifier}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <span className="text-muted-foreground">
+                          —<span className="sr-only"> Unavailable</span>
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <DetailDrawer
+        open={Boolean(sourceRows)}
+        onOpenChange={(open) => {
+          if (!open) setSourceSelection(null);
+        }}
+        title={
+          sourceRows
+            ? `${title} · ${sourceRows[0].periodLabel} sources`
+            : `${title} sources`
+        }
+        description={
+          sourceRows
+            ? `Period ended ${dateOnly(sourceRows[0].periodEnd)}`
+            : undefined
+        }
+      >
+        {orderedSources && (
+          <table
+            className="w-full table-fixed border-collapse"
+            aria-label="Original figures and sources"
+          >
+            <colgroup>
+              <col />
+              <col className="w-24" />
+            </colgroup>
+            <thead className="border-b text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="pb-1 text-left font-medium">
+                  Source &amp; basis
+                </th>
+                <th scope="col" className="pb-1 text-right font-medium">
+                  Original figure
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {orderedSources.map((row) => (
+                <Observation key={row.id} row={row} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </DetailDrawer>
     </section>
   );
 }
 
 function matchesRequest(metric: string | null) {
-  const key = metric?.toLowerCase().replace(/\s+/g, "_") ?? "revenue";
-  const normalized = key === "net_revenue" ? "revenue" : key;
-  return findGroup(normalized) ? normalized : "revenue";
+  const key = asmlMetricKey(metric ?? "revenue");
+  return findGroup(key) ? key : "revenue";
 }
 
 export function AsmlMetricWorkspace({
@@ -299,9 +560,6 @@ export function AsmlMetricWorkspace({
     (row) => !revision || row.revision_id === revision,
   );
   const data = asmlMetricData(metric, cadence, rows, statements);
-  const sourceIds = new Set(
-    data.series.flatMap((line) => line.points.map((point) => point.id)),
-  );
   const select = (nextMetric: string, nextCadence = cadence) => {
     if (nextMetric === metric && nextCadence === cadence) return;
     const url = new URL(window.location.href);
@@ -410,28 +668,12 @@ export function AsmlMetricWorkspace({
         />
       )}
       {data.observations.length > 0 ? (
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {data.series.length > 0 && (
-            <MetricHistoryChart
-              key={`chart:${metric}:${cadence}`}
-              title={label}
-              unit={data.unit}
-              cadence={cadence}
-              series={data.series}
-            />
-          )}
-          {data.series.length === 0 && (
-            <EmptyState
-              title="No comparable points to plot"
-              description="Open a fiscal period to inspect the available source figures."
-            />
-          )}
-          <PeriodComparisons
-            key={`periods:${metric}:${cadence}`}
-            observations={data.observations}
-            chartPoints={sourceIds}
-          />
-        </div>
+        <PeriodComparisons
+          key={`${metric}:${cadence}:${revision ?? ""}`}
+          title={label}
+          cadence={cadence}
+          data={data}
+        />
       ) : (!evidenceState.data && !evidenceState.error) ||
         (!revision &&
           cadence !== "other" &&
