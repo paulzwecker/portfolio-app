@@ -182,6 +182,10 @@ that expired early on their fifth calendar day. The correction aligns the
 valuation cutoff with the documented UTC date rule. A manual catch-up can run
 independently of the evening close. Verify both jobs against stored market dates.
 
+The Portfolio Overview can request a held-close and ECB FX refresh through the
+existing manual operations queue. Release verification should reconcile both
+step receipts and the dashboard's subsequent read against the pinned close date.
+
 [Portfolio filing history](docs/portfolio-filing-history.md) covers three reporting periods for each of 21 companies. The staged backfill includes 63 reports, 54,521 numeric occurrences and 126 cited management passages. A PostgreSQL rehearsal imported 20,163 canonical SEC historical observations and verified rollback and replay. Production publication is part of the combined v1 release.
 
 The v1 branch adds Booking's March, June and September 2026 10-Q inspections.

@@ -14,6 +14,7 @@ from portfolio_api.domain.models import (
     LifecycleEvent,
     OperationalJobAttempt,
     OperationalJobRequest,
+    Portfolio,
 )
 from portfolio_api.domain.schemas import OperationalJobRequestCreate
 from portfolio_api.manual_operations import create_job_request, retry_job_request
@@ -361,6 +362,67 @@ def test_api_rejects_refresh_when_background_worker_is_disabled(
 
     assert response.status_code == 503
     assert "Manual operations are disabled" in response.json()["detail"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("price_gap", [False, True])
+def test_dashboard_refresh_uses_exact_held_close_and_ecb_with_one_receipt(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch, price_gap: bool
+) -> None:
+    from portfolio_api.main import create_app
+
+    with Session(postgres_engine) as session, session.begin():
+        portfolio = Portfolio(name="Held-close fixture", base_currency="EUR")
+        other = Portfolio(name="Other portfolio", base_currency="EUR")
+        session.add_all([portfolio, other])
+        session.flush()
+        portfolio_id, other_id = portfolio.id, other.id
+        create_job_request(session, OperationalJobRequestCreate(job_name="MARKET_AND_FX"))
+    monkeypatch.setattr(
+        "portfolio_api.main.create_database_engine",
+        lambda _settings, **_kwargs: postgres_engine,
+    )
+    calls: list[dict[str, object]] = []
+
+    def collect(
+        _session: Session, settings: Settings, _at: datetime, **scope: object
+    ) -> dict[str, object]:
+        calls.append({**scope, "fx_provider": settings.fx_provider})
+        if price_gap and not scope["holdings_fx_only"]:
+            return {"status": "PARTIAL", "close_history": "MISSING_HELD_CLOSE"}
+        return {"status": "COMPLETE", "close_history": "READY"}
+
+    monkeypatch.setattr("portfolio_api.recurring_operations.run_cloud_incremental_refresh", collect)
+    settings = Settings(
+        database_url=None,
+        database_target_environment="development",
+        manual_operations_enabled=True,
+    )
+    path = f"/v1/portfolios/{portfolio_id}/market-refresh"
+    with TestClient(create_app(settings)) as client:
+        assert client.get(path).json()["latest"] is None
+        accepted = client.post(path)
+        assert accepted.status_code == 202
+        job = accepted.json()
+        assert job["scope_detail"]["portfolio_id"] == str(portfolio_id)
+        assert job["status"] == "QUEUED"
+        result = client.get(path).json()["latest"]
+        assert result["id"] == job["id"]
+        assert result["status"] == ("PARTIAL" if price_gap else "SUCCEEDED")
+        assert [step["step_name"] for step in result["attempts"]] == ["MARKET_DATA", "FX"]
+        assert client.get(f"/v1/portfolios/{other_id}/market-refresh").json()["latest"] is None
+        replay = client.post(path).json()
+        assert replay["deduplicated"] is True
+        assert replay["id"] == job["id"]
+
+    assert len(calls) == 2
+    prices, fx = calls
+    assert prices["portfolio_id"] == fx["portfolio_id"] == portfolio_id
+    assert prices["close_cycle"] == fx["close_cycle"]
+    assert prices["close_date"] == fx["close_date"]
+    assert prices["holdings_fx_only"] is False
+    assert fx["holdings_fx_only"] is True
+    assert fx["fx_provider"] == "ECB_REFERENCE"
 
 
 @pytest.mark.integration

@@ -3,6 +3,81 @@ import { portfolioFixture, portfolioId, iso } from "./fixtures/portfolio";
 import { portfolioPerformanceFixture } from "./fixtures/performance";
 import path from "node:path";
 
+test("Dashboard refreshes portfolio data after one prices and FX request", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  const endpoint = `**/api/research/portfolios/${portfolioId}`;
+  let posts = 0;
+  let complete = false;
+  const job = {
+    id: "22222222-2222-4222-8222-222222222222",
+    job_name: "MARKET_AND_FX",
+    scope_kind: "ACTIVE_UNIVERSE",
+    company_id: null,
+    company_name: null,
+    lifecycle: null,
+    requested_by: "LOCAL_USER",
+    status: "QUEUED",
+    requested_at: iso,
+    started_at: null,
+    finished_at: null,
+    next_attempt_at: null,
+    attempt_count: 0,
+    retry_of_id: null,
+    affected_domains: ["MARKET_DATA", "FX"],
+    scope_detail: { selection_basis: "HELD_CLOSE", portfolio_id: portfolioId },
+    result: { steps: [] },
+    error_code: null,
+    error_message: null,
+    retry_available: false,
+    deduplicated: false,
+    cooldown_until: iso,
+    attempts: [],
+  };
+  await page.route("**/api/research/**", (route) =>
+    route.fulfill({ status: 404, json: { detail: "Fixture has no data." } }),
+  );
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(`${endpoint}/overview`, (route) =>
+    route.fulfill({
+      json: complete ? { ...overview, base_market_value: "4321" } : overview,
+    }),
+  );
+  await page.route(`${endpoint}/market-refresh`, (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({});
+      posts += 1;
+      return route.fulfill({ status: 202, json: job });
+    }
+    return route.fulfill({
+      json: {
+        portfolio_id: portfolioId,
+        available: true,
+        can_resume: false,
+        latest: complete
+          ? { ...job, status: "SUCCEEDED", finished_at: iso }
+          : posts
+            ? job
+            : null,
+      },
+    });
+  });
+
+  await page.goto("/portfolio");
+  const refresh = page.getByRole("button", { name: "Refresh prices & FX" });
+  await expect(refresh).toBeEnabled();
+  await refresh.click();
+  await expect(page.getByText("Refresh queued.")).toBeVisible();
+  await expect(refresh).toBeDisabled();
+  complete = true;
+  await expect(page.getByText("Refresh complete.")).toBeVisible();
+  await expect(page.getByText("€4,321.00", { exact: true })).toBeVisible();
+  expect(posts).toBe(1);
+});
+
 test("Portfolio presents 22 exact positions, cash and missing states on desktop and mobile", async ({
   page,
 }, testInfo) => {

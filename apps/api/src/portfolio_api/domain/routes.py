@@ -3,7 +3,7 @@
 import gzip
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal, cast
 from uuid import UUID, uuid4
 
@@ -143,6 +143,7 @@ from portfolio_api.portfolio_sheet_sync import (
     require_sheet_publication_available,
 )
 from portfolio_api.recurring_operations import (
+    JOB_STALE_AFTER,
     process_manual_job_requests,
     recurring_operations_status,
 )
@@ -1311,12 +1312,14 @@ def _dispatch_price_request(
     background_tasks: BackgroundTasks,
     settings: Settings,
     job_request: OperationalJobRequest,
+    *,
+    resume_interrupted: bool = False,
 ) -> None:
     # Function-scoped database dependency commits before FastAPI runs this task.
     if (
         settings.manual_operations_enabled
         and job_request.job_name in {"MARKET_DATA", "MARKET_AND_FX"}
-        and job_request.status == "QUEUED"
+        and (job_request.status == "QUEUED" or resume_interrupted)
     ):
         background_tasks.add_task(
             process_manual_job_requests,
@@ -1325,6 +1328,75 @@ def _dispatch_price_request(
             request_id=job_request.id,
             job_names=frozenset({job_request.job_name}),
         )
+
+
+def _held_refresh_available(settings: Settings, portfolio: Portfolio) -> bool:
+    return (
+        settings.manual_operations_enabled
+        and settings.database_target_environment is not None
+        and settings.market_data_provider == "YAHOO_FINANCE"
+        and not portfolio.is_demo
+    )
+
+
+@router.get(
+    "/portfolios/{portfolio_id}/market-refresh", response_model=s.PortfolioMarketRefreshRead
+)
+def get_portfolio_market_refresh(
+    portfolio_id: UUID, request: Request, db: Db
+) -> s.PortfolioMarketRefreshRead:
+    portfolio = db.get(Portfolio, portfolio_id)
+    if portfolio is None:
+        raise HTTPException(404, "Portfolio was not found.")
+    settings = cast(Settings, request.app.state.settings)
+    available = _held_refresh_available(settings, portfolio)
+    latest = next(iter(list_job_requests(db, 1, portfolio_id=portfolio_id)), None)
+    now_at = datetime.now(UTC)
+    can_resume = False
+    if latest is not None and available:
+        if latest.status == "QUEUED":
+            can_resume = (
+                latest.next_attempt_at or latest.requested_at + timedelta(minutes=1)
+            ) <= now_at
+        elif latest.status == "RUNNING" and latest.started_at is not None:
+            can_resume = latest.started_at <= now_at - JOB_STALE_AFTER
+    return s.PortfolioMarketRefreshRead(
+        portfolio_id=portfolio_id, available=available, can_resume=can_resume, latest=latest
+    )
+
+
+@router.post(
+    "/portfolios/{portfolio_id}/market-refresh",
+    response_model=s.OperationalJobRequestRead,
+    status_code=202,
+)
+def post_portfolio_market_refresh(
+    portfolio_id: UUID, request: Request, background_tasks: BackgroundTasks, db: Db
+) -> s.OperationalJobRequestRead:
+    portfolio = db.get(Portfolio, portfolio_id)
+    if portfolio is None:
+        raise HTTPException(404, "Portfolio was not found.")
+    settings = cast(Settings, request.app.state.settings)
+    if not _held_refresh_available(settings, portfolio):
+        raise HTTPException(503, "Portfolio market refresh is unavailable in this environment.")
+    try:
+        job, deduplicated = create_job_request(
+            db, s.OperationalJobRequestCreate(job_name="MARKET_AND_FX"), portfolio_id=portfolio_id
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    _dispatch_price_request(
+        request,
+        background_tasks,
+        settings,
+        job,
+        resume_interrupted=(
+            job.status == "RUNNING"
+            and job.started_at is not None
+            and job.started_at <= datetime.now(UTC) - JOB_STALE_AFTER
+        ),
+    )
+    return job_request_read(db, job, deduplicated=deduplicated)
 
 
 @router.post(

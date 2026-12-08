@@ -451,6 +451,16 @@ button submits a durable request, independent of the schedule. With
 `MANUAL_OPERATIONS_ENABLED=true`, the API kicks off price-only and market/FX
 requests after committing the receipt. The existing market lock and five-minute
 cooldown apply. Polling the receipt updates the company's valuation on completion.
+
+**Portfolio → Overview → Refresh prices & FX** queues one request for the
+selected portfolio. It pins the completed New York close date when requested and
+uses the scheduled held-close collector for exact positive listings and ECB FX
+for their currencies and cash. Both steps share a close cycle and the same
+market lock as the scheduled workflow. The button follows the stored receipt
+and reloads the portfolio after completion. If a scheduled refresh is holding
+the lock, the existing request can be resumed once it becomes eligible. The
+dashboard uses the API's existing manual runner and requires
+`MANUAL_OPERATIONS_ENABLED=true` with an explicit database target.
 Other exchanges use the same US reference clock. A single
 company UUID limits selection to its Portfolio/Watchlist listings, exact holdings
 and accepted valuation listings. An accepted model alone includes only its

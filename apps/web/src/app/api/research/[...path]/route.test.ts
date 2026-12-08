@@ -33,6 +33,58 @@ const history = {
   ],
 };
 
+it("queues the selected portfolio refresh and rejects a mismatched receipt", async () => {
+  const timestamp = "2026-12-08T10:00:00Z";
+  const path = ["portfolios", id, "market-refresh"];
+  const url = "http://localhost/api/research/" + path.join("/");
+  const receipt = {
+    id: "22222222-2222-4222-8222-222222222222",
+    job_name: "MARKET_AND_FX",
+    scope_kind: "ACTIVE_UNIVERSE",
+    company_id: null,
+    company_name: null,
+    lifecycle: null,
+    requested_by: "LOCAL_USER",
+    status: "QUEUED",
+    requested_at: timestamp,
+    started_at: null,
+    finished_at: null,
+    next_attempt_at: null,
+    attempt_count: 0,
+    retry_of_id: null,
+    affected_domains: ["MARKET_DATA", "FX"],
+    scope_detail: { selection_basis: "HELD_CLOSE", portfolio_id: id },
+    result: { steps: [] },
+    error_code: null,
+    error_message: null,
+    retry_available: false,
+    deduplicated: false,
+    cooldown_until: timestamp,
+    attempts: [],
+  };
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(receipt, { status: 202 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        portfolio_id: id,
+        available: true,
+        can_resume: false,
+        latest: { ...receipt, scope_detail: {} },
+      }),
+    );
+  vi.stubGlobal("fetch", mock);
+  const post = (body: string) =>
+    POST(new Request(url, { method: "POST", body }), context(path));
+
+  expect((await post(JSON.stringify({ portfolio_id: "another" }))).status).toBe(
+    422,
+  );
+  expect((await post("{}")).status).toBe(202);
+  expect((await GET(new Request(url), context(path))).status).toBe(503);
+  expect(mock).toHaveBeenCalledTimes(2);
+});
+
 it.each([
   [history, 200],
   [null, 200],

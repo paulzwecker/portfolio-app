@@ -173,6 +173,7 @@ export function ManualRefreshPanel({
   const cooldownByJob = useMemo(() => {
     const latest = new Map<OperationalJobName, OperationalJobRequest>();
     for (const request of requests) {
+      if (request.scope_detail.selection_basis === "HELD_CLOSE") continue;
       if (!latest.has(request.job_name)) latest.set(request.job_name, request);
     }
     return latest;
