@@ -342,6 +342,7 @@ test("Financials keeps older outlooks and each provider visible by target period
 
 test("ASML combines financial results, outlooks and operating KPIs without losing source or review links", async ({
   page,
+  isMobile,
 }) => {
   const { companyId, rows, common } = await setupFinancials(page, true);
   const quarterly = {
@@ -372,6 +373,16 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
     0,
     rows.length,
     { ...quarterly, id: "q3-sales", value: "11700" },
+    ...["2025-03-30", "2025-06-29", "2025-09-28", "2025-12-31"].map(
+      (period_end, index) => ({
+        ...quarterly,
+        id: `2025-q${index + 1}-sales`,
+        fiscal_period: `Q${index + 1} 2025`,
+        period_end,
+        as_of: "2026-01-28",
+        value: "8000",
+      }),
+    ),
     {
       ...quarterly,
       id: "q2-sales",
@@ -387,6 +398,15 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
       basis: "Consolidated total net sales guidance, low end",
       value: "10100",
       as_of: "2026-07-15",
+    },
+    {
+      ...quarterly,
+      id: "q4-outlook",
+      fiscal_period: "Q4 2026",
+      period_end: "2026-12-31",
+      kind: "MANAGEMENT_GUIDANCE",
+      basis: "Consolidated total net sales guidance, low end",
+      value: "14000",
     },
     { ...quarterly, id: "q3-profit", metric: "gross_profit", value: "5640" },
     {
@@ -435,10 +455,42 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
     0,
   );
   const salesChart = financials.getByRole("figure", { name: "Net sales" });
+  const periods = financials.getByRole("region", {
+    name: "Fiscal-period comparisons",
+  });
+  const cursor = salesChart.getByRole("slider");
   await expect(
     salesChart.getByRole("list", { name: "Chart legend" }),
-  ).toContainText("Guidance · ASML · low");
-  await expect(salesChart.getByText(/^11,?700 EUR million$/)).toBeVisible();
+  ).toContainText("Management guidance");
+  await expect(salesChart.getByText("Forecast", { exact: true })).toBeVisible();
+  await expect(periods.getByText("11.7 EUR bn", { exact: true })).toBeVisible();
+  await expect(periods.getByText("14 EUR bn", { exact: true })).toBeVisible();
+  await expect(cursor).toHaveAttribute("aria-valuetext", /^Q3 2026/);
+  if (isMobile) {
+    const width = await cursor.evaluate((node) => node.clientWidth);
+    await cursor.tap({ position: { x: width - 14, y: 80 } });
+    await expect(cursor).toHaveAttribute("aria-valuetext", /^Q4 2026/);
+    await expect(
+      periods.getByRole("button", { name: "Q4 2026", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+  }
+  const oldest = periods.getByRole("button", { name: "Q1 2025", exact: true });
+  await expect(oldest).toHaveCount(0);
+  await cursor.press("Home");
+  await expect(oldest).toHaveAttribute("aria-current", "true");
+  await oldest.click();
+  await expect(
+    periods.getByRole("table", { name: "Q1 2025 sources" }),
+  ).toBeVisible();
+  const q3 = periods.getByRole("button", { name: "Q3 2026", exact: true });
+  await q3.click();
+  await expect(cursor).toHaveAttribute("aria-valuetext", /^Q3 2026/);
+  await expect(
+    periods.getByRole("table", { name: "Q3 2026 sources" }),
+  ).toBeVisible();
+  await expect(
+    periods.getByRole("table", { name: "Q1 2025 sources" }),
+  ).toHaveCount(0);
   await noOverflow();
 
   const metric = financials.getByRole("combobox", { name: "Metric" });
@@ -467,16 +519,14 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await page.goForward();
   await expect(cadence).toHaveValue("annual");
   await expect(
-    salesChart.getByRole("list", { name: "Chart legend" }),
-  ).toContainText("Consensus · Provider A");
-  await expect(
-    salesChart.getByRole("list", { name: "Chart legend" }),
-  ).toContainText("Consensus · Provider B");
-  const periods = financials.getByRole("region", {
-    name: "Fiscal-period comparisons",
-  });
-  await periods.locator("summary").filter({ hasText: "FY2026" }).click();
-  const history = periods.getByRole("table", { name: "FY2026 source history" });
+    salesChart
+      .getByRole("list", { name: "Chart legend" })
+      .getByText("Analyst consensus", { exact: true }),
+  ).toHaveCount(1);
+  await expect(periods.getByText("Provider A", { exact: true })).toBeVisible();
+  await expect(periods.getByText("Provider B", { exact: true })).toBeVisible();
+  await periods.getByRole("button", { name: "FY2026", exact: true }).click();
+  const history = periods.getByRole("table", { name: "FY2026 sources" });
   await expect(
     history.getByRole("cell", { name: "40.2 EUR billion" }),
   ).toBeVisible();
@@ -486,6 +536,7 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await expect(
     history.getByRole("link", { name: "Source from Provider A" }).first(),
   ).toHaveAttribute("href", "https://example.org/consensus/asml");
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   await noOverflow();
 
   await financials

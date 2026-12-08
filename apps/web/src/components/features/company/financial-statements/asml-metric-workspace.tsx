@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -103,14 +104,12 @@ function Observation({ row }: { row: AsmlObservation }) {
         <p className="font-medium">{labels[row.kind]}</p>
         <p className="break-words text-xs text-muted-foreground">
           {row.publisher}
-          {row.asOf && ` · ${dateOnly(row.asOf)}`}
+          {row.asOf && ` · As of ${dateOnly(row.asOf)}`}
         </p>
         <p className="mt-1 break-words text-xs text-muted-foreground">
           {row.basis}
           {row.flagged && (
-            <span className="block font-medium">
-              Shown in source history only
-            </span>
+            <span className="block font-medium">Excluded from the chart</span>
           )}
           {row.url && (
             <a
@@ -143,16 +142,43 @@ const summaryValue = (row: AsmlObservation) =>
       ? `${formatNumber(String(Number(row.value) / 1000))} EUR bn`
       : displayValue(row.value, row.unit);
 
+const comparisonColumns = [
+  { label: "Reported", kinds: ["actual"] },
+  { label: "Guidance", kinds: ["guidance"] },
+  { label: "Analysts", kinds: ["consensus", "estimate"] },
+] as const satisfies readonly {
+  label: string;
+  kinds: readonly AsmlObservation["kind"][];
+}[];
+
+function comparisonQualifier(row: AsmlObservation, values: AsmlObservation[]) {
+  const endpoint = /\b(low|high) end\b/i.exec(row.basis)?.[1];
+  if (new Set(values.map((value) => value.publisher)).size > 1)
+    return [row.publisher, endpoint].filter(Boolean).join(" · ");
+  if (row.kind === "estimate") return "Estimate";
+  return endpoint;
+}
+
 function PeriodComparisons({
-  observations,
-  chartPoints,
+  title,
+  cadence,
+  data,
 }: {
-  observations: AsmlObservation[];
-  chartPoints: Set<string>;
+  title: string;
+  cadence: MetricHistoryCadence;
+  data: ReturnType<typeof asmlMetricData>;
 }) {
-  const [all, setAll] = useState(false);
+  const [inspected, setInspected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const chartPoints = new Map(
+    data.series.flatMap((line) =>
+      line.points.map((point) => [point.id, line.label] as const),
+    ),
+  );
   const periods = new Map<string, AsmlObservation[]>();
-  for (const row of observations) {
+  for (const row of data.observations) {
     const key =
       evidenceCadence(row.periodLabel) === "other"
         ? `${row.periodEnd}:${row.periodLabel}`
@@ -161,99 +187,230 @@ function PeriodComparisons({
     period.push(row);
     periods.set(key, period);
   }
-  const sorted = Array.from(periods.values()).sort((a, b) =>
+  const sorted = [...periods].sort(([, a], [, b]) =>
     b[0].periodEnd.localeCompare(a[0].periodEnd),
   );
+  const latestActual = sorted.find(([, rows]) =>
+    rows.some((row) => row.kind === "actual" && chartPoints.has(row.id)),
+  );
+  const latestPlotted = sorted.find(([, rows]) =>
+    rows.some((row) => chartPoints.has(row.id)),
+  );
+  const selected =
+    inspected && periods.has(inspected)
+      ? inspected
+      : (latestActual?.[0] ?? latestPlotted?.[0] ?? sorted[0][0]);
+  const visible = sorted.filter(
+    ([key], index) =>
+      showAll || index < 5 || key === selected || key === latestActual?.[0],
+  );
+  const columns = comparisonColumns.filter(({ kinds }) =>
+    data.observations.some(
+      (row) =>
+        kinds.some((kind) => kind === row.kind) && chartPoints.has(row.id),
+    ),
+  );
+  const periodEnd = periods.get(selected)?.[0].periodEnd ?? "";
+  const columnCount = columns.length + 1;
+
+  function selectFromChart(date: string) {
+    const match = sorted.find(([, rows]) =>
+      rows.some((row) => row.periodEnd === date && chartPoints.has(row.id)),
+    );
+    if (!match || match[0] === selected) return;
+    setExpanded(null);
+    setInspected(match[0]);
+  }
+
+  function inspectPeriod(key: string) {
+    setInspected(key);
+    setExpanded((current) => (current === key ? null : key));
+  }
+
   return (
-    <section
-      aria-label="Fiscal-period comparisons"
-      className="min-w-0 rounded-xl border bg-card px-4 py-3"
-    >
-      <h3 className="font-semibold">Compare fiscal periods</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Open a period for the original figures and earlier releases.
-      </p>
-      <div className="mt-2 divide-y">
-        {sorted.slice(0, all ? undefined : 5).map((rows) => {
-          const period = rows[0];
-          const latest = rows.filter((row) => chartPoints.has(row.id));
-          const order = [
-            "actual",
-            "guidance",
-            "consensus",
-            "estimate",
-          ] as const;
-          return (
-            <details key={period.id} className="py-0.5">
-              <summary className="min-h-11 cursor-pointer py-2 text-sm">
-                <span className="ml-1 font-semibold">{period.periodLabel}</span>
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {rows.length}{" "}
-                  {rows.length === 1 ? "observation" : "observations"}
-                </span>
-                <span className="ml-5 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
-                  {order.map((kind) => {
-                    const matches = latest.filter((row) => row.kind === kind);
-                    return matches.length ? (
-                      <span key={kind} className="text-muted-foreground">
-                        {labels[kind]}{" "}
-                        <span className="font-semibold text-foreground">
-                          {matches.map(summaryValue).join(" / ")}
-                        </span>
-                      </span>
-                    ) : null;
-                  })}
-                </span>
-              </summary>
-              <p className="pl-5 pt-1 text-xs text-muted-foreground">
-                Period ended {dateOnly(period.periodEnd)}. Dates below are
-                publication or source as-of dates.
-              </p>
-              <table
-                className="mt-2 w-full table-fixed border-collapse"
-                aria-label={`${period.periodLabel} source history`}
-              >
-                <colgroup>
-                  <col />
-                  <col className="w-24" />
-                </colgroup>
-                <thead className="border-b text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="pb-1 text-left font-medium">
-                      Source &amp; basis
-                    </th>
-                    <th scope="col" className="pb-1 text-right font-medium">
-                      Original figure
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {[...rows]
-                    .sort(
-                      (a, b) =>
-                        (b.asOf ?? "").localeCompare(a.asOf ?? "") ||
-                        a.kind.localeCompare(b.kind),
-                    )
-                    .map((row) => (
-                      <Observation key={row.id} row={row} />
-                    ))}
-                </tbody>
-              </table>
-            </details>
-          );
-        })}
-      </div>
-      {sorted.length > 5 && (
-        <button
-          type="button"
-          className="mt-2 min-h-11 text-sm font-medium text-primary underline underline-offset-4"
-          aria-expanded={all}
-          onClick={() => setAll((value) => !value)}
-        >
-          {all ? "Show recent periods" : `Show all ${sorted.length} periods`}
-        </button>
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {data.series.length > 0 ? (
+        <MetricHistoryChart
+          title={title}
+          unit={data.unit}
+          cadence={cadence}
+          series={data.series}
+          periodSelection={{ periodEnd, onSelect: selectFromChart }}
+        />
+      ) : (
+        <EmptyState
+          title="No comparable points to plot"
+          description="Select a period to inspect its sources."
+        />
       )}
-    </section>
+      <section
+        aria-label="Fiscal-period comparisons"
+        className="min-w-0 overflow-hidden rounded-xl border bg-card"
+      >
+        <h3 className="px-3 py-3 text-sm font-semibold">
+          Compare fiscal periods
+        </h3>
+        <table className="w-full table-fixed border-collapse text-xs tabular-nums">
+          <caption className="sr-only">
+            {title} by fiscal period. Select a period to inspect its sources.
+          </caption>
+          <thead className="border-y bg-muted/40 text-muted-foreground">
+            <tr>
+              <th
+                scope="col"
+                className="w-[28%] px-2 py-2 text-left font-medium"
+              >
+                Period
+              </th>
+              {columns.map(({ label }) => (
+                <th
+                  scope="col"
+                  key={label}
+                  className="px-2 py-2 text-right font-medium"
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {visible.map(([key, rows]) => {
+            const period = rows[0];
+            const active = selected === key;
+            const open = expanded === key;
+            const latest = rows.filter((row) => chartPoints.has(row.id));
+            return (
+              <tbody key={key} className="border-b last:border-b-0">
+                <tr className={active ? "bg-primary/10" : "hover:bg-muted/30"}>
+                  <th scope="row" className="border-r text-left align-middle">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => inspectPeriod(key)}
+                      className="flex min-h-11 w-full items-center gap-1 rounded-sm px-2 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={`size-3 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`}
+                      />
+                      <span>
+                        {period.periodLabel}
+                        {!latest.length && (
+                          <span className="block text-[10px] font-normal text-muted-foreground">
+                            Sources only
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </th>
+                  {columns.map(({ label, kinds }) => {
+                    const values = latest.filter((row) =>
+                      kinds.some((kind) => kind === row.kind),
+                    );
+                    return (
+                      <td key={label} className="p-0 text-right align-middle">
+                        {values.length ? (
+                          <button
+                            type="button"
+                            onClick={() => inspectPeriod(key)}
+                            aria-expanded={open}
+                            aria-label={`${period.periodLabel}, ${values.map((row) => `${chartPoints.get(row.id)} ${summaryValue(row)}`).join(", ")}, inspect sources`}
+                            className="min-h-11 w-full rounded-sm px-2 py-2 text-right font-medium hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            {values.map((row) => {
+                              const qualifier = comparisonQualifier(
+                                row,
+                                values,
+                              );
+                              return (
+                                <span
+                                  key={row.id}
+                                  className="block leading-tight [&+&]:mt-1.5"
+                                >
+                                  <span className="break-words">
+                                    {summaryValue(row)}
+                                  </span>
+                                  {qualifier && (
+                                    <span
+                                      className="block truncate text-[10px] font-normal text-muted-foreground"
+                                      title={qualifier}
+                                    >
+                                      {qualifier}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })}
+                          </button>
+                        ) : (
+                          <span className="mr-2 text-muted-foreground">
+                            —<span className="sr-only"> Unavailable</span>
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+                {open && (
+                  <tr>
+                    <td
+                      colSpan={columnCount}
+                      className="border-t bg-muted/20 px-3 py-2"
+                    >
+                      <p className="text-xs text-muted-foreground">
+                        Period ended {dateOnly(period.periodEnd)}
+                      </p>
+                      <table
+                        className="mt-1 w-full table-fixed border-collapse"
+                        aria-label={`${period.periodLabel} sources`}
+                      >
+                        <colgroup>
+                          <col />
+                          <col className="w-24" />
+                        </colgroup>
+                        <thead className="border-b text-xs text-muted-foreground">
+                          <tr>
+                            <th
+                              scope="col"
+                              className="pb-1 text-left font-medium"
+                            >
+                              Source &amp; basis
+                            </th>
+                            <th
+                              scope="col"
+                              className="pb-1 text-right font-medium"
+                            >
+                              Original figure
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {rows.map((row) => (
+                            <Observation key={row.id} row={row} />
+                          ))}
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            );
+          })}
+        </table>
+        {sorted.length > 5 && (
+          <button
+            type="button"
+            className="min-h-11 w-full border-t px-3 text-left text-xs font-medium text-primary underline-offset-4 hover:underline"
+            aria-expanded={showAll}
+            onClick={() => setShowAll((value) => !value)}
+          >
+            {showAll
+              ? "Show recent periods"
+              : `Show all ${sorted.length} periods`}
+          </button>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -299,9 +456,6 @@ export function AsmlMetricWorkspace({
     (row) => !revision || row.revision_id === revision,
   );
   const data = asmlMetricData(metric, cadence, rows, statements);
-  const sourceIds = new Set(
-    data.series.flatMap((line) => line.points.map((point) => point.id)),
-  );
   const select = (nextMetric: string, nextCadence = cadence) => {
     if (nextMetric === metric && nextCadence === cadence) return;
     const url = new URL(window.location.href);
@@ -410,28 +564,12 @@ export function AsmlMetricWorkspace({
         />
       )}
       {data.observations.length > 0 ? (
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {data.series.length > 0 && (
-            <MetricHistoryChart
-              key={`chart:${metric}:${cadence}`}
-              title={label}
-              unit={data.unit}
-              cadence={cadence}
-              series={data.series}
-            />
-          )}
-          {data.series.length === 0 && (
-            <EmptyState
-              title="No comparable points to plot"
-              description="Open a fiscal period to inspect the available source figures."
-            />
-          )}
-          <PeriodComparisons
-            key={`periods:${metric}:${cadence}`}
-            observations={data.observations}
-            chartPoints={sourceIds}
-          />
-        </div>
+        <PeriodComparisons
+          key={`${metric}:${cadence}:${revision ?? ""}`}
+          title={label}
+          cadence={cadence}
+          data={data}
+        />
       ) : (!evidenceState.data && !evidenceState.error) ||
         (!revision &&
           cadence !== "other" &&

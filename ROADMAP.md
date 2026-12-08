@@ -2,8 +2,9 @@
 
 ASML pilots a unified Company Financials overview with quarterly results, cash
 flow, operating KPIs and sales mix. Reported figures, guidance and consensus
-share a metric and fiscal-period selection. Each period opens to source-dated
-revisions. Annual revenue geography, filings and the complete statements
+share a linked chart and comparison table. The chart opens on the latest
+reported period, and table rows expand in place to show original sources and
+earlier figures. Annual revenue geography, filings and the complete statements
 remain available for deeper review.
 
 The landing page at `/` connects the recorded Booking review to its public

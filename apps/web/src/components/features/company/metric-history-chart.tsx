@@ -35,6 +35,22 @@ const seriesStyles: Record<
   model: { color: "var(--chart-5)", dash: "9 4" },
   research: { color: "var(--chart-4)", dash: "2 5" },
 };
+const kindLabels: Record<MetricHistoryKind, string> = {
+  actual: "Reported",
+  guidance: "Management guidance",
+  consensus: "Analyst consensus",
+  estimate: "Analyst estimate",
+  model: "Model",
+  research: "Research",
+};
+
+function fiscalTick(point: MetricHistoryPoint) {
+  const year = /\d{4}/.exec(point.periodLabel)?.[0].slice(-2);
+  const quarter = /Q[1-4]/i.exec(point.periodLabel)?.[0].toUpperCase();
+  if (quarter && year) return `${quarter} ’${year}`;
+  if (year && /^FY/i.test(point.periodLabel)) return `FY ’${year}`;
+  return dateOnly(point.periodEnd);
+}
 
 export function metricHistorySegments(
   points: MetricHistoryPoint[],
@@ -63,11 +79,16 @@ export function MetricHistoryChart({
   unit,
   cadence,
   series,
+  periodSelection,
 }: {
   title: string;
   unit: string;
   cadence: MetricHistoryCadence;
   series: MetricHistorySeries[];
+  periodSelection?: {
+    periodEnd: string;
+    onSelect: (periodEnd: string) => void;
+  };
 }) {
   const { containerRef, width } = useChartWidth();
   const [inspected, setInspected] = useState<string | null>(null);
@@ -89,7 +110,12 @@ export function MetricHistoryChart({
   ].sort();
   if (!periods.length) return null;
   const last = periods[periods.length - 1];
-  const selected = inspected && periods.includes(inspected) ? inspected : last;
+  const inspectedPeriod = periodSelection?.periodEnd ?? inspected;
+  const selected =
+    inspectedPeriod && periods.includes(inspectedPeriod)
+      ? inspectedPeriod
+      : last;
+  const selectPeriod = periodSelection?.onSelect ?? setInspected;
   const selectedIndex = periods.indexOf(selected);
   const readback = validSeries.flatMap((line) =>
     line.points
@@ -131,11 +157,41 @@ export function MetricHistoryChart({
   const boundary = forecastStart
     ? (x(Date.parse(lastActual!)) + x(Date.parse(forecastStart))) / 2
     : null;
+  const ticks = new Map(
+    validSeries.flatMap((line) =>
+      line.points.map((point) => [point.periodEnd, fiscalTick(point)] as const),
+    ),
+  );
+  const axisDates = [periods[0]];
+  if (periodSelection && hasTrend) {
+    const minSpacing = 83;
+    const endX = x(end);
+    for (const date of periods.slice(1, -1)) {
+      const currentX = x(Date.parse(date));
+      const previousX = x(Date.parse(axisDates.at(-1)!));
+      if (currentX - previousX >= minSpacing && endX - currentX >= minSpacing)
+        axisDates.push(date);
+    }
+    axisDates.push(last);
+  }
+  const axisScale =
+    periodSelection &&
+    unit === "EUR million" &&
+    Math.max(Math.abs(high), Math.abs(low)) >= 1000
+      ? 1000
+      : 1;
+  const legend = periodSelection
+    ? [...new Set(validSeries.map((line) => line.kind))].map((kind) => ({
+        id: kind,
+        kind,
+        label: kindLabels[kind],
+      }))
+    : validSeries;
   function inspect(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width) return;
     const target = ((event.clientX - rect.left) / rect.width) * width;
-    setInspected(
+    selectPeriod(
       periods.reduce((nearest, date) =>
         Math.abs(x(Date.parse(date)) - target) <
         Math.abs(x(Date.parse(nearest)) - target)
@@ -153,7 +209,7 @@ export function MetricHistoryChart({
               className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
               aria-label="Chart legend"
             >
-              {validSeries.map((line) => (
+              {legend.map((line) => (
                 <li key={line.id} className="flex items-center gap-1.5">
                   <svg width="22" height="10" aria-hidden="true">
                     <line
@@ -181,7 +237,9 @@ export function MetricHistoryChart({
               aria-valuetext={`${label}, ${readback.map(({ line, point }) => `${line.label} ${quantity(point.value)} ${unit}`).join(", ")}`}
               className="h-auto w-full cursor-crosshair touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-ring"
               onPointerDown={inspect}
-              onPointerMove={inspect}
+              onPointerMove={(event) => {
+                if (!periodSelection || event.buttons === 1) inspect(event);
+              }}
               onKeyDown={(event) => {
                 let index = selectedIndex;
                 if (event.key === "ArrowLeft" || event.key === "ArrowDown")
@@ -192,7 +250,7 @@ export function MetricHistoryChart({
                 else if (event.key === "End") index = periods.length - 1;
                 else return;
                 event.preventDefault();
-                setInspected(periods[index]);
+                selectPeriod(periods[index]);
               }}
             >
               {boundary !== null && (
@@ -213,10 +271,11 @@ export function MetricHistoryChart({
                     stroke="var(--border)"
                     strokeDasharray="4 4"
                   />
-                  {width - right - boundary > 68 && (
+                  {(periodSelection || width - right - boundary > 68) && (
                     <text
-                      x={boundary + 6}
+                      x={periodSelection ? width - right : boundary + 6}
                       y={top - 9}
+                      textAnchor={periodSelection ? "end" : undefined}
                       className="fill-muted-foreground text-[11px]"
                     >
                       Forecast
@@ -231,11 +290,19 @@ export function MetricHistoryChart({
                 right={right}
                 top={top}
                 bottom={bottom}
-                low={low}
-                high={high}
+                low={low / axisScale}
+                high={high / axisScale}
                 start={start}
                 end={end}
-                unit={unit}
+                unit={axisScale === 1000 ? "EUR bn" : unit}
+                periodTicks={
+                  periodSelection
+                    ? axisDates.map((date) => ({
+                        time: Date.parse(date),
+                        label: ticks.get(date)!,
+                      }))
+                    : undefined
+                }
               />
               {validSeries.map((line) => (
                 <g key={line.id}>
@@ -262,7 +329,12 @@ export function MetricHistoryChart({
                       key={point.id}
                       cx={x(Date.parse(point.periodEnd))}
                       cy={y(point.value)}
-                      r={point.periodEnd === selected ? 4 : 3}
+                      r={
+                        point.periodEnd ===
+                        (periodSelection ? inspectedPeriod : selected)
+                          ? 4
+                          : 3
+                      }
                       fill={
                         line.kind === "actual"
                           ? seriesStyles[line.kind].color
@@ -274,7 +346,7 @@ export function MetricHistoryChart({
                   ))}
                 </g>
               ))}
-              {inspected === selected && (
+              {inspectedPeriod === selected && (
                 <line
                   x1={x(Date.parse(selected))}
                   x2={x(Date.parse(selected))}
@@ -288,79 +360,85 @@ export function MetricHistoryChart({
             </svg>
           </>
         )}
-        <div className={hasTrend ? "mt-1 border-t pt-3" : ""}>
-          <p className="mb-2 text-xs font-medium text-muted-foreground">
-            {label}
-            {label !== selected && ` · ${dateOnly(selected)}`}
-          </p>
-          <dl className="divide-y">
-            {readback.map(({ line, point }) => (
-              <div
-                key={point.id + line.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1.5"
-              >
-                <dt className="min-w-0 break-words text-sm">
-                  {line.label}
-                  {(point.asOf || point.source) && (
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {[
-                        point.source,
-                        point.asOf &&
-                          `${point.asOfLabel ?? "As of"} ${dateOnly(point.asOf)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                </dt>
-                <dd className="break-words text-sm font-semibold tabular-nums">
-                  {quantity(point.value)} {unit}
-                </dd>
-                {paired && (
-                  <dd
-                    className="relative my-1 h-2 w-full rounded-full bg-muted"
-                    role="img"
-                    aria-label={`${line.label} · ${quantity(point.value)} ${unit}`}
-                  >
-                    <span
-                      aria-hidden
-                      className="absolute inset-y-0 rounded-full"
-                      style={{
-                        left: `${Math.min(position(0), position(Number(point.value)))}%`,
-                        width: `${Math.abs(position(Number(point.value)) - position(0))}%`,
-                        background: seriesStyles[line.kind].color,
-                        opacity: 0.5,
-                      }}
-                    />
-                    <span
-                      aria-hidden
-                      className={`absolute top-1/2 size-2.5 -translate-y-1/2 border-2 ${line.kind === "actual" ? "rounded-full" : "rotate-45"}`}
-                      style={{
-                        left: `clamp(0px,calc(${position(Number(point.value))}% - 5px),calc(100% - 10px))`,
-                        borderColor: seriesStyles[line.kind].color,
-                        background:
-                          line.kind === "actual"
-                            ? seriesStyles[line.kind].color
-                            : "var(--card)",
-                      }}
-                    />
-                  </dd>
-                )}
-              </div>
-            ))}
-          </dl>
-          {paired && (
-            <p className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground">
-              <span>
-                {minValue.toLocaleString("en", { maximumSignificantDigits: 5 })}
-              </span>
-              <span>{unit}</span>
-              <span>
-                {maxValue.toLocaleString("en", { maximumSignificantDigits: 5 })}
-              </span>
+        {(!periodSelection || !hasTrend) && (
+          <div className={hasTrend ? "mt-1 border-t pt-3" : ""}>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              {label}
+              {label !== selected && ` · ${dateOnly(selected)}`}
             </p>
-          )}
-        </div>
+            <dl className="divide-y">
+              {readback.map(({ line, point }) => (
+                <div
+                  key={point.id + line.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1.5"
+                >
+                  <dt className="min-w-0 break-words text-sm">
+                    {line.label}
+                    {(point.asOf || point.source) && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {[
+                          point.source,
+                          point.asOf &&
+                            `${point.asOfLabel ?? "As of"} ${dateOnly(point.asOf)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    )}
+                  </dt>
+                  <dd className="break-words text-sm font-semibold tabular-nums">
+                    {quantity(point.value)} {unit}
+                  </dd>
+                  {paired && (
+                    <dd
+                      className="relative my-1 h-2 w-full rounded-full bg-muted"
+                      role="img"
+                      aria-label={`${line.label} · ${quantity(point.value)} ${unit}`}
+                    >
+                      <span
+                        aria-hidden
+                        className="absolute inset-y-0 rounded-full"
+                        style={{
+                          left: `${Math.min(position(0), position(Number(point.value)))}%`,
+                          width: `${Math.abs(position(Number(point.value)) - position(0))}%`,
+                          background: seriesStyles[line.kind].color,
+                          opacity: 0.5,
+                        }}
+                      />
+                      <span
+                        aria-hidden
+                        className={`absolute top-1/2 size-2.5 -translate-y-1/2 border-2 ${line.kind === "actual" ? "rounded-full" : "rotate-45"}`}
+                        style={{
+                          left: `clamp(0px,calc(${position(Number(point.value))}% - 5px),calc(100% - 10px))`,
+                          borderColor: seriesStyles[line.kind].color,
+                          background:
+                            line.kind === "actual"
+                              ? seriesStyles[line.kind].color
+                              : "var(--card)",
+                        }}
+                      />
+                    </dd>
+                  )}
+                </div>
+              ))}
+            </dl>
+            {paired && (
+              <p className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground">
+                <span>
+                  {minValue.toLocaleString("en", {
+                    maximumSignificantDigits: 5,
+                  })}
+                </span>
+                <span>{unit}</span>
+                <span>
+                  {maxValue.toLocaleString("en", {
+                    maximumSignificantDigits: 5,
+                  })}
+                </span>
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </ChartContainer>
   );

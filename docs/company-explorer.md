@@ -42,9 +42,12 @@ The fiscal-period charts continue to show the latest eligible observation.
 
 ASML opens **Financials → Overview** with its latest reported figures and a
 shared metric and period selector for reported results, cash flow, operating
-KPIs, and sales mix. The chart and fiscal-period comparisons use the same
-selection. Open a period to see the original figure, source, measurement basis,
-and earlier guidance or consensus snapshots. The Statements and Filings
+KPIs, and sales mix. The chart opens on the latest reported period when
+available. Chart inspection highlights the matching period in the comparison
+table. Selecting a period or a value in the table updates the chart and expands
+the original figures, source dates, measurement bases and earlier estimates
+within that row. The compact chart legend groups lines by source type, while
+the table keeps each provider's figures and sources. The Statements and Filings
 sections still provide the full financial statements and document history.
 Operating KPIs review links open their review controls inside Financials.
 

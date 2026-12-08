@@ -21,6 +21,7 @@ export function ChartAxes({
   end,
   unit,
   percent = false,
+  periodTicks,
 }: {
   width: number;
   height: number;
@@ -34,6 +35,7 @@ export function ChartAxes({
   end: number;
   unit: string;
   percent?: boolean;
+  periodTicks?: { time: number; label: string }[];
 }) {
   const sameDate =
     dateOnly(new Date(start).toISOString()) ===
@@ -80,43 +82,70 @@ export function ChartAxes({
           </g>
         );
       })}
-      <text
-        x={sameDate ? (left + width - right) / 2 : left}
-        y={height - 8}
-        textAnchor={sameDate ? "middle" : "start"}
-      >
-        {dateOnly(new Date(start).toISOString())}
-      </text>
-      {!sameDate &&
-        Array.from({ length: intervals - 1 }, (_, i) => {
-          const fraction = (i + 1) / intervals;
-          const x = left + (width - left - right) * fraction;
-          const time = new Date(start + (end - start) * fraction);
-          return (
-            <g key={i}>
-              <line
-                x1={x}
-                x2={x}
-                y1={height - bottom}
-                y2={height - bottom + 4}
-                className="stroke-border"
-              />
-              <text x={x} y={height - 8} textAnchor="middle">
-                {time.toLocaleDateString("en", {
-                  month: "short",
-                  ...(spanDays > 365
-                    ? { year: "2-digit" }
-                    : { day: "numeric" }),
-                  timeZone: "UTC",
-                })}
-              </text>
-            </g>
-          );
-        })}
-      {!sameDate && (
-        <text x={width - right} y={height - 8} textAnchor="end">
-          {dateOnly(new Date(end).toISOString())}
-        </text>
+      {periodTicks ? (
+        periodTicks.map(({ time, label }, index) => (
+          <text
+            key={time}
+            x={
+              left +
+              (sameDate ? 0.5 : (time - start) / (end - start)) *
+                (width - left - right)
+            }
+            y={height - 8}
+            textAnchor={
+              periodTicks.length === 1
+                ? "middle"
+                : index === 0
+                  ? "start"
+                  : index === periodTicks.length - 1
+                    ? "end"
+                    : "middle"
+            }
+          >
+            {label}
+          </text>
+        ))
+      ) : (
+        <>
+          <text
+            x={sameDate ? (left + width - right) / 2 : left}
+            y={height - 8}
+            textAnchor={sameDate ? "middle" : "start"}
+          >
+            {dateOnly(new Date(start).toISOString())}
+          </text>
+          {!sameDate &&
+            Array.from({ length: intervals - 1 }, (_, i) => {
+              const fraction = (i + 1) / intervals;
+              const x = left + (width - left - right) * fraction;
+              const time = new Date(start + (end - start) * fraction);
+              return (
+                <g key={i}>
+                  <line
+                    x1={x}
+                    x2={x}
+                    y1={height - bottom}
+                    y2={height - bottom + 4}
+                    className="stroke-border"
+                  />
+                  <text x={x} y={height - 8} textAnchor="middle">
+                    {time.toLocaleDateString("en", {
+                      month: "short",
+                      ...(spanDays > 365
+                        ? { year: "2-digit" }
+                        : { day: "numeric" }),
+                      timeZone: "UTC",
+                    })}
+                  </text>
+                </g>
+              );
+            })}
+          {!sameDate && (
+            <text x={width - right} y={height - 8} textAnchor="end">
+              {dateOnly(new Date(end).toISOString())}
+            </text>
+          )}
+        </>
       )}
     </g>
   );
