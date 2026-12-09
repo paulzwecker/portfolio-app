@@ -137,6 +137,61 @@ function action(effective: string, kind = "STOCK_SPLIT"): CorporateAction {
   };
 }
 describe("accepted fair value for the selected listing", () => {
+  it("rounds the overview headline without rounding its inspectable point", () => {
+    const observations = [
+      {
+        id: "earlier",
+        market_date: first,
+        split_adjusted_close: "94",
+        currency: "USD",
+      },
+      {
+        id: "latest",
+        market_date: second,
+        split_adjusted_close: "95.1234",
+        currency: "USD",
+      },
+    ] as ListingMarketData["history"];
+    const market = {
+      listing,
+      latest: observations[1],
+      analytics: {},
+      freshness: "STALE",
+    } as ListingMarketData;
+    const render = (rows: ListingMarketData["history"]) =>
+      renderToStaticMarkup(
+        createElement(PriceHistoryChart, {
+          market,
+          observations: rows,
+          compactOverview: true,
+        }),
+      );
+    const markup = render(observations);
+    expect(markup).toContain(">$95.12</dd>");
+    expect(markup).toContain("Close $95.1234");
+    expect(markup).toContain("Split-adjusted close");
+    expect(markup).toContain("Stale close");
+    expect(
+      renderToStaticMarkup(
+        createElement(PriceHistoryChart, {
+          market,
+          observations,
+          compactOverview: true,
+          fairValue: {
+            currency: "USD",
+            currentValue: "125.4321",
+            changeTimes: [],
+            referenceTime: Date.parse(second),
+            valueAt: () => "125.4321",
+          },
+        }),
+      ),
+    ).toContain(">$125.43</dd>");
+    expect(
+      render([{ ...observations[1], split_adjusted_close: "0.0012" }]),
+    ).toContain(">$0.0012</dd>");
+  });
+
   it("plots the entry ceiling at the latest matching close only", () => {
     const observations = [
       {

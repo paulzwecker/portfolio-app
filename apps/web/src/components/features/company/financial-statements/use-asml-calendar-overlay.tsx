@@ -196,7 +196,7 @@ export function useAsmlCalendarOverlay({
     0,
     eligible,
   );
-  if (!eligible) return { data, controls: null };
+  if (!eligible) return { data, controls: null, alignment: null };
   const model =
     state.data &&
     acceptedAsmlModel(state.data, {
@@ -256,6 +256,7 @@ export function useAsmlCalendarOverlay({
   ) {
     return {
       data,
+      alignment: null,
       controls: (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <p role="status">
@@ -290,6 +291,10 @@ export function useAsmlCalendarOverlay({
   }
   return {
     data: combined,
+    alignment: {
+      year,
+      revisionId: accepted.current_revision_id,
+    },
     controls: (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <label className="flex items-center gap-2">

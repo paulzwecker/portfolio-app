@@ -5,13 +5,19 @@ import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { EmptyState } from "@/components/app/empty-state";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import type { ListingMarketData } from "@/lib/domain-contracts";
-import { marketDate } from "@/lib/display";
+import { formatCurrency, marketDate } from "@/lib/display";
 
 import {
   fairValueSegments,
   type PriceFairValueOverlay,
 } from "./price-fair-value-overlay";
 import { formatPrice } from "./company-formatters";
+
+const closeWarnings: Partial<Record<ListingMarketData["freshness"], string>> = {
+  STALE: "Stale close",
+  QUALITY_CHECK: "Price needs review",
+  NO_DATA: "Latest close unavailable",
+};
 
 export function PriceHistoryChart({
   market,
@@ -20,6 +26,7 @@ export function PriceHistoryChart({
   label,
   fairValue,
   entryThreshold,
+  compactOverview = false,
 }: {
   market: ListingMarketData;
   observations: ListingMarketData["history"];
@@ -27,6 +34,7 @@ export function PriceHistoryChart({
   label?: string;
   fairValue?: PriceFairValueOverlay;
   entryThreshold?: { amount: string; basis: string };
+  compactOverview?: boolean;
 }) {
   const { containerRef, width } = useChartWidth();
   const fillId = useId();
@@ -39,7 +47,11 @@ export function PriceHistoryChart({
     return (
       <EmptyState
         title="Price series needs review"
-        description="The prices in this period have incompatible inputs. Individual observations are available below."
+        description={
+          compactOverview
+            ? "The prices in this period have incompatible inputs. See Prices & history for individual observations."
+            : "The prices in this period have incompatible inputs. Individual observations are available below."
+        }
       />
     );
   }
@@ -48,6 +60,22 @@ export function PriceHistoryChart({
   const referenceLabel = marker
     ? "Current model fair value"
     : "Accepted fair value";
+  const closeLabel = compactOverview
+    ? native
+      ? "Unadjusted close"
+      : "Split-adjusted close"
+    : "Closing price";
+  const freshness = native ? market.native_freshness : market.freshness;
+  const closeWarning = compactOverview ? closeWarnings[freshness] : undefined;
+  const formatSummaryPrice = (
+    value: string | null,
+    currency: string | null,
+  ) => {
+    const magnitude = Math.abs(Number(value));
+    return compactOverview && (magnitude === 0 || magnitude >= 0.01)
+      ? formatCurrency(value, currency, 2)
+      : formatPrice(value, currency);
+  };
   const ordered = observations
     .map((item) => {
       const raw = native ? item.native_close : item.split_adjusted_close;
@@ -63,11 +91,19 @@ export function PriceHistoryChart({
     return (
       <dl className="rounded-xl bg-muted/50 p-4">
         <dt className="text-xs font-medium text-muted-foreground">
-          Closing price · {marketDate(point.item.market_date)}
+          {closeLabel} · {marketDate(point.item.market_date)}
         </dt>
         <dd className="mt-2 text-2xl font-semibold tabular-nums">
-          {formatPrice(point.raw ?? null, point.item.currency)}
+          {formatSummaryPrice(point.raw ?? null, point.item.currency)}
         </dd>
+        {closeWarning && (
+          <dd className="mt-1 text-xs text-warning">{closeWarning}</dd>
+        )}
+        {compactOverview && point.item.provider === "EODHD_DEMO" && (
+          <dd className="mt-1 text-xs text-muted-foreground">
+            Indicative test-drive data
+          </dd>
+        )}
       </dl>
     );
   }
@@ -82,7 +118,7 @@ export function PriceHistoryChart({
               {marketDate(new Date(fairValue.referenceTime).toISOString())}
             </p>
             <p className="text-2xl font-semibold tabular-nums">
-              {formatPrice(reference, fairValue.currency)}
+              {formatSummaryPrice(reference, fairValue.currency)}
             </p>
           </div>
         )}
@@ -222,14 +258,22 @@ export function PriceHistoryChart({
               aria-hidden="true"
               className="w-5 border-t-2 border-[var(--chart-1)]"
             />
-            Closing price
+            {closeLabel}
           </dt>
           <dd className="text-2xl font-semibold tracking-tight tabular-nums">
-            {formatPrice(lastClose.raw ?? null, lastClose.item.currency)}
+            {formatSummaryPrice(lastClose.raw ?? null, lastClose.item.currency)}
           </dd>
           <dd className="text-xs text-muted-foreground">
             {marketDate(lastClose.item.market_date)}
           </dd>
+          {closeWarning && (
+            <dd className="text-xs text-warning">{closeWarning}</dd>
+          )}
+          {compactOverview && lastClose.item.provider === "EODHD_DEMO" && (
+            <dd className="text-xs text-muted-foreground">
+              Indicative test-drive data
+            </dd>
+          )}
         </div>
         {hasComparison && (
           <div>
@@ -246,7 +290,7 @@ export function PriceHistoryChart({
             </dt>
             <dd className="text-2xl font-semibold tracking-tight tabular-nums">
               {reference !== null
-                ? formatPrice(reference, currency)
+                ? formatSummaryPrice(reference, currency)
                 : "Unavailable"}
             </dd>
             {reference !== null && fairValue && (
@@ -267,7 +311,7 @@ export function PriceHistoryChart({
               Price at model hurdle
             </dt>
             <dd className="text-2xl font-semibold tracking-tight tabular-nums">
-              {formatPrice(threshold.amount, currency)}
+              {formatSummaryPrice(threshold.amount, currency)}
             </dd>
             <dd className="text-xs text-muted-foreground">{threshold.basis}</dd>
           </div>

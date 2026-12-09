@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type PointerEvent } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { ChartContainer } from "@/components/app/chart-container";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { useChartWidth } from "@/hooks/use-chart-width";
-import { dateOnly, quantity } from "@/lib/display";
+import { dateOnly, formatNumber, quantity } from "@/lib/display";
 import type { DcfScenario } from "@/lib/domain-contracts";
 
 export type MetricHistoryPoint = {
@@ -93,6 +93,8 @@ export function metricHistorySegments(
 
 export function MetricHistoryChart({
   title,
+  description,
+  action,
   unit,
   cadence,
   series,
@@ -100,6 +102,8 @@ export function MetricHistoryChart({
   periodSelection,
 }: {
   title: string;
+  description?: string;
+  action?: ReactNode;
   unit: string;
   cadence: MetricHistoryCadence;
   series: MetricHistorySeries[];
@@ -272,6 +276,8 @@ export function MetricHistoryChart({
   return (
     <ChartContainer
       title={title}
+      description={description}
+      source={action}
       className={
         grid ? "rounded-none border-0 p-0 shadow-none sm:p-0" : undefined
       }
@@ -493,6 +499,35 @@ export function MetricHistoryChart({
               )}
             </svg>
           </>
+        )}
+        {periodSelection && !grid && hasTrend && (
+          <div
+            className="space-y-1.5 border-t pt-2"
+            role="group"
+            aria-label="Selected fiscal period values"
+          >
+            <p className="text-xs font-medium text-muted-foreground">
+              {label} · {axisScale === 1000 ? "EUR bn" : unit}
+            </p>
+            <dl className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {readback.map(({ line, point }) => (
+                <div
+                  key={point.id + line.id}
+                  className="flex min-w-0 items-baseline gap-1.5 text-xs"
+                >
+                  <dt className="break-words text-muted-foreground">
+                    {line.label}
+                  </dt>
+                  <dd
+                    className="shrink-0 font-semibold tabular-nums"
+                    style={{ color: seriesStyles[line.kind].color }}
+                  >
+                    {formatNumber(String(Number(point.value) / axisScale), 2)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
         {(!periodSelection || !hasTrend) && (
           <div className={hasTrend ? "mt-1 border-t pt-3" : ""}>

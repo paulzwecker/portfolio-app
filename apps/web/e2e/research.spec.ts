@@ -1300,12 +1300,13 @@ test("model outputs keep missing values visible across responsive universe and c
     page.getByText("No expected return recorded", { exact: true }),
   ).toBeVisible();
   await page
-    .locator("summary")
-    .filter({ hasText: "Identity, lifecycle & holding evidence" })
+    .getByRole("button", { name: "Company details", exact: true })
     .click();
+  const details = page.getByRole("dialog", { name: "Company details" });
   await expect(
-    page.getByText("No holding observed; data may be incomplete."),
+    details.getByText("No holding observed; data may be incomplete."),
   ).toBeVisible();
+  await details.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await expect(
     page.getByRole("heading", { name: "Valuation workspace" }),
@@ -1380,6 +1381,9 @@ test("model outputs keep missing values visible across responsive universe and c
 test("Company Explorer composes canonical company context at desktop and mobile widths", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60_000);
+  const width = testInfo.project.name === "mobile" ? 390 : 1440;
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
   const securityId = "77777777-7777-4777-8777-777777777777";
   const listingId = "88888888-8888-4888-8888-888888888888";
   const portfolioId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -3354,9 +3358,8 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     });
   });
 
-  for (const width of [390, 1440]) {
+  await test.step("Inspect the company from a portfolio holding", async () => {
     statementMode = "other-metric";
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto(`/company/${id}?view=financials`);
     const netIncome = page.getByLabel("Chart Net income · Reported actuals");
     await expect(netIncome).toBeChecked();
@@ -3369,7 +3372,6 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByText("Select a metric row to explore its history."),
     ).toHaveCount(0);
     statementMode = "populated";
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/portfolio");
     await page
       .getByRole("navigation", { name: "Portfolio sections" })
@@ -3396,7 +3398,12 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("heading", { name: "Decision brief" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Execution needs review" }),
+      page.getByRole("heading", { name: "Portfolio decision pending" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "No execution review has been recorded for this position.",
+      ),
     ).toBeVisible();
     await expect(
       page.getByText("10 pp above target", { exact: true }),
@@ -3430,7 +3437,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ).toHaveAttribute("href", "/portfolio#portfolio-holdings");
     await expect(
       page.getByRole("link", { name: "Review allocation →" }),
-    ).toHaveAttribute("href", "/portfolio#portfolio-allocation");
+    ).toHaveCount(0);
     await page.getByLabel("Select exact listing").selectOption(otherListing.id);
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(
@@ -3480,25 +3487,55 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       path: testInfo.outputPath(`price-and-fair-value-${width}.png`),
     });
 
-    await page.getByText("Data & refresh", { exact: true }).click();
+    const detailsButton = page.getByRole("button", {
+      name: "Company details",
+      exact: true,
+    });
+    await detailsButton.click();
+    const details = page.getByRole("dialog", { name: "Company details" });
     await expect(
-      page.getByText("FRESH", { exact: true }).first(),
+      details.getByText("FRESH", { exact: true }).first(),
     ).toBeVisible();
-    await page.getByText("Data & refresh", { exact: true }).click();
+    await expect(details.getByText("2 shares", { exact: false })).toBeVisible();
+    await details.getByRole("button", { name: "Close details" }).click();
+    await expect(detailsButton).toBeFocused();
     await expect(
       page.locator("#overview").getByText("10%", { exact: true }).first(),
     ).toBeVisible();
     await expect(
       page.locator("#overview").getByText("20%", { exact: true }).first(),
     ).toBeVisible();
-    await page
-      .getByText("Position and business quality", { exact: true })
-      .click();
-    await expect(page.getByText("-10%", { exact: true })).toBeVisible();
+    const overview = page.getByRole("tabpanel", { name: "Overview" });
     await expect(
-      page.getByText("VALUED", { exact: true }).first(),
+      overview.getByText("Portfolio weight", { exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      overview.getByText("Portfolio context", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      overview.getByText("Research coverage", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      overview.getByRole("heading", { name: "Investment case" }),
     ).toBeVisible();
-    await expect(page.getByText("$42.50").first()).toBeVisible();
+    for (const label of [
+      "10Y durability",
+      "Compounder quality",
+      "Business execution",
+      "Structural risk",
+    ])
+      await expect(overview.getByText(label, { exact: true })).toBeVisible();
+    await expect(
+      overview.getByRole("link", { name: "Thesis & risks", exact: true }),
+    ).toHaveAttribute("href", /view=thesis/);
+    const alerts = overview.getByRole("region", { name: "Company alerts" });
+    await expect(
+      alerts.getByText("No company alerts in the past 30 days."),
+    ).toBeVisible();
+    await expect(alerts.getByRole("link", { name: /feed/i })).toHaveAttribute(
+      "href",
+      /\/attention/,
+    );
     await page.getByRole("tab", { name: "Thesis & risks" }).click();
     await page.getByText("Business quality scores", { exact: true }).click();
     await expect(
@@ -3954,10 +3991,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-  }
+  });
   incompatibleHistory = true;
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  await test.step("Inspect conflicting price history", async () => {
     await page.goto(`/company/${id}`);
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(page.getByText("Price series needs review")).toBeVisible();
@@ -4017,7 +4053,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-  }
+  });
   incompatibleHistory = false;
   consensusEstimateRead = {
     company_id: id,
@@ -4077,8 +4113,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ),
   ).toBe(true);
   sparseOverview = true;
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  await test.step("Inspect the overview with incomplete coverage", async () => {
     await page.goto(`/company/${id}?from=portfolio&listing=${listingId}`);
     await expect(
       page.getByText("Held · unvalued", { exact: true }),
@@ -4111,13 +4146,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     );
     await markerChart.press("Escape");
 
-    await page.getByText("Research coverage", { exact: true }).click();
     await expect(
-      page.getByText("Quality not assessed", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("No accepted thesis", { exact: true }),
-    ).toBeVisible();
+      page.getByText("Research coverage", { exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("Business assessment", { exact: true }),
     ).toHaveCount(0);
@@ -4131,7 +4162,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       path: testInfo.outputPath(`sparse-overview-dark-${width}.png`),
     });
     await page.getByLabel("Appearance", { exact: true }).selectOption("light");
-    await page.getByRole("link", { name: "Prices & history" }).click();
+    await page.getByRole("link", { name: "Full history" }).click();
     await expect(page).toHaveURL(
       new RegExp(`view=history.*listing=${listingId}.*from=portfolio`),
     );
@@ -4140,7 +4171,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(
       page.getByRole("heading", { name: "Allocation", exact: true }),
     ).toBeVisible();
-  }
+  });
 });
 
 test("Company Explorer exports, previews and accepts a Sheets contract responsively", async ({
@@ -5228,9 +5259,17 @@ test("live portfolio, universe filters, company identity and history", async ({
   await expect(
     page.getByRole("heading", { name: "Atlas Software (Demo)", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("ATLC · DEMO-EU")).toBeVisible();
-  await expect(page.getByText("Unassigned → PORTFOLIO")).toBeVisible();
+  await expect(
+    page.getByText("ATLC · DEMO-EU", { exact: false }).first(),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Company details", exact: true })
+    .click();
+  const details = page.getByRole("dialog", { name: "Company details" });
+  await expect(details.getByText("Unassigned → PORTFOLIO")).toBeVisible();
+  await details.getByRole("button", { name: "Close details" }).click();
   await expect(page.getByText("35%", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Prices & history" }).click();
   await expect(
     page.getByRole("heading", { name: "Ranking snapshots" }),
   ).toBeVisible();
@@ -5263,13 +5302,24 @@ test("live explicit lifecycle operation preserves company target", async ({
   expect(result.status()).toBe(201);
   const issuer = await result.json();
   await page.goto(`/company/${issuer.id}`);
-  await page.getByLabel("New lifecycle").selectOption("WATCHLIST");
   await page
+    .getByRole("button", { name: "Company details", exact: true })
+    .click();
+  const details = page.getByRole("dialog", { name: "Company details" });
+  await details.getByLabel("New lifecycle").selectOption("WATCHLIST");
+  await details
     .getByLabel("Decision reason")
     .fill("Explicit browser verification operation");
-  await page.getByRole("button", { name: "Record lifecycle decision" }).click();
-  await expect(page.getByText("Unassigned → WATCHLIST")).toBeVisible();
-  await expect(page.getByText("No target", { exact: true })).toBeVisible();
+  await details
+    .getByRole("button", { name: "Record lifecycle decision" })
+    .click();
+  await expect(page.getByText("watchlist", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Company details", exact: true })
+    .click();
+  await expect(details.getByText("Unassigned → WATCHLIST")).toBeVisible();
+  await details.getByRole("button", { name: "Close details" }).click();
+  await expect(page.getByText("Not set", { exact: true })).toBeVisible();
 });
 
 test("Research proposal review requires an explicit final acceptance and stale-baseline acknowledgment", async ({

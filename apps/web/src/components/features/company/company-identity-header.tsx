@@ -21,18 +21,22 @@ export function CompanyIdentityHeader({
   detail,
   marketState,
   actions,
+  detailsAction,
   listingId,
   onListingChange,
   fromPortfolio,
   backToModels = false,
+  compactOverview = false,
 }: {
   detail: CompanyDetail;
   marketState: MarketState;
   actions?: ReactNode;
+  detailsAction?: ReactNode;
   listingId: string;
   onListingChange: (id: string) => void;
   fromPortfolio: boolean;
   backToModels?: boolean;
+  compactOverview?: boolean;
 }) {
   const market = marketState.data?.find(
     (item) => item.listing.id === listingId,
@@ -47,6 +51,13 @@ export function CompanyIdentityHeader({
   const freshness = native ? market?.native_freshness : market?.freshness;
   const return3m = market?.price_regime?.return_3m;
   const movement = return3m == null ? null : Number(return3m);
+  const lifecycle = detail.company.lifecycle
+    ?.toLowerCase()
+    .replaceAll("_", " ");
+  const showReportingCurrency =
+    detail.company.reporting_currency &&
+    (!compactOverview ||
+      detail.company.reporting_currency !== listing?.currency);
 
   return (
     <div className="space-y-2">
@@ -57,7 +68,7 @@ export function CompanyIdentityHeader({
         >
           {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
         </Link>
-        {fromPortfolio && (
+        {fromPortfolio && !compactOverview && (
           <Link
             href="/portfolio#portfolio-allocation"
             className="ml-auto font-medium text-primary hover:underline"
@@ -67,12 +78,14 @@ export function CompanyIdentityHeader({
         )}
       </div>
       <header className="min-w-0 overflow-hidden rounded-2xl border bg-card">
-        <div className="grid gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
+        <div
+          className={`grid px-4 py-3.5 sm:px-5 ${compactOverview ? "grid-cols-[minmax(0,1fr)_auto] items-start gap-2" : "gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"}`}
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary"
+                className={`grid shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary ${compactOverview ? "size-8 sm:size-9" : "size-9 sm:size-11"}`}
               >
                 {listing?.ticker ? (
                   listing.ticker.slice(0, 2)
@@ -84,23 +97,35 @@ export function CompanyIdentityHeader({
                 <h1 className="break-words text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
                   {detail.company.name}
                 </h1>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span className="capitalize">
-                    {detail.company.lifecycle
-                      ?.toLowerCase()
-                      .replaceAll("_", " ") ?? "Lifecycle unassigned"}
-                  </span>
-                  {detail.company.reporting_currency && (
-                    <span>Reports in {detail.company.reporting_currency}</span>
-                  )}
-                  {detail.company.is_demo && (
-                    <Badge variant="secondary">Demo data</Badge>
-                  )}
-                </div>
+                {(!compactOverview ||
+                  lifecycle ||
+                  showReportingCurrency ||
+                  detail.company.is_demo) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {(!compactOverview || lifecycle) && (
+                      <span className="capitalize">
+                        {lifecycle ?? "Lifecycle unassigned"}
+                      </span>
+                    )}
+                    {showReportingCurrency && (
+                      <span>
+                        Reports in {detail.company.reporting_currency}
+                      </span>
+                    )}
+                    {detail.company.is_demo && (
+                      <Badge variant="secondary">Demo data</Badge>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
-            <div className="mt-2">
-              {detail.listings.length > 0 ? (
+            <div className={compactOverview ? "mt-1 ms-11 sm:ms-12" : "mt-2"}>
+              {compactOverview && detail.listings.length === 1 && listing ? (
+                <p className="break-words text-xs font-medium text-muted-foreground">
+                  {listing.ticker} · {listing.venue} ·{" "}
+                  {listing.currency ?? "Currency unknown"}
+                </p>
+              ) : detail.listings.length > 0 ? (
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span className="sr-only">Select exact listing</span>
                   <select
@@ -124,106 +149,131 @@ export function CompanyIdentityHeader({
               )}
             </div>
           </div>
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 border-t pt-2 sm:block sm:border-t-0 sm:pt-0 sm:text-right">
-            <p className="col-span-2 text-xs text-muted-foreground">
-              {native ? "Unadjusted native close" : "Split-adjusted close"} ·{" "}
-              {currency ?? "Unknown"}
-            </p>
-            <p className="mt-0.5 break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-              {shownPrice == null
-                ? "Unavailable"
-                : formatCurrency(shownPrice, currency, 2)}
-            </p>
-            {quote && (
-              <p className="mt-0.5 text-right text-xs text-muted-foreground">
-                <time dateTime={quote.market_date}>
-                  {marketDate(quote.market_date)}
-                </time>
-                {freshness &&
-                  freshness !== "FRESH" &&
-                  ` · ${freshness.toLowerCase().replaceAll("_", " ")}`}
-                {quote.provider === "EODHD_DEMO" &&
-                  " · Indicative test-drive data"}
+          {compactOverview ? (
+            detailsAction
+          ) : (
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 border-t pt-2 sm:block sm:border-t-0 sm:pt-0 sm:text-right">
+              <p className="col-span-2 text-xs text-muted-foreground">
+                {native ? "Unadjusted native close" : "Split-adjusted close"} ·{" "}
+                {currency ?? "Unknown"}
               </p>
-            )}
-            {movement != null && Number.isFinite(movement) && (
-              <p className="mt-0.5 text-sm">
-                <span
-                  className={
-                    movement < 0
-                      ? "font-semibold text-negative"
-                      : movement > 0
-                        ? "font-semibold text-positive"
-                        : "font-semibold"
-                  }
-                >
-                  {movement > 0 ? "+" : ""}
-                  {formatPercent(return3m ?? null, 1)}
-                </span>{" "}
-                <span className="text-xs text-muted-foreground">
-                  in 3 months
-                </span>
+              <p className="mt-0.5 break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+                {shownPrice == null
+                  ? "Unavailable"
+                  : formatCurrency(shownPrice, currency, 2)}
               </p>
-            )}
-            <Link
-              className="mt-0.5 inline-flex justify-end text-xs font-medium text-primary underline-offset-4 hover:underline"
-              href={companyResearchHref(detail.company.id, {
-                listingId,
-                fromPortfolio,
-                backToModels,
-                view: "history",
-              })}
-            >
-              Prices &amp; history
-            </Link>
-            {marketState.error && (
-              <div className="mt-2 sm:ml-auto sm:max-w-sm">
-                <PendingOrError
-                  error={marketState.error}
-                  retry={marketState.retry}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-        <details className="border-t px-4 text-sm sm:px-5">
-          <summary className="w-fit cursor-pointer py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
-            Data &amp; refresh
-          </summary>
-          <div className="space-y-4 pb-4">
-            {market ? (
-              <DataFreshnessIndicator
-                state={
-                  native
-                    ? (market.native_freshness ?? "NO_DATA")
-                    : market.freshness
-                }
-                observedAt={quote?.observed_at}
-                source={quote?.provider ?? "No quote source"}
-                detail={
-                  quote
-                    ? `Market date ${marketDate(quote.market_date)} · ${quote.data_quality}${native ? " · Unadjusted native close" : ""}${quote.provider === "EODHD_DEMO" ? " · Indicative test-drive data" : ""}`
-                    : "No quote for this listing"
-                }
-              />
-            ) : marketState.error || marketState.data ? (
-              <div className="space-y-2">
-                <StatusIndicator status="UNAVAILABLE" />
-                <p className="text-xs text-muted-foreground">
-                  {marketState.error
-                    ? "Listing quote state could not be loaded."
-                    : "No quote recorded for this exact listing."}
+              {quote && (
+                <p className="mt-0.5 text-right text-xs text-muted-foreground">
+                  <time dateTime={quote.market_date}>
+                    {marketDate(quote.market_date)}
+                  </time>
+                  {freshness &&
+                    freshness !== "FRESH" &&
+                    ` · ${freshness.toLowerCase().replaceAll("_", " ")}`}
+                  {quote.provider === "EODHD_DEMO" &&
+                    " · Indicative test-drive data"}
                 </p>
-              </div>
-            ) : (
-              <StatusIndicator
-                status="REFRESHING"
-                label="Loading quote context"
-              />
+              )}
+              {movement != null && Number.isFinite(movement) && (
+                <p className="mt-0.5 text-sm">
+                  <span
+                    className={
+                      movement < 0
+                        ? "font-semibold text-negative"
+                        : movement > 0
+                          ? "font-semibold text-positive"
+                          : "font-semibold"
+                    }
+                  >
+                    {movement > 0 ? "+" : ""}
+                    {formatPercent(return3m ?? null, 1)}
+                  </span>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    in 3 months
+                  </span>
+                </p>
+              )}
+              <Link
+                className="mt-0.5 inline-flex justify-end text-xs font-medium text-primary underline-offset-4 hover:underline"
+                href={companyResearchHref(detail.company.id, {
+                  listingId,
+                  fromPortfolio,
+                  backToModels,
+                  view: "history",
+                })}
+              >
+                Prices &amp; history
+              </Link>
+              {marketState.error && (
+                <div className="mt-2 sm:ml-auto sm:max-w-sm">
+                  <PendingOrError
+                    error={marketState.error}
+                    retry={marketState.retry}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          {compactOverview &&
+            listing &&
+            !market &&
+            (marketState.error || marketState.data) && (
+              <p className="col-span-full text-xs text-warning" role="status">
+                {marketState.error
+                  ? "Closing price could not be loaded."
+                  : "No closing price recorded for this listing."}
+                {marketState.error && (
+                  <button
+                    type="button"
+                    className="ms-2 min-h-8 font-medium text-primary underline"
+                    onClick={marketState.retry}
+                  >
+                    Retry price
+                  </button>
+                )}
+              </p>
             )}
-          </div>
-          {actions && <div className="pb-5">{actions}</div>}
-        </details>
+        </div>
+        {!compactOverview && (
+          <details className="border-t px-4 text-sm sm:px-5">
+            <summary className="w-fit cursor-pointer py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+              Data &amp; refresh
+            </summary>
+            <div className="space-y-4 pb-4">
+              {market ? (
+                <DataFreshnessIndicator
+                  state={
+                    native
+                      ? (market.native_freshness ?? "NO_DATA")
+                      : market.freshness
+                  }
+                  observedAt={quote?.observed_at}
+                  source={quote?.provider ?? "No quote source"}
+                  detail={
+                    quote
+                      ? `Market date ${marketDate(quote.market_date)} · ${quote.data_quality}${native ? " · Unadjusted native close" : ""}${quote.provider === "EODHD_DEMO" ? " · Indicative test-drive data" : ""}`
+                      : "No quote for this listing"
+                  }
+                />
+              ) : marketState.error || marketState.data ? (
+                <div className="space-y-2">
+                  <StatusIndicator status="UNAVAILABLE" />
+                  <p className="text-xs text-muted-foreground">
+                    {marketState.error
+                      ? "Listing quote state could not be loaded."
+                      : "No quote recorded for this exact listing."}
+                  </p>
+                </div>
+              ) : (
+                <StatusIndicator
+                  status="REFRESHING"
+                  label="Loading quote context"
+                />
+              )}
+            </div>
+            {actions && <div className="pb-5">{actions}</div>}
+          </details>
+        )}
       </header>
     </div>
   );

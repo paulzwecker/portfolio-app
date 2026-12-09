@@ -45,6 +45,7 @@ export function CompanyPriceComparison({
   label,
   valuationState,
   allowRange = false,
+  compactOverview = false,
 }: {
   market: ListingMarketData;
   observations: ListingMarketData["history"];
@@ -52,6 +53,7 @@ export function CompanyPriceComparison({
   label?: string;
   valuationState: ValuationRead;
   allowRange?: boolean;
+  compactOverview?: boolean;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
   const queryParams = useSearchParams();
@@ -249,6 +251,7 @@ export function CompanyPriceComparison({
         label={label}
         fairValue={usable ? overlay : undefined}
         entryThreshold={entryThreshold}
+        compactOverview={compactOverview}
       />
       {reason && (
         <p className="text-xs text-muted-foreground">
@@ -281,7 +284,7 @@ export function CompanyPriceComparison({
           <span className="sr-only">{selected.label}</span>
         </Link>
       )}
-      {selected && (
+      {selected && !compactOverview && (
         <details className="border-t pt-2 text-xs text-muted-foreground">
           <summary className="w-fit cursor-pointer font-medium">
             Fair value source · {selected.label}

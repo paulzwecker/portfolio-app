@@ -20,6 +20,7 @@ import {
 } from "../metric-history-chart";
 import { modelEvidenceReviewHref } from "../model-evidence-review-link";
 import {
+  asmlGuidanceBounds,
   asmlMetricData,
   asmlMetricKey,
   type AsmlObservation,
@@ -249,33 +250,6 @@ function comparisonPeriods(
     .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
 }
 
-function guidanceBounds(rows: AsmlObservation[]) {
-  const endpoints = new Map<
-    string,
-    { low?: AsmlObservation; high?: AsmlObservation }
-  >();
-  for (const row of rows) {
-    const match = /\b(low|high) end\b/i.exec(row.basis);
-    if (row.kind !== "guidance" || !row.asOf || !row.url || !match) continue;
-    const key = JSON.stringify([
-      row.publisher,
-      row.asOf,
-      row.url,
-      row.unit,
-      row.basis.toLowerCase().replace(/\b(low|high) end\b/g, "range"),
-    ]);
-    const pair = endpoints.get(key) ?? {};
-    if (match[1].toLowerCase() === "low") pair.low = row;
-    else pair.high = row;
-    endpoints.set(key, pair);
-  }
-  return [...endpoints.values()].flatMap(({ low, high }) =>
-    low && high && Number(low.value) <= Number(high.value)
-      ? [{ low, high }]
-      : [],
-  );
-}
-
 function PeriodComparisons({
   title,
   cadence,
@@ -416,7 +390,7 @@ function PeriodComparisons({
     : 0;
   const tablePeriods = visible.slice(tableStart, tableStart + tableCount);
   const ranges = visible.flatMap((period) =>
-    guidanceBounds(period.plotted).map(({ low, high }) => ({
+    asmlGuidanceBounds(period.plotted).map(({ low, high }) => ({
       periodEnd: period.periodEnd,
       low: chartPoints.get(low.id)!.value,
       high: chartPoints.get(high.id)!.value,
@@ -629,7 +603,7 @@ function PeriodComparisons({
                   const values = period.plotted.filter((row) =>
                     kinds.some((kind) => kind === row.kind),
                   );
-                  const pairs = guidanceBounds(values);
+                  const pairs = asmlGuidanceBounds(values);
                   const pairedHighs = new Set(pairs.map(({ high }) => high.id));
                   return (
                     <td

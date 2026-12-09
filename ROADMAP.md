@@ -11,7 +11,11 @@ direct control below the comparison. The ASML Business mix view distinguishes
 annual total sales by customer facility from quarterly net system sales by
 technology, end market and shipment destination.
 
-The ASML company page leads with a decision brief. In Financials, comparable
+Company Overview gives the decision brief, price versus fair value, the accepted
+investment thesis, business scores and company alerts one place each. Company
+details opens the supporting listing, holdings, lifecycle and refresh controls.
+ASML's compact annual net-sales comparison links to the full chart in Financials.
+In Financials, comparable
 annual net sales, operating income and operating margin show the accepted Bear,
 Base and Bull projections in the same chart and fiscal-period table as financial
 evidence. The display assumes Model Year 1 follows the latest annual net sales

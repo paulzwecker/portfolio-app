@@ -234,9 +234,7 @@ test("Financials compares reported figures with cited consensus for the same fis
   await expect(gap).toBeVisible();
 });
 
-test("ASML shows the three accepted scenarios with annual sales evidence", async ({
-  page,
-}) => {
+async function setupAnnualAsmlSales(page: Page) {
   const { companyId, rows, common } = await setupFinancials(page, true);
   const reported = {
     ...common,
@@ -256,6 +254,14 @@ test("ASML shows the three accepted scenarios with annual sales evidence", async
     period_end: "2026-12-31",
   };
   rows.push(
+    {
+      ...reported,
+      id: "fy24-net-sales",
+      fiscal_period: "FY2024",
+      period_end: "2024-12-31",
+      as_of: "2025-02-01",
+      value: "28000",
+    },
     reported,
     {
       ...reported,
@@ -279,6 +285,61 @@ test("ASML shows the three accepted scenarios with annual sales evidence", async
       value: "38000",
     },
   );
+  return companyId;
+}
+
+test("ASML Overview links the selected sales period to Financials", async ({
+  page,
+}) => {
+  const companyId = await setupAnnualAsmlSales(page);
+  await page.goto(`/company/${companyId}?from=portfolio`);
+  const overview = page.getByRole("tabpanel", { name: "Overview" });
+  const chart = overview.getByRole("figure", { name: "Net sales outlook" });
+  const legend = chart.getByRole("list", { name: "Chart legend" });
+  const link = overview.getByRole("link", { name: "Explore Financials" });
+  await expect(chart).toBeVisible();
+  await expect(legend).toContainText("Reported");
+  await expect(legend).toContainText("Management guidance");
+  await expect(legend).toContainText("Analyst consensus");
+  await expect(legend).toContainText("Model · Bear");
+  await expect(legend).toContainText("Model · Base");
+  await expect(legend).toContainText("Model · Bull");
+  await expect(overview.getByText(/Model Year 1 assumed FY2026/)).toBeVisible();
+  await expect(overview.getByRole("table")).toHaveCount(0);
+  const cursor = chart.getByRole("slider");
+  await expect(cursor).toHaveAttribute("aria-valuetext", /^FY2025/);
+  await cursor.press("ArrowRight");
+  await expect(cursor).toHaveAttribute(
+    "aria-valuetext",
+    /FY2026.*Model · Bear.*Model · Base.*Model · Bull/,
+  );
+  const selected = chart.getByRole("group", {
+    name: "Selected fiscal period values",
+  });
+  await expect(selected).toBeVisible();
+  await expect(selected).toContainText("Model · Bull");
+  await expect(link).toHaveAttribute("href", /metricDate=2026-12-31/);
+  await link.click();
+  await expect(page).toHaveURL(/view=financials/);
+  const params = new URL(page.url()).searchParams;
+  expect(Object.fromEntries(params)).toMatchObject({
+    view: "financials",
+    metric: "revenue",
+    metricPeriod: "annual",
+    metricDate: "2026-12-31",
+    listing: "c0000000-0000-4000-8000-000000000003",
+    from: "portfolio",
+  });
+  const financials = page.getByRole("tabpanel", { name: "Financials" });
+  await expect(
+    financials.getByRole("figure", { name: "Net sales" }).getByRole("slider"),
+  ).toHaveAttribute("aria-valuetext", /^FY2026/);
+});
+
+test("ASML shows the three accepted scenarios with annual sales evidence", async ({
+  page,
+}) => {
+  const companyId = await setupAnnualAsmlSales(page);
   await page.goto(`/company/${companyId}?view=financials`);
   const financials = page.getByRole("tabpanel", { name: "Financials" });
   const comparison = financials.getByRole("region", {
