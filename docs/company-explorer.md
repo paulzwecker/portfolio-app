@@ -34,6 +34,36 @@ The workspace uses six keyboard-accessible tabs and preserves legacy section lin
 | Evidence         | Filing/source documents and accepted qualitative risk assessments with their portfolio baseline.                                                                                        |
 | Prices & history | Listing-specific market history, Estimate Momentum, point-in-time forecast-versus-outcome alignment, expected-return history, rankings and Execution Pace.                              |
 
+In **Financials → Estimates**, select a metric and open **Outlook and estimate
+revisions** to compare earlier source figures for one target fiscal period.
+The history orders model evidence by source date and retains provider, unit,
+basis and source link. Management range endpoints remain individually labeled.
+The fiscal-period charts continue to show the latest eligible observation.
+
+ASML opens **Financials** with its latest reported figures and a
+shared metric and period selector for reported results, cash flow, operating
+KPIs, and sales mix. The chart opens on the latest reported period when
+available. Fiscal periods run across the table and align with the chart grid
+at wide widths. On smaller screens the table scrolls horizontally with series
+labels pinned. Chart inspection highlights the matching period in the table.
+Selecting a period or value selects that period and opens a source drawer with
+original figures, source dates, measurement bases and earlier estimates.
+The compact chart legend groups lines by source type, while
+the table keeps each provider's figures and sources. Aligned canonical EUR
+revenue outlooks use the same chart alongside issuer and analyst evidence.
+Reported figures, guidance, consensus and estimates each have a row when
+available. The reference controls below the matrix open statement tables,
+driver review, geography or filings directly in the same view.
+Operating KPIs review links open their review controls inside Financials.
+
+The pilot includes issuer-reported results for Q1–Q3 2026 alongside annual
+statement history. Quarterly technology, end-use, and ship-to shares use net
+system sales as the denominator. The separate **Revenue geography and outlook
+notes** disclosure uses FY2023–FY2025 total sales by customer facility and
+preserves reported regional buckets, dated statements, and the Investor Day
+scenario. Figures with a conflicting or unconfirmed measurement basis remain
+available in their source history.
+
 Reported metric exploration supports only canonical facts returned by the reported
 fundamentals API (including revenue, operating income/EBIT, cash-flow, balance-sheet
 and shares facts). The selectable chart is presentation-only, supports multiple rows,

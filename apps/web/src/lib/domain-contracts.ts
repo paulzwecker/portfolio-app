@@ -1702,6 +1702,37 @@ export function isOperationalJobRequestList(
   return array(value, isOperationalJobRequest);
 }
 
+export type PortfolioMarketRefresh =
+  components["schemas"]["PortfolioMarketRefreshRead"];
+
+export function isPortfolioMarketRefreshReceipt(
+  value: unknown,
+  portfolioId: string,
+): value is OperationalJobRequest {
+  return (
+    isOperationalJobRequest(value) &&
+    value.job_name === "MARKET_AND_FX" &&
+    value.scope_kind === "ACTIVE_UNIVERSE" &&
+    value.company_id === null &&
+    value.scope_detail.selection_basis === "HELD_CLOSE" &&
+    value.scope_detail.portfolio_id === portfolioId
+  );
+}
+
+export function isPortfolioMarketRefresh(
+  value: unknown,
+): value is PortfolioMarketRefresh {
+  return (
+    isRecord(value) &&
+    typeof value.portfolio_id === "string" &&
+    uuid(value.portfolio_id) &&
+    typeof value.available === "boolean" &&
+    typeof value.can_resume === "boolean" &&
+    (value.latest === null ||
+      isPortfolioMarketRefreshReceipt(value.latest, value.portfolio_id))
+  );
+}
+
 export function isResearchAgentWorkEvent(
   value: unknown,
 ): value is ResearchAgentWorkEvent {

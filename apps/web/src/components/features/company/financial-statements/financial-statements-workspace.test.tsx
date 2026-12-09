@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
+import { AsmlIssuerDisclosures } from "./asml-issuer-disclosures";
 import { FinancialStatementsWorkspace } from "./financial-statements-workspace";
 
 const state = vi.hoisted(() => ({
@@ -328,6 +329,23 @@ const panel = (initialMetric?: string) =>
       initialMetric={initialMetric}
     />,
   );
+
+it("keeps ASML's annual geography and strategic outlook separately sourced", () => {
+  const html = renderToStaticMarkup(<AsmlIssuerDisclosures />);
+  for (const text of [
+    "FY2023",
+    "FY2024",
+    "FY2025",
+    "9,519.7",
+    "32,667.3",
+    "Rest of Asia",
+    "customer facility",
+    "Investor Day scenario",
+    "Geographical information",
+  ]) {
+    expect(html).toContain(text);
+  }
+});
 
 it("shows a selected metric's analyst gap alongside other sources", () => {
   state.data = {

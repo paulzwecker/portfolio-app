@@ -1,5 +1,14 @@
 # Capability roadmap and execution ledger
 
+ASML pilots a single Company Financials view for results, cash flow, balance
+sheet, operating KPIs and sales mix. For a selected metric, comparable reported
+figures, management guidance, consensus and estimates share a chart and linked
+fiscal-period table. Canonical EUR revenue outlooks also use that chart when the
+financial-statements read provides an aligned source. The table uses fiscal
+periods as columns, aligned to the chart grid on wide screens. Figures open a
+source drawer directly. Statement tables, driver review, geography and filings
+each have a direct control below the comparison.
+
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine
 to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.
@@ -172,6 +181,10 @@ The December 2 valuation check traced 20 missing inputs to two dated FX rates
 that expired early on their fifth calendar day. The correction aligns the
 valuation cutoff with the documented UTC date rule. A manual catch-up can run
 independently of the evening close. Verify both jobs against stored market dates.
+
+The Portfolio Overview can request a held-close and ECB FX refresh through the
+existing manual operations queue. Release verification should reconcile both
+step receipts and the dashboard's subsequent read against the pinned close date.
 
 [Portfolio filing history](docs/portfolio-filing-history.md) covers three reporting periods for each of 21 companies. The staged backfill includes 63 reports, 54,521 numeric occurrences and 126 cited management passages. A PostgreSQL rehearsal imported 20,163 canonical SEC historical observations and verified rollback and replay. Production publication is part of the combined v1 release.
 

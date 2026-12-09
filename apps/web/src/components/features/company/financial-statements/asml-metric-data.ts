@@ -1,0 +1,481 @@
+import type {
+  CompanyFinancialStatements,
+  ModelInputEvidence,
+} from "@/lib/domain-contracts";
+import { sameDecimal, shiftDecimal } from "@/lib/model-decimal";
+import type {
+  MetricHistoryCadence,
+  MetricHistorySeries,
+} from "../metric-history-chart";
+import { evidenceCadence, metricKey, statementGroups } from "./metric-outlook";
+
+export type AsmlObservation = {
+  id: string;
+  metric: string;
+  kind: "actual" | "guidance" | "consensus" | "estimate" | "research";
+  value: string;
+  unit: string;
+  periodEnd: string;
+  periodLabel: string;
+  asOf: string | null;
+  publisher: string;
+  basis: string;
+  url: string | null;
+  locator: string | null;
+  flagged: boolean;
+};
+
+const kinds: Record<ModelInputEvidence["kind"], AsmlObservation["kind"]> = {
+  REPORTED_ACTUAL: "actual",
+  MANAGEMENT_GUIDANCE: "guidance",
+  ANALYST_CONSENSUS: "consensus",
+  ANALYST_ESTIMATE: "estimate",
+};
+const kindLabels = {
+  actual: "Reported",
+  guidance: "Guidance",
+  consensus: "Consensus",
+  estimate: "Estimate",
+  research: "Research forecast",
+};
+const kindOrder = {
+  actual: 0,
+  guidance: 1,
+  consensus: 2,
+  estimate: 3,
+  research: 4,
+};
+const currencyScale = { thousand: 3, million: 6, billion: 9 };
+const statementConcepts: Record<string, readonly string[]> = {
+  revenue: [
+    "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+    "us-gaap:Revenues",
+    "us-gaap:SalesRevenueNet",
+    "ifrs-full:Revenue",
+  ],
+  gross_profit: ["us-gaap:GrossProfit"],
+  operating_income: ["us-gaap:OperatingIncomeLoss"],
+  net_income: ["us-gaap:NetIncomeLoss"],
+  operating_cash_flow: ["us-gaap:NetCashProvidedByUsedInOperatingActivities"],
+  capital_expenditures: ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"],
+  cash_and_cash_equivalents: ["us-gaap:CashAndCashEquivalentsAtCarryingValue"],
+  current_debt: ["us-gaap:LongTermDebtCurrent"],
+  short_term_borrowings: ["us-gaap:ShortTermBorrowings"],
+  noncurrent_debt: ["us-gaap:LongTermDebtNoncurrent"],
+  diluted_weighted_average_shares: [
+    "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+  ],
+};
+const instantMetrics = new Set([
+  "cash_and_cash_equivalents",
+  "current_debt",
+  "short_term_borrowings",
+  "noncurrent_debt",
+]);
+
+const normalized = (label: string) =>
+  label.trim().toLowerCase().replace(/\s+/g, " ");
+
+export function asmlMetricKey(metric: string) {
+  const key = metricKey(metric);
+  return key === "net_revenue" ? "revenue" : key;
+}
+
+function fiscalKey(label: string, periodEnd: string) {
+  const cadence = evidenceCadence(label);
+  if (cadence === "other") return `${periodEnd}:${normalized(label)}`;
+  const year = /\d{4}/.exec(label)?.[0];
+  const quarter = /Q[1-4]/i.exec(label)?.[0].toUpperCase();
+  return quarter ? `${year}-${quarter}` : `${year}-FY`;
+}
+
+function alignedSalesOutlook(
+  cadence: MetricHistoryCadence,
+  statements: CompanyFinancialStatements,
+  evidence: AsmlObservation[],
+): AsmlObservation[] {
+  const periodType = cadence === "annual" ? "ANNUAL" : "QUARTERLY";
+  if (cadence === "other" || statements.period_type !== periodType) return [];
+  const rows = statements.rows.filter(
+    (row) =>
+      row.metric === "REVENUE" &&
+      row.statement === "INCOME_STATEMENT" &&
+      row.currency === "EUR" &&
+      row.unit === "currency" &&
+      row.source_kind !== "REPORTED_ACTUAL",
+  );
+  // The canonical endpoint aligns forecast periods and gates availability.
+  // Group sales share a basis here; forecast EPS and FCF lack that guarantee.
+  return statementGroups({ ...statements, rows }).flatMap((group) =>
+    group.series.flatMap(({ kind, points }) => {
+      if (kind !== "consensus" && kind !== "research") return [];
+      return points.flatMap((point) => {
+        if (!point.selectedSourceId || !point.asOf || !point.source) return [];
+        const periodLabel = point.periodLabel.replace(
+          /^FY(\d{4})\s*·\s*(Q[1-4])$/,
+          "$2 $1",
+        );
+        if (
+          evidence.some(
+            (row) =>
+              chartable(row) &&
+              row.kind === kind &&
+              point.url &&
+              row.url === point.url &&
+              row.periodEnd === point.periodEnd &&
+              sameDecimal(chartValue(row).value, shiftDecimal(point.value, -6)),
+          )
+        )
+          return [];
+        const url =
+          point.url && /^https?:\/\//i.test(point.url) ? point.url : null;
+        return [
+          {
+            id: point.selectedSourceId,
+            metric: "revenue",
+            kind,
+            value: point.value,
+            unit: "EUR",
+            periodEnd: point.periodEnd,
+            periodLabel,
+            asOf: point.asOf,
+            publisher: point.source,
+            basis:
+              kind === "consensus"
+                ? "Aligned consolidated revenue consensus"
+                : ["Consolidated revenue", point.detail]
+                    .filter(Boolean)
+                    .join(" · "),
+            url,
+            locator: url ? null : (point.url ?? null),
+            flagged: false,
+          },
+        ];
+      });
+    }),
+  );
+}
+
+function canonicalActuals(
+  metric: string,
+  cadence: MetricHistoryCadence,
+  statements: CompanyFinancialStatements | undefined,
+  evidence: AsmlObservation[],
+): AsmlObservation[] {
+  const periodType = cadence === "annual" ? "ANNUAL" : "QUARTERLY";
+  if (
+    !Object.hasOwn(statementConcepts, metric) ||
+    !statements ||
+    cadence === "other" ||
+    statements.period_type !== periodType
+  )
+    return [];
+
+  const concepts = statementConcepts[metric];
+  const canonicalMetric =
+    metric === "short_term_borrowings" ? "CURRENT_DEBT" : metric.toUpperCase();
+  const observationPeriodType = instantMetrics.has(metric)
+    ? "INSTANT"
+    : periodType;
+  const statement =
+    observationPeriodType === "INSTANT"
+      ? "BALANCE_SHEET"
+      : metric === "operating_cash_flow" || metric === "capital_expenditures"
+        ? "CASH_FLOW_STATEMENT"
+        : "INCOME_STATEMENT";
+  const isShares = metric === "diluted_weighted_average_shares";
+  const canonicalUnit = isShares ? "shares" : "currency";
+  const currency = isShares ? null : "EUR";
+  const issuerActuals = evidence.filter(
+    (row) =>
+      row.kind === "actual" &&
+      /^ASML(?: Holding N\.V\.)?$/i.test(row.publisher) &&
+      chartable(row),
+  );
+  const periods = new Map(
+    statements.periods
+      .filter((p) => !p.is_forecast)
+      .map((p) => [p.period_end, p]),
+  );
+  const cells = new Map(
+    statements.rows.flatMap((row) =>
+      row.metric === canonicalMetric &&
+      row.statement === statement &&
+      row.source_kind === "REPORTED_ACTUAL" &&
+      row.currency === currency &&
+      row.unit === canonicalUnit
+        ? row.cells.flatMap((cell) =>
+            cell.status === "AVAILABLE" && cell.selected_source_id
+              ? [[cell.selected_source_id, cell] as const]
+              : [],
+          )
+        : [],
+    ),
+  );
+
+  return statements.reported_periods.flatMap((period) => {
+    const fact = period.selected_observation;
+    if (
+      period.metric !== canonicalMetric ||
+      period.statement !== statement ||
+      period.period_type !== observationPeriodType ||
+      period.currency !== currency ||
+      period.unit !== canonicalUnit ||
+      period.selection_status !== "AVAILABLE" ||
+      period.identity_issue ||
+      !fact ||
+      fact.company_id !== statements.company_id ||
+      fact.security_id !== null ||
+      fact.provider_id !== "sec_edgar" ||
+      fact.metric !== period.metric ||
+      fact.period_type !== period.period_type ||
+      fact.statement !== period.statement ||
+      fact.period_start !== period.period_start ||
+      (observationPeriodType !== "INSTANT" && !fact.period_start) ||
+      fact.unit !== period.unit ||
+      fact.currency !== period.currency ||
+      fact.data_quality !== "PASS"
+    )
+      return [];
+
+    const concept = `${fact.source_taxonomy}:${fact.source_concept}`;
+    const periodEnd = fact.period_end.slice(0, 10);
+    const cell = cells.get(fact.id);
+    const column = periods.get(periodEnd);
+    if (
+      !concepts.includes(concept) ||
+      !column ||
+      !cell ||
+      cell.period_end !== periodEnd ||
+      period.period_end.slice(0, 10) !== periodEnd ||
+      !sameDecimal(fact.value, cell.value) ||
+      !sameDecimal(fact.value, period.value) ||
+      issuerActuals.some(
+        (row) =>
+          row.periodEnd === periodEnd ||
+          fiscalKey(row.periodLabel, row.periodEnd) ===
+            fiscalKey(column.label, periodEnd),
+      )
+    )
+      return [];
+
+    return [
+      {
+        id: fact.id,
+        metric,
+        kind: "actual",
+        value: fact.value,
+        unit: isShares ? "shares" : "EUR",
+        periodEnd,
+        periodLabel: column.label,
+        asOf: fact.filed_at,
+        publisher: "SEC Company Facts",
+        basis:
+          fact.source_taxonomy === "ifrs-full"
+            ? "Consolidated IFRS"
+            : "Consolidated US GAAP",
+        url: fact.source_url,
+        locator: [concept, fact.accession_number].filter(Boolean).join(" · "),
+        flagged: false,
+      },
+    ];
+  });
+}
+
+function chartValue(row: AsmlObservation) {
+  if (row.metric === "diluted_eps" || row.metric === "adjusted_diluted_eps")
+    return { value: row.value, unit: "EUR per diluted share" };
+  if (["%", "percent"].includes(normalized(row.unit)))
+    return { value: row.value, unit: "%" };
+  const eur = /^EUR(?: (thousand|million|billion))?$/i.exec(row.unit.trim());
+  if (!eur) return { value: row.value, unit: row.unit.trim() };
+  const scale = eur[1]?.toLowerCase() as keyof typeof currencyScale | undefined;
+  return {
+    value: shiftDecimal(row.value, (scale ? currencyScale[scale] : 0) - 6),
+    unit: "EUR million",
+  };
+}
+
+function chartable(row: AsmlObservation) {
+  const basis = normalized(row.basis);
+  const unit = normalized(row.unit);
+  if (row.flagged) return false;
+  if (row.metric !== "revenue" && /\bifrs\b/.test(basis)) return false;
+  if (row.metric === "diluted_weighted_average_shares")
+    return unit === "shares";
+  if (Object.hasOwn(statementConcepts, row.metric)) {
+    if (!/^eur(?: (?:thousand|million|billion))?$/.test(unit)) return false;
+    if (/\b(segment|geograph\w*|product|regional|country)\b/.test(basis))
+      return false;
+  }
+  if (
+    row.metric === "free_cash_flow" &&
+    /\b(unspecified|unknown)\b/.test(basis)
+  )
+    return false;
+  if (row.metric === "diluted_eps") {
+    return (
+      (unit === "eur per diluted share" ||
+        (unit === "eur/share" && /\bdiluted\b/.test(basis))) &&
+      !/\b(adjusted|non-gaap|adr|depositary)\b/.test(basis)
+    );
+  }
+  if (row.metric === "adjusted_diluted_eps")
+    return unit === "eur per diluted share";
+  if (row.metric === "adjusted_eps") return unit === "eur per share";
+  return true;
+}
+
+function seriesBasis(row: AsmlObservation) {
+  const basis = normalized(row.basis);
+  if (row.kind === "consensus" && row.publisher === "FinKut") {
+    // FinKut records contributor count and range within the source basis.
+    // Those describe an individual snapshot rather than a measurement definition.
+    if (
+      row.metric === "revenue" &&
+      /^consolidated (?:sales|revenue) consensus(?:; \d+ analysts; range eur [\d.,-]+ billion; no per-share basis)?$/.test(
+        basis,
+      )
+    )
+      return "consolidated revenue consensus";
+    if (
+      row.metric === "adjusted_diluted_eps" &&
+      /^provider-defined eps consensus; \d+ analysts; range eur [\d.,-]+; diluted per-share basis$/.test(
+        basis,
+      )
+    )
+      return "provider-defined diluted eps consensus";
+  }
+  return basis;
+}
+
+function labelFor(row: AsmlObservation, distinguishBasis: boolean) {
+  const direction = /\b(low|high) end\b/i.exec(row.basis)?.[1];
+  const basis = /\b(US GAAP|IFRS)\b/i.exec(row.basis)?.[1];
+  const label = `${kindLabels[row.kind]} · ${row.publisher}`;
+  if (direction) return `${label} · ${direction.toLowerCase()}`;
+  if (distinguishBasis) return `${label} · ${basis ?? row.basis}`;
+  return label;
+}
+
+/** Use the latest comparable point in the chart and retain every source vintage for inspection. */
+export function asmlMetricData(
+  metric: string,
+  cadence: MetricHistoryCadence,
+  evidence: ModelInputEvidence[],
+  statements?: CompanyFinancialStatements,
+): {
+  observations: AsmlObservation[];
+  series: MetricHistorySeries[];
+  unit: string;
+} {
+  const key = asmlMetricKey(metric);
+  const rows = evidence
+    .filter(
+      (row) =>
+        asmlMetricKey(row.metric) === key &&
+        evidenceCadence(row.fiscal_period) === cadence,
+    )
+    .map((row): AsmlObservation => ({
+      id: row.id,
+      metric: key,
+      kind: kinds[row.kind],
+      value: row.value,
+      unit: row.unit,
+      periodEnd: row.period_end,
+      periodLabel: row.fiscal_period,
+      asOf: row.as_of,
+      publisher: row.publisher,
+      basis: row.basis,
+      url: row.source_url,
+      locator: row.locator,
+      flagged: /\bquarantin\w*\b/i.test(row.locator),
+    }));
+  const observations = [
+    ...rows,
+    ...canonicalActuals(key, cadence, statements, rows),
+    ...(key === "revenue" && statements
+      ? alignedSalesOutlook(cadence, statements, rows)
+      : []),
+  ].sort(
+    (a, b) =>
+      (b.asOf ?? "").localeCompare(a.asOf ?? "") ||
+      b.periodEnd.localeCompare(a.periodEnd) ||
+      kindOrder[a.kind] - kindOrder[b.kind] ||
+      a.id.localeCompare(b.id),
+  );
+  const eligible = observations
+    .filter(chartable)
+    .map((row) => ({ row, ...chartValue(row) }));
+  const unit =
+    (eligible.find(({ row }) => row.kind === "actual") ?? eligible[0])?.unit ??
+    "";
+
+  const groups = new Map<string, Map<string, typeof eligible>>();
+  for (const candidate of eligible) {
+    if (candidate.unit !== unit) continue;
+    const { row } = candidate;
+    const seriesId = JSON.stringify([
+      row.kind,
+      row.publisher,
+      seriesBasis(row),
+    ]);
+    const period = fiscalKey(row.periodLabel, row.periodEnd);
+    const series = groups.get(seriesId) ?? new Map<string, typeof eligible>();
+    const vintages = series.get(period) ?? [];
+    vintages.push(candidate);
+    series.set(period, vintages);
+    groups.set(seriesId, series);
+  }
+
+  const selected = [...groups].flatMap(([id, periods]) => {
+    const points = [...periods.values()].flatMap((vintages) => {
+      const { row, value } = vintages[0];
+      const latest = vintages.filter(
+        (candidate) => candidate.row.asOf === row.asOf,
+      );
+      if (
+        latest.some(
+          (item) =>
+            item.row.periodEnd !== row.periodEnd ||
+            !sameDecimal(item.value, value),
+        )
+      ) {
+        for (const conflict of latest) conflict.row.flagged = true;
+        return [];
+      }
+      return [
+        {
+          id: row.id,
+          periodEnd: row.periodEnd,
+          periodLabel: row.periodLabel,
+          value,
+          asOf: row.asOf,
+          source: row.publisher,
+        },
+      ];
+    });
+    if (!points.length) return [];
+    const row = periods.values().next().value![0].row;
+    return [{ id, row, points }];
+  });
+
+  const series = selected
+    .sort((a, b) => kindOrder[a.row.kind] - kindOrder[b.row.kind])
+    .map(({ id, row, points }): MetricHistorySeries => ({
+      id,
+      kind: row.kind,
+      label: labelFor(
+        row,
+        selected.some(
+          (item) =>
+            item.id !== id &&
+            item.row.kind === row.kind &&
+            item.row.publisher === row.publisher,
+        ),
+      ),
+      points: points.sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)),
+    }));
+
+  return { observations, series, unit };
+}

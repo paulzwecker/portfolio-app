@@ -1377,6 +1377,13 @@ class OperationalJobRequestRead(Contract):
     attempts: list[OperationalJobAttemptRead]
 
 
+class PortfolioMarketRefreshRead(Contract):
+    portfolio_id: UUID
+    available: bool
+    can_resume: bool
+    latest: OperationalJobRequestRead | None
+
+
 class CorporateActionRead(Contract):
     id: UUID
     listing_id: UUID

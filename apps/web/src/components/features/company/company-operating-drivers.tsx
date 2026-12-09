@@ -482,10 +482,12 @@ export function OperatingDriversPanel({
   context,
   evidence,
   companyId,
+  showCharts = true,
 }: {
   context: CompanyAgentContext;
   evidence?: ModelInputEvidence[];
   companyId?: string;
+  showCharts?: boolean;
 }) {
   const [metricChoice, setSelectedMetric] = useState("");
   const reviewSignals = useMemo(
@@ -651,7 +653,9 @@ export function OperatingDriversPanel({
       )}
       {displayed.map((metric) => {
         const periods = operatingMetricPeriods(context, metric.metric_id);
-        const { charts, omitted } = operatingMetricHistory(context, metric);
+        const { charts, omitted } = showCharts
+          ? operatingMetricHistory(context, metric)
+          : { charts: [], omitted: false };
         const sourced = published.byDefinition.get(metric.id) ?? [];
         const modeled = context.native_models.some((model) =>
           model.driver_projections.some(
@@ -686,6 +690,7 @@ export function OperatingDriversPanel({
                 <EvidenceMetricHistory
                   rows={sourced}
                   title="Published estimates and reported results"
+                  showChart={showCharts}
                 />
               )}
               {sourced.length > 0 && charts.length > 0 && (
@@ -879,9 +884,11 @@ function PublishedInputLinks({
 export function CompanyOperatingDriversWorkspace({
   companyId,
   observationId,
+  showCharts,
 }: {
   companyId: string;
   observationId?: string;
+  showCharts?: boolean;
 }) {
   const state = useResearch(
     `companies/${encodeURIComponent(companyId)}/agent-context`,
@@ -912,6 +919,7 @@ export function CompanyOperatingDriversWorkspace({
         context={state.data}
         evidence={evidence.data}
         companyId={companyId}
+        showCharts={showCharts}
       />
       {evidence.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
