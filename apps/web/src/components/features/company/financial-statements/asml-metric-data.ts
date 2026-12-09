@@ -1,5 +1,6 @@
 import type {
   CompanyFinancialStatements,
+  DcfScenario,
   ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { sameDecimal, shiftDecimal } from "@/lib/model-decimal";
@@ -26,6 +27,7 @@ export type AsmlObservation = {
   revisionId?: string;
   exclusionReason?: string;
   modelHref?: string;
+  modelScenario?: DcfScenario;
 };
 
 const kinds: Record<ModelInputEvidence["kind"], AsmlObservation["kind"]> = {

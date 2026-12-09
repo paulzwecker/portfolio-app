@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
-import { contractModel } from "./fixtures/accepted-model";
+import { contractModel, contractScenarioIds } from "./fixtures/accepted-model";
 
 async function setupFinancials(page: Page, asml = false) {
   const companyId = "c0000000-0000-4000-8000-000000000000";
@@ -104,7 +104,11 @@ async function setupFinancials(page: Page, asml = false) {
                   revenue:
                     point.revenue === null
                       ? null
-                      : String(35 + point.forecast_year),
+                      : String(
+                          32 +
+                            3 * contractScenarioIds.indexOf(point.scenario_id) +
+                            point.forecast_year,
+                        ),
                 }),
               ),
             },
@@ -230,7 +234,7 @@ test("Financials compares reported figures with cited consensus for the same fis
   await expect(gap).toBeVisible();
 });
 
-test("ASML model years remain separate until the investor chooses a fiscal alignment", async ({
+test("ASML shows the three accepted scenarios with annual sales evidence", async ({
   page,
 }) => {
   const { companyId, rows, common } = await setupFinancials(page, true);
@@ -246,73 +250,111 @@ test("ASML model years remain separate until the investor chooses a fiscal align
     period_end: "2025-12-31",
     value: "32700",
   };
-  rows.push(reported, {
+  const future = {
     ...reported,
-    kind: "ANALYST_CONSENSUS",
-    publisher: "Provider A",
-    basis: "Consolidated sales consensus",
-    id: "fy26-consensus",
     fiscal_period: "FY2026",
     period_end: "2026-12-31",
-    value: "37000",
-  });
-  await page.goto(
-    `/company/${companyId}?view=financials&metric=revenue&metricPeriod=annual`,
+  };
+  rows.push(
+    reported,
+    {
+      ...reported,
+      id: "q4-net-sales",
+      fiscal_period: "Q4 2025",
+      value: "9800",
+    },
+    {
+      ...future,
+      kind: "ANALYST_CONSENSUS",
+      publisher: "Provider A",
+      basis: "Consolidated sales consensus",
+      id: "fy26-consensus",
+      value: "37000",
+    },
+    {
+      ...future,
+      kind: "MANAGEMENT_GUIDANCE",
+      basis: "Consolidated sales guidance",
+      id: "fy26-guidance",
+      value: "38000",
+    },
   );
+  await page.goto(`/company/${companyId}?view=financials`);
   const financials = page.getByRole("tabpanel", { name: "Financials" });
   const comparison = financials.getByRole("region", {
     name: "Fiscal-period comparisons",
   });
-  const modelRow = comparison.getByRole("rowheader", {
-    name: "Model · assumed calendar",
+  const chart = comparison.getByRole("figure", { name: "Net sales" });
+  const legend = chart.getByRole("list", { name: "Chart legend" });
+  const anchor = financials.getByRole("combobox", {
+    name: "Model Year 1",
+    exact: true,
   });
+  await expect(anchor).toHaveValue("2026");
+  await expect(anchor.locator("option:checked")).toHaveText("FY2026");
+  await expect(legend.getByText("Reported", { exact: true })).toBeVisible();
+  await expect(legend.getByText("Management guidance")).toBeVisible();
+  await expect(legend.getByText("Analyst consensus")).toBeVisible();
   await expect(
-    comparison.getByRole("figure", { name: "Net sales" }),
-  ).toBeVisible();
-  await expect(modelRow).toHaveCount(0);
+    financials.getByRole("button", { name: "Model years", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    financials.getByRole("button", { name: "Compare accepted model" }),
+  ).toHaveCount(0);
 
-  await financials
-    .getByRole("button", { name: "Model years", exact: true })
-    .click();
-  const modelChart = financials.getByRole("slider", {
-    name: /inspect modeled net sales by year/i,
+  const modelRow = comparison.getByRole("row").filter({
+    has: page.getByRole("rowheader", { name: "Model", exact: true }),
   });
-  await expect(modelChart).toHaveAttribute(
+  for (const [scenario, value] of [
+    ["Bear", 33],
+    ["Base", 36],
+    ["Bull", 39],
+  ] as const) {
+    await expect(legend.getByText(`Model · ${scenario}`)).toBeVisible();
+    await expect(
+      modelRow.getByRole("button", {
+        name: new RegExp(`FY2026, Model · ${scenario} ${value} EUR bn`),
+      }),
+    ).toBeVisible();
+  }
+  const cursor = chart.getByRole("slider");
+  await cursor.press("ArrowRight");
+  await expect(cursor).toHaveAttribute(
     "aria-valuetext",
-    /^Year 1, 36 EUR bn$/,
+    /FY2026.*Model · Bear.*Model · Base.*Model · Bull/,
   );
-  await expect(
-    financials.getByText(
-      "Accepted model years. This revision has no issuer fiscal-year mapping.",
-    ),
-  ).toBeVisible();
-  await financials
-    .getByRole("button", { name: "Fiscal periods", exact: true })
-    .click();
-
-  await financials
-    .getByRole("button", { name: "Compare accepted model" })
-    .click();
-  const anchor = financials.getByLabel("Assume model Year 1 is");
-  await expect(anchor).toHaveValue("");
-  await expect(modelRow).toHaveCount(0);
-  await anchor.selectOption("2026");
-  await expect(
-    comparison.getByRole("list", { name: "Chart legend" }),
-  ).toContainText("Model · Base · assumed calendar");
-  await expect(modelRow).toBeVisible();
-  await comparison
-    .getByRole("button", {
-      name: /FY2026, Model · Base · assumed calendar 36 EUR bn/,
-    })
+  await modelRow
+    .getByRole("button", { name: /FY2026, Model · Bull 39 EUR bn/ })
     .click();
   const dialog = page.getByRole("dialog", { name: /FY2026 sources/ });
   await expect(
-    dialog.getByText(/Revision 1 · BASE · model year 1/),
+    dialog.getByText(/Revision 1 · BULL · model year 1/),
   ).toBeVisible();
+  const href = await dialog
+    .getByRole("row", { name: /Revision 1 · BULL · model year 1/ })
+    .getByRole("link", { name: "Test this assumption" })
+    .getAttribute("href");
+  expect(
+    Object.fromEntries(new URL(href ?? "", page.url()).searchParams),
+  ).toMatchObject({
+    listing: "c0000000-0000-4000-8000-000000000003",
+    model: contractModel.id,
+    assumptionRevision: contractModel.current_revision_id,
+    assumptionScenario: "BULL",
+    assumptionYear: "1",
+    assumptionField: "revenue_growth",
+  });
+  await dialog.getByRole("button", { name: "Close details" }).click();
+
+  await financials
+    .getByRole("combobox", { name: "Periods", exact: true })
+    .selectOption("quarterly");
+  await expect(chart).toBeVisible();
   await expect(
-    dialog.getByRole("link", { name: "Test this assumption" }),
-  ).toHaveAttribute("href", /assumptionYear=1&assumptionField=revenue_growth/);
+    comparison.getByRole("columnheader", { name: "Q4 2025" }),
+  ).toBeVisible();
+  await expect(modelRow).toHaveCount(0);
+  await expect(anchor).toHaveCount(0);
 });
 
 test("Financials keeps the linked model revision across metric selection and browser history", async ({
@@ -722,7 +764,9 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
       value: "47.8",
     },
   );
-  await page.goto(`/company/${companyId}?view=financials`);
+  await page.goto(
+    `/company/${companyId}?view=financials&metricPeriod=quarterly`,
+  );
   const financials = page.getByRole("tabpanel", { name: "Financials" });
   const noOverflow = () =>
     expect
@@ -852,7 +896,11 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await expect(metric).toHaveValue("revenue");
   const cadence = financials.getByRole("combobox", { name: "Periods" });
   await cadence.selectOption("annual");
-  await expect(page).toHaveURL(/metric=revenue&metricPeriod=annual/);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("metric") === "revenue" &&
+      url.searchParams.get("metricPeriod") === "annual",
+  );
   await page.goBack();
   await expect(cadence).toHaveValue("quarterly");
   await page.goForward();

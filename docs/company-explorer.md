@@ -58,14 +58,16 @@ available. Reference controls below the matrix open statement tables,
 driver review and filings directly in the same view.
 Operating KPIs review links open their review controls inside Financials.
 
-For the selected ASML listing and accepted revision, **Model years** shows
-the chosen scenario's available DCF projections and annual assumptions.
-The model stores ordinal years. Comparable annual net sales, operating
-income and operating margin can join the fiscal chart after the investor
-chooses the fiscal year for Model Year 1. This exploratory placement stays
-labeled in the chart and source inspector. It does not create an accepted
-calendar mapping. Quarterly results, guidance and other measurement bases
-retain their original scope.
+For the selected ASML listing and accepted revision, the chart displays Bear,
+Base and Bull projections alongside comparable annual net sales, operating
+income and operating margin. All three scenarios share a model color, with
+different line styles and labeled values in the model row of the fiscal-period
+table. The revision stores numbered model years. The display assumes **Model
+Year 1** follows the latest comparable annual net sales period available when
+the revision took effect. That year anchors all comparable model metrics. The
+investor can adjust it in Financials. The chart and source inspector label the
+assumed alignment, which applies only to the comparison. Quarterly results and
+other measurement bases retain their original scope.
 
 The company decision brief puts eligible reviews, current and target weight,
 and the selected listing's modeled return ahead of supporting charts on

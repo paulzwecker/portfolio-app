@@ -12,6 +12,7 @@ import {
 import {
   asmlCalendarEligibility,
   asmlFiscalModelSeries,
+  asmlModelReferenceYear,
 } from "./use-asml-calendar-overlay";
 
 const model = {
@@ -52,6 +53,12 @@ const model = {
         scenario: "BEAR",
         years: [],
       },
+      {
+        id: "bull",
+        revision_id: "accepted",
+        scenario: "BULL",
+        years: [],
+      },
     ],
     projections: [
       {
@@ -73,6 +80,11 @@ const model = {
         revenue: "49.6",
         ebit: "14.1",
         unlevered_free_cash_flow: "10.2",
+      },
+      {
+        scenario_id: "bull",
+        forecast_year: 1,
+        revenue: "51.2",
       },
       {
         scenario_id: "base",
@@ -146,7 +158,19 @@ describe("ASML accepted model projection", () => {
     expect(asmlModelMetricSupported("gross_margin")).toBe(false);
   });
 
-  it("adds a distinctly identified annual line only at an explicitly chosen fiscal alignment", () => {
+  it("keeps the forecast calendar fixed when a newer annual result arrives", () => {
+    const later = {
+      ...actual,
+      id: "issuer-revenue-fy2026",
+      as_of: "2027-01-27",
+      period_end: "2026-12-31",
+      fiscal_period: "FY2026",
+    };
+    expect(asmlModelReferenceYear([later, actual], model)).toBe(2025);
+    expect(asmlModelReferenceYear([later], model)).toBeNull();
+  });
+
+  it("adds three distinct annual case lines at the same fiscal alignment", () => {
     const data = asmlMetricData("revenue", "annual", [actual]);
     expect(asmlCalendarEligibility(data, "revenue", "annual")).toBe(2025);
     expect(asmlCalendarEligibility(data, "revenue", "quarterly")).toBeNull();
@@ -159,30 +183,40 @@ describe("ASML accepted model projection", () => {
         "annual",
       ),
     ).toBeNull();
-    const href = ({ year }: { year: number }) => `/company/asml?year=${year}`;
+    const href = ({ scenario, year }: { scenario: string; year: number }) =>
+      `/company/asml?scenario=${scenario}&year=${year}`;
     expect(
-      asmlFiscalModelSeries(data, model, "revenue", "BASE", 2024, href),
+      asmlFiscalModelSeries(data, model, "revenue", 2025, 2024, href),
     ).toBe(data);
     const aligned = asmlFiscalModelSeries(
       data,
       model,
       "revenue",
-      "BASE",
+      2025,
       2026,
       href,
     );
     expect(aligned.series[0]).toBe(data.series[0]);
-    expect(aligned.series[1]).toMatchObject({
-      label: "Model · Base · assumed calendar",
+    expect(
+      aligned.series.slice(1).map((line) => [line.label, line.points[0].value]),
+    ).toEqual([
+      ["Model · Bear", "35000"],
+      ["Model · Base", "44100"],
+      ["Model · Bull", "51200"],
+    ]);
+    expect(aligned.series[2]).toMatchObject({
       kind: "model",
+      modelScenario: "BASE",
       points: [
         { periodLabel: "FY2026", periodEnd: "2026-12-31", value: "44100" },
         { periodLabel: "FY2027", periodEnd: "2027-12-31", value: "49600" },
       ],
     });
-    expect(aligned.observations[1]).toMatchObject({
+    expect(
+      aligned.observations.find((row) => row.modelScenario === "BULL"),
+    ).toMatchObject({
       basis: "DCF revenue · assumed Year 1 = FY2026",
-      modelHref: "/company/asml?year=1",
+      modelHref: "/company/asml?scenario=BULL&year=1",
       revisionId: "accepted",
       unit: "EUR bn",
     });

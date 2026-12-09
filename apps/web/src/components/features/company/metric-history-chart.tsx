@@ -5,6 +5,7 @@ import { ChartContainer } from "@/components/app/chart-container";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import { dateOnly, quantity } from "@/lib/display";
+import type { DcfScenario } from "@/lib/domain-contracts";
 
 export type MetricHistoryPoint = {
   id: string;
@@ -23,6 +24,7 @@ export type MetricHistorySeries = {
   label: string;
   kind: MetricHistoryKind;
   points: MetricHistoryPoint[];
+  modelScenario?: DcfScenario;
 };
 const seriesStyles: Record<
   MetricHistoryKind,
@@ -35,6 +37,14 @@ const seriesStyles: Record<
   model: { color: "var(--chart-5)", dash: "9 4" },
   research: { color: "var(--chart-4)", dash: "2 5" },
 };
+const modelCaseDashes = { BEAR: "3 4", BASE: undefined, BULL: "11 4" };
+
+function seriesDash(line: Pick<MetricHistorySeries, "kind" | "modelScenario">) {
+  return line.modelScenario
+    ? modelCaseDashes[line.modelScenario]
+    : seriesStyles[line.kind].dash;
+}
+
 const kindLabels: Record<MetricHistoryKind, string> = {
   actual: "Reported",
   guidance: "Management guidance",
@@ -240,17 +250,13 @@ export function MetricHistoryChart({
     Math.max(Math.abs(high), Math.abs(low)) >= 1000
       ? 1000
       : 1);
-  const legend = periodSelection
-    ? [...new Set(validSeries.map((line) => line.kind))].map((kind) => ({
-        id: kind,
-        kind,
-        label:
-          kind === "model" &&
-          validSeries.filter((line) => line.kind === kind).length === 1
-            ? validSeries.find((line) => line.kind === kind)!.label
-            : kindLabels[kind],
-      }))
-    : validSeries;
+  const labeledKinds = new Set<MetricHistoryKind>();
+  const legend = validSeries.flatMap((line) => {
+    if (!periodSelection || line.modelScenario) return [line];
+    if (labeledKinds.has(line.kind)) return [];
+    labeledKinds.add(line.kind);
+    return [{ ...line, label: kindLabels[line.kind] }];
+  });
   function inspect(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width) return;
@@ -286,8 +292,8 @@ export function MetricHistoryChart({
                       y1="5"
                       y2="5"
                       stroke={seriesStyles[line.kind].color}
-                      strokeWidth="2.5"
-                      strokeDasharray={seriesStyles[line.kind].dash}
+                      strokeWidth={line.modelScenario === "BASE" ? 3 : 2.5}
+                      strokeDasharray={seriesDash(line)}
                     />
                   </svg>
                   {line.label}
@@ -447,9 +453,9 @@ export function MetricHistoryChart({
                           .join(" ")}
                         fill="none"
                         stroke={seriesStyles[line.kind].color}
-                        strokeWidth="2.5"
+                        strokeWidth={line.modelScenario === "BASE" ? 3 : 2.5}
                         strokeLinejoin="round"
-                        strokeDasharray={seriesStyles[line.kind].dash}
+                        strokeDasharray={seriesDash(line)}
                       />
                     ))}
                   {line.points.map((point) => (
