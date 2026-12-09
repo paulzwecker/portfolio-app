@@ -373,6 +373,15 @@ export async function modelExplorerFixture(page: Page) {
           current_revision_id: model.current_revision_id,
           current_revision_number: 1,
           model_currency: model.model_currency,
+          ...(posted.required_return === undefined
+            ? {}
+            : {
+                entry_price: {
+                  required_return: posted.required_return,
+                  weighted_entry_price: changed ? "22.5" : "21",
+                  unavailable_reason: null,
+                },
+              }),
           outputs: proposed,
           projections: projections.map((point) => {
             const scenario = scenarios.find(

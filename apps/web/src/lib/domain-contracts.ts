@@ -3830,6 +3830,12 @@ export function isFinancialModelCalculationPreview(
     v.outputs.model_currency !== v.model_currency ||
     !isReturnMethodology(v.outputs.return_methodology) ||
     !isFinancialModelOutputShape(v.outputs) ||
+    (v.entry_price != null &&
+      (!isRecord(v.entry_price) ||
+        !decimal(v.entry_price.required_return) ||
+        Number(v.entry_price.required_return) >= 1 ||
+        !nullableDecimal(v.entry_price.weighted_entry_price) ||
+        !nullableString(v.entry_price.unavailable_reason))) ||
     !Array.isArray(v.projections) ||
     !v.projections.every(isDcfProjectionCalculationPreview) ||
     v.projections.length !== 30

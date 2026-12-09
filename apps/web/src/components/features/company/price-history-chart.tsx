@@ -19,12 +19,14 @@ export function PriceHistoryChart({
   native = false,
   label,
   fairValue,
+  entryThreshold,
 }: {
   market: ListingMarketData;
   observations: ListingMarketData["history"];
   native?: boolean;
   label?: string;
   fairValue?: PriceFairValueOverlay;
+  entryThreshold?: { amount: string; basis: string };
 }) {
   const { containerRef, width } = useChartWidth();
   const fillId = useId();
@@ -94,6 +96,8 @@ export function PriceHistoryChart({
 
   const start = ordered[0].time;
   const lastClose = available[available.length - 1];
+  const threshold =
+    lastClose.item.id === market.latest?.id ? entryThreshold : undefined;
   const end = Math.max(
     ordered[ordered.length - 1].time,
     fairValue?.referenceTime ?? -Infinity,
@@ -107,6 +111,7 @@ export function PriceHistoryChart({
     ...available.map((point) => point.value!),
     ...modelSegments.map((point) => point.value),
     ...(showMarker ? [Number(marker.weightedFairValue)] : []),
+    ...(threshold ? [Number(threshold.amount)] : []),
   ]);
   const height = 230,
     left = 58,
@@ -252,6 +257,21 @@ export function PriceHistoryChart({
             )}
           </div>
         )}
+        {threshold && (
+          <div>
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className="size-0 border-x-[4px] border-b-[7px] border-x-transparent border-b-chart-3"
+              />
+              Price at model hurdle
+            </dt>
+            <dd className="text-2xl font-semibold tracking-tight tabular-nums">
+              {formatPrice(threshold.amount, currency)}
+            </dd>
+            <dd className="text-xs text-muted-foreground">{threshold.basis}</dd>
+          </div>
+        )}
       </dl>
       {marker && modelSegments.length > 0 && (
         <p className="mb-1 inline-flex items-center gap-2 text-xs text-muted-foreground">
@@ -384,6 +404,16 @@ export function PriceHistoryChart({
             fill="var(--chart-2)"
             stroke="var(--card)"
             transform={`rotate(45 ${x(marker.at)} ${y(Number(marker.weightedFairValue))})`}
+          />
+        )}
+        {threshold && (
+          <path
+            data-series="current-entry-ceiling"
+            aria-hidden="true"
+            transform={`translate(${x(lastClose.time)},${y(Number(threshold.amount))})`}
+            d="M0,-5 L5,4 L-5,4 Z"
+            fill="var(--chart-3)"
+            stroke="var(--card)"
           />
         )}
         <line

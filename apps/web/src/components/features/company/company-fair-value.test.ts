@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type {
   CompanyExpectedReturnHistory,
   CorporateAction,
@@ -10,6 +12,7 @@ import {
   fairValueAt,
   fairValueModels,
 } from "./company-fair-value";
+import { PriceHistoryChart } from "./price-history-chart";
 
 const listing = {
   id: "receipt",
@@ -134,6 +137,47 @@ function action(effective: string, kind = "STOCK_SPLIT"): CorporateAction {
   };
 }
 describe("accepted fair value for the selected listing", () => {
+  it("plots the entry ceiling at the latest matching close only", () => {
+    const observations = [
+      {
+        id: "earlier",
+        market_date: first,
+        split_adjusted_close: "90",
+        currency: "USD",
+      },
+      {
+        id: "latest",
+        market_date: second,
+        split_adjusted_close: "94",
+        currency: "USD",
+      },
+    ] as ListingMarketData["history"];
+    const market = {
+      listing,
+      latest: observations[1],
+      analytics: {},
+    } as ListingMarketData;
+    const entryThreshold = {
+      amount: "100",
+      basis: "15% equity IRR · revision 2",
+    };
+    const render = (rows: ListingMarketData["history"]) =>
+      renderToStaticMarkup(
+        createElement(PriceHistoryChart, {
+          market,
+          observations: rows,
+          entryThreshold,
+        }),
+      );
+    expect(render(observations)).toContain(
+      'data-series="current-entry-ceiling"',
+    );
+    expect(render(observations)).toContain(entryThreshold.basis);
+    expect(render(observations)).toContain("Price at model hurdle");
+    expect(render(observations.slice(0, 1))).not.toContain(
+      'data-series="current-entry-ceiling"',
+    );
+  });
   it("retains a documented model value per ADR on a matching captured price basis", () => {
     const data = history(
       point(1, first, second),

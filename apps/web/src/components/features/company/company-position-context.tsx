@@ -1,52 +1,36 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type {
+  AttentionEvent,
+  AttentionFeed,
   CompanyDetail,
   CompanyExecutionPace,
   CompanyExpectedReturnHistory,
   CurrentNativeModelCalculation,
 } from "@/lib/domain-contracts";
-import {
-  allocationKind,
-  allocationLabels,
-} from "@/components/features/portfolio/allocation-review";
 import { dateOnly, formatPercent } from "@/lib/display";
 import { gapSize } from "@/components/features/decisions/allocation-gap-chart";
-import { executionPaceLabel } from "@/components/execution-pace";
+import { executionReviewPaceLabel } from "@/lib/execution-review";
+import { formatPrice } from "./company-formatters";
 
-function describePosition(detail: CompanyDetail) {
-  const context = detail.portfolio_context;
-  const held = detail.positions.some(
-    (p) => p.quantity !== null && Number(p.quantity) > 0,
-  );
-  const complete = detail.holding_snapshot?.completeness === "COMPLETE";
-  const target = detail.target_revision_id ? detail.target_weight : null;
-  if (!complete) return { held, target, label: "Holdings need confirmation" };
-  if (!held)
-    return {
-      held,
-      target,
-      label:
-        target !== null && Number(target) > 0
-          ? "Target without a holding"
-          : "No current position",
-    };
-  if (target === null)
-    return { held, target, label: "Position target needs review" };
-  const kind = allocationKind({
-    actual:
-      context?.allocation_status === "VALUED" ? context.current_weight : null,
-    target,
-    gap: context?.allocation_gap ?? null,
-  });
-  return { held, target, label: allocationLabels[kind] };
-}
+type ReturnContext = {
+  value: string;
+  note?: string;
+  calculation?: CurrentNativeModelCalculation;
+};
 
 function returnContext(
   models: CurrentNativeModelCalculation[],
   listing: CompanyDetail["listings"][number] | undefined,
-) {
+  modelId?: string | null,
+): ReturnContext {
   const matches = listing
-    ? models.filter((model) => model.market_price.listing_id === listing.id)
+    ? models.filter(
+        (model) =>
+          model.market_price.listing_id === listing.id &&
+          (!modelId || model.model_id === modelId),
+      )
     : [];
   if (matches.length > 1)
     return {
@@ -61,6 +45,9 @@ function returnContext(
   const { outputs, market_price: quote, model_name } = matches[0];
   const source = [
     model_name,
+    quote.quote !== null
+      ? formatPrice(quote.quote, quote.quote_currency)
+      : null,
     quote.effective_at ? dateOnly(quote.effective_at) : null,
   ]
     .filter(Boolean)
@@ -89,6 +76,7 @@ function returnContext(
     return {
       value: "Reviewed equity return",
       note: "Inspect the dated return and its assumptions in Valuation.",
+      calculation: matches[0],
     };
   if (outputs.expected_cash_flow_irr === null)
     return {
@@ -115,97 +103,301 @@ function returnContext(
   return {
     value,
     note: comparableHurdle ? `${comparison} · ${source}` : source,
+    calculation: matches[0],
   };
+}
+
+type Brief = {
+  title: string;
+  reason: string;
+  action: string;
+  href: string;
+  tone?: "warning" | "accent";
+};
+
+function reviewBrief(
+  event: AttentionEvent,
+  companyId: string,
+  researchHref: string,
+  financialsHref: string,
+  valuationHref: string,
+): Brief {
+  const companyPath = `/company/${encodeURIComponent(companyId)}`;
+  const specificTarget =
+    event.href &&
+    (event.href.startsWith(`${companyPath}?`) ||
+      event.href.startsWith(`${companyPath}#`) ||
+      (event.event_type === "RESEARCH_PROPOSAL" &&
+        event.href === "/model-sync"))
+      ? event.href
+      : null;
+  const modelEvent = [
+    "MODEL_REVISION",
+    "MODEL_OUTPUT_IMPORT",
+    "EXPECTED_IRR_CHANGE",
+  ].includes(event.event_type);
+  return {
+    title:
+      event.event_type === "DATA_QUALITY"
+        ? "Data needs review"
+        : "Review new evidence",
+    reason: event.effective_at
+      ? `${event.title} · ${dateOnly(event.effective_at)}`
+      : event.title,
+    action: modelEvent ? "Review model" : "Review evidence",
+    href:
+      specificTarget ??
+      (modelEvent
+        ? valuationHref
+        : event.event_type === "CONSENSUS_REVISION"
+          ? financialsHref
+          : researchHref),
+    tone: "warning",
+  };
+}
+
+function weightWidth(value: string, maximum: number) {
+  return `${maximum > 0 ? (Number(value) / maximum) * 100 : 0}%`;
 }
 
 export function CompanyPositionContext({
   detail,
   listingId,
+  modelId,
+  latestPriceObservationId,
   history,
   historyError,
   execution,
+  attention,
+  attentionError,
   researchHref,
+  financialsHref = researchHref,
   valuationHref,
 }: {
   detail: CompanyDetail;
   listingId: string;
+  modelId?: string | null;
+  latestPriceObservationId?: string | null;
   history?: CompanyExpectedReturnHistory;
   historyError?: string;
   execution?: CompanyExecutionPace;
+  attention?: AttentionFeed;
+  attentionError?: string;
   researchHref: string;
+  financialsHref?: string;
   valuationHref: string;
 }) {
-  const { held, target, label } = describePosition(detail);
+  const held = detail.positions.some(
+    (position) => position.quantity !== null && Number(position.quantity) > 0,
+  );
+  const complete = detail.holding_snapshot?.completeness === "COMPLETE";
+  const target = detail.target_revision_id ? detail.target_weight : null;
   const context = detail.portfolio_context;
   const listing = detail.listings.find((item) => item.id === listingId);
-  const result =
+  const result: ReturnContext =
     history?.company_id === detail.company.id
-      ? returnContext(history.current_calculations ?? [], listing)
+      ? returnContext(history.current_calculations ?? [], listing, modelId)
       : {
           value: historyError || history ? "Return unavailable" : "Loading…",
           note: undefined,
         };
   const entry = execution?.current;
-  const timing =
+  const decision = entry?.decision;
+  const snapshot = decision?.input_snapshot;
+  const matchesPosition =
     entry?.run.portfolio_id === detail.portfolio?.id &&
-    entry?.decision.company_id === detail.company.id
-      ? entry
-      : undefined;
-  const priorTimingBasis =
-    timing &&
-    (timing.decision.holding_snapshot_id !== detail.holding_snapshot?.id ||
-      timing.decision.target_revision_id !== detail.target_revision_id);
-  const comparableWeight =
-    detail.holding_snapshot?.completeness === "COMPLETE" &&
-    context?.allocation_status === "VALUED" &&
-    context.current_weight !== null;
+    decision?.company_id === detail.company.id &&
+    decision?.holding_snapshot_id === detail.holding_snapshot?.id &&
+    decision?.target_revision_id === detail.target_revision_id;
+  const calculation = result.calculation;
+  const matchedPace =
+    matchesPosition &&
+    calculation?.market_price.observation_id &&
+    latestPriceObservationId === calculation.market_price.observation_id &&
+    decision?.model_revision_id === calculation.revision_id &&
+    decision?.price_observation_id ===
+      calculation.market_price.observation_id &&
+    snapshot?.valuation_listing_id === listingId &&
+    snapshot?.holdings_freshness === "FRESH" &&
+    snapshot?.price_freshness === "FRESH" &&
+    decision?.decision_status === "AVAILABLE"
+      ? decision.pace
+      : null;
+  const staleHoldings =
+    matchesPosition && snapshot?.holdings_freshness === "STALE";
+  const actual =
+    complete && !staleHoldings && context?.allocation_status === "VALUED"
+      ? context.current_weight
+      : null;
+  const gap =
+    actual !== null && target !== null ? context?.allocation_gap : null;
+  const maximum = Math.max(Number(actual ?? 0), Number(target ?? 0));
   const decisionsHref =
     detail.portfolio && held
       ? `/portfolio/${encodeURIComponent(detail.portfolio.id)}/decisions?company=${encodeURIComponent(detail.company.id)}`
       : "/portfolio#portfolio-allocation";
+  const review = attention?.events
+    .filter(
+      (event) =>
+        event.company_id === detail.company.id && event.status === "REVIEW",
+    )
+    .reduce<AttentionEvent | null>((best, event) => {
+      const priority = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      return !best || priority[event.severity] < priority[best.severity]
+        ? event
+        : best;
+    }, null);
+  let brief: Brief;
+  if (review) {
+    brief = reviewBrief(
+      review,
+      detail.company.id,
+      researchHref,
+      financialsHref,
+      valuationHref,
+    );
+  } else if (!complete || (held && actual === null)) {
+    brief = {
+      title:
+        complete && !staleHoldings
+          ? "Weight unavailable"
+          : "Holdings need confirmation",
+      reason: !complete
+        ? "The latest holdings snapshot is incomplete or unavailable."
+        : staleHoldings
+          ? "The recorded execution review flagged stale holdings."
+          : "This position needs current price and FX coverage before its weight can be compared.",
+      action: "Check holdings",
+      href: "/portfolio#portfolio-holdings",
+      tone: "warning",
+    };
+  } else if (attentionError) {
+    brief = {
+      title: "Attention data unavailable",
+      reason: "The latest company alerts could not be checked.",
+      action: "Open attention feed",
+      href: "/attention",
+      tone: "warning",
+    };
+  } else if (!attention || (!history && !historyError)) {
+    brief = {
+      title: "Checking the latest context",
+      reason: "Loading company alerts and valuation coverage.",
+      action: "Inspect valuation",
+      href: valuationHref,
+    };
+  } else if (held && target === null) {
+    brief = {
+      title: "Set an allocation target",
+      reason: "This holding has no accepted strategic target.",
+      action: "Review allocation",
+      href: decisionsHref,
+      tone: "warning",
+    };
+  } else if (!calculation) {
+    brief = {
+      title: "Valuation needs review",
+      reason:
+        result.note ??
+        "Current model coverage is unavailable for this listing.",
+      action: "Inspect valuation",
+      href: valuationHref,
+      tone: "warning",
+    };
+  } else if (!held) {
+    brief = {
+      title:
+        detail.company.lifecycle === "WATCHLIST"
+          ? "On the watchlist"
+          : "No current position",
+      reason: "Follow the current quote and modeled return for this listing.",
+      action: "Inspect valuation",
+      href: valuationHref,
+    };
+  } else if (matchedPace && decision && entry) {
+    const pace = executionReviewPaceLabel(matchedPace);
+    brief = {
+      title:
+        matchedPace === "WAIT_LIMIT"
+          ? "Watch entry price"
+          : pace === pace.toUpperCase()
+            ? pace.charAt(0) + pace.slice(1).toLowerCase()
+            : pace,
+      reason: decision.reason,
+      action: "Review portfolio decision",
+      href: decisionsHref,
+      tone: "accent",
+    };
+  } else {
+    brief = {
+      title: "Execution needs review",
+      reason: entry
+        ? "Check the saved review against the current holdings, target and quote."
+        : "No execution review has been recorded for this position.",
+      action: "Review portfolio decision",
+      href: decisionsHref,
+      tone: "warning",
+    };
+  }
   return (
-    <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">
-          {detail.portfolio?.name ?? "Portfolio position"}
-          {detail.holding_snapshot?.effective_at
-            ? " · Holdings as of " +
-              dateOnly(detail.holding_snapshot.effective_at)
-            : ""}
+    <div className="min-w-0 space-y-3 rounded-xl border bg-card p-3.5 sm:p-5">
+      <div aria-live="polite">
+        <h3
+          className={`text-base font-semibold tracking-tight sm:text-lg ${brief.tone === "warning" ? "text-warning" : brief.tone === "accent" ? "text-primary" : ""}`}
+        >
+          {brief.title}
+        </h3>
+        <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">
+          {brief.reason}
         </p>
-        <h3 className="mt-1 text-lg font-semibold tracking-tight">{label}</h3>
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y py-3 md:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-y py-2.5">
         <div>
           <dt className="text-xs text-muted-foreground">Portfolio weight</dt>
           <dd className="mt-1 font-semibold tabular-nums">
-            {context?.current_weight != null
-              ? formatPercent(context.current_weight, 2)
-              : held
-                ? "Held · unvalued"
-                : "Unavailable"}
+            {actual !== null
+              ? formatPercent(actual, 2)
+              : staleHoldings
+                ? "Holdings stale"
+                : held
+                  ? "Held · unvalued"
+                  : "Unavailable"}
           </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Accepted target</dt>
           <dd className="mt-1 font-semibold tabular-nums">
-            {target !== null
-              ? formatPercent(target, 2)
-              : "No strategic target recorded"}
+            {target !== null ? formatPercent(target, 2) : "Not set"}
           </dd>
-          {target !== null &&
-            comparableWeight &&
-            context.allocation_gap !== null &&
-            Number(context.allocation_gap) !== 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {gapSize(context.allocation_gap)}{" "}
-                {Number(context.allocation_gap) > 0
-                  ? "below target"
-                  : "above target"}
-              </p>
-            )}
         </div>
-        <div className="col-span-2 md:col-span-1">
+        {actual !== null && target !== null && Number.isFinite(maximum) && (
+          <div className="col-span-2">
+            <dt className="sr-only">Allocation gap</dt>
+            <dd className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="relative h-1 min-w-8 flex-1 rounded-full bg-muted"
+              >
+                <span
+                  className="absolute inset-y-0 left-0 rounded-full bg-primary"
+                  style={{ width: weightWidth(actual, maximum) }}
+                />
+                <span
+                  className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded bg-foreground/65"
+                  style={{ left: weightWidth(target, maximum) }}
+                />
+              </span>
+              {gap != null && (
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {Number(gap) === 0
+                    ? "At target"
+                    : `${gapSize(gap)} ${Number(gap) > 0 ? "below" : "above"} target`}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
+        <div className="col-span-2">
           <dt className="text-xs text-muted-foreground">
             Modeled return{listing ? " · " + listing.ticker : ""}
           </dt>
@@ -217,39 +409,18 @@ export function CompanyPositionContext({
           )}
         </div>
       </dl>
-      {timing && held && (
-        <div className="text-sm">
-          <p className="font-medium">
-            {priorTimingBasis ? "Earlier timing review" : "Timing review"} ·{" "}
-            {dateOnly(timing.run.as_of)}
-          </p>
-          <p className="mt-1 leading-5 text-muted-foreground">
-            {timing.decision.pace
-              ? executionPaceLabel(timing.decision.pace) + " · "
-              : ""}
-            {timing.decision.reason}
-          </p>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary">
-        <Link
-          href={decisionsHref}
-          className="underline-offset-4 hover:underline"
-        >
-          Portfolio decisions
-        </Link>
-        <Link
-          href={valuationHref}
-          className="underline-offset-4 hover:underline"
-        >
-          Inspect valuation
-        </Link>
-        <Link
-          href={researchHref}
-          className="underline-offset-4 hover:underline"
-        >
-          Review evidence
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button asChild size="sm">
+          <Link href={brief.href}>
+            {brief.action}{" "}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </Button>
+        {detail.holding_snapshot?.effective_at && (
+          <span className="text-xs text-muted-foreground">
+            Holdings {dateOnly(detail.holding_snapshot.effective_at)}
+          </span>
+        )}
       </div>
     </div>
   );

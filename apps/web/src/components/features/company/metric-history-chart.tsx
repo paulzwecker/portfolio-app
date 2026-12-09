@@ -45,12 +45,17 @@ const kindLabels: Record<MetricHistoryKind, string> = {
 };
 
 function fiscalTick(
-  point: Pick<MetricHistoryPoint, "periodLabel" | "periodEnd">,
+  point: Pick<MetricHistoryPoint, "periodLabel" | "periodEnd"> & {
+    showPeriodEnd?: boolean;
+  },
 ) {
   const year = /\d{4}/.exec(point.periodLabel)?.[0].slice(-2);
   const quarter = /Q[1-4]/i.exec(point.periodLabel)?.[0].toUpperCase();
-  if (quarter && year) return `${quarter} ’${year}`;
-  if (year && /^FY/i.test(point.periodLabel)) return `FY ’${year}`;
+  const suffix = point.showPeriodEnd
+    ? ` · ${point.periodEnd.slice(5, 10)}`
+    : "";
+  if (quarter && year) return `${quarter} ’${year}${suffix}`;
+  if (year && /^FY/i.test(point.periodLabel)) return `FY ’${year}${suffix}`;
   return dateOnly(point.periodEnd);
 }
 
@@ -81,17 +86,24 @@ export function MetricHistoryChart({
   unit,
   cadence,
   series,
+  guidanceRanges = [],
   periodSelection,
 }: {
   title: string;
   unit: string;
   cadence: MetricHistoryCadence;
   series: MetricHistorySeries[];
+  guidanceRanges?: { periodEnd: string; low: string; high: string }[];
   periodSelection?: {
     periodEnd: string;
     onSelect: (periodEnd: string) => void;
+    onInspect?: () => void;
     grid?: {
-      columns: { periodEnd: string; periodLabel: string }[];
+      columns: {
+        periodEnd: string;
+        periodLabel: string;
+        showPeriodEnd?: boolean;
+      }[];
       labelWidth: number;
       minWidth: number;
       valueScale: 1 | 1000;
@@ -111,12 +123,16 @@ export function MetricHistoryChart({
       ),
     }))
     .filter((line) => line.points.length);
-  const periods = [
+  const observedPeriods = [
     ...new Set(
       validSeries.flatMap((line) => line.points.map((p) => p.periodEnd)),
     ),
   ].sort();
-  if (!periods.length) return null;
+  if (!observedPeriods.length) return null;
+  const grid = periodSelection?.grid;
+  const periods = grid
+    ? [...new Set(grid.columns.map((column) => column.periodEnd))].sort()
+    : observedPeriods;
   const last = periods[periods.length - 1];
   const inspectedPeriod = periodSelection?.periodEnd ?? inspected;
   const selected =
@@ -130,10 +146,14 @@ export function MetricHistoryChart({
       .filter((p) => p.periodEnd === selected)
       .map((point) => ({ line, point })),
   );
-  const label = [
-    ...new Set(readback.map(({ point }) => point.periodLabel)),
-  ].join(" / ");
-  const hasTrend = periods.length > 1;
+  const selectedColumn = grid?.columns.find(
+    (column) => column.periodEnd === selected,
+  );
+  const label = selectedColumn
+    ? `${selectedColumn.periodLabel}${selectedColumn.showPeriodEnd ? ` · ${selectedColumn.periodEnd}` : ""}`
+    : [...new Set(readback.map(({ point }) => point.periodLabel))].join(" / ");
+  const hasTrend =
+    observedPeriods.length > 1 || Boolean(grid && periods.length > 1);
   const paired = !hasTrend && readback.length > 1;
   const pointValues = readback.map(({ point }) => Number(point.value));
   const minValue = Math.min(0, ...pointValues);
@@ -146,7 +166,6 @@ export function MetricHistoryChart({
   const { low, high } = chartBounds(
     validSeries.flatMap((line) => line.points.map((p) => Number(p.value))),
   );
-  const grid = periodSelection?.grid;
   const aligned =
     grid &&
     width >= Math.max(704, grid.minWidth) &&
@@ -175,15 +194,31 @@ export function MetricHistoryChart({
     .filter((line) => line.kind === "actual")
     .flatMap((line) => line.points.map((p) => p.periodEnd));
   const lastActual = actualEnds.sort().at(-1);
-  const forecastStart = lastActual && periods.find((date) => date > lastActual);
+  const lastActualColumn = grid?.columns.find(
+    (column) => column.periodEnd === lastActual,
+  );
+  const forecastStart =
+    lastActual &&
+    observedPeriods.find((date) => {
+      if (date <= lastActual) return false;
+      const column = grid?.columns.find(
+        (candidate) => candidate.periodEnd === date,
+      );
+      return (
+        !column ||
+        !lastActualColumn ||
+        fiscalTick({ ...column, showPeriodEnd: false }) !==
+          fiscalTick({ ...lastActualColumn, showPeriodEnd: false })
+      );
+    });
   const boundary = forecastStart
     ? aligned
       ? x(forecastStart) - (width - left) / gridDates.length / 2
       : (x(lastActual!) + x(forecastStart)) / 2
     : null;
   const ticks = new Map(
-    validSeries.flatMap((line) =>
-      line.points.map((point) => [point.periodEnd, fiscalTick(point)] as const),
+    (grid?.columns ?? validSeries.flatMap((line) => line.points)).map(
+      (point) => [point.periodEnd, fiscalTick(point)] as const,
     ),
   );
   const axisDates = [periods[0]];
@@ -209,7 +244,11 @@ export function MetricHistoryChart({
     ? [...new Set(validSeries.map((line) => line.kind))].map((kind) => ({
         id: kind,
         kind,
-        label: kindLabels[kind],
+        label:
+          kind === "model" &&
+          validSeries.filter((line) => line.kind === kind).length === 1
+            ? validSeries.find((line) => line.kind === kind)!.label
+            : kindLabels[kind],
       }))
     : validSeries;
   function inspect(event: PointerEvent<SVGSVGElement>) {
@@ -263,7 +302,10 @@ export function MetricHistoryChart({
               aria-valuemin={1}
               aria-valuemax={periods.length}
               aria-valuenow={selectedIndex + 1}
-              aria-valuetext={`${label}, ${readback.map(({ line, point }) => `${line.label} ${quantity(point.value)} ${unit}`).join(", ")}`}
+              aria-valuetext={`${label}, ${readback.length ? readback.map(({ line, point }) => `${line.label} ${quantity(point.value)} ${unit}`).join(", ") : "No comparable observations"}`}
+              aria-keyshortcuts={
+                periodSelection?.onInspect ? "Enter Space" : undefined
+              }
               className="h-auto w-full cursor-crosshair touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-ring"
               onPointerDown={inspect}
               onPointerMove={(event) => {
@@ -277,7 +319,14 @@ export function MetricHistoryChart({
                   index = Math.min(periods.length - 1, index + 1);
                 else if (event.key === "Home") index = 0;
                 else if (event.key === "End") index = periods.length - 1;
-                else return;
+                else if (
+                  (event.key === "Enter" || event.key === " ") &&
+                  periodSelection?.onInspect
+                ) {
+                  event.preventDefault();
+                  periodSelection.onInspect();
+                  return;
+                } else return;
                 event.preventDefault();
                 selectPeriod(periods[index]);
               }}
@@ -360,6 +409,29 @@ export function MetricHistoryChart({
                       : undefined
                 }
               />
+              {guidanceRanges.map((range, index) => {
+                const center = x(range.periodEnd);
+                const top = y(range.high);
+                const bottom = y(range.low);
+                return (
+                  <g key={`${range.periodEnd}:${index}`} aria-hidden="true">
+                    <rect
+                      x={center - 6}
+                      y={top}
+                      width={12}
+                      height={Math.max(1, bottom - top)}
+                      fill={seriesStyles.guidance.color}
+                      opacity={0.16}
+                    />
+                    <path
+                      d={`M${center - 6},${top}H${center + 6}M${center},${top}V${bottom}M${center - 6},${bottom}H${center + 6}`}
+                      fill="none"
+                      stroke={seriesStyles.guidance.color}
+                      strokeWidth={1.5}
+                    />
+                  </g>
+                );
+              })}
               {validSeries.map((line) => (
                 <g key={line.id}>
                   {metricHistorySegments(line.points, cadence)

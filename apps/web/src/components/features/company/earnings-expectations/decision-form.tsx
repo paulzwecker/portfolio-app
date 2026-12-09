@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { dateOnly, dateTime, formatPercent, quantity } from "@/lib/display";
+import type { FinancialModel } from "@/lib/domain-contracts";
 import { sameDecimal, shiftDecimal } from "@/lib/model-decimal";
 import {
   isDecisionRequest,
@@ -16,6 +17,14 @@ import {
   type ExpectationCapture,
 } from "@/lib/earnings-expectations";
 import { companyResearchHref } from "../company-navigation";
+import {
+  DcfAssumptionImpact,
+  exactDcfAssumption,
+} from "../dcf-assumption-preview";
+import {
+  dcfAssumptionLabels,
+  type DcfAssumption,
+} from "../model-evidence-review-link";
 import {
   control,
   postReview,
@@ -45,9 +54,11 @@ export function showAssumption(
 export function DecisionRecord({
   receipt,
   scope,
+  portfolioDecisionHref,
 }: {
   receipt: ExpectationDecision;
   scope: ModelScope;
+  portfolioDecisionHref?: string;
 }) {
   const params = useSearchParams();
   const captured =
@@ -111,6 +122,14 @@ export function DecisionRecord({
           Preview model proposal
         </Link>
       )}
+      {portfolioDecisionHref && (
+        <Link
+          href={portfolioDecisionHref}
+          className={`${textLink} block text-sm`}
+        >
+          Return to portfolio decision
+        </Link>
+      )}
     </article>
   );
 }
@@ -119,6 +138,7 @@ export function DecisionForm({
   capture,
   row,
   previous,
+  dcfModel,
   onSaved,
   onCancel,
 }: {
@@ -126,6 +146,7 @@ export function DecisionForm({
   capture: ExpectationCapture;
   row: ExpectationComparison;
   previous?: ExpectationDecision;
+  dcfModel?: FinancialModel;
   onSaved: (r: ExpectationDecision) => void;
   onCancel: () => void;
 }) {
@@ -135,13 +156,43 @@ export function DecisionForm({
   const [missing, setMissing] = useState("");
   const [when, setWhen] = useState("");
   const [replacement, setReplacement] = useState("");
+  const [verified, setVerified] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const assumption = capture.assumptions.find((i) => i.field === row.field);
-  const canRevise = row.status === "MATCHED" && Boolean(assumption);
+  const target: DcfAssumption | null =
+    dcfModel &&
+    assumption &&
+    isRatio(assumption.unit) &&
+    Object.hasOwn(dcfAssumptionLabels, assumption.field) &&
+    capture.revision_id === scope.revisionId &&
+    row.actual.revision_id === scope.revisionId &&
+    capture.year_one_anchor?.period_end === row.actual.period_end
+      ? {
+          ...scope,
+          scenario: "BASE",
+          year: 1,
+          field: assumption.field as DcfAssumption["field"],
+        }
+      : null;
+  const exactPreview =
+    target && dcfModel && assumption
+      ? sameDecimal(
+          exactDcfAssumption(dcfModel, scope.companyId, target),
+          assumption.value,
+        )
+      : false;
+  const canRevise =
+    row.status === "MATCHED" &&
+    Boolean(assumption) &&
+    (!dcfModel || exactPreview);
+  const needsPreview =
+    outcome === "REVISE" &&
+    Boolean(dcfModel) &&
+    (!verified || !sameDecimal(verified, shiftDecimal(replacement.trim(), -2)));
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !outcome) return;
+    if (busy || !outcome || needsPreview) return;
     const value =
       outcome === "REVISE" && assumption
         ? shiftDecimal(replacement.trim(), isRatio(assumption.unit) ? -2 : 0)
@@ -250,10 +301,21 @@ export function DecisionForm({
                   onChange={(e) => setReplacement(e.target.value)}
                 />
                 <span className="mt-1 block text-muted-foreground">
-                  Accepted · {showAssumption(assumption)}. Preview its valuation
-                  impact in the resulting proposal.
+                  Accepted · {showAssumption(assumption)}.{" "}
+                  {dcfModel
+                    ? "Preview this replacement before creating a proposal."
+                    : "Preview its valuation impact in the resulting proposal."}
                 </span>
               </label>
+            )}
+            {outcome === "REVISE" && dcfModel && target && exactPreview && (
+              <DcfAssumptionImpact
+                model={dcfModel}
+                companyId={scope.companyId}
+                assumption={target}
+                percent={replacement}
+                onVerified={setVerified}
+              />
             )}
             <label className="block text-xs">
               Decision rationale
@@ -306,7 +368,7 @@ export function DecisionForm({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!outcome}>
+          <Button type="submit" disabled={!outcome || needsPreview}>
             {busy
               ? "Saving…"
               : outcome === "REVISE"

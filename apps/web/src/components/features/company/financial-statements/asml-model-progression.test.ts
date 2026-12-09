@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+import type {
+  FinancialModel,
+  ModelInputEvidence,
+} from "@/lib/domain-contracts";
+import { asmlMetricData } from "./asml-metric-data";
+import {
+  acceptedAsmlModel,
+  asmlModelMetricSupported,
+  asmlModelProgression,
+} from "./asml-model-progression";
+import {
+  asmlCalendarEligibility,
+  asmlFiscalModelSeries,
+} from "./use-asml-calendar-overlay";
+
+const model = {
+  id: "asml-model",
+  company_id: "asml",
+  model_currency: "EUR",
+  model_type: "UFCF_DCF_10Y_FADE",
+  source_model_key: "P-ASML",
+  valuation_listing: {
+    id: "listing",
+    ticker: "ASML",
+    venue: "AMS",
+    currency: "EUR",
+  },
+  current_revision_id: "accepted",
+  current_revision: {
+    id: "accepted",
+    model_id: "asml-model",
+    revision_number: 1,
+    effective_at: "2026-12-01T10:00:00Z",
+    scenarios: [
+      {
+        id: "base",
+        revision_id: "accepted",
+        scenario: "BASE",
+        years: [
+          {
+            scenario_id: "base",
+            forecast_year: 1,
+            revenue_growth: "0.107",
+            ebit_margin: "0.3125",
+          },
+        ],
+      },
+      {
+        id: "bear",
+        revision_id: "accepted",
+        scenario: "BEAR",
+        years: [],
+      },
+    ],
+    projections: [
+      {
+        scenario_id: "bear",
+        forecast_year: 1,
+        revenue: "35",
+        unlevered_free_cash_flow: "4",
+      },
+      {
+        scenario_id: "base",
+        forecast_year: 1,
+        revenue: "44.1",
+        ebit: "13.78125",
+        unlevered_free_cash_flow: "10.1",
+      },
+      {
+        scenario_id: "base",
+        forecast_year: 2,
+        revenue: "49.6",
+        ebit: "14.1",
+        unlevered_free_cash_flow: "10.2",
+      },
+      {
+        scenario_id: "base",
+        forecast_year: 6,
+        revenue: null,
+        ebit: null,
+        unlevered_free_cash_flow: "11.7",
+      },
+    ],
+  },
+} as unknown as FinancialModel;
+
+const actual: ModelInputEvidence = {
+  id: "issuer-revenue-fy2025",
+  revision_id: "accepted",
+  metric: "revenue",
+  kind: "REPORTED_ACTUAL",
+  period_end: "2025-12-31",
+  fiscal_period: "FY2025",
+  publisher: "ASML",
+  as_of: "2026-01-28",
+  value: "32",
+  unit: "EUR billion",
+  basis: "Consolidated US GAAP total net sales",
+  source_url: "https://example.com/result",
+  locator: "Reported figures",
+};
+
+describe("ASML accepted model projection", () => {
+  it("binds a unique current revision to the exact EUR listing", () => {
+    expect(acceptedAsmlModel([model], { companyId: "asml" })).toBe(model);
+    for (const scope of [
+      { companyId: "other" },
+      { companyId: "asml", listingId: "different-listing" },
+      { companyId: "asml", revisionId: "previous-revision" },
+      { companyId: "asml", modelId: "different-model" },
+    ])
+      expect(acceptedAsmlModel([model], scope)).toBeUndefined();
+    expect(
+      acceptedAsmlModel([{ ...model, model_currency: "USD" }], {
+        companyId: "asml",
+      }),
+    ).toBeUndefined();
+    expect(
+      acceptedAsmlModel([model, model], { companyId: "asml" }),
+    ).toBeUndefined();
+  });
+
+  it("keeps cases, units and model-year tail semantics intact", () => {
+    expect(asmlModelProgression(model, "revenue", "BASE")).toMatchObject({
+      basis: "DCF revenue",
+      unit: "EUR bn",
+      points: [
+        { year: 1, value: "44.1" },
+        { year: 2, value: "49.6" },
+      ],
+    });
+    expect(asmlModelProgression(model, "revenue", "BEAR")?.points).toEqual([
+      { year: 1, value: "35" },
+    ]);
+    expect(asmlModelProgression(model, "ebit_margin", "BASE")).toMatchObject({
+      unit: "%",
+      points: [{ year: 1, value: "31.25" }],
+    });
+    expect(
+      asmlModelProgression(model, "free_cash_flow", "BASE")?.points.at(-1),
+    ).toEqual({
+      year: 6,
+      value: "11.7",
+    });
+    expect(asmlModelMetricSupported("gross_margin")).toBe(false);
+  });
+
+  it("adds a distinctly identified annual line only at an explicitly chosen fiscal alignment", () => {
+    const data = asmlMetricData("revenue", "annual", [actual]);
+    expect(asmlCalendarEligibility(data, "revenue", "annual")).toBe(2025);
+    expect(asmlCalendarEligibility(data, "revenue", "quarterly")).toBeNull();
+    expect(
+      asmlCalendarEligibility(
+        asmlMetricData("revenue", "annual", [
+          { ...actual, period_end: "2025-12-28" },
+        ]),
+        "revenue",
+        "annual",
+      ),
+    ).toBeNull();
+    const href = ({ year }: { year: number }) => `/company/asml?year=${year}`;
+    expect(
+      asmlFiscalModelSeries(data, model, "revenue", "BASE", 2024, href),
+    ).toBe(data);
+    const aligned = asmlFiscalModelSeries(
+      data,
+      model,
+      "revenue",
+      "BASE",
+      2026,
+      href,
+    );
+    expect(aligned.series[0]).toBe(data.series[0]);
+    expect(aligned.series[1]).toMatchObject({
+      label: "Model · Base · assumed calendar",
+      kind: "model",
+      points: [
+        { periodLabel: "FY2026", periodEnd: "2026-12-31", value: "44100" },
+        { periodLabel: "FY2027", periodEnd: "2027-12-31", value: "49600" },
+      ],
+    });
+    expect(aligned.observations[1]).toMatchObject({
+      basis: "DCF revenue · assumed Year 1 = FY2026",
+      modelHref: "/company/asml?year=1",
+      revisionId: "accepted",
+      unit: "EUR bn",
+    });
+  });
+});

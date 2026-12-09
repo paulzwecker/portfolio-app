@@ -12,7 +12,7 @@ import { evidenceCadence, metricKey, statementGroups } from "./metric-outlook";
 export type AsmlObservation = {
   id: string;
   metric: string;
-  kind: "actual" | "guidance" | "consensus" | "estimate" | "research";
+  kind: "actual" | "guidance" | "consensus" | "estimate" | "research" | "model";
   value: string;
   unit: string;
   periodEnd: string;
@@ -23,6 +23,9 @@ export type AsmlObservation = {
   url: string | null;
   locator: string | null;
   flagged: boolean;
+  revisionId?: string;
+  exclusionReason?: string;
+  modelHref?: string;
 };
 
 const kinds: Record<ModelInputEvidence["kind"], AsmlObservation["kind"]> = {
@@ -37,6 +40,7 @@ const kindLabels = {
   consensus: "Consensus",
   estimate: "Estimate",
   research: "Research forecast",
+  model: "Accepted model · assumed fiscal periods",
 };
 const kindOrder = {
   actual: 0,
@@ -44,6 +48,7 @@ const kindOrder = {
   consensus: 2,
   estimate: 3,
   research: 4,
+  model: 5,
 };
 const currencyScale = { thousand: 3, million: 6, billion: 9 };
 const statementConcepts: Record<string, readonly string[]> = {
@@ -296,41 +301,54 @@ function chartValue(row: AsmlObservation) {
   };
 }
 
-function chartable(row: AsmlObservation) {
+function chartExclusion(row: AsmlObservation): string | undefined {
   const basis = normalized(row.basis);
   const unit = normalized(row.unit);
-  if (row.flagged) return false;
-  if (row.metric !== "revenue" && /\bifrs\b/.test(basis)) return false;
+  if (row.flagged) return "Source flagged for review.";
+  if (row.metric !== "revenue" && /\bifrs\b/.test(basis))
+    return "IFRS figure has a different accounting basis.";
   if (row.metric === "diluted_weighted_average_shares")
-    return unit === "shares";
+    return unit === "shares"
+      ? undefined
+      : "Needs a comparable diluted share count.";
   if (Object.hasOwn(statementConcepts, row.metric)) {
-    if (!/^eur(?: (?:thousand|million|billion))?$/.test(unit)) return false;
+    if (!/^eur(?: (?:thousand|million|billion))?$/.test(unit))
+      return "Needs a comparable EUR figure.";
     if (/\b(segment|geograph\w*|product|regional|country)\b/.test(basis))
-      return false;
+      return "Figure covers a different part of the business.";
   }
   if (
     row.metric === "free_cash_flow" &&
     /\b(unspecified|unknown)\b/.test(basis)
   )
-    return false;
+    return "Free cash flow definition is unavailable.";
   if (row.metric === "diluted_eps") {
-    return (
-      (unit === "eur per diluted share" ||
-        (unit === "eur/share" && /\bdiluted\b/.test(basis))) &&
-      !/\b(adjusted|non-gaap|adr|depositary)\b/.test(basis)
-    );
+    if (
+      !(
+        unit === "eur per diluted share" ||
+        (unit === "eur/share" && /\bdiluted\b/.test(basis))
+      ) ||
+      /\b(adjusted|non-gaap|adr|depositary)\b/.test(basis)
+    )
+      return "Needs an unadjusted EUR diluted ordinary-share basis.";
   }
-  if (row.metric === "adjusted_diluted_eps")
-    return unit === "eur per diluted share";
-  if (row.metric === "adjusted_eps") return unit === "eur per share";
-  return true;
+  if (row.metric === "adjusted_diluted_eps" && unit !== "eur per diluted share")
+    return "Needs an adjusted EUR diluted-share basis.";
+  if (row.metric === "adjusted_eps" && unit !== "eur per share")
+    return "Needs an adjusted EUR per-share basis.";
+}
+
+function chartable(row: AsmlObservation) {
+  return !chartExclusion(row);
 }
 
 function seriesBasis(row: AsmlObservation) {
-  const basis = normalized(row.basis);
-  if (row.kind === "consensus" && row.publisher === "FinKut") {
-    // FinKut records contributor count and range within the source basis.
-    // Those describe an individual snapshot rather than a measurement definition.
+  const basis = normalized(row.basis)
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/(?<=\d)\s*-\s*(?=\d)/g, "-");
+  if (row.kind === "consensus" && normalized(row.publisher) === "finkut") {
+    // Omit reviewed snapshot attributes from series identity. Keep the original
+    // source wording and the stated accounting/share basis on each observation.
     if (
       row.metric === "revenue" &&
       /^consolidated (?:sales|revenue) consensus(?:; \d+ analysts; range eur [\d.,-]+ billion; no per-share basis)?$/.test(
@@ -359,16 +377,18 @@ function labelFor(row: AsmlObservation, distinguishBasis: boolean) {
 }
 
 /** Use the latest comparable point in the chart and retain every source vintage for inspection. */
+export type AsmlMetricDataResult = {
+  observations: AsmlObservation[];
+  series: MetricHistorySeries[];
+  unit: string;
+};
+
 export function asmlMetricData(
   metric: string,
   cadence: MetricHistoryCadence,
   evidence: ModelInputEvidence[],
   statements?: CompanyFinancialStatements,
-): {
-  observations: AsmlObservation[];
-  series: MetricHistorySeries[];
-  unit: string;
-} {
+): AsmlMetricDataResult {
   const key = asmlMetricKey(metric);
   const rows = evidence
     .filter(
@@ -390,6 +410,7 @@ export function asmlMetricData(
       url: row.source_url,
       locator: row.locator,
       flagged: /\bquarantin\w*\b/i.test(row.locator),
+      revisionId: row.revision_id,
     }));
   const observations = [
     ...rows,
@@ -404,20 +425,28 @@ export function asmlMetricData(
       kindOrder[a.kind] - kindOrder[b.kind] ||
       a.id.localeCompare(b.id),
   );
-  const eligible = observations
-    .filter(chartable)
-    .map((row) => ({ row, ...chartValue(row) }));
+  const eligible = observations.flatMap((row) => {
+    const exclusion = chartExclusion(row);
+    if (!exclusion) return [{ row, ...chartValue(row) }];
+    row.exclusionReason = exclusion;
+    return [];
+  });
   const unit =
     (eligible.find(({ row }) => row.kind === "actual") ?? eligible[0])?.unit ??
     "";
 
   const groups = new Map<string, Map<string, typeof eligible>>();
   for (const candidate of eligible) {
-    if (candidate.unit !== unit) continue;
     const { row } = candidate;
+    if (candidate.unit !== unit) {
+      row.exclusionReason = "Figure uses a different unit from this chart.";
+      continue;
+    }
     const seriesId = JSON.stringify([
       row.kind,
-      row.publisher,
+      normalized(row.publisher),
+      unit,
+      cadence,
       seriesBasis(row),
     ]);
     const period = fiscalKey(row.periodLabel, row.periodEnd);
@@ -441,7 +470,11 @@ export function asmlMetricData(
             !sameDecimal(item.value, value),
         )
       ) {
-        for (const conflict of latest) conflict.row.flagged = true;
+        for (const conflict of latest) {
+          conflict.row.flagged = true;
+          conflict.row.exclusionReason =
+            "The same source reports conflicting values or period dates.";
+        }
         return [];
       }
       return [

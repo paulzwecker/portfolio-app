@@ -228,6 +228,7 @@ def test_canonical_dcf_api_persists_projection_output_and_immutable_revision_his
                 "base_revision_id": revision1["id"],
                 "base": edit["base"],
                 "scenarios": edit["scenarios"],
+                "required_return": "0.12",
             },
         )
         assert preview.status_code == 200, preview.text
@@ -236,6 +237,9 @@ def test_canonical_dcf_api_persists_projection_output_and_immutable_revision_his
         assert preview_data["current_revision_number"] == 1
         assert len(preview_data["projections"]) == 30
         assert preview_data["outputs"]["base_fv"] != outputs1["base_fv"]
+        assert Decimal(preview_data["entry_price"]["required_return"]) == Decimal("0.12")
+        assert Decimal(preview_data["entry_price"]["weighted_entry_price"]) > 0
+        assert preview_data["entry_price"]["unavailable_reason"] is None
         assert (
             client.get(f"/v1/financial-models/{model_id}").json()["current_revision_id"]
             == revision1["id"]

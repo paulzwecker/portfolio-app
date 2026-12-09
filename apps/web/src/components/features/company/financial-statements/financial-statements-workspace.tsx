@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { PageSection } from "@/components/app/page-section";
 import { PendingOrError, EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import { FinancialPeriodControls } from "./financial-period-controls";
 import { FilingIndex } from "../filing-index";
 import { FilingHistory } from "../filing-history";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
-import { AsmlIssuerDisclosures } from "./asml-issuer-disclosures";
 import { AsmlMetricWorkspace } from "./asml-metric-workspace";
 import { CompanyOperatingDriversWorkspace } from "../company-operating-drivers";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
@@ -60,18 +60,21 @@ const financialSections = [
 const asmlReferenceViews = [
   ["statements", "Statement tables"],
   ["drivers", "Driver review"],
-  ["geography", "Geography & outlook"],
   ["filings", "Filings"],
 ] as const;
 
 export function FinancialStatementsWorkspace({
   companyId,
   asmlPilot = false,
+  listingId,
+  businessMixHref,
   operatingReviewRequested = false,
   observationId,
 }: {
   companyId: string;
   asmlPilot?: boolean;
+  listingId?: string;
+  businessMixHref?: string;
   operatingReviewRequested?: boolean;
   observationId?: string;
 }) {
@@ -315,6 +318,7 @@ export function FinancialStatementsWorkspace({
               <AsmlMetricWorkspace
                 companyId={companyId}
                 evidenceState={evidenceState}
+                listingId={listingId}
               />
             </div>
             <div
@@ -334,6 +338,11 @@ export function FinancialStatementsWorkspace({
                   {label}
                 </Button>
               ))}
+              {businessMixHref && (
+                <Button asChild variant="outline" className="min-h-10">
+                  <Link href={businessMixHref}>Business mix</Link>
+                </Button>
+              )}
             </div>
             {referenceView === "drivers" && (
               <section
@@ -348,7 +357,6 @@ export function FinancialStatementsWorkspace({
                 />
               </section>
             )}
-            {referenceView === "geography" && <AsmlIssuerDisclosures />}
           </>
         )}
         {showStatements && (

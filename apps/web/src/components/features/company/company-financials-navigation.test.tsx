@@ -47,11 +47,21 @@ function visit(search: string, ticker = "ASML") {
 it("keeps the ASML Financials overview compact until the driver review is opened", () => {
   const html = visit("view=financials");
   expect(html).toContain("Financial metric workspace");
-  expect(html).toContain("Geography &amp; outlook");
+  expect(html).toContain('id="company-tab-mix"');
+  expect(html).toContain("Business mix");
   expect(html).toContain("Driver review");
   expect(html).not.toContain("<summary");
   expect(html).not.toContain('id="company-tab-operating"');
   expect(html).not.toContain('id="observation-proposals"');
+});
+
+it("opens the separate ASML Business mix panel and hides it where coverage is unavailable", () => {
+  const asml = visit("view=mix");
+  expect(asml).toContain('aria-labelledby="company-tab-mix"');
+  expect(asml).toContain("Annual revenue geography");
+  const other = visit("view=mix", "OTHER");
+  expect(other).toContain('aria-labelledby="company-tab-financials"');
+  expect(other).not.toContain('id="company-tab-mix"');
 });
 
 it("selects ASML Financials and immediately opens a linked legacy proposal", () => {

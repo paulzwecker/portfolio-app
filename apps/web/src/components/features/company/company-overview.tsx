@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
 import {
+  isAttentionFeed,
   isCompanyExecutionPace,
   isCompanyExpectedReturnHistory,
   isCompanyModelOutputsCurrent,
@@ -164,6 +165,10 @@ export function CompanyOverview({
     `companies/${encodeURIComponent(companyId)}/execution-pace`,
     isCompanyExecutionPace,
   );
+  const attention = useResearch(
+    `attention?company_id=${encodeURIComponent(companyId)}&status=REVIEW&lookback_days=30&limit=5`,
+    isAttentionFeed,
+  );
 
   const model = selectPrimaryModelOutput(models.data);
   const revision = currentThesisRevision(thesis.data);
@@ -201,48 +206,23 @@ export function CompanyOverview({
       <div
         className={
           hasPriceHistory
-            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
+            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
             : ""
         }
       >
-        {market && (
-          <Card className="min-w-0">
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-2">
-              <div>
-                <CardTitle className="text-base">Price & fair value</CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {market.listing.ticker} · {market.listing.venue} ·{" "}
-                  {useNativeHistory
-                    ? "Unadjusted native closes"
-                    : "Split-adjusted closes"}
-                </p>
-              </div>
-              <OverviewLink
-                href={researchHref("history")}
-                label="Full history"
-              />
-            </CardHeader>
-            <CardContent>
-              <CompanyPriceComparison
-                key={market.listing.id}
-                allowRange
-                valuationState={expectedState}
-                market={market}
-                observations={priceHistory}
-                native={useNativeHistory}
-                label={`Closing price overview for ${market.listing.ticker}`}
-              />
-            </CardContent>
-          </Card>
-        )}
-        <PageSection id="company-overview-title" title="Investment summary">
+        <PageSection id="company-overview-title" title="Decision brief">
           <CompanyPositionContext
             detail={detail}
             listingId={listingId}
+            modelId={modelId}
+            latestPriceObservationId={market?.latest?.id}
             history={expectedState.data}
             historyError={expectedState.error}
             execution={execution.data}
+            attention={attention.data}
+            attentionError={attention.error}
             researchHref={researchHref("research")}
+            financialsHref={researchHref("financials")}
             valuationHref={researchHref("valuation")}
           />
           <details className="mt-3 rounded-lg border px-3 py-2">
@@ -288,6 +268,36 @@ export function CompanyOverview({
             </div>
           </details>
         </PageSection>
+        {market && (
+          <Card className="min-w-0">
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-2">
+              <div>
+                <CardTitle className="text-base">Price & fair value</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {market.listing.ticker} · {market.listing.venue} ·{" "}
+                  {useNativeHistory
+                    ? "Unadjusted native closes"
+                    : "Split-adjusted closes"}
+                </p>
+              </div>
+              <OverviewLink
+                href={researchHref("history")}
+                label="Full history"
+              />
+            </CardHeader>
+            <CardContent>
+              <CompanyPriceComparison
+                key={market.listing.id}
+                allowRange
+                valuationState={expectedState}
+                market={market}
+                observations={priceHistory}
+                native={useNativeHistory}
+                label={`Closing price overview for ${market.listing.ticker}`}
+              />
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {(showThesis || showModels) && (

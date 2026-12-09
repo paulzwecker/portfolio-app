@@ -1,6 +1,7 @@
 "use client";
 
 import { CompanyDisclosure } from "./company-disclosure";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -24,19 +25,33 @@ import { DcfSensitivityPanel } from "@/components/features/modeling/dcf-sensitiv
 import { ReturnHurdleExplorer } from "@/components/features/modeling/return-hurdle-explorer";
 import { useResearch } from "@/hooks/use-research";
 import {
+  DcfAssumptionWhatIf,
+  exactDcfAssumption,
+} from "./dcf-assumption-preview";
+import {
+  assumptionFromSearch,
+  evidenceReturnHref,
+  evidenceReviewFromSearch,
+  modelAssumptionWhatIfHref,
+  type DcfAssumption,
+} from "./model-evidence-review-link";
+import {
   isCompanyAgentContext,
   isCompanyExpectedReturnHistory,
   isCompanyModelOutputsCurrent,
   isExtendedFinancialModels,
   isFinancialModels,
+  isModelInputEvidenceList,
 } from "@/lib/domain-contracts";
 import {
+  dateOnly,
   dateTime,
   formatCurrency,
   formatPercent,
   quantity,
   statusLabel,
 } from "@/lib/display";
+import { sourceUrl } from "@/lib/earnings-expectations";
 
 import {
   modelDescriptors,
@@ -70,7 +85,13 @@ export function formatRatioValue(value: string | null) {
   return formatPercent(value, 1, "Unavailable");
 }
 
-function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
+function ScenarioComparison({
+  descriptor,
+  inputHref,
+}: {
+  descriptor: ModelDescriptor;
+  inputHref?: (scenario: ScenarioName) => string | null;
+}) {
   const [selected, setSelected] = useState<ScenarioName>("BASE");
   const output = descriptor.output;
   if (!output) return null;
@@ -78,6 +99,18 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
   const drivers = descriptor.sourceInputs
     ? sourceDrivers(descriptor.sourceInputs, selected)
     : descriptor.driverSets[selected];
+  const growth = drivers.find(
+    (driver) => driver.label === `${selected} Year 1 growth`,
+  );
+  const growthLink = inputHref?.(selected);
+  const latest = descriptor.currentOutput;
+  const currentQuote =
+    latest?.priceStatus === "FRESH" &&
+    latest.currentPrice !== null &&
+    latest.priceEffectiveAt !== null &&
+    latest.modelCurrency === descriptor.listingCurrency
+      ? latest
+      : null;
   return (
     <Card className="min-w-0 shadow-none">
       <CardHeader className="pb-3">
@@ -100,6 +133,38 @@ function ScenarioComparison({ descriptor }: { descriptor: ModelDescriptor }) {
           selected={selected}
           onSelect={setSelected}
         />
+        {(growth || currentQuote) && (
+          <div className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
+            {currentQuote && (
+              <p>
+                Latest comparable close{" "}
+                <strong className="tabular-nums text-foreground">
+                  {formatOutputValue(
+                    currentQuote.currentPrice,
+                    currentQuote.modelCurrency,
+                  )}
+                </strong>{" "}
+                · {dateOnly(currentQuote.priceEffectiveAt ?? "")}
+              </p>
+            )}
+            {growth && (
+              <p>
+                {selected} year-one revenue growth{" "}
+                <strong className="tabular-nums text-foreground">
+                  {formatRatioValue(growth.value)}
+                </strong>{" "}
+                {growthLink && (
+                  <Link
+                    href={growthLink}
+                    className="font-medium text-primary underline"
+                  >
+                    Test this assumption
+                  </Link>
+                )}
+              </p>
+            )}
+          </div>
+        )}
         <details className="rounded-lg border bg-muted/30 p-3 text-sm">
           <summary className="cursor-pointer font-medium">
             Selected scenario details
@@ -430,10 +495,12 @@ function AcceptedRevisionHistory({
 export function CompanyValuationWorkspace({
   companyId,
   listings,
+  portfolioId,
   beforeLeave: beforeLeaveRef,
 }: {
   companyId: string;
   listings: Listing[];
+  portfolioId?: string;
   beforeLeave?: RefObject<(() => boolean) | null>;
 }) {
   const contextState = useResearch(
@@ -480,6 +547,31 @@ export function CompanyValuationWorkspace({
     linkedSection !== "overview"
       ? linkedSection
       : (deskSections.find((item) => item.id === desk)?.id ?? "overview");
+  const linkedEvidence =
+    section === "reviews" ? evidenceReviewFromSearch(query) : null;
+  const malformedEvidence =
+    section === "reviews" &&
+    Boolean(query?.has("reviewActual")) &&
+    !linkedEvidence;
+  const linkedAssumption =
+    section === "what-if" ? assumptionFromSearch(query) : null;
+  const assumptionRequested =
+    section === "what-if" && Boolean(query?.has("assumptionRevision"));
+  const evidenceRead = useResearch(
+    `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
+    isModelInputEvidenceList,
+    0,
+    Boolean(linkedEvidence),
+  );
+  const targetEvidence = linkedEvidence
+    ? evidenceRead.data?.find(
+        (row) =>
+          row.id === linkedEvidence.actualId &&
+          row.revision_id === linkedEvidence.revisionId &&
+          row.kind === "REPORTED_ACTUAL" &&
+          sourceUrl(row.source_url),
+      )
+    : undefined;
   const auditLinked = [
     "model-migration-status",
     "model-output-history",
@@ -544,15 +636,47 @@ export function CompanyValuationWorkspace({
       : null;
   const active = requestedKey
     ? (available.find((model) => model.key === requestedKey) ?? null)
-    : available.length === 1 && !requestedProposal
-      ? available[0]
-      : null;
+    : linkedEvidence
+      ? (available.find(
+          (model) =>
+            model.native && model.revisionId === linkedEvidence.revisionId,
+        ) ?? null)
+      : available.length === 1 && !requestedProposal
+        ? available[0]
+        : null;
   const method = active?.method ?? creating;
   const actualModel = active?.native
     ? [...(dcfState.data ?? []), ...(archetypeState.data ?? [])].find(
         (model) => model.id === active.modelId,
       )
     : undefined;
+  const dcfModel =
+    active?.method === "UFCF_DCF_10Y_FADE"
+      ? dcfState.data?.find((model) => model.id === active.modelId)
+      : undefined;
+  const exactAssumption =
+    dcfModel &&
+    linkedAssumption &&
+    exactDcfAssumption(dcfModel, companyId, linkedAssumption) !== null
+      ? linkedAssumption
+      : null;
+  const portfolioDecisionHref = portfolioId
+    ? `/portfolio/${encodeURIComponent(portfolioId)}/decisions?company=${encodeURIComponent(companyId)}`
+    : undefined;
+  function scenarioInputHref(scenario: ScenarioName) {
+    if (!dcfModel) return null;
+    const assumption: DcfAssumption = {
+      modelId: dcfModel.id,
+      revisionId: dcfModel.current_revision_id,
+      listingId: dcfModel.valuation_listing.id,
+      scenario,
+      year: 1,
+      field: "revenue_growth",
+    };
+    return exactDcfAssumption(dcfModel, companyId, assumption) === null
+      ? null
+      : modelAssumptionWhatIfHref(companyId, assumption, query);
+  }
   const relevantModelsAvailable =
     method === "UFCF_DCF_10Y_FADE"
       ? Boolean(dcfState.data)
@@ -614,7 +738,20 @@ export function CompanyValuationWorkspace({
     const url = new URL(window.location.href);
     url.searchParams.set("view", "valuation");
     url.searchParams.set("desk", sectionId);
-    if (sectionId !== "reviews") url.searchParams.delete("proposal");
+    if (sectionId !== "reviews" || modelKey !== undefined) {
+      url.searchParams.delete("proposal");
+      url.searchParams.delete("reviewActual");
+      url.searchParams.delete("reviewRevision");
+    }
+    if (sectionId !== "what-if" || modelKey !== undefined) {
+      for (const key of [
+        "assumptionRevision",
+        "assumptionScenario",
+        "assumptionYear",
+        "assumptionField",
+      ])
+        url.searchParams.delete(key);
+    }
     if (modelKey !== undefined) {
       if (modelKey)
         url.searchParams.set("model", modelKey.replace(/^native:/, ""));
@@ -818,7 +955,11 @@ export function CompanyValuationWorkspace({
                   descriptor={active}
                   onOpenNarrative={openNarrative}
                 />
-                <ScenarioComparison key={active.key} descriptor={active} />
+                <ScenarioComparison
+                  key={active.key}
+                  descriptor={active}
+                  inputHref={scenarioInputHref}
+                />
               </div>
             ) : (
               <EmptyState
@@ -1042,6 +1183,33 @@ export function CompanyValuationWorkspace({
           )}
           {section === "what-if" && (
             <div className="space-y-4">
+              {assumptionRequested && (
+                <div className="space-y-3">
+                  {exactAssumption && dcfModel ? (
+                    <DcfAssumptionWhatIf
+                      key={JSON.stringify(exactAssumption)}
+                      companyId={companyId}
+                      model={dcfModel}
+                      assumption={exactAssumption}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="Accepted input unavailable"
+                      description="The linked listing, scenario, year or accepted model revision could not be verified. Reopen Financials to select a current model input."
+                    />
+                  )}
+                  <div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
+                    <Link href={evidenceReturnHref(companyId, query)}>
+                      Back to Financials
+                    </Link>
+                    {portfolioDecisionHref && (
+                      <Link href={portfolioDecisionHref}>
+                        Return to portfolio decision
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
               {active?.modelId &&
               active.revisionId &&
               active.listingId &&
@@ -1083,20 +1251,83 @@ export function CompanyValuationWorkspace({
           )}
           {section === "reviews" && (
             <div className="space-y-4">
+              {(linkedEvidence || malformedEvidence) && (
+                <div className="space-y-2 rounded-xl border bg-card p-4">
+                  <h3 className="font-semibold">Selected financial evidence</h3>
+                  {targetEvidence ? (
+                    <div className="space-y-1 text-sm">
+                      <p>
+                        <strong>
+                          {targetEvidence.metric.replaceAll("_", " ")}
+                        </strong>
+                        {" · "}
+                        {quantity(targetEvidence.value)} {targetEvidence.unit}
+                        {" · "}
+                        {targetEvidence.fiscal_period}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Period ended {dateOnly(targetEvidence.period_end)} ·
+                        Published {dateOnly(targetEvidence.as_of)}
+                        {" · "}
+                        {targetEvidence.basis}
+                      </p>
+                      <a
+                        className="font-medium text-primary underline"
+                        href={targetEvidence.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {targetEvidence.publisher} · {targetEvidence.locator}
+                      </a>
+                    </div>
+                  ) : !evidenceRead.data && linkedEvidence ? (
+                    <PendingOrError {...evidenceRead} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      The reported observation could not be matched to the
+                      current accepted revision.
+                    </p>
+                  )}
+                  {targetEvidence &&
+                    active?.revisionId !== targetEvidence.revision_id && (
+                      <p className="text-sm text-muted-foreground">
+                        No accepted model for the selected listing matches this
+                        observation.
+                      </p>
+                    )}
+                  <Link
+                    href={evidenceReturnHref(companyId, query)}
+                    className="inline-block text-sm font-medium text-primary underline"
+                  >
+                    Back to Financials
+                  </Link>
+                </div>
+              )}
               {active?.native &&
                 (active.method === "UFCF_DCF_10Y_FADE" ||
                   active.method === "OWNER_CASH_FLOW_10Y") &&
                 active.listingId &&
                 active.modelId &&
-                active.revisionId && (
+                active.revisionId &&
+                (!linkedEvidence ||
+                  (targetEvidence &&
+                    active.revisionId === targetEvidence.revision_id)) &&
+                !malformedEvidence && (
                   <EarningsExpectations
-                    key={active.key + active.revisionId}
+                    key={
+                      active.key +
+                      active.revisionId +
+                      (targetEvidence?.id ?? "")
+                    }
                     scope={{
                       companyId,
                       listingId: active.listingId,
                       modelId: active.modelId,
                       revisionId: active.revisionId,
                     }}
+                    targetEvidence={targetEvidence}
+                    dcfModel={targetEvidence ? dcfModel : undefined}
+                    portfolioDecisionHref={portfolioDecisionHref}
                   />
                 )}
               {active && (

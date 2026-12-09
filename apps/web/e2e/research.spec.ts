@@ -1281,7 +1281,7 @@ test("model outputs keep missing values visible across responsive universe and c
     page.getByRole("tablist", { name: "Company research views" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Investment summary" }),
+    page.getByRole("heading", { name: "Decision brief" }),
   ).toBeVisible();
   const overviewTab = page.getByRole("tab", { name: "Overview" });
   await overviewTab.focus();
@@ -1295,9 +1295,7 @@ test("model outputs keep missing values visible across responsive universe and c
     page.getByRole("tab", { name: "Filings & evidence" }),
   ).toHaveAttribute("aria-selected", "true");
   await overviewTab.click();
-  await expect(
-    page.getByText("No strategic target recorded", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Not set", { exact: true })).toBeVisible();
   await expect(
     page.getByText("No expected return recorded", { exact: true }),
   ).toBeVisible();
@@ -1369,7 +1367,7 @@ test("model outputs keep missing values visible across responsive universe and c
       page.getByRole("tablist", { name: "Company research views" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Investment summary" }),
+      page.getByRole("heading", { name: "Decision brief" }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -2936,6 +2934,10 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       return route.fulfill({
         json: { company_id: id, current: null, history: [] },
       });
+    if (pathname === "attention")
+      return route.fulfill({
+        json: { as_of: observedAt, lookback_days: 30, total: 0, events: [] },
+      });
     if (pathname === "execution-pace-runs") {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as { reason: string };
@@ -3373,9 +3375,11 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       .getByRole("navigation", { name: "Portfolio sections" })
       .getByRole("link", { name: "Holdings", exact: true })
       .click();
-    await page
-      .getByLabel(`Position details for ${listing.ticker} ${listing.venue}`)
-      .click();
+    const positionDetails = page.getByLabel(
+      `Position details for ${listing.ticker} ${listing.venue}`,
+    );
+    if ((await positionDetails.getAttribute("aria-expanded")) === "false")
+      await positionDetails.click();
     await page
       .getByRole("region", { name: "Holdings", exact: true })
       .getByRole("link", { name: `View ${explorerCompany.name}`, exact: true })
@@ -3389,17 +3393,32 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("tablist", { name: "Company research views" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Investment summary" }),
+      page.getByRole("heading", { name: "Decision brief" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Review trimming" }),
+      page.getByRole("heading", { name: "Execution needs review" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Portfolio decisions", exact: true }),
+      page.getByText("10 pp above target", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: "Review portfolio decision",
+        exact: true,
+      }),
     ).toHaveAttribute(
       "href",
       `/portfolio/${portfolioId}/decisions?company=${id}`,
     );
+    if (width === 390) {
+      const brief = await page
+        .getByRole("heading", { name: "Decision brief" })
+        .boundingBox();
+      const price = await page
+        .getByText("Price & fair value", { exact: true })
+        .boundingBox();
+      expect(brief && price && brief.y < price.y).toBe(true);
+    }
     await expect(page.getByLabel("Select exact listing")).toHaveValue(
       listingId,
     );
@@ -4119,7 +4138,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByRole("link", { name: "Review allocation →" }).click();
     await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
     await expect(
-      page.getByRole("heading", { name: "Allocation and exposure" }),
+      page.getByRole("heading", { name: "Allocation", exact: true }),
     ).toBeVisible();
   }
 });

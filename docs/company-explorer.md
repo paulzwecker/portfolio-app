@@ -23,13 +23,15 @@ otherwise stays in a coverage/diagnostics disclosure. Portfolio performance and
 unsupported exposure classifications are explained in a disclosure, not empty
 primary navigation. No absent data is interpreted as zero or a recommendation.
 
-The workspace uses six keyboard-accessible tabs and preserves legacy section links:
+The workspace uses keyboard-accessible tabs and preserves legacy section links:
 
 | View             | Main purpose and contents                                                                                                                                                               |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview         | Company context, lifecycle, holdings/target context and the company Attention Center.                                                                                                   |
 | Financials       | Selectable reported annual/quarterly statement rows with a multi-series chart and source drawer; third-party consensus; agent-authored forecasts. Each source stays separately labeled. |
 | Valuation        | Method-specific native editors for UFCF DCF, owner cash flow and residual income; projections, revisions, imported output snapshots and model migration status.                         |
+| Business mix     | ASML annual revenue geography and quarterly technology, end-market and shipment mix, with source-linked trends.                                                                         |
+| Operating KPIs   | Company-specific driver observations and reviews. ASML exposes these within Financials.                                                                                                 |
 | Thesis & risks   | Independent score assessments and their history alongside accepted, versioned thesis claims and evidence.                                                                               |
 | Evidence         | Filing/source documents and accepted qualitative risk assessments with their portfolio baseline.                                                                                        |
 | Prices & history | Listing-specific market history, Estimate Momentum, point-in-time forecast-versus-outcome alignment, expected-return history, rankings and Execution Pace.                              |
@@ -40,29 +42,52 @@ The history orders model evidence by source date and retains provider, unit,
 basis and source link. Management range endpoints remain individually labeled.
 The fiscal-period charts continue to show the latest eligible observation.
 
-ASML opens **Financials** with its latest reported figures and a
-shared metric and period selector for reported results, cash flow, operating
-KPIs, and sales mix. The chart opens on the latest reported period when
-available. Fiscal periods run across the table and align with the chart grid
-at wide widths. On smaller screens the table scrolls horizontally with series
-labels pinned. Chart inspection highlights the matching period in the table.
+ASML opens **Financials** with a shared metric and period selector for
+reported results, cash flow, operating KPIs and sales mix. Fiscal periods
+run across the table and align with the chart grid at wide widths. Missing
+periods remain visible between observations. On smaller screens the table
+shows complete fiscal columns around the selected period. Chart inspection
+highlights the matching period in the table.
 Selecting a period or value selects that period and opens a source drawer with
 original figures, source dates, measurement bases and earlier estimates.
 The compact chart legend groups lines by source type, while
 the table keeps each provider's figures and sources. Aligned canonical EUR
 revenue outlooks use the same chart alongside issuer and analyst evidence.
 Reported figures, guidance, consensus and estimates each have a row when
-available. The reference controls below the matrix open statement tables,
-driver review, geography or filings directly in the same view.
+available. Reference controls below the matrix open statement tables,
+driver review and filings directly in the same view.
 Operating KPIs review links open their review controls inside Financials.
 
-The pilot includes issuer-reported results for Q1–Q3 2026 alongside annual
-statement history. Quarterly technology, end-use, and ship-to shares use net
-system sales as the denominator. The separate **Revenue geography and outlook
-notes** disclosure uses FY2023–FY2025 total sales by customer facility and
-preserves reported regional buckets, dated statements, and the Investor Day
-scenario. Figures with a conflicting or unconfirmed measurement basis remain
-available in their source history.
+For the selected ASML listing and accepted revision, **Model years** shows
+the chosen scenario's available DCF projections and annual assumptions.
+The model stores ordinal years. Comparable annual net sales, operating
+income and operating margin can join the fiscal chart after the investor
+chooses the fiscal year for Model Year 1. This exploratory placement stays
+labeled in the chart and source inspector. It does not create an accepted
+calendar mapping. Quarterly results, guidance and other measurement bases
+retain their original scope.
+
+The company decision brief puts eligible reviews, current and target weight,
+and the selected listing's modeled return ahead of supporting charts on
+narrow screens. It identifies stale or incomplete context. The price chart
+can show the accepted model's hurdle price at the current close. It keeps
+this marker distinct from historical fair value and portfolio execution.
+A saved execution pace appears only on a matching portfolio, holding snapshot,
+target, listing, accepted revision and current quote.
+
+Model points link to the precise accepted listing, revision, scenario,
+forecast year and input in What-if. The comparison uses the API to preview
+fair value, modeled return and the price at the same model hurdle. Reported
+evidence links to the existing earnings review when the captured period and
+current revision support that comparison. The reviewer keeps, revises or
+waits through the existing decision form.
+
+**Business mix** compares ASML's quarterly technology, end-market and
+shipment-destination shares on the issuer's net system sales basis. It opens
+each reported category's history in Financials. Annual geography uses
+FY2023–FY2025 total net sales by customer facility from the issuer's IFRS
+report. Each breakdown retains its period and source. Management commentary
+preserves dated statements and the separate Investor Day scenario.
 
 Reported metric exploration supports only canonical facts returned by the reported
 fundamentals API (including revenue, operating income/EBIT, cash-flow, balance-sheet
