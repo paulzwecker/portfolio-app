@@ -19,7 +19,11 @@ const id = (n: number) =>
 const modelReference = "https://example.org/northline/accepted-valuation";
 const issuer = "https://example.org/northline/fy26-results";
 const forecast = "https://example.org/consensus/fy26";
-async function expectationFixture(page: Page, priorOnly = false) {
+async function expectationFixture(
+  page: Page,
+  priorOnly = false,
+  sourceLinked = false,
+) {
   await page.clock.setFixedTime(new Date(capturedAt));
   const data = await modelExplorerFixture(page);
   const scope = {
@@ -106,7 +110,8 @@ async function expectationFixture(page: Page, priorOnly = false) {
       year_one_anchor: null,
     });
   }
-  let disclosed = priorOnly;
+  if (sourceLinked) saved.push(baseCapture);
+  let disclosed = priorOnly || sourceLinked;
   const companyPath = `companies/${scope.company_id}/earnings-expectations`;
   const modelPath = `financial-models/${scope.model_id}/expectations/${snapshotId}`;
   await page.route("**/api/research/**", async (route) => {
@@ -115,7 +120,9 @@ async function expectationFixture(page: Page, priorOnly = false) {
     )[1];
     const post = route.request().method() === "POST";
     if (path === `companies/${scope.company_id}/model-input-evidence`)
-      return route.fulfill({ json: [evidence] });
+      return route.fulfill({
+        json: sourceLinked ? [evidence, actual] : [evidence],
+      });
     if (path === companyPath) {
       if (!post) return route.fulfill({ json: saved });
       const body = route.request().postDataJSON() as CaptureRequest;
@@ -181,7 +188,11 @@ async function expectationFixture(page: Page, priorOnly = false) {
     return route.fallback();
   });
   const url = `/company/${scope.company_id}?view=valuation&listing=${scope.listing_id}&model=${scope.model_id}&desk=reviews`;
-  await page.goto(url);
+  await page.goto(
+    sourceLinked
+      ? `${url}&from=portfolio&reviewActual=${actual.id}&reviewRevision=${actual.revision_id}&metric=revenue_growth`
+      : url,
+  );
   return {
     scope,
     writes,
@@ -311,4 +322,51 @@ test("a prior revision keeps its sources and context without reopening a superse
     panel.getByRole("button", { name: "Review this result" }),
   ).toHaveCount(0);
   expect(f.writes).toEqual([]);
+});
+
+test("a reported observation opens its exact model input and previews a revision before saving", async ({
+  page,
+}) => {
+  const f = await expectationFixture(page, false, true);
+  await expect(
+    page.getByRole("link", { name: /Reported FY 2026 growth/ }),
+  ).toHaveAttribute("href", issuer);
+  await expect(
+    page.getByRole("link", { name: "Back to Financials" }),
+  ).toHaveAttribute("href", /metric=revenue_growth/);
+  const panel = page.getByRole("region", { name: "Earnings expectations" });
+  await panel.getByRole("button", { name: "Review this result" }).click();
+  await panel.getByRole("button", { name: "Revise", exact: true }).click();
+  await panel.getByLabel(/Proposed revenue growth/).fill("14.5");
+  await panel
+    .getByLabel("Decision rationale")
+    .fill("Retain the source with the proposed input.");
+  await panel
+    .getByLabel("Reopen when")
+    .fill("Updated comparable figures are released.");
+  const save = panel.getByRole("button", { name: "Create model proposal" });
+  await expect(save).toBeDisabled();
+  await panel.getByRole("button", { name: "Preview impact" }).click();
+  const result = panel.getByRole("table", {
+    name: "Accepted and draft model comparison",
+  });
+  await expect(
+    result.getByRole("rowheader", { name: "Weighted fair value / share" }),
+  ).toBeVisible();
+  await expect(
+    result.getByRole("rowheader", { name: /Entry price at .* model hurdle/ }),
+  ).toBeVisible();
+  await expect(save).toBeEnabled();
+  expect(f.writes).toHaveLength(0);
+  await save.click();
+  await expect(
+    panel.getByRole("link", { name: "Preview model proposal" }),
+  ).toBeVisible();
+  expect(f.decisions[0]).toMatchObject({
+    actual_id: id(2),
+    revision_id: f.scope.revision_id,
+    outcome: "REVISE",
+    replacement: "0.145",
+  });
+  expect(f.data.writes).toEqual([]);
 });

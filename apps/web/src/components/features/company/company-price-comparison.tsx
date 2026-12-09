@@ -11,7 +11,11 @@ import {
   type CompanyExpectedReturnHistory,
   type ListingMarketData,
 } from "@/lib/domain-contracts";
-import { dateTime } from "@/lib/display";
+import { dateTime, formatPercent } from "@/lib/display";
+import {
+  isReturnHurdle,
+  matchesReturnHurdleRequest,
+} from "@/lib/return-hurdle-contracts";
 import {
   CORPORATE_ACTION_LIMIT,
   fairValueAt,
@@ -122,6 +126,59 @@ export function CompanyPriceComparison({
           row.weightedFairValue != null &&
           fairValueAt(selected, row.availableAt)?.weightedFairValue != null,
       ));
+  const calculation = history?.current_calculations?.find(
+    (item) => item.model_id === selected?.modelId,
+  );
+  const quote = calculation?.market_price;
+  const hurdleRequest =
+    usable &&
+    calculation &&
+    calculation.model_type !== "SOURCE_SCENARIO_V1" &&
+    !native &&
+    market.freshness === "FRESH" &&
+    quote?.status === "AVAILABLE" &&
+    quote.observation_id &&
+    quote.observation_id === market.latest?.id &&
+    quote.listing_id === market.listing.id &&
+    quote.quote_currency === market.listing.currency &&
+    calculation.outputs.price_status === "FRESH" &&
+    Number(calculation.outputs.hurdle) >= 0 &&
+    Number(calculation.outputs.hurdle) < 1 &&
+    calculation.outputs.model_currency === market.listing.currency
+      ? {
+          modelId: calculation.model_id,
+          revisionId: calculation.revision_id,
+          requiredReturn: calculation.outputs.hurdle,
+          entryPrice: null,
+        }
+      : null;
+  const hurdleState = useResearch(
+    hurdleRequest
+      ? `financial-models/${encodeURIComponent(hurdleRequest.modelId)}/return-hurdle?${new URLSearchParams({ base_revision_id: hurdleRequest.revisionId, required_return: hurdleRequest.requiredReturn })}`
+      : "",
+    isReturnHurdle,
+    0,
+    hurdleRequest !== null,
+  );
+  const hurdle = hurdleState.data;
+  const entryThreshold =
+    hurdleRequest &&
+    hurdle &&
+    hurdle.status === "AVAILABLE" &&
+    hurdle.weighted_entry_price !== null &&
+    hurdle.company_id === history?.company_id &&
+    hurdle.valuation_listing_id === market.listing.id &&
+    hurdle.model_currency === market.listing.currency &&
+    hurdle.return_methodology.id ===
+      calculation?.outputs.return_methodology.id &&
+    hurdle.market_price.observation_id === quote?.observation_id &&
+    hurdle.market_price.status === "AVAILABLE" &&
+    matchesReturnHurdleRequest(hurdle, hurdleRequest)
+      ? {
+          amount: hurdle.weighted_entry_price,
+          basis: `${formatPercent(hurdle.required_return, 2)} ${hurdle.return_methodology.perspective === "EQUITY" ? "equity" : "enterprise"} IRR · revision ${hurdle.revision_number}`,
+        }
+      : undefined;
   const reason = failed
     ? "Fair value could not be verified."
     : pending
@@ -191,6 +248,7 @@ export function CompanyPriceComparison({
         native={native}
         label={label}
         fairValue={usable ? overlay : undefined}
+        entryThreshold={entryThreshold}
       />
       {reason && (
         <p className="text-xs text-muted-foreground">

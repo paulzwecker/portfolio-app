@@ -188,7 +188,7 @@ from portfolio_api.research_triggers import (
     refresh_research_triggers,
     research_trigger_context,
 )
-from portfolio_api.return_hurdle import model_return_hurdle
+from portfolio_api.return_hurdle import calculate_return_hurdle, model_return_hurdle
 from portfolio_api.return_semantics import methodology_payload
 from portfolio_api.risk_assessments import (
     accept_risk_candidate,
@@ -2871,7 +2871,27 @@ def post_financial_model_revision(
 def post_financial_model_revision_calculation_preview(
     model_id: UUID, value: s.FinancialModelRevisionCalculationPreviewCreate, db: Db
 ) -> s.FinancialModelCalculationPreviewRead:
-    return operations.preview_financial_model_revision_calculation(db, model_id, value)
+    preview = operations.preview_financial_model_revision_calculation(db, model_id, value)
+    if value.required_return is None:
+        return preview
+    try:
+        entry = calculate_return_hurdle(
+            value,
+            currency=preview.model_currency,
+            method=preview.outputs.return_methodology.code,
+            required_return=value.required_return,
+        )
+    except (ValueError, TypeError) as error:
+        raise operations.DomainError("The draft return threshold is unavailable", 422) from error
+    return preview.model_copy(
+        update={
+            "entry_price": s.CalculationEntryPriceRead(
+                required_return=value.required_return,
+                weighted_entry_price=entry.weighted_entry_price,
+                unavailable_reason=entry.unavailable_reason,
+            )
+        }
+    )
 
 
 @router.get("/listings/{listing_id}/market-data", response_model=s.ListingMarketData)

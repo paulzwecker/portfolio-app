@@ -314,6 +314,61 @@ describe("ASML metric data", () => {
     ).toEqual(["Guidance · ASML · high", "Guidance · ASML · low"]);
   });
 
+  it("uses the latest FinKut annual observation across punctuation and range changes", () => {
+    const annual = evidence({
+      id: "previous",
+      kind: "ANALYST_CONSENSUS",
+      publisher: "FinKut",
+      fiscal_period: "FY2026",
+      period_end: "2026-12-31",
+      as_of: "2026-12-01",
+      value: "44.1",
+      basis:
+        "Consolidated revenue consensus; 24 analysts; range EUR 43.3-44.9 billion; no per-share basis",
+    });
+    const current = {
+      ...annual,
+      id: "current",
+      as_of: "2026-12-08",
+      value: "44.0",
+      basis:
+        "Consolidated revenue consensus; 25 analysts; range EUR 43.2–44.8 billion; no per-share basis",
+    };
+    const next = {
+      ...current,
+      id: "next",
+      value: "57.2",
+      fiscal_period: "FY2027",
+      period_end: "2027-12-31",
+      basis:
+        "Consolidated revenue consensus; 26 analysts; range EUR 55.0 — 59.7 billion; no per-share basis",
+    };
+    const segment = {
+      ...current,
+      id: "segment",
+      basis: "Installed base sales segment; analyst consensus",
+    };
+    const separateProvider = { ...current, id: "other", publisher: "Other" };
+    const { observations, series } = asmlMetricData("revenue", "annual", [
+      annual,
+      current,
+      next,
+      segment,
+      separateProvider,
+    ]);
+    expect(series.map((line) => line.points.map((point) => point.id))).toEqual([
+      ["current", "next"],
+      ["other"],
+    ]);
+    expect(observations.find((row) => row.id === "previous")).toMatchObject({
+      basis: annual.basis,
+      revisionId: annual.revision_id,
+    });
+    expect(observations.find((row) => row.id === "segment")).toMatchObject({
+      exclusionReason: "Figure covers a different part of the business.",
+    });
+  });
+
   it("keeps quarantined data and same-source conflicts in the table only", () => {
     const first = evidence({ fiscal_period: "Q4 2025" });
     const forecast = evidence({

@@ -3643,6 +3643,7 @@ class ResidualIncomeInput(Contract):
 
 class FinancialModelRevisionCalculationPreviewCreate(DcfCalculationInput):
     base_revision_id: UUID
+    required_return: Annotated[ModelNumber, Field(ge=0, lt=1)] | None = None
 
 
 class FinancialModelInitialCalculationPreviewCreate(DcfCalculationInput):
@@ -3867,6 +3868,12 @@ class FinancialModelCalculationOutputsRead(Contract):
     forward_fundamental_cagr: ModelNumber | None
 
 
+class CalculationEntryPriceRead(Contract):
+    required_return: ModelNumber
+    weighted_entry_price: ModelNumber | None
+    unavailable_reason: str | None
+
+
 class FinancialModelCalculationPreviewRead(Contract):
     model_id: UUID | None
     base_revision_id: UUID | None
@@ -3875,6 +3882,7 @@ class FinancialModelCalculationPreviewRead(Contract):
     model_currency: Currency
     outputs: FinancialModelCalculationOutputsRead
     projections: list[DcfProjectionCalculationPreviewRead] = Field(min_length=30, max_length=30)
+    entry_price: CalculationEntryPriceRead | None = None
 
 
 class DcfSensitivityCellRead(Contract):

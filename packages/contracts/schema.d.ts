@@ -3757,6 +3757,15 @@ export interface components {
             /** Revision Ids */
             revision_ids: string[];
         };
+        /** CalculationEntryPriceRead */
+        CalculationEntryPriceRead: {
+            /** Required Return */
+            required_return: string;
+            /** Unavailable Reason */
+            unavailable_reason: string | null;
+            /** Weighted Entry Price */
+            weighted_entry_price: string | null;
+        };
         /**
          * CandidateGateEvidenceType
          * @enum {string}
@@ -7872,6 +7881,7 @@ export interface components {
             current_revision_id: string | null;
             /** Current Revision Number */
             current_revision_number: number | null;
+            entry_price?: components["schemas"]["CalculationEntryPriceRead"] | null;
             /** Model Currency */
             model_currency: string;
             /** Model Id */
@@ -8587,6 +8597,8 @@ export interface components {
              * Format: uuid
              */
             base_revision_id: string;
+            /** Required Return */
+            required_return?: (number | string) | null;
             /** Scenarios */
             scenarios: components["schemas"]["DcfScenarioInput-Input"][];
         };

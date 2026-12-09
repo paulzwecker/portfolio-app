@@ -6,8 +6,18 @@ figures, management guidance, consensus and estimates share a chart and linked
 fiscal-period table. Canonical EUR revenue outlooks also use that chart when the
 financial-statements read provides an aligned source. The table uses fiscal
 periods as columns, aligned to the chart grid on wide screens. Figures open a
-source drawer directly. Statement tables, driver review, geography and filings
-each have a direct control below the comparison.
+source drawer directly. Statement tables, driver review and filings have a
+direct control below the comparison. The ASML Business mix view distinguishes
+annual total sales by customer facility from quarterly net system sales by
+technology, end market and shipment destination.
+
+The next ASML company increment leads with a decision brief and puts the
+accepted model's scenario progression beside financial evidence. Model years
+are available on their own axis. For comparable annual sales, EBIT and
+operating margin, the investor can explicitly place Model Year 1 on a fiscal
+calendar in an exploratory chart. Source links connect captured evidence to
+review and model points to the exact accepted assumption in What-if. Verify the
+phone workflow with real holdings and an earnings capture after release.
 
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine

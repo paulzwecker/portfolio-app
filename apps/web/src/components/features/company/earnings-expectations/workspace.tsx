@@ -5,7 +5,11 @@ import { CalendarDays, ExternalLink } from "lucide-react";
 import { PendingOrError } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
-import { isModelRevisionProposalDetailRead } from "@/lib/domain-contracts";
+import {
+  isModelRevisionProposalDetailRead,
+  type FinancialModel,
+  type ModelInputEvidence,
+} from "@/lib/domain-contracts";
 import { dateOnly, dateTime, formatPercent, quantity } from "@/lib/display";
 import {
   comparisonLabels,
@@ -285,9 +289,15 @@ function FrozenInputs({ capture }: { capture: ExpectationCapture }) {
 function CaptureReview({
   scope,
   capture,
+  targetEvidence,
+  dcfModel,
+  portfolioDecisionHref,
 }: {
   scope: ModelScope;
   capture: ExpectationCapture;
+  targetEvidence?: ModelInputEvidence;
+  dcfModel?: FinancialModel;
+  portfolioDecisionHref?: string;
 }) {
   const base = `financial-models/${scope.modelId}/expectations/${capture.id}`;
   const comparisons = useResearch(
@@ -303,7 +313,23 @@ function CaptureReview({
   const [choice, setChoice] = useState("");
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
-  const rows = comparisons.data ?? [];
+  const rows = targetEvidence
+    ? (comparisons.data ?? [])
+        .filter(
+          (row) =>
+            row.actual.id === targetEvidence.id &&
+            row.actual.revision_id === targetEvidence.revision_id &&
+            row.actual.period_end === targetEvidence.period_end &&
+            row.actual.fiscal_period === targetEvidence.fiscal_period &&
+            row.actual.metric === targetEvidence.metric &&
+            row.actual.basis === targetEvidence.basis &&
+            row.actual.unit === targetEvidence.unit,
+        )
+        .sort(
+          (a, b) =>
+            Number(b.status === "MATCHED") - Number(a.status === "MATCHED"),
+        )
+    : (comparisons.data ?? []);
   const row = rows.find((i) => i.comparison_digest === choice) ?? rows[0];
   const receipts = (decisions.data ?? []).filter(
     (d) =>
@@ -447,7 +473,13 @@ function CaptureReview({
             <PendingOrError {...decisions} />
           ) : (
             <>
-              {previous && <DecisionRecord scope={scope} receipt={previous} />}
+              {previous && (
+                <DecisionRecord
+                  scope={scope}
+                  receipt={previous}
+                  portfolioDecisionHref={portfolioDecisionHref}
+                />
+              )}
               {!historical && !actionable && (
                 <p className="text-xs text-muted-foreground">
                   {proposal.error
@@ -473,6 +505,7 @@ function CaptureReview({
                     capture={capture}
                     row={row}
                     previous={previous}
+                    dcfModel={dcfModel}
                     onSaved={saved}
                     onCancel={() => setEditing(false)}
                   />
@@ -488,6 +521,12 @@ function CaptureReview({
             </>
           )}
         </>
+      ) : targetEvidence ? (
+        <p className="rounded-lg bg-muted/40 p-3 text-sm">
+          This capture has no verified comparison for the selected observation.
+          Open the original source or select another capture for the same
+          period.
+        </p>
       ) : !releases.data ? (
         <PendingOrError {...releases} />
       ) : (
@@ -536,7 +575,17 @@ function CaptureReview({
     </div>
   );
 }
-export function EarningsExpectations({ scope }: { scope: ModelScope }) {
+export function EarningsExpectations({
+  scope,
+  targetEvidence,
+  dcfModel,
+  portfolioDecisionHref,
+}: {
+  scope: ModelScope;
+  targetEvidence?: ModelInputEvidence;
+  dcfModel?: FinancialModel;
+  portfolioDecisionHref?: string;
+}) {
   const query = new URLSearchParams({
     model_id: scope.modelId,
     listing_id: scope.listingId,
@@ -552,7 +601,10 @@ export function EarningsExpectations({ scope }: { scope: ModelScope }) {
     (row) =>
       row.company_id === scope.companyId &&
       row.model_id === scope.modelId &&
-      row.listing_id === scope.listingId,
+      row.listing_id === scope.listingId &&
+      (!targetEvidence ||
+        (row.revision_id === targetEvidence.revision_id &&
+          row.reporting_period_end === targetEvidence.period_end)),
   );
   const selected =
     rows.find((row) => row.id === choice) ??
@@ -574,7 +626,7 @@ export function EarningsExpectations({ scope }: { scope: ModelScope }) {
           <CalendarDays className="size-4 text-primary" aria-hidden="true" />
           Earnings expectations
         </h3>
-        {captures.data && !form && (
+        {captures.data && !form && !targetEvidence && (
           <Button
             type="button"
             size="sm"
@@ -603,8 +655,9 @@ export function EarningsExpectations({ scope }: { scope: ModelScope }) {
         <PendingOrError {...captures} />
       ) : !selected ? (
         <p className="text-sm text-muted-foreground">
-          No expectations captured for this listing and model. Save the forecast
-          and its source before results arrive.
+          {targetEvidence
+            ? "No current expectation capture covers this exact reporting period. The source remains available for context."
+            : "No expectations captured for this listing and model. Save the forecast and its source before results arrive."}
         </p>
       ) : (
         <>
@@ -631,7 +684,14 @@ export function EarningsExpectations({ scope }: { scope: ModelScope }) {
               </select>
             </label>
           )}
-          <CaptureReview key={selected.id} scope={scope} capture={selected} />
+          <CaptureReview
+            key={selected.id}
+            scope={scope}
+            capture={selected}
+            targetEvidence={targetEvidence}
+            dcfModel={dcfModel}
+            portfolioDecisionHref={portfolioDecisionHref}
+          />
         </>
       )}
     </section>

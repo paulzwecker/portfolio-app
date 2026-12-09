@@ -6,6 +6,7 @@ export const companyViews = [
   { id: "overview", label: "Overview" },
   { id: "financials", label: "Financials" },
   { id: "valuation", label: "Valuation" },
+  { id: "mix", label: "Business mix" },
   { id: "operating", label: "Operating KPIs" },
   { id: "history", label: "Prices & history" },
   { id: "thesis", label: "Thesis & risks" },
@@ -20,6 +21,8 @@ const legacyAnchorViews: Record<string, CompanyView> = {
   "investment-quality": "thesis",
   "market-facts": "history",
   "reported-fundamentals": "financials",
+  "asml-geography-outlook-title": "mix",
+  "business-mix": "mix",
   "operating-metrics": "operating",
   "company-metric-observations": "operating",
   "management-guidance": "operating",
@@ -73,9 +76,9 @@ export function CompanyViewTabs({
   unifiedFinancials?: boolean;
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const views = unifiedFinancials
-    ? companyViews.filter((view) => view.id !== "operating")
-    : companyViews;
+  const views = companyViews.filter(
+    (view) => view.id !== (unifiedFinancials ? "operating" : "mix"),
+  );
   const selectedIndex = views.findIndex((view) => view.id === value);
 
   useEffect(() => {

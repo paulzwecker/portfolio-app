@@ -8,6 +8,7 @@ import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
 import { CompanyDisclosure } from "./company-disclosure";
+import { AsmlBusinessMix } from "./financial-statements/asml-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
 import { CompanyResearchEvidenceWorkspace } from "@/components/features/company/company-research-evidence-workspace";
@@ -23,7 +24,10 @@ import { CompanyValuationWorkspace } from "@/components/features/company/company
 import { InvestmentQuality as CompanyInvestmentQuality } from "@/components/features/company/company-investment-quality";
 import { FinancialStatementsWorkspace } from "@/components/features/company/financial-statements/financial-statements-workspace";
 import { CompanyHistoricalAnalysisWorkspace } from "@/components/features/company/company-historical-analysis-workspace";
-import { selectedCompanyListing } from "./company-navigation";
+import {
+  companyResearchHref,
+  selectedCompanyListing,
+} from "./company-navigation";
 import { CompanyRefreshAction } from "@/components/features/operations/company-refresh-action";
 export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   const id = companyId;
@@ -44,7 +48,11 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       (listing) => listing.venue === "AMS" && listing.ticker === "ASML",
     ) ?? false;
   const view =
-    asmlPilot && location.view === "operating" ? "financials" : location.view;
+    asmlPilot && location.view === "operating"
+      ? "financials"
+      : !asmlPilot && location.view === "mix"
+        ? "financials"
+        : location.view;
   const query = new URLSearchParams(search);
   const observationId = query.get("observation") ?? undefined;
   const operatingReviewRequested =
@@ -55,13 +63,31 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     ? selectedCompanyListing(detail, query.get("listing"))
     : "";
   const fromPortfolio = query.get("from") === "portfolio";
+  const navigationContext = {
+    listingId,
+    fromPortfolio,
+    modelId: query.get("model"),
+    backToModels: query.get("back") === "models",
+  };
   const selectListing = (next: string) => {
     if (next === listingId || beforeLeave.current?.() === false) return;
     const url = new URL(window.location.href);
     url.searchParams.set("listing", next);
-    url.searchParams.delete("model");
-    url.searchParams.delete("proposal");
-    url.searchParams.delete("evidenceRevision");
+    for (const key of [
+      "model",
+      "proposal",
+      "evidenceRevision",
+      "reviewActual",
+      "reviewRevision",
+      "assumptionRevision",
+      "assumptionScenario",
+      "assumptionYear",
+      "assumptionField",
+      "assumedModelRevision",
+      "assumedModelYear1",
+      "assumedModelScenario",
+    ])
+      url.searchParams.delete(key);
     window.history.replaceState(null, "", url);
   };
 
@@ -184,8 +210,26 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
             key={detail.company.id}
             companyId={detail.company.id}
             asmlPilot={asmlPilot}
+            listingId={listingId}
+            businessMixHref={
+              asmlPilot
+                ? companyResearchHref(detail.company.id, {
+                    ...navigationContext,
+                    view: "mix",
+                  })
+                : undefined
+            }
             operatingReviewRequested={operatingReviewRequested}
             observationId={observationId}
+          />
+        )}
+        {view === "mix" && (
+          <AsmlBusinessMix
+            companyId={detail.company.id}
+            financialsHref={companyResearchHref(detail.company.id, {
+              ...navigationContext,
+              view: "financials",
+            })}
           />
         )}
         {view === "operating" && (
@@ -199,6 +243,11 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
             beforeLeave={beforeLeave}
             companyId={detail.company.id}
             listings={detail.listings}
+            portfolioId={
+              detail.positions.some((position) => Number(position.quantity) > 0)
+                ? detail.portfolio?.id
+                : undefined
+            }
           />
         )}
         {view === "thesis" && (

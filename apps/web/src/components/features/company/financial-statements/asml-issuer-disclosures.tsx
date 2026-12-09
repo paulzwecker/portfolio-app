@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { dateOnly, formatNumber } from "@/lib/display";
 
 const geography = {
@@ -98,6 +101,12 @@ const outlook = [
 ] as const;
 
 export function AsmlIssuerDisclosures() {
+  const [selectedEnd, setSelectedEnd] = useState<string>(
+    geography.periods.at(-1)!.period_end,
+  );
+  const selected =
+    geography.periods.find((period) => period.period_end === selectedEnd) ??
+    geography.periods.at(-1)!;
   const regions = Object.keys(geography.periods[0].slices) as Array<
     keyof (typeof geography.periods)[0]["slices"]
   >;
@@ -105,17 +114,62 @@ export function AsmlIssuerDisclosures() {
   return (
     <section
       className="rounded-xl border bg-card px-4 py-3"
-      aria-labelledby="asml-geography-outlook-title"
+      aria-label="Revenue geography and outlook"
     >
-      <h3 id="asml-geography-outlook-title" className="text-sm font-semibold">
-        ASML revenue geography and outlook notes
-      </h3>
-      <div className="mt-4 space-y-5">
+      <div className="space-y-5" id="asml-geography-outlook-title">
         <section className="space-y-2" aria-label="ASML revenue geography">
-          <h4 className="text-sm font-semibold">Annual revenue geography</h4>
-          <p className="text-xs text-muted-foreground">
-            Total net sales by customer facility · EUR millions · IFRS
-          </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">Annual revenue geography</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Total net sales by customer facility · IFRS
+              </p>
+            </div>
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+              Reported year
+              <select
+                value={selected.period_end}
+                onChange={(event) => setSelectedEnd(event.target.value)}
+                className="min-h-11 rounded-lg border bg-background px-3 text-sm text-foreground"
+              >
+                {geography.periods.map((period) => (
+                  <option key={period.period_end} value={period.period_end}>
+                    FY{period.period_end.slice(0, 4)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <ul
+            className="space-y-3 pb-3"
+            aria-label="Largest reported shares of total net sales"
+          >
+            {[...regions]
+              .sort((a, b) => selected.slices[b] - selected.slices[a])
+              .slice(0, 4)
+              .map((region) => {
+                const share = (selected.slices[region] / selected.total) * 100;
+                return (
+                  <li key={region}>
+                    <p className="flex items-baseline justify-between gap-3 text-sm">
+                      <span>{region}</span>
+                      <span className="font-semibold tabular-nums">
+                        {formatNumber(String(share), 1)}%
+                      </span>
+                    </p>
+                    <div
+                      className="mt-1.5 h-1.5 rounded-full bg-muted"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${share}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+          </ul>
           <div
             className="overflow-x-auto rounded-md border focus-visible:ring-2 focus-visible:ring-ring"
             tabIndex={0}
@@ -126,7 +180,7 @@ export function AsmlIssuerDisclosures() {
               <thead className="border-b bg-muted/40">
                 <tr>
                   <th scope="col" className="px-2 py-2 sm:px-3">
-                    Country or region
+                    Country or region · EUR m
                   </th>
                   {geography.periods.map((period) => (
                     <th

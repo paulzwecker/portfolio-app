@@ -1400,6 +1400,48 @@
         "title": "BatchResult",
         "type": "object"
       },
+      "CalculationEntryPriceRead": {
+        "additionalProperties": false,
+        "properties": {
+          "required_return": {
+            "decimal_places": 18,
+            "max_digits": 38,
+            "title": "Required Return",
+            "type": "string"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "weighted_entry_price": {
+            "anyOf": [
+              {
+                "decimal_places": 18,
+                "max_digits": 38,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Entry Price"
+          }
+        },
+        "required": [
+          "required_return",
+          "weighted_entry_price",
+          "unavailable_reason"
+        ],
+        "title": "CalculationEntryPriceRead",
+        "type": "object"
+      },
       "CandidateGateEvidenceType": {
         "enum": [
           "RESEARCH_REVISION",
@@ -15776,6 +15818,16 @@
             ],
             "title": "Current Revision Number"
           },
+          "entry_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalculationEntryPriceRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_currency": {
             "pattern": "^[A-Z]{3}$",
             "title": "Model Currency",
@@ -17961,6 +18013,29 @@
             "format": "uuid",
             "title": "Base Revision Id",
             "type": "string"
+          },
+          "required_return": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 18,
+                "ge": 0,
+                "lt": 1,
+                "max_digits": 38
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Return"
           },
           "scenarios": {
             "items": {
