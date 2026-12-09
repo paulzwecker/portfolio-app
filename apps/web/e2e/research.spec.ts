@@ -4138,7 +4138,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await page.getByRole("link", { name: "Review allocation →" }).click();
     await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
     await expect(
-      page.getByRole("heading", { name: "Allocation and exposure" }),
+      page.getByRole("heading", { name: "Allocation", exact: true }),
     ).toBeVisible();
   }
 });
