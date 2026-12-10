@@ -1333,12 +1333,17 @@ test("model outputs keep missing values visible across responsive universe and c
     ),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Thesis & risks" }).click();
-  await page.getByText("Business quality scores", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Investment quality" }),
   ).toBeVisible();
-  await page.getByText("Record a new score assessment").click();
-  await expect(page.getByLabel("Score dimension")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Record a new score assessment" })
+    .click();
+  const scoreEditor = page.getByRole("dialog", {
+    name: "Record a new assessment",
+  });
+  await expect(scoreEditor.getByLabel("Score dimension")).toBeVisible();
+  await scoreEditor.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await openModelSection(page, "Assumptions");
   await expect(
@@ -2622,7 +2627,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       {
         id: "b7777777-7777-4777-8777-777777777777",
         claim_key: "revenue-trend",
-        claim_type: "GROWTH_DRIVER",
+        claim_type: "PRINCIPAL_RISK",
         status: "UNDER_REVIEW",
         statement:
           "Recent revenue performance may be weaker than the thesis assumes.",
@@ -3537,12 +3542,19 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       /\/attention/,
     );
     await page.getByRole("tab", { name: "Thesis & risks" }).click();
-    await page.getByText("Business quality scores", { exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Investment quality" }),
     ).toBeVisible();
-    await expect(page.getByText("4.50 / 5", { exact: true })).toBeVisible();
-    await expect(page.getByText("Higher means greater risk")).toBeVisible();
+    const quality = page.getByRole("region", { name: "Investment quality" });
+    await expect(quality.getByText("4.5 / 5", { exact: true })).toBeVisible();
+    await quality
+      .getByRole("button", { name: /^Risk Higher means greater risk/ })
+      .click();
+    const riskScore = page.getByRole("dialog", { name: "Risk assessment" });
+    await expect(
+      riskScore.getByRole("heading", { name: "Score history" }),
+    ).toBeVisible();
+    await riskScore.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("tab", { name: "Financials" }).click();
     await expect(
       page.getByRole("heading", { name: "Financial statements" }),
@@ -3749,38 +3761,59 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         "Recurring renewal revenue supports a durable compounding thesis.",
       ),
     ).toBeVisible();
-    await thesis.getByText("Claims & evidence", { exact: true }).click();
-    await thesis
-      .getByRole("button")
-      .filter({ hasText: "Recent revenue performance may be weaker" })
-      .click();
+    const risks = thesis.getByRole("heading", {
+      name: "Risks & thesis breakers",
+    });
+    await expect(risks).toBeVisible();
+    const riskClaim = thesis.getByRole("button", {
+      name: /Recent revenue performance may be weaker/,
+    });
+    await expect(riskClaim).toContainText("1 contradicting");
+    await riskClaim.click();
+    const claimDrawer = page.getByRole("dialog", { name: "Thesis claim" });
     await expect(
-      thesis.getByText("CONTRADICTS", { exact: true }),
+      claimDrawer.getByText("CONTRADICTS", { exact: true }),
     ).toBeVisible();
     await expect(
-      thesis.getByText(/Linked reported fact · REVENUE · \$950\.00 · FY2024/),
+      claimDrawer.getByText(
+        /Linked reported fact · REVENUE · \$950\.00 · FY2024/,
+      ),
     ).toBeVisible();
+    await claimDrawer.getByRole("button", { name: "Close details" }).click();
     await thesis
-      .getByRole("button")
-      .filter({ hasText: "High renewal behavior may reinforce" })
+      .getByRole("button", { name: /High renewal behavior may reinforce/ })
       .click();
     await expect(
-      thesis.locator(
+      claimDrawer.locator(
         'a[href="https://issuer.example.test/annual-report-2025.pdf"]',
       ),
     ).toBeVisible();
-    await thesis.getByRole("button", { name: "Inspect evidence" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Source document");
-    await expect(page.getByRole("dialog")).toContainText(
+    await claimDrawer.getByRole("button", { name: "Inspect evidence" }).click();
+    const evidence = page.getByRole("dialog");
+    await expect(evidence).toContainText("Source document");
+    await expect(evidence).toContainText(
       "b6666666-6666-4666-8666-666666666666",
     );
-    await page.getByRole("button", { name: "Close details" }).click();
-    await thesis.getByText(/Prior thesis revisions · 1/).click();
+    const back = evidence.getByRole("button", { name: "Back to claim" });
+    await expect(back).toBeFocused();
+    await back.press("Enter");
     await expect(
-      thesis.getByText(
+      claimDrawer.getByRole("button", { name: "Inspect evidence" }),
+    ).toBeFocused();
+    await expect(
+      claimDrawer.getByRole("heading", { name: /High renewal behavior/ }),
+    ).toBeVisible();
+    await claimDrawer.getByRole("button", { name: "Close details" }).click();
+    await thesis
+      .getByRole("button", { name: "Thesis record · 1 prior" })
+      .click();
+    const thesisRecord = page.getByRole("dialog", { name: "Thesis record" });
+    await expect(
+      thesisRecord.getByText(
         "The initial thesis rests on recurring customer demand.",
       ),
     ).toBeVisible();
+    await thesisRecord.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(
       page.getByRole("heading", { name: "Prices & history" }),

@@ -8,7 +8,6 @@ import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
 import { CompanyDetailsAction } from "./company-details-action";
-import { CompanyDisclosure } from "./company-disclosure";
 import { AsmlBusinessMix } from "./financial-statements/asml-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
@@ -272,14 +271,15 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
             <CompanyInvestmentThesis
               companyId={detail.company.id}
               companyName={detail.company.name}
+              listingId={listingId}
+              fromPortfolio={fromPortfolio}
+              backToModels={navigationContext.backToModels}
+              riskHref={`${companyResearchHref(detail.company.id, {
+                ...navigationContext,
+                view: "research",
+              })}#risk-assessments`}
             />
-            <CompanyDisclosure
-              title="Business quality scores"
-              description="Durability, quality, execution and risk"
-              aliases="investment-quality"
-            >
-              <CompanyInvestmentQuality companyId={detail.company.id} />
-            </CompanyDisclosure>
+            <CompanyInvestmentQuality companyId={detail.company.id} />
           </>
         )}
         {view === "research" && (

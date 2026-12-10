@@ -748,6 +748,18 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
     },
     {
       ...quarterly,
+      id: "q2-mix-logic",
+      fiscal_period: "Q2 2026",
+      period_end: "2026-06-28",
+      as_of: "2026-07-15",
+      metric: "asml.logic_share",
+      value: "54",
+      unit: "%",
+      basis: "Issuer-reported share of net system sales",
+      source_url: "https://example.org/asml/q2-2026",
+    },
+    {
+      ...quarterly,
       id: "q3-mix-logic",
       metric: "asml.logic_share",
       value: "62",
@@ -1069,19 +1081,41 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await expect(
     businessMix.getByRole("heading", { name: "Annual revenue geography" }),
   ).toBeVisible();
-  await businessMix.getByLabel("Reported year").selectOption("2023-12-31");
+  const annualMix = businessMix.getByRole("table", {
+    name: /Annual revenue geography composition and values/,
+  });
+  await activate(annualMix.getByRole("button", { name: "FY2023" }));
   await expect(
-    businessMix.getByRole("list", {
-      name: "Largest reported shares of total net sales",
-    }),
-  ).toContainText("Taiwan");
+    annualMix.getByRole("button", { name: "FY2023" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(annualMix.getByRole("row", { name: /Taiwan/ })).toContainText(
+    "8,074.6",
+  );
+  await expect(
+    businessMix.getByText("Total net sales by customer facility · IFRS"),
+  ).toBeVisible();
+
   await businessMix.getByLabel("Breakdown").selectOption("endMarket");
+  const quarterlyMix = businessMix.getByRole("table", {
+    name: /End market composition and values/,
+  });
   await expect(
-    businessMix.getByRole("link", { name: /Logic historical trend/ }),
+    quarterlyMix.getByRole("link", { name: /Logic historical trend/ }),
   ).toHaveAttribute("href", /metric=asml.logic_share&metricPeriod=quarterly/);
+  const logic = quarterlyMix.getByRole("row", { name: /Logic/ });
+  await expect(logic).toContainText("54%");
+  await expect(logic).toContainText("62%");
   await expect(
-    businessMix.getByRole("list", { name: "Share of net system sales" }),
-  ).toContainText("62%");
+    quarterlyMix.getByRole("row", { name: /Uncovered share/ }),
+  ).toContainText("46%");
+  await expect(
+    quarterlyMix.getByRole("row", { name: /Memory/ }).getByText("Unavailable"),
+  ).toHaveCount(1);
+  await activate(quarterlyMix.getByRole("button", { name: "Q2 2026" }));
+  await expect(
+    businessMix.getByRole("link", { name: /ASML presentation/ }),
+  ).toHaveAttribute("href", "https://example.org/asml/q2-2026");
+  await noOverflow();
   await page.goBack();
   await expect(financials).toBeVisible();
   await activate(financials.getByRole("button", { name: "Statement tables" }));

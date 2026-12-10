@@ -23,10 +23,11 @@ export function useCompanyThesis(companyId: string, enabled = true) {
     if (!state.data) return undefined;
     return { ...state.data, streams: companyThesisStreams(state.data.streams) };
   }, [state.data]);
-  const hasPublishedModelConditions = !!state.data?.streams.some(
-    (stream) =>
-      stream.stream_key.startsWith("model-narrative:") &&
-      stream.current_revision.status === "PUBLISHED",
-  );
-  return { ...state, data, hasPublishedModelConditions };
+  const modelStreams =
+    state.data?.streams.filter(
+      (stream) =>
+        stream.stream_key.startsWith("model-narrative:") &&
+        stream.current_revision.status === "PUBLISHED",
+    ) ?? [];
+  return { ...state, data, modelStreams };
 }

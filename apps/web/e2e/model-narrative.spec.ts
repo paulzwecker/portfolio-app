@@ -10,7 +10,7 @@ const key = "retention";
 const documentId = "3932859a-f60c-43bf-94fb-5ece76cadbad";
 const filingUrl = "https://example.org/northline/q3-filing";
 
-async function openNarrative(page: Page) {
+async function openNarrative(page: Page, view = "valuation") {
   const data = await modelExplorerFixture(page);
   const scope = {
     company_id: data.company.id,
@@ -155,12 +155,13 @@ async function openNarrative(page: Page) {
     }),
   );
   await page.goto(
-    `/company/${scope.company_id}?view=valuation&listing=${scope.listing_id}&model=${scope.model_id}`,
+    `/company/${scope.company_id}?view=${view}&listing=${scope.listing_id}&model=${scope.model_id}`,
   );
-  await page
-    .getByRole("navigation", { name: "Model workspace sections" })
-    .getByRole("button", { name: "Narrative", exact: true })
-    .click();
+  if (view === "valuation")
+    await page
+      .getByRole("navigation", { name: "Model workspace sections" })
+      .getByRole("button", { name: "Narrative", exact: true })
+      .click();
   return { data, scope, revision, assumption, condition };
 }
 
@@ -186,6 +187,40 @@ test("the selected model shows what changed since a condition was reviewed and t
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  expect(data.writes).toEqual([]);
+});
+
+test("the thesis links the reviewed input and the current value to the exact model condition", async ({
+  page,
+}) => {
+  const { data, scope } = await openNarrative(page, "thesis");
+  const conditions = page.getByRole("region", {
+    name: "Model-linked conditions",
+  });
+  await expect(conditions.getByText(claim, { exact: true })).toBeVisible();
+  await expect(
+    conditions.getByText("Revenue growth · BASE · Year 1"),
+  ).toBeVisible();
+  await expect(conditions.getByText("Assumption changed")).toBeVisible();
+  await expect(conditions.getByText("8%", { exact: true })).toBeVisible();
+  await expect(conditions.getByText("10%", { exact: true })).toBeVisible();
+  await expect(
+    conditions.getByRole("link", { name: "Northline quarterly report" }),
+  ).toHaveAttribute("href", data.sourceUrl);
+  const link = conditions.getByRole("link", { name: "Review model condition" });
+  await link.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("desk") === "narrative" &&
+      url.searchParams.get("model") === scope.model_id &&
+      url.searchParams.get("listing") === scope.listing_id &&
+      url.hash === `#model-condition-${thesisRevision}`,
+  );
+  await expect(
+    page
+      .locator(`#model-condition-${thesisRevision}`)
+      .getByText(claim, { exact: true }),
+  ).toBeVisible();
   expect(data.writes).toEqual([]);
 });
 

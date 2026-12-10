@@ -80,12 +80,24 @@ evidence links to the existing earnings review when the captured period and
 current revision support that comparison. The reviewer keeps, revises or
 waits through the existing decision form.
 
-**Business mix** compares ASML's quarterly technology, end-market and
-shipment-destination shares on the issuer's net system sales basis. It opens
-each reported category's history in Financials. Annual geography uses
-FY2023–FY2025 total net sales by customer facility from the issuer's IFRS
-report. Each breakdown retains its period and source. Management commentary
-preserves dated statements and the separate Investor Day scenario.
+**Thesis & risks** shows accepted claims in grouped rows, with risks and
+thesis breakers first. Each row shows the evidence balance and latest linked
+source date. Select a row to inspect the claim and its original evidence.
+The thesis record contains publication details and prior revisions. Select a
+business assessment to open its rationale and history. Qualitative risk
+assessments retain their separate evidence view.
+Model-linked conditions compare the reviewed and current assumption for the
+selected listing. The review link opens the exact condition in the accepted
+model's Narrative view.
+
+**Business mix** aligns ASML's composition chart with a fiscal-period table.
+The breakdown selector switches between annual IFRS total net sales by
+customer facility and quarterly net system sales by technology, end market or
+shipment destination. Selecting a period identifies the source. Shaded shares
+show the portion outside available categories, and unavailable category cells
+remain explicit. Quarterly category links open Financials. Annual values retain
+their original EUR millions. Dated management commentary and the Investor Day
+scenario stay separate from the reported figures.
 
 Reported metric exploration supports only canonical facts returned by the reported
 fundamentals API (including revenue, operating income/EBIT, cash-flow, balance-sheet
