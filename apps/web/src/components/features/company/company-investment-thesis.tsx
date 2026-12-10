@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CompanyDisclosure } from "./company-disclosure";
-import { useState } from "react";
-import { ArrowRight, FileQuestion, History, ShieldAlert } from "lucide-react";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { ArrowRight, ChevronRight, FileQuestion, History } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { PageSection } from "@/components/app/page-section";
@@ -13,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCompanyThesis } from "@/hooks/use-company-thesis";
 import { useResearch } from "@/hooks/use-research";
+import { CompanyModelConditions } from "./company-model-conditions";
 import {
   isResearchQueue,
   type InvestmentThesisClaim,
@@ -162,9 +162,11 @@ function claimSummary(claim: InvestmentThesisClaim) {
 function ThesisEvidenceItem({
   evidence,
   onInspect,
+  inspectRef,
 }: {
   evidence: InvestmentThesisEvidence;
   onInspect: (evidence: InvestmentThesisEvidence) => void;
+  inspectRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <li className="rounded-md border bg-card p-3 text-sm">
@@ -220,6 +222,7 @@ function ThesisEvidenceItem({
           variant="ghost"
           size="sm"
           className="h-7 px-2 text-xs"
+          ref={inspectRef}
           onClick={() => onInspect(evidence)}
         >
           Inspect evidence
@@ -229,350 +232,289 @@ function ThesisEvidenceItem({
   );
 }
 
-function EvidenceDrawer({
-  evidence,
-  onOpenChange,
-}: {
-  evidence: InvestmentThesisEvidence | null;
-  onOpenChange: (open: boolean) => void;
-}) {
+function EvidenceDetails({ evidence }: { evidence: InvestmentThesisEvidence }) {
   return (
-    <DetailDrawer
-      open={evidence !== null}
-      onOpenChange={onOpenChange}
-      title={evidence ? `${evidence.source_name} evidence` : "Evidence details"}
-      description="Source and observation provenance for the selected thesis evidence."
-    >
-      {evidence && (
-        <div className="space-y-5 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusIndicator status={evidence.relationship} />
-            {evidence.source_document_type && (
-              <StatusIndicator
-                status={evidence.source_document_type}
-                label={statusLabel(evidence.source_document_type)}
-              />
-            )}
-          </div>
-          <dl className="grid gap-3 sm:grid-cols-2">
+    <div className="space-y-5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusIndicator status={evidence.relationship} />
+        {evidence.source_document_type && (
+          <StatusIndicator
+            status={evidence.source_document_type}
+            label={statusLabel(evidence.source_document_type)}
+          />
+        )}
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-muted-foreground">Published</dt>
+          <dd className="mt-1">
+            {evidence.published_at
+              ? dateOnly(evidence.published_at)
+              : "Date unavailable"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">External identifier</dt>
+          <dd className="mt-1 break-all">
+            {evidence.external_identifier ?? "Not recorded"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Source document</dt>
+          <dd className="mt-1 break-all">
+            {evidence.source_document_id ?? "Not linked"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Reported fact</dt>
+          <dd className="mt-1 break-all">
+            {evidence.reported_fundamental_observation_id ?? "Not linked"}
+          </dd>
+        </div>
+      </dl>
+      {evidence.reported_fundamental && (
+        <div className="rounded-md border bg-muted/20 p-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Linked reported fact
+          </h3>
+          <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted-foreground">Published</dt>
+              <dt className="text-muted-foreground">Period</dt>
               <dd className="mt-1">
-                {evidence.published_at
-                  ? dateOnly(evidence.published_at)
-                  : "Date unavailable"}
+                {reportedFactPeriodLabel(
+                  evidence.reported_fundamental.fiscal_year,
+                  evidence.reported_fundamental.fiscal_period,
+                )}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">
-                External identifier
-              </dt>
-              <dd className="mt-1 break-all">
-                {evidence.external_identifier ?? "Not recorded"}
+              <dt className="text-muted-foreground">Value</dt>
+              <dd className="mt-1 tabular-nums">
+                {evidence.reported_fundamental.unit === "currency"
+                  ? formatCurrency(
+                      evidence.reported_fundamental.value,
+                      evidence.reported_fundamental.currency,
+                      2,
+                    )
+                  : `${quantity(evidence.reported_fundamental.value)} ${evidence.reported_fundamental.unit}`}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Source document</dt>
-              <dd className="mt-1 break-all">
-                {evidence.source_document_id ?? "Not linked"}
+              <dt className="text-muted-foreground">Observed</dt>
+              <dd className="mt-1">
+                {dateTime(evidence.reported_fundamental.observed_at)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Reported fact</dt>
-              <dd className="mt-1 break-all">
-                {evidence.reported_fundamental_observation_id ?? "Not linked"}
+              <dt className="text-muted-foreground">Recorded</dt>
+              <dd className="mt-1">
+                {dateTime(evidence.reported_fundamental.recorded_at)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Provider</dt>
+              <dd className="mt-1">
+                {evidence.reported_fundamental.provider_id}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Data quality</dt>
+              <dd className="mt-1">
+                {statusLabel(evidence.reported_fundamental.data_quality)}
               </dd>
             </div>
           </dl>
-          {evidence.reported_fundamental && (
-            <div className="rounded-md border bg-muted/20 p-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Linked reported fact
-              </h3>
-              <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
-                <div>
-                  <dt className="text-muted-foreground">Period</dt>
-                  <dd className="mt-1">
-                    {reportedFactPeriodLabel(
-                      evidence.reported_fundamental.fiscal_year,
-                      evidence.reported_fundamental.fiscal_period,
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Value</dt>
-                  <dd className="mt-1 tabular-nums">
-                    {evidence.reported_fundamental.unit === "currency"
-                      ? formatCurrency(
-                          evidence.reported_fundamental.value,
-                          evidence.reported_fundamental.currency,
-                          2,
-                        )
-                      : `${quantity(evidence.reported_fundamental.value)} ${evidence.reported_fundamental.unit}`}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Observed</dt>
-                  <dd className="mt-1">
-                    {dateTime(evidence.reported_fundamental.observed_at)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Recorded</dt>
-                  <dd className="mt-1">
-                    {dateTime(evidence.reported_fundamental.recorded_at)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Provider</dt>
-                  <dd className="mt-1">
-                    {evidence.reported_fundamental.provider_id}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Data quality</dt>
-                  <dd className="mt-1">
-                    {statusLabel(evidence.reported_fundamental.data_quality)}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          )}
-          {evidence.excerpt && (
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Excerpt
-              </h3>
-              <blockquote className="mt-2 border-l-2 pl-3 leading-6">
-                {evidence.excerpt}
-              </blockquote>
-            </div>
-          )}
-          {evidence.note && (
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Research note
-              </h3>
-              <p className="mt-2 leading-6">{evidence.note}</p>
-            </div>
-          )}
-          <SourceReference
-            label={evidence.source_document_title ?? evidence.source_name}
-            href={evidence.source_document_url ?? evidence.source_url}
-            reference={
-              evidence.external_identifier ?? evidence.source_document_type
-            }
-          />
         </div>
       )}
-    </DetailDrawer>
-  );
-}
-
-function InvestmentCaseSummary({
-  companyId,
-  revision,
-}: {
-  companyId: string;
-  revision: InvestmentThesisRevision;
-}) {
-  return (
-    <Card className="shadow-none">
-      <CardHeader className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="mt-1 text-xl">
-              {revision.thesis_statement}
-            </CardTitle>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <StatusIndicator status={revision.status} label="Accepted thesis" />
-            <StatusIndicator
-              status={revision.confidence}
-              label={`${statusLabel(revision.confidence)} confidence`}
-            />
-          </div>
+      {evidence.excerpt && (
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Excerpt
+          </h3>
+          <blockquote className="mt-2 border-l-2 pl-3 leading-6">
+            {evidence.excerpt}
+          </blockquote>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>Revision {revision.revision_number}</span>
-          <span>Observed {dateTime(revision.observed_at)}</span>
-          <span>{revision.claims.length} claims</span>
+      )}
+      {evidence.note && (
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Research note
+          </h3>
+          <p className="mt-2 leading-6">{evidence.note}</p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <p className="max-w-4xl text-sm leading-6 text-muted-foreground">
-          {revision.rationale}
-        </p>
-        {revision.uncertainty && (
-          <div className="rounded-md border border-warning/30 bg-warning/5 p-3 text-sm">
-            <div className="flex items-center gap-2 font-medium">
-              <ShieldAlert aria-hidden="true" className="size-4" /> What could
-              change the view
-            </div>
-            <p className="mt-1 leading-5 text-muted-foreground">
-              {revision.uncertainty}
-            </p>
-          </div>
-        )}
-        <details className="text-xs text-muted-foreground">
-          <summary className="w-fit cursor-pointer font-medium">
-            Thesis source
-          </summary>
-          <p className="mt-2 break-words">
-            {revision.source_id} · Recorded {dateTime(revision.recorded_at)}
-          </p>
-        </details>
-        <div className="flex flex-wrap gap-2 border-t pt-3">
-          <Link
-            href={`/company/${encodeURIComponent(companyId)}?view=financials`}
-            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-          >
-            Review financials{" "}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-          <Link
-            href={`/company/${encodeURIComponent(companyId)}?view=valuation`}
-            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-          >
-            Review valuation{" "}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
+      )}
+      <SourceReference
+        label={evidence.source_document_title ?? evidence.source_name}
+        href={evidence.source_document_url ?? evidence.source_url}
+        reference={
+          evidence.external_identifier ?? evidence.source_document_type
+        }
+      />
+    </div>
   );
 }
 
 function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
-  const [selectedKey, setSelectedKey] = useState(claims[0]?.claim_key ?? "");
-  const [selectedEvidence, setSelectedEvidence] =
-    useState<InvestmentThesisEvidence | null>(null);
-
-  const selected =
-    claims.find((claim) => claim.claim_key === selectedKey) ??
-    claims[0] ??
-    null;
-  if (claims.length === 0) {
+  const [selected, setSelected] = useState<InvestmentThesisClaim | null>(null);
+  const [evidence, setEvidence] = useState<InvestmentThesisEvidence | null>(
+    null,
+  );
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const inspectButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (evidence) backButton.current?.focus();
+    else if (returnTo) inspectButton.current?.focus();
+  }, [evidence, returnTo]);
+  if (!claims.length) {
     return (
-      <EmptyState
-        title="No structured claims"
-        description="This accepted revision contains a thesis statement but no keyed claims or linked evidence."
-        icon={<FileQuestion aria-hidden="true" className="size-4" />}
-      />
+      <p className="text-sm text-muted-foreground">
+        No structured claims in this revision.
+      </p>
     );
   }
-
-  const groupedClaims = claims.reduce<Record<string, InvestmentThesisClaim[]>>(
-    (groups, claim) => {
-      const group = thesisClaimGroupLabel(claim.claim_type);
-      groups[group] = [...(groups[group] ?? []), claim];
-      return groups;
-    },
-    {},
-  );
-
+  const risks = "Risks & thesis breakers";
+  const groups = new Map<string, InvestmentThesisClaim[]>([[risks, []]]);
+  for (const claim of claims) {
+    const group = thesisClaimGroupLabel(claim.claim_type);
+    const entries = groups.get(group) ?? [];
+    entries.push(claim);
+    groups.set(group, entries);
+  }
+  function close() {
+    setReturnTo(null);
+    setEvidence(null);
+    setSelected(null);
+  }
   return (
-    <>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)]">
-        <div className="space-y-3" aria-label="Thesis claims">
-          {Object.entries(groupedClaims).map(([group, groupClaims]) => (
-            <div key={group} className="space-y-1">
-              <p className="px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {group}
-              </p>
-              {groupClaims.map((claim) => (
-                <button
-                  key={claim.id}
-                  type="button"
-                  aria-pressed={claim.claim_key === selected?.claim_key}
-                  onClick={() => setSelectedKey(claim.claim_key)}
-                  className={`block w-full rounded-md border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${claim.claim_key === selected?.claim_key ? "border-primary bg-primary/5" : "bg-card hover:bg-muted/40"}`}
-                >
-                  <span className="flex flex-wrap items-center gap-2">
-                    <StatusIndicator
-                      status={claim.status}
-                      label={thesisClaimTypeLabel(claim.claim_type)}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {statusLabel(claim.confidence)}
-                    </span>
-                  </span>
-                  <span className="mt-2 block text-sm leading-5">
-                    {claim.statement}
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {claimSummary(claim)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div
-          className="min-w-0 rounded-lg border bg-card p-4"
-          aria-live="polite"
-        >
-          {selected ? (
+    <section aria-label="Thesis claims" className="space-y-3">
+      {[...groups]
+        .filter(([, rows]) => rows.length)
+        .map(([group, rows]) => (
+          <div
+            key={group}
+            className="overflow-hidden rounded-lg border bg-card"
+          >
+            <h3 className="border-b px-3 py-2 text-sm font-semibold sm:px-4">
+              {group}
+            </h3>
+            <ul className="divide-y">
+              {rows.map((claim) => {
+                const published = claim.evidence.reduce<string | null>(
+                  (latest, item) =>
+                    item.published_at && (!latest || item.published_at > latest)
+                      ? item.published_at
+                      : latest,
+                  null,
+                );
+                return (
+                  <li key={claim.id}>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setSelected(claim)}
+                      className="flex min-h-12 w-full items-center gap-3 px-3 py-3 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4"
+                    >
+                      <span className="min-w-0 flex-1 space-y-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          {thesisClaimTypeLabel(claim.claim_type)}
+                          <StatusIndicator status={claim.status} />
+                        </span>
+                        <span className="block break-words text-sm font-medium leading-5">
+                          {claim.statement}
+                        </span>
+                        {group === risks && claim.uncertainty && (
+                          <span className="block break-words text-xs leading-5 text-muted-foreground">
+                            <strong>Uncertainty</strong> · {claim.uncertainty}
+                          </span>
+                        )}
+                        <span className="block text-xs text-muted-foreground">
+                          {claimSummary(claim)}
+                          {published && (
+                            <>
+                              {" "}
+                              · Latest source{" "}
+                              <time dateTime={published}>
+                                {dateOnly(published)}
+                              </time>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      <DetailDrawer
+        open={selected !== null}
+        onOpenChange={(open) => !open && close()}
+        title={evidence ? `${evidence.source_name} evidence` : "Thesis claim"}
+      >
+        {evidence ? (
+          <div className="space-y-4">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              ref={backButton}
+              onClick={() => {
+                setReturnTo(evidence.id);
+                setEvidence(null);
+              }}
+            >
+              Back to claim
+            </Button>
+            <EvidenceDetails evidence={evidence} />
+          </div>
+        ) : (
+          selected && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Selected claim
-                  </p>
-                  <h3 className="mt-1 text-lg font-semibold">
-                    {selected.statement}
-                  </h3>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <StatusIndicator status={selected.status} />
-                  <StatusIndicator
-                    status={selected.confidence}
-                    label={`${statusLabel(selected.confidence)} confidence`}
-                  />
-                </div>
+              <div className="flex flex-wrap gap-2">
+                <StatusIndicator status={selected.status} />
+                <StatusIndicator
+                  status={selected.confidence}
+                  label={`${statusLabel(selected.confidence)} confidence`}
+                />
               </div>
+              <h3 className="break-words text-lg font-semibold">
+                {selected.statement}
+              </h3>
               {selected.uncertainty && (
-                <p className="rounded-md bg-muted/40 p-3 text-sm leading-5 text-muted-foreground">
-                  Uncertainty · {selected.uncertainty}
+                <p className="break-words text-sm text-muted-foreground">
+                  <strong>Uncertainty</strong> · {selected.uncertainty}
                 </p>
               )}
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Evidence
-                </h4>
-                {selected.evidence.length > 0 ? (
-                  <ul className="mt-2 space-y-2">
-                    {selected.evidence.map((evidence) => (
-                      <ThesisEvidenceItem
-                        key={evidence.id}
-                        evidence={evidence}
-                        onInspect={setSelectedEvidence}
-                      />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    No supporting, contradicting or contextual evidence is
-                    linked.
-                  </p>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Claim key · {selected.claim_key}
-              </p>
+              {selected.evidence.length ? (
+                <ul className="space-y-2" aria-label="Linked evidence">
+                  {selected.evidence.map((item) => (
+                    <ThesisEvidenceItem
+                      key={item.id}
+                      evidence={item}
+                      onInspect={setEvidence}
+                      inspectRef={
+                        returnTo === item.id ? inspectButton : undefined
+                      }
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No linked evidence for this claim.
+                </p>
+              )}
             </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Select a claim to inspect its evidence.
-            </p>
-          )}
-        </div>
-      </div>
-      <EvidenceDrawer
-        evidence={selectedEvidence}
-        onOpenChange={(open) => !open && setSelectedEvidence(null)}
-      />
-    </>
+          )
+        )}
+      </DetailDrawer>
+    </section>
   );
 }
 
@@ -580,288 +522,329 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
   const prior = stream.history.filter(
     (revision) => revision.id !== stream.current_revision.id,
   );
-  if (prior.length === 0) return null;
+  if (!prior.length)
+    return <p className="text-sm text-muted-foreground">No prior revisions.</p>;
   return (
-    <details className="rounded-lg border bg-card p-4">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
-        <History aria-hidden="true" className="size-4" />
-        Prior thesis revisions · {prior.length}
-      </summary>
-      <div className="mt-4 space-y-3">
-        {prior.map((revision) => {
-          const delta = compareThesisRevisions(
-            stream.current_revision,
-            revision,
-          );
-          return (
-            <Card key={revision.id} className="shadow-none">
-              <CardHeader className="pb-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="text-sm">
-                    Revision {revision.revision_number} ·{" "}
-                    {dateTime(revision.recorded_at)}
-                  </CardTitle>
-                  <div className="flex flex-wrap gap-2">
-                    <StatusIndicator status={revision.status} />
-                    <StatusIndicator status={revision.confidence} />
-                  </div>
+    <div className="space-y-3">
+      {prior.map((revision) => {
+        const delta = compareThesisRevisions(stream.current_revision, revision);
+        return (
+          <Card key={revision.id} className="shadow-none">
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-sm">
+                  Revision {revision.revision_number} ·{" "}
+                  {dateTime(revision.recorded_at)}
+                </CardTitle>
+                <div className="flex flex-wrap gap-2">
+                  <StatusIndicator status={revision.status} />
+                  <StatusIndicator status={revision.confidence} />
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                {revision.thesis_statement && (
-                  <p className="leading-6">{revision.thesis_statement}</p>
-                )}
-                <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-4">
-                  <span>{delta.added.length} added</span>
-                  <span>{delta.changed.length} changed</span>
-                  <span>{delta.evidenceChanged.length} evidence updated</span>
-                  <span>
-                    {delta.removed.length} removed · {delta.unchanged} unchanged
-                  </span>
-                </div>
-                {(delta.added.length > 0 ||
-                  delta.changed.length > 0 ||
-                  delta.evidenceChanged.length > 0 ||
-                  delta.removed.length > 0) && (
-                  <ul className="space-y-1 border-t pt-3 text-xs">
-                    {delta.added.map((claim) => (
-                      <li key={`added-${claim.id}`}>
-                        <StatusIndicator
-                          status="AVAILABLE"
-                          label="Added"
-                          className="mr-2"
-                        />
-                        {claim.statement}
-                      </li>
-                    ))}
-                    {delta.changed.map((claim) => (
-                      <li key={`changed-${claim.id}`}>
-                        <StatusIndicator
-                          status="REVIEW"
-                          label="Changed"
-                          className="mr-2"
-                        />
-                        {claim.statement}
-                      </li>
-                    ))}
-                    {delta.evidenceChanged.map((claim) => (
-                      <li key={`evidence-${claim.id}`}>
-                        <StatusIndicator
-                          status="INFO"
-                          label="Evidence updated"
-                          className="mr-2"
-                        />
-                        {claim.statement}
-                      </li>
-                    ))}
-                    {delta.removed.map((claim) => (
-                      <li key={`removed-${claim.id}`}>
-                        <StatusIndicator
-                          status="INVALID"
-                          label="Removed"
-                          className="mr-2"
-                        />
-                        {claim.statement}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>
-                    {revision.author_id} · {revision.source_id}
-                  </span>
-                  <span>Observed {dateTime(revision.observed_at)}</span>
-                </div>
-                <SourceReference
-                  label={revision.source_id}
-                  href={
-                    revision.source_reference.startsWith("http")
-                      ? revision.source_reference
-                      : null
-                  }
-                  reference={revision.source_reference}
-                />
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-    </details>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {revision.thesis_statement && (
+                <p className="leading-6">{revision.thesis_statement}</p>
+              )}
+              <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-4">
+                <span>{delta.added.length} added</span>
+                <span>{delta.changed.length} changed</span>
+                <span>{delta.evidenceChanged.length} evidence updated</span>
+                <span>
+                  {delta.removed.length} removed · {delta.unchanged} unchanged
+                </span>
+              </div>
+              {(delta.added.length > 0 ||
+                delta.changed.length > 0 ||
+                delta.evidenceChanged.length > 0 ||
+                delta.removed.length > 0) && (
+                <ul className="space-y-1 border-t pt-3 text-xs">
+                  {delta.added.map((claim) => (
+                    <li key={`added-${claim.id}`}>
+                      <StatusIndicator
+                        status="AVAILABLE"
+                        label="Added"
+                        className="mr-2"
+                      />
+                      {claim.statement}
+                    </li>
+                  ))}
+                  {delta.changed.map((claim) => (
+                    <li key={`changed-${claim.id}`}>
+                      <StatusIndicator
+                        status="REVIEW"
+                        label="Changed"
+                        className="mr-2"
+                      />
+                      {claim.statement}
+                    </li>
+                  ))}
+                  {delta.evidenceChanged.map((claim) => (
+                    <li key={`evidence-${claim.id}`}>
+                      <StatusIndicator
+                        status="INFO"
+                        label="Evidence updated"
+                        className="mr-2"
+                      />
+                      {claim.statement}
+                    </li>
+                  ))}
+                  {delta.removed.map((claim) => (
+                    <li key={`removed-${claim.id}`}>
+                      <StatusIndicator
+                        status="INVALID"
+                        label="Removed"
+                        className="mr-2"
+                      />
+                      {claim.statement}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>
+                  {revision.author_id} · {revision.source_id}
+                </span>
+                <span>Observed {dateTime(revision.observed_at)}</span>
+              </div>
+              <SourceReference
+                label={revision.source_id}
+                href={
+                  revision.source_reference.startsWith("http")
+                    ? revision.source_reference
+                    : null
+                }
+                reference={revision.source_reference}
+              />
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 
 function ResearchFollowUp({
   companyId,
   companyName,
-  queue,
 }: {
   companyId: string;
   companyName: string;
-  queue: { data?: { tasks: ResearchQueueTask[] }; error?: string };
 }) {
-  const tasks =
-    queue.data?.tasks.filter(
-      (task) => task.company.id === companyId && task.status === "OPEN",
-    ) ?? [];
-  return (
-    <PageSection
-      title="Research next"
-      description="Open review conditions point to the next evidence or question. Completing a queue item never accepts a thesis or changes investment state."
-    >
-      {!queue.data && !queue.error ? (
-        <p
-          role="status"
-          className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
+  const queue = useResearch("research-queue", isResearchQueue);
+  if (!queue.data) {
+    if (!queue.error) return null;
+    return (
+      <p className="text-sm text-muted-foreground">
+        Research queue unavailable.{" "}
+        <button
+          type="button"
+          onClick={queue.retry}
+          className="font-medium text-primary underline"
         >
-          Loading research queue…
-        </p>
-      ) : queue.error ? (
-        <EmptyState
-          title="Research queue unavailable"
-          description={queue.error}
-        />
-      ) : tasks.length === 0 ? (
-        <EmptyState
-          title="No open research item linked"
-          description="This is not a claim that the thesis is complete; no current queue condition is associated with this company."
-          icon={<FileQuestion aria-hidden="true" className="size-4" />}
-        />
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+          Retry
+        </button>
+      </p>
+    );
+  }
+  const tasks: ResearchQueueTask[] = queue.data.tasks.filter(
+    (task) => task.company.id === companyId && task.status === "OPEN",
+  );
+  return (
+    <section
+      id="thesis-research-next"
+      aria-label="Research next"
+      className="rounded-xl border bg-card p-3 sm:p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Research next</h3>
+        <Link
+          href={`/research-queue?search=${encodeURIComponent(companyName)}`}
+          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          Open research queue{" "}
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </div>
+      {tasks.length ? (
+        <ul className="mt-2 divide-y text-sm">
           {tasks.map((task) => (
-            <Card key={task.task_id} className="shadow-none">
-              <CardContent className="space-y-3 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusIndicator status={task.task_type} />
-                  <StatusIndicator status={task.status} />
-                </div>
-                <h3 className="font-semibold">{task.title}</h3>
-                <p className="text-sm leading-5 text-muted-foreground">
-                  {task.reason}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>{statusLabel(task.owner_workflow)}</span>
-                  <span>
-                    {task.judgment_required
-                      ? "Analyst judgment required"
-                      : "Deterministic review"}
-                  </span>
-                  {task.source_published_at && (
-                    <span>
-                      Source published {dateOnly(task.source_published_at)}
-                    </span>
-                  )}
-                  {task.source_recorded_at && (
-                    <span>Recorded {dateTime(task.source_recorded_at)}</span>
-                  )}
-                </div>
-                <Link
-                  href={`/research-queue?search=${encodeURIComponent(companyName)}`}
-                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                  Open research queue{" "}
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
-              </CardContent>
-            </Card>
+            <li key={task.task_id} className="break-words py-2">
+              <p className="font-medium">{task.title}</p>
+              <p className="mt-1 leading-5 text-muted-foreground">
+                {task.reason}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {statusLabel(task.owner_workflow)}
+                {task.source_published_at &&
+                  ` · Source published ${dateOnly(task.source_published_at)}`}
+              </p>
+            </li>
           ))}
-        </div>
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          No open research items for this company.
+        </p>
       )}
-    </PageSection>
+    </section>
   );
 }
 
-function ThesisStream({
-  companyId,
-  stream,
-}: {
-  companyId: string;
-  stream: InvestmentThesisStream;
-}) {
+function ThesisStream({ stream }: { stream: InvestmentThesisStream }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const revision = stream.current_revision;
-  if (revision.status === "WITHDRAWN") {
-    return (
-      <EmptyState
-        title="Thesis withdrawn"
-        description={`The latest accepted revision was withdrawn on ${dateTime(revision.recorded_at)}. Earlier revisions remain available in the audit history.`}
-      />
-    );
-  }
+  const withdrawn = revision.status === "WITHDRAWN";
+  const priorCount = stream.history.filter(
+    (item) => item.id !== revision.id,
+  ).length;
+
   return (
-    <div className="space-y-5">
-      <InvestmentCaseSummary companyId={companyId} revision={revision} />
-      <CompanyDisclosure
-        title="Claims & evidence"
-        description={`${revision.claims.length} claims · ${revision.claims.reduce((sum, claim) => sum + claim.evidence.length, 0)} linked evidence entries`}
+    <div className="space-y-3">
+      <article className="space-y-3 rounded-xl border border-primary/20 bg-card p-3 sm:p-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <StatusIndicator
+            status={revision.status}
+            label={withdrawn ? "Thesis withdrawn" : "Accepted thesis"}
+          />
+          <span>Revision {revision.revision_number}</span>
+          <time dateTime={revision.observed_at}>
+            Observed {dateOnly(revision.observed_at)}
+          </time>
+          {!withdrawn && (
+            <span>{statusLabel(revision.confidence)} confidence</span>
+          )}
+        </div>
+        {withdrawn ? (
+          <p className="text-sm text-muted-foreground">
+            Withdrawn on {dateTime(revision.recorded_at)}.
+          </p>
+        ) : (
+          <>
+            <h3 className="break-words text-base font-semibold leading-6">
+              {revision.thesis_statement}
+            </h3>
+            {revision.rationale && (
+              <p className="break-words text-sm leading-6 text-muted-foreground">
+                {revision.rationale}
+              </p>
+            )}
+            {revision.uncertainty && (
+              <p className="break-words border-l-2 border-warning/40 pl-3 text-sm leading-5 text-muted-foreground">
+                <strong>What could change the view</strong> ·{" "}
+                {revision.uncertainty}
+              </p>
+            )}
+          </>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-haspopup="dialog"
+          className="-ml-2"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History aria-hidden="true" className="size-4" />
+          Thesis record{priorCount > 0 && ` · ${priorCount} prior`}
+        </Button>
+      </article>
+      {!withdrawn && (
+        <ClaimExplorer key={revision.id} claims={revision.claims} />
+      )}
+      <DetailDrawer
+        title="Thesis record"
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
       >
-        <ClaimExplorer claims={revision.claims} />
-      </CompanyDisclosure>
-      <RevisionHistory stream={stream} />
+        <div className="space-y-4">
+          <div className="space-y-1 text-sm">
+            <h3 className="font-semibold">
+              Revision {revision.revision_number} ·{" "}
+              {withdrawn ? "Withdrawn" : "Accepted"}
+            </h3>
+            <p className="break-words text-muted-foreground">
+              {revision.author_id} · Recorded {dateTime(revision.recorded_at)}
+            </p>
+            <SourceReference
+              label={revision.source_id}
+              href={
+                revision.source_reference.startsWith("http")
+                  ? revision.source_reference
+                  : null
+              }
+              reference={revision.source_reference}
+            />
+          </div>
+          <RevisionHistory stream={stream} />
+        </div>
+      </DetailDrawer>
     </div>
   );
 }
 
 export function CompanyInvestmentThesis({
   companyId,
-  companyName = "company",
+  companyName,
+  listingId,
+  fromPortfolio,
+  backToModels,
+  riskHref,
 }: {
   companyId: string;
-  companyName?: string;
+  companyName: string;
+  listingId: string;
+  fromPortfolio: boolean;
+  backToModels: boolean;
+  riskHref: string;
 }) {
   const state = useCompanyThesis(companyId);
-  const queue = useResearch("research-queue", isResearchQueue);
-
   return (
-    <section id="investment-thesis" className="scroll-mt-5">
-      <PageSection title="Investment thesis">
-        {state.hasPublishedModelConditions && (
-          <Link
-            className="mb-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
-            href={`/company/${encodeURIComponent(companyId)}?view=valuation&desk=narrative`}
-          >
-            View model conditions{" "}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        )}
+    <PageSection
+      title="Investment thesis"
+      id="investment-thesis"
+      actions={
+        <Link
+          href={riskHref}
+          className="inline-flex min-h-8 items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          Risk assessments <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      }
+    >
+      <div className="space-y-4">
         {!state.data ? (
           <PendingOrError {...state} />
-        ) : state.data.streams.length === 0 ? (
-          <div className="space-y-5">
-            <EmptyState
-              title="No accepted thesis revision"
-              description="A reviewed investment case has yet to be recorded for this company."
-              icon={<FileQuestion aria-hidden="true" className="size-4" />}
-            />
-            <CompanyDisclosure title="Research follow-up">
-              <ResearchFollowUp
-                companyId={companyId}
-                companyName={companyName}
-                queue={queue}
-              />
-            </CompanyDisclosure>
-          </div>
         ) : (
-          <div className="space-y-8">
+          <>
+            {!state.data.streams.length &&
+              (state.modelStreams.length ? (
+                <p className="text-sm text-muted-foreground">
+                  No company-wide thesis has been recorded.
+                </p>
+              ) : (
+                <EmptyState
+                  title="No accepted thesis revision"
+                  description="A reviewed investment case has yet to be recorded for this company."
+                  icon={<FileQuestion aria-hidden="true" className="size-4" />}
+                />
+              ))}
             {state.data.streams.map((stream) => (
-              <div key={stream.stream_key} className="space-y-3">
-                {state.data!.streams.length > 1 && (
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {stream.stream_key}
-                  </p>
-                )}
-                <ThesisStream companyId={companyId} stream={stream} />
-              </div>
+              <ThesisStream key={stream.stream_key} stream={stream} />
             ))}
-            <CompanyDisclosure title="Research follow-up">
-              <ResearchFollowUp
+            {state.modelStreams.length > 0 && (
+              <CompanyModelConditions
                 companyId={companyId}
-                companyName={companyName}
-                queue={queue}
+                listingId={listingId}
+                fromPortfolio={fromPortfolio}
+                backToModels={backToModels}
+                streams={state.modelStreams}
               />
-            </CompanyDisclosure>
-          </div>
+            )}
+          </>
         )}
-      </PageSection>
-    </section>
+        <ResearchFollowUp companyId={companyId} companyName={companyName} />
+      </div>
+    </PageSection>
   );
 }

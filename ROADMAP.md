@@ -9,7 +9,14 @@ periods as columns, aligned to the chart grid on wide screens. Figures open a
 source drawer directly. Statement tables, driver review and filings have a
 direct control below the comparison. The ASML Business mix view distinguishes
 annual total sales by customer facility from quarterly net system sales by
-technology, end market and shipment destination.
+technology, end market and shipment destination. The composition chart and
+table share fiscal-period columns. The source link follows the selected
+period. Undisclosed shares stay visible.
+
+Thesis & risks puts risks and thesis breakers first among the accepted claims.
+A row opens one evidence inspector, with the thesis record and assessment
+history available from their own actions. Model-linked conditions compare
+the reviewed and current inputs and lead to the exact model's Narrative view.
 
 Company Overview gives the decision brief, price versus fair value, the accepted
 investment thesis, business scores and company alerts one place each. Company

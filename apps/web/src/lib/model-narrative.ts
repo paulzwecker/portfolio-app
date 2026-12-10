@@ -110,6 +110,9 @@ export const fieldKey = (
   row: Pick<ModelAssumption, "scenario" | "forecast_year" | "field">,
 ) => `${row.scenario}:${row.forecast_year}:${row.field}`;
 export const fieldLabel = (name: string) => name.replaceAll("_", " ");
+export const modelConditionAnchor = (revisionId: string) =>
+  `model-condition-${revisionId}`;
+
 export const yearLabel = (year: number) =>
   year ? `Year ${year}` : "Scenario input";
 export function sourceLink(raw?: string | null) {

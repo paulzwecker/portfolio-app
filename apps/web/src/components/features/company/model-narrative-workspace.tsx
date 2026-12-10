@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -17,6 +17,7 @@ import {
   claimStatuses,
   conditionTypes,
   isModelNarrative,
+  modelConditionAnchor,
   sourceLink,
   sourceRelationships,
   yearLabel,
@@ -102,6 +103,12 @@ function ConditionCard({
   openAssumptions: () => void;
 }) {
   const revision = stream.current_revision;
+  const anchor = modelConditionAnchor(revision.id);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.location.hash === `#${anchor}`)
+      card.current?.scrollIntoView({ block: "start" });
+  }, [anchor]);
   const claim = revision.claims.find((c) => c.claim_key === row.claim_key);
   if (!claim) return null;
   const figures = [
@@ -109,7 +116,11 @@ function ConditionCard({
     { label: "Current assumption", value: row.current_value },
   ];
   return (
-    <article className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
+    <article
+      ref={card}
+      id={anchor}
+      className="min-w-0 scroll-mt-20 space-y-3 rounded-xl border bg-card p-4"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
         <span className="font-semibold">
           {conditionTypes[claim.claim_type]} · {claimStatuses[claim.status]}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { dateOnly, formatNumber } from "@/lib/display";
+import { dateOnly } from "@/lib/display";
+import { AsmlMixComparison } from "./asml-mix-comparison";
 
 const geography = {
   source_url:
@@ -100,170 +100,63 @@ const outlook = [
   },
 ] as const;
 
-export function AsmlIssuerDisclosures() {
-  const [selectedEnd, setSelectedEnd] = useState<string>(
-    geography.periods.at(-1)!.period_end,
-  );
-  const selected =
-    geography.periods.find((period) => period.period_end === selectedEnd) ??
-    geography.periods.at(-1)!;
-  const regions = Object.keys(geography.periods[0].slices) as Array<
-    keyof (typeof geography.periods)[0]["slices"]
-  >;
+const regions = Object.keys(geography.periods[0].slices) as Array<
+  keyof (typeof geography.periods)[0]["slices"]
+>;
 
+export function AsmlIssuerDisclosures() {
   return (
-    <section
-      className="rounded-xl border bg-card px-4 py-3"
-      aria-label="Revenue geography and outlook"
-    >
-      <div className="space-y-5" id="asml-geography-outlook-title">
-        <section className="space-y-2" aria-label="ASML revenue geography">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">Annual revenue geography</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Total net sales by customer facility · IFRS
+    <div id="asml-geography-outlook-title" className="min-w-0 space-y-4">
+      <AsmlMixComparison
+        title="Annual revenue geography"
+        basis="Total net sales by customer facility · IFRS"
+        sourceTitle="ASML 2025 annual report · Geographical information"
+        amountUnit="EUR m"
+        categories={regions.map((region) => ({ id: region, label: region }))}
+        periods={geography.periods.map((period) => ({
+          end: period.period_end,
+          period: `FY${period.period_end.slice(0, 4)}`,
+          source: geography.source_url,
+          total: period.total,
+          issues: 0,
+          slices: regions.map((region) => ({
+            id: region,
+            label: region,
+            share: (period.slices[region] / period.total) * 100,
+            amount: period.slices[region],
+          })),
+        }))}
+      />
+      <section
+        className="space-y-2 rounded-xl border bg-card p-4 sm:p-5"
+        aria-label="ASML outlook notes"
+      >
+        <h3 className="text-sm font-semibold">Management commentary</h3>
+        <ol className="divide-y">
+          {outlook.map((event) => (
+            <li key={event.as_of} className="space-y-1 py-2 text-sm">
+              <p className="font-medium">
+                {event.as_of.length === 10
+                  ? dateOnly(event.as_of)
+                  : "November 2024"}{" "}
+                · {event.target} ·{" "}
+                {event.classification === "INVESTOR_DAY_SCENARIO"
+                  ? "Investor Day scenario"
+                  : "Qualitative outlook"}
               </p>
-            </div>
-            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-              Reported year
-              <select
-                value={selected.period_end}
-                onChange={(event) => setSelectedEnd(event.target.value)}
-                className="min-h-11 rounded-lg border bg-background px-3 text-sm text-foreground"
+              <p>{event.summary}</p>
+              <a
+                href={event.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium text-primary underline underline-offset-4"
               >
-                {geography.periods.map((period) => (
-                  <option key={period.period_end} value={period.period_end}>
-                    FY{period.period_end.slice(0, 4)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <ul
-            className="space-y-3 pb-3"
-            aria-label="Largest reported shares of total net sales"
-          >
-            {[...regions]
-              .sort((a, b) => selected.slices[b] - selected.slices[a])
-              .slice(0, 4)
-              .map((region) => {
-                const share = (selected.slices[region] / selected.total) * 100;
-                return (
-                  <li key={region}>
-                    <p className="flex items-baseline justify-between gap-3 text-sm">
-                      <span>{region}</span>
-                      <span className="font-semibold tabular-nums">
-                        {formatNumber(String(share), 1)}%
-                      </span>
-                    </p>
-                    <div
-                      className="mt-1.5 h-1.5 rounded-full bg-muted"
-                      aria-hidden="true"
-                    >
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${share}%` }}
-                      />
-                    </div>
-                  </li>
-                );
-              })}
-          </ul>
-          <div
-            className="overflow-x-auto rounded-md border focus-visible:ring-2 focus-visible:ring-ring"
-            tabIndex={0}
-            role="region"
-            aria-label="Annual revenue by country and region"
-          >
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="border-b bg-muted/40">
-                <tr>
-                  <th scope="col" className="px-2 py-2 sm:px-3">
-                    Country or region · EUR m
-                  </th>
-                  {geography.periods.map((period) => (
-                    <th
-                      key={period.period_end}
-                      scope="col"
-                      className="px-2 py-2 text-right sm:px-3"
-                    >
-                      FY{period.period_end.slice(0, 4)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {regions.map((region) => (
-                  <tr key={region}>
-                    <th scope="row" className="px-2 py-2 font-medium sm:px-3">
-                      {region}
-                    </th>
-                    {geography.periods.map((period) => (
-                      <td
-                        key={period.period_end}
-                        className="px-2 py-2 text-right tabular-nums sm:px-3"
-                      >
-                        {formatNumber(String(period.slices[region]), 1)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className="border-t font-semibold">
-                <tr>
-                  <th scope="row" className="px-2 py-2 sm:px-3">
-                    Total net sales
-                  </th>
-                  {geography.periods.map((period) => (
-                    <td
-                      key={period.period_end}
-                      className="px-2 py-2 text-right tabular-nums sm:px-3"
-                    >
-                      {formatNumber(String(period.total), 1)}
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <a
-            href={geography.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium text-primary underline underline-offset-4"
-          >
-            ASML 2025 annual report · Geographical information
-          </a>
-        </section>
-        <section className="space-y-2" aria-label="ASML outlook notes">
-          <h3 className="text-sm font-semibold">Management commentary</h3>
-          <ol className="divide-y">
-            {outlook.map((event) => (
-              <li key={event.as_of} className="space-y-1 py-2 text-sm">
-                <p className="font-medium">
-                  {event.as_of.length === 10
-                    ? dateOnly(event.as_of)
-                    : "November 2024"}{" "}
-                  · {event.target} ·{" "}
-                  {event.classification === "INVESTOR_DAY_SCENARIO"
-                    ? "Investor Day scenario"
-                    : "Qualitative outlook"}
-                </p>
-                <p>{event.summary}</p>
-                <a
-                  href={event.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-medium text-primary underline underline-offset-4"
-                >
-                  ASML · {event.locator}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </div>
-    </section>
+                ASML · {event.locator}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
   );
 }

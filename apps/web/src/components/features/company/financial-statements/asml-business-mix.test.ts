@@ -48,3 +48,13 @@ it("keeps conflicting shares in a data-check state and ignores the wrong denomin
     { slices: [], issues: 1 },
   ]);
 });
+
+it("distinguishes a reported zero from a blank duplicate", () => {
+  const zero = { ...row, value: "0" };
+  expect(asmlMixPeriods([zero], "endMarket")).toMatchObject([
+    { slices: [{ share: 0 }], issues: 0 },
+  ]);
+  expect(
+    asmlMixPeriods([zero, { ...row, value: " " }], "endMarket"),
+  ).toMatchObject([{ slices: [], issues: 1 }]);
+});
