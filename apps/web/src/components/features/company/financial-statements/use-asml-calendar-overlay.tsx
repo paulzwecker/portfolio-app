@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { DraftScenarioSwitch } from "@/components/features/modeling/assumption-editor-controls";
 import { useResearch } from "@/hooks/use-research";
 import {
   isFinancialModels,
   type DcfScenario,
   type FinancialModel,
+  type ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { shiftDecimal } from "@/lib/model-decimal";
 import {
@@ -19,10 +18,15 @@ import type {
   MetricHistoryCadence,
   MetricHistorySeries,
 } from "../metric-history-chart";
-import type { AsmlMetricDataResult, AsmlObservation } from "./asml-metric-data";
+import {
+  asmlMetricData,
+  type AsmlMetricDataResult,
+  type AsmlObservation,
+} from "./asml-metric-data";
 import {
   acceptedAsmlModel,
   asmlModelProgression,
+  asmlScenarioLabels,
 } from "./asml-model-progression";
 
 const comparableUnit: Record<string, string> = {
@@ -68,69 +72,100 @@ export function asmlCalendarEligibility(
   );
 }
 
+export function asmlModelReferenceYear(
+  evidence: ModelInputEvidence[],
+  model: FinancialModel,
+) {
+  const revision = model.current_revision;
+  const cutoff = (revision.effective_at ?? revision.recorded_at).slice(0, 10);
+  const knownSales = asmlMetricData(
+    "revenue",
+    "annual",
+    evidence.filter(
+      (row) =>
+        row.kind === "REPORTED_ACTUAL" &&
+        row.as_of &&
+        row.as_of.slice(0, 10) <= cutoff,
+    ),
+  );
+  return asmlCalendarEligibility(knownSales, "revenue", "annual");
+}
+
 export function asmlFiscalModelSeries(
   data: AsmlMetricDataResult,
   model: FinancialModel,
   metric: string,
-  scenario: DcfScenario,
+  referenceYear: number,
   assumedYear: number,
   href: (point: {
+    scenario: DcfScenario;
     year: number;
     field?: DcfAssumption["field"];
   }) => string | undefined,
 ): AsmlMetricDataResult {
-  const latest = asmlCalendarEligibility(data, metric, "annual");
   if (
-    latest === null ||
+    asmlCalendarEligibility(data, metric, "annual") === null ||
     model.source_model_key !== "P-ASML" ||
     !acceptedAsmlModel([model], { companyId: model.company_id }) ||
     !Number.isInteger(assumedYear) ||
-    assumedYear < latest ||
-    assumedYear > latest + 3
+    assumedYear < referenceYear ||
+    assumedYear > referenceYear + 3
   )
     return data;
-  const progression = asmlModelProgression(model, metric, scenario);
-  if (!progression) return data;
   const revision = model.current_revision;
-  const label = `Model · ${scenario[0] + scenario.slice(1).toLowerCase()} · assumed calendar`;
-  const sourceRows: AsmlObservation[] = progression.points.map((point) => {
-    const fiscal = assumedYear + point.year - 1;
-    return {
-      id: `${revision.id}:${scenario}:${metric}:${point.year}`,
-      metric,
+  const observations: AsmlObservation[] = [];
+  const series: MetricHistorySeries[] = [];
+  for (const scenario of ["BEAR", "BASE", "BULL"] as const) {
+    const progression = asmlModelProgression(model, metric, scenario);
+    if (!progression) continue;
+    const scenarioLabel = asmlScenarioLabels[scenario];
+    const sourceRows: AsmlObservation[] = progression.points.map((point) => {
+      const fiscal = assumedYear + point.year - 1;
+      return {
+        id: `${revision.id}:${scenario}:${metric}:${point.year}`,
+        metric,
+        kind: "model",
+        value: point.value,
+        unit: progression.unit,
+        periodEnd: `${fiscal}-12-31`,
+        periodLabel: `FY${fiscal}`,
+        asOf: revision.effective_at ?? revision.recorded_at,
+        publisher: "Accepted DCF",
+        basis: `${progression.basis} · assumed Year 1 = FY${assumedYear}`,
+        url: null,
+        locator: `Revision ${revision.revision_number} · ${scenario} · model year ${point.year}`,
+        revisionId: revision.id,
+        flagged: false,
+        modelScenario: scenario,
+        modelHref: href({
+          scenario,
+          year: point.year,
+          field: progression.assumption,
+        }),
+      };
+    });
+    observations.push(...sourceRows);
+    series.push({
+      id: `${revision.id}:${scenario}:${metric}:assumed-calendar`,
       kind: "model",
-      value: point.value,
-      unit: progression.unit,
-      periodEnd: `${fiscal}-12-31`,
-      periodLabel: `FY${fiscal}`,
-      asOf: revision.effective_at ?? revision.recorded_at,
-      publisher: "Accepted DCF",
-      basis: `${progression.basis} · assumed Year 1 = FY${assumedYear}`,
-      url: null,
-      locator: `Revision ${revision.revision_number} · ${scenario} · model year ${point.year}`,
-      revisionId: revision.id,
-      flagged: false,
-      modelHref: href({ year: point.year, field: progression.assumption }),
-    };
-  });
-  const series: MetricHistorySeries = {
-    id: `${revision.id}:${scenario}:${metric}:assumed-calendar`,
-    kind: "model",
-    label,
-    points: sourceRows.map((row) => ({
-      id: row.id,
-      periodEnd: row.periodEnd,
-      periodLabel: row.periodLabel,
-      value: progression.unit === "%" ? row.value : shiftDecimal(row.value, 3),
-      asOf: row.asOf,
-      asOfLabel: "Model revision",
-      source: row.publisher,
-    })),
-  };
+      label: `Model · ${scenarioLabel}`,
+      modelScenario: scenario,
+      points: sourceRows.map((row) => ({
+        id: row.id,
+        periodEnd: row.periodEnd,
+        periodLabel: row.periodLabel,
+        value:
+          progression.unit === "%" ? row.value : shiftDecimal(row.value, 3),
+        asOf: row.asOf,
+        asOfLabel: "Model revision",
+        source: row.publisher,
+      })),
+    });
+  }
   return {
     ...data,
-    observations: [...data.observations, ...sourceRows],
-    series: [...data.series, series],
+    observations: [...data.observations, ...observations],
+    series: [...data.series, ...series],
   };
 }
 
@@ -142,6 +177,7 @@ export function useAsmlCalendarOverlay({
   metric,
   cadence,
   data,
+  evidence,
 }: {
   companyId: string;
   listingId?: string | null;
@@ -150,25 +186,17 @@ export function useAsmlCalendarOverlay({
   metric: string;
   cadence: MetricHistoryCadence;
   data: AsmlMetricDataResult;
+  evidence: ModelInputEvidence[];
 }) {
   const search = useSearchParams();
-  const [exploring, setExploring] = useState(false);
-  const selectedRevision = search?.get("assumedModelRevision");
-  const chosenYear = search?.get("assumedModelYear1");
-  const selectedScenario = search?.get("assumedModelScenario");
-  const scenario =
-    selectedScenario === "BEAR" || selectedScenario === "BULL"
-      ? selectedScenario
-      : "BASE";
-  const enabled = exploring || Boolean(selectedRevision && chosenYear);
-  const latest = asmlCalendarEligibility(data, metric, cadence);
+  const eligible = asmlCalendarEligibility(data, metric, cadence) !== null;
   const state = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-models`,
     isFinancialModels,
     0,
-    enabled && latest !== null,
+    eligible,
   );
-  if (latest === null) return { data, controls: null };
+  if (!eligible) return { data, controls: null, alignment: null };
   const model =
     state.data &&
     acceptedAsmlModel(state.data, {
@@ -178,47 +206,32 @@ export function useAsmlCalendarOverlay({
       revisionId,
     });
   const accepted = model?.source_model_key === "P-ASML" ? model : null;
+  const referenceYear = accepted
+    ? asmlModelReferenceYear(evidence, accepted)
+    : null;
+  const selectedRevision = search?.get("assumedModelRevision");
+  const chosenYear = search?.get("assumedModelYear1");
   const numericYear = Number(chosenYear);
   const year =
-    accepted &&
-    selectedRevision === accepted.current_revision_id &&
-    chosenYear != null &&
-    /^\d{4}$/.test(chosenYear) &&
-    numericYear >= latest &&
-    numericYear <= latest + 3
-      ? numericYear
-      : null;
-  function chooseCalendar(
-    next: number | null,
-    nextScenario: DcfScenario = scenario,
-  ) {
-    const url = new URL(window.location.href);
-    if (next !== null && accepted) {
-      url.searchParams.set("assumedModelYear1", String(next));
-      url.searchParams.set(
-        "assumedModelRevision",
-        accepted.current_revision_id,
-      );
-      url.searchParams.set("assumedModelScenario", nextScenario);
-    } else {
-      for (const key of [
-        "assumedModelYear1",
-        "assumedModelRevision",
-        "assumedModelScenario",
-      ])
-        url.searchParams.delete(key);
-    }
-    window.history.replaceState(null, "", url);
-  }
+    referenceYear === null
+      ? null
+      : accepted &&
+          selectedRevision === accepted.current_revision_id &&
+          chosenYear != null &&
+          /^\d{4}$/.test(chosenYear) &&
+          numericYear >= referenceYear &&
+          numericYear <= referenceYear + 3
+        ? numericYear
+        : referenceYear + 1;
   const combined =
-    accepted && year !== null
+    accepted && referenceYear !== null && year !== null
       ? asmlFiscalModelSeries(
           data,
           accepted,
           metric,
-          scenario,
+          referenceYear,
           year,
-          ({ year, field }) =>
+          ({ scenario, year, field }) =>
             field
               ? modelAssumptionWhatIfHref(
                   companyId,
@@ -235,41 +248,26 @@ export function useAsmlCalendarOverlay({
               : undefined,
         )
       : data;
-  const controls = (
-    <div className="space-y-2">
-      {enabled ? (
-        <div className="flex flex-wrap items-end gap-2">
-          {accepted && (
-            <>
-              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                Assume model Year 1 is
-                <select
-                  className="min-h-10 rounded-lg border bg-background px-2 text-sm text-foreground"
-                  value={year ?? ""}
-                  onChange={(event) => {
-                    setExploring(true);
-                    chooseCalendar(
-                      event.target.value ? Number(event.target.value) : null,
-                    );
-                  }}
-                >
-                  <option value="">Choose a fiscal year</option>
-                  {[0, 1, 2, 3].map((offset) => (
-                    <option key={offset} value={latest + offset}>
-                      FY{latest + offset}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {year !== null && (
-                <DraftScenarioSwitch
-                  label="Calendar overlay scenario"
-                  value={scenario}
-                  onChange={(next) => chooseCalendar(year, next)}
-                />
-              )}
-            </>
-          )}
+  if (
+    !accepted ||
+    referenceYear === null ||
+    year === null ||
+    combined.series.length === data.series.length
+  ) {
+    return {
+      data,
+      alignment: null,
+      controls: (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <p role="status">
+            {state.error
+              ? "Accepted model could not be loaded."
+              : !state.data
+                ? "Loading accepted model…"
+                : accepted && referenceYear === null
+                  ? "Model comparison needs a comparable annual sales result published by the accepted revision date."
+                  : "No comparable accepted model projections for this metric and listing."}
+          </p>
           {state.error && (
             <Button
               type="button"
@@ -280,48 +278,48 @@ export function useAsmlCalendarOverlay({
               Retry model read
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setExploring(false);
-              chooseCalendar(null);
-            }}
-          >
-            Hide model comparison
-          </Button>
         </div>
-      ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setExploring(true)}
-        >
-          Compare accepted model
-        </Button>
-      )}
-      {enabled && (
+      ),
+    };
+  }
+  function chooseCalendar(next: string, revision: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("assumedModelYear1", next);
+    url.searchParams.set("assumedModelRevision", revision);
+    url.searchParams.delete("assumedModelScenario");
+    window.history.replaceState(null, "", url);
+  }
+  return {
+    data: combined,
+    alignment: {
+      year,
+      revisionId: accepted.current_revision_id,
+    },
+    controls: (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <label className="flex items-center gap-2">
+          Model Year 1
+          <select
+            className="min-h-9 rounded-lg border bg-background px-2 text-sm text-foreground"
+            value={year}
+            onChange={(event) =>
+              chooseCalendar(event.target.value, accepted.current_revision_id)
+            }
+          >
+            {[0, 1, 2, 3].map((offset) => (
+              <option key={offset} value={referenceYear + offset}>
+                FY{referenceYear + offset}
+              </option>
+            ))}
+          </select>
+        </label>
         <p
-          className="text-xs leading-5 text-muted-foreground"
-          aria-live="polite"
+          title={`Default follows FY${referenceYear} net sales, known at the revision date`}
         >
-          {state.error
-            ? state.error
-            : !state.data
-              ? "Loading accepted model…"
-              : !accepted
-                ? "A comparable current ASML model is unavailable for this listing or revision."
-                : year === null
-                  ? selectedRevision &&
-                    selectedRevision !== accepted.current_revision_id
-                    ? "The accepted model revision changed. Choose a new calendar alignment."
-                    : "Choose where Model Year 1 should sit on the annual chart. The model stores numbered years."
-                  : `Exploratory alignment · Year 1 placed at FY${year}. Uses accepted model revision ${accepted.current_revision.revision_number}.`}
+          Assumed fiscal alignment · Accepted revision{" "}
+          {accepted.current_revision.revision_number}
         </p>
-      )}
-    </div>
-  );
-  return { data: combined, controls };
+      </div>
+    ),
+  };
 }

@@ -11,13 +11,19 @@ direct control below the comparison. The ASML Business mix view distinguishes
 annual total sales by customer facility from quarterly net system sales by
 technology, end market and shipment destination.
 
-The next ASML company increment leads with a decision brief and puts the
-accepted model's scenario progression beside financial evidence. Model years
-are available on their own axis. For comparable annual sales, EBIT and
-operating margin, the investor can explicitly place Model Year 1 on a fiscal
-calendar in an exploratory chart. Source links connect captured evidence to
-review and model points to the exact accepted assumption in What-if. Verify the
-phone workflow with real holdings and an earnings capture after release.
+Company Overview gives the decision brief, price versus fair value, the accepted
+investment thesis, business scores and company alerts one place each. Company
+details opens the supporting listing, holdings, lifecycle and refresh controls.
+ASML's compact annual net-sales comparison links to the full chart in Financials.
+In Financials, comparable
+annual net sales, operating income and operating margin show the accepted Bear,
+Base and Bull projections in the same chart and fiscal-period table as financial
+evidence. The display assumes Model Year 1 follows the latest annual net sales
+period available when the model revision took effect and allows an inline
+adjustment. Source links connect
+captured evidence to review and model points to the exact accepted assumption
+in What-if. Verify the phone workflow with real holdings and an earnings capture
+after release.
 
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine

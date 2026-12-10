@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
@@ -20,12 +20,12 @@ import {
 } from "../metric-history-chart";
 import { modelEvidenceReviewHref } from "../model-evidence-review-link";
 import {
+  asmlGuidanceBounds,
   asmlMetricData,
   asmlMetricKey,
   type AsmlObservation,
 } from "./asml-metric-data";
-import { asmlModelMetricSupported } from "./asml-model-progression";
-import { AsmlModelYearPanel } from "./asml-model-year-panel";
+import { asmlScenarioLabels } from "./asml-model-progression";
 import { evidenceCadence } from "./metric-outlook";
 import { useAsmlCalendarOverlay } from "./use-asml-calendar-overlay";
 
@@ -86,7 +86,7 @@ const mix = [
   ["asml.ship_to_rest_of_asia_share", "Ship-to · Rest of Asia"],
 ] as const;
 const groups = [
-  { label: "Results", metrics: results, cadence: "quarterly" },
+  { label: "Results", metrics: results, cadence: "annual" },
   { label: "Cash flow", metrics: cashFlow, cadence: "quarterly" },
   { label: "Balance sheet", metrics: balanceSheet, cadence: "annual" },
   { label: "Operating KPIs", metrics: drivers, cadence: "quarterly" },
@@ -166,7 +166,7 @@ const comparisonRows = [
   { label: "Guidance", kinds: ["guidance"] },
   { label: "Consensus", kinds: ["consensus"] },
   { label: "Estimates", kinds: ["estimate", "research"] },
-  { label: "Model · assumed calendar", kinds: ["model"] },
+  { label: "Model", kinds: ["model"] },
 ] as const satisfies readonly {
   label: string;
   kinds: readonly AsmlObservation["kind"][];
@@ -250,45 +250,20 @@ function comparisonPeriods(
     .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
 }
 
-function guidanceBounds(rows: AsmlObservation[]) {
-  const endpoints = new Map<
-    string,
-    { low?: AsmlObservation; high?: AsmlObservation }
-  >();
-  for (const row of rows) {
-    const match = /\b(low|high) end\b/i.exec(row.basis);
-    if (row.kind !== "guidance" || !row.asOf || !row.url || !match) continue;
-    const key = JSON.stringify([
-      row.publisher,
-      row.asOf,
-      row.url,
-      row.unit,
-      row.basis.toLowerCase().replace(/\b(low|high) end\b/g, "range"),
-    ]);
-    const pair = endpoints.get(key) ?? {};
-    if (match[1].toLowerCase() === "low") pair.low = row;
-    else pair.high = row;
-    endpoints.set(key, pair);
-  }
-  return [...endpoints.values()].flatMap(({ low, high }) =>
-    low && high && Number(low.value) <= Number(high.value)
-      ? [{ low, high }]
-      : [],
-  );
-}
-
 function PeriodComparisons({
   title,
   cadence,
   data,
   reviewHref,
   requestedDate,
+  modelComparison,
 }: {
   title: string;
   cadence: MetricHistoryCadence;
   data: ReturnType<typeof asmlMetricData>;
   reviewHref: (row: AsmlObservation) => string | undefined;
   requestedDate?: string | null;
+  modelComparison?: ReactNode;
 }) {
   const [inspected, setInspected] = useState<string | null>(null);
   const [requestedStart, setRequestedStart] = useState<number | null>(null);
@@ -415,7 +390,7 @@ function PeriodComparisons({
     : 0;
   const tablePeriods = visible.slice(tableStart, tableStart + tableCount);
   const ranges = visible.flatMap((period) =>
-    guidanceBounds(period.plotted).map(({ low, high }) => ({
+    asmlGuidanceBounds(period.plotted).map(({ low, high }) => ({
       periodEnd: period.periodEnd,
       low: chartPoints.get(low.id)!.value,
       high: chartPoints.get(high.id)!.value,
@@ -492,6 +467,7 @@ function PeriodComparisons({
             )}
           </div>
         )}
+        {modelComparison}
         {visibleSeries.length ? (
           <MetricHistoryChart
             title={title}
@@ -627,7 +603,7 @@ function PeriodComparisons({
                   const values = period.plotted.filter((row) =>
                     kinds.some((kind) => kind === row.kind),
                   );
-                  const pairs = guidanceBounds(values);
+                  const pairs = asmlGuidanceBounds(values);
                   const pairedHighs = new Set(pairs.map(({ high }) => high.id));
                   return (
                     <td
@@ -648,7 +624,9 @@ function PeriodComparisons({
                               row.basis,
                             )?.[1];
                             const qualifier = [
-                              row.publisher,
+                              row.modelScenario
+                                ? asmlScenarioLabels[row.modelScenario]
+                                : row.publisher,
                               high ? "Range" : endpoint,
                             ]
                               .filter(Boolean)
@@ -664,20 +642,28 @@ function PeriodComparisons({
                                 aria-label={`${period.periodLabel}${period.showPeriodEnd ? ` · ${period.periodEnd}` : ""}, ${high ? `Guidance · ${row.publisher} range` : chartPoints.get(row.id)?.label} ${value} ${displayUnit}, inspect source`}
                                 className="block min-h-10 w-full rounded-sm px-1 py-1 text-sm font-medium hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
                               >
-                                {value}
-                                <span
-                                  className="block truncate text-[10px] font-normal text-muted-foreground"
-                                  title={qualifier}
-                                >
-                                  {qualifier}
-                                </span>
-                                {row.asOf && (
-                                  <time
-                                    dateTime={row.asOf}
-                                    className="block text-[10px] font-normal text-muted-foreground"
-                                  >
-                                    {dateOnly(row.asOf)}
-                                  </time>
+                                {row.modelScenario ? (
+                                  <span className="text-[var(--chart-5)]">
+                                    {qualifier} {value}
+                                  </span>
+                                ) : (
+                                  <>
+                                    {value}
+                                    <span
+                                      className="block truncate text-[10px] font-normal text-muted-foreground"
+                                      title={qualifier}
+                                    >
+                                      {qualifier}
+                                    </span>
+                                    {row.asOf && (
+                                      <time
+                                        dateTime={row.asOf}
+                                        className="block text-[10px] font-normal text-muted-foreground"
+                                      >
+                                        {dateOnly(row.asOf)}
+                                      </time>
+                                    )}
+                                  </>
                                 )}
                               </button>
                             );
@@ -770,8 +756,6 @@ export function AsmlMetricWorkspace({
   const revision = query?.get("evidenceRevision");
   const metric = matchesRequest(query?.get("metric") ?? null);
   const group = findGroup(metric) ?? groups[0];
-  const canShowModel = asmlModelMetricSupported(metric);
-  const modelView = canShowModel && query?.get("metricView") === "model";
   const requestedCadence = query?.get("metricPeriod");
   const cadence =
     requestedCadence === "quarterly" ||
@@ -804,6 +788,7 @@ export function AsmlMetricWorkspace({
     metric,
     cadence,
     data: asmlMetricData(metric, cadence, rows, statements),
+    evidence: evidenceState.data ?? [],
   });
   const select = (nextMetric: string, nextCadence = cadence) => {
     if (nextMetric === metric && nextCadence === cadence) return;
@@ -811,14 +796,8 @@ export function AsmlMetricWorkspace({
     url.searchParams.set("metric", nextMetric);
     url.searchParams.set("metricPeriod", nextCadence);
     url.searchParams.delete("metricDate");
-    if (!asmlModelMetricSupported(nextMetric))
-      url.searchParams.delete("metricView");
-    window.history.pushState(null, "", url);
-  };
-  const switchView = (model: boolean) => {
-    const url = new URL(window.location.href);
-    if (model) url.searchParams.set("metricView", "model");
-    else url.searchParams.delete("metricView");
+    url.searchParams.delete("metricView");
+    url.searchParams.delete("assumedModelScenario");
     window.history.pushState(null, "", url);
   };
   const review = (row: AsmlObservation) => {
@@ -876,75 +855,35 @@ export function AsmlMetricWorkspace({
               ))}
             </select>
           </label>
-          {!modelView && (
-            <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
-              Periods
-              <select
-                className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
-                value={cadence}
-                onChange={(event) =>
-                  select(metric, event.target.value as MetricHistoryCadence)
-                }
-              >
-                <option value="quarterly">Quarterly</option>
-                <option value="annual">Annual</option>
-                <option value="other">Other periods</option>
-              </select>
-            </label>
-          )}
-          {canShowModel && (
-            <div
-              className="flex shrink-0 gap-1 rounded-lg bg-muted/50 p-1"
-              role="group"
-              aria-label="Metric timeline"
+          <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
+            Periods
+            <select
+              className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
+              value={cadence}
+              onChange={(event) =>
+                select(metric, event.target.value as MetricHistoryCadence)
+              }
             >
-              <Button
-                type="button"
-                size="sm"
-                variant={modelView ? "ghost" : "secondary"}
-                aria-pressed={!modelView}
-                onClick={() => switchView(false)}
-              >
-                Fiscal periods
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={modelView ? "secondary" : "ghost"}
-                aria-pressed={modelView}
-                onClick={() => switchView(true)}
-              >
-                Model years
-              </Button>
-            </div>
-          )}
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Annual</option>
+              <option value="other">Other periods</option>
+            </select>
+          </label>
         </div>
-        {modelComparison && !modelView && (
-          <div className="mt-2">{modelComparison}</div>
-        )}
       </div>
-      {!modelView && evidenceState.error && (
+      {evidenceState.error && (
         <PendingOrError
           error={evidenceState.error}
           retry={evidenceState.retry}
         />
       )}
-      {!modelView && statementState.error && (
+      {statementState.error && (
         <PendingOrError
           error={statementState.error}
           retry={statementState.retry}
         />
       )}
-      {modelView ? (
-        <AsmlModelYearPanel
-          companyId={companyId}
-          listingId={listingId}
-          metric={metric}
-          revisionId={revision}
-          modelId={query?.get("model")}
-          title={label}
-        />
-      ) : data.observations.length > 0 ? (
+      {data.observations.length > 0 ? (
         <PeriodComparisons
           key={`${metric}:${cadence}:${revision ?? ""}`}
           title={label}
@@ -952,6 +891,7 @@ export function AsmlMetricWorkspace({
           data={data}
           reviewHref={review}
           requestedDate={query?.get("metricDate")}
+          modelComparison={modelComparison}
         />
       ) : (!evidenceState.data && !evidenceState.error) ||
         (!revision &&

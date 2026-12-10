@@ -24,6 +24,7 @@ function returnContext(
   models: CurrentNativeModelCalculation[],
   listing: CompanyDetail["listings"][number] | undefined,
   modelId?: string | null,
+  latestPriceObservationId?: string | null,
 ): ReturnContext {
   const matches = listing
     ? models.filter(
@@ -43,12 +44,14 @@ function returnContext(
       note: "A current model is needed for this listing.",
     };
   const { outputs, market_price: quote, model_name } = matches[0];
+  const sameClose =
+    quote.observation_id && quote.observation_id === latestPriceObservationId;
   const source = [
     model_name,
-    quote.quote !== null
+    !sameClose && quote.quote !== null
       ? formatPrice(quote.quote, quote.quote_currency)
       : null,
-    quote.effective_at ? dateOnly(quote.effective_at) : null,
+    !sameClose && quote.effective_at ? dateOnly(quote.effective_at) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -156,6 +159,22 @@ function reviewBrief(
   };
 }
 
+export function companyDecisionAlert(
+  attention: AttentionFeed | undefined,
+  companyId: string,
+) {
+  const priority = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  return (
+    attention?.events.reduce<AttentionEvent | null>((best, event) => {
+      if (event.company_id !== companyId || event.status !== "REVIEW")
+        return best;
+      return !best || priority[event.severity] < priority[best.severity]
+        ? event
+        : best;
+    }, null) ?? null
+  );
+}
+
 function weightWidth(value: string, maximum: number) {
   return `${maximum > 0 ? (Number(value) / maximum) * 100 : 0}%`;
 }
@@ -196,7 +215,12 @@ export function CompanyPositionContext({
   const listing = detail.listings.find((item) => item.id === listingId);
   const result: ReturnContext =
     history?.company_id === detail.company.id
-      ? returnContext(history.current_calculations ?? [], listing, modelId)
+      ? returnContext(
+          history.current_calculations ?? [],
+          listing,
+          modelId,
+          latestPriceObservationId,
+        )
       : {
           value: historyError || history ? "Return unavailable" : "Loading…",
           note: undefined,
@@ -236,17 +260,7 @@ export function CompanyPositionContext({
     detail.portfolio && held
       ? `/portfolio/${encodeURIComponent(detail.portfolio.id)}/decisions?company=${encodeURIComponent(detail.company.id)}`
       : "/portfolio#portfolio-allocation";
-  const review = attention?.events
-    .filter(
-      (event) =>
-        event.company_id === detail.company.id && event.status === "REVIEW",
-    )
-    .reduce<AttentionEvent | null>((best, event) => {
-      const priority = { HIGH: 0, MEDIUM: 1, LOW: 2 };
-      return !best || priority[event.severity] < priority[best.severity]
-        ? event
-        : best;
-    }, null);
+  const review = companyDecisionAlert(attention, detail.company.id);
   let brief: Brief;
   if (review) {
     brief = reviewBrief(
@@ -330,13 +344,13 @@ export function CompanyPositionContext({
     };
   } else {
     brief = {
-      title: "Execution needs review",
+      title: entry ? "Execution needs review" : "Portfolio decision pending",
       reason: entry
         ? "Check the saved review against the current holdings, target and quote."
         : "No execution review has been recorded for this position.",
       action: "Review portfolio decision",
       href: decisionsHref,
-      tone: "warning",
+      tone: entry ? "warning" : undefined,
     };
   }
   return (

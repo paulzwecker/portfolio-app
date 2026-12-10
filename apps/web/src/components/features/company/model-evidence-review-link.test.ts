@@ -24,7 +24,7 @@ const assumption: DcfAssumption = {
   field: "ebit_margin",
 };
 const query = new URLSearchParams(
-  "from=portfolio&metric=ebit_margin&metricView=model",
+  `from=portfolio&metric=ebit_margin&metricPeriod=annual&assumedModelYear1=2027&assumedModelRevision=${assumption.revisionId}`,
 );
 const params = (href: string) =>
   new URL(href, "https://example.test").searchParams;
@@ -35,7 +35,9 @@ describe("model review deep links", () => {
     expect(assumptionFromSearch(params(href))).toEqual(assumption);
     const restored = params(evidenceReturnHref(companyId, params(href)));
     expect(restored.get("view")).toBe("financials");
-    expect(restored.get("metricView")).toBe("model");
+    expect(restored.get("metricPeriod")).toBe("annual");
+    expect(restored.get("assumedModelYear1")).toBe("2027");
+    expect(restored.get("assumedModelRevision")).toBe(assumption.revisionId);
     expect(restored.get("from")).toBe("portfolio");
     expect(restored.has("assumptionRevision")).toBe(false);
     const invalid = params(href);

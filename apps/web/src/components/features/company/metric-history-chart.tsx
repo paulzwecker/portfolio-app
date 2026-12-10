@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type PointerEvent } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { ChartContainer } from "@/components/app/chart-container";
 import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { useChartWidth } from "@/hooks/use-chart-width";
-import { dateOnly, quantity } from "@/lib/display";
+import { dateOnly, formatNumber, quantity } from "@/lib/display";
+import type { DcfScenario } from "@/lib/domain-contracts";
 
 export type MetricHistoryPoint = {
   id: string;
@@ -23,6 +24,7 @@ export type MetricHistorySeries = {
   label: string;
   kind: MetricHistoryKind;
   points: MetricHistoryPoint[];
+  modelScenario?: DcfScenario;
 };
 const seriesStyles: Record<
   MetricHistoryKind,
@@ -35,6 +37,14 @@ const seriesStyles: Record<
   model: { color: "var(--chart-5)", dash: "9 4" },
   research: { color: "var(--chart-4)", dash: "2 5" },
 };
+const modelCaseDashes = { BEAR: "3 4", BASE: undefined, BULL: "11 4" };
+
+function seriesDash(line: Pick<MetricHistorySeries, "kind" | "modelScenario">) {
+  return line.modelScenario
+    ? modelCaseDashes[line.modelScenario]
+    : seriesStyles[line.kind].dash;
+}
+
 const kindLabels: Record<MetricHistoryKind, string> = {
   actual: "Reported",
   guidance: "Management guidance",
@@ -83,6 +93,8 @@ export function metricHistorySegments(
 
 export function MetricHistoryChart({
   title,
+  description,
+  action,
   unit,
   cadence,
   series,
@@ -90,6 +102,8 @@ export function MetricHistoryChart({
   periodSelection,
 }: {
   title: string;
+  description?: string;
+  action?: ReactNode;
   unit: string;
   cadence: MetricHistoryCadence;
   series: MetricHistorySeries[];
@@ -240,17 +254,13 @@ export function MetricHistoryChart({
     Math.max(Math.abs(high), Math.abs(low)) >= 1000
       ? 1000
       : 1);
-  const legend = periodSelection
-    ? [...new Set(validSeries.map((line) => line.kind))].map((kind) => ({
-        id: kind,
-        kind,
-        label:
-          kind === "model" &&
-          validSeries.filter((line) => line.kind === kind).length === 1
-            ? validSeries.find((line) => line.kind === kind)!.label
-            : kindLabels[kind],
-      }))
-    : validSeries;
+  const labeledKinds = new Set<MetricHistoryKind>();
+  const legend = validSeries.flatMap((line) => {
+    if (!periodSelection || line.modelScenario) return [line];
+    if (labeledKinds.has(line.kind)) return [];
+    labeledKinds.add(line.kind);
+    return [{ ...line, label: kindLabels[line.kind] }];
+  });
   function inspect(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width) return;
@@ -266,6 +276,8 @@ export function MetricHistoryChart({
   return (
     <ChartContainer
       title={title}
+      description={description}
+      source={action}
       className={
         grid ? "rounded-none border-0 p-0 shadow-none sm:p-0" : undefined
       }
@@ -286,8 +298,8 @@ export function MetricHistoryChart({
                       y1="5"
                       y2="5"
                       stroke={seriesStyles[line.kind].color}
-                      strokeWidth="2.5"
-                      strokeDasharray={seriesStyles[line.kind].dash}
+                      strokeWidth={line.modelScenario === "BASE" ? 3 : 2.5}
+                      strokeDasharray={seriesDash(line)}
                     />
                   </svg>
                   {line.label}
@@ -447,9 +459,9 @@ export function MetricHistoryChart({
                           .join(" ")}
                         fill="none"
                         stroke={seriesStyles[line.kind].color}
-                        strokeWidth="2.5"
+                        strokeWidth={line.modelScenario === "BASE" ? 3 : 2.5}
                         strokeLinejoin="round"
-                        strokeDasharray={seriesStyles[line.kind].dash}
+                        strokeDasharray={seriesDash(line)}
                       />
                     ))}
                   {line.points.map((point) => (
@@ -487,6 +499,35 @@ export function MetricHistoryChart({
               )}
             </svg>
           </>
+        )}
+        {periodSelection && !grid && hasTrend && (
+          <div
+            className="space-y-1.5 border-t pt-2"
+            role="group"
+            aria-label="Selected fiscal period values"
+          >
+            <p className="text-xs font-medium text-muted-foreground">
+              {label} · {axisScale === 1000 ? "EUR bn" : unit}
+            </p>
+            <dl className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {readback.map(({ line, point }) => (
+                <div
+                  key={point.id + line.id}
+                  className="flex min-w-0 items-baseline gap-1.5 text-xs"
+                >
+                  <dt className="break-words text-muted-foreground">
+                    {line.label}
+                  </dt>
+                  <dd
+                    className="shrink-0 font-semibold tabular-nums"
+                    style={{ color: seriesStyles[line.kind].color }}
+                  >
+                    {formatNumber(String(Number(point.value) / axisScale), 2)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
         {(!periodSelection || !hasTrend) && (
           <div className={hasTrend ? "mt-1 border-t pt-3" : ""}>

@@ -6,28 +6,20 @@ responses own all portfolio and financial calculations.
 
 ## Company workspace
 
-The stable header shows canonical company identity, lifecycle, reporting currency,
-the exact selected listing, its quote currency and its listing-specific freshness.
-Portfolio holding links carry the exact listing and a known portfolio origin. The
-header and price history share that selection across tabs and reloads; a listing
-without market data stays unavailable. A model retains its own valuation listing.
-Back to holdings and Review allocation close the research loop. Internal overview,
-evidence and financial-source links retain the research context for the same company.
-
-The compact Data & refresh disclosure contains existing company controls and job
-status. Quote freshness, currency and source remain visible. Successful empty thesis,
-model and quality responses become coverage labels instead of placeholder cards;
-failed reads remain explicit. Held positions with unavailable weights say held and
-unvalued. Optional expectations/decision history opens when observations exist and
-otherwise stays in a coverage/diagnostics disclosure. Portfolio performance and
-unsupported exposure classifications are explained in a disclosure, not empty
-primary navigation. No absent data is interpreted as zero or a recommendation.
+The header carries the canonical company and exact selected listing across tabs,
+reloads and links from portfolio holdings. A listing without market data stays
+unavailable. A model retains its own valuation listing. In Overview, **Company
+details** opens a drawer for listing and holding evidence, lifecycle decisions
+and history, and source and refresh controls. Price, fair value and their dates
+appear together in the Overview chart. The detailed tabs retain their quote and
+data controls. Held positions with unavailable weights still say held and
+unvalued. Absent data stays explicit wherever it affects a decision.
 
 The workspace uses keyboard-accessible tabs and preserves legacy section links:
 
 | View             | Main purpose and contents                                                                                                                                                               |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview         | Company context, lifecycle, holdings/target context and the company Attention Center.                                                                                                   |
+| Overview         | Portfolio decision and allocation context, price versus fair value, a focused ASML sales outlook, accepted investment thesis, business scores and company alerts.                       |
 | Financials       | Selectable reported annual/quarterly statement rows with a multi-series chart and source drawer; third-party consensus; agent-authored forecasts. Each source stays separately labeled. |
 | Valuation        | Method-specific native editors for UFCF DCF, owner cash flow and residual income; projections, revisions, imported output snapshots and model migration status.                         |
 | Business mix     | ASML annual revenue geography and quarterly technology, end-market and shipment mix, with source-linked trends.                                                                         |
@@ -58,22 +50,28 @@ available. Reference controls below the matrix open statement tables,
 driver review and filings directly in the same view.
 Operating KPIs review links open their review controls inside Financials.
 
-For the selected ASML listing and accepted revision, **Model years** shows
-the chosen scenario's available DCF projections and annual assumptions.
-The model stores ordinal years. Comparable annual net sales, operating
-income and operating margin can join the fiscal chart after the investor
-chooses the fiscal year for Model Year 1. This exploratory placement stays
-labeled in the chart and source inspector. It does not create an accepted
-calendar mapping. Quarterly results, guidance and other measurement bases
-retain their original scope.
+For the selected ASML listing and accepted revision, the chart displays Bear,
+Base and Bull projections alongside comparable annual net sales, operating
+income and operating margin. All three scenarios share a model color, with
+different line styles and labeled values in the model row of the fiscal-period
+table. The revision stores numbered model years. The display assumes **Model
+Year 1** follows the latest comparable annual net sales period available when
+the revision took effect. That year anchors all comparable model metrics. The
+investor can adjust it in Financials. The chart and source inspector label the
+assumed alignment, which applies only to the comparison. Quarterly results and
+other measurement bases retain their original scope.
 
 The company decision brief puts eligible reviews, current and target weight,
 and the selected listing's modeled return ahead of supporting charts on
-narrow screens. It identifies stale or incomplete context. The price chart
-can show the accepted model's hurdle price at the current close. It keeps
-this marker distinct from historical fair value and portfolio execution.
+narrow screens. It identifies stale or incomplete context. The price chart can
+show the accepted model's hurdle price at the current close with its own label.
 A saved execution pace appears only on a matching portfolio, holding snapshot,
-target, listing, accepted revision and current quote.
+target, listing, accepted revision and current quote. For ASML, the compact
+annual sales outlook applies the same period and source rules as Financials.
+The full comparison, including the adjustable model-year alignment and source
+inspection, opens in Financials. Business scores link to the full assessments
+in Thesis & risks. Company alerts are visible directly and distinguish verified
+empty coverage from unavailable data.
 
 Model points link to the precise accepted listing, revision, scenario,
 forecast year and input in What-if. The comparison uses the API to preview
@@ -99,8 +97,9 @@ ratios or growth from other facts. Missing, conflicting and not-imported values 
 their explicit status.
 
 Consensus estimates, agent research forecasts, reported actuals and accepted model
-projections use separate sections and labels. A model projection is not mapped to a
-fiscal year unless its accepted revision provides that mapping. Valuation retains the
+projections retain separate source labels. Verified fiscal mappings come from the
+accepted revision. The ASML comparison explicitly labels its assumed alignment.
+Valuation retains the
 distinct economic methodology of each supported model family; normalized output
 formatting is shared, while deterministic recalculation remains in the API. Edits use
 the existing preview, explicit acceptance, stale-base conflict and append-only

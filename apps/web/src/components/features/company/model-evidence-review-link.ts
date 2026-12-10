@@ -5,12 +5,10 @@ type Search = { get: (name: string) => string | null } | null | undefined;
 const chartKeys = [
   "metric",
   "metricPeriod",
-  "metricView",
   "metricDate",
   "evidenceRevision",
   "assumedModelYear1",
   "assumedModelRevision",
-  "assumedModelScenario",
 ] as const;
 
 export const dcfAssumptionLabels = {

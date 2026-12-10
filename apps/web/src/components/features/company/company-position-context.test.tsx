@@ -97,7 +97,7 @@ describe("company position context", () => {
     expect(render(detail("0.08", "-0.02"))).toContain("2 pp above target");
     const exit = render(detail("0", "-0.10"), [calculation()]);
     expect(exit).toContain("10 pp above target");
-    expect(exit).toContain("Execution needs review");
+    expect(exit).toContain("Portfolio decision pending");
     expect(exit).toContain("/portfolio/portfolio-a/decisions?company=issuer");
     expect(render(detail(null, null))).toContain("Set an allocation target");
     expect(render(detail("0", "0", "0"), [calculation()])).toContain(

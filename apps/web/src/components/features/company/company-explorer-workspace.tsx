@@ -7,6 +7,7 @@ import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
+import { CompanyDetailsAction } from "./company-details-action";
 import { CompanyDisclosure } from "./company-disclosure";
 import { AsmlBusinessMix } from "./financial-statements/asml-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
@@ -163,6 +164,16 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       </>
     );
 
+  const selectedMarket = marketState.data?.find(
+    (item) => item.listing.id === listingId,
+  );
+  const refreshAction = (
+    <CompanyRefreshAction
+      key={detail.company.id}
+      companyId={detail.company.id}
+      secOnly
+    />
+  );
   return (
     <>
       <CompanyIdentityHeader
@@ -172,12 +183,19 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         onListingChange={selectListing}
         fromPortfolio={fromPortfolio}
         backToModels={fromPortfolio && query.get("back") === "models"}
-        actions={
-          <CompanyRefreshAction
-            key={detail.company.id}
-            companyId={detail.company.id}
-            secOnly
-          />
+        compactOverview={view === "overview"}
+        actions={view === "overview" ? undefined : refreshAction}
+        detailsAction={
+          view === "overview" ? (
+            <CompanyDetailsAction
+              key={detail.company.id}
+              detail={detail}
+              market={selectedMarket}
+              marketLoading={!marketState.data && !marketState.error}
+              lifecycleChanged={state.retry}
+              refreshAction={refreshAction}
+            />
+          ) : undefined
         }
       />
       <CompanyViewTabs
@@ -194,11 +212,9 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       >
         {view === "overview" && (
           <CompanyOverview
-            market={marketState.data?.find(
-              (item) => item.listing.id === listingId,
-            )}
+            market={selectedMarket}
             detail={detail}
-            lifecycleChanged={state.retry}
+            asmlPilot={asmlPilot}
             listingId={listingId}
             fromPortfolio={fromPortfolio}
             backToModels={query.get("back") === "models"}

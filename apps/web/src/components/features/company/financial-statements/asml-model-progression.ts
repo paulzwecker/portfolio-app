@@ -98,6 +98,12 @@ const metrics: Record<string, ModelMetric> = {
   },
 };
 
+export const asmlScenarioLabels: Record<DcfScenario, string> = {
+  BEAR: "Bear",
+  BASE: "Base",
+  BULL: "Bull",
+};
+
 export function asmlModelMetricSupported(metric: string) {
   return Object.hasOwn(metrics, metric);
 }

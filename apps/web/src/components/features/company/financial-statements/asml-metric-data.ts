@@ -1,5 +1,6 @@
 import type {
   CompanyFinancialStatements,
+  DcfScenario,
   ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { sameDecimal, shiftDecimal } from "@/lib/model-decimal";
@@ -26,6 +27,7 @@ export type AsmlObservation = {
   revisionId?: string;
   exclusionReason?: string;
   modelHref?: string;
+  modelScenario?: DcfScenario;
 };
 
 const kinds: Record<ModelInputEvidence["kind"], AsmlObservation["kind"]> = {
@@ -374,6 +376,34 @@ function labelFor(row: AsmlObservation, distinguishBasis: boolean) {
   if (direction) return `${label} · ${direction.toLowerCase()}`;
   if (distinguishBasis) return `${label} · ${basis ?? row.basis}`;
   return label;
+}
+
+export function asmlGuidanceBounds(rows: AsmlObservation[]) {
+  const endpoints = new Map<
+    string,
+    { low?: AsmlObservation; high?: AsmlObservation }
+  >();
+  for (const row of rows) {
+    const match = /\b(low|high) end\b/i.exec(row.basis);
+    if (row.kind !== "guidance" || !row.asOf || !row.url || !match) continue;
+    const key = JSON.stringify([
+      row.periodEnd,
+      row.publisher,
+      row.asOf,
+      row.url,
+      row.unit,
+      row.basis.toLowerCase().replace(/\b(low|high) end\b/g, "range"),
+    ]);
+    const pair = endpoints.get(key) ?? {};
+    if (match[1].toLowerCase() === "low") pair.low = row;
+    else pair.high = row;
+    endpoints.set(key, pair);
+  }
+  return [...endpoints.values()].flatMap(({ low, high }) =>
+    low && high && Number(low.value) <= Number(high.value)
+      ? [{ low, high }]
+      : [],
+  );
 }
 
 /** Use the latest comparable point in the chart and retain every source vintage for inspection. */
