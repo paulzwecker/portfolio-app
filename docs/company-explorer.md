@@ -99,6 +99,10 @@ their explicit status.
 Consensus estimates, agent research forecasts, reported actuals and accepted model
 projections retain separate source labels. Verified fiscal mappings come from the
 accepted revision. The ASML comparison explicitly labels its assumed alignment.
+The Valuation overview places the accepted fair value, exact-listing price,
+upside and method-specific return alongside the Bear, Base and Bull range.
+Selecting a scenario shows its inputs directly. Comparable acceptance prices
+are labeled on the range, and supported revenue-growth inputs link to What-if.
 Valuation retains the
 distinct economic methodology of each supported model family; normalized output
 formatting is shared, while deterministic recalculation remains in the API. Edits use

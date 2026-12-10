@@ -26,7 +26,7 @@ export function CompanyIdentityHeader({
   onListingChange,
   fromPortfolio,
   backToModels = false,
-  compactOverview = false,
+  compact = false,
 }: {
   detail: CompanyDetail;
   marketState: MarketState;
@@ -36,7 +36,7 @@ export function CompanyIdentityHeader({
   onListingChange: (id: string) => void;
   fromPortfolio: boolean;
   backToModels?: boolean;
-  compactOverview?: boolean;
+  compact?: boolean;
 }) {
   const market = marketState.data?.find(
     (item) => item.listing.id === listingId,
@@ -56,8 +56,7 @@ export function CompanyIdentityHeader({
     .replaceAll("_", " ");
   const showReportingCurrency =
     detail.company.reporting_currency &&
-    (!compactOverview ||
-      detail.company.reporting_currency !== listing?.currency);
+    (!compact || detail.company.reporting_currency !== listing?.currency);
 
   return (
     <div className="space-y-2">
@@ -68,7 +67,7 @@ export function CompanyIdentityHeader({
         >
           {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
         </Link>
-        {fromPortfolio && !compactOverview && (
+        {fromPortfolio && !compact && (
           <Link
             href="/portfolio#portfolio-allocation"
             className="ml-auto font-medium text-primary hover:underline"
@@ -79,13 +78,13 @@ export function CompanyIdentityHeader({
       </div>
       <header className="min-w-0 overflow-hidden rounded-2xl border bg-card">
         <div
-          className={`grid px-4 py-3.5 sm:px-5 ${compactOverview ? "grid-cols-[minmax(0,1fr)_auto] items-start gap-2" : "gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"}`}
+          className={`grid px-4 py-3.5 sm:px-5 ${compact ? "grid-cols-[minmax(0,1fr)_auto] items-start gap-2" : "gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"}`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className={`grid shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary ${compactOverview ? "size-8 sm:size-9" : "size-9 sm:size-11"}`}
+                className={`grid shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-semibold text-primary ${compact ? "size-8 sm:size-9" : "size-9 sm:size-11"}`}
               >
                 {listing?.ticker ? (
                   listing.ticker.slice(0, 2)
@@ -97,12 +96,12 @@ export function CompanyIdentityHeader({
                 <h1 className="break-words text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
                   {detail.company.name}
                 </h1>
-                {(!compactOverview ||
+                {(!compact ||
                   lifecycle ||
                   showReportingCurrency ||
                   detail.company.is_demo) && (
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    {(!compactOverview || lifecycle) && (
+                    {(!compact || lifecycle) && (
                       <span className="capitalize">
                         {lifecycle ?? "Lifecycle unassigned"}
                       </span>
@@ -119,8 +118,8 @@ export function CompanyIdentityHeader({
                 )}
               </div>
             </div>
-            <div className={compactOverview ? "mt-1 ms-11 sm:ms-12" : "mt-2"}>
-              {compactOverview && detail.listings.length === 1 && listing ? (
+            <div className={compact ? "mt-1 ms-11 sm:ms-12" : "mt-2"}>
+              {compact && detail.listings.length === 1 && listing ? (
                 <p className="break-words text-xs font-medium text-muted-foreground">
                   {listing.ticker} · {listing.venue} ·{" "}
                   {listing.currency ?? "Currency unknown"}
@@ -149,7 +148,7 @@ export function CompanyIdentityHeader({
               )}
             </div>
           </div>
-          {compactOverview ? (
+          {compact ? (
             detailsAction
           ) : (
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 border-t pt-2 sm:block sm:border-t-0 sm:pt-0 sm:text-right">
@@ -214,7 +213,7 @@ export function CompanyIdentityHeader({
               )}
             </div>
           )}
-          {compactOverview &&
+          {compact &&
             listing &&
             !market &&
             (marketState.error || marketState.data) && (
@@ -234,7 +233,7 @@ export function CompanyIdentityHeader({
               </p>
             )}
         </div>
-        {!compactOverview && (
+        {!compact && (
           <details className="border-t px-4 text-sm sm:px-5">
             <summary className="w-fit cursor-pointer py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
               Data &amp; refresh

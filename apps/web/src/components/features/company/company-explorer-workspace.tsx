@@ -167,6 +167,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   const selectedMarket = marketState.data?.find(
     (item) => item.listing.id === listingId,
   );
+  const compactHeader = view === "overview" || view === "valuation";
   const refreshAction = (
     <CompanyRefreshAction
       key={detail.company.id}
@@ -183,10 +184,10 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         onListingChange={selectListing}
         fromPortfolio={fromPortfolio}
         backToModels={fromPortfolio && query.get("back") === "models"}
-        compactOverview={view === "overview"}
-        actions={view === "overview" ? undefined : refreshAction}
+        compact={compactHeader}
+        actions={compactHeader ? undefined : refreshAction}
         detailsAction={
-          view === "overview" ? (
+          compactHeader ? (
             <CompanyDetailsAction
               key={detail.company.id}
               detail={detail}
