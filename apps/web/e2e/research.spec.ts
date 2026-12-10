@@ -4568,8 +4568,18 @@ test("Company Explorer exports, previews and accepts a Sheets contract responsiv
     page.getByRole("group", { name: "Valuation scenarios" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /bull 20%/i }).click();
-  await page.getByText("Selected scenario details", { exact: true }).click();
-  await expect(page.getByText("BULL assumptions")).toBeVisible();
+  const caseInputs = page.getByRole("region", {
+    name: "Selected scenario assumptions",
+  });
+  await expect(
+    caseInputs.getByRole("heading", { name: "Bull assumptions" }),
+  ).toBeVisible();
+  await expect(
+    caseInputs.getByText("Year 1 growth", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    caseInputs.getByRole("link", { name: /Test Year 1 revenue growth/ }),
+  ).toHaveAttribute("href", /assumptionScenario=BULL/);
   await openModelSection(page, "History");
   await expect(
     page.getByText("Method & evidence", { exact: true }),

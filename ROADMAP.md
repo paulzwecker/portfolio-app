@@ -32,6 +32,12 @@ captured evidence to review and model points to the exact accepted assumption
 in What-if. Verify the phone workflow with real holdings and an earnings capture
 after release.
 
+Valuation puts the accepted fair value, dated quote, upside, method-specific
+return and scenario range in one panel. Selecting a scenario shows its inputs
+in place and opens exact Year 1 revenue growth in What-if where supported.
+The range uses the price captured at acceptance. The next company views to
+simplify are Thesis & risks and ASML Business mix.
+
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine
 to test how Year 1 capex changes the highest qualifying entry at a fixed hurdle.

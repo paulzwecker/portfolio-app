@@ -4,7 +4,6 @@ import { CompanyDisclosure } from "./company-disclosure";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -95,33 +94,22 @@ function ScenarioComparison({
   const [selected, setSelected] = useState<ScenarioName>("BASE");
   const output = descriptor.output;
   if (!output) return null;
-  const selectedOutput = scenarioOutput(output, selected);
+  const scenarioPrefix = `${selected} `;
   const drivers = descriptor.sourceInputs
     ? sourceDrivers(descriptor.sourceInputs, selected)
-    : descriptor.driverSets[selected];
-  const growth = drivers.find(
-    (driver) => driver.label === `${selected} Year 1 growth`,
-  );
+    : descriptor.driverSets[selected].filter((driver) =>
+        driver.label.startsWith(scenarioPrefix),
+      );
   const growthLink = inputHref?.(selected);
-  const latest = descriptor.currentOutput;
-  const currentQuote =
-    latest?.priceStatus === "FRESH" &&
-    latest.currentPrice !== null &&
-    latest.priceEffectiveAt !== null &&
-    latest.modelCurrency === descriptor.listingCurrency
-      ? latest
-      : null;
   return (
-    <Card className="min-w-0 shadow-none">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Scenario range</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          Accepted fair value per share ·{" "}
-          {output.modelCurrency ?? "currency unavailable"} · accepted
+    <div className="grid min-w-0 items-start gap-4 border-t pt-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <section className="min-w-0" aria-label="Scenario range">
+        <h4 className="text-sm font-semibold">Scenario range</h4>
+        <p className="mb-2 mt-1 text-xs text-muted-foreground">
+          Fair value per share ·{" "}
+          {output.modelCurrency ?? "currency unavailable"} · Scenario
           probabilities
         </p>
-      </CardHeader>
-      <CardContent className="space-y-4">
         <ScenarioValuePlot
           cases={scenarioNames.map((scenario) => ({
             scenario,
@@ -133,83 +121,64 @@ function ScenarioComparison({
           selected={selected}
           onSelect={setSelected}
         />
-        {(growth || currentQuote) && (
-          <div className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
-            {currentQuote && (
-              <p>
-                Latest comparable close{" "}
-                <strong className="tabular-nums text-foreground">
-                  {formatOutputValue(
-                    currentQuote.currentPrice,
-                    currentQuote.modelCurrency,
-                  )}
-                </strong>{" "}
-                · {dateOnly(currentQuote.priceEffectiveAt ?? "")}
-              </p>
-            )}
-            {growth && (
-              <p>
-                {selected} year-one revenue growth{" "}
-                <strong className="tabular-nums text-foreground">
-                  {formatRatioValue(growth.value)}
-                </strong>{" "}
-                {growthLink && (
-                  <Link
-                    href={growthLink}
-                    className="font-medium text-primary underline"
-                  >
-                    Test this assumption
-                  </Link>
-                )}
-              </p>
-            )}
-          </div>
+      </section>
+      <section
+        className="min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0"
+        aria-label="Selected scenario assumptions"
+      >
+        <h4 className="text-sm font-semibold">
+          {selected[0] + selected.slice(1).toLowerCase()} assumptions
+        </h4>
+        {drivers.length ? (
+          <dl className="mt-2 divide-y text-sm">
+            {drivers.map((driver) => (
+              <div
+                key={driver.label}
+                className="flex items-baseline justify-between gap-3 py-1.5"
+              >
+                <dt className="min-w-0 text-muted-foreground">
+                  {driver.label.startsWith(scenarioPrefix)
+                    ? driver.label.slice(scenarioPrefix.length)
+                    : driver.label}
+                </dt>
+                <dd className="shrink-0 font-semibold tabular-nums">
+                  {driver.value === null
+                    ? "Unavailable"
+                    : driver.kind === "ratio"
+                      ? formatRatioValue(driver.value)
+                      : quantity(driver.value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {descriptor.sourceInputs?.profile === "P-MORN"
+              ? "The source review published fixed valuation marks."
+              : "Scenario inputs are unavailable."}
+          </p>
         )}
-        <details className="rounded-lg border bg-muted/30 p-3 text-sm">
-          <summary className="cursor-pointer font-medium">
-            Selected scenario details
-          </summary>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{selected} assumptions</span>
-            <Badge variant="outline">
-              Probability {formatRatioValue(selectedOutput.probability)}
-            </Badge>
-          </div>
-          {drivers.length > 0 ? (
-            <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
-              {drivers.map((driver) => (
-                <div key={driver.label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">
-                    {driver.label}
-                  </dt>
-                  <dd className="mt-0.5 break-words text-sm font-medium tabular-nums">
-                    {driver.value === null
-                      ? "Unavailable"
-                      : driver.kind === "ratio"
-                        ? formatRatioValue(driver.value)
-                        : quantity(driver.value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Individual operating assumptions are unavailable for this
-              scenario.
-            </p>
-          )}
-        </details>
-      </CardContent>
-    </Card>
+        {growthLink && (
+          <Link
+            href={growthLink}
+            className="mt-2 inline-flex min-h-8 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Test Year 1 revenue growth →
+          </Link>
+        )}
+      </section>
+    </div>
   );
 }
 
 export function ValuationSummary({
   descriptor,
   onOpenNarrative,
+  inputHref,
 }: {
   descriptor: ModelDescriptor;
   onOpenNarrative?: () => void;
+  inputHref?: (scenario: ScenarioName) => string | null;
 }) {
   const accepted = descriptor.output;
   const current = descriptor.currentOutput;
@@ -245,7 +214,7 @@ export function ValuationSummary({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
           <div>
             <p className="text-xs text-muted-foreground">
               Weighted fair value / share
@@ -278,24 +247,22 @@ export function ValuationSummary({
                 : ""}
             </p>
           </div>
-        </div>
-        <dl className="grid grid-cols-2 gap-3 border-t pt-3 text-sm">
           <div>
-            <dt className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {current ? "Upside at this quote" : "Upside at acceptance"}
-            </dt>
-            <dd className="mt-1 font-semibold tabular-nums">
+            </p>
+            <strong className="mt-1 block text-xl font-semibold tabular-nums sm:text-2xl">
               {formatRatioValue(quote?.weightedUpside ?? null)}
-            </dd>
+            </strong>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">{rateLabel}</dt>
-            <dd className="mt-1 font-semibold tabular-nums">
+            <p className="text-xs text-muted-foreground">{rateLabel}</p>
+            <strong className="mt-1 block text-xl font-semibold tabular-nums sm:text-2xl">
               {formatRatioValue(
                 fixedReview ? fixedReturn : (quote?.expectedIrr ?? null),
               )}
-            </dd>
-            <dd className="text-xs text-muted-foreground">
+            </strong>
+            <p className="text-xs text-muted-foreground">
               {fixedReview
                 ? descriptor.sourceInputs?.profile === "P-MORN"
                   ? "September 2, 2026 review · fixed until reviewed again"
@@ -303,9 +270,19 @@ export function ValuationSummary({
                 : current
                   ? "At this quote"
                   : "At acceptance"}
-            </dd>
+            </p>
           </div>
-        </dl>
+        </div>
+        {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
+          <p className="text-xs text-muted-foreground">
+            {quote?.priceReason ?? quote?.irrReason}
+          </p>
+        )}
+        <ScenarioComparison
+          key={descriptor.key + (descriptor.revisionId ?? "")}
+          descriptor={descriptor}
+          inputHref={inputHref}
+        />
         {onOpenNarrative && (
           <Button
             type="button"
@@ -315,11 +292,6 @@ export function ValuationSummary({
           >
             What supports this valuation?
           </Button>
-        )}
-        {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
-          <p className="border-t pt-2 text-xs text-muted-foreground">
-            {quote?.priceReason ?? quote?.irrReason}
-          </p>
         )}
       </CardContent>
     </Card>
@@ -950,17 +922,11 @@ export function CompanyValuationWorkspace({
         <>
           {section === "overview" &&
             (active ? (
-              <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
-                <ValuationSummary
-                  descriptor={active}
-                  onOpenNarrative={openNarrative}
-                />
-                <ScenarioComparison
-                  key={active.key}
-                  descriptor={active}
-                  inputHref={scenarioInputHref}
-                />
-              </div>
+              <ValuationSummary
+                descriptor={active}
+                onOpenNarrative={openNarrative}
+                inputHref={scenarioInputHref}
+              />
             ) : (
               <EmptyState
                 title={
