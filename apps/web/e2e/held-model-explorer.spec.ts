@@ -14,6 +14,7 @@ test("a holding opens its exact model, source evidence and a reversible assumpti
   await page
     .getByRole("searchbox", { name: "Find a position" })
     .fill(data.company.name);
+  if (phone) await page.getByRole("button", { name: "Full table" }).click();
   const link = page.getByRole("link", {
     name: new RegExp(data.model.model_name),
   });
