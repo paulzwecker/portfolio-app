@@ -48,7 +48,6 @@ export function CompanyOverview({
   fromPortfolio,
   backToModels,
   modelId,
-  asmlPilot,
 }: {
   detail: CompanyDetail;
   market?: ListingMarketData;
@@ -56,7 +55,6 @@ export function CompanyOverview({
   fromPortfolio: boolean;
   backToModels?: boolean;
   modelId?: string | null;
-  asmlPilot: boolean;
 }) {
   const useNativeHistory =
     market?.history.length === 0 &&
@@ -161,14 +159,13 @@ export function CompanyOverview({
         )}
       </div>
 
-      {asmlPilot && (
-        <CompanyOverviewOutlook
-          companyId={companyId}
-          listingId={listingId}
-          modelId={modelId}
-          financialsHref={researchHref("financials")}
-        />
-      )}
+      <CompanyOverviewOutlook
+        companyId={companyId}
+        listingId={listingId}
+        reportingCurrency={detail.company.reporting_currency}
+        modelId={modelId}
+        financialsHref={researchHref("financials")}
+      />
 
       {(revision?.thesis_statement || hasScores || scores.error) && (
         <Card className="min-w-0">

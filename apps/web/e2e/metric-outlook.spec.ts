@@ -1,12 +1,21 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { contractModel, contractScenarioIds } from "./fixtures/accepted-model";
 
-async function setupFinancials(page: Page, asml = false) {
+async function setupFinancials(
+  page: Page,
+  issuer: "asml" | "adyen" | "example" = "example",
+) {
   const companyId = "c0000000-0000-4000-8000-000000000000";
+  const ticker = issuer === "asml" ? "ASML" : "ADYEN";
   const detail = {
     company: {
       id: companyId,
-      name: asml ? "ASML Holding" : "Example Payments",
+      name:
+        issuer === "asml"
+          ? "ASML Holding"
+          : issuer === "adyen"
+            ? "Adyen"
+            : "Example Payments",
       reporting_currency: "EUR",
       created_at: "2025-01-01T00:00:00Z",
       is_demo: true,
@@ -14,18 +23,19 @@ async function setupFinancials(page: Page, asml = false) {
       lifecycle_event_id: null,
     },
     securities: [],
-    listings: asml
-      ? [
-          {
-            id: "c0000000-0000-4000-8000-000000000003",
-            security_id: "c0000000-0000-4000-8000-000000000002",
-            ticker: "ASML",
-            venue: "AMS",
-            currency: "EUR",
-            is_demo: true,
-          },
-        ]
-      : [],
+    listings:
+      issuer !== "example"
+        ? [
+            {
+              id: "c0000000-0000-4000-8000-000000000003",
+              security_id: "c0000000-0000-4000-8000-000000000002",
+              ticker,
+              venue: "AMS",
+              currency: "EUR",
+              is_demo: true,
+            },
+          ]
+        : [],
     lifecycle_history: [],
     portfolio: null,
     portfolio_context: null,
@@ -35,7 +45,10 @@ async function setupFinancials(page: Page, asml = false) {
     target_revision_id: null,
   };
   const common = {
-    revision_id: "c0000000-0000-4000-8000-000000000001",
+    revision_id:
+      issuer === "asml"
+        ? contractModel.current_revision_id
+        : "c0000000-0000-4000-8000-000000000001",
     metric: "net_revenue",
     unit: "EUR million",
     fiscal_period: "Q3 2025",
@@ -81,7 +94,7 @@ async function setupFinancials(page: Page, asml = false) {
     if (url.pathname.endsWith("/model-input-evidence"))
       return route.fulfill({ json: rows });
     if (
-      asml &&
+      issuer === "asml" &&
       url.pathname.endsWith(`/companies/${companyId}/financial-models`)
     )
       return route.fulfill({
@@ -164,83 +177,87 @@ async function setupFinancials(page: Page, asml = false) {
 test("Financials compares reported figures with cited consensus for the same fiscal period", async ({
   page,
 }, info) => {
-  const { companyId, failQuarterly } = await setupFinancials(page);
-  await page.goto(`/company/${companyId}?view=financials`);
-  const nav = page.getByRole("navigation", { name: "Financial information" });
-  await expect(
-    nav.getByRole("button", { name: "Estimates & actuals" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  const comparison = page.getByRole("figure", {
-    name: "Net revenue · Quarterly",
+  const { companyId, failQuarterly, rows, common } =
+    await setupFinancials(page);
+  rows.push({
+    ...common,
+    id: "provider-revenue-usd",
+    metric: "provider_revenue",
+    kind: "ANALYST_CONSENSUS",
+    value: "4200",
+    unit: "USD million",
+    fiscal_period: "FY2026",
+    period_end: "2026-12-31",
+    basis: "Provider-defined consolidated revenue",
+    publisher: "Provider A",
+  });
+  await page.goto(
+    `/company/${companyId}?view=financials&metric=net_revenue&metricPeriod=quarterly`,
+  );
+  const financials = page.getByRole("tabpanel", { name: "Financials" });
+  const comparison = financials.getByRole("region", {
+    name: "Fiscal-period comparisons",
   });
   await expect(
-    comparison.getByRole("img", { name: "Reported actual · 84 EUR million" }),
+    comparison.getByRole("button", { name: /^Q3 2025, Reported .*84/ }),
   ).toBeVisible();
   await expect(
-    comparison.getByRole("img", { name: "Analyst consensus · 80 EUR million" }),
+    comparison.getByRole("button", { name: /^Q3 2025, Consensus .*80/ }),
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Only historical pre-results consensus is plotted for Net revenue. No forward analyst estimate is shown.",
-    ),
-  ).toBeVisible();
-  await expect(comparison.getByText("Q3 2025", { exact: false })).toBeVisible();
-  await expect(
-    page
-      .getByText(/original collection cutoff unknown/)
-      .filter({ visible: true }),
-  ).toBeVisible();
-  await expect(
-    comparison.getByText(/Results publication · Cited/),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("tabpanel", { name: "Financials" }).getByRole("alert"),
-  ).toHaveCount(0);
+  await expect(financials.getByRole("alert")).toHaveCount(0);
   await comparison.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("reported-and-consensus.png"),
     animations: "disabled",
   });
-  await page.getByText("Figures and sources (2)", { exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open source" })).toHaveCount(2);
+  await comparison.getByRole("button", { name: "Inspect sources" }).click();
+  const sources = page.getByRole("dialog", { name: /Q3 2025 sources/ });
   await expect(
-    page.getByRole("link", { name: "Open source" }).first(),
-  ).toHaveAttribute("href", "https://example.org/results");
-
-  const selector = page.getByRole("combobox", { name: "Metric history" });
-  const gap = page.getByText(
-    "Operating margin has no analyst estimate on file for these periods.",
-  );
-  await selector.selectOption("operating_margin");
-  await expect(gap).toBeVisible();
-  await expect(
-    page
-      .getByRole("figure", { name: "Operating margin · Quarterly" })
-      .getByText("10 %", { exact: true }),
+    sources.getByText(/original collection cutoff unknown/),
   ).toBeVisible();
-  await selector.selectOption("net_revenue");
-  await expect(gap).toHaveCount(0);
+  await expect(
+    sources.getByRole("link", { name: "Source from Results publication" }),
+  ).toHaveAttribute("href", "https://example.org/results");
+  await sources.getByRole("button", { name: "Close details" }).click();
+
+  const selector = financials.getByRole("combobox", {
+    name: "Metric",
+    exact: true,
+  });
+  await selector.selectOption({ label: "Operating margin" });
+  await expect(
+    comparison.getByRole("rowheader", { name: "Consensus" }),
+  ).toHaveCount(0);
+  await expect(
+    comparison.getByRole("button", { name: /^Q3 2025, Guidance .*10/ }),
+  ).toBeVisible();
 
   failQuarterly(true);
   await page.reload();
-  await selector.selectOption("operating_margin");
-  const alert = page
-    .getByRole("alert")
-    .filter({ hasText: "Could not verify quarterly statements" });
+  const alert = financials.getByRole("alert");
   await expect(alert).toBeVisible();
-  await expect(gap).toHaveCount(0);
   failQuarterly(false);
   await alert.getByRole("button", { name: "Retry" }).click();
-  await expect(gap).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(
+    comparison.getByRole("rowheader", { name: "Consensus" }),
+  ).toHaveCount(0);
+  await selector.selectOption({ label: "Provider revenue" });
+  await expect(
+    comparison.getByRole("columnheader", { name: "USD bn", exact: true }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("button", { name: /^FY2026, Consensus .*4.2 USD bn/ }),
+  ).toBeVisible();
 });
 
 async function setupAnnualAsmlSales(page: Page) {
-  const { companyId, rows, common } = await setupFinancials(page, true);
+  const { companyId, rows, common } = await setupFinancials(page, "asml");
   const reported = {
     ...common,
     metric: "revenue",
     publisher: "ASML",
-    basis: "Consolidated US GAAP",
+    basis: "Consolidated net sales, US GAAP",
     as_of: "2026-02-01",
     id: "fy25-net-sales",
     kind: "REPORTED_ACTUAL",
@@ -338,7 +355,7 @@ test("ASML Overview links the selected sales period to Financials", async ({
 
 test("ASML shows the three accepted scenarios with annual sales evidence", async ({
   page,
-}) => {
+}, info) => {
   const companyId = await setupAnnualAsmlSales(page);
   await page.goto(`/company/${companyId}?view=financials`);
   const financials = page.getByRole("tabpanel", { name: "Financials" });
@@ -378,6 +395,12 @@ test("ASML shows the three accepted scenarios with annual sales evidence", async
       }),
     ).toBeVisible();
   }
+  await financials
+    .getByRole("region", { name: "Financial performance" })
+    .screenshot({
+      path: info.outputPath("asml-financials.png"),
+      animations: "disabled",
+    });
   const cursor = chart.getByRole("slider");
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveAttribute(
@@ -430,52 +453,65 @@ test("Financials keeps the linked model revision across metric selection and bro
     value: "900",
     publisher: "Alternate model source",
   });
-  const direct = `/company/${companyId}?view=financials&metric=operating_margin&evidenceRevision=${common.revision_id}#consensus-estimates`;
+  const direct = `/company/${companyId}?view=financials&metric=operating_margin&metricPeriod=quarterly&evidenceRevision=${common.revision_id}#consensus-estimates`;
   await page.goto(direct);
-  const selector = page.getByRole("combobox", { name: "Metric history" });
-  await expect(selector).toHaveValue("operating_margin");
-  await expect(
-    page.getByRole("figure", { name: "Operating margin · Quarterly" }),
-  ).toBeVisible();
-  await selector.selectOption("net_revenue");
-  await expect(page).toHaveURL(/metric=net_revenue.*evidenceRevision=/);
-  await expect(
-    page.getByRole("img", { name: "Reported actual · 84 EUR million" }),
-  ).toBeVisible();
-  await expect(page.getByText("900 EUR million", { exact: true })).toHaveCount(
-    0,
+  const financials = page.getByRole("tabpanel", { name: "Financials" });
+  const selector = financials.getByRole("combobox", {
+    name: "Metric",
+    exact: true,
+  });
+  await expect(selector.locator("option:checked")).toHaveText(
+    "Operating margin",
   );
+  await expect(
+    financials.getByRole("figure", { name: "Operating margin" }),
+  ).toBeVisible();
+  await selector.selectOption({ label: "Net revenue" });
+  await expect(page).toHaveURL(/metric=net_revenue.*evidenceRevision=/);
+  const openSources = financials.getByRole("button", {
+    name: "Inspect sources",
+  });
+  const sources = page.getByRole("dialog", { name: /Q3 2025 sources/ });
+  await openSources.click();
+  await expect(
+    sources.getByRole("cell", { name: "84 EUR million", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sources.getByRole("cell", { name: "900 EUR million", exact: true }),
+  ).toHaveCount(0);
+  await sources.getByRole("button", { name: "Close details" }).click();
   await page.goBack();
-  await expect(selector).toHaveValue("operating_margin");
+  await expect(selector.locator("option:checked")).toHaveText(
+    "Operating margin",
+  );
   await page.goForward();
   await expect(selector).toHaveValue("net_revenue");
   await page.getByRole("button", { name: "Show company-wide history" }).click();
   await expect(page).not.toHaveURL(/evidenceRevision=/);
+  await openSources.click();
   await expect(
-    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
-  ).toHaveCount(2);
-  await page.goBack();
-  await expect(
-    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
-  ).toHaveCount(1);
-  await page.goto(direct.replace(common.revision_id, alternate));
-  await expect(
-    page.getByText(
-      "No current evidence matches this metric and model revision.",
-    ),
+    sources.getByRole("cell", { name: "900 EUR million", exact: true }),
   ).toBeVisible();
+  await sources.getByRole("button", { name: "Close details" }).click();
+  await page.goBack();
+  await openSources.click();
   await expect(
-    page.getByRole("figure", { name: "Net revenue · Quarterly" }),
+    sources.getByRole("cell", { name: "900 EUR million", exact: true }),
+  ).toHaveCount(0);
+  await sources.getByRole("button", { name: "Close details" }).click();
+  await page.goto(direct.replace(common.revision_id, alternate));
+  await expect(page.getByText("Requested metric unavailable")).toBeVisible();
+  await expect(
+    financials.getByRole("figure", { name: "Net revenue" }),
   ).toHaveCount(0);
   await selector.selectOption("net_revenue");
+  await openSources.click();
   await expect(
-    page
-      .getByRole("figure", { name: "Net revenue · Quarterly" })
-      .getByText("900 EUR million", { exact: true }),
+    sources.getByRole("cell", { name: "900 EUR million", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("84 EUR million", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(
+    sources.getByRole("cell", { name: "84 EUR million", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("Financials keeps older outlooks and each provider visible by target period", async ({
@@ -530,40 +566,247 @@ test("Financials keeps older outlooks and each provider visible by target period
     },
   );
   await page.goto(
-    `/company/${companyId}?view=financials&metric=revenue#consensus-estimates`,
+    `/company/${companyId}?view=financials&metric=revenue&metricPeriod=annual#consensus-estimates`,
   );
-  const revisions = page.locator("details").filter({
-    has: page.getByText("Outlook and estimate revisions", { exact: true }),
+  const comparisons = page.getByRole("region", {
+    name: "Fiscal-period comparisons",
   });
-  await revisions.locator("summary").click();
-  await expect(
-    revisions.getByText("4 source figures across 3 dates"),
-  ).toBeVisible();
-  for (const value of [
-    "34 EUR billion",
-    "44 EUR billion",
-    "Provider A",
-    "Provider B",
-  ]) {
+  await comparisons
+    .getByRole("button", { name: "FY2026", exact: true })
+    .click();
+  const revisions = page.getByRole("dialog", { name: /FY2026 sources/ });
+  for (const value of ["34 EUR billion", "44 EUR billion"]) {
     await expect(
-      revisions.getByText(value, { exact: value.endsWith("billion") }),
+      revisions.getByRole("cell", { name: value, exact: true }),
     ).toBeVisible();
   }
-  await revisions.getByLabel("Target fiscal period").selectOption({
-    label: await revisions.getByRole("option", { name: /FY2027/ }).innerText(),
-  });
+  for (const publisher of ["Provider A", "Provider B"]) {
+    await expect(
+      revisions.getByRole("link", { name: `Source from ${publisher}` }),
+    ).toBeVisible();
+  }
+  await revisions.getByRole("button", { name: "Close details" }).click();
+  await comparisons
+    .getByRole("button", { name: "FY2027", exact: true })
+    .click();
   await expect(
-    revisions.getByText("57.3 EUR billion", { exact: true }),
+    page
+      .getByRole("dialog", { name: /FY2027 sources/ })
+      .getByRole("cell", { name: "57.3 EUR billion", exact: true }),
   ).toBeVisible();
   await expect(
-    revisions.getByText("34 EUR billion", { exact: true }),
+    page
+      .getByRole("dialog", { name: /FY2027 sources/ })
+      .getByRole("cell", { name: "34 EUR billion", exact: true }),
   ).toHaveCount(0);
+});
+
+test("Adyen uses the shared Financials and Business mix with its own metrics", async ({
+  page,
+}, info) => {
+  const { companyId, rows, common } = await setupFinancials(page, "adyen");
+  const halfYear = {
+    ...common,
+    fiscal_period: "H1 2026",
+    period_end: "2026-06-30",
+    as_of: "2026-08-13",
+    kind: "REPORTED_ACTUAL",
+    unit: "EUR thousand",
+    publisher: "Adyen",
+    source_url: "https://example.org/adyen/h1-2026",
+    locator: "Half-year financial highlights",
+  };
+  const geographicBasis =
+    "Adyen non-IFRS net revenue, merchant-requested billing location; denominator is total consolidated net revenue";
+  const pillarBasis =
+    "Adyen non-IFRS net revenue by commercial pillar; denominator is total consolidated net revenue";
+  rows.splice(
+    0,
+    rows.length,
+    {
+      ...halfYear,
+      id: "net-revenue",
+      metric: "net_revenue",
+      value: "1302922",
+      basis: "Adyen non-IFRS net revenue, consolidated; includes net interest",
+    },
+    {
+      ...halfYear,
+      id: "net-revenue-prior",
+      metric: "net_revenue",
+      value: "1093498",
+      fiscal_period: "H1 2025",
+      period_end: "2025-06-30",
+      basis: "Adyen non-IFRS net revenue, consolidated; includes net interest",
+    },
+    {
+      ...halfYear,
+      id: "operating-income",
+      metric: "operating_income",
+      value: "564342",
+      basis: "Consolidated EU-IFRS operating income",
+    },
+    {
+      ...halfYear,
+      id: "processed-volume",
+      metric: "processed_volume",
+      value: "803.9",
+      unit: "EUR billion",
+      basis: "Total processed payments volume",
+    },
+    {
+      ...halfYear,
+      id: "take-rate",
+      metric: "take_rate",
+      value: "16.2",
+      unit: "basis points",
+      basis: "Adyen reported take rate on total processed payment volume",
+    },
+    {
+      ...halfYear,
+      id: "provider-revenue",
+      metric: "provider_revenue",
+      fiscal_period: "FY2027",
+      period_end: "2027-12-31",
+      as_of: "2026-11-23",
+      kind: "ANALYST_CONSENSUS",
+      publisher: "Analyst provider",
+      value: "3.51",
+      unit: "EUR billion",
+      basis: "Provider-defined consolidated revenue",
+      source_url: "https://example.org/adyen/consensus",
+      locator: "Annual analyst consensus table",
+    },
+    ...[
+      ["geography_total", "1302922", geographicBasis],
+      ["emea", "722528", geographicBasis],
+      ["north_america", "358127", geographicBasis],
+      ["apac", "136943", geographicBasis],
+      ["latam", "85324", geographicBasis],
+      ["digital", "719677", pillarBasis],
+      ["unified_commerce", "417704", pillarBasis],
+      ["platforms", "165541", pillarBasis],
+    ].map(([component, value, basis]) => ({
+      ...halfYear,
+      id: component,
+      metric: `adyen.${component}_net_revenue`,
+      value,
+      basis,
+      locator: "Note 1.2, net revenue disclosures",
+    })),
+  );
+  await page.goto(`/company/${companyId}?view=financials&metric=net_revenue`);
+  const financials = page.getByRole("tabpanel", { name: "Financials" });
+  const comparison = financials.getByRole("region", {
+    name: "Fiscal-period comparisons",
+  });
+  const metric = financials.getByRole("combobox", {
+    name: "Metric",
+    exact: true,
+  });
+  const periods = financials.getByRole("combobox", {
+    name: "Periods",
+    exact: true,
+  });
+  await expect(
+    financials.getByRole("region", { name: "Financial performance" }),
+  ).toBeVisible();
+  await expect(metric.locator("option:checked")).toHaveText("Net revenue");
+  await expect(periods.locator("option:checked")).toHaveText("Half-year");
+  await expect(
+    comparison.getByRole("columnheader", { name: "H1 2026" }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("columnheader", { name: "H1 2025" }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("rowheader", { name: "Reported" }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("rowheader", { name: "Consensus" }),
+  ).toHaveCount(0);
+  await financials
+    .getByRole("region", { name: "Financial performance" })
+    .screenshot({
+      path: info.outputPath("adyen-financials.png"),
+      animations: "disabled",
+    });
+  await comparison.getByRole("button", { name: "Inspect sources" }).click();
+  const source = page.getByRole("dialog", { name: /H1 2026 sources/ });
+  await expect(source.getByText(/non-IFRS net revenue/)).toBeVisible();
+  await expect(
+    source.getByRole("link", { name: "Source from Adyen" }),
+  ).toHaveAttribute("href", halfYear.source_url);
+  await source.getByRole("button", { name: "Close details" }).click();
+
+  await metric.selectOption({ label: "Provider revenue" });
+  await expect(periods.locator("option:checked")).toHaveText("Annual");
+  await expect(
+    comparison.getByRole("columnheader", { name: "FY2027" }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("rowheader", { name: "Consensus" }),
+  ).toBeVisible();
+  await expect(
+    comparison.getByRole("rowheader", { name: "Reported" }),
+  ).toHaveCount(0);
+
+  await metric.selectOption({ label: "Operating income" });
+  await expect(periods.locator("option:checked")).toHaveText("Half-year");
+  await expect(
+    comparison.getByRole("button", { name: /^H1 2026, Reported/ }),
+  ).toBeVisible();
+  await financials
+    .getByRole("button", { name: "Operating KPIs", exact: true })
+    .click();
+  for (const label of ["Processed volume", "Take rate"]) {
+    await metric.selectOption({ label });
+    await expect(
+      comparison.getByRole("figure", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    metric.getByRole("option", { name: /Lithography|Installed base/i }),
+  ).toHaveCount(0);
+  await financials.getByRole("link", { name: "Business mix" }).click();
+  const mix = page.getByRole("tabpanel", { name: "Business mix" });
+  const breakdown = mix.getByRole("combobox", { name: "Breakdown" });
+  await breakdown.selectOption("revenue");
+  const geography = mix.getByRole("table", {
+    name: /Revenue geography composition and values/,
+  });
+  await expect(
+    geography.getByRole("row", { name: /North America/ }),
+  ).toBeVisible();
+  await expect(
+    geography.getByRole("row", { name: /Taiwan|Mainland China/ }),
+  ).toHaveCount(0);
+  await breakdown.selectOption("commercialPillars");
+  const pillars = mix.getByRole("table", {
+    name: /Commercial pillars composition and values/,
+  });
+  await expect(
+    pillars.getByRole("row", { name: /Unified Commerce/ }),
+  ).toBeVisible();
+  await expect(mix.getByRole("link", { name: /Adyen/ })).toHaveAttribute(
+    "href",
+    halfYear.source_url,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await mix.screenshot({
+    path: info.outputPath("adyen-business-mix.png"),
+    animations: "disabled",
+  });
 });
 
 test("ASML separates conflicting fiscal end dates and restores the observed period", async ({
   page,
 }) => {
-  const { companyId, rows, common } = await setupFinancials(page, true);
+  const { companyId, rows, common } = await setupFinancials(page, "asml");
   rows.splice(
     0,
     rows.length,
@@ -575,7 +818,7 @@ test("ASML separates conflicting fiscal end dates and restores the observed peri
       period_end: "2026-09-27",
       kind: "REPORTED_ACTUAL",
       publisher: "ASML",
-      basis: "Consolidated US GAAP",
+      basis: "Consolidated net sales, US GAAP",
       value: "11700",
       as_of: "2026-10-14",
     },
@@ -627,7 +870,7 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   page,
   isMobile,
 }) => {
-  const { companyId, rows, common } = await setupFinancials(page, true);
+  const { companyId, rows, common } = await setupFinancials(page, "asml");
   async function activate(control: Locator) {
     if (!isMobile) return control.click();
     await control.evaluate((element) =>
@@ -645,7 +888,7 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
     period_end: "2026-09-27",
     as_of: "2026-10-14",
     kind: "REPORTED_ACTUAL",
-    basis: "Consolidated US GAAP",
+    basis: "Consolidated net sales, US GAAP",
     publisher: "ASML",
     source_url: "https://example.org/asml/q3",
     locator: "Q3 release, consolidated results table",
@@ -912,19 +1155,15 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
       periods.getByRole("button", { name: "Q4 2026", exact: true }),
     ).toHaveAttribute("aria-current", "true");
   } else {
-    const gap = periods.getByRole("button", { name: "Q1 2026", exact: true });
-    await expect(gap).toBeVisible();
-    await gap.click();
-    const missing = page.getByRole("dialog", { name: /Q1 2026 sources/ });
     await expect(
-      missing.getByText("No observations for this fiscal period."),
+      periods.getByRole("columnheader", { name: "Q1 2026", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      periods.getByRole("columnheader", { name: "Q2 2026", exact: true }),
     ).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(gap).toBeFocused();
-    await expect(cursor).toHaveAttribute(
-      "aria-valuetext",
-      /^Q1 2026, No comparable observations$/,
-    );
+    await expect(
+      salesChart.locator('svg path[stroke="var(--chart-1)"]'),
+    ).toHaveCount(2);
   }
   const oldest = periods.getByRole("button", { name: "Q3 2024", exact: true });
   await expect(oldest).toHaveCount(0);
@@ -957,6 +1196,7 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await activate(
     financials.getByRole("button", { name: "Operating KPIs", exact: true }),
   );
+  await metric.selectOption("asml.net_system_sales");
   await expect(page).toHaveURL(/metric=asml\.net_system_sales/);
   await expect(metric).toHaveValue("asml.net_system_sales");
   await expect(
@@ -979,7 +1219,7 @@ test("ASML combines financial results, outlooks and operating KPIs without losin
   await page.goForward();
   await expect(cadence).toHaveValue("annual");
   await expect(
-    financials.getByRole("navigation", { name: "Financial information" }),
+    financials.getByRole("button", { name: "Estimates & actuals" }),
   ).toHaveCount(0);
   const legend = salesChart.getByRole("list", { name: "Chart legend" });
   for (const series of [

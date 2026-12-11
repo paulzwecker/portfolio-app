@@ -160,7 +160,9 @@ export function operatingMetricHistory(
           ? "quarterly"
           : row.period_type === "FY"
             ? "annual"
-            : "other";
+            : row.period_type === "HALF_YEAR"
+              ? "half-year"
+              : "other";
       const scopeLabel = scope
         .map(
           ([k, v]) => `${k} · ${typeof v === "string" ? v : JSON.stringify(v)}`,

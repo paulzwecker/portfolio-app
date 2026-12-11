@@ -3,7 +3,11 @@ import type {
   CompanyFinancialStatements,
   ModelInputEvidence,
 } from "@/lib/domain-contracts";
-import { asmlMetricData } from "./asml-metric-data";
+import {
+  guidanceBounds,
+  companyMetricData,
+  companyMetricKey,
+} from "./company-metric-data";
 
 function evidence(
   overrides: Partial<ModelInputEvidence> = {},
@@ -104,7 +108,7 @@ function statement(
   } as unknown as CompanyFinancialStatements;
 }
 
-describe("ASML metric data", () => {
+describe("consolidated sales and canonical treasury facts", () => {
   it("adds source-bound statement sales outlook to reported sales and issuer evidence", () => {
     const data = statement();
     const period_end = "2026-12-31";
@@ -204,7 +208,7 @@ describe("ASML metric data", () => {
       period_end,
       fiscal_period: "FY2026",
     });
-    const result = asmlMetricData("revenue", "annual", [sourced], data);
+    const result = companyMetricData("revenue", "annual", [sourced], data);
     expect(
       result.series.map((line) => [line.kind, line.points[0].value]),
     ).toEqual([
@@ -231,9 +235,12 @@ describe("ASML metric data", () => {
       source_url: snapshot.source_ref,
     });
     expect(
-      asmlMetricData("revenue", "annual", [duplicate], data).observations.map(
-        (observation) => observation.id,
-      ),
+      companyMetricData(
+        "revenue",
+        "annual",
+        [duplicate],
+        data,
+      ).observations.map((observation) => observation.id),
     ).not.toContain("aligned");
   });
 
@@ -267,19 +274,23 @@ describe("ASML metric data", () => {
       unit: "EUR million",
       basis: "Consolidated total net sales guidance, low end",
     });
-    const { unit, observations, series } = asmlMetricData("revenue", "annual", [
-      evidence(),
-      coverage,
-      latest,
-      guidance,
-      {
-        ...guidance,
-        id: "high",
-        value: "45000",
-        basis: "Consolidated total net sales guidance, high end",
-      },
-      { ...coverage, id: "consensus-other", publisher: "Other publisher" },
-    ]);
+    const { unit, observations, series } = companyMetricData(
+      "revenue",
+      "annual",
+      [
+        evidence(),
+        coverage,
+        latest,
+        guidance,
+        {
+          ...guidance,
+          id: "high",
+          value: "45000",
+          basis: "Consolidated total net sales guidance, high end",
+        },
+        { ...coverage, id: "consensus-other", publisher: "Other publisher" },
+      ],
+    );
     expect(unit).toBe("EUR million");
     expect(observations.map((row) => row.id)).toEqual([
       "fin-kut-latest",
@@ -349,7 +360,7 @@ describe("ASML metric data", () => {
       basis: "Installed base sales segment; analyst consensus",
     };
     const separateProvider = { ...current, id: "other", publisher: "Other" };
-    const { observations, series } = asmlMetricData("revenue", "annual", [
+    const { observations, series } = companyMetricData("revenue", "annual", [
       annual,
       current,
       next,
@@ -379,7 +390,7 @@ describe("ASML metric data", () => {
       locator:
         "Conflicts with FY2025 consensus less reported 9M sales; quarantine for assumption changes.",
     });
-    const { observations, series } = asmlMetricData("revenue", "quarterly", [
+    const { observations, series } = companyMetricData("revenue", "quarterly", [
       first,
       forecast,
       { ...first, id: "conflict", value: "14" },
@@ -390,19 +401,22 @@ describe("ASML metric data", () => {
     expect(series).toEqual([]);
   });
 
-  it("rejects unsafe statement joins and retains verified IFRS revenue only without issuer actuals", () => {
+  it("rejects unsafe statement joins and separates verified IFRS and US GAAP basis", () => {
     const valid = statement();
-    const data = asmlMetricData("revenue", "annual", [], valid);
+    const data = companyMetricData("revenue", "annual", [], valid);
     expect(data.observations[0]).toMatchObject({
       publisher: "SEC Company Facts",
       basis: "Consolidated IFRS",
     });
     expect(data.series[0].points[0].value).toBe("12345.678901234567890123");
     expect(
-      asmlMetricData("revenue", "annual", [evidence()], valid).observations.map(
-        (row) => row.id,
-      ),
-    ).toEqual(["issuer"]);
+      companyMetricData(
+        "revenue",
+        "annual",
+        [evidence()],
+        valid,
+      ).observations.map((row) => row.id),
+    ).toEqual(["sec-fact", "issuer"]);
     for (const change of [
       { company_id: "other-company" },
       { security_id: "listing" },
@@ -413,20 +427,20 @@ describe("ASML metric data", () => {
     ]) {
       const bad = statement();
       Object.assign(bad.reported_periods[0].selected_observation!, change);
-      expect(asmlMetricData("revenue", "annual", [], bad).observations).toEqual(
-        [],
-      );
+      expect(
+        companyMetricData("revenue", "annual", [], bad).observations,
+      ).toEqual([]);
     }
     expect(
-      asmlMetricData(
+      companyMetricData(
         "gross_profit",
         "annual",
         [],
         statement("GROSS_PROFIT", "ifrs-full", "GrossProfit"),
       ).series,
-    ).toEqual([]);
+    ).toHaveLength(1);
     expect(
-      asmlMetricData(
+      companyMetricData(
         "gross_profit",
         "annual",
         [],
@@ -441,7 +455,7 @@ describe("ASML metric data", () => {
       basis: "Net sales in the EUV product segment",
     });
     const usd = evidence({ id: "foreign-currency", unit: "USD million" });
-    const historical = asmlMetricData(
+    const historical = companyMetricData(
       "revenue",
       "annual",
       [segment, usd],
@@ -484,21 +498,22 @@ describe("ASML metric data", () => {
       true,
     );
     expect(
-      asmlMetricData("cash_and_cash_equivalents", "annual", [], cash).series,
+      companyMetricData("cash_and_cash_equivalents", "annual", [], cash).series,
     ).toHaveLength(1);
     expect(
-      asmlMetricData("current_debt", "annual", [], currentDebt).series,
+      companyMetricData("current_debt", "annual", [], currentDebt).series,
     ).toHaveLength(1);
     expect(
-      asmlMetricData("current_debt", "annual", [], shortTerm).series,
+      companyMetricData("current_debt", "annual", [], shortTerm).series,
+    ).toHaveLength(1);
+    expect(
+      companyMetricData("short_term_borrowings", "annual", [], shortTerm)
+        .series,
     ).toHaveLength(0);
     expect(
-      asmlMetricData("short_term_borrowings", "annual", [], shortTerm).series,
+      companyMetricData("noncurrent_debt", "annual", [], noncurrent).series,
     ).toHaveLength(1);
-    expect(
-      asmlMetricData("noncurrent_debt", "annual", [], noncurrent).series,
-    ).toHaveLength(1);
-    const diluted = asmlMetricData(
+    const diluted = companyMetricData(
       "diluted_weighted_average_shares",
       "annual",
       [],
@@ -512,10 +527,10 @@ describe("ASML metric data", () => {
       "PaymentsToAcquirePropertyPlantAndEquipment",
     );
     expect(
-      asmlMetricData("capital_expenditures", "annual", [], capex).series,
+      companyMetricData("capital_expenditures", "annual", [], capex).series,
     ).toHaveLength(1);
     expect(
-      asmlMetricData("asml.capital_purchases", "annual", [], capex).series,
+      companyMetricData("asml.capital_purchases", "annual", [], capex).series,
     ).toHaveLength(0);
   });
 
@@ -525,14 +540,18 @@ describe("ASML metric data", () => {
       evidence({ id: "ttm", fiscal_period: "TTM FY2025", value: "44" }),
       evidence({ id: "q4", fiscal_period: "Q4 FY2025", value: "44" }),
     ];
-    const { observations, series } = asmlMetricData("revenue", "other", rows);
+    const { observations, series } = companyMetricData(
+      "revenue",
+      "other",
+      rows,
+    );
     expect(observations.map((row) => row.id)).toEqual(["9m", "ttm"]);
     expect(series[0].points.map((point) => point.id)).toEqual(["9m", "ttm"]);
   });
 
   it("plots both published spellings of percentage-point units", () => {
     const row = evidence({ metric: "ebit_margin", unit: "%", value: "41" });
-    const data = asmlMetricData("ebit_margin", "annual", [
+    const data = companyMetricData("ebit_margin", "annual", [
       row,
       {
         ...row,
@@ -578,16 +597,16 @@ describe("ASML metric data", () => {
       { ...adjusted, id: "incompatible", metric: "diluted_eps" },
     ];
     expect(
-      asmlMetricData("diluted_eps", "annual", rows).series[0].points.map(
+      companyMetricData("diluted_eps", "annual", rows).series[0].points.map(
         (point) => point.id,
       ),
     ).toEqual(["reported-diluted"]);
     expect(
-      asmlMetricData("adjusted_eps", "annual", rows).series[0].points.map(
+      companyMetricData("adjusted_eps", "annual", rows).series[0].points.map(
         (point) => point.id,
       ),
     ).toEqual(["consensus-adjusted"]);
-    const fcf = asmlMetricData("free_cash_flow", "annual", [
+    const fcf = companyMetricData("free_cash_flow", "annual", [
       evidence({
         id: "actual-fcf",
         metric: "free_cash_flow",
@@ -602,5 +621,137 @@ describe("ASML metric data", () => {
     ]);
     expect(fcf.observations).toHaveLength(2);
     expect(fcf.series.map((line) => line.points[0].id)).toEqual(["actual-fcf"]);
+  });
+});
+
+describe("company financial metric data", () => {
+  it("keeps the issuer net revenue and provider revenue independent", () => {
+    const netRevenue = evidence({
+      id: "net",
+      metric: "net_revenue",
+      period_end: "2025-06-30",
+      fiscal_period: "H1 2025",
+      unit: "EUR thousand",
+      value: "1093498",
+      publisher: "Adyen",
+      basis: "Adyen non-IFRS net revenue, consolidated; includes net interest",
+    });
+    const rows = [
+      netRevenue,
+      evidence({
+        ...netRevenue,
+        id: "provider",
+        metric: "provider_revenue",
+        kind: "ANALYST_CONSENSUS",
+        period_end: "2026-12-31",
+        fiscal_period: "FY2026",
+        unit: "EUR billion",
+        value: "2.88",
+        basis:
+          "Provider labeled revenue; reconciliation to issuer net revenue unavailable",
+      }),
+    ];
+    expect(companyMetricKey(netRevenue.metric, netRevenue.basis)).toBe(
+      "net_revenue",
+    );
+    expect(
+      companyMetricData("net_revenue", "half-year", rows).series[0].points[0],
+    ).toMatchObject({ id: "net", value: "1093.498" });
+    expect(
+      companyMetricData("provider_revenue", "annual", rows).series[0].points[0],
+    ).toMatchObject({ id: "provider", value: "2880" });
+    expect(companyMetricData("revenue", "annual", rows).series).toEqual([]);
+    expect(
+      companyMetricKey("net_revenue", "Consolidated US GAAP total net sales"),
+    ).toBe("revenue");
+  });
+
+  it("retains reported IFRS earnings per diluted share and sourced growth ranges", () => {
+    const earnings = evidence({
+      id: "adyen-diluted",
+      metric: "eps_diluted",
+      period_end: "2026-06-30",
+      fiscal_period: "H1 2026",
+      unit: "EUR per share",
+      value: "17.18",
+      publisher: "Adyen",
+      basis:
+        "Consolidated EU-IFRS diluted earnings per ordinary share, unaudited",
+    });
+    const low = evidence({
+      id: "guidance-low",
+      metric: "net_revenue_growth_constant_currency",
+      kind: "MANAGEMENT_GUIDANCE",
+      period_end: "2026-12-31",
+      fiscal_period: "FY2026",
+      unit: "percent",
+      value: "20",
+      publisher: "Adyen",
+      basis:
+        "Consolidated net revenue growth YoY at constant currency; low end",
+    });
+    const high = {
+      ...low,
+      id: "guidance-high",
+      value: "22",
+      basis: low.basis.replace("low end", "high end"),
+    };
+    const nextLow = {
+      ...low,
+      id: "later-guidance-low",
+      as_of: "2026-10-28",
+      value: "21",
+    };
+    const nextHigh = {
+      ...high,
+      id: "later-guidance-high",
+      as_of: nextLow.as_of,
+      value: "23",
+    };
+    const rows = [earnings, low, high, nextLow, nextHigh];
+    const eps = companyMetricData("diluted_eps", "half-year", rows);
+    expect(eps.unit).toBe("EUR per diluted share");
+    expect(eps.series[0].points[0]).toMatchObject({
+      id: "adyen-diluted",
+      value: "17.18",
+    });
+    const growth = companyMetricData(
+      "net_revenue_growth_constant_currency",
+      "annual",
+      rows,
+    );
+    expect(growth.unit).toBe("%");
+    expect(growth.series.map((series) => series.points[0].value)).toEqual([
+      "23",
+      "21",
+    ]);
+    expect(
+      guidanceBounds(growth.observations).map(({ low, high }) => [
+        low.value,
+        high.value,
+      ]),
+    ).toEqual([
+      ["21", "23"],
+      ["20", "22"],
+    ]);
+  });
+
+  it("plots a sourced canonical statement row outside the pilot catalog in its own currency", () => {
+    const data = statement("TOTAL_ASSETS", "us-gaap", "Assets", true);
+    const period = data.reported_periods[0];
+    data.rows[0].currency = "USD";
+    period.currency = "USD";
+    const fact = period.selected_observation!;
+    fact.currency = "USD";
+    const result = companyMetricData("total_assets", "annual", [], data);
+    expect(result.unit).toBe("USD million");
+    expect(result.series[0].points[0]).toMatchObject({
+      id: "sec-fact",
+      value: "12345.678901234567890123",
+    });
+    fact.company_id = "another-company";
+    expect(
+      companyMetricData("total_assets", "annual", [], data).series,
+    ).toEqual([]);
   });
 });

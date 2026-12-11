@@ -1,8 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnalystEvidencePanel } from "../analyst-evidence-panel";
-import { AsmlIssuerDisclosures } from "./asml-issuer-disclosures";
-import { FinancialStatementsWorkspace } from "./financial-statements-workspace";
+import { FinancialStatementTables } from "./financial-statements-workspace";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -81,10 +80,9 @@ beforeEach(() => {
 
 it("keeps coverage and evidence access while hiding empty charts and selectors", () => {
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("No aligned financial periods");
-  expect(html).toContain(">Filings</button>");
   expect(html).toContain("Sources &amp; alignment");
   expect(html).not.toContain("Chart is available");
   expect(html).not.toContain("Financial statement category");
@@ -107,11 +105,10 @@ it("treats canonical placeholder-only rows as empty without hiding coverage", ()
     ],
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("No aligned financial periods");
   expect(html).toContain("Sources &amp; alignment");
-  expect(html).toContain(">Filings</button>");
   expect(html).not.toContain("Financial statement category");
   expect(html).not.toContain("Financial statement coverage");
   expect(html).not.toContain("Chart is available");
@@ -120,7 +117,7 @@ it("treats canonical placeholder-only rows as empty without hiding coverage", ()
 it("retains conflicting evidence in the table without offering a chart", () => {
   state.data = { ...base, periods: [period], rows: [row("DATA_CHECK", null)] };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("Revenue");
   expect(html).toContain("DATA_CHECK, inspect source");
@@ -133,34 +130,34 @@ it("retains conflicting evidence in the table without offering a chart", () => {
 it("announces a quality warning even when the source value is retained", () => {
   state.data = { ...base, periods: [period], rows: [row("DATA_CHECK", "10")] };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("Revenue, FY2025, 10 USD, DATA_CHECK, inspect source");
   expect(html).not.toContain("Chart is available");
 });
 
-it("shows chart controls for a real zero value in an aligned period", () => {
+it("retains a real zero in the statement table with the chart in Financials", () => {
   state.data = { ...base, periods: [period], rows: [row("AVAILABLE", "0")] };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
-  expect(html).toContain("Chart is available");
-  expect(html).toContain("Financial chart comparison mode");
-  expect(html).toContain("Chart Revenue");
+  expect(html).toContain("Revenue, FY2025, 0 USD");
+  expect(html).not.toContain("Financial chart comparison mode");
+  expect(html).not.toContain("Chart Revenue");
   expect(html).not.toContain("Growth &amp; Ratios");
 });
 
 it("does not chart an observation without its aligned period", () => {
   state.data = { ...base, periods: [], rows: [row("AVAILABLE", "10")] };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("No aligned financial periods");
   expect(html).toContain("Sources &amp; alignment");
   expect(html).not.toContain("Chart is available");
 });
 
-it("charts an available reported metric when the preferred defaults are absent", () => {
+it("shows available results when the preferred metrics are absent", () => {
   state.data = {
     ...base,
     periods: [period],
@@ -169,21 +166,21 @@ it("charts an available reported metric when the preferred defaults are absent",
     ],
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
-  expect(html).toContain("Chart is available: Net income");
+  expect(html).toContain("Net income, FY2025, 0 USD");
 });
 
-it("defaults to an eligible forecast when no reported metric can be charted", () => {
+it("shows an eligible forecast when no reported metric is available", () => {
   state.data = {
     ...base,
     periods: [period],
     rows: [{ ...row("AVAILABLE", "10"), source_kind: "CONSENSUS" }],
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
-  expect(html).toContain("Chart is available: Revenue");
+  expect(html).toContain("Revenue, FY2025");
 });
 
 it("does not claim an out-of-window forecast is aligned or chartable", () => {
@@ -203,12 +200,12 @@ it("does not claim an out-of-window forecast is aligned or chartable", () => {
     ],
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("No eligible aligned analyst consensus.");
   expect(html).not.toContain("Consensus uses the selected provider only.");
   expect(html).not.toContain("Chart is available: Revenue, Revenue");
-  expect(html).toMatch(/<input[^>]*disabled=""[^>]*aria-label="Chart Revenue/);
+  expect(html).not.toContain("Chart Revenue");
 });
 
 it("labels private demo consensus and keeps checked EPS out of charts", () => {
@@ -242,14 +239,14 @@ it("labels private demo consensus and keeps checked EPS out of charts", () => {
     },
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("EODHD demo · private evaluation");
   expect(html).toContain("EPS accounting basis is unresolved");
   expect(html).toContain("Revision history starts with captured snapshots");
   expect(html).toContain("Latest estimate retrieval");
   expect(html).not.toContain("Latest reported observation");
-  expect(html).toContain("Chart is available: Revenue");
+  expect(html).toContain("Revenue, FY2025");
   expect(html).not.toContain("Chart is available: Revenue, EPS");
   expect(html).toContain(
     "EPS, FY2025, 2.5 USD / share, DATA_CHECK, inspect source",
@@ -270,7 +267,7 @@ it("does not advertise a demo feed when the mapped stream has no observations", 
     },
   };
   const html = renderToStaticMarkup(
-    <FinancialStatementsWorkspace companyId={base.company_id} />,
+    <FinancialStatementTables companyId={base.company_id} />,
   );
   expect(html).toContain("No aligned financial periods");
   expect(html).not.toContain("EODHD demo · private evaluation");
@@ -329,23 +326,6 @@ const panel = (initialMetric?: string) =>
       initialMetric={initialMetric}
     />,
   );
-
-it("keeps ASML's annual geography and strategic outlook separately sourced", () => {
-  const html = renderToStaticMarkup(<AsmlIssuerDisclosures />);
-  for (const text of [
-    "FY2023",
-    "FY2024",
-    "FY2025",
-    "9,519.7",
-    "32,667.3",
-    "Rest of Asia",
-    "customer facility",
-    "Investor Day scenario",
-    "Geographical information",
-  ]) {
-    expect(html).toContain(text);
-  }
-});
 
 it("shows a selected metric's analyst gap alongside other sources", () => {
   state.data = {

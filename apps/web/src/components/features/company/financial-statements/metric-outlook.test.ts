@@ -5,6 +5,7 @@ import type {
 } from "@/lib/domain-contracts";
 import { metricHistorySegments } from "../metric-history-chart";
 import {
+  evidenceCadence,
   evidenceGroups,
   scaledAmount,
   statementGroups,
@@ -262,5 +263,22 @@ describe("comparable sources and fiscal periods", () => {
     expect(metricHistorySegments(points, "other").map((s) => s.length)).toEqual(
       [1, 1, 1],
     );
+  });
+
+  it("recognizes half years and leaves a gap when a semiannual release is missing", () => {
+    expect(
+      ["H1 2025", "FY2025 · H2", "1H FY2026"].map(evidenceCadence),
+    ).toEqual(["half-year", "half-year", "half-year"]);
+    expect(evidenceCadence("TTM FY2025")).toBe("other");
+    const points = [
+      { periodLabel: "H1 2025", periodEnd: "2025-06-30" },
+      { periodLabel: "H2 2025", periodEnd: "2025-12-31" },
+      { periodLabel: "H2 2026", periodEnd: "2026-12-31" },
+    ].map((point) => ({ ...point, id: point.periodEnd, value: "1" }));
+    expect(
+      metricHistorySegments(points, "half-year").map(
+        (segment) => segment.length,
+      ),
+    ).toEqual([2, 1]);
   });
 });

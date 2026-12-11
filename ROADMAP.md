@@ -1,17 +1,19 @@
 # Capability roadmap and execution ledger
 
-ASML pilots a single Company Financials view for results, cash flow, balance
-sheet, operating KPIs and sales mix. For a selected metric, comparable reported
-figures, management guidance, consensus and estimates share a chart and linked
-fiscal-period table. Canonical EUR revenue outlooks also use that chart when the
-financial-statements read provides an aligned source. The table uses fiscal
-periods as columns, aligned to the chart grid on wide screens. Figures open a
-source drawer directly. Statement tables, driver review and filings have a
-direct control below the comparison. The ASML Business mix view distinguishes
-annual total sales by customer facility from quarterly net system sales by
-technology, end market and shipment destination. The composition chart and
-table share fiscal-period columns. The source link follows the selected
-period. Undisclosed shares stay visible.
+Company Financials uses a shared view for results, cash flow, balance sheet,
+operating KPIs and sales mix. The metric picker follows company observations and
+definitions. For a selected metric, comparable actuals, guidance, consensus and
+estimates share a chart and fiscal-period table, with fiscal periods aligned to
+the chart grid on wide screens. Figures open a source drawer directly.
+Statement tables, driver review and filings have their own controls. Half-year
+disclosures retain their cadence. Adyen issuer net revenue and provider revenue
+retain distinct source definitions. Business Mix uses a shared chart and
+period table with disclosed denominators and period-specific sources.
+ASML retains annual customer-facility geography and quarterly system sales
+mix. Adyen adds merchant billing regions and commercial pillars from its
+issuer disclosures. New reviewed, scoped metrics with a matching disclosed
+total use the same Business Mix view. Verify both companies against production
+after release.
 
 Thesis & risks puts risks and thesis breakers first among the accepted claims.
 A row opens one evidence inspector, with the thesis record and assessment
@@ -21,8 +23,8 @@ the reviewed and current inputs and lead to the exact model's Narrative view.
 Company Overview gives the decision brief, price versus fair value, the accepted
 investment thesis, business scores and company alerts one place each. Company
 details opens the supporting listing, holdings, lifecycle and refresh controls.
-ASML's compact annual net-sales comparison links to the full chart in Financials.
-In Financials, comparable
+Companies with comparable annual revenue and outlook link from Overview to
+the full chart in Financials. In Financials, comparable
 annual net sales, operating income and operating margin show the accepted Bear,
 Base and Bull projections in the same chart and fiscal-period table as financial
 evidence. The display assumes Model Year 1 follows the latest annual net sales

@@ -195,7 +195,7 @@ test("recorded real SEC data reaches Financials and source evidence through manu
   await page.goto(company);
   await page.getByLabel("Appearance").selectOption("light");
   await expect(
-    page.getByRole("heading", { name: "No aligned financial periods" }),
+    page.getByRole("heading", { name: "No financial observations" }),
   ).toBeVisible();
   await page.getByText("Data & refresh", { exact: true }).click();
   const queued = page.waitForResponse(
@@ -247,11 +247,14 @@ test("recorded real SEC data reaches Financials and source evidence through manu
   });
   // Receipt completion refreshes the existing Financials hook without a reload.
   await expect(
-    page.getByRole("heading", { name: "No aligned financial periods" }),
+    page.getByRole("heading", { name: "No financial observations" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Financial development", exact: true }),
+    page.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Statement tables", exact: true })
+    .click();
 
   const manual = await read();
   expect(manual.counts.reported_fundamental_observations).toBe(

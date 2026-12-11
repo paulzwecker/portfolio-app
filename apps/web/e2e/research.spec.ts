@@ -1698,6 +1698,20 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     quality_reason: null,
     supersedes_observation_id: null,
   };
+  const operatingIncomeObservation = {
+    ...revenueObservation,
+    id: "23232323-2323-4323-8323-232323232324",
+    metric: "OPERATING_INCOME",
+    value: "250000",
+    source_concept: "OperatingIncomeLoss",
+  };
+  const netIncomeObservation = {
+    ...revenueObservation,
+    id: "23232323-2323-4323-8323-232323232325",
+    metric: "NET_INCOME",
+    value: "250000",
+    source_concept: "NetIncomeLoss",
+  };
   const fundamentalMetrics = [
     ["REVENUE", "INCOME_STATEMENT"],
     ["GROSS_PROFIT", "INCOME_STATEMENT"],
@@ -3059,6 +3073,8 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       });
     if (pathname === `companies/${id}/reported-fundamentals`)
       return route.fulfill({ json: reportedFundamentals });
+    if (pathname === `companies/${id}/model-input-evidence`)
+      return route.fulfill({ json: [] });
     if (pathname === `companies/${id}/financial-statements`) {
       const statementUrl = new URL(route.request().url());
       const quarterly =
@@ -3096,8 +3112,8 @@ test("Company Explorer composes canonical company context at desktop and mobile 
                 value: "250000",
                 status: "AVAILABLE",
                 reason: null,
-                selected_source_id: null,
-                source_ids: [],
+                selected_source_id: operatingIncomeObservation.id,
+                source_ids: [operatingIncomeObservation.id],
               },
             ],
           },
@@ -3138,7 +3154,16 @@ test("Company Explorer composes canonical company context at desktop and mobile 
             cells: [],
           },
         ],
-        reported_periods: reportedFundamentals.periods,
+        reported_periods: [
+          ...reportedFundamentals.periods,
+          ...[operatingIncomeObservation, netIncomeObservation].map((fact) => ({
+            ...reportedFundamentals.periods[0],
+            metric: fact.metric,
+            value: fact.value,
+            selected_observation: fact,
+            observations: [fact],
+          })),
+        ],
         consensus: consensusEstimateRead,
         research: companyResearchRead,
         limitations: [
@@ -3166,6 +3191,11 @@ test("Company Explorer composes canonical company context at desktop and mobile 
                 id: "REPORTED_ACTUAL::NET_INCOME::USD::currency",
                 metric: "NET_INCOME",
                 label: "Net income",
+                cells: statementResponse.rows[0].cells.map((cell) => ({
+                  ...cell,
+                  selected_source_id: netIncomeObservation.id,
+                  source_ids: [netIncomeObservation.id],
+                })),
               },
             ],
           },
@@ -3366,16 +3396,9 @@ test("Company Explorer composes canonical company context at desktop and mobile 
   await test.step("Inspect the company from a portfolio holding", async () => {
     statementMode = "other-metric";
     await page.goto(`/company/${id}?view=financials`);
-    const netIncome = page.getByLabel("Chart Net income · Reported actuals");
-    await expect(netIncome).toBeChecked();
-    await netIncome.uncheck();
     await expect(
-      page.getByText("Select a metric row to explore its history."),
+      page.getByRole("figure", { name: "Net income" }),
     ).toBeVisible();
-    await netIncome.check();
-    await expect(
-      page.getByText("Select a metric row to explore its history."),
-    ).toHaveCount(0);
     statementMode = "populated";
     await page.goto("/portfolio");
     await page
@@ -3556,9 +3579,22 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ).toBeVisible();
     await riskScore.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("tab", { name: "Financials" }).click();
+    const financials = page.getByRole("tabpanel", { name: "Financials" });
+    const metric = financials.getByRole("combobox", {
+      name: "Metric",
+      exact: true,
+    });
     await expect(
-      page.getByRole("heading", { name: "Financial statements" }),
+      financials.getByRole("figure", { name: "Revenue" }),
     ).toBeVisible();
+    await metric.selectOption({ label: "Operating income" });
+    await expect(
+      financials.getByRole("figure", { name: "Operating income" }),
+    ).toBeVisible();
+    await metric.selectOption({ label: "Revenue" });
+    await financials
+      .getByRole("button", { name: "Statement tables", exact: true })
+      .click();
     await expect(
       page.getByRole("region", {
         name: "Financial statements table, scrollable periods",
@@ -3567,12 +3603,6 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     expect(
       await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     ).toBe(true);
-    await expect(
-      page.getByLabel("Chart Revenue · Reported actuals"),
-    ).toBeVisible();
-    await expect(
-      page.getByLabel("Chart Operating income · Reported actuals"),
-    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Revenue, FY2025, 1000000 USD/ }),
     ).toBeVisible();
@@ -3630,7 +3660,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     statementMode = "populated";
     await page.getByRole("button", { name: "Quarterly", exact: true }).click();
     await expect(
-      page.getByLabel("Chart Revenue · Reported actuals"),
+      financials.getByRole("figure", { name: "Revenue" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Annual", exact: true }).click();
     await expect(
@@ -3649,7 +3679,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await expect(sourceControls).toBeVisible();
     await reportedSource.check();
     await expect(
-      page.getByRole("group", { name: "Financial chart comparison mode" }),
+      page.getByRole("button", { name: /Revenue, FY2025, 1000000 USD/ }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Sources & alignment" }).click();
     await expect(
@@ -3916,8 +3946,11 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     ).toBeVisible();
     await page.getByRole("tab", { name: "Financials" }).click();
     await expect(
-      page.getByRole("heading", { name: "Financial statements" }),
+      page.getByRole("heading", { name: "Financials", exact: true }),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Statement tables", exact: true })
+      .click();
     await page.getByRole("button", { name: "Sources & alignment" }).click();
     await expect(
       page.getByText("FALLBACK SELECTED · selected provider"),
@@ -4123,8 +4156,11 @@ test("Company Explorer composes canonical company context at desktop and mobile 
   await page.goto(`/company/${id}`);
   await page.getByRole("tab", { name: "Financials" }).click();
   await expect(
-    page.getByRole("heading", { name: "Financial statements" }),
+    page.getByRole("heading", { name: "Financials", exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Statement tables", exact: true })
+    .click();
   await page.getByRole("button", { name: "Sources & alignment" }).click();
   await expect(page.getByText("No consensus provider mapping.")).toBeVisible();
   await page.getByRole("button", { name: "Close details" }).click();

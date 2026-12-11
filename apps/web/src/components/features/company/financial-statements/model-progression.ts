@@ -98,17 +98,17 @@ const metrics: Record<string, ModelMetric> = {
   },
 };
 
-export const asmlScenarioLabels: Record<DcfScenario, string> = {
+export const modelScenarioLabels: Record<DcfScenario, string> = {
   BEAR: "Bear",
   BASE: "Base",
   BULL: "Bull",
 };
 
-export function asmlModelMetricSupported(metric: string) {
+export function modelMetricSupported(metric: string) {
   return Object.hasOwn(metrics, metric);
 }
 
-export function acceptedAsmlModel(
+export function acceptedDcfModel(
   models: FinancialModel[],
   scope: {
     companyId: string;
@@ -120,10 +120,8 @@ export function acceptedAsmlModel(
   const eligible = models.filter(
     (model) =>
       model.company_id === scope.companyId &&
-      model.valuation_listing.venue === "AMS" &&
-      model.valuation_listing.ticker === "ASML" &&
-      model.valuation_listing.currency === "EUR" &&
-      model.model_currency === "EUR" &&
+      model.model_type === "UFCF_DCF_10Y_FADE" &&
+      model.valuation_listing.currency === model.model_currency &&
       model.current_revision.model_id === model.id &&
       model.current_revision.id === model.current_revision_id &&
       (scope.listingId == null ||
@@ -135,12 +133,12 @@ export function acceptedAsmlModel(
   return eligible.length === 1 ? eligible[0] : undefined;
 }
 
-export function asmlModelProgression(
+export function modelProgression(
   model: FinancialModel,
   metric: string,
   scenario: DcfScenario,
 ) {
-  if (!asmlModelMetricSupported(metric)) return undefined;
+  if (!modelMetricSupported(metric)) return undefined;
   const definition = metrics[metric];
   const revision = model.current_revision;
   const scenarioRow = revision.scenarios.find(

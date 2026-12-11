@@ -87,6 +87,12 @@ test("private captured analyst estimates reach Financials with source ranges and
   });
   await page.goto(`/company/${before.company_id}?view=financials`);
   await page.getByLabel("Appearance").selectOption("light");
+  const statementsButton = page.getByRole("button", {
+    name: "Statement tables",
+    exact: true,
+  });
+  await statementsButton.click();
+  const statements = page.getByRole("region", { name: "Statement tables" });
   await expect(
     page.getByText("EODHD demo · private evaluation.", { exact: true }),
   ).toBeVisible();
@@ -94,7 +100,7 @@ test("private captured analyst estimates reach Financials with source ranges and
     page.getByText(/EPS accounting basis is unresolved/),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Financial development", exact: true }),
+    page.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toBeVisible();
   const consensusResponse = await request.get(
     `${api}/v1/companies/${before.company_id}/consensus-estimates`,
@@ -176,8 +182,8 @@ test("private captured analyst estimates reach Financials with source ranges and
       );
       if (sample.metric === "EPS")
         await expect(
-          page.getByRole("checkbox", { name: /^Chart EPS/ }),
-        ).toBeDisabled();
+          statements.getByRole("checkbox", { name: /^Chart EPS/ }),
+        ).toHaveCount(0);
       if (sample.metric === "REVENUE") {
         await cellButton.click();
         const drawer = page.getByRole("dialog");
@@ -232,7 +238,10 @@ test("private captured analyst estimates reach Financials with source ranges and
     }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Financial development", exact: true }),
+    statements.getByRole("heading", {
+      name: "Financial development",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await page
     .getByRole("button", { name: "Sources & alignment", exact: true })
@@ -248,6 +257,7 @@ test("private captured analyst estimates reach Financials with source ranges and
     .click();
   await page.getByRole("button", { name: "Latest known", exact: true }).click();
   await page.reload();
+  await statementsButton.click();
   await expect(
     page.getByText("EODHD demo · private evaluation.", { exact: true }),
   ).toBeVisible();

@@ -189,6 +189,9 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
   expect(market[0].native_history?.length).toBeGreaterThan(1);
   await capture("amazon-prices");
   await page.getByRole("tab", { name: "Financials", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Statement tables", exact: true })
+    .click();
   await expect(
     page.getByText("EODHD demo · private evaluation.", { exact: true }),
   ).toBeVisible();
@@ -246,8 +249,10 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
       ).toHaveAccessibleName(new RegExp(escaped(quantity(sample.value))));
     }
     await expect(
-      page.getByRole("checkbox", { name: /^Chart EPS/ }),
-    ).toBeDisabled();
+      page
+        .getByRole("region", { name: "Statement tables" })
+        .getByRole("checkbox", { name: /^Chart EPS/ }),
+    ).toHaveCount(0);
     await capture(`amazon-estimates-${periodType.toLowerCase()}`);
   }
   await page.getByRole("tab", { name: "Valuation", exact: true }).click();
@@ -271,6 +276,9 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
     .click();
   await expect(page).toHaveURL(new RegExp(`/company/${before.sec.company_id}`));
   await page.getByRole("tab", { name: "Financials", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Statement tables", exact: true })
+    .click();
   for (const periodType of ["ANNUAL", "QUARTERLY"] as const) {
     await page
       .getByRole("group", { name: "Financial period type" })
@@ -357,7 +365,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
   await page.getByRole("tab", { name: "Financials", exact: true }).click();
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Financial development", exact: true }),
+    page.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toBeVisible();
   expect((await read()).protected_state_sha256).toBe(
     before.protected_state_sha256,
