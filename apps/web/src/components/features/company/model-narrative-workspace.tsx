@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
-import { dateOnly, dateTime } from "@/lib/display";
+import { dateOnly, dateTime, formatPercent } from "@/lib/display";
 import {
   isCompanyInvestmentThesis,
   isResearchQueue,
@@ -132,10 +132,19 @@ function ConditionCard({
     Object.hasOwn(dcfAssumptionLabels, field)
       ? assumptionHref?.(scenario, year, field as DcfAssumption["field"])
       : null;
+  const ratio = ["ratio", "fraction"].includes(row.unit.toLowerCase());
   const figures = [
     { label: "When reviewed", value: row.bound_value },
     { label: "Current assumption", value: row.current_value },
-  ];
+  ].map(({ label, value }) => {
+    const exact =
+      value === null ? "Unavailable" : assumptionAmount(value, row.unit);
+    const display = value !== null && ratio ? formatPercent(value, 3) : exact;
+    return { label, exact, display };
+  });
+  const showExact =
+    row.numeric_status === "CHANGED" &&
+    figures[0].display === figures[1].display;
   return (
     <article
       ref={card}
@@ -172,13 +181,14 @@ function ConditionCard({
           </p>
         )}
         <dl className="mt-2 grid grid-cols-2 gap-3">
-          {figures.map(({ label, value }) => (
+          {figures.map(({ label, exact, display }) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="break-words font-semibold tabular-nums">
-                {value === null
-                  ? "Unavailable"
-                  : assumptionAmount(value, row.unit)}
+              <dd
+                className="break-words font-semibold tabular-nums"
+                title={exact !== display && !showExact ? exact : undefined}
+              >
+                {showExact ? exact : display}
               </dd>
             </div>
           ))}
