@@ -203,7 +203,13 @@ export function companyMetricCatalog(
         id,
         row.label,
         statementCategories[row.statement] ?? "Results",
-        data.period_type === "ANNUAL" ? "annual" : "quarterly",
+        (
+          {
+            ANNUAL: "annual",
+            HALF_YEAR: "half-year",
+            QUARTERLY: "quarterly",
+          } as const
+        )[data.period_type],
       );
     }
   }

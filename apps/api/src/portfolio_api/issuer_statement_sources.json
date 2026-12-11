@@ -1,0 +1,92 @@
+[
+  {
+    "ticker": "ADYEN",
+    "year": 2024,
+    "period": "FY",
+    "kind": "ESEF",
+    "published_on": "2025-03-07",
+    "url": "https://brand.adyen.com/api/asset/eyJjbGllbnRJZCI6bnVsbCwiaWQiOjU2NjkzLCJ0aW1lc3RhbXAiOjE3NDEyODgzODgsInZlcnNpb24iOjE3NDEyODgyNjV9:adyen:TRnCMGgxx1K4qAcbLm0bOHnN5A5ucYmMYO_vw59pxoo/download",
+    "sha256": "876d39826ffd74af26216894d2cccd411141e6e773693f733188af581bcc50ad"
+  },
+  {
+    "ticker": "ADYEN",
+    "year": 2025,
+    "period": "H1",
+    "kind": "PDF",
+    "published_on": "2025-08-14",
+    "url": "https://brand.adyen.com/api/asset/eyJjbGllbnRJZCI6bnVsbCwiaWQiOjgyOTA3LCJ0aW1lc3RhbXAiOjE3NTU3NjI1ODEsInZlcnNpb24iOjE3NTU3NjI1NTh9:adyen:AnY4yqsJ-O5B_fRhiYXZpTaJ2RO2xhk5zUPFwcJanNc/download",
+    "sha256": "b91e27f4aefbf1fef9b220dd28a9c7e74fe715cc4fd10adf9aba0e51c2eccd2b"
+  },
+  {
+    "ticker": "ADYEN",
+    "year": 2025,
+    "period": "FY",
+    "kind": "ESEF",
+    "published_on": "2026-03-05",
+    "url": "https://brand.adyen.com/api/asset/eyJjbGllbnRJZCI6bnVsbCwiaWQiOjEyMjMxMCwidGltZXN0YW1wIjoxNzcyNjkwNTA2LCJ2ZXJzaW9uIjoxNzcyNjkwMjQ5fQ:adyen:3ZYgX8X1_Yp5L5KfmlX48SXtOqYsX4V7R-TJ2MonZwI/download",
+    "sha256": "5a90f595b9266af6e01bb5dfde5fe1bc74922d191db863484f84d2c3a9128e90"
+  },
+  {
+    "ticker": "ADYEN",
+    "year": 2025,
+    "period": "H2",
+    "kind": "PDF",
+    "published_on": "2026-02-12",
+    "url": "https://brand.adyen.com/api/asset/eyJjbGllbnRJZCI6bnVsbCwiaWQiOjEyMDQxMCwidGltZXN0YW1wIjoxNzcwOTA5ODMzLCJ2ZXJzaW9uIjoxNzcwOTA5ODIzfQ:adyen:H5vsx79VwLKJkfLZBrmssAmZF4pGvB9sTS75BJt4_pU/download",
+    "sha256": "25f2e5ec8390ef5316e638fa45421a7fbff10aa4a56f008efc06c22b140d20f1"
+  },
+  {
+    "ticker": "ADYEN",
+    "year": 2026,
+    "period": "H1",
+    "kind": "PDF",
+    "published_on": "2026-08-13",
+    "url": "https://brand.adyen.com/api/asset/eyJjbGllbnRJZCI6bnVsbCwiaWQiOjEzNjc2OSwidGltZXN0YW1wIjoxNzg2NjAzNzE2LCJ2ZXJzaW9uIjoxNzg2NjAzNzExfQ:adyen:XGlhBkieVPoOb5QUYl1kHKT87C66iBYXjr2Pk52kHIE/download",
+    "sha256": "78e24fd2c350ed805d4415a81421063bd6f53444080544813e3cdcda74c98022"
+  },
+  {
+    "ticker": "SYENS",
+    "year": 2024,
+    "period": "FY",
+    "kind": "ESEF",
+    "published_on": "2025-03-28",
+    "url": "https://www.syensqo.com/sites/g/files/alwlxe161/files/2025-03/549300060XNJ90PLNS10-2024-12-31-0-en.zip",
+    "sha256": "9b6d4587f64ccf646dabc7517b82adaf6030236d82dfdea2b472ab2f779154c2"
+  },
+  {
+    "ticker": "SYENS",
+    "year": 2025,
+    "period": "FY",
+    "kind": "ESEF",
+    "published_on": "2026-03-31",
+    "url": "https://www.syensqo.com/sites/g/files/alwlxe161/files/2026-04/549300060XNJ90PLNS10-2025-12-31-1-en.zip",
+    "sha256": "930b058a0724d00f82f1f17c94375f4cb1dd28a28e56c167a15c77a32fe4c5ac"
+  },
+  {
+    "ticker": "SYENS",
+    "year": 2026,
+    "period": "Q1",
+    "kind": "PDF",
+    "published_on": "2026-05-15",
+    "url": "https://www.syensqo.com/sites/g/files/alwlxe161/files/2026-05/2026Q1-Financial-Report-FINAL.pdf",
+    "sha256": "521024b6e5806d3f0c89f0daea0d2fbff50c09babe2c11ee81c08b6a962dd4f0"
+  },
+  {
+    "ticker": "SYENS",
+    "year": 2026,
+    "period": "Q2",
+    "kind": "PDF",
+    "published_on": "2026-07-30",
+    "url": "https://www.syensqo.com/sites/g/files/alwlxe161/files/2026-07/2026Q2_Financial-Report_EN_0.pdf",
+    "sha256": "a19500c5291c3ca4addab28787df3998e1354989891d9c2d13c523505e80313d"
+  },
+  {
+    "ticker": "SYENS",
+    "year": 2026,
+    "period": "Q3",
+    "kind": "PDF",
+    "published_on": "2026-11-05",
+    "url": "https://www.syensqo.com/sites/g/files/alwlxe161/files/2026-11/2026Q3_Financial-Report_EN.pdf",
+    "sha256": "430ac98a089b062d20b154b0543a82843325b0381509c7e5c18d32b8aa67089b"
+  }
+]

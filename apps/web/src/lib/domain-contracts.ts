@@ -245,7 +245,14 @@ export function isCompanyFinancialStatements(
   return (
     isRecord(value) &&
     uuid(value.company_id) &&
-    ["ANNUAL", "QUARTERLY"].includes(value.period_type as string) &&
+    ["ANNUAL", "HALF_YEAR", "QUARTERLY"].includes(
+      value.period_type as string,
+    ) &&
+    (value.reported_period_types === undefined ||
+      (Array.isArray(value.reported_period_types) &&
+        value.reported_period_types.every((period) =>
+          ["ANNUAL", "HALF_YEAR", "QUARTERLY"].includes(period as string),
+        ))) &&
     (value.as_of === null || dateOnly(value.as_of)) &&
     (value.known_at === null || timestamp(value.known_at)) &&
     (value.latest_observed_at === null ||
@@ -5250,7 +5257,9 @@ function isReportedFundamentalObservation(
     ["INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW_STATEMENT"].includes(
       v.statement as string,
     ) &&
-    ["ANNUAL", "QUARTERLY", "INSTANT"].includes(v.period_type as string) &&
+    ["ANNUAL", "HALF_YEAR", "QUARTERLY", "INSTANT"].includes(
+      v.period_type as string,
+    ) &&
     (v.period_start === null || timestamp(v.period_start)) &&
     timestamp(v.period_end) &&
     (v.fiscal_year === null || Number.isInteger(v.fiscal_year)) &&
@@ -5294,7 +5303,9 @@ function isReportedFundamentalPeriod(
     ["INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW_STATEMENT"].includes(
       v.statement as string,
     ) &&
-    ["ANNUAL", "QUARTERLY", "INSTANT"].includes(v.period_type as string) &&
+    ["ANNUAL", "HALF_YEAR", "QUARTERLY", "INSTANT"].includes(
+      v.period_type as string,
+    ) &&
     (v.period_start === null || timestamp(v.period_start)) &&
     timestamp(v.period_end) &&
     (v.fiscal_year === null || Number.isInteger(v.fiscal_year)) &&
@@ -5666,7 +5677,9 @@ function isInvestmentThesisFact(value: unknown): value is InvestmentThesisFact {
     ["INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW_STATEMENT"].includes(
       value.statement as string,
     ) &&
-    ["ANNUAL", "QUARTERLY", "INSTANT"].includes(value.period_type as string) &&
+    ["ANNUAL", "HALF_YEAR", "QUARTERLY", "INSTANT"].includes(
+      value.period_type as string,
+    ) &&
     (value.period_start === null || timestamp(value.period_start)) &&
     timestamp(value.period_end) &&
     (value.fiscal_year === null || Number.isInteger(value.fiscal_year)) &&

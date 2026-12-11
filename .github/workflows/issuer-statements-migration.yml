@@ -1,0 +1,132 @@
+name: Reviewed half-year Financials migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_checkout_sha:
+        description: Full reviewed main commit containing migration 59a2c6e7d840
+        required: true
+        type: string
+      maintenance_window:
+        description: App writers, collectors and deployments are frozen and in-flight writes have drained
+        required: true
+        default: false
+        type: boolean
+      recovery_branch:
+        description: Fresh populated recovery branch ID (br-...)
+        required: true
+        type: string
+      recovery_endpoint:
+        description: Direct recovery compute ID (ep-...)
+        required: true
+        type: string
+
+      prior_inventory:
+        description: Optional original inventory SHA-256 for resuming after DDL committed
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production-tracked-market
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production-migration
+    env:
+      EXPECTED_CHECKOUT_SHA: ${{ inputs.expected_checkout_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify reviewed main commit and maintenance window
+        env:
+          WINDOW_OPEN: ${{ inputs.maintenance_window }}
+        run: |
+          set -euo pipefail
+          test "$WINDOW_OPEN" = true
+          [[ "$EXPECTED_CHECKOUT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_CHECKOUT_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CHECKOUT_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install locked migration tooling
+        run: npm run setup
+      - name: Confirm production collection and migration jobs have drained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for workflow in holdings-close.yml tracked-market.yml scheduled-sec.yml earnings-releases.yml historical-etf-import.yml december-schema-release.yml holding-return-migration.yml issuer-statements.yml; do
+            for state in in_progress queued waiting pending requested; do
+              count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&status=$state&per_page=1" --jq .total_count)
+              if [[ "$count" != 0 ]]; then
+                echo "::error::$workflow has unfinished work. Keep the freeze in place and inspect the run."
+                exit 1
+              fi
+            done
+          done
+      - name: Verify target and recovery, apply pending schema and read it back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_INVENTORY: ${{ inputs.prior_inventory }}
+          RECOVERY_USE_VERIFIED_BRANCH_HOST: "true"
+          RECOVERY_BRANCH_ID: ${{ inputs.recovery_branch }}
+          RECOVERY_ENDPOINT_ID: ${{ inputs.recovery_endpoint }}
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          RECOVERY_DATABASE_URL: ${{ secrets.RECOVERY_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: blue-pond-96398788
+          NEON_BRANCH_ID: br-square-butterfly-bacw0rn5
+          NEON_ENDPOINT_ID: ep-floral-cake-bae16liy
+          DATABASE_TARGET_ENVIRONMENT: production
+          DATABASE_TARGET_DATABASE: neondb
+          APP_ENV: development
+          DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/cb219bd7a6e4->59a2c6e7d840
+        run: |
+          set -euo pipefail
+          preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight --release issuer-statements)
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          "${preflight[@]}" readonly > "$report"
+          case "$(jq -er '.migration_required' "$report")" in
+            true)
+              test -z "$PRIOR_INVENTORY"
+              baseline="$(jq -er '.inventory_fingerprint' "$report")"
+              "${preflight[@]}" migration-preflight > "$report"
+              digest="$(jq -er --arg sha "$EXPECTED_CHECKOUT_SHA" 'select(.checkout_sha == $sha and .production_head == "cb219bd7a6e4" and .repository_head == "59a2c6e7d840" and .recovery_verified == "verified") | .inventory_fingerprint | select(test("^[0-9a-f]{64}$"))' "$report")"
+              test "$digest" = "$baseline"
+              echo "Verified pre-migration inventory SHA-256: \`$digest\`." >> "$GITHUB_STEP_SUMMARY"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_CHECKOUT_SHA"
+              if ! DATABASE_PRODUCTION_WRITES_AUTHORIZED=true npm run db:migrate > /dev/null 2>&1; then
+                echo '::error::The migration stopped. Inspect the live revision and keep the release frozen.'
+                exit 1
+              fi
+              "${preflight[@]}" schema-check --prior-inventory "$digest"
+              echo "Verified 59a2c6e7d840, the half-year statement constraint, original table counts and earnings immutability triggers." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            false)
+              if [[ -n "$PRIOR_INVENTORY" ]]; then
+                "${preflight[@]}" schema-check --prior-inventory "$PRIOR_INVENTORY"
+                echo "Verified the current schema and original inventory read-only against the supplied pre-migration fingerprint." >> "$GITHUB_STEP_SUMMARY"
+              else
+                "${preflight[@]}" schema-check
+                echo "The reviewed schema was already current. This run verified schema and triggers read-only. Use the applying run for the original inventory comparison." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            *) exit 1 ;;
+          esac

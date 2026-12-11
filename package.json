@@ -53,6 +53,7 @@
     "db:map-market-listings": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.market_data_mapping",
     "db:reconcile-market-data": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.market_data_reconciliation",
     "db:sync-reported-fundamentals": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.reported_fundamentals",
+    "db:sync-issuer-fundamentals": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.issuer_fundamentals",
     "db:sync-source-documents": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.source_documents",
     "db:consensus-estimates": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.consensus_estimates",
     "db:import-consensus-estimates": "node scripts/uv.mjs run --locked --project apps/api python -m portfolio_api.consensus_estimates import-legacy",

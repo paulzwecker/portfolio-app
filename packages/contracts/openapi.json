@@ -4537,6 +4537,7 @@
           "period_type": {
             "enum": [
               "ANNUAL",
+              "HALF_YEAR",
               "QUARTERLY"
             ],
             "title": "Period Type",
@@ -4547,6 +4548,18 @@
               "$ref": "#/components/schemas/FinancialStatementColumnRead"
             },
             "title": "Periods",
+            "type": "array"
+          },
+          "reported_period_types": {
+            "items": {
+              "enum": [
+                "ANNUAL",
+                "HALF_YEAR",
+                "QUARTERLY"
+              ],
+              "type": "string"
+            },
+            "title": "Reported Period Types",
             "type": "array"
           },
           "reported_periods": {
@@ -19868,6 +19881,7 @@
       "FundamentalPeriodType": {
         "enum": [
           "ANNUAL",
+          "HALF_YEAR",
           "QUARTERLY",
           "INSTANT"
         ],
@@ -50164,6 +50178,7 @@
               "default": "ANNUAL",
               "enum": [
                 "ANNUAL",
+                "HALF_YEAR",
                 "QUARTERLY"
               ],
               "title": "Period Type",

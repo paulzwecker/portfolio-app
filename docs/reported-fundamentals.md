@@ -8,7 +8,7 @@ valuation assumptions or derived ratios. The company is the identity owner for
 consolidated statements. A security reference is optional for facts that genuinely
 belong to a security. Listing currency is not used to infer reporting currency.
 
-Each value carries its canonical metric and statement, annual/quarterly/instant
+Each value carries its canonical metric and statement, annual/half-year/quarterly/instant
 period, period start/end, fiscal year/period, filing date, observed and recorded
 timestamps, currency and unit, provider entity/source, source filing/concept
 provenance, revision context and quality. Exact numeric values use PostgreSQL
@@ -91,6 +91,48 @@ provider tier is 50. These are implementation policy values (recorded with the
 normalizer version), not provider fields or a guarantee that every SEC fact is
 complete or correct.
 
+### European issuer statements
+
+The issuer catalog binds Adyen LEI `724500973ODKK3IFQ447` and Syensqo LEI
+`549300060XNJ90PLNS10` to their ordinary-share companies in Amsterdam and
+Brussels. The annual importer reads the consolidated IFRS context in the
+issuer's ESEF package. Adyen PDFs supply the reported H1 and H2 columns.
+Syensqo PDFs supply the reported three-month IFRS columns and period-end
+financial position. Adyen net revenue and Syensqo net sales retain their
+issuer definitions.
+
+The receipt keeps the official URL, publication date, original file SHA-256
+and the statement lines or tagged numeric occurrences used for normalization.
+Interim observations link to the original PDF page. ESEF observations link
+to the report package and identify the original concept and context.
+
+The catalog covers FY 2024 and FY 2025 for both issuers, H1 and H2 2025 plus
+H1 2026 for Adyen, and Q1 through Q3 2026 for Syensqo. Add future reviewed
+filings with their exact dates, source URLs and checksums. The
+[XBRL International annual index](https://filings.xbrl.org/docs/api) offers
+annual candidates by LEI when it carries an English ESEF package, a checksum
+and a source publication date. Issuer packages cover gaps in the index.
+
+These commands discover candidates, verify source files, and preview the target.
+
+```sh
+npm run db:sync-issuer-fundamentals -- --discover-year 2025
+npm run db:sync-issuer-fundamentals -- --sources-only
+npm run db:sync-issuer-fundamentals -- --target-environment rehearsal
+```
+
+Install Poppler's `pdftotext` to read the interim PDFs. The protected **European
+issuer financial statements** workflow uses the existing statement worker on
+main. Run it without a digest for the live preview, review the filing keys
+and digest, then replay with that digest for authorized publication. The
+digest binds the exact company scope, evidence, database target, normalizer
+and Alembic head. The import appends within one transaction and recognizes
+exact replays. The **Reviewed half-year Financials migration** workflow applies revision
+`59a2c6e7d840` after verifying the exact production target, prior head and a
+fresh recovery branch. Publish after the schema attestation and app deployment.
+
+### SEC bootstrap
+
 For the new cloud baseline, use the bounded, resumable Task 6 procedure in
 [`fundamentals-source-bootstrap.md`](fundamentals-source-bootstrap.md). It freezes
 the reviewed CIK set, runs filing metadata before facts, and reconciles immutable
@@ -100,7 +142,7 @@ bootstrap command does not enable consensus ingestion or production writes.
 
 ## Period, as-of and correction rules
 
-The normalizer classifies durations only when the reported start/end span matches
+The SEC normalizer classifies durations only when the reported start/end span matches
 an annual or discrete-quarter window. Year-to-date durations are not mislabeled as
 quarterly facts, and instant balance facts have no fabricated period start. No
 currency conversions or unit scaling are inferred. Unsupported or ambiguous
@@ -160,7 +202,7 @@ source for audit.
   periods, source alternatives, provenance, conflicts and optional `period_type`,
   `as_of` and `known_at` filters.
 - `GET /v1/companies/{company_id}/financial-statements` composes the selectable
-  statement workspace. Its `period_type` (`ANNUAL` or `QUARTERLY`), bounded
+  statement workspace. Its `period_type` (`ANNUAL`, `HALF_YEAR` or `QUARTERLY`), bounded
   `period_limit`, `as_of` and `known_at` parameters select unique economic periods
   while retaining the nested source records needed for audit. Reported observations
   sharing metric, statement, duration/instant, period bounds, currency and unit share

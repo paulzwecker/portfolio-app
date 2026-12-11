@@ -60,6 +60,8 @@ from portfolio_api.settings import Settings
 SEC_PROVIDER_ID = "sec_edgar"
 SEC_SOURCE_PRIORITY = 10
 NORMALIZED_PROVIDER_PRIORITY = 50
+ESEF_PROVIDER_ID = "esef"
+ISSUER_STATEMENT_PROVIDER_ID = "issuer_ifrs"
 SEC_NORMALIZER_VERSION = "sec-company-facts-us-gaap-ifrs-v1"
 SEC_API_BASE = "https://data.sec.gov/api/xbrl/companyfacts"
 _DURATION_MIN_QUARTER_DAYS = 70
@@ -745,6 +747,31 @@ def fiscal_period_identity(
         }
 
     same_end = [item for item in eligible if item.period_end.date() == period_end]
+    verified_issuer_labels = {
+        (item.fiscal_year, item.fiscal_period)
+        for item in same_end
+        if item.fiscal_year is not None
+        and item.fiscal_period is not None
+        and item.filed_at is not None
+        and 0 <= (item.filed_at.date() - period_end).days <= 180
+        and (
+            (
+                kind in {"ANNUAL", "INSTANT"}
+                and item.period_type == "ANNUAL"
+                and item.provider_id == ESEF_PROVIDER_ID
+                and item.form == "ESEF_ANNUAL"
+                and item.fiscal_period == "FY"
+            )
+            or (
+                kind in {"HALF_YEAR", "QUARTERLY", "INSTANT"}
+                and item.period_type in {"HALF_YEAR", "QUARTERLY"}
+                and kind in {item.period_type, "INSTANT"}
+                and item.provider_id == ISSUER_STATEMENT_PROVIDER_ID
+                and item.form == "ISSUER_INTERIM"
+                and item.fiscal_period in {"H1", "H2", "Q1", "Q2", "Q3", "Q4"}
+            )
+        )
+    }
     if kind == "ANNUAL":
         labels = direct([item for item in same_end if item.period_type == "ANNUAL"], True)
     elif kind == "QUARTERLY":
@@ -752,6 +779,7 @@ def fiscal_period_identity(
     else:
         annual_labels = direct([item for item in same_end if item.period_type == "ANNUAL"], True)
         labels = annual_labels or direct(same_end, False)
+    labels |= verified_issuer_labels
     if len(labels) == 1:
         return next(iter(labels))
     if labels:
@@ -883,16 +911,42 @@ def ingest_sec_company_facts(
     ):
         raise ValueError("SEC Company Facts issuer name is not equivalent to the verified mapping")
 
+    existing = _reported_batch_status(session, company_id, record, SEC_NORMALIZER_VERSION)
+    if existing is not None:
+        return existing
+    facts, counters, issues = _normalize_companyfacts_json(record, company_id, cik)
+    return append_reported_fundamental_batch(
+        session,
+        company_id,
+        cik,
+        record,
+        facts,
+        provider_entity_name=sec_name,
+        normalizer_version=SEC_NORMALIZER_VERSION,
+        source_priority=SEC_SOURCE_PRIORITY,
+        query_scope={"company_id": str(company_id), "cik": cik},
+        counters=counters,
+        issues=issues,
+    )
+
+
+def _reported_batch_digest(company_id: UUID, record: RawProviderRecord) -> str:
     query = ProviderQuery(
         domain=ExternalDataDomain.REPORTED_FUNDAMENTALS,
         subjects=(CanonicalSubjectRef(kind=CanonicalSubjectKind.COMPANY, id=company_id),),
         requested_at=record.retrieved_at,
     )
-    source_digest = raw_batch_fingerprint(SEC_PROVIDER_ID, query, (record,))
+    return raw_batch_fingerprint(record.provider_id, query, (record,))
+
+
+def _reported_batch_status(
+    session: Session, company_id: UUID, record: RawProviderRecord, normalizer_version: str
+) -> dict[str, object] | None:
+    source_digest = _reported_batch_digest(company_id, record)
     existing_batch = session.scalar(
         select(ReportedFundamentalBatch).where(
             ReportedFundamentalBatch.source_digest == source_digest,
-            ReportedFundamentalBatch.normalizer_version == SEC_NORMALIZER_VERSION,
+            ReportedFundamentalBatch.normalizer_version == normalizer_version,
         )
     )
     if existing_batch is not None:
@@ -905,16 +959,38 @@ def ingest_sec_company_facts(
             "facts_reused": mapped_facts if isinstance(mapped_facts, int) else 0,
             "reconciliation": existing_batch.reconciliation,
         }
+    return None
 
-    facts, counters, issues = _normalize_companyfacts_json(record, company_id, cik)
-    if not record.payload:
-        raise ValueError("SEC Company Facts payload must be available inline")
+
+def append_reported_fundamental_batch(
+    session: Session,
+    company_id: UUID,
+    provider_entity_id: str,
+    record: RawProviderRecord,
+    facts: Sequence[CanonicalReportedFundamental],
+    *,
+    provider_entity_name: str,
+    normalizer_version: str,
+    source_priority: int,
+    query_scope: dict[str, object],
+    counters: dict[str, int],
+    issues: Sequence[NormalizationIssue] = (),
+) -> dict[str, object]:
+    """Append a previously validated provider response using the shared fact lineage."""
+    existing = _reported_batch_status(session, company_id, record, normalizer_version)
+    if existing is not None:
+        return existing
+    if not record.payload or not record.source_record_id:
+        raise ValueError("A reported statement response and source record ID are required")
+    if any(fact.provider_entity_id != provider_entity_id for fact in facts):
+        raise ValueError("Reported fact issuer differs from its verified batch")
+    source_digest = _reported_batch_digest(company_id, record)
     previous = list(
         session.scalars(
             select(ReportedFundamentalObservation).where(
                 ReportedFundamentalObservation.company_id == company_id,
-                ReportedFundamentalObservation.provider_id == SEC_PROVIDER_ID,
-                ReportedFundamentalObservation.provider_entity_id == cik,
+                ReportedFundamentalObservation.provider_id == record.provider_id,
+                ReportedFundamentalObservation.provider_entity_id == provider_entity_id,
             )
         )
     )
@@ -945,9 +1021,9 @@ def ingest_sec_company_facts(
             company_id=company_id,
             security_id=None,
             batch_id=batch_id,
-            provider_id=SEC_PROVIDER_ID,
+            provider_id=record.provider_id,
             provider_entity_id=fact.provider_entity_id,
-            source_priority=SEC_SOURCE_PRIORITY,
+            source_priority=source_priority,
             metric=fact.metric.value,
             statement=fact.statement.value,
             period_type=fact.period_type.value,
@@ -993,15 +1069,15 @@ def ingest_sec_company_facts(
     }
     batch = ReportedFundamentalBatch(
         id=batch_id,
-        provider_id=SEC_PROVIDER_ID,
+        provider_id=record.provider_id,
         provider_schema_version=record.provider_schema_version,
-        normalizer_version=SEC_NORMALIZER_VERSION,
+        normalizer_version=normalizer_version,
         domain=ExternalDataDomain.REPORTED_FUNDAMENTALS.value,
         source_digest=source_digest,
-        query_scope={"company_id": str(company_id), "cik": cik},
+        query_scope=query_scope,
         observed_at=record.retrieved_at,
         recorded_at=now(),
-        provider_summary={"entity_name": sec_name, **counters},
+        provider_summary={"entity_name": provider_entity_name, **counters},
         reconciliation=reconciliation,
     )
     raw_payload = ExternalRawPayload(
@@ -1010,7 +1086,7 @@ def ingest_sec_company_facts(
         batch_id=None,
         provider_id=record.provider_id,
         domain=record.domain.value,
-        source_record_id=record.source_record_id or f"CIK{cik}",
+        source_record_id=record.source_record_id,
         source_url=str(record.source_url) if record.source_url else None,
         media_type=record.media_type,
         content_encoding="gzip",

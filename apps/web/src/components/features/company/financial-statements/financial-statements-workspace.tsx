@@ -10,6 +10,7 @@ import {
   isCompanyAgentContext,
   isCompanyFinancialStatements,
   isModelInputEvidenceList,
+  type CompanyFinancialStatements,
   type FinancialStatementCell,
   type FinancialStatementRow,
 } from "@/lib/domain-contracts";
@@ -165,9 +166,8 @@ export function FinancialStatementsWorkspace({
 }
 
 export function FinancialStatementTables({ companyId }: { companyId: string }) {
-  const [periodType, setPeriodType] = useState<"ANNUAL" | "QUARTERLY">(
-    "ANNUAL",
-  );
+  const [periodType, setPeriodType] =
+    useState<CompanyFinancialStatements["period_type"]>("ANNUAL");
   const [range, setRange] = useState(10);
   const [cutoff, setCutoff] = useState("");
   const [statement, setStatement] = useState<Statement>("INCOME_STATEMENT");
@@ -319,9 +319,12 @@ export function FinancialStatementTables({ companyId }: { companyId: string }) {
       </div>
       <FinancialPeriodControls
         periodType={periodType}
+        reportedHalfYears={
+          data?.reported_period_types?.includes("HALF_YEAR") ?? false
+        }
         onPeriodType={(value) => {
           setPeriodType(value);
-          setRange(value === "ANNUAL" ? 10 : 16);
+          setRange({ ANNUAL: 10, HALF_YEAR: 8, QUARTERLY: 16 }[value]);
         }}
         range={range}
         onRange={setRange}

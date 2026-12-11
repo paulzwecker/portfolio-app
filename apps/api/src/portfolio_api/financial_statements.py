@@ -15,7 +15,7 @@ from portfolio_api.domain.models import FinancialModel, FinancialModelRevision
 from portfolio_api.reported_fundamentals import METRIC_DEFINITIONS
 from portfolio_api.research_forecasts import company_research
 
-PeriodType = Literal["ANNUAL", "QUARTERLY"]
+PeriodType = s.FinancialStatementPeriodType
 UNIT_MAP = {
     "CURRENCY": "currency",
     "CURRENCY_PER_SHARE": "currency_per_share",
@@ -49,7 +49,8 @@ def _append_cell(row: s.FinancialStatementRowRead, cell: s.FinancialStatementCel
 def _label(year: int | None, period: str | None, end: date, kind: PeriodType) -> str:
     if year is not None and period:
         return f"FY{year}" + (f" · {period}" if period != "FY" else "")
-    return f"{'Year' if kind == 'ANNUAL' else 'Quarter'} ended {end.isoformat()}"
+    label = {"ANNUAL": "Year", "HALF_YEAR": "Half-year", "QUARTERLY": "Quarter"}[kind]
+    return f"{label} ended {end.isoformat()}"
 
 
 def company_financial_statements(
@@ -113,7 +114,11 @@ def company_financial_statements(
             continue
         included_facts.append(fact)
         actual_ends.add(end)
-        if fact.fiscal_year is not None and fact.fiscal_period:
+        if (
+            fact.fiscal_year is not None
+            and fact.fiscal_period
+            and (period_type != "HALF_YEAR" or fact.fiscal_period in {"H1", "H2"})
+        ):
             fp = (
                 "Q4"
                 if period_type == "QUARTERLY" and fact.fiscal_period == "FY"
@@ -399,6 +404,11 @@ def company_financial_statements(
     return s.CompanyFinancialStatementsRead(
         company_id=company_id,
         period_type=period_type,
+        reported_period_types=[
+            cadence
+            for cadence in cast(tuple[PeriodType, ...], ("ANNUAL", "HALF_YEAR", "QUARTERLY"))
+            if any(fact.period_type == cadence for fact in facts.periods)
+        ],
         as_of=as_of,
         known_at=known_at,
         periods=columns,

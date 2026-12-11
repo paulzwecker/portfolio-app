@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -53,16 +54,33 @@ MIGRATION_CONFIRMATION_PREFIX = "MIGRATE"
 INITIAL_BOOTSTRAP_CONFIRMATION_PREFIX = "INITIALIZE"
 
 
+@dataclass(frozen=True)
+class SchemaRelease:
+    predecessor: str
+    revision: str
+    added_tables: frozenset[str]
+
+
+EXECUTION_RELEASE = SchemaRelease(PRODUCTION_BASE_REVISION, RELEASE_HEAD, ADDITIVE_TABLES)
+ISSUER_STATEMENT_RELEASE = SchemaRelease("cb219bd7a6e4", "59a2c6e7d840", frozenset())
+SCHEMA_RELEASES = {"execution": EXECUTION_RELEASE, "issuer-statements": ISSUER_STATEMENT_RELEASE}
+
+
 class ProductionMigrationPreflightError(RuntimeError):
     """Sanitized release validation error with no provider response body."""
 
 
-def migration_required(current_heads: set[str], repository_heads: set[str]) -> bool:
-    if repository_heads != {RELEASE_HEAD}:
+def migration_required(
+    current_heads: set[str],
+    repository_heads: set[str],
+    *,
+    release: SchemaRelease = EXECUTION_RELEASE,
+) -> bool:
+    if repository_heads != {release.revision}:
         raise ProductionMigrationPreflightError("repository_migration_head_unexpected")
-    if current_heads == {RELEASE_HEAD}:
+    if current_heads == {release.revision}:
         return False
-    if current_heads == {PRODUCTION_BASE_REVISION}:
+    if current_heads == {release.predecessor}:
         return True
     raise ProductionMigrationPreflightError("production_schema_head_requires_new_review")
 
@@ -187,10 +205,15 @@ def _database_inventory(
         raise ProductionMigrationPreflightError("database_inventory_read_failed") from None
 
 
-def _verify_additive_inventory(counts: Mapping[str, int], previous_fingerprint: str) -> None:
-    if any(counts.get(table) != 0 for table in ADDITIVE_TABLES):
+def _verify_additive_inventory(
+    counts: Mapping[str, int],
+    previous_fingerprint: str,
+    *,
+    release: SchemaRelease = EXECUTION_RELEASE,
+) -> None:
+    if any(counts.get(table) != 0 for table in release.added_tables):
         raise ProductionMigrationPreflightError("execution_review_table_missing_or_populated")
-    original = {name: count for name, count in counts.items() if name not in ADDITIVE_TABLES}
+    original = {name: count for name, count in counts.items() if name not in release.added_tables}
     if _inventory_fingerprint(original) != previous_fingerprint:
         raise ProductionMigrationPreflightError("original_table_counts_changed")
 
@@ -414,7 +437,7 @@ def initial_bootstrap_confirmation(
     )
 
 
-def run_fresh_bootstrap_preflight() -> dict[str, str]:
+def run_fresh_bootstrap_preflight(*, release: SchemaRelease = EXECUTION_RELEASE) -> dict[str, str]:
     """Read-only proof that an exact Neon primary is empty before its first migration."""
     checkout_sha = _checkout_sha(allow_codex_branch=True)
     if os.environ.get("APP_ENV") != "development":
@@ -423,7 +446,7 @@ def run_fresh_bootstrap_preflight() -> dict[str, str]:
         )
     settings = Settings(_env_file=None)
     validate_fresh_bootstrap_read_settings(settings)
-    if expected_heads() != {RELEASE_HEAD}:
+    if expected_heads() != {release.revision}:
         raise ProductionMigrationPreflightError("repository_migration_head_unexpected")
     engine = create_database_engine(settings, read_only=True)
     if engine is None:
@@ -454,7 +477,7 @@ def run_fresh_bootstrap_preflight() -> dict[str, str]:
             branch_id=str(branch_id),
             endpoint_id=str(endpoint_id),
             database=str(database),
-            target=RELEASE_HEAD,
+            target=release.revision,
         )
         if os.environ.get("INITIAL_BOOTSTRAP_CONFIRMATION", "") != expected_confirmation:
             raise ProductionMigrationPreflightError("exact_initial_bootstrap_confirmation_mismatch")
@@ -465,7 +488,7 @@ def run_fresh_bootstrap_preflight() -> dict[str, str]:
             "neon_primary_branch_id": str(branch_id),
             "neon_endpoint_id": str(endpoint_id),
             "current_head": "base",
-            "repository_head": RELEASE_HEAD,
+            "repository_head": release.revision,
             "migration_required": "true",
             "empty_database_verified": "true",
             "public_table_count": str(len(inventory)),
@@ -479,7 +502,9 @@ def run_fresh_bootstrap_preflight() -> dict[str, str]:
         engine.dispose()
 
 
-def run_fresh_bootstrap_schema_check() -> dict[str, str]:
+def run_fresh_bootstrap_schema_check(
+    *, release: SchemaRelease = EXECUTION_RELEASE
+) -> dict[str, str]:
     """Read-only verification after the complete fresh-database upgrade."""
     checkout_sha = _checkout_sha(allow_codex_branch=True)
     if os.environ.get("APP_ENV") != "development":
@@ -494,7 +519,7 @@ def run_fresh_bootstrap_schema_check() -> dict[str, str]:
     try:
         verify_database_read_target(engine)
         current = _current_heads(engine)
-        if current != expected_heads() or current != {RELEASE_HEAD}:
+        if current != expected_heads() or current != {release.revision}:
             raise ProductionMigrationPreflightError("fresh_bootstrap_schema_not_at_release_head")
         with engine.connect() as connection:
             try:
@@ -504,7 +529,7 @@ def run_fresh_bootstrap_schema_check() -> dict[str, str]:
         return {
             "checkout_sha": checkout_sha,
             "database_name": str(settings.database_target_database),
-            "alembic_head": RELEASE_HEAD,
+            "alembic_head": release.revision,
             "metadata_check": "no_drift",
             "connection": "read_only",
         }
@@ -512,7 +537,7 @@ def run_fresh_bootstrap_schema_check() -> dict[str, str]:
         engine.dispose()
 
 
-def run_readonly_preflight() -> dict[str, str]:
+def run_readonly_preflight(*, release: SchemaRelease = EXECUTION_RELEASE) -> dict[str, str]:
     checkout_sha = _checkout_sha()
     if os.environ.get("APP_ENV") != "development":
         raise ProductionMigrationPreflightError(
@@ -526,7 +551,7 @@ def run_readonly_preflight() -> dict[str, str]:
     try:
         _verify_release_read_target(engine)
         current = _current_heads(engine)
-        required_migration = migration_required(current, expected_heads())
+        required_migration = migration_required(current, expected_heads(), release=release)
         inventory, fingerprint, total_rows = _database_inventory(engine)
         if required_migration:
             _verify_recovery(settings, current, inventory)
@@ -538,7 +563,7 @@ def run_readonly_preflight() -> dict[str, str]:
             "database_name": DATABASE_NAME,
             "database_host": str(url.host),
             "production_head": next(iter(current)),
-            "repository_head": RELEASE_HEAD,
+            "repository_head": release.revision,
             "migration_required": str(required_migration).lower(),
             "recovery_required": str(required_migration).lower(),
             "public_table_count": str(len(inventory)),
@@ -553,7 +578,11 @@ def run_readonly_preflight() -> dict[str, str]:
     return result
 
 
-def run_readonly_schema_check(*, prior_inventory: str | None = None) -> dict[str, str]:
+def run_readonly_schema_check(
+    *,
+    prior_inventory: str | None = None,
+    release: SchemaRelease = EXECUTION_RELEASE,
+) -> dict[str, str]:
     """Compare mapped metadata to the release schema through a read-only engine."""
     checkout_sha = _checkout_sha()
     if os.environ.get("APP_ENV") != "development":
@@ -568,17 +597,19 @@ def run_readonly_schema_check(*, prior_inventory: str | None = None) -> dict[str
     try:
         _verify_release_read_target(engine)
         current = _current_heads(engine)
-        if current != expected_heads() or current != {RELEASE_HEAD}:
+        if current != expected_heads() or current != {release.revision}:
             raise ProductionMigrationPreflightError("production_schema_not_at_release_head")
         with engine.connect() as connection:
             try:
                 _check_mapped_alembic_metadata(connection)
                 _check_earnings_triggers(connection)
+                if release == ISSUER_STATEMENT_RELEASE:
+                    _check_issuer_statement_periods(connection)
             finally:
                 connection.rollback()
         if prior_inventory is not None:
             counts, _, _ = _database_inventory(engine)
-            _verify_additive_inventory(counts, prior_inventory)
+            _verify_additive_inventory(counts, prior_inventory, release=release)
         result = {
             "checkout_sha": checkout_sha,
             "alembic_head": next(iter(current)),
@@ -592,7 +623,7 @@ def run_readonly_schema_check(*, prior_inventory: str | None = None) -> dict[str
     return result
 
 
-def run_migration_preflight() -> dict[str, str]:
+def run_migration_preflight(*, release: SchemaRelease = EXECUTION_RELEASE) -> dict[str, str]:
     checkout_sha = _checkout_sha()
     if os.environ.get("APP_ENV") != "development":
         raise ProductionMigrationPreflightError(
@@ -606,7 +637,7 @@ def run_migration_preflight() -> dict[str, str]:
     try:
         _verify_release_read_target(engine)
         current = _current_heads(engine)
-        if not migration_required(current, expected_heads()):
+        if not migration_required(current, expected_heads(), release=release):
             raise ProductionMigrationPreflightError("production_schema_changed_since_review")
         inventory, fingerprint, _ = _database_inventory(engine)
         _verify_recovery(settings, current, inventory)
@@ -615,16 +646,16 @@ def run_migration_preflight() -> dict[str, str]:
             branch_id=PRIMARY_BRANCH_ID,
             endpoint_id=PRIMARY_ENDPOINT_ID,
             database=DATABASE_NAME,
-            current=PRODUCTION_BASE_REVISION,
-            target=RELEASE_HEAD,
+            current=release.predecessor,
+            target=release.revision,
         )
         supplied = os.environ.get("MIGRATION_CONFIRMATION", "")
         if supplied != expected:
             raise ProductionMigrationPreflightError("exact_migration_confirmation_mismatch")
         result = {
             "checkout_sha": checkout_sha,
-            "production_head": PRODUCTION_BASE_REVISION,
-            "repository_head": RELEASE_HEAD,
+            "production_head": release.predecessor,
+            "repository_head": release.revision,
             "read_target_guard": "passed",
             "write_authorization": "disabled",
             "recovery_required": "true",
@@ -634,6 +665,24 @@ def run_migration_preflight() -> dict[str, str]:
     finally:
         engine.dispose()
     return result
+
+
+def _check_issuer_statement_periods(connection: Connection) -> None:
+    result = connection.execute(
+        text("""
+            SELECT pg_get_constraintdef(oid), convalidated
+            FROM pg_constraint
+            WHERE conrelid = 'reported_fundamental_observations'::regclass
+              AND conname = 'ck_reported_fundamental_observations_period_type'
+            """)
+    ).one_or_none()
+    if (
+        result is None
+        or not result.convalidated
+        or set(re.findall(r"'([A-Z_]+)'", result[0]))
+        != {"ANNUAL", "HALF_YEAR", "QUARTERLY", "INSTANT"}
+    ):
+        raise ProductionMigrationPreflightError("reported_statement_period_constraint_mismatch")
 
 
 def _check_mapped_alembic_metadata(connection: Connection) -> None:
@@ -668,22 +717,26 @@ def main(argv: list[str] | None = None) -> int:
         "--prior-inventory",
         help="Verify the additive migration against the preflight SHA-256 immediately after apply",
     )
+    parser.add_argument("--release", choices=SCHEMA_RELEASES, default="execution")
     args = parser.parse_args(argv)
+    release = SCHEMA_RELEASES[args.release]
     if args.prior_inventory is not None and (
         args.mode != "schema-check" or not re.fullmatch(r"[a-f0-9]{64}", args.prior_inventory)
     ):
         parser.error("--prior-inventory requires schema-check and a SHA-256 fingerprint")
     try:
         if args.mode == "readonly":
-            result = run_readonly_preflight()
+            result = run_readonly_preflight(release=release)
         elif args.mode == "migration-preflight":
-            result = run_migration_preflight()
+            result = run_migration_preflight(release=release)
         elif args.mode == "fresh-bootstrap-preflight":
-            result = run_fresh_bootstrap_preflight()
+            result = run_fresh_bootstrap_preflight(release=release)
         elif args.mode == "fresh-bootstrap-schema-check":
-            result = run_fresh_bootstrap_schema_check()
+            result = run_fresh_bootstrap_schema_check(release=release)
         else:
-            result = run_readonly_schema_check(prior_inventory=args.prior_inventory)
+            result = run_readonly_schema_check(
+                prior_inventory=args.prior_inventory, release=release
+            )
         print(json.dumps(result, sort_keys=True))
         return 0
     except (
