@@ -30,9 +30,19 @@ const basisKey = (basis: string) =>
 const comparatorBasis =
   "historical pre-results comparator cited at publication; original collection cutoff unknown";
 
+export function fiscalHalf(label: string): 1 | 2 | null {
+  const fiscal = label.trim().toUpperCase();
+  const match =
+    /^(?:H([12])|([12])H)\s*(?:FY\s*)?\d{4}$/.exec(fiscal) ??
+    /^(?:FY\s*)?\d{4}\s*[-·/]?\s*(?:H([12])|([12])H)$/.exec(fiscal);
+  const half = match?.[1] ?? match?.[2];
+  return half === "1" ? 1 : half === "2" ? 2 : null;
+}
+
 export function evidenceCadence(label: string): MetricHistoryCadence {
   const fiscal = label.trim().toUpperCase();
   if (/^(?:FY\s*\d{4}|\d{4}\s*FY)$/.test(fiscal)) return "annual";
+  if (fiscalHalf(fiscal)) return "half-year";
   if (
     /^(?:Q[1-4]\s*(?:FY\s*)?\d{4}|(?:FY\s*)?\d{4}\s*[-·/]?\s*Q[1-4])$/.test(
       fiscal,
@@ -47,6 +57,7 @@ type SourcePoint = MetricHistoryPoint & {
   detail?: string | null;
   original?: string | null;
   selectedSourceId?: string;
+  basis?: string;
 };
 export type OutlookGroup = {
   id: string;
@@ -246,6 +257,7 @@ export function statementGroups(
         detail: fact
           ? `${fact.source_taxonomy} · ${fact.source_concept}`
           : (row.scenario ?? null),
+        basis: fact?.source_taxonomy ?? row.scenario ?? undefined,
       });
     }
     if (!points.length) continue;

@@ -94,8 +94,8 @@ forecast. Provider consensus remains independently disabled.
 
 ## Company Explorer reviewer workflow
 
-The Operating KPIs tab provides a human review panel for the same canonical
-observation proposal table used by API agents and the Sheets inbox. The
+Financials → Driver review provides a human review panel for the same
+canonical observation proposal table used by API agents and the Sheets inbox. The
 server-only Next.js API proxy forwards reviewer requests with
 `OBSERVATION_PROPOSAL_REVIEWER_TOKEN`, never exposing the token to the browser.
 Only exact `GET /company-observation-proposals` and reviewer
@@ -104,6 +104,11 @@ using the reviewer role is intentionally **not** supported.
 
 The reviewer sees proposal source and metrics, runs a deterministic preview,
 provides a decision note and confirms accept/reject with a second button press.
+Business Mix reads accepted definitions and actuals from the company-scoped
+metric endpoints. Monetary slices require a matching disclosed total from the
+same report. Published percentage breakdowns preserve an additional scope
+such as the segment. When the history reaches its row limit, the view excludes
+the oldest potentially incomplete period.
 The app updates its accepted operating KPIs only after the API reports actual
 acceptance. The API still requires `OBSERVATION_ACCEPTANCE_ENABLED` for canonical
 changes and owner-approved production write authorization.
@@ -112,3 +117,14 @@ When reviewer credentials or the feature are disabled, the review queue is
 unavailable rather than silently granting broader API access. No credentials
 are stored in public Git or sent to browser code. This feature introduces no
 new review role, database state or scheduling.
+
+## Publishing a Business Mix breakdown
+
+The shared Business Mix view discovers accepted amounts from active
+`SEGMENT` or `MARKET_EXPOSURE` metric definitions with `CURRENCY` values
+and `PERIOD_FLOW` aggregation. Declare one scope dimension, such as
+`region`, `product`, `technology` or `commercial_pillar`, and the default
+reporting basis. Supply each disclosed category and one explicitly disclosed
+total with an empty scope. Use the same definition, source URL, publication time,
+fiscal period, basis, currency and scale for the total and its categories.
+The view uses their accepted, verified amounts and shows any undisclosed share.

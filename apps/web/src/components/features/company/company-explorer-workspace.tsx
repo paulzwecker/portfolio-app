@@ -8,7 +8,7 @@ import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
 import { CompanyDetailsAction } from "./company-details-action";
-import { AsmlBusinessMix } from "./financial-statements/asml-business-mix";
+import { CompanyBusinessMix } from "./financial-statements/company-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
 import { CompanyResearchEvidenceWorkspace } from "@/components/features/company/company-research-evidence-workspace";
@@ -19,7 +19,6 @@ import {
   type CompanyView,
 } from "@/components/features/company/company-view-tabs";
 import { CompanyOverview } from "@/components/features/company/company-overview";
-import { CompanyOperatingDriversWorkspace } from "@/components/features/company/company-operating-drivers";
 import { CompanyValuationWorkspace } from "@/components/features/company/company-valuation-workspace";
 import { InvestmentQuality as CompanyInvestmentQuality } from "@/components/features/company/company-investment-quality";
 import { FinancialStatementsWorkspace } from "@/components/features/company/financial-statements/financial-statements-workspace";
@@ -43,16 +42,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   );
   const detail = state.data;
   const resolvedCompanyId = detail?.company.id;
-  const asmlPilot =
-    detail?.listings.some(
-      (listing) => listing.venue === "AMS" && listing.ticker === "ASML",
-    ) ?? false;
-  const view =
-    asmlPilot && location.view === "operating"
-      ? "financials"
-      : !asmlPilot && location.view === "mix"
-        ? "financials"
-        : location.view;
+  const view = location.view === "operating" ? "financials" : location.view;
   const query = new URLSearchParams(search);
   const observationId = query.get("observation") ?? undefined;
   const operatingReviewRequested =
@@ -107,22 +97,16 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
 
   useEffect(() => {
     const targetId = location.hash.slice(1);
-    if (
-      !resolvedCompanyId ||
-      (!targetId && !(asmlPilot && operatingReviewRequested))
-    )
-      return;
+    if (!resolvedCompanyId || (!targetId && !operatingReviewRequested)) return;
     const frame = window.requestAnimationFrame(() => {
       const target = document.getElementById(targetId);
-      const operatingFallback =
-        asmlPilot && operatingReviewRequested
-          ? document.getElementById("operating-metrics")
-          : null;
+      const operatingFallback = operatingReviewRequested
+        ? document.getElementById("operating-metrics")
+        : null;
       (target ?? operatingFallback)?.scrollIntoView({ block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [
-    asmlPilot,
     location.hash,
     location.view,
     operatingReviewRequested,
@@ -130,12 +114,15 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   ]);
 
   const selectView = (next: CompanyView) => {
-    if (next === location.view || beforeLeave.current?.() === false) return;
+    if (
+      (next === view && !operatingReviewRequested) ||
+      beforeLeave.current?.() === false
+    )
+      return;
     setLocation({ view: next, hash: "" });
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
-    if (asmlPilot && operatingReviewRequested)
-      url.searchParams.delete("observation");
+    if (operatingReviewRequested) url.searchParams.delete("observation");
     url.hash = "";
     window.history.replaceState(null, "", url);
   };
@@ -198,11 +185,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           ) : undefined
         }
       />
-      <CompanyViewTabs
-        value={view}
-        onChange={selectView}
-        unifiedFinancials={asmlPilot}
-      />
+      <CompanyViewTabs value={view} onChange={selectView} />
       <div
         id="company-view-panel"
         role="tabpanel"
@@ -214,7 +197,6 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           <CompanyOverview
             market={selectedMarket}
             detail={detail}
-            asmlPilot={asmlPilot}
             listingId={listingId}
             fromPortfolio={fromPortfolio}
             backToModels={query.get("back") === "models"}
@@ -225,33 +207,26 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           <FinancialStatementsWorkspace
             key={detail.company.id}
             companyId={detail.company.id}
-            asmlPilot={asmlPilot}
+            reportingCurrency={detail.company.reporting_currency}
             listingId={listingId}
-            businessMixHref={
-              asmlPilot
-                ? companyResearchHref(detail.company.id, {
-                    ...navigationContext,
-                    view: "mix",
-                  })
-                : undefined
-            }
+            businessMixHref={companyResearchHref(detail.company.id, {
+              ...navigationContext,
+              view: "mix",
+            })}
             operatingReviewRequested={operatingReviewRequested}
+            statementTableRequested={location.hash === "#reported-fundamentals"}
             observationId={observationId}
           />
         )}
         {view === "mix" && (
-          <AsmlBusinessMix
+          <CompanyBusinessMix
+            key={detail.company.id}
             companyId={detail.company.id}
+            listings={detail.listings}
             financialsHref={companyResearchHref(detail.company.id, {
               ...navigationContext,
               view: "financials",
             })}
-          />
-        )}
-        {view === "operating" && (
-          <CompanyOperatingDriversWorkspace
-            companyId={detail.company.id}
-            observationId={observationId}
           />
         )}
         {view === "valuation" && (

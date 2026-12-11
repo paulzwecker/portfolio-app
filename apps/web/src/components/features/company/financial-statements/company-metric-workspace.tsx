@@ -10,6 +10,7 @@ import { useChartWidth } from "@/hooks/use-chart-width";
 import { useResearch } from "@/hooks/use-research";
 import {
   isCompanyFinancialStatements,
+  type CompanyAgentContext,
   type ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { dateOnly, formatNumber, quantity } from "@/lib/display";
@@ -19,79 +20,18 @@ import {
   type MetricHistoryCadence,
 } from "../metric-history-chart";
 import { modelEvidenceReviewHref } from "../model-evidence-review-link";
+import { operatingMetricHistory } from "../operating-metric-history";
 import {
-  asmlGuidanceBounds,
-  asmlMetricData,
-  asmlMetricKey,
-  type AsmlObservation,
-} from "./asml-metric-data";
-import { asmlScenarioLabels } from "./asml-model-progression";
-import { evidenceCadence } from "./metric-outlook";
-import { useAsmlCalendarOverlay } from "./use-asml-calendar-overlay";
+  guidanceBounds,
+  companyMetricData,
+  companyMetricKey,
+  type CompanyMetricObservation,
+} from "./company-metric-data";
+import { modelScenarioLabels } from "./model-progression";
+import { evidenceCadence, fiscalHalf } from "./metric-outlook";
+import { companyMetricCatalog, metricCadences } from "./company-metric-catalog";
+import { useFiscalModelOverlay } from "./use-fiscal-model-overlay";
 
-const results = [
-  ["revenue", "Net sales"],
-  ["revenue_growth", "Net sales growth"],
-  ["gross_profit", "Gross profit"],
-  ["gross_margin", "Gross margin"],
-  ["operating_income", "Operating income"],
-  ["ebit_margin", "Operating margin"],
-  ["net_income", "Net income"],
-  ["diluted_eps", "Diluted EPS"],
-  ["adjusted_eps", "Adjusted EPS"],
-  ["adjusted_diluted_eps", "Adjusted diluted EPS"],
-  ["research_development_expense", "R&D expense"],
-  ["selling_general_admin_expense", "SG&A expense"],
-  ["effective_tax_rate", "Effective tax rate"],
-  ["diluted_weighted_average_shares", "Weighted average diluted shares"],
-] as const;
-const balanceSheet = [
-  ["cash_and_cash_equivalents", "Cash and cash equivalents"],
-  ["short_term_borrowings", "Short-term borrowings"],
-  ["current_debt", "Current portion of long-term debt"],
-  ["noncurrent_debt", "Long-term debt"],
-] as const;
-const cashFlow = [
-  ["operating_cash_flow", "Operating cash flow"],
-  ["free_cash_flow", "Free cash flow"],
-  ["asml.capital_purchases", "Property and intangible purchases"],
-  ["capital_expenditures", "Capital expenditure"],
-] as const;
-const drivers = [
-  ["asml.net_system_sales", "Net system sales"],
-  ["asml.installed_base_sales", "Installed base sales"],
-  ["asml.net_bookings", "Net bookings"],
-  ["asml.new_systems", "New lithography systems"],
-  ["asml.used_systems", "Used lithography systems"],
-  ["asml.euv_system_sales", "EUV system sales"],
-  ["asml.duv_system_sales", "DUV system sales"],
-  ["asml.metrology_inspection_system_sales", "Metrology and inspection sales"],
-  ["asml.logic_system_sales", "Logic system sales"],
-  ["asml.memory_system_sales", "Memory system sales"],
-] as const;
-const mix = [
-  ["asml.euv_share", "EUV share"],
-  ["asml.arfi_share", "ArF immersion share"],
-  ["asml.arf_dry_share", "ArF dry share"],
-  ["asml.krf_share", "KrF share"],
-  ["asml.i_line_share", "I-line share"],
-  ["asml.metrology_inspection_share", "Metrology and inspection share"],
-  ["asml.logic_share", "Logic share"],
-  ["asml.memory_share", "Memory share"],
-  ["asml.ship_to_south_korea_share", "Ship-to · South Korea"],
-  ["asml.ship_to_taiwan_share", "Ship-to · Taiwan"],
-  ["asml.ship_to_china_share", "Ship-to · Mainland China"],
-  ["asml.ship_to_us_share", "Ship-to · United States"],
-  ["asml.ship_to_japan_share", "Ship-to · Japan"],
-  ["asml.ship_to_rest_of_asia_share", "Ship-to · Rest of Asia"],
-] as const;
-const groups = [
-  { label: "Results", metrics: results, cadence: "annual" },
-  { label: "Cash flow", metrics: cashFlow, cadence: "quarterly" },
-  { label: "Balance sheet", metrics: balanceSheet, cadence: "annual" },
-  { label: "Operating KPIs", metrics: drivers, cadence: "quarterly" },
-  { label: "Sales mix", metrics: mix, cadence: "quarterly" },
-] as const;
 const labels = {
   actual: "Reported",
   guidance: "Management outlook",
@@ -101,15 +41,11 @@ const labels = {
   model: "Accepted model · assumed calendar",
 } as const;
 
-function findGroup(metric: string) {
-  return groups.find((group) => group.metrics.some(([key]) => key === metric));
-}
-
 function Observation({
   row,
   reviewHref,
 }: {
-  row: AsmlObservation;
+  row: CompanyMetricObservation;
   reviewHref?: string;
 }) {
   return (
@@ -169,7 +105,7 @@ const comparisonRows = [
   { label: "Model", kinds: ["model"] },
 ] as const satisfies readonly {
   label: string;
-  kinds: readonly AsmlObservation["kind"][];
+  kinds: readonly CompanyMetricObservation["kind"][];
 }[];
 
 const periodsPerView = 8;
@@ -181,19 +117,23 @@ type ComparisonPeriod = {
   periodEnd: string;
   periodLabel: string;
   showPeriodEnd?: boolean;
-  observations: AsmlObservation[];
+  observations: CompanyMetricObservation[];
 };
 
 function fiscalOrdinal(label: string, cadence: MetricHistoryCadence) {
   if (cadence === "other" || evidenceCadence(label) !== cadence) return null;
   const year = Number(/\d{4}/.exec(label)?.[0]);
   if (cadence === "annual") return year;
+  if (cadence === "half-year") {
+    const half = fiscalHalf(label);
+    return half ? year * 2 + half - 1 : null;
+  }
   return year * 4 + Number(/Q([1-4])/i.exec(label)?.[1]) - 1;
 }
 
 /** Use calendar positions only for blank grid slots; dates of known periods stay intact. */
 function comparisonPeriods(
-  observations: AsmlObservation[],
+  observations: CompanyMetricObservation[],
   cadence: MetricHistoryCadence,
 ) {
   const periods = new Map<string, ComparisonPeriod>();
@@ -217,8 +157,24 @@ function comparisonPeriods(
   const positions = [...observedOrdinals].sort((a, b) => a - b);
   const first = positions[0];
   const last = positions.at(-1);
+  const isCalendarFiscalYear = [...periods.values()].every((period) => {
+    const year = /\d{4}/.exec(period.periodLabel)?.[0];
+    const quarter = /Q([1-4])/i.exec(period.periodLabel)?.[1];
+    if (!year || (cadence === "quarterly" && !quarter)) return false;
+    return (
+      period.periodEnd ===
+      new Date(Date.UTC(Number(year), quarter ? Number(quarter) * 3 : 12, 0))
+        .toISOString()
+        .slice(0, 10)
+    );
+  });
   // Long discontinuities are paged at the observed periods to keep the grid usable.
-  if (last !== undefined && last - first <= 80) {
+  if (
+    (cadence === "annual" || cadence === "quarterly") &&
+    isCalendarFiscalYear &&
+    last !== undefined &&
+    last - first <= 80
+  ) {
     for (let ordinal = first + 1; ordinal < last; ordinal++) {
       if (observedOrdinals.has(ordinal)) continue;
       const year = cadence === "annual" ? ordinal : Math.floor(ordinal / 4);
@@ -260,8 +216,8 @@ function PeriodComparisons({
 }: {
   title: string;
   cadence: MetricHistoryCadence;
-  data: ReturnType<typeof asmlMetricData>;
-  reviewHref: (row: AsmlObservation) => string | undefined;
+  data: ReturnType<typeof companyMetricData>;
+  reviewHref: (row: CompanyMetricObservation) => string | undefined;
   requestedDate?: string | null;
   modelComparison?: ReactNode;
 }) {
@@ -291,6 +247,17 @@ function PeriodComparisons({
       series.kind !== "consensus" ||
       series.points.some((point) => point.source === provider),
   );
+  const reportedStandards = new Set(
+    data.observations
+      .filter((row) => row.kind === "actual" && !row.exclusionReason)
+      .flatMap((row) =>
+        /\bUS GAAP\b/i.test(row.basis)
+          ? ["US GAAP"]
+          : /\bIFRS\b/i.test(row.basis) && !/non[- ]IFRS/i.test(row.basis)
+            ? ["IFRS"]
+            : [],
+      ),
+  );
   const chartPoints = new Map(
     shownSeries.flatMap((line) =>
       line.points.map(
@@ -299,13 +266,14 @@ function PeriodComparisons({
       ),
     ),
   );
+  const currencyInMillions = /^([A-Z]{3}) million$/.exec(data.unit);
   const billions =
-    data.unit === "EUR million" &&
+    Boolean(currencyInMillions) &&
     data.series.some((series) =>
       series.points.some((point) => Math.abs(Number(point.value)) >= 1000),
     );
-  const displayUnit = billions ? "EUR bn" : data.unit;
-  const tableValue = (row: AsmlObservation) => {
+  const displayUnit = billions ? `${currencyInMillions?.[1]} bn` : data.unit;
+  const tableValue = (row: CompanyMetricObservation) => {
     const value = chartPoints.get(row.id)!.value;
     return formatNumber(billions ? shiftDecimal(value, -3) : value, 2);
   };
@@ -390,7 +358,7 @@ function PeriodComparisons({
     : 0;
   const tablePeriods = visible.slice(tableStart, tableStart + tableCount);
   const ranges = visible.flatMap((period) =>
-    asmlGuidanceBounds(period.plotted).map(({ low, high }) => ({
+    guidanceBounds(period.plotted).map(({ low, high }) => ({
       periodEnd: period.periodEnd,
       low: chartPoints.get(low.id)!.value,
       high: chartPoints.get(high.id)!.value,
@@ -468,6 +436,12 @@ function PeriodComparisons({
           </div>
         )}
         {modelComparison}
+        {reportedStandards.size > 1 && (
+          <p className="text-xs text-muted-foreground">
+            Reported values include IFRS and US GAAP series. Open a figure to
+            check its basis.
+          </p>
+        )}
         {visibleSeries.length ? (
           <MetricHistoryChart
             title={title}
@@ -603,7 +577,7 @@ function PeriodComparisons({
                   const values = period.plotted.filter((row) =>
                     kinds.some((kind) => kind === row.kind),
                   );
-                  const pairs = asmlGuidanceBounds(values);
+                  const pairs = guidanceBounds(values);
                   const pairedHighs = new Set(pairs.map(({ high }) => high.id));
                   return (
                     <td
@@ -625,7 +599,7 @@ function PeriodComparisons({
                             )?.[1];
                             const qualifier = [
                               row.modelScenario
-                                ? asmlScenarioLabels[row.modelScenario]
+                                ? modelScenarioLabels[row.modelScenario]
                                 : row.publisher,
                               high ? "Range" : endpoint,
                             ]
@@ -738,69 +712,157 @@ function PeriodComparisons({
   );
 }
 
-function matchesRequest(metric: string | null) {
-  const key = asmlMetricKey(metric ?? "revenue");
-  return findGroup(key) ? key : "revenue";
-}
-
-export function AsmlMetricWorkspace({
+export function CompanyMetricWorkspace({
   companyId,
   listingId,
+  reportingCurrency,
+  context,
   evidenceState,
 }: {
   companyId: string;
   listingId?: string;
+  reportingCurrency?: string | null;
+  context?: CompanyAgentContext;
   evidenceState: ReturnType<typeof useResearch<ModelInputEvidence[]>>;
 }) {
   const query = useSearchParams();
   const revision = query?.get("evidenceRevision");
-  const metric = matchesRequest(query?.get("metric") ?? null);
-  const group = findGroup(metric) ?? groups[0];
+  const requestedMetric = query?.get("metric");
   const requestedCadence = query?.get("metricPeriod");
-  const cadence =
-    requestedCadence === "quarterly" ||
-    requestedCadence === "annual" ||
-    requestedCadence === "other"
-      ? requestedCadence
-      : group.cadence;
-  const label =
-    group.metrics.find(([key]) => key === metric)?.[1] ?? "Net sales";
-  const periodType = cadence === "annual" ? "ANNUAL" : "QUARTERLY";
-  const statementState = useResearch(
-    `companies/${encodeURIComponent(companyId)}/financial-statements?period_type=${periodType}&period_limit=${periodType === "ANNUAL" ? 20 : 16}`,
+  const companyPath = `companies/${encodeURIComponent(companyId)}`;
+  const annualState = useResearch(
+    `${companyPath}/financial-statements?period_type=ANNUAL&period_limit=20`,
     isCompanyFinancialStatements,
     0,
-    !revision && cadence !== "other",
+    !revision,
   );
-  const statements =
-    statementState.data?.company_id === companyId &&
-    statementState.data.period_type === periodType
-      ? statementState.data
+  const quarterlyState = useResearch(
+    `${companyPath}/financial-statements?period_type=QUARTERLY&period_limit=16`,
+    isCompanyFinancialStatements,
+    0,
+    !revision,
+  );
+  const annual =
+    !revision &&
+    annualState.data?.company_id === companyId &&
+    annualState.data.period_type === "ANNUAL"
+      ? annualState.data
+      : undefined;
+  const quarterly =
+    !revision &&
+    quarterlyState.data?.company_id === companyId &&
+    quarterlyState.data.period_type === "QUARTERLY"
+      ? quarterlyState.data
       : undefined;
   const rows = (evidenceState.data ?? []).filter(
     (row) => !revision || row.revision_id === revision,
   );
-  const { data, controls: modelComparison } = useAsmlCalendarOverlay({
+  const groups = companyMetricCatalog(
+    rows,
+    [annual, quarterly],
+    context,
+    !revision,
+  );
+  const rawKey = requestedMetric ? companyMetricKey(requestedMetric) : "";
+  const matchedEvidenceKeys = new Set(
+    rows
+      .filter((row) => companyMetricKey(row.metric) === rawKey)
+      .map((row) => companyMetricKey(row.metric, row.basis)),
+  );
+  const requestedKey =
+    matchedEvidenceKeys.size === 1 ? [...matchedEvidenceKeys][0] : rawKey;
+  const group =
+    groups.find((item) => item.metrics.some(({ id }) => id === requestedKey)) ??
+    groups[0];
+  const entry = requestedKey
+    ? group?.metrics.find(({ id }) => id === requestedKey)
+    : group?.metrics[0];
+  const metric = entry?.id ?? requestedKey;
+  const reportedPeriods = new Map<MetricHistoryCadence, Set<string>>();
+  for (const row of rows) {
+    if (
+      row.kind !== "REPORTED_ACTUAL" ||
+      companyMetricKey(row.metric, row.basis) !== metric
+    )
+      continue;
+    const cadence = evidenceCadence(row.fiscal_period);
+    const periods = reportedPeriods.get(cadence) ?? new Set<string>();
+    periods.add(row.period_end);
+    reportedPeriods.set(cadence, periods);
+  }
+  const defaultCadence =
+    metricCadences.find(
+      ([value]) => (reportedPeriods.get(value)?.size ?? 0) > 1,
+    )?.[0] ??
+    metricCadences.find(([value]) => entry?.cadences.has(value))?.[0] ??
+    "annual";
+  const cadence =
+    metricCadences.find(([value]) => requestedCadence === value)?.[0] ??
+    defaultCadence;
+  const label = entry?.label ?? "Metric";
+  const statementState =
+    cadence === "annual"
+      ? annualState
+      : cadence === "quarterly"
+        ? quarterlyState
+        : null;
+  const { data, controls: modelComparison } = useFiscalModelOverlay({
     companyId,
     listingId,
     modelId: query?.get("model"),
     revisionId: revision,
     metric,
     cadence,
-    data: asmlMetricData(metric, cadence, rows, statements),
+    data: companyMetricData(
+      metric,
+      cadence,
+      rows,
+      cadence === "annual"
+        ? annual
+        : cadence === "quarterly"
+          ? quarterly
+          : undefined,
+      { reportingCurrency },
+    ),
     evidence: evidenceState.data ?? [],
   });
-  const select = (nextMetric: string, nextCadence = cadence) => {
-    if (nextMetric === metric && nextCadence === cadence) return;
+  const nativeDefinition =
+    !revision &&
+    context?.metric_definitions.find(
+      (definition) =>
+        definition.active && companyMetricKey(definition.metric_id) === metric,
+    );
+  const nativeCharts =
+    context && nativeDefinition
+      ? operatingMetricHistory(context, nativeDefinition).charts.filter(
+          (chart) => chart.cadence === cadence,
+        )
+      : [];
+  const select = (nextMetric: string, nextCadence?: MetricHistoryCadence) => {
+    const chosen = groups
+      .flatMap((item) => item.metrics)
+      .find((item) => item.id === nextMetric);
+    const nextPeriod =
+      nextCadence ??
+      (chosen?.cadences.has(cadence)
+        ? cadence
+        : (metricCadences.find(([value]) => chosen?.cadences.has(value))?.[0] ??
+          cadence));
+    if (nextMetric === metric && nextPeriod === cadence) return;
     const url = new URL(window.location.href);
     url.searchParams.set("metric", nextMetric);
-    url.searchParams.set("metricPeriod", nextCadence);
+    url.searchParams.set("metricPeriod", nextPeriod);
     url.searchParams.delete("metricDate");
     url.searchParams.delete("metricView");
     url.searchParams.delete("assumedModelScenario");
     window.history.pushState(null, "", url);
   };
-  const review = (row: AsmlObservation) => {
+  const showCompanyHistory = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("evidenceRevision");
+    window.history.pushState(null, "", url);
+  };
+  const review = (row: CompanyMetricObservation) => {
     if (row.modelHref) {
       const link = new URL(row.modelHref, "https://portfolio.internal");
       link.searchParams.set("metricDate", row.periodEnd);
@@ -819,70 +881,123 @@ export function AsmlMetricWorkspace({
 
   return (
     <section
-      aria-label="ASML financial performance"
+      aria-label="Financial performance"
       className="grid min-w-0 scroll-mt-20 gap-3"
     >
-      <div className="min-w-0 rounded-xl border bg-card p-2.5 sm:p-3">
-        <div
-          className="flex flex-wrap gap-1"
-          role="group"
-          aria-label="Metric category"
-        >
-          {groups.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              aria-pressed={item.label === group.label}
-              onClick={() => select(item.metrics[0][0], item.cadence)}
-              className="min-h-9 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-foreground sm:text-sm"
-            >
-              {item.label}
-            </button>
-          ))}
+      {revision && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>Observations for the selected model revision</span>
+          <Button size="sm" variant="outline" onClick={showCompanyHistory}>
+            Show company-wide history
+          </Button>
         </div>
-        <div className="mt-2 flex flex-wrap items-end gap-3">
-          <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground">
-            Metric
-            <select
-              className="min-h-11 w-full rounded-lg border bg-background px-2.5 text-sm text-foreground"
-              value={metric}
-              onChange={(event) => select(event.target.value)}
-            >
-              {group.metrics.map(([key, name]) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
-            Periods
-            <select
-              className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
-              value={cadence}
-              onChange={(event) =>
-                select(metric, event.target.value as MetricHistoryCadence)
-              }
-            >
-              <option value="quarterly">Quarterly</option>
-              <option value="annual">Annual</option>
-              <option value="other">Other periods</option>
-            </select>
-          </label>
+      )}
+      {group && (
+        <div className="min-w-0 rounded-xl border bg-card p-2.5 sm:p-3">
+          <div
+            className="flex flex-wrap gap-1"
+            role="group"
+            aria-label="Metric category"
+          >
+            {groups.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                aria-pressed={item.label === group.label}
+                onClick={() => select(item.metrics[0].id)}
+                className="min-h-9 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-foreground sm:text-sm"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground">
+              Metric
+              <select
+                className="min-h-11 w-full rounded-lg border bg-background px-2.5 text-sm text-foreground"
+                value={metric}
+                onChange={(event) => select(event.target.value)}
+              >
+                {!entry && (
+                  <option value={requestedKey}>Requested metric</option>
+                )}
+                {group.metrics.map(({ id, label: option }) => (
+                  <option key={id} value={id}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
+              Periods
+              <select
+                className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
+                value={cadence}
+                onChange={(event) =>
+                  select(metric, event.target.value as MetricHistoryCadence)
+                }
+              >
+                {metricCadences
+                  .filter(
+                    ([value]) =>
+                      value === cadence || entry?.cadences.has(value),
+                  )
+                  .map(([value, name]) => (
+                    <option key={value} value={value}>
+                      {name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
         </div>
-      </div>
+      )}
       {evidenceState.error && (
         <PendingOrError
           error={evidenceState.error}
           retry={evidenceState.retry}
         />
       )}
-      {statementState.error && (
+      {statementState?.error && (
         <PendingOrError
           error={statementState.error}
           retry={statementState.retry}
         />
       )}
+      {nativeCharts.map((chart, index) => (
+        <PeriodComparisons
+          key={`${metric}:${cadence}:${chart.title}:${index}`}
+          title={chart.title}
+          cadence={chart.cadence}
+          data={{
+            unit: chart.unit,
+            series: chart.series,
+            observations: chart.series.flatMap((series) =>
+              series.points.map((point) => ({
+                id: point.id,
+                metric,
+                kind: series.kind,
+                value: point.value,
+                unit: chart.unit,
+                periodEnd: point.periodEnd,
+                periodLabel: point.periodLabel,
+                asOf: point.asOf ?? null,
+                publisher: series.label,
+                basis: chart.title,
+                url:
+                  point.source && /^https:\/\//i.test(point.source)
+                    ? point.source
+                    : null,
+                locator: null,
+                flagged: false,
+              })),
+            ),
+          }}
+          reviewHref={() => undefined}
+          requestedDate={query?.get("metricDate")}
+        />
+      ))}
       {data.observations.length > 0 ? (
         <PeriodComparisons
           key={`${metric}:${cadence}:${revision ?? ""}`}
@@ -893,16 +1008,25 @@ export function AsmlMetricWorkspace({
           requestedDate={query?.get("metricDate")}
           modelComparison={modelComparison}
         />
-      ) : (!evidenceState.data && !evidenceState.error) ||
-        (!revision &&
-          cadence !== "other" &&
-          !statementState.data &&
-          !statementState.error) ? (
+      ) : nativeCharts.length > 0 ? null : (!evidenceState.data &&
+          !evidenceState.error) ||
+        (!revision && !annualState.data && !annualState.error) ||
+        (!revision && !quarterlyState.data && !quarterlyState.error) ? (
         <PendingOrError retry={evidenceState.retry} />
       ) : (
         <EmptyState
-          title={`No ${cadence === "other" ? "other-period" : cadence} observations for ${label}`}
-          description="Choose another metric or reporting period."
+          title={
+            entry
+              ? `No ${cadence === "other" ? "other-period" : cadence} observations for ${label}`
+              : requestedKey
+                ? "Requested metric unavailable"
+                : "No financial observations"
+          }
+          description={
+            group
+              ? "Choose another metric or reporting period."
+              : "Financials will appear when source data is available."
+          }
         />
       )}
     </section>

@@ -9,10 +9,10 @@ import {
   isModelInputEvidenceList,
 } from "@/lib/domain-contracts";
 import {
-  asmlGuidanceBounds,
-  asmlMetricData,
-} from "./financial-statements/asml-metric-data";
-import { useAsmlCalendarOverlay } from "./financial-statements/use-asml-calendar-overlay";
+  guidanceBounds,
+  companyMetricData,
+} from "./financial-statements/company-metric-data";
+import { useFiscalModelOverlay } from "./financial-statements/use-fiscal-model-overlay";
 import { MetricHistoryChart } from "./metric-history-chart";
 
 const overviewKinds = new Set(["actual", "guidance", "consensus", "model"]);
@@ -20,11 +20,13 @@ const overviewKinds = new Set(["actual", "guidance", "consensus", "model"]);
 export function CompanyOverviewOutlook({
   companyId,
   listingId,
+  reportingCurrency,
   modelId,
   financialsHref,
 }: {
   companyId: string;
   listingId: string;
+  reportingCurrency?: string | null;
   modelId?: string | null;
   financialsHref: string;
 }) {
@@ -44,13 +46,28 @@ export function CompanyOverviewOutlook({
       ? statements.data
       : undefined;
   const evidenceRows = evidence.data ?? [];
-  const { data, alignment } = useAsmlCalendarOverlay({
+  const revenue = companyMetricData(
+    "revenue",
+    "annual",
+    evidenceRows,
+    annualStatements,
+    { reportingCurrency },
+  );
+  const metric = revenue.series.some((line) => line.kind === "actual")
+    ? "revenue"
+    : "net_revenue";
+  const { data, alignment } = useFiscalModelOverlay({
     companyId,
     listingId,
     modelId,
-    metric: "revenue",
+    metric,
     cadence: "annual",
-    data: asmlMetricData("revenue", "annual", evidenceRows, annualStatements),
+    data:
+      metric === "revenue"
+        ? revenue
+        : companyMetricData(metric, "annual", evidenceRows, annualStatements, {
+            reportingCurrency,
+          }),
     evidence: evidenceRows,
   });
 
@@ -88,7 +105,7 @@ export function CompanyOverviewOutlook({
       ? pickedDate
       : latestActual;
   const values = new Map(points.map((point) => [point.id, point.value]));
-  const guidanceRanges = asmlGuidanceBounds(
+  const guidanceRanges = guidanceBounds(
     data.observations.filter((row) => values.has(row.id)),
   ).map(({ low, high }) => ({
     periodEnd: low.periodEnd,
@@ -96,7 +113,7 @@ export function CompanyOverviewOutlook({
     high: values.get(high.id)!,
   }));
   const financials = new URL(financialsHref, "https://portfolio.internal");
-  financials.searchParams.set("metric", "revenue");
+  financials.searchParams.set("metric", metric);
   financials.searchParams.set("metricPeriod", "annual");
   financials.searchParams.set("metricDate", selectedDate);
   if (alignment) {
@@ -105,7 +122,16 @@ export function CompanyOverviewOutlook({
   }
   return (
     <MetricHistoryChart
-      title="Net sales outlook"
+      title={
+        metric === "net_revenue"
+          ? "Net revenue outlook"
+          : data.observations.some(
+                (row) =>
+                  row.kind === "actual" && /\bnet sales\b/i.test(row.basis),
+              )
+            ? "Net sales outlook"
+            : "Revenue outlook"
+      }
       description={
         alignment ? `Model Year 1 assumed FY${alignment.year}` : undefined
       }

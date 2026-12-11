@@ -69,16 +69,12 @@ export function isOperatingCompanyAnchor(hash: string) {
 export function CompanyViewTabs({
   value,
   onChange,
-  unifiedFinancials = false,
 }: {
   value: CompanyView;
   onChange: (value: CompanyView) => void;
-  unifiedFinancials?: boolean;
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const views = companyViews.filter(
-    (view) => view.id !== (unifiedFinancials ? "operating" : "mix"),
-  );
+  const views = companyViews.filter((view) => view.id !== "operating");
   const selectedIndex = views.findIndex((view) => view.id === value);
 
   useEffect(() => {

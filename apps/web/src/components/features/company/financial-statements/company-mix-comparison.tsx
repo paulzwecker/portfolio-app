@@ -6,11 +6,12 @@ import { dateOnly, formatNumber } from "@/lib/display";
 
 type MixCategory = { id: string; label: string; href?: string };
 
-export type AsmlMixPeriod = {
+export type MixPeriod = {
   end: string;
   period: string;
   asOf?: string;
   source: string;
+  publisher?: string;
   slices: Array<{ id: string; label: string; share: number; amount?: number }>;
   issues: number;
   total?: number;
@@ -33,20 +34,22 @@ function shareLabel(share: number) {
   return `${formatNumber(String(share), 1)}%`;
 }
 
-export function AsmlMixComparison({
+export function CompanyMixComparison({
   title,
   basis,
   sourceTitle,
   periods,
   categories,
   amountUnit,
+  totalLabel = "Reported total",
 }: {
   title: string;
   basis: string;
-  sourceTitle: string;
-  periods: AsmlMixPeriod[];
+  sourceTitle?: string;
+  periods: MixPeriod[];
   categories: MixCategory[];
   amountUnit?: string;
+  totalLabel?: string;
 }) {
   const [selectedEnd, setSelectedEnd] = useState(periods.at(-1)?.end);
   const viewport = useRef<HTMLDivElement>(null);
@@ -65,7 +68,10 @@ export function AsmlMixComparison({
   const selected =
     columns.find((period) => period.end === selectedEnd) ?? columns.at(-1);
   const visibleCategories = categories
-    .map((category, index) => ({ ...category, color: colors[index] }))
+    .map((category, index) => ({
+      ...category,
+      color: colors[index % colors.length],
+    }))
     .filter((category) =>
       columns.some((period) => period.slices.has(category.id)),
     );
@@ -99,7 +105,7 @@ export function AsmlMixComparison({
           rel="noreferrer"
           className="font-medium text-primary underline-offset-4 hover:underline"
         >
-          {sourceTitle}
+          {sourceTitle ?? selected.publisher ?? "Source"}
           {selected.asOf && ` · ${dateOnly(selected.asOf)}`}
         </a>
       </div>
@@ -261,7 +267,7 @@ export function AsmlMixComparison({
                   scope="row"
                   className="sticky left-0 z-10 border-r border-b bg-card px-2 py-2 text-left font-medium sm:px-3"
                 >
-                  Total net sales
+                  {totalLabel}
                 </th>
                 {columns.map((period) => (
                   <td

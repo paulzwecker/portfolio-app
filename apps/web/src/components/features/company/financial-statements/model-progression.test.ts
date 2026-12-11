@@ -3,17 +3,17 @@ import type {
   FinancialModel,
   ModelInputEvidence,
 } from "@/lib/domain-contracts";
-import { asmlMetricData } from "./asml-metric-data";
+import { companyMetricData } from "./company-metric-data";
 import {
-  acceptedAsmlModel,
-  asmlModelMetricSupported,
-  asmlModelProgression,
-} from "./asml-model-progression";
+  acceptedDcfModel,
+  modelMetricSupported,
+  modelProgression,
+} from "./model-progression";
 import {
-  asmlCalendarEligibility,
-  asmlFiscalModelSeries,
-  asmlModelReferenceYear,
-} from "./use-asml-calendar-overlay";
+  appendFiscalModelSeries,
+  fiscalModelReference,
+  observedFiscalCalendar,
+} from "./use-fiscal-model-overlay";
 
 const model = {
   id: "asml-model",
@@ -113,28 +113,28 @@ const actual: ModelInputEvidence = {
   locator: "Reported figures",
 };
 
-describe("ASML accepted model projection", () => {
-  it("binds a unique current revision to the exact EUR listing", () => {
-    expect(acceptedAsmlModel([model], { companyId: "asml" })).toBe(model);
+describe("accepted model projection", () => {
+  it("binds a unique current revision to its exact same-currency listing", () => {
+    expect(acceptedDcfModel([model], { companyId: "asml" })).toBe(model);
     for (const scope of [
       { companyId: "other" },
       { companyId: "asml", listingId: "different-listing" },
       { companyId: "asml", revisionId: "previous-revision" },
       { companyId: "asml", modelId: "different-model" },
     ])
-      expect(acceptedAsmlModel([model], scope)).toBeUndefined();
+      expect(acceptedDcfModel([model], scope)).toBeUndefined();
     expect(
-      acceptedAsmlModel([{ ...model, model_currency: "USD" }], {
+      acceptedDcfModel([{ ...model, model_currency: "USD" }], {
         companyId: "asml",
       }),
     ).toBeUndefined();
     expect(
-      acceptedAsmlModel([model, model], { companyId: "asml" }),
+      acceptedDcfModel([model, model], { companyId: "asml" }),
     ).toBeUndefined();
   });
 
   it("keeps cases, units and model-year tail semantics intact", () => {
-    expect(asmlModelProgression(model, "revenue", "BASE")).toMatchObject({
+    expect(modelProgression(model, "revenue", "BASE")).toMatchObject({
       basis: "DCF revenue",
       unit: "EUR bn",
       points: [
@@ -142,20 +142,20 @@ describe("ASML accepted model projection", () => {
         { year: 2, value: "49.6" },
       ],
     });
-    expect(asmlModelProgression(model, "revenue", "BEAR")?.points).toEqual([
+    expect(modelProgression(model, "revenue", "BEAR")?.points).toEqual([
       { year: 1, value: "35" },
     ]);
-    expect(asmlModelProgression(model, "ebit_margin", "BASE")).toMatchObject({
+    expect(modelProgression(model, "ebit_margin", "BASE")).toMatchObject({
       unit: "%",
       points: [{ year: 1, value: "31.25" }],
     });
     expect(
-      asmlModelProgression(model, "free_cash_flow", "BASE")?.points.at(-1),
+      modelProgression(model, "free_cash_flow", "BASE")?.points.at(-1),
     ).toEqual({
       year: 6,
       value: "11.7",
     });
-    expect(asmlModelMetricSupported("gross_margin")).toBe(false);
+    expect(modelMetricSupported("gross_margin")).toBe(false);
   });
 
   it("keeps the forecast calendar fixed when a newer annual result arrives", () => {
@@ -166,17 +166,26 @@ describe("ASML accepted model projection", () => {
       period_end: "2026-12-31",
       fiscal_period: "FY2026",
     };
-    expect(asmlModelReferenceYear([later, actual], model)).toBe(2025);
-    expect(asmlModelReferenceYear([later], model)).toBeNull();
+    expect(fiscalModelReference([later, actual], model)).toEqual({
+      year: 2025,
+      month: 12,
+    });
+    expect(fiscalModelReference([later], model)).toBeNull();
+    expect(
+      fiscalModelReference([{ ...actual, revision_id: "old" }], model),
+    ).toBeNull();
   });
 
   it("adds three distinct annual case lines at the same fiscal alignment", () => {
-    const data = asmlMetricData("revenue", "annual", [actual]);
-    expect(asmlCalendarEligibility(data, "revenue", "annual")).toBe(2025);
-    expect(asmlCalendarEligibility(data, "revenue", "quarterly")).toBeNull();
+    const data = companyMetricData("revenue", "annual", [actual]);
+    const reference = { year: 2025, month: 12 };
+    expect(observedFiscalCalendar(data, "revenue", "annual")).toEqual(
+      reference,
+    );
+    expect(observedFiscalCalendar(data, "revenue", "quarterly")).toBeNull();
     expect(
-      asmlCalendarEligibility(
-        asmlMetricData("revenue", "annual", [
+      observedFiscalCalendar(
+        companyMetricData("revenue", "annual", [
           { ...actual, period_end: "2025-12-28" },
         ]),
         "revenue",
@@ -186,13 +195,13 @@ describe("ASML accepted model projection", () => {
     const href = ({ scenario, year }: { scenario: string; year: number }) =>
       `/company/asml?scenario=${scenario}&year=${year}`;
     expect(
-      asmlFiscalModelSeries(data, model, "revenue", 2025, 2024, href),
+      appendFiscalModelSeries(data, model, "revenue", reference, 2024, href),
     ).toBe(data);
-    const aligned = asmlFiscalModelSeries(
+    const aligned = appendFiscalModelSeries(
       data,
       model,
       "revenue",
-      2025,
+      reference,
       2026,
       href,
     );
@@ -220,5 +229,64 @@ describe("ASML accepted model projection", () => {
       revisionId: "accepted",
       unit: "EUR bn",
     });
+  });
+
+  it("uses another issuer's native currency and observed fiscal close", () => {
+    const usdModel: FinancialModel = {
+      ...model,
+      company_id: "other",
+      model_currency: "USD",
+      source_model_key: null,
+      valuation_listing: {
+        ...model.valuation_listing,
+        ticker: "OTHER",
+        venue: "NASDAQ",
+        currency: "USD",
+      },
+    };
+    const usdActual: ModelInputEvidence = {
+      ...actual,
+      publisher: "Other issuer",
+      unit: "USD billion",
+      period_end: "2025-06-30",
+    };
+    const data = companyMetricData("revenue", "annual", [usdActual]);
+    const reference = { year: 2025, month: 6 };
+    expect(fiscalModelReference([usdActual], usdModel)).toEqual(reference);
+    expect(
+      appendFiscalModelSeries(
+        data,
+        model,
+        "revenue",
+        reference,
+        2026,
+        () => undefined,
+      ),
+    ).toBe(data);
+    const aligned = appendFiscalModelSeries(
+      data,
+      usdModel,
+      "revenue",
+      reference,
+      2026,
+      () => undefined,
+    );
+    expect(aligned.series[2].points[0]).toMatchObject({
+      periodEnd: "2026-06-30",
+      periodLabel: "FY2026",
+      value: "44100",
+    });
+  });
+
+  it("keeps issuer-defined and provider-defined revenue separate from the DCF", () => {
+    for (const [metric, basis] of [
+      ["net_revenue", "Adyen non-IFRS metric, consolidated"],
+      ["provider_revenue", "Provider-defined consolidated revenue"],
+    ]) {
+      const evidence = [{ ...actual, metric, basis, publisher: "Adyen" }];
+      const data = companyMetricData(metric, "annual", evidence);
+      expect(observedFiscalCalendar(data, metric, "annual")).toBeNull();
+      expect(fiscalModelReference(evidence, model)).toBeNull();
+    }
   });
 });

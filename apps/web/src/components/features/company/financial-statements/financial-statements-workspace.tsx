@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { PageSection } from "@/components/app/page-section";
 import { PendingOrError, EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
 import {
+  isCompanyAgentContext,
   isCompanyFinancialStatements,
   isModelInputEvidenceList,
   type FinancialStatementCell,
@@ -16,8 +17,7 @@ import { dateTime, statusLabel } from "@/lib/display";
 import { FinancialPeriodControls } from "./financial-period-controls";
 import { FilingIndex } from "../filing-index";
 import { FilingHistory } from "../filing-history";
-import { AnalystEvidencePanel } from "../analyst-evidence-panel";
-import { AsmlMetricWorkspace } from "./asml-metric-workspace";
+import { CompanyMetricWorkspace } from "./company-metric-workspace";
 import { CompanyOperatingDriversWorkspace } from "../company-operating-drivers";
 import { CompanySecCoveragePanel } from "../company-sec-coverage";
 import {
@@ -51,13 +51,7 @@ const order = [
   "FREE_CASH_FLOW",
 ];
 
-const financialSections = [
-  ["statements", "Statements"],
-  ["estimates", "Estimates & actuals"],
-  ["filings", "Filings"],
-] as const;
-
-const asmlReferenceViews = [
+const referenceViews = [
   ["statements", "Statement tables"],
   ["drivers", "Driver review"],
   ["filings", "Filings"],
@@ -65,65 +59,117 @@ const asmlReferenceViews = [
 
 export function FinancialStatementsWorkspace({
   companyId,
-  asmlPilot = false,
   listingId,
+  reportingCurrency,
   businessMixHref,
   operatingReviewRequested = false,
+  statementTableRequested = false,
   observationId,
 }: {
   companyId: string;
-  asmlPilot?: boolean;
   listingId?: string;
+  reportingCurrency?: string | null;
   businessMixHref?: string;
   operatingReviewRequested?: boolean;
+  statementTableRequested?: boolean;
   observationId?: string;
 }) {
-  const [chosenSection, setSection] = useState<
-    "statements" | "estimates" | "filings" | null
-  >(null);
   const [reference, setReference] = useState<{
-    view: (typeof asmlReferenceViews)[number][0];
+    view: (typeof referenceViews)[number][0];
     reviewKey: string | null;
   } | null>(null);
   const reviewKey = operatingReviewRequested
-    ? (observationId ?? "linked")
-    : null;
+    ? `drivers:${observationId ?? ""}`
+    : statementTableRequested
+      ? "statements"
+      : null;
   const referenceView =
     reference?.reviewKey === reviewKey
       ? reference.view
-      : reviewKey
+      : operatingReviewRequested
         ? "drivers"
-        : null;
-  useEffect(() => {
-    if (asmlPilot) return;
-    function followAnchor() {
-      const { hash } = window.location;
-      if (hash === "#reported-fundamentals" || hash === "#research-forecasts")
-        setSection("statements");
-      else if (hash === "#consensus-estimates") setSection("estimates");
-    }
-    followAnchor();
-    window.addEventListener("hashchange", followAnchor);
-    return () => window.removeEventListener("hashchange", followAnchor);
-  }, [asmlPilot]);
+        : statementTableRequested
+          ? "statements"
+          : null;
+  const path = `companies/${encodeURIComponent(companyId)}`;
+  const evidence = useResearch(
+    `${path}/model-input-evidence`,
+    isModelInputEvidenceList,
+  );
+  const context = useResearch(`${path}/agent-context`, isCompanyAgentContext);
+  return (
+    <>
+      <PageSection title="Financials" contentClassName="space-y-4">
+        <div id="research-forecasts" className="scroll-mt-20" />
+        <div id="consensus-estimates" className="scroll-mt-20">
+          <CompanyMetricWorkspace
+            companyId={companyId}
+            listingId={listingId}
+            reportingCurrency={reportingCurrency}
+            evidenceState={evidence}
+            context={
+              context.data?.company.id === companyId ? context.data : undefined
+            }
+          />
+        </div>
+        <nav
+          aria-label="Financial information"
+          className="flex flex-wrap gap-2"
+        >
+          {referenceViews.map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              variant={referenceView === id ? "secondary" : "outline"}
+              aria-pressed={referenceView === id}
+              onClick={() => setReference({ view: id, reviewKey })}
+              className="min-h-10"
+            >
+              {label}
+            </Button>
+          ))}
+          {businessMixHref && (
+            <Button asChild variant="outline" className="min-h-10">
+              <Link href={businessMixHref}>Business mix</Link>
+            </Button>
+          )}
+        </nav>
+        {referenceView === "statements" && (
+          <FinancialStatementTables companyId={companyId} />
+        )}
+        {referenceView === "drivers" && (
+          <section
+            id="operating-metrics"
+            className="scroll-mt-20 rounded-xl border bg-card p-4"
+          >
+            <CompanyOperatingDriversWorkspace
+              key={observationId ?? companyId}
+              companyId={companyId}
+              observationId={observationId}
+            />
+          </section>
+        )}
+        {referenceView === "filings" && (
+          <section
+            aria-label="Filings"
+            className="space-y-4 rounded-xl border bg-card px-4 py-3"
+          >
+            <FilingIndex key={companyId} companyId={companyId} />
+            <FilingHistory companyId={companyId} />
+            <CompanySecCoveragePanel companyId={companyId} />
+          </section>
+        )}
+      </PageSection>
+    </>
+  );
+}
+
+export function FinancialStatementTables({ companyId }: { companyId: string }) {
   const [periodType, setPeriodType] = useState<"ANNUAL" | "QUARTERLY">(
     "ANNUAL",
   );
   const [range, setRange] = useState(10);
   const [cutoff, setCutoff] = useState("");
-  const evidenceState = useResearch(
-    `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
-    isModelInputEvidenceList,
-    0,
-    asmlPilot || (!cutoff && chosenSection !== "filings"),
-  );
-  const section = cutoff
-    ? "statements"
-    : (chosenSection ??
-      (evidenceState.data?.length ? "estimates" : "statements"));
-  const showStatements = asmlPilot
-    ? referenceView === "statements"
-    : section === "statements";
   const [statement, setStatement] = useState<Statement>("INCOME_STATEMENT");
   const [sources, setSources] = useState<FinancialSourceKind[]>([
     "REPORTED_ACTUAL",
@@ -149,8 +195,6 @@ export function FinancialStatementsWorkspace({
   const state = useResearch(
     `companies/${companyId}/financial-statements?${params}`,
     isCompanyFinancialStatements,
-    0,
-    showStatements,
   );
   const data = state.data;
   const demoEstimates = data?.consensus?.providers.find(
@@ -219,7 +263,7 @@ export function FinancialStatementsWorkspace({
     row.cells.some((cell) => periodEnds.has(cell.period_end)),
   );
   const chartAvailable =
-    !asmlPilot &&
+    Boolean(cutoff) &&
     allRows.filter((row) => sources.includes(row.source_kind)).some(chartable);
   const visibleRows = allRows.filter((row) => {
     if (!sources.includes(row.source_kind)) return false;
@@ -254,347 +298,197 @@ export function FinancialStatementsWorkspace({
     setInspected({ rowId: row.id, periodEnd: cell.period_end });
     setDrawer(true);
   };
-  const Coverage = asmlPilot ? "section" : "details";
-  const CoverageLabel = asmlPilot ? "h3" : "summary";
   return (
-    <section id="reported-fundamentals" className="scroll-mt-5">
-      <PageSection
-        title={
-          asmlPilot
-            ? "Financials"
-            : section === "estimates"
-              ? "Analyst estimates & reported actuals"
-              : section === "filings"
-                ? "Company filings"
-                : "Financial statements"
-        }
-
-        contentClassName="space-y-4"
-        actions={
-          !asmlPilot &&
-          section === "statements" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setInspected(null);
-                setDrawer(true);
-              }}
-              disabled={!data}
+    <section
+      id="reported-fundamentals"
+      aria-label="Statement tables"
+      className="scroll-mt-20 space-y-4 rounded-xl border bg-card px-4 py-3"
+    >
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!data}
+          onClick={() => {
+            setInspected(null);
+            setDrawer(true);
+          }}
+        >
+          Sources &amp; alignment
+        </Button>
+      </div>
+      <FinancialPeriodControls
+        periodType={periodType}
+        onPeriodType={(value) => {
+          setPeriodType(value);
+          setRange(value === "ANNUAL" ? 10 : 16);
+        }}
+        range={range}
+        onRange={setRange}
+        cutoff={cutoff}
+        onCutoff={setCutoff}
+      />
+      {cutoff && (
+        <p role="note" className="text-sm text-warning">
+          Historical issuer attribution has not been verified for this cutoff.
+          Review source identities before relying on reported values.
+        </p>
+      )}
+      {!data ? (
+        <PendingOrError {...state} />
+      ) : (
+        <>
+          {demoEstimates && (
+            <p
+              role="note"
+              className="rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground"
             >
-              Sources & alignment
-            </Button>
-          )
-        }
-      >
-        {!asmlPilot && (
-          <nav
-            aria-label="Financial information"
-            className="flex gap-1 overflow-x-auto border-b"
-          >
-            {financialSections.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                disabled={Boolean(cutoff) && id !== "statements"}
-                title={
-                  cutoff && id !== "statements"
-                    ? "Choose Latest known to view current estimates and filings"
-                    : undefined
-                }
-                aria-pressed={section === id}
-                onClick={() => setSection(id)}
-                className={`min-h-10 shrink-0 border-b-2 px-3 text-sm font-medium ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-        )}
-        {asmlPilot && (
-          <>
-            <div id="research-forecasts" className="scroll-mt-20" />
-            <div id="consensus-estimates" className="scroll-mt-20">
-              <AsmlMetricWorkspace
-                companyId={companyId}
-                evidenceState={evidenceState}
-                listingId={listingId}
-              />
-            </div>
-            <div
-              role="group"
-              aria-label="Financial reference"
-              className="flex flex-wrap gap-2"
-            >
-              {asmlReferenceViews.map(([id, label]) => (
-                <Button
-                  type="button"
-                  key={id}
-                  variant={referenceView === id ? "secondary" : "outline"}
-                  aria-pressed={referenceView === id}
-                  onClick={() => setReference({ view: id, reviewKey })}
-                  className="min-h-10"
-                >
-                  {label}
-                </Button>
-              ))}
-              {businessMixHref && (
-                <Button asChild variant="outline" className="min-h-10">
-                  <Link href={businessMixHref}>Business mix</Link>
-                </Button>
-              )}
-            </div>
-            {referenceView === "drivers" && (
-              <section
-                id="operating-metrics"
-                className="scroll-mt-20 rounded-xl border bg-card p-4"
-              >
-                <CompanyOperatingDriversWorkspace
-                  key={observationId ?? companyId}
-                  companyId={companyId}
-                  observationId={observationId}
-                  showCharts={false}
-                />
-              </section>
-            )}
-          </>
-        )}
-        {showStatements && (
-          <section
-            aria-label={asmlPilot ? "Statement tables" : undefined}
-            className={
-              asmlPilot
-                ? "space-y-4 rounded-xl border bg-card px-4 py-3"
-                : "space-y-4"
-            }
-          >
-            {asmlPilot && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                  Source-aligned figures and point-in-time reporting.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!data}
-                  onClick={() => {
-                    setInspected(null);
-                    setDrawer(true);
-                  }}
-                >
-                  Sources &amp; alignment
-                </Button>
-              </div>
-            )}
-            <FinancialPeriodControls
-              periodType={periodType}
-              onPeriodType={(value) => {
-                setPeriodType(value);
-                setRange(value === "ANNUAL" ? 10 : 16);
-              }}
-              range={range}
-              onRange={setRange}
-              cutoff={cutoff}
-              onCutoff={setCutoff}
+              <strong className="text-foreground">
+                EODHD demo · private evaluation.
+              </strong>{" "}
+              {demoEstimates.currency === null &&
+                "Estimate currency is unverified. "}
+              EPS accounting basis is unresolved.
+            </p>
+          )}
+          {!data.periods.length && (
+            <EmptyState
+              title="No aligned financial periods"
+              description="No reported results or forecasts are available for these dates."
             />
-            {cutoff && (
-              <p role="note" className="text-sm text-warning">
-                Historical issuer attribution has not been verified for this
-                cutoff. Review source identities before relying on reported
-                values.
-              </p>
-            )}
-            {!data ? (
-              <PendingOrError {...state} />
-            ) : (
-              <>
-                {demoEstimates && (
-                  <p
-                    role="note"
-                    className="rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground"
-                  >
-                    <strong className="text-foreground">
-                      EODHD demo · private evaluation.
-                    </strong>{" "}
-                    {demoEstimates.currency === null &&
-                      "Estimate currency is unverified. "}
-                    EPS accounting basis is unresolved.
-                  </p>
-                )}
-                {!data.periods.length && (
-                  <EmptyState
-                    title="No aligned financial periods"
-                    description="No reported results or forecasts are available for these dates."
-                  />
-                )}
-                {data.periods.length > 0 && !hasAlignedCells && (
-                  <EmptyState
-                    title="No financial statement rows"
-                    description="No reported results or forecasts are available for these dates."
-                  />
-                )}
-                {hasAlignedCells && (
-                  <>
-                    {chartAvailable && (
-                      <FinancialSeriesChart
-                        key={`${periodType}:${range}:${cutoff}`}
-                        data={data}
-                        rows={chartRows}
-                        onInspect={inspect}
-                        onRemove={toggle}
-                        comparisonMode={comparisonMode}
-                      />
-                    )}
-                    {!asmlPilot && (
-                      <div id="research-forecasts" className="scroll-mt-20" />
-                    )}
-                    <FinancialMetricSelector
-                      statement={statement}
-                      onStatement={setStatement}
-                      sources={sources}
-                      onSource={(kind) =>
-                        setSources(
-                          sources.includes(kind)
-                            ? sources.filter((item) => item !== kind)
-                            : [...sources, kind],
-                        )
-                      }
-                      comparisonMode={comparisonMode}
-                      onComparisonMode={setComparisonMode}
-                      canCompare={canCompare}
-                      chartAvailable={chartAvailable}
-                    />
-                    {notice && (
-                      <p role="status" className="text-sm text-warning">
-                        {notice}
-                      </p>
-                    )}
-                    {visibleRows.length ? (
-                      <FinancialStatementsTable
-                        data={data}
-                        rows={visibleRows}
-                        selected={selected}
-                        onToggle={toggle}
-                        onInspect={inspect}
-                        chartAvailable={chartAvailable}
-                      />
-                    ) : (
-                      <EmptyState
-                        title={
-                          statement === "ESTIMATES"
-                            ? "No aligned estimates"
-                            : `No ${statusLabel(statement).toLowerCase()} rows`
-                        }
-                        description="No figures match these statement and source selections."
-                        actions={
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setInspected(null);
-                              setDrawer(true);
-                            }}
-                          >
-                            Inspect coverage
-                          </Button>
-                        }
-                      />
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      Parentheses indicate negative amounts. A dash means the
-                      value is unavailable.
-                    </p>
-                  </>
-                )}
-                <Coverage className="rounded-xl border bg-card px-4 py-3 text-sm">
-                  <CoverageLabel
-                    className={
-                      asmlPilot ? "font-medium" : "cursor-pointer font-medium"
-                    }
-                  >
-                    Coverage and reporting dates
-                  </CoverageLabel>
-                  <div className="mt-3 space-y-2">
-                    <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {cutoff
-                          ? `Known in the app by ${cutoff} · publication cutoff also applied`
-                          : "Latest known filings, analyst estimates and accepted research"}
-                      </span>
-                      {hasAlignedCells && data.latest_observed_at && (
-                        <span>
-                          Latest reported observation{" "}
-                          {dateTime(data.latest_observed_at)}
-                        </span>
-                      )}
-                      {demoEstimates?.latest_observed_at && (
-                        <span>
-                          Latest estimate retrieval{" "}
-                          {dateTime(demoEstimates.latest_observed_at)}
-                        </span>
-                      )}
-                    </div>
-                    {demoEstimates && (
-                      <p className="text-xs text-muted-foreground">
-                        Revision history starts with captured snapshots. The
-                        original values and basis are available in Sources &amp;
-                        alignment.
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {allRows.some(
-                        (row) =>
-                          row.source_kind === "CONSENSUS" &&
-                          row.cells.some((cell) =>
-                            periodEnds.has(cell.period_end),
-                          ),
-                      )
-                        ? "Consensus uses the selected provider only."
-                        : "No eligible aligned analyst consensus."}{" "}
-                      {allRows.some(
-                        (row) =>
-                          row.source_kind === "AGENT_FORECAST" &&
-                          row.cells.some((cell) =>
-                            periodEnds.has(cell.period_end),
-                          ),
-                      )
-                        ? "Agent forecasts retain separate author/scenario rows."
-                        : "No eligible aligned agent forecasts."}{" "}
-                      Model projections require a verified fiscal anchor;
-                      inspect their mapping status in Sources & alignment.
-                    </p>
-                  </div>
-                </Coverage>
-                <FinancialSourceDrawer
+          )}
+          {data.periods.length > 0 && !hasAlignedCells && (
+            <EmptyState
+              title="No financial statement rows"
+              description="No reported results or forecasts are available for these dates."
+            />
+          )}
+          {hasAlignedCells && (
+            <>
+              {chartAvailable && (
+                <FinancialSeriesChart
+                  key={`${periodType}:${range}:${cutoff}`}
                   data={data}
-                  selection={inspected}
-                  open={drawer}
-                  onOpenChange={setDrawer}
+                  rows={chartRows}
+                  onInspect={inspect}
+                  onRemove={toggle}
+                  comparisonMode={comparisonMode}
                 />
-              </>
-            )}
+              )}
+              <FinancialMetricSelector
+                statement={statement}
+                onStatement={setStatement}
+                sources={sources}
+                onSource={(kind) =>
+                  setSources(
+                    sources.includes(kind)
+                      ? sources.filter((item) => item !== kind)
+                      : [...sources, kind],
+                  )
+                }
+                comparisonMode={comparisonMode}
+                onComparisonMode={setComparisonMode}
+                canCompare={canCompare}
+                chartAvailable={chartAvailable}
+              />
+              {notice && (
+                <p role="status" className="text-sm text-warning">
+                  {notice}
+                </p>
+              )}
+              {visibleRows.length ? (
+                <FinancialStatementsTable
+                  data={data}
+                  rows={visibleRows}
+                  selected={selected}
+                  onToggle={toggle}
+                  onInspect={inspect}
+                  chartAvailable={chartAvailable}
+                />
+              ) : (
+                <EmptyState
+                  title={
+                    statement === "ESTIMATES"
+                      ? "No aligned estimates"
+                      : `No ${statusLabel(statement).toLowerCase()} rows`
+                  }
+                  description="No figures match these statement and source selections."
+                  actions={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setInspected(null);
+                        setDrawer(true);
+                      }}
+                    >
+                      Inspect coverage
+                    </Button>
+                  }
+                />
+              )}
+              <p className="text-xs text-muted-foreground">
+                Parentheses indicate negative amounts. A dash means the value is
+                unavailable.
+              </p>
+            </>
+          )}
+          <section className="rounded-xl border bg-card px-4 py-3 text-sm">
+            <h3 className="font-medium">Coverage and reporting dates</h3>
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {cutoff
+                    ? `Known in the app by ${cutoff} · publication cutoff also applied`
+                    : "Latest known filings, analyst estimates and accepted research"}
+                </span>
+                {hasAlignedCells && data.latest_observed_at && (
+                  <span>
+                    Latest reported observation{" "}
+                    {dateTime(data.latest_observed_at)}
+                  </span>
+                )}
+                {demoEstimates?.latest_observed_at && (
+                  <span>
+                    Latest estimate retrieval{" "}
+                    {dateTime(demoEstimates.latest_observed_at)}
+                  </span>
+                )}
+              </div>
+              {demoEstimates && (
+                <p className="text-xs text-muted-foreground">
+                  Revision history starts with captured snapshots. The original
+                  values and basis are available in Sources &amp; alignment.
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {allRows.some(
+                  (row) =>
+                    row.source_kind === "CONSENSUS" &&
+                    row.cells.some((cell) => periodEnds.has(cell.period_end)),
+                )
+                  ? "Consensus uses the selected provider only."
+                  : "No eligible aligned analyst consensus."}{" "}
+                {allRows.some(
+                  (row) =>
+                    row.source_kind === "AGENT_FORECAST" &&
+                    row.cells.some((cell) => periodEnds.has(cell.period_end)),
+                )
+                  ? "Agent forecasts retain separate author/scenario rows."
+                  : "No eligible aligned agent forecasts."}{" "}
+                Model projections require a verified fiscal anchor; inspect
+                their mapping status in Sources & alignment.
+              </p>
+            </div>
           </section>
-        )}
-        {!asmlPilot && section === "estimates" && (
-          <div id="consensus-estimates" className="scroll-mt-20 space-y-4">
-            <AnalystEvidencePanel companyId={companyId} state={evidenceState} />
-          </div>
-        )}
-        {(asmlPilot ? referenceView === "filings" : section === "filings") && (
-          <section
-            aria-label="Filings"
-            className={
-              asmlPilot
-                ? "space-y-4 rounded-xl border bg-card px-4 py-3"
-                : "space-y-4"
-            }
-          >
-            <FilingIndex key={companyId} companyId={companyId} />
-            <FilingHistory companyId={companyId} />
-            <CompanySecCoveragePanel companyId={companyId} />
-          </section>
-        )}
-      </PageSection>
+          <FinancialSourceDrawer
+            data={data}
+            selection={inspected}
+            open={drawer}
+            onOpenChange={setDrawer}
+          />
+        </>
+      )}
     </section>
   );
 }

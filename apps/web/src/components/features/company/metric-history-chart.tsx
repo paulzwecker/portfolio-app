@@ -6,6 +6,7 @@ import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
 import { useChartWidth } from "@/hooks/use-chart-width";
 import { dateOnly, formatNumber, quantity } from "@/lib/display";
 import type { DcfScenario } from "@/lib/domain-contracts";
+import { fiscalHalf } from "./financial-statements/metric-outlook";
 
 export type MetricHistoryPoint = {
   id: string;
@@ -18,7 +19,8 @@ export type MetricHistoryPoint = {
 };
 export type MetricHistoryKind =
   "actual" | "consensus" | "estimate" | "guidance" | "model" | "research";
-export type MetricHistoryCadence = "annual" | "quarterly" | "other";
+export type MetricHistoryCadence =
+  "annual" | "half-year" | "quarterly" | "other";
 export type MetricHistorySeries = {
   id: string;
   label: string;
@@ -61,10 +63,12 @@ function fiscalTick(
 ) {
   const year = /\d{4}/.exec(point.periodLabel)?.[0].slice(-2);
   const quarter = /Q[1-4]/i.exec(point.periodLabel)?.[0].toUpperCase();
+  const half = fiscalHalf(point.periodLabel);
   const suffix = point.showPeriodEnd
     ? ` · ${point.periodEnd.slice(5, 10)}`
     : "";
   if (quarter && year) return `${quarter} ’${year}${suffix}`;
+  if (half && year) return `H${half} ’${year}${suffix}`;
   if (year && /^FY/i.test(point.periodLabel)) return `FY ’${year}${suffix}`;
   return dateOnly(point.periodEnd);
 }
@@ -73,8 +77,9 @@ export function metricHistorySegments(
   points: MetricHistoryPoint[],
   cadence: MetricHistoryCadence,
 ) {
-  const maxDays =
-    cadence === "annual" ? 400 : cadence === "quarterly" ? 120 : 0;
+  const maxDays = { annual: 400, "half-year": 205, quarterly: 120, other: 0 }[
+    cadence
+  ];
   const segments: MetricHistoryPoint[][] = [];
   for (const point of [...points].sort((a, b) =>
     a.periodEnd.localeCompare(b.periodEnd),
@@ -247,13 +252,18 @@ export function MetricHistoryChart({
     }
     axisDates.push(last);
   }
+  const currencyInMillions = /^([A-Z]{3}) million$/.exec(unit);
   const axisScale =
     grid?.valueScale ??
     (periodSelection &&
-    unit === "EUR million" &&
+    currencyInMillions &&
     Math.max(Math.abs(high), Math.abs(low)) >= 1000
       ? 1000
       : 1);
+  const axisUnit =
+    axisScale === 1000 && currencyInMillions
+      ? `${currencyInMillions[1]} bn`
+      : unit;
   const labeledKinds = new Set<MetricHistoryKind>();
   const legend = validSeries.flatMap((line) => {
     if (!periodSelection || line.modelScenario) return [line];
@@ -405,7 +415,7 @@ export function MetricHistoryChart({
                 high={high / axisScale}
                 start={start}
                 end={end}
-                unit={axisScale === 1000 ? "EUR bn" : unit}
+                unit={axisUnit}
                 periodTicks={
                   aligned
                     ? grid.columns.map((column) => ({
@@ -507,7 +517,7 @@ export function MetricHistoryChart({
             aria-label="Selected fiscal period values"
           >
             <p className="text-xs font-medium text-muted-foreground">
-              {label} · {axisScale === 1000 ? "EUR bn" : unit}
+              {label} · {axisUnit}
             </p>
             <dl className="flex flex-wrap gap-x-4 gap-y-1.5">
               {readback.map(({ line, point }) => (

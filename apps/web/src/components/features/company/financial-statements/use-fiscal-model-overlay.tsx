@@ -19,34 +19,34 @@ import type {
   MetricHistorySeries,
 } from "../metric-history-chart";
 import {
-  asmlMetricData,
-  type AsmlMetricDataResult,
-  type AsmlObservation,
-} from "./asml-metric-data";
+  companyMetricData,
+  type CompanyMetricDataResult,
+  type CompanyMetricObservation,
+} from "./company-metric-data";
 import {
-  acceptedAsmlModel,
-  asmlModelProgression,
-  asmlScenarioLabels,
-} from "./asml-model-progression";
+  acceptedDcfModel,
+  modelProgression,
+  modelScenarioLabels,
+} from "./model-progression";
 
-const comparableUnit: Record<string, string> = {
-  revenue: "EUR million",
-  operating_income: "EUR million",
-  ebit_margin: "%",
-};
+type FiscalCalendar = { year: number; month: number };
 
-/** The exploratory ASML overlay uses the issuer's observed December year end. */
-export function asmlCalendarEligibility(
-  data: AsmlMetricDataResult,
+function fiscalPeriodEnd(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
+/** Use only observed, fixed month-end fiscal periods for an assumed alignment. */
+export function observedFiscalCalendar(
+  data: CompanyMetricDataResult,
   metric: string,
   cadence: MetricHistoryCadence,
-) {
-  if (
-    cadence !== "annual" ||
-    !Object.hasOwn(comparableUnit, metric) ||
-    data.unit !== comparableUnit[metric]
-  )
-    return null;
+): FiscalCalendar | null {
+  const comparable =
+    metric === "ebit_margin"
+      ? data.unit === "%"
+      : (metric === "revenue" || metric === "operating_income") &&
+        /^[A-Z]{3} million$/.test(data.unit);
+  if (cadence !== "annual" || !comparable) return null;
   const actualIds = new Set(
     data.series
       .filter((series) => series.kind === "actual")
@@ -54,96 +54,118 @@ export function asmlCalendarEligibility(
   );
   const annualRows = data.observations.filter(
     (row) =>
+      row.kind === "actual" &&
       row.metric === metric &&
       actualIds.has(row.id) &&
-      /^ASML(?: Holding N\.V\.)?$/i.test(row.publisher) &&
-      /\bconsolidated US GAAP\b/i.test(row.basis) &&
-      /^FY\s*\d{4}$/i.test(row.periodLabel),
+      /\b(?:consolidated|group)\b/i.test(row.basis) &&
+      /\b(?:US GAAP|IFRS)\b/i.test(row.basis) &&
+      !/\b(?:non[- ](?:gaap|ifrs|interest)|adjusted|constant.currency|segment|regional|geograph\w*)\b/i.test(
+        row.basis,
+      ),
   );
-  if (
-    annualRows.length === 0 ||
-    annualRows.some(
-      (row) => row.periodEnd !== `${/\d{4}/.exec(row.periodLabel)?.[0]}-12-31`,
+  let calendar: FiscalCalendar | null = null;
+  for (const row of annualRows) {
+    const label = /^(?:FY\s*(\d{4})|(\d{4})\s*FY)$/i.exec(
+      row.periodLabel.trim(),
+    );
+    const year = Number(label?.[1] ?? label?.[2]);
+    const month = Number(row.periodEnd.slice(5, 7));
+    if (
+      !Number.isInteger(year) ||
+      year < 1900 ||
+      year > 9998 ||
+      !Number.isInteger(month) ||
+      month < 1 ||
+      month > 12 ||
+      row.periodEnd !== fiscalPeriodEnd(year, month) ||
+      (calendar && month !== calendar.month)
     )
-  )
-    return null;
-  return Math.max(
-    ...annualRows.map((row) => Number(row.periodEnd.slice(0, 4))),
-  );
+      return null;
+    if (!calendar || year > calendar.year) calendar = { year, month };
+  }
+  return calendar;
 }
 
-export function asmlModelReferenceYear(
+export function fiscalModelReference(
   evidence: ModelInputEvidence[],
   model: FinancialModel,
 ) {
   const revision = model.current_revision;
   const cutoff = (revision.effective_at ?? revision.recorded_at).slice(0, 10);
-  const knownSales = asmlMetricData(
+  const knownSales = companyMetricData(
     "revenue",
     "annual",
     evidence.filter(
       (row) =>
         row.kind === "REPORTED_ACTUAL" &&
+        row.revision_id === revision.id &&
         row.as_of &&
         row.as_of.slice(0, 10) <= cutoff,
     ),
+    undefined,
+    { reportingCurrency: model.model_currency },
   );
-  return asmlCalendarEligibility(knownSales, "revenue", "annual");
+  return knownSales.unit === `${model.model_currency} million`
+    ? observedFiscalCalendar(knownSales, "revenue", "annual")
+    : null;
 }
 
-export function asmlFiscalModelSeries(
-  data: AsmlMetricDataResult,
+export function appendFiscalModelSeries(
+  data: CompanyMetricDataResult,
   model: FinancialModel,
   metric: string,
-  referenceYear: number,
+  reference: FiscalCalendar,
   assumedYear: number,
   href: (point: {
     scenario: DcfScenario;
     year: number;
     field?: DcfAssumption["field"];
   }) => string | undefined,
-): AsmlMetricDataResult {
+): CompanyMetricDataResult {
+  const calendar = observedFiscalCalendar(data, metric, "annual");
   if (
-    asmlCalendarEligibility(data, metric, "annual") === null ||
-    model.source_model_key !== "P-ASML" ||
-    !acceptedAsmlModel([model], { companyId: model.company_id }) ||
+    calendar?.month !== reference.month ||
+    (data.unit !== "%" && data.unit !== `${model.model_currency} million`) ||
+    !acceptedDcfModel([model], { companyId: model.company_id }) ||
     !Number.isInteger(assumedYear) ||
-    assumedYear < referenceYear ||
-    assumedYear > referenceYear + 3
+    assumedYear < reference.year ||
+    assumedYear > reference.year + 3
   )
     return data;
   const revision = model.current_revision;
-  const observations: AsmlObservation[] = [];
+  const observations: CompanyMetricObservation[] = [];
   const series: MetricHistorySeries[] = [];
   for (const scenario of ["BEAR", "BASE", "BULL"] as const) {
-    const progression = asmlModelProgression(model, metric, scenario);
+    const progression = modelProgression(model, metric, scenario);
     if (!progression) continue;
-    const scenarioLabel = asmlScenarioLabels[scenario];
-    const sourceRows: AsmlObservation[] = progression.points.map((point) => {
-      const fiscal = assumedYear + point.year - 1;
-      return {
-        id: `${revision.id}:${scenario}:${metric}:${point.year}`,
-        metric,
-        kind: "model",
-        value: point.value,
-        unit: progression.unit,
-        periodEnd: `${fiscal}-12-31`,
-        periodLabel: `FY${fiscal}`,
-        asOf: revision.effective_at ?? revision.recorded_at,
-        publisher: "Accepted DCF",
-        basis: `${progression.basis} · assumed Year 1 = FY${assumedYear}`,
-        url: null,
-        locator: `Revision ${revision.revision_number} · ${scenario} · model year ${point.year}`,
-        revisionId: revision.id,
-        flagged: false,
-        modelScenario: scenario,
-        modelHref: href({
-          scenario,
-          year: point.year,
-          field: progression.assumption,
-        }),
-      };
-    });
+    const scenarioLabel = modelScenarioLabels[scenario];
+    const sourceRows: CompanyMetricObservation[] = progression.points.map(
+      (point) => {
+        const fiscal = assumedYear + point.year - 1;
+        return {
+          id: `${revision.id}:${scenario}:${metric}:${point.year}`,
+          metric,
+          kind: "model",
+          value: point.value,
+          unit: progression.unit,
+          periodEnd: fiscalPeriodEnd(fiscal, reference.month),
+          periodLabel: `FY${fiscal}`,
+          asOf: revision.effective_at ?? revision.recorded_at,
+          publisher: "Accepted DCF",
+          basis: `${progression.basis} · assumed Year 1 = FY${assumedYear}`,
+          url: null,
+          locator: `Revision ${revision.revision_number} · ${scenario} · model year ${point.year}`,
+          revisionId: revision.id,
+          flagged: false,
+          modelScenario: scenario,
+          modelHref: href({
+            scenario,
+            year: point.year,
+            field: progression.assumption,
+          }),
+        };
+      },
+    );
     observations.push(...sourceRows);
     series.push({
       id: `${revision.id}:${scenario}:${metric}:assumed-calendar`,
@@ -169,7 +191,7 @@ export function asmlFiscalModelSeries(
   };
 }
 
-export function useAsmlCalendarOverlay({
+export function useFiscalModelOverlay({
   companyId,
   listingId,
   modelId,
@@ -185,30 +207,28 @@ export function useAsmlCalendarOverlay({
   revisionId?: string | null;
   metric: string;
   cadence: MetricHistoryCadence;
-  data: AsmlMetricDataResult;
+  data: CompanyMetricDataResult;
   evidence: ModelInputEvidence[];
 }) {
   const search = useSearchParams();
-  const eligible = asmlCalendarEligibility(data, metric, cadence) !== null;
+  const calendar = observedFiscalCalendar(data, metric, cadence);
   const state = useResearch(
     `companies/${encodeURIComponent(companyId)}/financial-models`,
     isFinancialModels,
     0,
-    eligible,
+    calendar !== null,
   );
-  if (!eligible) return { data, controls: null, alignment: null };
-  const model =
+  if (!calendar) return { data, controls: null, alignment: null };
+  const accepted =
     state.data &&
-    acceptedAsmlModel(state.data, {
+    acceptedDcfModel(state.data, {
       companyId,
       listingId,
       modelId,
       revisionId,
     });
-  const accepted = model?.source_model_key === "P-ASML" ? model : null;
-  const referenceYear = accepted
-    ? asmlModelReferenceYear(evidence, accepted)
-    : null;
+  const reference = accepted ? fiscalModelReference(evidence, accepted) : null;
+  const referenceYear = reference?.year ?? null;
   const selectedRevision = search?.get("assumedModelRevision");
   const chosenYear = search?.get("assumedModelYear1");
   const numericYear = Number(chosenYear);
@@ -224,12 +244,12 @@ export function useAsmlCalendarOverlay({
         ? numericYear
         : referenceYear + 1;
   const combined =
-    accepted && referenceYear !== null && year !== null
-      ? asmlFiscalModelSeries(
+    accepted && reference && year !== null
+      ? appendFiscalModelSeries(
           data,
           accepted,
           metric,
-          referenceYear,
+          reference,
           year,
           ({ scenario, year, field }) =>
             field
@@ -314,7 +334,7 @@ export function useAsmlCalendarOverlay({
           </select>
         </label>
         <p
-          title={`Default follows FY${referenceYear} net sales, known at the revision date`}
+          title={`Default follows FY${referenceYear} reported revenue, known at the revision date`}
         >
           Assumed fiscal alignment · Accepted revision{" "}
           {accepted.current_revision.revision_number}

@@ -152,13 +152,15 @@ test("company SEC evidence leads to scoped diagnostics without writes", async ({
     name: "Financial information",
   });
   await financialNav
-    .getByRole("button", { name: "Statements", exact: true })
+    .getByRole("button", { name: "Statement tables", exact: true })
     .click();
   await page.getByLabel("App knowledge cutoff").fill("2024-12-31");
   await expect(panel).toHaveCount(0);
   await expect(
-    financialNav.getByRole("button", { name: "Filings", exact: true }),
-  ).toBeDisabled();
+    page.getByRole("region", { name: "Statement tables" }),
+  ).toContainText(
+    "Historical issuer attribution has not been verified for this cutoff.",
+  );
   await page.getByRole("button", { name: "Latest known", exact: true }).click();
   await financialNav
     .getByRole("button", { name: "Filings", exact: true })

@@ -34,8 +34,8 @@ vi.mock("./company-operating-drivers", () => ({
     observationId?: string;
   }) => <div id="observation-proposals">{observationId}</div>,
 }));
-vi.mock("./financial-statements/asml-metric-workspace", () => ({
-  AsmlMetricWorkspace: () => <div>Financial metric workspace</div>,
+vi.mock("./financial-statements/company-metric-workspace", () => ({
+  CompanyMetricWorkspace: () => <div>Financial metric workspace</div>,
 }));
 
 function visit(search: string, ticker = "ASML") {
@@ -44,24 +44,28 @@ function visit(search: string, ticker = "ASML") {
   return renderToStaticMarkup(<CompanyExplorerWorkspace companyId="company" />);
 }
 
-it("keeps the ASML Financials overview compact until the driver review is opened", () => {
-  const html = visit("view=financials");
-  expect(html).toContain("Financial metric workspace");
-  expect(html).toContain('id="company-tab-mix"');
-  expect(html).toContain("Business mix");
-  expect(html).toContain("Driver review");
-  expect(html).not.toContain("<summary");
-  expect(html).not.toContain('id="company-tab-operating"');
-  expect(html).not.toContain('id="observation-proposals"');
-});
+it.each(["ASML", "ADYEN"])(
+  "keeps %s Financials compact until driver review is opened",
+  (ticker) => {
+    const html = visit("view=financials", ticker);
+    expect(html).toContain("Financial metric workspace");
+    expect(html).toContain('id="company-tab-mix"');
+    expect(html).toContain("Business mix");
+    expect(html).toContain("Driver review");
+    expect(html).not.toContain("<summary");
+    expect(html).not.toContain('id="company-tab-operating"');
+    expect(html).not.toContain('id="observation-proposals"');
+  },
+);
 
-it("opens the separate ASML Business mix panel and hides it where coverage is unavailable", () => {
+it("opens the same Business Mix destination for both issuers", () => {
   const asml = visit("view=mix");
   expect(asml).toContain('aria-labelledby="company-tab-mix"');
   expect(asml).toContain("Annual revenue geography");
-  const other = visit("view=mix", "OTHER");
-  expect(other).toContain('aria-labelledby="company-tab-financials"');
-  expect(other).not.toContain('id="company-tab-mix"');
+  const adyen = visit("view=mix", "ADYEN");
+  expect(adyen).toContain('aria-labelledby="company-tab-mix"');
+  expect(adyen).toContain('id="company-tab-mix"');
+  expect(adyen).not.toContain("ASML 2025 annual report");
 });
 
 it("selects ASML Financials and immediately opens a linked legacy proposal", () => {
@@ -73,12 +77,11 @@ it("selects ASML Financials and immediately opens a linked legacy proposal", () 
   );
 });
 
-it("preserves the operating destination for other companies", () => {
-  const html = visit("view=operating&observation=saved-proposal", "OTHER");
-  expect(html).toContain('aria-labelledby="company-tab-operating"');
-  expect(html).toContain('id="company-tab-operating"');
+it("opens legacy operating links within Adyen Financials", () => {
+  const html = visit("view=operating&observation=saved-proposal", "ADYEN");
+  expect(html).toContain('aria-labelledby="company-tab-financials"');
   expect(html).toContain("saved-proposal");
-  expect(html).not.toContain("Financial metric workspace");
+  expect(html).toContain("Financial metric workspace");
 });
 
 it("recognizes legacy guidance and proposal anchors alongside explicit views", () => {

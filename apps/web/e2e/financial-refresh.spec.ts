@@ -36,7 +36,7 @@ test("SEC refresh runs from company and Operations through real database to upda
   const company = `/company/${before.company_id}?view=financials`;
   await page.goto(company);
   await expect(
-    page.getByRole("heading", { name: "No aligned financial periods" }),
+    page.getByRole("heading", { name: "No financial observations" }),
   ).toBeVisible();
   await page.getByText("Data & refresh", { exact: true }).click();
   const queued = page.waitForResponse(
@@ -71,10 +71,10 @@ test("SEC refresh runs from company and Operations through real database to upda
   ).toBeVisible({ timeout: 30000 });
   // No reload: the terminal receipt invalidates the existing Financials API hook.
   await expect(
-    page.getByRole("heading", { name: "No aligned financial periods" }),
+    page.getByRole("heading", { name: "No financial observations" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /^Revenue, FY/ }).first(),
+    page.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toBeVisible();
   const manual = await read();
   expect(manual.counts.reported_fundamental_observations).toBe(2);
