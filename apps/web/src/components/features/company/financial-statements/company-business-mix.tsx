@@ -4,7 +4,8 @@ import { useState } from "react";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import {
-  isCompanyAgentContext,
+  isCompanyMetricActualList,
+  isCompanyMetricDefinitionList,
   isModelInputEvidenceList,
 } from "@/lib/domain-contracts";
 import { dateOnly } from "@/lib/display";
@@ -20,6 +21,7 @@ const periods = {
   quarterly: "Quarterly",
   other: "Other",
 } as const;
+const observationLimit = 1000;
 
 export function CompanyBusinessMix({
   companyId,
@@ -39,13 +41,30 @@ export function CompanyBusinessMix({
     0,
     sources?.dimensions.some((entry) => entry.measure !== "published") ?? false,
   );
-  const structured = useResearch(
-    `companies/${encodeURIComponent(companyId)}/agent-context`,
-    isCompanyAgentContext,
+  const definitions = useResearch(
+    `company-metric-definitions?company_id=${encodeURIComponent(companyId)}`,
+    isCompanyMetricDefinitionList,
+  );
+  const actuals = useResearch(
+    `companies/${encodeURIComponent(companyId)}/metric-observations?limit=${observationLimit}`,
+    isCompanyMetricActualList,
+  );
+  // The endpoint sorts by descending period end. The terminal period can be
+  // fragmented at the row limit, so only use periods fully inside the result.
+  const cutoff =
+    actuals.data?.length === observationLimit
+      ? actuals.data.at(-1)?.period_end
+      : undefined;
+  const completeActuals = actuals.data?.filter(
+    (observation) => !cutoff || observation.period_end > cutoff,
   );
   const views = [
     ...(sources?.dimensions ?? []),
-    ...canonicalBusinessMix(structured.data, companyId),
+    ...canonicalBusinessMix(
+      definitions.data ?? [],
+      completeActuals ?? [],
+      companyId,
+    ),
   ]
     .map((definition) => ({
       definition,
@@ -98,12 +117,12 @@ export function CompanyBusinessMix({
           Business mix
         </h2>
         {current && (
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+          <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
+            <label className="grid min-w-0 max-w-full gap-1 text-xs font-medium text-muted-foreground">
               Breakdown
               <select
                 value={current.definition.id}
-                className="min-h-11 rounded-lg border bg-card px-3 text-sm text-foreground"
+                className="min-h-11 max-w-full rounded-lg border bg-card px-3 text-sm text-foreground"
                 onChange={(event) => {
                   setDimension(event.target.value);
                   setRequestedCadence(undefined);
@@ -163,9 +182,16 @@ export function CompanyBusinessMix({
                 : financialsLink(id),
           }))}
         />
-      ) : !current && (structured.error || !structured.data) ? (
+      ) : !current &&
+        (definitions.error ||
+          actuals.error ||
+          !definitions.data ||
+          !actuals.data) ? (
         <div className="rounded-xl border bg-card p-4 sm:p-5">
-          <PendingOrError error={structured.error} retry={structured.retry} />
+          <PendingOrError
+            error={definitions.error ?? actuals.error}
+            retry={definitions.error ? definitions.retry : actuals.retry}
+          />
         </div>
       ) : (
         <EmptyState
@@ -177,6 +203,12 @@ export function CompanyBusinessMix({
           }
         />
       )}
+      {cutoff &&
+        (!current || current.definition.id.startsWith("canonical:")) && (
+          <p className="text-xs text-muted-foreground">
+            Showing the most recent complete periods available in this view.
+          </p>
+        )}
       {sources?.commentary &&
         current?.definition.id === sources.commentary.dimension && (
           <section

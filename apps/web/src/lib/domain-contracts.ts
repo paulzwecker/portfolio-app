@@ -36,6 +36,64 @@ export function isModelInputEvidenceList(
 
 export type CompanyAgentContext =
   components["schemas"]["CompanyAgentContextV1"];
+export type CompanyMetricDefinition =
+  components["schemas"]["CompanyMetricDefinitionRead"];
+export type CompanyMetricActual =
+  components["schemas"]["CompanyMetricObservationRead"];
+
+export function isCompanyMetricDefinitionList(
+  value: unknown,
+): value is CompanyMetricDefinition[] {
+  return array(
+    value,
+    (row) =>
+      isRecord(row) &&
+      [
+        "id",
+        "metric_id",
+        "display_name",
+        "category",
+        "value_kind",
+        "canonical_unit",
+        "aggregation_semantics",
+      ].every((key) => string(row[key])) &&
+      (row.company_id === null || string(row.company_id)) &&
+      (row.default_basis === null || string(row.default_basis)) &&
+      signedDecimal(row.canonical_scale) &&
+      typeof row.active === "boolean" &&
+      typeof row.actuals_allowed === "boolean" &&
+      array(row.scope_dimensions, string),
+  );
+}
+
+export function isCompanyMetricActualList(
+  value: unknown,
+): value is CompanyMetricActual[] {
+  return array(
+    value,
+    (row) =>
+      isRecord(row) &&
+      [
+        "company_id",
+        "metric_definition_id",
+        "metric_id",
+        "period_type",
+        "period_start",
+        "period_end",
+        "unit",
+        "basis",
+        "source_reference",
+        "quality_status",
+        "value_qualifier",
+      ].every((key) => string(row[key])) &&
+      (row.currency === null || string(row.currency)) &&
+      (row.reported_at === null || string(row.reported_at)) &&
+      signedDecimal(row.value) &&
+      signedDecimal(row.scale) &&
+      isRecord(row.scope_json) &&
+      typeof row.is_current === "boolean",
+  );
+}
 
 export function isCompanyAgentContext(
   value: unknown,

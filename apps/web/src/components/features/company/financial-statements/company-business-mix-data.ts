@@ -39,7 +39,7 @@ export type EvidenceBreakdown = MixDefinition & {
 export type PublishedBreakdown = MixDefinition & {
   sourceTitle: string;
   measure: "published";
-  amountUnit: string;
+  amountUnit?: string;
   periods: MixPeriod[];
 };
 

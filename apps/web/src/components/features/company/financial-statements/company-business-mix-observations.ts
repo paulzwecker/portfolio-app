@@ -1,8 +1,9 @@
-import type { CompanyAgentContext } from "@/lib/domain-contracts";
+import type {
+  CompanyMetricActual,
+  CompanyMetricDefinition,
+} from "@/lib/domain-contracts";
 import type { PublishedBreakdown } from "./company-business-mix-data";
 import type { MixPeriod } from "./company-mix-comparison";
-
-type Observation = CompanyAgentContext["metric_observations"][number];
 
 const dimensions = new Map([
   ["geography", "geography"],
@@ -15,7 +16,7 @@ const dimensions = new Map([
   ["commercial_pillar", "commercial pillar"],
 ]);
 
-function reportedPeriod(row: Observation): string | undefined {
+function reportedPeriod(row: CompanyMetricActual): string | undefined {
   if (!Number.isInteger(row.fiscal_year)) return undefined;
   if (row.period_type === "FY") return `FY${row.fiscal_year}`;
   if (
@@ -26,55 +27,67 @@ function reportedPeriod(row: Observation): string | undefined {
 }
 
 /**
- * An accepted amount can be charted as composition when its metric declares
- * one supported dimension and the disclosure supplies an unscoped total for
- * that same definition, period, basis, currency, scale and source.
+ * Amounts require a matching disclosed total. Published percentage breakdowns
+ * retain their reported shares and any additional scope, such as a segment.
  */
 export function canonicalBusinessMix(
-  context:
-    | Pick<
-        CompanyAgentContext,
-        "company" | "metric_definitions" | "metric_observations"
-      >
-    | undefined,
+  definitions: readonly CompanyMetricDefinition[],
+  actuals: readonly CompanyMetricActual[],
   companyId: string,
 ): PublishedBreakdown[] {
-  if (context?.company?.id !== companyId) return [];
+  const byMetric = new Map<string, CompanyMetricActual[]>();
+  for (const row of actuals) {
+    if (row.company_id !== companyId) continue;
+    const observations = byMetric.get(row.metric_definition_id) ?? [];
+    observations.push(row);
+    byMetric.set(row.metric_definition_id, observations);
+  }
+
   const views: PublishedBreakdown[] = [];
-  for (const metric of context.metric_definitions) {
-    const dimension = metric.scope_dimensions?.[0];
+  for (const metric of definitions) {
+    const [dimension, within] = metric.scope_dimensions;
     const dimensionLabel = dimension ? dimensions.get(dimension) : undefined;
+    const amount =
+      metric.value_kind === "CURRENCY" &&
+      metric.aggregation_semantics === "PERIOD_FLOW" &&
+      metric.scope_dimensions.length === 1;
+    const percentage =
+      metric.value_kind === "PERCENT" &&
+      metric.aggregation_semantics === "NON_ADDITIVE" &&
+      metric.canonical_unit === "%" &&
+      Number(metric.canonical_scale) === 1 &&
+      metric.scope_dimensions.length <= 2;
     if (
       !metric.active ||
       !metric.actuals_allowed ||
       (metric.company_id !== companyId && metric.company_id !== null) ||
       !["SEGMENT", "MARKET_EXPOSURE"].includes(metric.category) ||
-      metric.value_kind !== "CURRENCY" ||
-      metric.aggregation_semantics !== "PERIOD_FLOW" ||
+      (!amount && !percentage) ||
       !dimension ||
       !dimensionLabel ||
-      metric.scope_dimensions.length !== 1 ||
       !metric.default_basis
     )
       continue;
 
-    const groups = new Map<string, Observation[]>();
-    for (const row of context.metric_observations) {
+    const groups = new Map<string, CompanyMetricActual[]>();
+    for (const row of byMetric.get(metric.id) ?? []) {
       if (
-        row.company_id !== companyId ||
-        row.metric_definition_id !== metric.id ||
         row.metric_id !== metric.metric_id ||
         !row.is_current ||
         !["VERIFIED", "RESTATED"].includes(row.quality_status) ||
         row.value_qualifier !== "EQ" ||
         row.unit !== metric.canonical_unit ||
         row.basis !== metric.default_basis ||
-        !row.currency ||
-        !/^[A-Z]{3}$/.test(row.currency) ||
+        (amount
+          ? !row.currency || !/^[A-Z]{3}$/.test(row.currency)
+          : row.currency !== null) ||
+        Number(row.scale) !== Number(metric.canonical_scale) ||
         !/^https:\/\//.test(row.source_reference) ||
         !row.reported_at ||
         !Number.isFinite(Date.parse(row.reported_at)) ||
-        !row.scope_json ||
+        Object.keys(row.scope_json).some(
+          (key) => key !== dimension && key !== within,
+        ) ||
         !reportedPeriod(row)
       )
         continue;
@@ -88,20 +101,30 @@ export function canonicalBusinessMix(
         row.scale,
         row.source_reference,
         row.reported_at,
+        within ? row.scope_json[within] : null,
       ]);
       const rows = groups.get(key) ?? [];
       rows.push(row);
       groups.set(key, rows);
     }
 
-    const byCurrency = new Map<string, Map<string, MixPeriod>>();
+    const histories = new Map<
+      string,
+      {
+        currency: string | null;
+        scope: string | undefined;
+        periods: Map<string, MixPeriod>;
+      }
+    >();
     for (const rows of groups.values()) {
       const totals = rows.filter((row) => !Object.keys(row.scope_json).length);
-      if (totals.length !== 1) continue;
-      const [total] = totals;
-      const denominator = Number(total.value);
-      const amountScale = Number(total.scale) / 1e6;
+      if (amount && totals.length !== 1) continue;
+      const source = amount ? totals[0] : rows[0];
+      const denominator = amount ? Number(source.value) : 100;
+      const amountScale = Number(source.scale) / 1e6;
+      const scope = within ? source.scope_json[within] : undefined;
       if (
+        (scope !== undefined && (typeof scope !== "string" || !scope.trim())) ||
         !Number.isFinite(denominator) ||
         denominator <= 0 ||
         !Number.isFinite(amountScale) ||
@@ -114,7 +137,6 @@ export function canonicalBusinessMix(
         const label = row.scope_json[dimension];
         const value = Number(row.value);
         if (
-          Object.keys(row.scope_json).length !== 1 ||
           typeof label !== "string" ||
           !label.trim() ||
           /^(all|total|consolidated)$/i.test(label.trim()) ||
@@ -127,8 +149,8 @@ export function canonicalBusinessMix(
         slices.push({
           id: category,
           label: category,
-          share: (value / denominator) * 100,
-          amount: value * amountScale,
+          share: amount ? (value / denominator) * 100 : value,
+          amount: amount ? value * amountScale : undefined,
         });
       }
 
@@ -138,25 +160,29 @@ export function canonicalBusinessMix(
       )
         continue;
       const period: MixPeriod = {
-        end: total.period_end,
-        period: reportedPeriod(total)!,
-        asOf: total.reported_at!,
-        source: total.source_reference,
-        total: denominator * amountScale,
+        end: source.period_end,
+        period: reportedPeriod(source)!,
+        asOf: source.reported_at!,
+        source: source.source_reference,
+        total: amount ? denominator * amountScale : undefined,
         slices,
         issues: 0,
       };
-      const currency = total.currency!;
-      const history = byCurrency.get(currency) ?? new Map<string, MixPeriod>();
+      const series = JSON.stringify([source.currency, scope ?? null]);
+      const history = histories.get(series) ?? {
+        currency: source.currency,
+        scope,
+        periods: new Map<string, MixPeriod>(),
+      };
       const key = `${period.period}:${period.end}`;
-      const current = history.get(key);
+      const current = history.periods.get(key);
       if (!current || Date.parse(period.asOf!) > Date.parse(current.asOf!))
-        history.set(key, period);
-      byCurrency.set(currency, history);
+        history.periods.set(key, period);
+      histories.set(series, history);
     }
 
-    for (const [currency, history] of byCurrency) {
-      const periods = [...history.values()].sort((a, b) =>
+    for (const [series, history] of histories) {
+      const periods = [...history.periods.values()].sort((a, b) =>
         a.end.localeCompare(b.end),
       );
       const categories = new Map(
@@ -164,19 +190,40 @@ export function canonicalBusinessMix(
           period.slices.map((slice) => [slice.id, slice.label] as const),
         ),
       );
-      const title = `${metric.display_name} by ${dimensionLabel}`;
+      const label = /\bby\b/i.test(metric.display_name)
+        ? metric.display_name
+        : `${metric.display_name} by ${dimensionLabel}`;
+      const title = history.scope ? `${label} · ${history.scope}` : label;
       views.push({
-        id: `canonical:${metric.id}:${currency}`,
+        id: `canonical:${metric.id}:${series}`,
         title,
-        menuLabel: byCurrency.size > 1 ? `${title} · ${currency}` : title,
         basis: metric.default_basis,
         sourceTitle: "Reported source",
         measure: "published",
-        amountUnit: `${currency} m`,
+        amountUnit: history.currency ? `${history.currency} m` : undefined,
         periods,
         categories: [...categories],
       });
     }
   }
-  return views;
+  const counts = new Map<string, number>();
+  for (const view of views)
+    counts.set(view.title, (counts.get(view.title) ?? 0) + 1);
+  return views
+    .map((view) =>
+      (counts.get(view.title) ?? 0) > 1
+        ? {
+            ...view,
+            menuLabel: [view.title, view.basis, view.amountUnit]
+              .filter(Boolean)
+              .join(" · "),
+          }
+        : view,
+    )
+    .sort(
+      (a, b) =>
+        (b.periods.at(-1)?.end ?? "").localeCompare(
+          a.periods.at(-1)?.end ?? "",
+        ) || a.title.localeCompare(b.title),
+    );
 }

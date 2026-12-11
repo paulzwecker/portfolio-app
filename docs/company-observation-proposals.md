@@ -104,6 +104,11 @@ using the reviewer role is intentionally **not** supported.
 
 The reviewer sees proposal source and metrics, runs a deterministic preview,
 provides a decision note and confirms accept/reject with a second button press.
+Business Mix reads accepted definitions and actuals from the company-scoped
+metric endpoints. Monetary slices require a matching disclosed total from the
+same report. Published percentage breakdowns preserve an additional scope
+such as the segment. When the history reaches its row limit, the view excludes
+the oldest potentially incomplete period.
 The app updates its accepted operating KPIs only after the API reports actual
 acceptance. The API still requires `OBSERVATION_ACCEPTANCE_ENABLED` for canonical
 changes and owner-approved production write authorization.

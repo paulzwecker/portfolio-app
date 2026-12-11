@@ -60,6 +60,8 @@ import {
   isGoogleSheetsResearchSyncStatus,
   isCompanyRiskAssessments,
   isCompanyAgentContext,
+  isCompanyMetricActualList,
+  isCompanyMetricDefinitionList,
   isPortfolioRiskAssessments,
   isDetail,
   isEvent,
@@ -312,7 +314,7 @@ const releasePublish = new RegExp(
 );
 const draftList = new RegExp(`^portfolios/${id}/earnings-inbox/drafts$`);
 const readable = new RegExp(
-  `^(portfolios/${id}/market-refresh|portfolios/${id}/earnings-inbox/drafts|attention|candidate-pipeline|research-queue|research-queue/history|research-triggers|research-agent-operations/events|market-data/status|market-data/bootstrap-scope|market-data/historical-bootstrap|recurring-operations/status|operations/job-requests|operations/job-requests/${id}|universe|universe/score-summary|universe/ranking-summary|universe/execution-pace-summary|universe/market-summary|universe/estimate-momentum-summary|universe/model-output-summary|score-definitions|ranking-definitions|ranking-runs|ranking-runs/${id}|execution-pace-runs|execution-pace-runs/${id}|reported-fundamental-definitions|model-revision-proposals|model-revision-proposals/${id}|company-observation-proposals|company-observation-proposals/${id}|google-sheets-sync/(status|runs|candidates|candidates/${id})|google-sheets-risk-sync/(status|runs|candidates|candidates/${id})|google-sheets-research-sync/(status|runs|candidates|candidates/${id})|portfolios|research-revisions|investment-thesis-revisions|companies/${id}|companies/${id}/(agent-context|candidate-pipeline|research|thesis|risk-assessments|market-data|filing-history|filing-documents|model-input-evidence|sec-coverage|refresh-options|job-requests|reported-fundamentals|financial-statements|source-documents|consensus-estimates|estimate-momentum|execution-pace|expected-return-history|expected-return-attribution|temporal-alignment|forecast-accuracy|decision-evaluation|scores/(current|history)|rankings|model-outputs/(current|history)|model-migration-status|financial-models|canonical-financial-models)|financial-models/${id}(/sensitivity|/return-hurdle|/contract|/revisions(/${id})?)?|canonical-financial-models/${id}(/contract(/(preview|import))?|/revisions/${id})?|listings/${id}/(market-data|corporate-actions)|fx-observations|portfolios/${id}/(earnings-inbox|decisions|overview|gain-history|risk-assessments|ledger/anchor|ledger/listings|ledger/ownership|ledger/candidates(?:/${id}(?:/publication-preview)?)?))$`,
+  `^(portfolios/${id}/market-refresh|portfolios/${id}/earnings-inbox/drafts|attention|candidate-pipeline|research-queue|research-queue/history|research-triggers|research-agent-operations/events|market-data/status|market-data/bootstrap-scope|market-data/historical-bootstrap|recurring-operations/status|operations/job-requests|operations/job-requests/${id}|universe|universe/score-summary|universe/ranking-summary|universe/execution-pace-summary|universe/market-summary|universe/estimate-momentum-summary|universe/model-output-summary|score-definitions|ranking-definitions|ranking-runs|ranking-runs/${id}|execution-pace-runs|execution-pace-runs/${id}|reported-fundamental-definitions|company-metric-definitions|model-revision-proposals|model-revision-proposals/${id}|company-observation-proposals|company-observation-proposals/${id}|google-sheets-sync/(status|runs|candidates|candidates/${id})|google-sheets-risk-sync/(status|runs|candidates|candidates/${id})|google-sheets-research-sync/(status|runs|candidates|candidates/${id})|portfolios|research-revisions|investment-thesis-revisions|companies/${id}|companies/${id}/(agent-context|metric-observations|candidate-pipeline|research|thesis|risk-assessments|market-data|filing-history|filing-documents|model-input-evidence|sec-coverage|refresh-options|job-requests|reported-fundamentals|financial-statements|source-documents|consensus-estimates|estimate-momentum|execution-pace|expected-return-history|expected-return-attribution|temporal-alignment|forecast-accuracy|decision-evaluation|scores/(current|history)|rankings|model-outputs/(current|history)|model-migration-status|financial-models|canonical-financial-models)|financial-models/${id}(/sensitivity|/return-hurdle|/contract|/revisions(/${id})?)?|canonical-financial-models/${id}(/contract(/(preview|import))?|/revisions/${id})?|listings/${id}/(market-data|corporate-actions)|fx-observations|portfolios/${id}/(earnings-inbox|decisions|overview|gain-history|risk-assessments|ledger/anchor|ledger/listings|ledger/ownership|ledger/candidates(?:/${id}(?:/publication-preview)?)?))$`,
 );
 const earningsBatchPath = new RegExp(
   `^portfolios/${id}/earnings-inbox/(preview|publish)$`,
@@ -596,7 +598,11 @@ function validWrite(path: string, data: unknown): boolean {
   return isEvent(data);
 }
 
-function validRead(path: string, data: unknown): boolean {
+function validRead(
+  path: string,
+  data: unknown,
+  search: URLSearchParams,
+): boolean {
   if (executionReviewPath.test(path))
     return isScopedExecutionReview(path, data);
   if (investorAgentPath.test(path)) return isScopedAgentHistory(path, data);
@@ -773,6 +779,20 @@ function validRead(path: string, data: unknown): boolean {
   if (path === "universe") return isUniverse(data);
   if (path === "reported-fundamental-definitions")
     return isReportedFundamentalDefinitions(data);
+  if (path === "company-metric-definitions")
+    return (
+      isCompanyMetricDefinitionList(data) &&
+      data.every(
+        (row) =>
+          row.company_id === null ||
+          row.company_id === search.get("company_id")?.toLowerCase(),
+      )
+    );
+  if (path.startsWith("companies/") && path.endsWith("/metric-observations"))
+    return (
+      isCompanyMetricActualList(data) &&
+      data.every((row) => row.company_id === path.split("/")[1].toLowerCase())
+    );
   if (path.startsWith("companies/") && path.endsWith("/reported-fundamentals"))
     return isCompanyReportedFundamentals(data);
   if (path.startsWith("companies/") && path.endsWith("/refresh-options"))
@@ -936,6 +956,23 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid API configuration");
     const search = new URL(request.url).searchParams;
+    if (joined === "company-metric-definitions") {
+      const companyId = search.get("company_id");
+      if (
+        search.size !== 1 ||
+        !companyId ||
+        !new RegExp(`^${id}$`).test(companyId)
+      )
+        return Response.json(
+          { detail: "An exact company ID is required." },
+          { status: 400, headers },
+        );
+      url.searchParams.set("company_id", companyId);
+    }
+    if (joined.endsWith("/metric-observations")) {
+      const limit = search.get("limit");
+      if (limit !== null) url.searchParams.set("limit", limit);
+    }
     if (portfolioRiskPath.test(joined) && search.size) {
       const window = search.get("window");
       if (search.size !== 1 || !riskWindows.some((value) => value === window))
@@ -1845,7 +1882,7 @@ async function proxy(request: Request, path: string[]) {
               data.question === submitted.question.trim())
       : request.method === "POST"
         ? validWrite(joined, data)
-        : validRead(joined, data);
+        : validRead(joined, data, url.searchParams);
     if (
       !valid ||
       (executionReviewPath.test(joined) &&

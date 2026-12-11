@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type {
-  CompanyAgentContext,
+  CompanyMetricActual,
+  CompanyMetricDefinition,
   ModelInputEvidence,
 } from "@/lib/domain-contracts";
 import { CompanyBusinessMix } from "./company-business-mix";
@@ -11,14 +12,17 @@ import { canonicalBusinessMix } from "./company-business-mix-observations";
 
 const observations = vi.hoisted(() => ({
   data: [] as ModelInputEvidence[],
-  context: {} as Parameters<typeof canonicalBusinessMix>[0],
+  definitions: [] as CompanyMetricDefinition[],
+  actuals: [] as CompanyMetricActual[],
 }));
 
 vi.mock("@/hooks/use-research", () => ({
   useResearch: (path: string) => ({
-    data: path.endsWith("agent-context")
-      ? observations.context
-      : observations.data,
+    data: path.startsWith("company-metric-definitions")
+      ? observations.definitions
+      : path.includes("/metric-observations?")
+        ? observations.actuals
+        : observations.data,
     retry: () => {},
   }),
 }));
@@ -231,7 +235,7 @@ it("uses the same renderer for ASML and Adyen while keeping disclosures company-
 });
 
 it("renders accepted structured company data without an issuer catalog entry", () => {
-  const definition: CompanyAgentContext["metric_definitions"][number] = {
+  const definition: CompanyMetricDefinition = {
     id: "metric",
     company_id: "OTHER",
     metric_id: "issuer.reported_revenue",
@@ -255,7 +259,7 @@ it("renders accepted structured company data without an issuer catalog entry", (
     created_at: "2026-03-05T00:00:00Z",
     deprecated_at: null,
   };
-  const total: CompanyAgentContext["metric_observations"][number] = {
+  const total: CompanyMetricActual = {
     id: "total",
     company_id: "OTHER",
     external_observation_id: "external-total",
@@ -289,19 +293,9 @@ it("renders accepted structured company data without an issuer catalog entry", (
     scope_json: { geography: "North America" },
     value: "250",
   };
-  const context = {
-    company: {
-      id: "OTHER",
-      is_demo: false,
-      lifecycle: null,
-      lifecycle_event_id: null,
-      name: "Other issuer",
-      created_at: "2026-01-01T00:00:00Z",
-    },
-    metric_definitions: [definition],
-    metric_observations: [total, segment],
-  };
-  expect(canonicalBusinessMix(context, "OTHER")).toMatchObject([
+  const definitions = [definition];
+  const actuals = [total, segment];
+  expect(canonicalBusinessMix(definitions, actuals, "OTHER")).toMatchObject([
     {
       amountUnit: "USD m",
       periods: [{ total: 500, slices: [{ amount: 250, share: 50 }] }],
@@ -309,30 +303,67 @@ it("renders accepted structured company data without an issuer catalog entry", (
   ]);
   expect(
     canonicalBusinessMix(
-      {
-        ...context,
-        metric_observations: [{ ...total, currency: "EUR" }, segment],
-      },
+      definitions,
+      [{ ...total, currency: "EUR" }, segment],
       "OTHER",
     ),
   ).toEqual([]);
   expect(
     canonicalBusinessMix(
-      {
-        ...context,
-        metric_observations: [
-          total,
-          { ...segment, scope_json: { customer: "A" } },
-        ],
-      },
+      definitions,
+      [total, { ...segment, scope_json: { customer: "A" } }],
       "OTHER",
     ),
   ).toEqual([]);
-  expect(canonicalBusinessMix(context, "ASML")).toEqual([]);
+  expect(canonicalBusinessMix(definitions, actuals, "ASML")).toEqual([]);
 
-  observations.context = context;
+  observations.definitions = definitions;
+  observations.actuals = [
+    ...Array.from({ length: 140 }, (_, i) => ({
+      ...segment,
+      id: `other-metric-${i}`,
+      metric_definition_id: "another-metric",
+    })),
+    ...actuals,
+  ];
   const html = renderMix("OTHER");
   expect(html).toContain("Reported revenue by geography");
   expect(html).toContain("North America");
   expect(html).toContain("50%");
+
+  const shareDefinition: CompanyMetricDefinition = {
+    ...definition,
+    display_name: "Sales share by end market",
+    value_kind: "PERCENT",
+    canonical_unit: "%",
+    canonical_scale: "1",
+    currency_policy: "NONE",
+    aggregation_semantics: "NON_ADDITIVE",
+    scope_dimensions: ["end_market", "segment"],
+  };
+  const market = {
+    ...segment,
+    value: "62",
+    unit: "%",
+    scale: "1",
+    currency: null,
+    scope_json: { end_market: "Automotive" },
+  };
+  const scopedMarket = {
+    ...market,
+    value: "80",
+    scope_json: { end_market: "Aerospace", segment: "Composites" },
+  };
+  expect(
+    canonicalBusinessMix([shareDefinition], [market, scopedMarket], "OTHER"),
+  ).toMatchObject([
+    {
+      title: "Sales share by end market",
+      periods: [{ slices: [{ label: "Automotive", share: 62 }] }],
+    },
+    {
+      title: "Sales share by end market · Composites",
+      periods: [{ slices: [{ label: "Aerospace", share: 80 }] }],
+    },
+  ]);
 });

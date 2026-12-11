@@ -33,6 +33,33 @@ const history = {
   ],
 };
 
+it("reads company-scoped metric definitions and observation history", async () => {
+  const fetch = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(Response.json([])));
+  vi.stubGlobal("fetch", fetch);
+  const definitions =
+    "http://localhost/api/research/company-metric-definitions";
+  const observations = `http://localhost/api/research/companies/${id}/metric-observations`;
+  const definitionPath = context(["company-metric-definitions"]);
+  const observationPath = context(["companies", id, "metric-observations"]);
+  expect((await GET(new Request(definitions), definitionPath)).status).toBe(
+    400,
+  );
+  expect(
+    (await GET(new Request(`${definitions}?company_id=${id}`), definitionPath))
+      .status,
+  ).toBe(200);
+  expect(
+    (await GET(new Request(`${observations}?limit=1000`), observationPath))
+      .status,
+  ).toBe(200);
+  expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+    `http://127.0.0.1:8000/v1/company-metric-definitions?company_id=${id}`,
+    `http://127.0.0.1:8000/v1/companies/${id}/metric-observations?limit=1000`,
+  ]);
+});
+
 it("queues the selected portfolio refresh and rejects a mismatched receipt", async () => {
   const timestamp = "2026-12-08T10:00:00Z";
   const path = ["portfolios", id, "market-refresh"];

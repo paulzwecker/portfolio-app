@@ -11,9 +11,10 @@ retain distinct source definitions. Business Mix uses a shared chart and
 period table with disclosed denominators and period-specific sources.
 ASML retains annual customer-facility geography and quarterly system sales
 mix. Adyen adds merchant billing regions and commercial pillars from its
-issuer disclosures. New reviewed, scoped metrics with a matching disclosed
-total use the same Business Mix view. Verify both companies against production
-after release.
+issuer disclosures. The shared view reads accepted definitions and scoped
+observations separately from the compact agent summary. It uses disclosed
+totals for amounts and preserves published percentages in their reported
+scope. Verify the Syensqo breakdowns and the ASML and Adyen views after release.
 
 Thesis & risks puts risks and thesis breakers first among the accepted claims.
 A row opens one evidence inspector, with the thesis record and assessment
