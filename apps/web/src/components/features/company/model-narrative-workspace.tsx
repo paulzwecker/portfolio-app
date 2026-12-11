@@ -28,6 +28,16 @@ import {
   type ModelScope,
 } from "./earnings-expectations/capture-form";
 import { ModelNarrativeForm } from "./model-narrative-form";
+import {
+  dcfAssumptionLabels,
+  type DcfAssumption,
+} from "./model-evidence-review-link";
+
+type AssumptionHref = (
+  scenario: DcfAssumption["scenario"],
+  year: number,
+  field: DcfAssumption["field"],
+) => string | null;
 import { ModelNarrativeProposal } from "./model-narrative-proposal";
 
 function ConditionSources({
@@ -96,11 +106,15 @@ function ConditionCard({
   stream,
   review,
   openAssumptions,
+  acceptedRevision,
+  assumptionHref,
 }: {
   row: NarrativeCondition;
   stream: InvestmentThesisStream;
   review: () => void;
   openAssumptions: () => void;
+  acceptedRevision: string | null;
+  assumptionHref?: AssumptionHref;
 }) {
   const revision = stream.current_revision;
   const anchor = modelConditionAnchor(revision.id);
@@ -111,6 +125,13 @@ function ConditionCard({
   }, [anchor]);
   const claim = revision.claims.find((c) => c.claim_key === row.claim_key);
   if (!claim) return null;
+  const { scenario, field, forecast_year: year } = row;
+  const inputHref =
+    row.current_value !== null &&
+    (scenario === "BEAR" || scenario === "BASE" || scenario === "BULL") &&
+    Object.hasOwn(dcfAssumptionLabels, field)
+      ? assumptionHref?.(scenario, year, field as DcfAssumption["field"])
+      : null;
   const figures = [
     { label: "When reviewed", value: row.bound_value },
     { label: "Current assumption", value: row.current_value },
@@ -140,10 +161,16 @@ function ConditionCard({
         </span>
       </div>
       <h4 className="break-words text-base font-semibold">{claim.statement}</h4>
+      <p className="break-words text-sm leading-6">{revision.rationale}</p>
       <div className="rounded-lg bg-muted/40 p-3">
         <p className="text-sm font-medium">
           {row.label} · {row.scenario} · {yearLabel(row.forecast_year)}
         </p>
+        {row.model_revision_id !== acceptedRevision && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Reviewed against an earlier model revision
+          </p>
+        )}
         <dl className="mt-2 grid grid-cols-2 gap-3">
           {figures.map(({ label, value }) => (
             <div key={label} className="min-w-0">
@@ -158,16 +185,15 @@ function ConditionCard({
         </dl>
       </div>
       {claim.uncertainty && (
-        <p className="break-words text-sm">
-          <strong>Revisit if </strong>
-          {claim.uncertainty}
-        </p>
+        <div className="break-words text-sm">
+          <p className="font-semibold">Review trigger</p>
+          <p className="mt-1">{claim.uncertainty}</p>
+        </div>
       )}
       <details className="border-t pt-2 text-sm">
         <summary className="cursor-pointer font-semibold">
           Evidence and history
         </summary>
-        <p className="mt-2 break-words">{revision.rationale}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           Last reviewed {dateTime(revision.observed_at)} · Revision{" "}
           {revision.revision_number}
@@ -206,9 +232,15 @@ function ConditionCard({
         <Button size="sm" variant="outline" onClick={review}>
           Review condition
         </Button>
-        <Button size="sm" variant="ghost" onClick={openAssumptions}>
-          Open assumptions
-        </Button>
+        {inputHref ? (
+          <Button size="sm" variant="ghost" asChild>
+            <Link href={inputHref}>Test current assumption</Link>
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={openAssumptions}>
+            Open assumptions
+          </Button>
+        )}
       </div>
     </article>
   );
@@ -290,10 +322,12 @@ export function ModelNarrativeWorkspace({
   scope,
   openAssumptions,
   openValuation,
+  assumptionHref,
 }: {
   scope: ModelScope;
   openAssumptions: () => void;
   openValuation: () => void;
+  assumptionHref?: AssumptionHref;
 }) {
   const binding = useResearch(
     `financial-models/${scope.modelId}/narrative`,
@@ -444,6 +478,8 @@ export function ModelNarrativeWorkspace({
               row={row}
               stream={stream}
               openAssumptions={openAssumptions}
+              acceptedRevision={model.revision_id}
+              assumptionHref={assumptionHref}
               review={() => {
                 setMessage("");
                 setEdit(row.stream_key);

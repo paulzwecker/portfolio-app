@@ -69,6 +69,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       "evidenceRevision",
       "reviewActual",
       "reviewRevision",
+      "assumptionFrom",
       "assumptionRevision",
       "assumptionScenario",
       "assumptionYear",

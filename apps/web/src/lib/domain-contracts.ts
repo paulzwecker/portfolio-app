@@ -4098,7 +4098,7 @@ function isFinancialModelEvidenceReference(v: unknown): boolean {
   );
 }
 
-function isFinancialModelEvidenceRead(
+export function isFinancialModelEvidenceRead(
   v: unknown,
 ): v is FinancialModelEvidenceRead {
   return (

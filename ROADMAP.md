@@ -46,6 +46,12 @@ return and scenario range in one panel. Selecting a scenario shows its inputs
 in place and opens exact Year 1 revenue growth in What-if where supported.
 The range uses the price captured at acceptance.
 
+Valuation Narrative shows the accepted revision's rationale and evidence
+beside its native DCF opening figures and scenario paths. Review conditions
+keep their original input values and link to the current exact-input
+What-if. Release verification includes desktop and mobile paths from
+the valuation to reasoning, review conditions and market expectations.
+
 [Held issuer research coverage](docs/company-research-coverage.md) uses a
 read-only inventory to distinguish filings and statements, reviewed KPI
 actuals, and revision-bound research evidence. Use the existing issuer and

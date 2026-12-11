@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { MarketExpectations } from "../investor-agents/market-expectations";
 import { ModelNarrativeWorkspace } from "./model-narrative-workspace";
+import { DcfModelReasoning } from "./dcf-model-reasoning";
+import { ModelRevisionReasoning } from "./model-revision-reasoning";
 import { SelectedModelEvidence } from "./selected-model-evidence";
 import { EarningsExpectations } from "./earnings-expectations/workspace";
 import { AcceptedModelProjections } from "@/components/features/modeling/accepted-model-projections";
@@ -32,6 +34,7 @@ import {
   evidenceReturnHref,
   evidenceReviewFromSearch,
   modelAssumptionWhatIfHref,
+  modelNarrativeReturnHref,
   type DcfAssumption,
 } from "./model-evidence-review-link";
 import {
@@ -290,7 +293,7 @@ export function ValuationSummary({
             variant="outline"
             onClick={onOpenNarrative}
           >
-            What supports this valuation?
+            Read model reasoning
           </Button>
         )}
       </CardContent>
@@ -529,6 +532,7 @@ export function CompanyValuationWorkspace({
     section === "what-if" ? assumptionFromSearch(query) : null;
   const assumptionRequested =
     section === "what-if" && Boolean(query?.has("assumptionRevision"));
+  const reasoningReturnHref = modelNarrativeReturnHref(companyId, query);
   const evidenceRead = useResearch(
     `companies/${encodeURIComponent(companyId)}/model-input-evidence`,
     isModelInputEvidenceList,
@@ -626,6 +630,28 @@ export function CompanyValuationWorkspace({
     active?.method === "UFCF_DCF_10Y_FADE"
       ? dcfState.data?.find((model) => model.id === active.modelId)
       : undefined;
+  const detailedReasoningModel =
+    actualModel &&
+    active &&
+    actualModel.company_id === companyId &&
+    actualModel.valuation_listing.id === active.listingId &&
+    actualModel.current_revision_id === active.revisionId &&
+    actualModel.current_revision.id === active.revisionId &&
+    actualModel.current_revision.model_id === active.modelId
+      ? actualModel
+      : undefined;
+  const contextRevision =
+    contextState.data?.company.id === companyId &&
+    contextState.data.native_models.find(
+      (model) =>
+        model.model_id === active?.modelId &&
+        model.valuation_listing_id === active.listingId &&
+        model.model_type === active.method &&
+        model.accepted_revision.id === active.revisionId &&
+        model.accepted_revision.model_id === model.model_id,
+    )?.accepted_revision;
+  const reasoningRevision =
+    detailedReasoningModel?.current_revision || contextRevision;
   const exactAssumption =
     dcfModel &&
     linkedAssumption &&
@@ -635,19 +661,28 @@ export function CompanyValuationWorkspace({
   const portfolioDecisionHref = portfolioId
     ? `/portfolio/${encodeURIComponent(portfolioId)}/decisions?company=${encodeURIComponent(companyId)}`
     : undefined;
-  function scenarioInputHref(scenario: ScenarioName) {
+  function assumptionHref(
+    scenario: ScenarioName,
+    year: number,
+    field: DcfAssumption["field"],
+  ) {
     if (!dcfModel) return null;
     const assumption: DcfAssumption = {
       modelId: dcfModel.id,
       revisionId: dcfModel.current_revision_id,
       listingId: dcfModel.valuation_listing.id,
       scenario,
-      year: 1,
-      field: "revenue_growth",
+      year,
+      field,
     };
     return exactDcfAssumption(dcfModel, companyId, assumption) === null
       ? null
-      : modelAssumptionWhatIfHref(companyId, assumption, query);
+      : modelAssumptionWhatIfHref(
+          companyId,
+          assumption,
+          query,
+          section === "narrative" ? "narrative" : undefined,
+        );
   }
   const relevantModelsAvailable =
     method === "UFCF_DCF_10Y_FADE"
@@ -717,6 +752,7 @@ export function CompanyValuationWorkspace({
     }
     if (sectionId !== "what-if" || modelKey !== undefined) {
       for (const key of [
+        "assumptionFrom",
         "assumptionRevision",
         "assumptionScenario",
         "assumptionYear",
@@ -925,7 +961,9 @@ export function CompanyValuationWorkspace({
               <ValuationSummary
                 descriptor={active}
                 onOpenNarrative={openNarrative}
-                inputHref={scenarioInputHref}
+                inputHref={(scenario) =>
+                  assumptionHref(scenario, 1, "revenue_growth")
+                }
               />
             ) : (
               <EmptyState
@@ -974,17 +1012,46 @@ export function CompanyValuationWorkspace({
             active.modelId &&
             active.listingId &&
             active.revisionId ? (
-              <ModelNarrativeWorkspace
-                key={active.key + active.revisionId}
-                scope={{
-                  companyId,
-                  modelId: active.modelId,
-                  listingId: active.listingId,
-                  revisionId: active.revisionId,
-                }}
-                openAssumptions={() => updateDesk("assumptions")}
-                openValuation={() => updateDesk("overview")}
-              />
+              <div key={active.key + active.revisionId} className="space-y-5">
+                {reasoningRevision && (
+                  <ModelRevisionReasoning
+                    revision={reasoningRevision}
+                    listing={
+                      active.venue && active.ticker
+                        ? `${active.venue}:${active.ticker}`
+                        : "Selected listing"
+                    }
+                    openMarketExpectations={
+                      active.method === "UFCF_DCF_10Y_FADE" ||
+                      active.method === "OWNER_CASH_FLOW_10Y"
+                        ? () => updateDesk("market-expectations")
+                        : undefined
+                    }
+                    openReviews={() => updateDesk("reviews")}
+                    openWhatIf={
+                      dcfModel ? () => updateDesk("what-if") : undefined
+                    }
+                  >
+                    {dcfModel && detailedReasoningModel === dcfModel && (
+                      <DcfModelReasoning
+                        model={dcfModel}
+                        assumptionHref={assumptionHref}
+                      />
+                    )}
+                  </ModelRevisionReasoning>
+                )}
+                <ModelNarrativeWorkspace
+                  scope={{
+                    companyId,
+                    modelId: active.modelId,
+                    listingId: active.listingId,
+                    revisionId: active.revisionId,
+                  }}
+                  openAssumptions={() => updateDesk("assumptions")}
+                  openValuation={() => updateDesk("overview")}
+                  assumptionHref={assumptionHref}
+                />
+              </div>
             ) : (
               <EmptyState
                 title="Select an accepted model"
@@ -1161,12 +1228,23 @@ export function CompanyValuationWorkspace({
                   ) : (
                     <EmptyState
                       title="Accepted input unavailable"
-                      description="The linked listing, scenario, year or accepted model revision could not be verified. Reopen Financials to select a current model input."
+                      description={
+                        reasoningReturnHref
+                          ? "The linked input could not be verified for the accepted model. Reopen Narrative to select a current input."
+                          : "The linked listing, scenario, year or accepted model revision could not be verified. Reopen Financials to select a current model input."
+                      }
                     />
                   )}
                   <div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
-                    <Link href={evidenceReturnHref(companyId, query)}>
-                      Back to Financials
+                    <Link
+                      href={
+                        reasoningReturnHref ??
+                        evidenceReturnHref(companyId, query)
+                      }
+                    >
+                      {reasoningReturnHref
+                        ? "Back to model reasoning"
+                        : "Back to Financials"}
                     </Link>
                     {portfolioDecisionHref && (
                       <Link href={portfolioDecisionHref}>
@@ -1183,7 +1261,7 @@ export function CompanyValuationWorkspace({
               active.method &&
               active.method !== "SOURCE_SCENARIO_V1" ? (
                 <ReturnHurdleExplorer
-                  key={active.key + active.revisionId}
+                  key={`return:${active.key}:${active.revisionId}`}
                   companyId={companyId}
                   modelId={active.modelId}
                   revisionId={active.revisionId}
@@ -1208,7 +1286,7 @@ export function CompanyValuationWorkspace({
                 active.modelId &&
                 active.revisionId && (
                   <DcfSensitivityPanel
-                    key={active.key + active.revisionId}
+                    key={`sensitivity:${active.key}:${active.revisionId}`}
                     modelId={active.modelId}
                     revisionId={active.revisionId}
                   />

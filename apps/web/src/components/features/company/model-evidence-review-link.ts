@@ -91,13 +91,29 @@ export function modelAssumptionWhatIfHref(
   companyId: string,
   assumption: DcfAssumption,
   search?: Search,
+  from?: "narrative",
 ) {
   const url = valuationHref(companyId, search, assumption);
   url.searchParams.set("desk", "what-if");
+  if (from) url.searchParams.set("assumptionFrom", from);
   url.searchParams.set("assumptionRevision", assumption.revisionId);
   url.searchParams.set("assumptionScenario", assumption.scenario);
   url.searchParams.set("assumptionYear", String(assumption.year));
   url.searchParams.set("assumptionField", assumption.field);
+  return url.pathname + url.search;
+}
+
+export function modelNarrativeReturnHref(companyId: string, search: Search) {
+  const modelId = search?.get("model");
+  const listingId = search?.get("listing");
+  if (
+    search?.get("assumptionFrom") !== "narrative" ||
+    !uuid(modelId) ||
+    !uuid(listingId)
+  )
+    return null;
+  const url = valuationHref(companyId, search, { modelId, listingId });
+  url.searchParams.set("desk", "narrative");
   return url.pathname + url.search;
 }
 
