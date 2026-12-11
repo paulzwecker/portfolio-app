@@ -35,8 +35,13 @@ after release.
 Valuation puts the accepted fair value, dated quote, upside, method-specific
 return and scenario range in one panel. Selecting a scenario shows its inputs
 in place and opens exact Year 1 revenue growth in What-if where supported.
-The range uses the price captured at acceptance. The next company views to
-simplify are Thesis & risks and ASML Business mix.
+The range uses the price captured at acceptance.
+
+[Held issuer research coverage](docs/company-research-coverage.md) uses a
+read-only inventory to distinguish filings and statements, reviewed KPI
+actuals, and revision-bound research evidence. Use the existing issuer and
+evidence collectors for the backfill and recurring review. Publication to
+canonical datasets retains the separate review workflow.
 
 The landing page at `/` connects the recorded Booking review to its public
 case note. A retrospective Microsoft filing replay uses the native UFCF engine
