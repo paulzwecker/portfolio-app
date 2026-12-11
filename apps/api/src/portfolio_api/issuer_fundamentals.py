@@ -192,11 +192,15 @@ def load_catalog(path: Path = CATALOG) -> tuple[Filing, ...]:
 def discover_index_filings(payload: bytes, year: int, tickers: set[str]) -> list[Filing]:
     """Create review candidates from published, checksum-bearing LEI matches."""
     index = json.loads(payload)
-    if not isinstance(index.get("data"), list) or not isinstance(index.get("included"), list):
+    if (
+        not isinstance(index, dict)
+        or not isinstance(index.get("data"), list)
+        or not isinstance(index.get("included"), list)
+    ):
         raise ValueError("Unexpected ESEF bulk index response")
     lei_to_ticker = {ISSUERS[ticker].lei: ticker for ticker in tickers}
     entities = {
-        row["id"]: lei_to_ticker.get(row.get("attributes", {}).get("identifier"))
+        row["id"]: row.get("attributes", {}).get("identifier")
         for row in index["included"]
         if row.get("type") == "entity"
     }
@@ -204,20 +208,26 @@ def discover_index_filings(payload: bytes, year: int, tickers: set[str]) -> list
     for row in index["data"]:
         attrs = row.get("attributes", {})
         entity = row.get("relationships", {}).get("entity", {}).get("data") or {}
-        ticker = entities.get(entity.get("id"))
+        lei = entities.get(entity.get("id"))
+        ticker = lei_to_ticker.get(lei) if isinstance(lei, str) else None
+        package_url = attrs.get("package_url")
+        report_url = attrs.get("report_url")
         if (
             not ticker
             or attrs.get("period_end") != f"{year}-12-31"
-            or attrs.get("filing_system") != "ESEF"
-            or attrs.get("language") != "en"
             or not attrs.get("published")
-            or not attrs.get("package_sha256")
-            or not isinstance(attrs.get("package_url"), str)
+            or not attrs.get("sha256")
+            or not isinstance(package_url, str)
         ):
             continue
-        url = attrs["package_url"]
-        if url.startswith("/"):
-            url = ESEF_INDEX + url
+        if package_url.startswith("/"):
+            package_url = ESEF_INDEX + package_url
+        package_path = urlsplit(package_url).path
+        if not package_path.startswith(f"/{lei}/{year}-12-31/ESEF/"):
+            continue
+        names = [package_path, urlsplit(report_url).path if isinstance(report_url, str) else ""]
+        if not any(re.search(r"-en\.(?:html?|xhtml|xbri|zip)$", name, re.I) for name in names):
+            continue
         candidates.append(
             Filing(
                 ticker=ticker,
@@ -225,8 +235,8 @@ def discover_index_filings(payload: bytes, year: int, tickers: set[str]) -> list
                 period="FY",
                 kind="ESEF",
                 published_on=date.fromisoformat(attrs["published"]),
-                url=url,
-                sha256=attrs["package_sha256"],
+                url=package_url,
+                sha256=attrs["sha256"],
                 package_from_index=True,
             )
         )

@@ -34,6 +34,11 @@ from portfolio_api.issuer_fundamentals import (
     discover_index_filings,
     prepare_filing,
 )
+from portfolio_api.production_migration_preflight import (
+    ISSUER_STATEMENT_RELEASE,
+    _check_issuer_statement_periods,
+    migration_required,
+)
 
 RETRIEVED = datetime(2026, 9, 1, tzinfo=UTC)
 LEI = ISSUERS["ADYEN"].lei
@@ -161,15 +166,19 @@ def test_esef_bulk_index_uses_published_english_lei_packages() -> None:
     }
     attrs = {
         "period_end": "2025-12-31",
-        "filing_system": "ESEF",
-        "language": "en",
         "published": "2026-03-05",
-        "package_sha256": "a" * 64,
-        "package_url": f"/{LEI}/2025-12-31/ESEF/NL/0/report.zip",
+        "sha256": "a" * 64,
+        "package_url": f"/{LEI}/2025-12-31/ESEF/NL/0/report.xbri",
+        "report_url": f"/{LEI}/2025-12-31/ESEF/NL/0/reports/report-en.xhtml",
     }
     data = [
         {"relationships": {"entity": {"data": {"id": entity}}}, "attributes": attrs | overrides}
-        for entity, overrides in (("42", {}), ("43", {}), ("42", {"published": None}))
+        for entity, overrides in (
+            ("42", {}),
+            ("43", {}),
+            ("42", {"published": None}),
+            ("42", {"report_url": "/reports/report-nl.xhtml"}),
+        )
     ]
     index["data"] = data
     entries = discover_index_filings(json.dumps(index).encode(), 2025, {"ADYEN", "SYENS"})
@@ -183,6 +192,9 @@ def test_filing_import_is_idempotent_and_half_year_appears_in_financials(
     postgres_engine: Engine,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    with postgres_engine.connect() as connection:
+        _check_issuer_statement_periods(connection)
+    assert migration_required({"cb219bd7a6e4"}, {"59a2c6e7d840"}, release=ISSUER_STATEMENT_RELEASE)
     company_id, security_id = uuid4(), uuid4()
     annual, interim = _annual_zip(), _mock_pdf(monkeypatch)
     prepared = [

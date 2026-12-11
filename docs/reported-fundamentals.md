@@ -127,8 +127,9 @@ main. Run it without a digest for the live preview, review the filing keys
 and digest, then replay with that digest for authorized publication. The
 digest binds the exact company scope, evidence, database target, normalizer
 and Alembic head. The import appends within one transaction and recognizes
-exact replays. Apply migration `59a2c6e7d840` on the selected database before
-publication.
+exact replays. The **Reviewed half-year Financials migration** workflow applies revision
+`59a2c6e7d840` after verifying the exact production target, prior head and a
+fresh recovery branch. Publish after the schema attestation and app deployment.
 
 ### SEC bootstrap
 

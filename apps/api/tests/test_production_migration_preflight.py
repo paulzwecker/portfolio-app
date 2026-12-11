@@ -446,6 +446,10 @@ def test_migration_preflight_uses_only_readonly_target_guard(
             return_value={PRODUCTION_BASE_REVISION},
         ),
         patch(
+            "portfolio_api.production_migration_preflight.expected_heads",
+            return_value={RELEASE_HEAD},
+        ),
+        patch(
             "portfolio_api.production_migration_preflight._database_inventory",
             return_value=(
                 {
@@ -517,6 +521,10 @@ def test_migration_preflight_requires_recovery_when_application_data_exists(
             return_value={PRODUCTION_BASE_REVISION},
         ),
         patch(
+            "portfolio_api.production_migration_preflight.expected_heads",
+            return_value={RELEASE_HEAD},
+        ),
+        patch(
             "portfolio_api.production_migration_preflight._database_inventory",
             return_value=({"companies": 1}, "inventory-hash", 1),
         ),
@@ -551,6 +559,10 @@ def test_migration_preflight_requires_recovery_even_for_empty_baseline(
         patch(
             "portfolio_api.production_migration_preflight._current_heads",
             return_value={PRODUCTION_BASE_REVISION},
+        ),
+        patch(
+            "portfolio_api.production_migration_preflight.expected_heads",
+            return_value={RELEASE_HEAD},
         ),
         patch(
             "portfolio_api.production_migration_preflight._database_inventory",
@@ -764,14 +776,14 @@ def test_review_migration_preserves_populated_inventory_and_is_retryable(
     before, fingerprint, _ = _database_inventory(postgres_engine, schema=schema)
     assert before["companies"] == 1
     assert before.keys().isdisjoint(EMPTY_REVIEW_TABLES)
-    assert migration_required(_current_heads(postgres_engine), expected_heads())
+    assert migration_required(_current_heads(postgres_engine), {RELEASE_HEAD})
     with postgres_engine.connect() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, RELEASE_HEAD)
     after, _, _ = _database_inventory(postgres_engine, schema=schema)
     assert after == {**before, **EMPTY_REVIEW_TABLES}
     _verify_additive_inventory(after, fingerprint)
-    assert not migration_required(_current_heads(postgres_engine), expected_heads())
+    assert not migration_required(_current_heads(postgres_engine), {RELEASE_HEAD})
     with postgres_engine.begin() as connection:
         _check_earnings_triggers(connection)
         config.attributes["connection"] = connection
@@ -837,6 +849,6 @@ def test_downgrade_preserves_recorded_transaction_corrections(postgres_engine: E
     ):
         config.attributes["connection"] = connection
         command.downgrade(config, "e723f4c18b90")
-    assert _current_heads(postgres_engine) == {RELEASE_HEAD}
+    assert _current_heads(postgres_engine) == expected_heads()
     with postgres_engine.connect() as connection:
         assert connection.scalar(select(PortfolioTransactionCorrection.id)) == correction_id
