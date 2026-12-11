@@ -55,6 +55,12 @@ const model = {
   current_revision: {
     id: "accepted",
     model_id: "model",
+    outputs: {
+      bear_fv: "17.25",
+      base_fv: "27.50",
+      bull_fv: "37.75",
+      weighted_fv: "28.45",
+    },
     base: {
       base_revenue: "2.41",
       base_ebit_margin: "0.12",
@@ -91,6 +97,8 @@ describe("DCF model reasoning", () => {
     expect(html).toContain("-€700.00m");
     expect(html).toContain("120m");
     expect(html).toContain("60% scenario weight");
+    expect(html).toContain("€27.50");
+    expect(html).toContain("€28.45");
     expect(html).toContain(scenario.rationale);
     expect(html).toContain("€3.867bn");
     expect(html).toContain("€253.00m");
