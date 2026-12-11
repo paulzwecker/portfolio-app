@@ -244,13 +244,15 @@ test("valuation leads to the accepted explanation and the exact assumption behin
     ),
   ).toBe(true);
 
-  await reasoning
-    .getByRole("button", { name: "Compare with the market" })
-    .click();
+  await reasoning.getByRole("button", { name: "Market expectations" }).click();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("desk") === "market-expectations",
   );
   await page.getByRole("button", { name: "Narrative", exact: true }).click();
+  await reasoning.getByRole("link", { name: "Review conditions" }).click();
+  await expect(page).toHaveURL(
+    (url) => url.hash === "#model-review-conditions",
+  );
   const conditions = page.getByRole("region", { name: "Model narrative" });
   await expect(
     conditions.getByText("Retention would sustain recurring service sales."),
@@ -292,10 +294,10 @@ test("an accepted source scenario shows its recorded rationale and supported rev
   const reasoning = page.getByRole("region", { name: "Model reasoning" });
   await expect(reasoning.getByText(/Accepted revision 1/)).toBeVisible();
   await expect(
-    reasoning.getByRole("button", { name: "Review financial evidence" }),
+    reasoning.getByRole("button", { name: "Financial evidence" }),
   ).toBeVisible();
   await expect(
-    reasoning.getByRole("button", { name: "Compare with the market" }),
+    reasoning.getByRole("button", { name: "Market expectations" }),
   ).toHaveCount(0);
   await expect(
     reasoning.getByRole("region", { name: "DCF scenario forecast" }),

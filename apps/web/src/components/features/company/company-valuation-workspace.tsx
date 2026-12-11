@@ -1040,17 +1040,23 @@ export function CompanyValuationWorkspace({
                     )}
                   </ModelRevisionReasoning>
                 )}
-                <ModelNarrativeWorkspace
-                  scope={{
-                    companyId,
-                    modelId: active.modelId,
-                    listingId: active.listingId,
-                    revisionId: active.revisionId,
-                  }}
-                  openAssumptions={() => updateDesk("assumptions")}
-                  openValuation={() => updateDesk("overview")}
-                  assumptionHref={assumptionHref}
-                />
+                <div
+                  id="model-review-conditions"
+                  tabIndex={-1}
+                  className="scroll-mt-20"
+                >
+                  <ModelNarrativeWorkspace
+                    scope={{
+                      companyId,
+                      modelId: active.modelId,
+                      listingId: active.listingId,
+                      revisionId: active.revisionId,
+                    }}
+                    openAssumptions={() => updateDesk("assumptions")}
+                    openValuation={() => updateDesk("overview")}
+                    assumptionHref={assumptionHref}
+                  />
+                </div>
               </div>
             ) : (
               <EmptyState

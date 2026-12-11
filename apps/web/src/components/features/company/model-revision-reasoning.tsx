@@ -47,22 +47,40 @@ export function ModelRevisionReasoning({
         <p className="max-w-3xl whitespace-pre-line break-words text-sm leading-6">
           {rationale || "This revision has no recorded rationale."}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <Button
+            asChild
+            size="sm"
+            className="min-h-11 min-w-0 whitespace-normal leading-snug"
+          >
+            <a href="#model-review-conditions">Review conditions</a>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11 min-w-0 whitespace-normal leading-snug"
+            onClick={openReviews}
+          >
+            Financial evidence
+          </Button>
           {openMarketExpectations && (
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
+              className="min-h-11 min-w-0 whitespace-normal leading-snug"
               onClick={openMarketExpectations}
             >
-              Compare with the market
+              Market expectations
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={openReviews}>
-            Review financial evidence
-          </Button>
           {openWhatIf && (
-            <Button size="sm" variant="outline" onClick={openWhatIf}>
-              Test valuation sensitivity
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-11 min-w-0 whitespace-normal leading-snug"
+              onClick={openWhatIf}
+            >
+              Sensitivity
             </Button>
           )}
         </div>

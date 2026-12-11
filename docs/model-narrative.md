@@ -1,6 +1,6 @@
 # What has to be true for a model to hold?
 
-From an accepted valuation, choose **Read model reasoning** or open **Narrative**. The explanation starts with the accepted revision's rationale and recorded sources. A native DCF shows its opening figures, the selected scenario's rationale and operating forecast, and the inputs that govern the cash-flow tail. Numbers come from that model revision. Open **Compare with the market** to review market-implied assumptions or test a linked forecast input in **What-if**.
+From an accepted valuation, choose **Read model reasoning** or open **Narrative**. The explanation starts with the accepted revision's rationale and recorded sources. A native DCF shows its opening figures, the selected scenario's rationale and operating forecast, and the inputs that govern the cash-flow tail. Numbers come from that model revision. Open **Market expectations** to review market-implied assumptions or test a linked forecast input in **What-if**.
 
 Use one condition for one assumption you would reconsider if the evidence changed. Give the condition a falsifiable statement, choose the exact scenario and input, and cite the disclosure or other public evidence that led to the judgment. The link belongs to this model, including its listing, method and accepted revision. A condition reviewed on an earlier model revision shows its original reviewed value alongside the current input. Review the condition when new results, guidance or company updates affect its evidence.
 
