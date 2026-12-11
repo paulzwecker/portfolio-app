@@ -754,12 +754,26 @@ export function CompanyMetricWorkspace({
     quarterlyState.data.period_type === "QUARTERLY"
       ? quarterlyState.data
       : undefined;
+  const halfYearState = useResearch(
+    companyPath + "/financial-statements?period_type=HALF_YEAR&period_limit=16",
+    isCompanyFinancialStatements,
+    0,
+    !revision &&
+      (requestedCadence === "half-year" ||
+        annual?.reported_period_types?.includes("HALF_YEAR") === true),
+  );
+  const halfYear =
+    !revision &&
+    halfYearState.data?.company_id === companyId &&
+    halfYearState.data.period_type === "HALF_YEAR"
+      ? halfYearState.data
+      : undefined;
   const rows = (evidenceState.data ?? []).filter(
     (row) => !revision || row.revision_id === revision,
   );
   const groups = companyMetricCatalog(
     rows,
-    [annual, quarterly],
+    [annual, quarterly, halfYear],
     context,
     !revision,
   );
@@ -800,12 +814,18 @@ export function CompanyMetricWorkspace({
     metricCadences.find(([value]) => requestedCadence === value)?.[0] ??
     defaultCadence;
   const label = entry?.label ?? "Metric";
-  const statementState =
-    cadence === "annual"
-      ? annualState
-      : cadence === "quarterly"
-        ? quarterlyState
-        : null;
+  const statementState = {
+    annual: annualState,
+    quarterly: quarterlyState,
+    "half-year": halfYearState,
+    other: null,
+  }[cadence];
+  const cadenceStatements = {
+    annual,
+    quarterly,
+    "half-year": halfYear,
+    other: undefined,
+  }[cadence];
   const { data, controls: modelComparison } = useFiscalModelOverlay({
     companyId,
     listingId,
@@ -813,17 +833,9 @@ export function CompanyMetricWorkspace({
     revisionId: revision,
     metric,
     cadence,
-    data: companyMetricData(
-      metric,
-      cadence,
-      rows,
-      cadence === "annual"
-        ? annual
-        : cadence === "quarterly"
-          ? quarterly
-          : undefined,
-      { reportingCurrency },
-    ),
+    data: companyMetricData(metric, cadence, rows, cadenceStatements, {
+      reportingCurrency,
+    }),
     evidence: evidenceState.data ?? [],
   });
   const nativeDefinition =

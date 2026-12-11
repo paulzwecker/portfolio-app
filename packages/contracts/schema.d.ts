@@ -4686,9 +4686,11 @@ export interface components {
              * Period Type
              * @enum {string}
              */
-            period_type: "ANNUAL" | "QUARTERLY";
+            period_type: "ANNUAL" | "HALF_YEAR" | "QUARTERLY";
             /** Periods */
             periods: components["schemas"]["FinancialStatementColumnRead"][];
+            /** Reported Period Types */
+            reported_period_types?: ("ANNUAL" | "HALF_YEAR" | "QUARTERLY")[];
             /** Reported Periods */
             reported_periods: components["schemas"]["ReportedFundamentalPeriodRead"][];
             research: components["schemas"]["CompanyResearchRead"];
@@ -9118,7 +9120,7 @@ export interface components {
          * FundamentalPeriodType
          * @enum {string}
          */
-        FundamentalPeriodType: "ANNUAL" | "QUARTERLY" | "INSTANT";
+        FundamentalPeriodType: "ANNUAL" | "HALF_YEAR" | "QUARTERLY" | "INSTANT";
         /**
          * FundamentalRevisionContext
          * @enum {string}
@@ -19344,7 +19346,7 @@ export interface operations {
     get_company_financial_statements_v1_companies__company_id__financial_statements_get: {
         parameters: {
             query?: {
-                period_type?: "ANNUAL" | "QUARTERLY";
+                period_type?: "ANNUAL" | "HALF_YEAR" | "QUARTERLY";
                 period_limit?: number;
                 as_of?: string | null;
                 known_at?: string | null;

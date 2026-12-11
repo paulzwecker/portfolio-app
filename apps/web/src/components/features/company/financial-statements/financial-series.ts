@@ -1,4 +1,5 @@
 import type {
+  CompanyFinancialStatements,
   FinancialStatementCell,
   FinancialStatementColumn,
   FinancialStatementRow,
@@ -34,7 +35,7 @@ export function rowLabel(row: FinancialStatementRow) {
 export function financialSegments(
   row: FinancialStatementRow,
   columns: FinancialStatementColumn[],
-  periodType: "ANNUAL" | "QUARTERLY",
+  periodType: CompanyFinancialStatements["period_type"],
 ) {
   const segments: FinancialStatementCell[][] = [];
   let current: FinancialStatementCell[] = [];
@@ -57,7 +58,7 @@ export function financialSegments(
       ? (Date.parse(cell.period_end) - Date.parse(previous.period_end)) /
         86400000
       : 0;
-    if (days > (periodType === "ANNUAL" ? 400 : 120)) {
+    if (days > { ANNUAL: 400, HALF_YEAR: 210, QUARTERLY: 120 }[periodType]) {
       if (current.length) segments.push(current);
       current = [];
     }
@@ -77,7 +78,7 @@ export function financialSegments(
 export function indexedFinancialSegments(
   row: FinancialStatementRow,
   columns: FinancialStatementColumn[],
-  periodType: "ANNUAL" | "QUARTERLY",
+  periodType: CompanyFinancialStatements["period_type"],
 ) {
   const sourceSegments = financialSegments(row, columns, periodType);
   const first = sourceSegments.flat().find((cell) => cell.value !== null);

@@ -238,9 +238,12 @@ function canonicalStatementObservations(
   statements: CompanyFinancialStatements | undefined,
   evidence: CompanyMetricObservation[],
 ): CompanyMetricObservation[] {
-  if (!statements || (cadence !== "annual" && cadence !== "quarterly"))
-    return [];
-  const periodType = cadence === "annual" ? "ANNUAL" : "QUARTERLY";
+  if (!statements || cadence === "other") return [];
+  const periodType = {
+    annual: "ANNUAL",
+    quarterly: "QUARTERLY",
+    "half-year": "HALF_YEAR",
+  }[cadence];
   if (statements.period_type !== periodType) return [];
 
   const factById = new Map(
@@ -300,6 +303,7 @@ function canonicalStatementObservations(
                   {
                     "us-gaap": "Consolidated US GAAP",
                     "ifrs-full": "Consolidated IFRS",
+                    "issuer-ifrs-statement": "Consolidated IFRS",
                   } as Record<string, string>
                 )[fact.source_taxonomy] ?? fact.source_taxonomy,
                 // The normalized debt row admits separate borrowing concepts.
@@ -331,9 +335,15 @@ function canonicalStatementObservations(
             periodLabel: point.periodLabel,
             asOf: point.asOf ?? null,
             publisher:
-              point.source === "sec_edgar"
-                ? "SEC Company Facts"
-                : (point.source ?? row.source_name),
+              (
+                {
+                  sec_edgar: "SEC Company Facts",
+                  esef: "ESEF annual report",
+                  issuer_ifrs: "Issuer interim report",
+                } as Record<string, string>
+              )[point.source ?? ""] ??
+              point.source ??
+              row.source_name,
             basis,
             url: link,
             locator:

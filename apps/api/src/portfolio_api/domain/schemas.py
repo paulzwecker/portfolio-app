@@ -5364,9 +5364,13 @@ class FinancialStatementLimitationRead(Contract):
     reference_id: UUID | None = None
 
 
+FinancialStatementPeriodType = Literal["ANNUAL", "HALF_YEAR", "QUARTERLY"]
+
+
 class CompanyFinancialStatementsRead(Contract):
     company_id: UUID
-    period_type: Literal["ANNUAL", "QUARTERLY"]
+    period_type: FinancialStatementPeriodType
+    reported_period_types: list[FinancialStatementPeriodType] = Field(default_factory=list)
     as_of: date | None
     known_at: datetime | None
     periods: list[FinancialStatementColumnRead]

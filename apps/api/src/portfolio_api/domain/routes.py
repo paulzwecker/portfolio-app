@@ -1812,7 +1812,7 @@ def get_reported_fundamental_definitions() -> list[s.ReportedFundamentalDefiniti
 def get_company_financial_statements(
     company_id: UUID,
     db: Db,
-    period_type: Literal["ANNUAL", "QUARTERLY"] = "ANNUAL",
+    period_type: s.FinancialStatementPeriodType = "ANNUAL",
     period_limit: Annotated[int, Query(ge=1, le=40)] = 10,
     as_of: date | None = None,
     known_at: datetime | None = None,

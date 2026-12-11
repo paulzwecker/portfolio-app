@@ -276,7 +276,13 @@ export function statementGroups(
         label: row.label,
         unit: unitLabel(row),
         basis: "Financial statements",
-        cadence: data.period_type === "ANNUAL" ? "annual" : "quarterly",
+        cadence: (
+          {
+            ANNUAL: "annual",
+            HALF_YEAR: "half-year",
+            QUARTERLY: "quarterly",
+          } as const
+        )[data.period_type],
         series: [],
         sources: [],
         ambiguous: false,

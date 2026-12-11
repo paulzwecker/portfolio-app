@@ -222,6 +222,7 @@ class FundamentalStatement(StrEnum):
 
 class FundamentalPeriodType(StrEnum):
     ANNUAL = "ANNUAL"
+    HALF_YEAR = "HALF_YEAR"
     QUARTERLY = "QUARTERLY"
     INSTANT = "INSTANT"
 
@@ -3294,7 +3295,9 @@ class ReportedFundamentalObservation(Base):
             "statement IN ('INCOME_STATEMENT','BALANCE_SHEET','CASH_FLOW_STATEMENT')",
             name="statement",
         ),
-        CheckConstraint("period_type IN ('ANNUAL','QUARTERLY','INSTANT')", name="period_type"),
+        CheckConstraint(
+            "period_type IN ('ANNUAL','HALF_YEAR','QUARTERLY','INSTANT')", name="period_type"
+        ),
         CheckConstraint(
             "(period_type = 'INSTANT' AND period_start IS NULL) OR "
             "(period_type <> 'INSTANT' AND period_start IS NOT NULL "

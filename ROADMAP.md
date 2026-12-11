@@ -16,6 +16,12 @@ observations separately from the compact agent summary. It uses disclosed
 totals for amounts and preserves published percentages in their reported
 scope. Verify the Syensqo breakdowns and the ASML and Adyen views after release.
 
+European reported financials add reviewed ESEF packages and issuer interim
+statements to Company Financials. The initial catalog covers FY 2024 and
+FY 2025 for both issuers, Adyen through H1 2026, and Syensqo through Q3 2026.
+Verify Financials and replay on the selected database after the half-year
+schema release.
+
 Thesis & risks puts risks and thesis breakers first among the accepted claims.
 A row opens one evidence inspector, with the thesis record and assessment
 history available from their own actions. Model-linked conditions compare

@@ -28,6 +28,11 @@ export function FinancialStatementsTable({
   chartAvailable: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const cadence = {
+    ANNUAL: "year",
+    HALF_YEAR: "half-year",
+    QUARTERLY: "quarter",
+  }[data.period_type];
   return (
     <div>
       <p
@@ -47,8 +52,7 @@ export function FinancialStatementsTable({
       >
         <table className="w-full border-separate border-spacing-0 text-sm tabular-nums">
           <caption className="sr-only">
-            {data.period_type === "ANNUAL" ? "Annual" : "Quarterly"} financial
-            statements; metrics by fiscal period
+            Financial statements by {cadence}
           </caption>
           <thead className="sticky top-0 z-20">
             <tr>
@@ -70,9 +74,7 @@ export function FinancialStatementsTable({
                   <span className="mt-1 block text-[10px] font-normal text-muted-foreground">
                     {period.fiscal_year
                       ? period.period_end
-                      : data.period_type === "ANNUAL"
-                        ? "year ended"
-                        : "quarter ended"}
+                      : cadence + " ended"}
                     {period.is_forecast ? " · forecast" : ""}
                   </span>
                 </th>

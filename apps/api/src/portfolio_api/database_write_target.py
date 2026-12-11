@@ -92,6 +92,17 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == "issuer_reported_fundamentals":
+        if operation_kind != "ingestion":
+            raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
+        return {
+            "companies": frozenset({"SELECT"}),
+            "securities": frozenset({"SELECT"}),
+            "listings": frozenset({"SELECT"}),
+            "reported_fundamental_observations": frozenset({"SELECT", "INSERT"}),
+            "reported_fundamental_batches": frozenset({"SELECT", "INSERT"}),
+            "external_raw_payloads": frozenset({"INSERT"}),
+        }
     if operation == "parqet_activity_export_import":
         if operation_kind != "import":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected import.")
