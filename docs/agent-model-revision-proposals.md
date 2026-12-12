@@ -161,3 +161,21 @@ identity and historical preview from the API. A rejected proposal can have no
 preview. UFCF comparisons use the native weighted fair value per share and
 expected enterprise cash-flow IRR at the reviewed price. After a failed decision
 the panel reloads the saved status and requires a fresh preview for acceptance.
+
+## Workspace decisions and retries
+
+The earnings workspace opens the same reviewer endpoints as the company
+review. It binds the proposal to its portfolio, published assessment,
+conversation version, listing, model and base revision. Submitting a proposal
+does not approve it. A changed draft, a newer proposal, a recorded decision
+to retain assumptions or unavailable evidence prevents an outdated workspace
+proposal from being accepted. Reopen the current workspace and review a new
+proposal when the model has advanced. A price change that alters the comparison
+requires another explicit confirmation.
+
+Preview and decision requests lock the model before the candidate. A matching
+recalculation preserves the original preview timestamp. Retrying the same final
+decision with the same reviewer, note and acceptance fingerprint, where
+applicable, returns the recorded outcome. A different final decision, changed
+note or mismatched acceptance fingerprint returns HTTP 409. Read the stored
+receipt before retrying an interrupted submission.
