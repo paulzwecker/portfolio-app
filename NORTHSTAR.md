@@ -101,14 +101,14 @@ Der Aufwand wächst mit der Relevanz. Im Universum genügt ein begründetes Scre
 
 ## Wer übernimmt was?
 
-| Aufgabe | Erwartetes Ergebnis für den Investor |
-| --- | --- |
-| Koordination | Eine priorisierte Inbox mit Zuständigkeit, Frist, Arbeitsstand und Blockaden |
-| Datenpflege | Vergleichbare Zahlen mit Quelle, Definition, Zeitraum, Währung und Aktualität |
-| Research | Relevanz, Gegenargumente und überprüfbare Bedingungen der These |
-| Modellpflege | Begründeter Vorschlag mit Ausgangsrevision und berechneten Auswirkungen |
-| Portfolioanalyse | Einordnung von Rendite, Risiko, Gewicht und Alternativen unter demselben Mandat |
-| Unternehmenssuche | Begründete Kandidaten mit nächstem Prüfschritt und Wiedervorlage |
+| Aufgabe           | Erwartetes Ergebnis für den Investor                                            |
+| ----------------- | ------------------------------------------------------------------------------- |
+| Koordination      | Eine priorisierte Inbox mit Zuständigkeit, Frist, Arbeitsstand und Blockaden    |
+| Datenpflege       | Vergleichbare Zahlen mit Quelle, Definition, Zeitraum, Währung und Aktualität   |
+| Research          | Relevanz, Gegenargumente und überprüfbare Bedingungen der These                 |
+| Modellpflege      | Begründeter Vorschlag mit Ausgangsrevision und berechneten Auswirkungen         |
+| Portfolioanalyse  | Einordnung von Rendite, Risiko, Gewicht und Alternativen unter demselben Mandat |
+| Unternehmenssuche | Begründete Kandidaten mit nächstem Prüfschritt und Wiedervorlage                |
 
 Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-agent-operations.md) verteilen. Sheets bleibt Modellarbeitsbereich, die API validiert und berechnet, PostgreSQL hält die akzeptierten Revisionen. Der Investor kann die vollständige Prüfung in der App durchführen. Quellen, Modellversionen und Entscheidungsverlauf bleiben über alle Schritte verknüpft.
 
@@ -116,26 +116,26 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 
 **Bewertung vom 12. Dezember 2026 · Gesamtziel ca. 55–60 %.** Die Werte sind qualitative Einschätzungen aus der Bestandsaufnahme von Repository, Deployments und Produktionsdaten. Sie sind weder Testabdeckung noch ein rechnerischer Mittelwert. Die durchgängige Nutzung im Alltag wiegt besonders schwer. Ein vollständiger produktiver Browserdurchlauf stand noch aus.
 
-| Fähigkeit | Zielerreichung | Wesentliche verbleibende Lücke |
-| --- | ---: | --- |
-| Portfolioverwaltung & Performance | 90 % | Bestände, Buchungen und Stichtage laufend abgleichen |
-| Finanzmodellierung & Bewertung | 85 % | Erstmodelle und weitere Modelltypen im Review unterstützen |
-| Unternehmensanalyse & Visualisierung | 85 % | Vergleichbare Datentiefe über Unternehmen hinweg |
-| Datenbeschaffung & Aktualisierung | 65 % | Internationale Quellen und verlässliche Aktualitätsprüfung |
-| Research & Investmentthesen | 55 % | Überprüfbare Thesen mit Modellinputs verbinden |
-| Portfolioallokation & Handlungsempfehlungen | 60 % | Fehlende Ziele und erneute Prüfung nach Änderungen |
-| Zusammenarbeit zwischen Nutzer und Agents | 40 % | Rückfragen und überarbeitete Vorschläge im selben Vorgang |
-| Automatische Modellpflege | 30 % | Vom Ereignis bis zur geprüften Modelländerung |
-| Aktive Betreuung des Aktienuniversums | 25 % | Kandidaten, Erstmodelle und Wiedervorlagen |
-| Kontinuierlich arbeitende Agents | 20 % | Regelbetrieb mit überprüfbaren Ergebnissen und Ausfallanzeige |
+| Fähigkeit                                   | Zielerreichung | Wesentliche verbleibende Lücke                                |
+| ------------------------------------------- | -------------: | ------------------------------------------------------------- |
+| Portfolioverwaltung & Performance           |           90 % | Bestände, Buchungen und Stichtage laufend abgleichen          |
+| Finanzmodellierung & Bewertung              |           85 % | Erstmodelle und weitere Modelltypen im Review unterstützen    |
+| Unternehmensanalyse & Visualisierung        |           85 % | Vergleichbare Datentiefe über Unternehmen hinweg              |
+| Datenbeschaffung & Aktualisierung           |           65 % | Internationale Quellen und verlässliche Aktualitätsprüfung    |
+| Research & Investmentthesen                 |           55 % | Überprüfbare Thesen mit Modellinputs verbinden                |
+| Portfolioallokation & Handlungsempfehlungen |           60 % | Fehlende Ziele und erneute Prüfung nach Änderungen            |
+| Zusammenarbeit zwischen Nutzer und Agents   |           40 % | Rückfragen und überarbeitete Vorschläge im selben Vorgang     |
+| Automatische Modellpflege                   |           30 % | Vom Ereignis bis zur geprüften Modelländerung                 |
+| Aktive Betreuung des Aktienuniversums       |           25 % | Kandidaten, Erstmodelle und Wiedervorlagen                    |
+| Kontinuierlich arbeitende Agents            |           20 % | Regelbetrieb mit überprüfbaren Ergebnissen und Ausfallanzeige |
 
-| Perspektive | Fortschritt |
-| --- | ---: |
-| Technische Infrastruktur | 85 % |
-| Analytische Fähigkeiten | 80 % |
-| Tatsächlich verfügbare Daten | 65 % |
-| Agentengestützte Zusammenarbeit | 35 % |
-| Autonome laufende Betreuung | 20 % |
+| Perspektive                           |     Fortschritt |
+| ------------------------------------- | --------------: |
+| Technische Infrastruktur              |            85 % |
+| Analytische Fähigkeiten               |            80 % |
+| Tatsächlich verfügbare Daten          |            65 % |
+| Agentengestützte Zusammenarbeit       |            35 % |
+| Autonome laufende Betreuung           |            20 % |
 | **Gesamterreichung des Produktziels** | **ca. 55–60 %** |
 
 **Messbare Ausgangslage.** 21 von 21 gehaltenen Einzelaktien hatten Modelle und Scores, 17 ein über den Standardvertrag revidierbares Modell, 16 ein Zielgewicht und 7 eine eigene Research-Revision. Es gab eine akzeptierte Agenten-Modellrevision. In den vorgesehenen Tabellen waren keine Research-Agenten-Arbeitsereignisse oder Execution Reviews erfasst. Das begrenzt den Nachweis des Dauerbetriebs.

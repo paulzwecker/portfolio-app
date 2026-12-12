@@ -2,15 +2,15 @@
 
 ## Authority and maintenance
 
-| Information                              | Canonical owner                                       |
-| ---------------------------------------- | ----------------------------------------------------- |
-| Agent rules                              | [AGENTS.md](../AGENTS.md) and scoped API/web guidance |
-| Portfolio vision and progress            | [NORTHSTAR.md](../NORTHSTAR.md)                        |
-| Personal Universe platform vision        | [PRODUCT_VISION.md](PRODUCT_VISION.md)                |
-| Current work and verified status         | [ROADMAP.md](../ROADMAP.md)                           |
-| Financial/domain behavior                | Applicable reference below                            |
-| Operational procedures                   | Safety/runbooks below                                 |
-| Long results and past environments       | Dated history and reconciliation records              |
+| Information                        | Canonical owner                                       |
+| ---------------------------------- | ----------------------------------------------------- |
+| Agent rules                        | [AGENTS.md](../AGENTS.md) and scoped API/web guidance |
+| Portfolio vision and progress      | [NORTHSTAR.md](../NORTHSTAR.md)                       |
+| Personal Universe platform vision  | [PRODUCT_VISION.md](PRODUCT_VISION.md)                |
+| Current work and verified status   | [ROADMAP.md](../ROADMAP.md)                           |
+| Financial/domain behavior          | Applicable reference below                            |
+| Operational procedures             | Safety/runbooks below                                 |
+| Long results and past environments | Dated history and reconciliation records              |
 
 Read only the references needed for the task. Each PR updates its canonical
 reference and a short roadmap entry. Preserve long results in dated history when
