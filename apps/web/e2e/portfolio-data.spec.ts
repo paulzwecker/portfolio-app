@@ -140,7 +140,9 @@ test("Market history scope can be reviewed without starting work", async ({
     });
   });
   await page.goto("/operations");
-  await page.getByRole("button", { name: "Imports", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Historical imports", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Review historical data scope" }),
   ).toBeVisible();
@@ -375,7 +377,6 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     panel.getByText("Waiting for the retry cooldown.", { exact: false }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Requests", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();
@@ -383,7 +384,6 @@ test("Portfolio data investigation reaches Operations without writes", async ({
     path: testInfo.outputPath("operations-data-after.png"),
     scale: "css",
   });
-  await page.getByRole("button", { name: "Market runs", exact: true }).click();
   const inspect = panel.getByRole("button", { name: "Inspect FX refresh" });
   await inspect.click();
   const drawer = page.getByRole("dialog", { name: "FX refresh details" });
@@ -568,7 +568,9 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/operations");
-    await page.getByRole("button", { name: "Imports", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Historical imports", exact: true })
+      .click();
     const panel = page
       .locator("div")
       .filter({
@@ -820,7 +822,9 @@ test("Operations separates run evidence, coverage and manual requests", async ({
     .getByRole("navigation", { name: "Operations views" })
     .getByRole("button", { name: "Holdings" })
     .click();
-  await expect(page.getByText("T01", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("T01", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -876,7 +880,10 @@ test("Holdings explain recorded and missing evidence without scheduling a job", 
   });
   await expect(first).toHaveCount(1);
   await expect(
-    page.getByText("Close · 2026-10-14 Daily feed").first(),
+    page
+      .getByText("Close · 2026-10-14 Daily feed")
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   await first.click();
   const drawer = page.getByRole("dialog", { name: "Financials" });
@@ -893,6 +900,105 @@ test("Holdings explain recorded and missing evidence without scheduling a job", 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  expect(writes).toEqual([]);
+});
+
+test("Operations groups schedules, model agents and workbook delivery", async ({
+  page,
+}, testInfo) => {
+  const data = operationsFixture();
+  data.observed_at = iso;
+  data.jobs = [
+    {
+      job_name: "SHEETS_DISCOVERY",
+      cadence_seconds: 3600,
+      status: "NOT_RUN",
+      last_attempt_at: null,
+      last_successful_at: null,
+      next_attempt_at: null,
+      failure_code: null,
+      failure_message: null,
+      result: {},
+    },
+  ];
+  const { writes } = await installRoutes(page, data);
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/drafts",
+    (route) => route.fulfill({ json: [] }),
+  );
+  await page.route(
+    "**/api/research/portfolios/*/agents/execution-review",
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          enabled: true,
+          state: "NOT_RUN",
+          expected_session: "2026-10-16",
+          current: null,
+          result: null,
+          history: [],
+        },
+      }),
+  );
+  await page.route(
+    "**/api/research/portfolios/*/execution-challenges",
+    (route) =>
+      route.fulfill({
+        json: { items: [], enabled: false, acceptance_enabled: false },
+      }),
+  );
+  await page.route("**/api/research/operations/job-requests*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/operations");
+  const nav = page.getByRole("navigation", { name: "Operations views" });
+  await expect(nav.getByRole("button")).toHaveCount(4);
+  const capture = async (name: string) => {
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(name + ".png") });
+  };
+  await expect(
+    page.getByRole("button", { name: /^SEC filings NO DATA/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Sheet proposals")).toHaveCount(0);
+  await expect(
+    page.getByText("Manual · Issuer outlook").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Render · Mon–Fri 22:40 UTC").filter({ visible: true }),
+  ).toHaveCount(2);
+  await capture("pipelines");
+  await page.getByRole("button", { name: "View guidance by holding" }).click();
+  await expect(nav.getByRole("button", { name: "Holdings" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await nav.getByRole("button", { name: "Agents" }).click();
+  await expect(
+    page.getByText("0 pending drafts").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Sheet proposals NOT RUN/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Stock prices")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Workbook inboxes" }),
+  ).toBeVisible();
+  await capture("agents");
+  await nav.getByRole("button", { name: "Holdings" }).click();
+  await expect(
+    page.getByText("T01", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await capture("holdings");
+  await nav.getByRole("button", { name: "Service Connection" }).click();
+  await expect(
+    page.getByRole("region", { name: "Service connection" }),
+  ).toBeVisible();
   expect(writes).toEqual([]);
 });
 

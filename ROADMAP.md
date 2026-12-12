@@ -25,6 +25,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 [Nachweis für 1.1–1.3](docs/operations-booking-check.md) mit lesendem Produktionsabgleich und lokalem Wiederanlauf. Die Freigabe und die Kontrolle im laufenden Betrieb stehen aus.
 
+**Betriebsansicht · 12.12.2026** Die vier Ansichten in [Operations](docs/recurring-operations.md#operations-dashboard) bündeln Zeitpläne, Auslöser und Aufträge. Tabellen und Detailansichten wurden mit Testdaten auf Desktop und Mobilgeräten geprüft. Die Abnahme mit laufenden Diensten steht aus.
+
 **Abnahme:** Alle aktuell gehaltenen Positionen erscheinen genau einmal mit erklärbarem Datenstand. Fehlende Werte bleiben sichtbar. Ein Nutzer kann von einer Warnung zur Ursache gelangen. Der Vergleichsstand umfasst 21 Aktien und einen ETF.
 
 ## 2 · P0 · Booking vom Bericht bis zur Entscheidung
@@ -50,6 +52,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 - [ ] **3.2 Modelllücken schließen.** Für die vier Aktien mit ausschließlich quellenbasierten Szenariomodellen über einen geeigneten Revisionsweg entscheiden. Je Methode Vorschau und Rechenübereinstimmung prüfen. Methodenwechsel separat begründen und freigeben.
 - [ ] **3.3 Research vervollständigen.** Pro Aktie These, Gegenargument, widerlegbare Bedingung, Modellbezug und nächsten Prüftermin erfassen. In kleinen Gruppen arbeiten und die Abdeckung nach jeder Gruppe aktualisieren.
 - [ ] **3.4 Regelbetrieb nachweisen.** Aufträge, Wiederholungen, Fehler und begründete Abschlüsse im Activity Center sichtbar machen. An zwei aufeinanderfolgenden planmäßigen Läufen und einem Ausfalltest prüfen, dass kein Auftrag unbemerkt verloren geht.
+- [ ] **Agent-Builder für den späteren Ausbau.** Unter Operations soll `/agents` einen visuellen Editor für eigene Agenten öffnen. Nutzer verbinden Zeitplan oder Ereignis, Datenquellen, Modellauftrag und Ergebnis. Vor Aktivierung einen Testlauf prüfen. Ausführung und Fehler müssen in der Agents-Tabelle von `/operations` sichtbar sein. Modelländerungen bleiben freigabepflichtig.
 
 **Abnahme:** Jede aktuell gehaltene Einzelaktie hat eine überprüfbare These, ein revidierbares Modell und eine nachgewiesene Überwachung. Den ETF separat auf Preis-, Bestands- und Performanceabdeckung prüfen.
 

@@ -110,11 +110,14 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
   await page.goto("/operations#manual-refresh");
   await page.reload();
   const manual = page.getByRole("region", {
-    name: "Manual refresh",
+    name: "Recent requests",
     exact: true,
   });
   await expect(
-    manual.getByText("QUEUED", { exact: true }).first(),
+    manual
+      .getByText("QUEUED", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   await control(false);
   await expect
@@ -128,7 +131,12 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
       { timeout: 45000 },
     )
     .toMatch(/^(SUCCEEDED|PARTIAL)$/);
-  await expect(manual.getByText(/^(SUCCEEDED|PARTIAL)$/).first()).toBeVisible();
+  await expect(
+    manual
+      .getByText(/^(SUCCEEDED|PARTIAL)$/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   const initial = await read();
   expect(initial.counts.price_observations).toBe(
     before.expected.initial_prices,

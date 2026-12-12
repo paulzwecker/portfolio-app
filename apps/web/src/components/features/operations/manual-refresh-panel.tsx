@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PipelineTimeline } from "./pipeline-timeline";
+import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
+import { DetailDrawer } from "@/components/app/detail-drawer";
+import { agentSupport, PipelineTimeline } from "./pipeline-timeline";
 import { RefreshCw } from "lucide-react";
 import { JobStatus } from "@/components/app/job-status";
-import { RefreshAction } from "@/components/app/refresh-action";
-import { PageSection } from "@/components/app/page-section";
-import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   isOperationalJobRequest,
   isOperationalJobRequestList,
@@ -17,19 +15,6 @@ import {
   type OperationalJobRequest,
 } from "@/lib/domain-contracts";
 import { dateTime, statusLabel } from "@/lib/display";
-
-const refreshActions: { name: OperationalJobName; label: string }[] = [
-  { name: "MARKET_AND_FX", label: "Market prices and FX" },
-  { name: "SEC_FUNDAMENTALS", label: "SEC reported fundamentals" },
-  { name: "SEC_FILINGS", label: "SEC filing metadata" },
-  { name: "WORKBOOK_SYNC", label: "Stage portfolio workbook sync" },
-  { name: "SHEETS_DISCOVERY", label: "Sheets proposals and acknowledgments" },
-  { name: "RESEARCH_REFRESH", label: "Research triggers and queue" },
-  {
-    name: "DECISION_RECOMPUTE",
-    label: "Recompute rankings and Execution Pace",
-  },
-];
 
 const secJobs = ["SEC_FILINGS", "SEC_FUNDAMENTALS"] as const;
 
@@ -89,7 +74,8 @@ export function hasCompletedRefresh(
 
 export function ManualRefreshPanel({
   dashboard,
-  view = "Requests",
+  onHoldings,
+  view = "Pipelines",
   workerEnabled = true,
   manualRunnerEnabled = false,
   workbookSyncEnabled = false,
@@ -97,6 +83,7 @@ export function ManualRefreshPanel({
   workbookCredentialsAvailable = false,
 }: {
   dashboard?: RecurringOperationsStatus;
+  onHoldings?: () => void;
   view?: string;
   workerEnabled?: boolean;
   manualRunnerEnabled?: boolean;
@@ -104,6 +91,7 @@ export function ManualRefreshPanel({
   workbookSourceConfigured?: boolean;
   workbookCredentialsAvailable?: boolean;
 }) {
+  const [selected, setSelected] = useState<string>();
   const [requests, setRequests] = useState<OperationalJobRequest[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -290,36 +278,26 @@ export function ManualRefreshPanel({
     }
   };
 
-  const refreshAllRequest = cooldownByJob.get("REFRESH_ALL");
-  const refreshAllRunning = Boolean(
-    refreshAllRequest &&
-    ["QUEUED", "RUNNING"].includes(refreshAllRequest.status),
-  );
-  const refreshAllCooling = Boolean(
-    refreshAllRequest &&
-    Date.parse(refreshAllRequest.cooldown_until) > clockNow,
-  );
-  const refreshAllDisabledReason = refreshAllRunning
-    ? "Refresh All is already queued or running."
-    : refreshAllCooling && refreshAllRequest
-      ? `Available again after ${dateTime(refreshAllRequest.cooldown_until)}.`
-      : undefined;
-
+  const support = view === "Agents";
   const messages = (
     <>
-      {outcomes.map((outcome) => (
-        <p
-          key={outcome.id}
-          className={
-            "rounded-md border p-3 text-sm " +
-            (outcome.status === "SUCCEEDED" ? "text-positive" : "text-negative")
-          }
-          role={outcome.status === "SUCCEEDED" ? "status" : "alert"}
-        >
-          {statusLabel(outcome.job_name)} · {statusLabel(outcome.status)}{" "}
-          {outcome.error_message ?? outcome.error_code}
-        </p>
-      ))}
+      {outcomes
+        .filter((r) => agentSupport(r.job_name) === support)
+        .map((outcome) => (
+          <p
+            key={outcome.id}
+            className={
+              "rounded-md border p-3 text-sm " +
+              (outcome.status === "SUCCEEDED"
+                ? "text-positive"
+                : "text-negative")
+            }
+            role={outcome.status === "SUCCEEDED" ? "status" : "alert"}
+          >
+            {statusLabel(outcome.job_name)} · {statusLabel(outcome.status)}{" "}
+            {outcome.error_message ?? outcome.error_code}
+          </p>
+        ))}
       {notice && (
         <p role="status" className="rounded-md border p-3 text-sm">
           {notice}
@@ -343,232 +321,200 @@ export function ManualRefreshPanel({
       )}
     </>
   );
-  if (view === "Pipelines" && dashboard)
+
+  if (view !== "Pipelines" && view !== "Agents") return null;
+  const rows = requests.filter((r) => agentSupport(r.job_name) === support);
+  const detail = rows.find((r) => r.id === selected);
+  const enabled = workerEnabled || manualRunnerEnabled;
+  function action(
+    name: OperationalJobName,
+    label: string,
+    busy: boolean,
+    combined = false,
+  ) {
+    const last = cooldownByJob.get(name);
+    const pending =
+      queueing === name ||
+      busy ||
+      last?.status === "RUNNING" ||
+      last?.status === "QUEUED";
+    const cooling = last && Date.parse(last.cooldown_until) > clockNow;
+    const reason = !enabled
+      ? "Manual refresh disabled"
+      : name === "WORKBOOK_SYNC" &&
+          (!workbookSyncEnabled ||
+            !workbookSourceConfigured ||
+            !workbookCredentialsAvailable)
+        ? "Workbook sync unavailable"
+        : pending
+          ? "In progress"
+          : cooling
+            ? "Available after " + dateTime(last.cooldown_until)
+            : null;
+    const title = reason ?? "Refresh " + label + " · Active universe";
     return (
-      <div className="space-y-2">
-        {messages}
-        <PipelineTimeline
-          data={dashboard}
-          requests={requests}
-          action={(name, label, busy) => {
-            const last = cooldownByJob.get(name);
-            const pending =
-              queueing === name ||
-              busy ||
-              last?.status === "RUNNING" ||
-              last?.status === "QUEUED";
-            const cooling = last && Date.parse(last.cooldown_until) > clockNow;
-            const reason = !(workerEnabled || manualRunnerEnabled)
-              ? "Manual refresh disabled"
-              : pending
-                ? "In progress"
-                : cooling
-                  ? "Available after " + dateTime(last.cooldown_until)
-                  : null;
-            const title = reason ?? "Refresh " + label + " · Active universe";
-            return (
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={reason ? label + " · " + reason : title}
-                title={title}
-                disabled={!!reason || !!queueing || queueingSec}
-                onClick={() => void queue(name)}
-              >
-                <RefreshCw
-                  aria-hidden
-                  className={pending ? "animate-spin" : ""}
-                />
-                {pending
-                  ? last?.status === "QUEUED"
-                    ? "Queued"
-                    : "Running"
-                  : cooling
-                    ? "Wait"
-                    : "Run"}
-              </Button>
-            );
-          }}
-        />
-        <p className="text-xs text-muted-foreground">
-          {workerEnabled || manualRunnerEnabled
-            ? "Run targets the active universe. For held prices and FX, use Holdings."
-            : "Manual refresh disabled."}
-        </p>
-      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={combined ? label : reason ? label + " · " + reason : title}
+        title={title}
+        disabled={!!reason || !!queueing || queueingSec}
+        onClick={() => void queue(name)}
+      >
+        <RefreshCw aria-hidden className={pending ? "animate-spin" : ""} />
+        {pending
+          ? last?.status === "QUEUED"
+            ? "Queued"
+            : "Running"
+          : cooling
+            ? "Wait"
+            : combined
+              ? label
+              : "Run"}
+      </Button>
     );
-  if (view !== "Requests") return null;
+  }
   return (
-    <PageSection
-      title="Manual refresh"
-      description="Queue bounded, idempotent work in the existing operations pipeline. Requests are deduplicated during a cooldown and retain step-level outcomes."
-      id="manual-refresh"
+    <section
+      aria-label={support ? "Workbook refresh" : "Manual refresh"}
+      id={support ? "workbook-refresh" : "manual-refresh"}
+      className="min-w-0 space-y-3"
     >
-      <div className="space-y-4">
-        <Card className="border-primary/20 bg-primary/[0.025] shadow-none">
-          <CardContent className="space-y-3 p-4">
-            <div>
-              <h3 className="font-medium">Refresh eligible SEC data</h3>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                Update reported fundamentals and filing history for held and
-                Watchlist companies with reviewed issuer mappings. Each domain
-                is limited to 30 issuers; filings can retrieve up to 30 recent
-                submissions and five historical files per attempt. Missing
-                mappings and partial coverage remain visible in the results.
-              </p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Creates two durable requests: filings, then fundamentals.
-                Provider transport retries keep their existing limits. No market
-                prices, FX, analyst estimates, Sheets or investment decisions
-                are included.
-              </p>
-            </div>
-            <RefreshAction
-              variant="default"
+      {messages}
+      {dashboard && (
+        <PipelineTimeline
+          onHoldings={onHoldings}
+          support={support}
+          data={dashboard}
+          requests={rows}
+          action={action}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {support ? (
+          action("WORKBOOK_SYNC", "Stage portfolio workbook sync", false, true)
+        ) : (
+          <>
+            {action("MARKET_AND_FX", "Market prices and FX", false, true)}
+            <Button
+              size="sm"
+              variant="outline"
+              title="Creates two durable requests. Each domain is limited to 30 issuers. Filings include up to five historical files per attempt."
+              disabled={!enabled || !!queueing || queueingSec}
               onClick={() => void queueSec()}
-              pending={queueingSec}
-              disabled={
-                !(workerEnabled || manualRunnerEnabled) || Boolean(queueing)
-              }
-              disabledReason={
-                !(workerEnabled || manualRunnerEnabled)
-                  ? "Manual operations are disabled in this environment."
-                  : undefined
-              }
             >
-              Refresh eligible SEC data
-            </RefreshAction>
-          </CardContent>
-        </Card>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {refreshActions.map((action) => {
-            const recent = cooldownByJob.get(action.name);
-            const cooling =
-              recent && Date.parse(recent.cooldown_until) > clockNow;
-            const running =
-              recent && ["QUEUED", "RUNNING"].includes(recent.status);
-            const disabledReason = !(workerEnabled || manualRunnerEnabled)
-              ? "Manual operations are disabled in this environment."
-              : action.name === "WORKBOOK_SYNC" && !workbookSyncEnabled
-                ? "Workbook synchronization is disabled in this environment."
-                : action.name === "WORKBOOK_SYNC" && !workbookSourceConfigured
-                  ? "Configure the approved portfolio workbook ID and read-only Google service account."
-                  : action.name === "WORKBOOK_SYNC" &&
-                      !workbookCredentialsAvailable
-                    ? "Configure the external read-only Google service-account file."
-                    : running
-                      ? "A matching refresh is already queued or running."
-                      : cooling && recent
-                        ? `Available again after ${dateTime(recent.cooldown_until)}.`
-                        : undefined;
-            return (
-              <div key={action.name} className="min-w-0">
-                <RefreshAction
-                  onClick={() => void queue(action.name)}
-                  pending={queueing === action.name}
-                  disabled={Boolean(disabledReason) || queueingSec}
-                  disabledReason={disabledReason}
-                >
-                  {action.label}
-                </RefreshAction>
-              </div>
-            );
-          })}
-        </div>
-        {!workerEnabled && !manualRunnerEnabled && (
-          <p
-            role="status"
-            className="rounded-md border border-warning/40 p-3 text-sm"
-          >
-            Manual refresh is paused because both the recurring worker and the
-            one-shot operator runner are disabled. Keep recurring work off
-            unless a schedule is approved; an authorized operator can instead
-            enable <code>MANUAL_OPERATIONS_ENABLED=true</code> and run one
-            queued request with the documented one-shot command.
-          </p>
+              {queueingSec ? "Queuing…" : "Refresh eligible SEC data"}
+            </Button>
+            <span title="Prices, FX, SEC filings and facts, proposal inboxes and research triggers">
+              {action("REFRESH_ALL", "Refresh All", false, true)}
+            </span>
+          </>
         )}
-        {!workerEnabled && manualRunnerEnabled && (
-          <p role="status" className="rounded-md border p-3 text-sm">
-            Requests are queued for an explicitly invoked one-shot operator
-            runner. They are not processed on a schedule. Workbook sync only
-            freezes and previews a source revision; applying workbook-owned
-            state is a separate reviewed operation.
-          </p>
-        )}
-        <Card className="border-primary/20 bg-primary/[0.025] shadow-none">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="font-medium">Refresh All · active universe</p>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                Updates prices, FX, SEC facts and filings; checks proposal and
-                acknowledgment inboxes; and refreshes research work. It does not
-                synchronize portfolio workbook data, publish to Sheets, accept
-                proposals, recalculate decisions, change holdings or targets, or
-                execute trades.
-              </p>
-            </div>
-            <RefreshAction
-              variant="default"
-              onClick={() => void queue("REFRESH_ALL")}
-              pending={queueing === "REFRESH_ALL"}
-              disabled={
-                !(workerEnabled || manualRunnerEnabled) ||
-                queueingSec ||
-                refreshAllRunning ||
-                refreshAllCooling
-              }
-              disabledReason={
-                !(workerEnabled || manualRunnerEnabled)
-                  ? "Manual operations are disabled in this environment."
-                  : refreshAllDisabledReason
-              }
-            >
-              Refresh All
-            </RefreshAction>
-          </CardContent>
-        </Card>
-        {messages}{" "}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="font-medium">Recent requests</span>
-            {active && (
-              <StatusIndicator status="RUNNING" label="Worker processing" />
-            )}
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => void load()}>
-            Refresh job status
-          </Button>
-        </div>
-        {requests.length ? (
-          <ol className="grid gap-3 lg:grid-cols-2">
-            {requests.slice(0, 8).map((request) => (
-              <li key={request.id} className="min-w-0">
-                <JobStatus
-                  flat
-                  job={request}
-                  manualRunnerEnabled={manualRunnerEnabled}
-                />
-                {request.retry_available &&
-                  (workerEnabled || manualRunnerEnabled) && (
-                    <div className="mt-2 flex justify-end">
+        <Button size="sm" variant="ghost" onClick={() => void load()}>
+          Refresh job status
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {!enabled
+          ? "Manual operations are disabled in this environment."
+          : !workerEnabled
+            ? "Queued requests require a one-shot operator run."
+            : support
+              ? "Workbook sync stages a preview for separate approval."
+              : "Active universe · Use Holdings for portfolio prices and FX."}
+      </p>
+      {rows.length > 0 && (
+        <section aria-label="Recent requests">
+          <h3 className="font-semibold">Recent requests</h3>
+          <ResponsiveDataTable
+            caption="Recent requests"
+            getRowKey={(r) => r.id}
+            rows={rows}
+            columns={[
+              {
+                id: "job",
+                header: "Request",
+                render: (r) => (
+                  <button
+                    className="text-left font-medium text-primary underline"
+                    onClick={() => setSelected(r.id)}
+                  >
+                    {statusLabel(r.job_name)}
+                  </button>
+                ),
+              },
+              {
+                id: "scope",
+                header: "Scope",
+                render: (r) =>
+                  r.company_name ??
+                  (r.scope_detail.selection_basis === "HELD_CLOSE"
+                    ? "Holdings"
+                    : statusLabel(r.scope_kind)),
+              },
+              {
+                id: "status",
+                header: "Status",
+                render: (r) => (
+                  <span
+                    className={
+                      r.status === "SUCCEEDED"
+                        ? "text-positive"
+                        : r.error_code
+                          ? "text-negative"
+                          : ""
+                    }
+                  >
+                    {r.status}
+                  </span>
+                ),
+              },
+              {
+                id: "time",
+                header: "Requested",
+                render: (r) => dateTime(r.requested_at),
+              },
+              {
+                id: "action",
+                header: "Action",
+                render: (r) => (
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelected(r.id)}
+                    >
+                      Receipt
+                    </Button>
+                    {r.retry_available && enabled && (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void retry(request)}
+                        onClick={() => void retry(r)}
                       >
-                        Retry {statusLabel(request.job_name)}
+                        Retry
                       </Button>
-                    </div>
-                  )}
-              </li>
-            ))}
-          </ol>
-        ) : !loadError ? (
-          <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-            No manual refresh requests have been recorded.
-          </p>
-        ) : null}
-      </div>
-    </PageSection>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </section>
+      )}
+      {detail && (
+        <DetailDrawer
+          open
+          title="Request receipt"
+          onOpenChange={() => setSelected(undefined)}
+        >
+          <JobStatus
+            flat
+            job={detail}
+            manualRunnerEnabled={manualRunnerEnabled}
+          />
+        </DetailDrawer>
+      )}
+    </section>
   );
 }

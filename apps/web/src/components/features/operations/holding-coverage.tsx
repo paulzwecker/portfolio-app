@@ -2,6 +2,10 @@
 import { useState } from "react";
 import { useResearch } from "@/hooks/use-research";
 import Link from "next/link";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumn,
+} from "@/components/app/responsive-data-table";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { CompanyRefreshAction } from "./company-refresh-action";
 import { earningsReviewHref } from "../portfolio/portfolio-review-data";
@@ -127,6 +131,129 @@ export function HoldingCoverage({
   if (!portfolios.data)
     return <PendingOrError error={portfolios.error} retry={portfolios.retry} />;
   if (!id) return <p>No portfolio available.</p>;
+  type Holding = (typeof rows)[number];
+  function record(r: Holding) {
+    const entry = byListing.get(r.listingId);
+    return entry?.company_id === r.companyId ? entry : undefined;
+  }
+  const metrics: ResponsiveColumn<Holding>[] = (
+    Object.keys(fields) as Field[]
+  ).map((key) => ({
+    id: key,
+    header: fields[key][0],
+    render: (r) => {
+      const row = record(r);
+      if (!row)
+        return (
+          <span className="text-muted-foreground">
+            {data ? "Refresh" : "—"}
+          </span>
+        );
+      const list = points(row, key),
+        point = list[0],
+        standalone = !row.company_id && !point;
+      const name = r.ticker ?? r.securityName;
+      return (
+        <button
+          type="button"
+          disabled={standalone}
+          onClick={() => select({ listing: r.listingId, field: key })}
+          aria-label={
+            name +
+            " · " +
+            fields[key][0] +
+            " · " +
+            (point?.as_of ?? (standalone ? "Standalone" : "Missing"))
+          }
+          className={
+            "min-h-10 w-full rounded-md text-xs tabular-nums hover:ring-1 hover:ring-current " +
+            (point
+              ? "bg-primary/10 text-primary"
+              : standalone
+                ? "bg-muted text-muted-foreground"
+                : "bg-amber-500/10 text-amber-700 dark:text-amber-400")
+          }
+        >
+          {point
+            ? point.as_of + (list.length > 1 ? " +" : "")
+            : standalone
+              ? "—"
+              : "! Missing"}
+        </button>
+      );
+    },
+  }));
+  const columns: ResponsiveColumn<Holding>[] = [
+    {
+      id: "holding",
+      header: "Holding",
+      className: "w-[12%]",
+      render: (r) => (
+        <div>
+          <strong>{r.ticker ?? r.securityName}</strong>
+          <p className="text-xs text-muted-foreground">
+            {r.quantity ?? "—"} units
+          </p>
+          {record(r)?.company_id && (
+            <Link
+              className="text-xs font-medium text-primary underline"
+              href={earningsReviewHref(id, r.listingId)}
+            >
+              Review earnings →
+            </Link>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "price",
+      header: "Price & daily close",
+      className: "w-[18%]",
+      mobileClassName: "col-span-2",
+      render: (r) => {
+        const row = record(r);
+        return (
+          <div className="text-xs">
+            <StatusIndicator status={r.priceFreshness} />
+            <p>
+              {r.priceDate ? marketDate(r.priceDate) : "—"} ·{" "}
+              {r.priceProvider ?? "Valuation"}
+            </p>
+            <p className="text-muted-foreground">
+              Close · {row?.daily_close?.as_of ?? "—"}{" "}
+              {row?.daily_close?.source !== r.priceProvider &&
+                row?.daily_close?.source}
+            </p>
+          </div>
+        );
+      },
+    },
+    {
+      id: "fx",
+      header: "FX / target",
+      className: "w-[10%]",
+      render: (r) => (
+        <div>
+          {r.fxEffectiveAt
+            ? marketDate(r.fxEffectiveAt)
+            : r.valuationSyncStatus === "NOT_REQUIRED"
+              ? "N/A"
+              : "—"}
+          <p className="text-xs text-muted-foreground">
+            Target ·{" "}
+            {r.targetWeight === null ? "—" : formatPercent(r.targetWeight)}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "booking",
+      header: "Last booking",
+      className: "w-[9%]",
+      render: (r) => record(r)?.last_booking ?? "—",
+    },
+    ...metrics,
+  ];
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -161,7 +288,7 @@ export function HoldingCoverage({
               {overview.data.snapshot?.effective_at.slice(0, 10) ?? "—"}
             </span>
             <span>Activity export · {data?.export_through ?? "—"}</span>
-            <span>● Recorded</span>
+            <span>Recorded date</span>
             <span className="text-amber-700 dark:text-amber-400">
               ! Missing
             </span>
@@ -182,99 +309,13 @@ export function HoldingCoverage({
               </button>
             </div>
           )}
-          <div className="divide-y rounded-xl border bg-card">
-            {rows.map((r) => {
-              const entry = byListing.get(r.listingId);
-              const row = entry?.company_id === r.companyId ? entry : undefined;
-              return (
-                <div
-                  key={r.listingId}
-                  className="grid grid-cols-2 items-center gap-2 p-3 text-sm md:grid-cols-5"
-                >
-                  <div className="min-w-0 break-words">
-                    <strong>{r.ticker ?? r.securityName}</strong>
-                    <p className="text-xs text-muted-foreground">
-                      {r.quantity ?? "—"} units
-                    </p>
-                  </div>
-                  <StatusIndicator status={r.priceFreshness} />
-                  <span>
-                    <span className="block text-xs text-muted-foreground">
-                      {r.priceProvider ?? "Valuation"}
-                    </span>{" "}
-                    Price · {r.priceDate ? marketDate(r.priceDate) : "—"}
-                    <span className="block text-xs text-muted-foreground">
-                      Close · {row?.daily_close?.as_of ?? "—"}{" "}
-                      {row?.daily_close?.source !== r.priceProvider &&
-                        row?.daily_close?.source}
-                    </span>
-                  </span>
-                  <span>
-                    FX ·{" "}
-                    {r.fxEffectiveAt
-                      ? marketDate(r.fxEffectiveAt)
-                      : r.valuationSyncStatus === "NOT_REQUIRED"
-                        ? "N/A"
-                        : "—"}
-                  </span>
-                  <span>
-                    Target ·{" "}
-                    {r.targetWeight === null
-                      ? "—"
-                      : formatPercent(r.targetWeight)}
-                  </span>
-                  <div className="col-span-full grid grid-cols-3 gap-1 sm:grid-cols-6">
-                    {row
-                      ? (Object.keys(fields) as Field[]).map((key) => {
-                          const list = points(row, key);
-                          const standalone = !row.company_id && !list.length;
-                          const point = list[0];
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              disabled={standalone}
-                              onClick={() =>
-                                select({ listing: r.listingId, field: key })
-                              }
-                              aria-label={`${r.ticker ?? r.securityName} · ${fields[key][0]} · ${point?.as_of ?? (standalone ? "Standalone" : "Missing")}`}
-                              className={`min-h-12 rounded-md py-1 text-xs tabular-nums hover:ring-1 hover:ring-current ${point ? "bg-primary/10 text-primary" : standalone ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}
-                            >
-                              <span className="block font-medium">
-                                {fields[key][0]}
-                              </span>
-                              {point
-                                ? `● ${point.as_of}${list.length > 1 ? " +" : ""}`
-                                : standalone
-                                  ? "—"
-                                  : "! Missing"}
-                            </button>
-                          );
-                        })
-                      : data && (
-                          <span className="col-span-full">
-                            Coverage changed · Refresh
-                          </span>
-                        )}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    Last booking · {row?.last_booking ?? "—"}
-                  </span>
-                  {row?.company_id && (
-                    <Link
-                      className="text-xs font-medium text-primary underline"
-                      href={earningsReviewHref(id, r.listingId)}
-                    >
-                      Review earnings →
-                    </Link>
-                  )}
-                </div>
-              );
-            })}
-            {!rows.length && (
-              <p className="p-3 text-sm">No recorded holdings.</p>
-            )}
-          </div>
+          <ResponsiveDataTable
+            caption="Holding coverage"
+            rows={rows}
+            getRowKey={(r) => r.listingId}
+            columns={columns}
+            className="[&_table]:min-w-[67rem] [&_td]:px-1.5 [&_th]:px-1.5 [&_td]:py-2 [&_td]:text-xs"
+          />
           {selected && field && (
             <DetailDrawer
               open
