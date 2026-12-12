@@ -93,7 +93,7 @@ test("SEC refresh runs from company and Operations through real database to upda
   });
 
   await control({ paused: true });
-  await page.goto("/operations");
+  await page.goto("/operations#manual-refresh");
   await page
     .getByRole("button", { name: "Refresh eligible SEC data", exact: true })
     .click();
@@ -185,6 +185,7 @@ test("SEC refresh runs from company and Operations through real database to upda
     scheduled.counts.reported_fundamental_observations,
   );
   await page.goto("/operations");
+  await page.getByRole("button", { name: "Schedules", exact: true }).click();
   await expect(
     page.getByText("FAILED", { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();

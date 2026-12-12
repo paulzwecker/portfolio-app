@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 12. Dezember 2026 · Jetzt 1.1 · Danach 1.2 · Erster vollständiger Anwendungsfall Booking Holdings**
+**Stand 12. Dezember 2026 · Jetzt 1.1 und 1.2 · Danach 1.3 · Erster vollständiger Anwendungsfall Booking Holdings**
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -71,9 +71,10 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 ## Nachweise und Pflege
 
-| Datum | Nachweis | Konsequenz |
-| --- | --- | --- |
-| 12.12.2026 | [Bestandsaufnahme](NORTHSTAR.md#entwicklungsstand) mit einer akzeptierten Agentenrevision und ohne protokollierte Research-Agenten-Arbeitsereignisse | Mit 1.1 beginnen. Dauerbetrieb bleibt nachzuweisen. |
+| Datum      | Nachweis                                                                                                                                                                                                                                                                      | Konsequenz                                                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12.12.2026 | [Bestandsaufnahme](NORTHSTAR.md#entwicklungsstand) mit einer akzeptierten Agentenrevision und ohne protokollierte Research-Agenten-Arbeitsereignisse                                                                                                                          | Dauerbetrieb bleibt nachzuweisen.                                                                                                                                            |
+| 12.12.2026 | [PR #130](https://github.com/paulzwecker/portfolio-app/pull/130) · 1.1 und 1.2 in Arbeit. [Operations](docs/recurring-operations.md#operations-dashboard) mit Laufhistorie, Positionsdaten und Aktualisierung lokal geprüft. Web auf #129, API auf #127, Schema 59a2c6e7d840. | Europäische Daten und fünf Syensqo-Bedingungen erneut abgleichen. Je Position Berichtsperiode und Modellrevision ergänzen. Produktivnachweis und Wiederanlauf aus 1.3 offen. |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

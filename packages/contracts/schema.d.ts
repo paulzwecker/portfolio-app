@@ -13857,6 +13857,29 @@ export interface components {
             /** Ttwror */
             ttwror: string | null;
         };
+        /** PipelineRunRead */
+        PipelineRunRead: {
+            /** Failure Code */
+            failure_code: string | null;
+            /** Failure Message */
+            failure_message: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Pipeline */
+            pipeline: ("SEC_FUNDAMENTALS" | "SEC_FILINGS" | "FMP_CONSENSUS" | "SHEETS_DISCOVERY" | "RESEARCH_TRIGGER_SCAN" | "AGENT_WORK_FEED" | "DECISION_RECOMPUTE") | ("MARKET_DATA" | "FX" | "CORPORATE_ACTIONS");
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+        };
         /** PortfolioCreate */
         PortfolioCreate: {
             /** Base Currency */
@@ -14800,10 +14823,14 @@ export interface components {
             /** Manual Operations Enabled */
             manual_operations_enabled: boolean;
             market_data: components["schemas"]["MarketRefreshStatusRead"];
+            /** Observed At */
+            observed_at?: string | null;
             /** Portfolio Workbook Credentials Available */
             portfolio_workbook_credentials_available: boolean;
             /** Portfolio Workbook Source Configured */
             portfolio_workbook_source_configured: boolean;
+            /** Recent Runs */
+            recent_runs?: components["schemas"]["PipelineRunRead"][];
             /** Sec User Agent Configured */
             sec_user_agent_configured: boolean;
             /** Workbook Sync Enabled */

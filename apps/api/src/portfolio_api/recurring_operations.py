@@ -1455,6 +1455,57 @@ def _run_fmp_consensus(engine: Engine, settings: Settings, now_at: datetime) -> 
         return {"status": report["status"], "report": report}
 
 
+def recent_pipeline_runs(session: Session, current: datetime) -> list[s.PipelineRunRead]:
+    """Seven UTC calendar days, at most 50 latest runs per pipeline. Omit raw reports."""
+    start = current.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    start -= timedelta(days=6)
+    job = RecurringOperationRun
+    market = ExternalIngestionRun
+    attempted = func.coalesce(market.last_attempt_started_at, market.started_at)
+    events = (
+        select(
+            job.job_name.label("pipeline"),
+            job.id,
+            job.started_at,
+            job.finished_at,
+            job.status,
+            job.failure_code,
+            job.failure_message,
+        )
+        .where(job.started_at.between(start, current))
+        .union_all(
+            select(
+                market.domain,
+                market.id,
+                attempted,
+                market.finished_at,
+                market.status,
+                market.failure_code,
+                market.failure_message,
+            ).where(
+                market.provider_id.in_(("YAHOO_FINANCE", "ECB_REFERENCE", "EODHD_DEMO")),
+                market.domain.in_(("MARKET_DATA", "FX", "CORPORATE_ACTIONS")),
+                market.report["preflight_resolved_at"].as_string().is_(None),
+                attempted.between(start, current),
+            )
+        )
+        .subquery()
+    )
+    ranked = select(
+        events,
+        func.row_number()
+        .over(
+            partition_by=events.c.pipeline,
+            order_by=(events.c.started_at.desc(), events.c.id.desc()),
+        )
+        .label("ordinal"),
+    ).subquery()
+    query = (
+        select(ranked).where(ranked.c.ordinal <= 50).order_by(ranked.c.pipeline, ranked.c.ordinal)
+    )
+    return [s.PipelineRunRead.model_validate(row) for row in session.execute(query)]
+
+
 def recurring_operations_status(
     session: Session, settings: Settings, *, now_at: datetime | None = None
 ) -> s.RecurringOperationsStatusRead:
@@ -1536,6 +1587,8 @@ def recurring_operations_status(
         )
 
     return s.RecurringOperationsStatusRead(
+        observed_at=current,
+        recent_runs=recent_pipeline_runs(session, current),
         enabled=settings.recurring_operations_enabled,
         manual_operations_enabled=settings.manual_operations_enabled,
         workbook_sync_enabled=settings.workbook_sync_enabled,

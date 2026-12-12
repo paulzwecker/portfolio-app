@@ -5,12 +5,16 @@ import { dateTime, statusLabel } from "@/lib/display";
 export function JobStatus({
   job,
   compact = false,
+  flat = false,
   manualRunnerEnabled = false,
 }: {
   job: OperationalJobRequest;
   compact?: boolean;
+  flat?: boolean;
   manualRunnerEnabled?: boolean;
 }) {
+  const Panel = flat ? "div" : "details";
+  const Label = flat ? "p" : "summary";
   const active = job.status === "QUEUED" || job.status === "RUNNING";
   return (
     <div
@@ -62,10 +66,12 @@ export function JobStatus({
         </ol>
       )}
       {job.job_name === "WORKBOOK_SYNC" && job.attempts.length > 0 && (
-        <details className="rounded-md border bg-muted/30 p-2 text-xs">
-          <summary className="cursor-pointer font-medium">
+        <Panel className="rounded-md border bg-muted/30 p-2 text-xs">
+          <Label
+            className={flat ? "font-medium" : "cursor-pointer font-medium"}
+          >
             Frozen workbook and preview details
-          </summary>
+          </Label>
           <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words">
             {JSON.stringify(
               job.attempts
@@ -79,7 +85,7 @@ export function JobStatus({
             This request stages and previews a frozen source only. It never
             applies workbook changes.
           </p>
-        </details>
+        </Panel>
       )}
       {(job.error_message || job.error_code) && (
         <p className="break-words text-xs text-warning">
@@ -87,10 +93,12 @@ export function JobStatus({
         </p>
       )}
       {["SEC_FILINGS", "SEC_FUNDAMENTALS"].includes(job.job_name) && (
-        <details className="rounded-md border bg-muted/30 p-2 text-xs">
-          <summary className="cursor-pointer font-medium">
+        <Panel className="rounded-md border bg-muted/30 p-2 text-xs">
+          <Label
+            className={flat ? "font-medium" : "cursor-pointer font-medium"}
+          >
             Refresh receipt and source details
-          </summary>
+          </Label>
           <dl className="mt-2 space-y-2">
             <div>
               <dt className="text-muted-foreground">Request ID</dt>
@@ -131,7 +139,7 @@ export function JobStatus({
               </pre>
             </>
           )}
-        </details>
+        </Panel>
       )}
       {!compact && job.attempts.length === 0 && active && (
         <p className="text-xs text-muted-foreground">

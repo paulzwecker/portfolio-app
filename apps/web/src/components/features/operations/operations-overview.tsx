@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
+import { DetailDrawer } from "@/components/app/detail-drawer";
 import { RefreshCw } from "lucide-react";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { MetricCard } from "@/components/app/metric-card";
@@ -16,6 +17,8 @@ import {
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HoldingCoverage, useHoldingCoverage } from "./holding-coverage";
+import { pipelineRows, severity } from "./pipeline-timeline";
 import { ManualRefreshPanel } from "@/components/features/operations/manual-refresh-panel";
 import { MarketRefreshPanel } from "@/components/features/operations/market-refresh-panel";
 import { HistoricalBootstrapPanel } from "@/components/features/operations/historical-bootstrap-panel";
@@ -95,54 +98,71 @@ type IntegrationSummary = {
 };
 
 export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
-  const [serviceConnectionOpen, setServiceConnectionOpen] = useState(false);
-  const [openedWorkbooks, setOpenedWorkbooks] = useState<boolean>();
-  const [openedReceipts, setOpenedReceipts] = useState<boolean>();
-  const [openedRefresh, setOpenedRefresh] = useState<boolean>();
-  const [openedHistory, setOpenedHistory] = useState<boolean>();
+  const coverage = useHoldingCoverage();
+  const [view, setView] = useState("Pipelines");
+  useEffect(() => {
+    function followLink() {
+      if (window.location.hash === "#market-data-refresh")
+        setView("Market runs");
+      if (window.location.hash === "#manual-refresh") setView("Requests");
+    }
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
+  const [result, setResult] = useState<RecurringOperationJob>();
   const recurring = useResearch(
     "recurring-operations/status",
     isRecurringOperationsStatus,
+    (status) =>
+      status?.jobs.some((job) => job.status === "RUNNING") ? 5000 : 60000,
   );
   const modelSync = useResearch(
     "google-sheets-sync/status",
     isGoogleSheetsSyncStatus,
     0,
-    openedWorkbooks !== undefined,
+    view === "Workbooks",
   );
   const modelCandidates = useResearch(
     "google-sheets-sync/candidates",
     isGoogleSheetsSyncCandidates,
+    0,
+    view === "Workbooks",
   );
   const researchSync = useResearch(
     "google-sheets-research-sync/status",
     isGoogleSheetsResearchSyncStatus,
     0,
-    openedWorkbooks !== undefined,
+    view === "Workbooks",
   );
   const researchCandidates = useResearch(
     "google-sheets-research-sync/candidates",
     isGoogleSheetsResearchCandidates,
+    0,
+    view === "Workbooks",
   );
   const riskSync = useResearch(
     "google-sheets-risk-sync/status",
     isGoogleSheetsRiskSyncStatus,
     0,
-    openedWorkbooks !== undefined,
+    view === "Workbooks",
   );
   const riskCandidates = useResearch(
     "google-sheets-risk-sync/candidates",
     isGoogleSheetsRiskCandidates,
+    0,
+    view === "Workbooks",
   );
   const agentEvents = useResearch(
     "research-agent-operations/events?limit=12",
     isRecentAgentEvents,
     0,
-    openedReceipts !== undefined,
+    view === "Agents",
   );
   const eventPage = useListPage(agentEvents.data ?? [], "", 4);
 
   const retryAll = () => {
+    coverage.portfolios.retry();
     recurring.retry();
     modelSync.retry();
     modelCandidates.retry();
@@ -158,7 +178,7 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
       <PageHeader
         eyebrow="Operations"
         title="Data and integration status"
-        description="Check when portfolio data last updated, review gaps and request a refresh."
+
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={retryAll}>
@@ -171,21 +191,52 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
           </div>
         }
       />
-      <details
-        onToggle={(event) => setServiceConnectionOpen(event.currentTarget.open)}
+      <nav
+        aria-label="Operations views"
+        className="grid grid-cols-3 gap-1 border-b pb-2 sm:flex sm:flex-wrap [&_button]:px-1 [&_button]:text-xs sm:[&_button]:px-3 sm:[&_button]:text-sm"
       >
-        <summary className="w-fit cursor-pointer py-2 text-sm text-muted-foreground">
-          Service connection
-        </summary>
-        {serviceConnectionOpen && (
-          <div className="mt-2 max-w-md">
-            <ServiceStatus />
-          </div>
-        )}
-      </details>
+        {[
+          "Pipelines",
+          "Holdings",
+          "Market runs",
+          "Requests",
+          "Schedules",
+          "Imports",
+          "Workbooks",
+          "Agents",
+          "Service connection",
+        ].map((name) => (
+          <Button
+            key={name}
+            size="sm"
+            variant={view === name ? "secondary" : "ghost"}
+            aria-label={name}
+            aria-pressed={view === name}
+            onClick={() => setView(name)}
+          >
+            {name === "Service connection" ? (
+              <>
+                <span className="sm:hidden">Service</span>
+                <span className="hidden sm:inline">{name}</span>
+              </>
+            ) : (
+              name
+            )}
+          </Button>
+        ))}
+      </nav>
     </>
   );
 
+  if (view === "Service connection")
+    return (
+      <div className="space-y-4">
+        {header}
+        <section aria-label="Service connection" className="max-w-md">
+          <ServiceStatus />
+        </section>
+      </div>
+    );
   if (!recurring.data)
     return (
       <div className="space-y-6">
@@ -200,8 +251,8 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
 
   const data = recurring.data;
   const jobs = data.jobs;
-  const problemJobs = jobs.filter((job) =>
-    ["PARTIAL", "BLOCKED", "FAILED"].includes(job.status),
+  const problemJobs = pipelineRows(data).filter(
+    (row) => severity(row.state) >= 3,
   );
   const integrationCards: IntegrationSummary[] = [
     {
@@ -252,16 +303,6 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
       candidatesError: riskCandidates.error,
     },
   ];
-  const openCandidates = integrationCards.flatMap(
-    (item) =>
-      item.candidates?.filter(
-        (candidate) =>
-          !["ACCEPTED", "REJECTED", "NO_CHANGES"].includes(candidate.status),
-      ) ?? [],
-  );
-  const candidateCountsAvailable = integrationCards.every(
-    (item) => item.candidates !== undefined,
-  );
   const jobColumns: ResponsiveColumn<RecurringOperationJob>[] = [
     {
       id: "job",
@@ -299,14 +340,9 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
       header: "Run details",
       render: (job) =>
         Object.keys(job.result).length ? (
-          <details className="max-w-64">
-            <summary className="cursor-pointer text-xs font-medium">
-              Inspect recorded result
-            </summary>
-            <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-xs">
-              {JSON.stringify(job.result, null, 2)}
-            </pre>
-          </details>
+          <Button size="sm" variant="outline" onClick={() => setResult(job)}>
+            Inspect result
+          </Button>
         ) : (
           "—"
         ),
@@ -314,7 +350,7 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-4">
       {header}
       {companyId && (
         <section aria-label="Company SEC refresh" className="space-y-4">
@@ -323,298 +359,222 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
         </section>
       )}
 
-      <section
-        aria-label="Operational summary"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <MetricCard
-          label="Market data"
-          value={<StatusIndicator status={data.market_data.state} />}
-          note={`Last success · ${dateTime(data.market_data.last_successful_update)}`}
-        />
-        <MetricCard
-          label="Open proposals"
-          value={
-            candidateCountsAvailable
-              ? String(openCandidates.length)
-              : "Unavailable"
-          }
-          note={
-            candidateCountsAvailable
-              ? "Awaiting review across the latest 100 records per inbox"
-              : "One or more candidate feeds could not be read"
-          }
-        />
-        <MetricCard
-          label="Updates needing attention"
-          value={String(problemJobs.length)}
-          note="Partial, blocked or failed jobs"
-          tone={problemJobs.length ? "warning" : "default"}
-        />
-        <MetricCard
-          label="Recurring worker"
-          value={
-            <StatusIndicator
-              status={data.enabled ? data.worker_state : "DISABLED"}
-            />
-          }
-          note={`Last heartbeat · ${dateTime(data.worker_last_seen_at)}`}
-        />
-      </section>
-
-      {problemJobs.length > 0 && (
+      {view === "Pipelines" && (
+        <section
+          aria-label="Operational summary"
+          className="grid grid-cols-2 gap-2 xl:grid-cols-4"
+        >
+          <MetricCard
+            label="Market data"
+            value={<StatusIndicator status={data.market_data.state} />}
+            note={`Last success · ${dateTime(data.market_data.last_successful_update)}`}
+          />
+          <MetricCard
+            label="Fresh prices"
+            value={
+              coverage.rows.length
+                ? `${coverage.fresh} / ${coverage.rows.length}`
+                : "—"
+            }
+            tone={coverage.fresh < coverage.rows.length ? "warning" : "default"}
+            note={
+              <button
+                type="button"
+                className="text-primary underline-offset-2 hover:underline"
+                onClick={() => setView("Holdings")}
+              >
+                {coverage.overview.data?.portfolio.name ?? "Check holdings"} →
+              </button>
+            }
+          />
+          <MetricCard
+            label="Job issues"
+            value={String(problemJobs.length)}
+            note="Includes overdue runs"
+            tone={problemJobs.length ? "warning" : "default"}
+          />
+          <MetricCard
+            label="Recurring worker"
+            value={
+              <StatusIndicator
+                status={data.enabled ? data.worker_state : "DISABLED"}
+              />
+            }
+            note={`Last heartbeat · ${dateTime(data.worker_last_seen_at)}`}
+          />
+        </section>
+      )}
+      {view === "Holdings" && <HoldingCoverage coverage={coverage} />}
+      <ManualRefreshPanel
+        dashboard={data}
+        view={view}
+        workerEnabled={data.enabled}
+        manualRunnerEnabled={data.manual_operations_enabled}
+        workbookSyncEnabled={data.workbook_sync_enabled}
+        workbookSourceConfigured={data.portfolio_workbook_source_configured}
+        workbookCredentialsAvailable={
+          data.portfolio_workbook_credentials_available
+        }
+      />
+      {view === "Market runs" && (
         <PageSection
-          title="Coverage and blockers"
-          description="These updates need attention before their data can be relied on."
+          title="Market updates"
+          description="See when prices and exchange rates last refreshed."
         >
           <div className="space-y-3">
-            {problemJobs.map((job) => (
-              <div
-                key={job.job_name}
-                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium">{jobLabels[job.job_name]}</p>
-                  <p className="mt-1 break-words text-sm text-muted-foreground">
-                    {job.failure_message ??
-                      job.failure_code ??
-                      "The latest run reported partial or blocked work."}
-                  </p>
-                </div>
-                <StatusIndicator status={job.status} />
-              </div>
-            ))}
+            <MarketRefreshPanel status={data.market_data} />
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button asChild variant="outline">
-              <Link href="/universe">Inspect company coverage</Link>
-            </Button>
-          </div>
-          {(modelSync.error ||
-            researchSync.error ||
-            riskSync.error ||
-            modelCandidates.error ||
-            researchCandidates.error ||
-            riskCandidates.error) && (
-            <p
-              role="status"
-              className="mt-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
-            >
-              One or more workbook status or candidate feeds could not be
-              verified. The individual integration panels retain the unavailable
-              state.
-            </p>
-          )}
         </PageSection>
       )}
-
-      <PageSection
-        title="Market updates"
-        description="See when prices and exchange rates last refreshed."
-      >
-        <div className="space-y-3">
-          <MarketRefreshPanel status={data.market_data} />
-          <details className="rounded-lg border bg-card p-4">
-            <summary className="cursor-pointer text-sm font-medium">
-              Worker and provider settings
-            </summary>
-            <Card className="shadow-none">
-              <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-                <CardTitle className="text-base">Recurring worker</CardTitle>
-                <StatusIndicator
-                  status={data.enabled ? data.worker_state : "DISABLED"}
+      {view === "Schedules" && (
+        <>
+          <Card className="shadow-none">
+            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+              <CardTitle className="text-base">Recurring worker</CardTitle>
+              <StatusIndicator
+                status={data.enabled ? data.worker_state : "DISABLED"}
+              />
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <StatusField
+                  label="Started"
+                  value={dateTime(data.worker_started_at)}
                 />
-              </CardHeader>
-              <CardContent>
-                <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                  <StatusField
-                    label="Started"
-                    value={dateTime(data.worker_started_at)}
-                  />
-                  <StatusField
-                    label="Last heartbeat"
-                    value={dateTime(data.worker_last_seen_at)}
-                  />
-                  <StatusField
-                    label="SEC user agent"
-                    value={
-                      data.sec_user_agent_configured
-                        ? "Configured"
-                        : "Not configured"
-                    }
-                  />
-                  <StatusField
-                    label="Sheets configuration"
-                    value={
-                      !data.google_sheets_configured
-                        ? "Not configured"
-                        : data.google_sheets_credentials_available
-                          ? "Credentials available"
-                          : "Credentials unavailable"
-                    }
-                  />
-                  <StatusField
-                    label="Sheets polling interval"
-                    value={
-                      data.google_sheets_configured
-                        ? `${data.google_sheets_poll_seconds} seconds`
-                        : "Not configured"
-                    }
-                  />
-                  <StatusField
-                    label="FMP consensus ingestion"
-                    value={
-                      data.fmp_consensus_ingestion_enabled
-                        ? "Enabled"
-                        : "Disabled"
-                    }
-                  />
-                </dl>
-              </CardContent>
-            </Card>{" "}
-          </details>
-        </div>
-      </PageSection>
-
-      <PageSection
-        title="Recurring jobs"
-        description="Compare the latest attempt with the last successful update."
-      >
-        <ResponsiveDataTable
-          caption="Recurring data and research jobs"
-          columns={jobColumns}
-          rows={jobs}
-          getRowKey={(job) => job.job_name}
-        />
-        <p className="text-xs text-muted-foreground">
-          Company pages show which filings and prices are available for each
-          holding.
-        </p>
-      </PageSection>
-      <details
-        className="rounded-lg border bg-card p-4"
-        open={openedHistory === true}
-        onToggle={(event) => setOpenedHistory(event.currentTarget.open)}
-      >
-        <summary className="cursor-pointer text-sm font-medium">
-          Price coverage and historical imports
-        </summary>
-        {openedHistory !== undefined && (
-          <div className="mt-3 space-y-4">
-            <MarketScopePreview />
-            <HistoricalBootstrapPanel />
-          </div>
-        )}
-      </details>
-
-      <details
-        className="rounded-lg border bg-card p-4"
-        open={openedRefresh === true}
-        onToggle={(event) => setOpenedRefresh(event.currentTarget.open)}
-      >
-        <summary className="cursor-pointer text-sm font-semibold">
-          Request a data refresh
-        </summary>
-        {openedRefresh !== undefined && (
-          <div className="mt-3">
-            {" "}
-            <ManualRefreshPanel
-              workerEnabled={data.enabled}
-              manualRunnerEnabled={data.manual_operations_enabled}
-              workbookSyncEnabled={data.workbook_sync_enabled}
-              workbookSourceConfigured={
-                data.portfolio_workbook_source_configured
-              }
-              workbookCredentialsAvailable={
-                data.portfolio_workbook_credentials_available
-              }
+                <StatusField
+                  label="Last heartbeat"
+                  value={dateTime(data.worker_last_seen_at)}
+                />
+                <StatusField
+                  label="SEC user agent"
+                  value={
+                    data.sec_user_agent_configured
+                      ? "Configured"
+                      : "Not configured"
+                  }
+                />
+                <StatusField
+                  label="Sheets configuration"
+                  value={
+                    !data.google_sheets_configured
+                      ? "Not configured"
+                      : data.google_sheets_credentials_available
+                        ? "Credentials available"
+                        : "Credentials unavailable"
+                  }
+                />
+                <StatusField
+                  label="Sheets polling interval"
+                  value={
+                    data.google_sheets_configured
+                      ? `${data.google_sheets_poll_seconds} seconds`
+                      : "Not configured"
+                  }
+                />
+                <StatusField
+                  label="FMP consensus ingestion"
+                  value={
+                    data.fmp_consensus_ingestion_enabled
+                      ? "Enabled"
+                      : "Disabled"
+                  }
+                />
+              </dl>
+            </CardContent>
+          </Card>
+          <PageSection
+            title="Recurring jobs"
+            description="Compare the latest attempt with the last successful update."
+          >
+            <ResponsiveDataTable
+              caption="Recurring data and research jobs"
+              columns={jobColumns}
+              rows={jobs}
+              getRowKey={(job) => job.job_name}
             />
-          </div>
-        )}
-      </details>
-
-      <details
-        className="rounded-lg border bg-card p-4"
-        open={openedWorkbooks === true}
-        onToggle={(event) => setOpenedWorkbooks(event.currentTarget.open)}
-      >
-        <summary className="cursor-pointer text-sm font-semibold">
-          Workbook connections and proposals
-        </summary>
-        {openedWorkbooks !== undefined && (
-          <div className="mt-3">
-            <PageSection
-              title="Workbook synchronization and proposal intake"
-              description="Review new proposals and check when each workbook was last read."
-              actions={
-                <Button asChild variant="outline">
-                  <Link href="/research?view=reviews">Review proposals</Link>
-                </Button>
-              }
-            >
-              <div className="grid gap-4 xl:grid-cols-3">
-                {integrationCards.map((integration) => (
-                  <IntegrationCard
-                    key={integration.title}
-                    integration={integration}
-                  />
-                ))}
-              </div>
-            </PageSection>
-          </div>
-        )}
-      </details>
-
-      <details
-        className="rounded-lg border bg-card p-4"
-        open={openedReceipts === true}
-        onToggle={(event) => setOpenedReceipts(event.currentTarget.open)}
-      >
-        <summary className="cursor-pointer text-sm font-semibold">
-          Research delivery history
-        </summary>
-        {openedReceipts !== undefined && (
-          <div className="mt-3">
-            <PageSection
-              title="Agent delivery and acknowledgments"
-              description="See which research requests have reached an agent."
-              actions={
-                <Button asChild variant="outline">
-                  <Link href="/research?view=changes">
-                    Open research changes
-                  </Link>
-                </Button>
-              }
-            >
-              {agentEvents.error ? (
-                <InlineUnavailable message="Agent event history is unavailable. Check the API and worker connection, then refresh." />
-              ) : agentEvents.data?.length ? (
-                <ol
-                  aria-label="Recent agent delivery and acknowledgment events"
-                  className="space-y-3"
-                >
-                  {eventPage.items.map((event) => (
-                    <AgentEventRow key={event.id} event={event} />
-                  ))}
-                </ol>
-              ) : agentEvents.data ? (
-                <EmptyState
-                  title="No agent receipts recorded"
-                  description="Recent deliveries and acknowledgments will appear here."
+            <p className="text-xs text-muted-foreground">
+              Company pages show which filings and prices are available for each
+              holding.
+            </p>
+          </PageSection>
+          <DetailDrawer
+            open={!!result}
+            title="Recorded job result"
+            onOpenChange={() => setResult(undefined)}
+          >
+            <pre className="whitespace-pre-wrap break-all text-xs">
+              {JSON.stringify(result?.result, null, 2)}
+            </pre>
+          </DetailDrawer>
+        </>
+      )}
+      {view === "Imports" && (
+        <div className="space-y-4">
+          <MarketScopePreview />
+          <HistoricalBootstrapPanel />
+        </div>
+      )}
+      {view === "Workbooks" && (
+        <div className="mt-3">
+          <PageSection
+            title="Workbook synchronization and proposal intake"
+            description="Review new proposals and check when each workbook was last read."
+            actions={
+              <Button asChild variant="outline">
+                <Link href="/research?view=reviews">Review proposals</Link>
+              </Button>
+            }
+          >
+            <div className="grid gap-4 xl:grid-cols-3">
+              {integrationCards.map((integration) => (
+                <IntegrationCard
+                  key={integration.title}
+                  integration={integration}
                 />
-              ) : (
-                <div
-                  role="status"
-                  className="rounded-md border p-4 text-sm text-muted-foreground"
-                >
-                  Loading agent event history…
-                </div>
-              )}
-              <ListPagination list={eventPage} label="research deliveries" />
-            </PageSection>
-          </div>
-        )}
-      </details>
+              ))}
+            </div>
+          </PageSection>
+        </div>
+      )}
+      {view === "Agents" && (
+        <div className="mt-3">
+          <PageSection
+            title="Agent delivery and acknowledgments"
+            description="See which research requests have reached an agent."
+            actions={
+              <Button asChild variant="outline">
+                <Link href="/research?view=changes">Open research changes</Link>
+              </Button>
+            }
+          >
+            {agentEvents.error ? (
+              <InlineUnavailable message="Agent event history is unavailable. Check the API and worker connection, then refresh." />
+            ) : agentEvents.data?.length ? (
+              <ol
+                aria-label="Recent agent delivery and acknowledgment events"
+                className="space-y-3"
+              >
+                {eventPage.items.map((event) => (
+                  <AgentEventRow key={event.id} event={event} />
+                ))}
+              </ol>
+            ) : agentEvents.data ? (
+              <EmptyState
+                title="No agent receipts recorded"
+                description="Recent deliveries and acknowledgments will appear here."
+              />
+            ) : (
+              <div
+                role="status"
+                className="rounded-md border p-4 text-sm text-muted-foreground"
+              >
+                Loading agent event history…
+              </div>
+            )}
+            <ListPagination list={eventPage} label="research deliveries" />
+          </PageSection>
+        </div>
+      )}
     </div>
   );
 }
@@ -641,10 +601,8 @@ function IntegrationCard({ integration }: { integration: IntegrationSummary }) {
         <StatusIndicator status={connectionStatus} />
       </CardHeader>
       <CardContent className="space-y-4">
-        <details className="rounded-md border p-3">
-          <summary className="cursor-pointer text-xs font-medium">
-            Connection details
-          </summary>
+        <div className="rounded-md border p-3">
+          <p className="text-xs font-medium">Connection details</p>
           <div className="mt-3 space-y-2">
             {integration.statusError ? (
               <InlineUnavailable message="Connection status unavailable." />
@@ -683,7 +641,7 @@ function IntegrationCard({ integration }: { integration: IntegrationSummary }) {
               </Link>
             )}
           </div>
-        </details>
+        </div>
         {integration.lastRun ? (
           <div className="rounded-md border bg-muted/20 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -805,10 +763,8 @@ function AgentEventRow({ event }: { event: ResearchAgentWorkEvent }) {
       {event.reason && (
         <p className="mt-2 break-words text-sm">{event.reason}</p>
       )}
-      <details className="mt-3 text-xs">
-        <summary className="cursor-pointer font-medium">
-          Delivery references
-        </summary>
+      <div className="mt-3 text-xs">
+        <p className="font-medium">Delivery references</p>
         <dl className="mt-2 grid gap-2">
           <StatusField label="Work key" value={event.work_key} />
           {event.proposal_candidate_id && (
@@ -818,7 +774,7 @@ function AgentEventRow({ event }: { event: ResearchAgentWorkEvent }) {
             />
           )}
         </dl>
-      </details>
+      </div>
     </li>
   );
 }

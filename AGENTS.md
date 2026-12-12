@@ -20,6 +20,13 @@ behavior, recording the conflict and obtaining a decision where required.
    architecture only for shared-platform work. Historical reports are supporting
    evidence for their recorded date.
 
+## YAGNI — You Aren't Gonna Need It
+
+Write the simplest elegant solution that delivers the current user outcome.
+Reuse existing components, services and contracts. Extract a shared abstraction
+when concrete uses demonstrate the same behavior. Avoid speculative features,
+configuration and dependencies. Keep correctness, clear naming and focused tests.
+
 ## Preserve the contracts
 
 - Identity follows Company → Security → Listing. Keep currencies, share bases,

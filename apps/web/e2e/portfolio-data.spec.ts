@@ -139,9 +139,7 @@ test("Market history scope can be reviewed without starting work", async ({
     });
   });
   await page.goto("/operations");
-  await page
-    .getByText("Price coverage and historical imports", { exact: true })
-    .click();
+  await page.getByRole("button", { name: "Imports", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Review historical data scope" }),
   ).toBeVisible();
@@ -376,7 +374,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     panel.getByText("Waiting for the retry cooldown.", { exact: false }),
   ).toBeVisible();
-  await page.getByText("Request a data refresh", { exact: true }).click();
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();
@@ -384,6 +382,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
     path: testInfo.outputPath("operations-data-after.png"),
     scale: "css",
   });
+  await page.getByRole("button", { name: "Market runs", exact: true }).click();
   const inspect = panel.getByRole("button", { name: "Inspect FX refresh" });
   await inspect.click();
   const drawer = page.getByRole("dialog", { name: "FX refresh details" });
@@ -568,9 +567,7 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/operations");
-    await page
-      .getByText("Price coverage and historical imports", { exact: true })
-      .click();
+    await page.getByRole("button", { name: "Imports", exact: true }).click();
     const panel = page
       .locator("div")
       .filter({
@@ -579,13 +576,15 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
       .filter({ hasText: "Run:" })
       .last();
     await expect(panel).toContainText("FX sessions remain unassessed");
-    await panel.getByText("NYSE:SYNTH", { exact: false }).click();
+    await panel.getByRole("button", { name: /NYSE:SYNTH/ }).click();
     await panel.getByRole("button", { name: "Check stored batch" }).click();
     await expect(
       panel.getByText("SOURCE_PAYLOAD_HASH_MISMATCH", { exact: false }),
     ).toBeVisible();
     await expect(panel).toContainText("not confirmed missing trades");
-    await panel.getByText("Requested-window schedule review").click();
+    await expect(
+      panel.getByText("Requested-window schedule review", { exact: true }),
+    ).toBeVisible();
     await expect(
       panel.getByText("3 scheduled dates without eligible closes", {
         exact: false,
@@ -596,6 +595,7 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
         exact: false,
       }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(panel).toContainText("1 additional listings follow this page");
     await expect(
       page.getByRole("link", { name: "Skip to content" }),
@@ -610,13 +610,14 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
     await panel.getByRole("button", { name: "Next listings" }).click();
     await expect(panel).toContainText("NYSE:LAST");
     await expect(panel).toContainText("Showing 31–31 of 31");
-    await panel.getByText("NYSE:LAST", { exact: false }).click();
+    await panel.getByRole("button", { name: /NYSE:LAST/ }).click();
     await expect(
       panel.getByText("Provider reported no observations."),
     ).toBeVisible();
     await expect(
       panel.getByText("Normalization warnings: Not recorded", { exact: false }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await panel.getByRole("button", { name: "Previous listings" }).click();
     await expect(panel).toContainText("NYSE:SYNTH");
     expect(
@@ -779,3 +780,49 @@ for (const [state, description] of [
     expect(writes).toEqual([]);
   });
 }
+
+test("Operations separates run evidence, coverage and manual requests", async ({
+  page,
+}) => {
+  const operations = operationsFixture();
+  operations.observed_at = iso;
+  operations.manual_operations_enabled = true;
+  operations.recent_runs = [
+    {
+      pipeline: "FX",
+      id: operations.market_data.fx_run_id!,
+      started_at: iso,
+      finished_at: iso,
+      status: "FAILED",
+      failure_code: "NO_FX_RESPONSES",
+      failure_message: "No verified rate.",
+    },
+  ];
+  const { writes } = await installRoutes(page, operations);
+  await page.goto("/operations");
+  const timeline = page.getByRole("region", { name: "Pipeline activity" });
+  await timeline
+    .getByRole("button", { name: /Exchange rates · 2026-10-16 UTC/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Exchange rates" }),
+  ).toContainText("No verified rate.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("details")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await timeline.getByRole("button", { name: /Refresh Stock prices/ }).click();
+  await expect(
+    page.getByText("Read-only browser fixture", { exact: true }),
+  ).toBeVisible();
+  expect(writes).toEqual(["POST operations/job-requests"]);
+  await page
+    .getByRole("navigation", { name: "Operations views" })
+    .getByRole("button", { name: "Holdings" })
+    .click();
+  await expect(page.getByText("T01", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

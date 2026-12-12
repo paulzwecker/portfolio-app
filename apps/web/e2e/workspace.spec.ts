@@ -253,10 +253,10 @@ test("loading, unavailable and retry states are explicit", async ({ page }) => {
     route.fulfill({ json: [] }),
   );
   await page.goto("/operations");
-  await page.getByText("Service connection", { exact: true }).click();
-  const service = page
-    .locator("details")
-    .filter({ hasText: "Service connection" });
+  await page
+    .getByRole("button", { name: "Service connection", exact: true })
+    .click();
+  const service = page.getByRole("region", { name: "Service connection" });
   await expect(service.getByRole("status")).toHaveText("Checking connection");
   await expect(
     service.getByRole("button", { name: "Checking" }),
@@ -566,10 +566,10 @@ test("reachable database with outdated schema is not reported ready", async ({
     route.fulfill({ json: [] }),
   );
   await page.goto("/operations");
-  await page.getByText("Service connection", { exact: true }).click();
-  const service = page
-    .locator("details")
-    .filter({ hasText: "Service connection" });
+  await page
+    .getByRole("button", { name: "Service connection", exact: true })
+    .click();
+  const service = page.getByRole("region", { name: "Service connection" });
   await expect(service.getByRole("status")).toHaveText(
     "Connection needs attention",
   );
@@ -750,33 +750,29 @@ test("recurring operations status explains partial provider work and fits mobile
       .getByRole("region", { name: "Operational summary" })
       .getByText("RUNNING", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByText("Workbook connections and proposals", { exact: true })
-    .click();
-  await page.getByText("Request a data refresh", { exact: true }).click();
-  await page.getByText("Research delivery history", { exact: true }).click();
+  const visit = async (name: string) =>
+    page
+      .getByRole("navigation", { name: "Operations views" })
+      .getByRole("button", { name, exact: true })
+      .click();
+  await expect(page.locator("details")).toHaveCount(0);
+  await visit("Workbooks");
   await expect(
     page.getByRole("heading", {
       name: "Workbook synchronization and proposal intake",
     }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Stage portfolio workbook sync" }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("button", {
-      name: "Recompute rankings and Execution Pace",
-    }),
-  ).toBeVisible();
-  await expect(
     page.getByText("No synchronization run has been recorded.").first(),
   ).toBeVisible();
+  await visit("Agents");
   await expect(
     page.getByRole("heading", { name: "No agent receipts recorded" }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Open research reviews" }).first(),
   ).toHaveAttribute("href", "/research?view=reviews");
+  await visit("Schedules");
   const jobView =
     testInfo.project.name === "mobile"
       ? page.locator(
@@ -785,6 +781,15 @@ test("recurring operations status explains partial provider work and fits mobile
       : page.locator("table");
   await page.getByRole("button", { name: "Refresh status" }).click();
   await expect(jobView.getByText("SEC reported fundamentals")).toBeVisible();
+  await visit("Requests");
+  await expect(
+    page.getByRole("button", { name: "Stage portfolio workbook sync" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", {
+      name: "Recompute rankings and Execution Pace",
+    }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Market prices and FX" }).click();
   await expect(
     page.getByText(
@@ -853,10 +858,10 @@ test("real frontend to API to PostgreSQL connectivity", async ({ page }) => {
     "Requires the explicitly enabled running API and migrated PostgreSQL database.",
   );
   await page.goto("/operations");
-  await page.getByText("Service connection", { exact: true }).click();
-  const service = page
-    .locator("details")
-    .filter({ hasText: "Service connection" });
+  await page
+    .getByRole("button", { name: "Service connection", exact: true })
+    .click();
+  const service = page.getByRole("region", { name: "Service connection" });
   await expect(service.getByRole("status")).toHaveText(
     "All services connected",
   );

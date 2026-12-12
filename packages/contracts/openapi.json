@@ -33906,6 +33906,95 @@
         "title": "PeriodMetrics",
         "type": "object"
       },
+      "PipelineRunRead": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Message"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SEC_FUNDAMENTALS",
+                  "SEC_FILINGS",
+                  "FMP_CONSENSUS",
+                  "SHEETS_DISCOVERY",
+                  "RESEARCH_TRIGGER_SCAN",
+                  "AGENT_WORK_FEED",
+                  "DECISION_RECOMPUTE"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "MARKET_DATA",
+                  "FX",
+                  "CORPORATE_ACTIONS"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Pipeline"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipeline",
+          "id",
+          "started_at",
+          "finished_at",
+          "status",
+          "failure_code",
+          "failure_message"
+        ],
+        "title": "PipelineRunRead",
+        "type": "object"
+      },
       "PortfolioCreate": {
         "additionalProperties": false,
         "properties": {
@@ -37122,6 +37211,18 @@
           "market_data": {
             "$ref": "#/components/schemas/MarketRefreshStatusRead"
           },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
           "portfolio_workbook_credentials_available": {
             "title": "Portfolio Workbook Credentials Available",
             "type": "boolean"
@@ -37129,6 +37230,13 @@
           "portfolio_workbook_source_configured": {
             "title": "Portfolio Workbook Source Configured",
             "type": "boolean"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineRunRead"
+            },
+            "title": "Recent Runs",
+            "type": "array"
           },
           "sec_user_agent_configured": {
             "title": "Sec User Agent Configured",

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PipelineTimeline } from "./pipeline-timeline";
+import { RefreshCw } from "lucide-react";
 import { JobStatus } from "@/components/app/job-status";
 import { RefreshAction } from "@/components/app/refresh-action";
 import { PageSection } from "@/components/app/page-section";
@@ -10,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   isOperationalJobRequest,
   isOperationalJobRequestList,
+  type RecurringOperationsStatus,
   type OperationalJobName,
   type OperationalJobRequest,
 } from "@/lib/domain-contracts";
@@ -35,6 +38,7 @@ export async function requestUniverseRefresh(jobName: OperationalJobName) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ job_name: jobName, scope_kind: "ACTIVE_UNIVERSE" }),
+    signal: AbortSignal.timeout(35000),
   });
   const data: unknown = await response.json();
   if (!response.ok || !isOperationalJobRequest(data)) {
@@ -84,12 +88,16 @@ export function hasCompletedRefresh(
 }
 
 export function ManualRefreshPanel({
+  dashboard,
+  view = "Requests",
   workerEnabled = true,
   manualRunnerEnabled = false,
   workbookSyncEnabled = false,
   workbookSourceConfigured = false,
   workbookCredentialsAvailable = false,
 }: {
+  dashboard?: RecurringOperationsStatus;
+  view?: string;
   workerEnabled?: boolean;
   manualRunnerEnabled?: boolean;
   workbookSyncEnabled?: boolean;
@@ -100,6 +108,7 @@ export function ManualRefreshPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueing, setQueueing] = useState<OperationalJobName | null>(null);
+  const [outcomes, setOutcomes] = useState<OperationalJobRequest[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(0);
   const [queueingSec, setQueueingSec] = useState(false);
@@ -113,6 +122,7 @@ export function ManualRefreshPanel({
         "/api/research/operations/job-requests?limit=30",
         {
           cache: "no-store",
+          signal: AbortSignal.timeout(10000),
         },
       );
       const data: unknown = await response.json();
@@ -120,6 +130,16 @@ export function ManualRefreshPanel({
       if (!response.ok || !isOperationalJobRequestList(data))
         throw new Error("Manual job history is unavailable.");
       const completed = hasCompletedRefresh(previousActive.current, data);
+      if (completed) {
+        setNotice(null);
+        setOutcomes(
+          data.filter(
+            (item) =>
+              previousActive.current.has(item.id) &&
+              !["QUEUED", "RUNNING"].includes(item.status),
+          ),
+        );
+      }
       previousActive.current = new Set(
         data
           .filter((item) => ["QUEUED", "RUNNING"].includes(item.status))
@@ -173,7 +193,11 @@ export function ManualRefreshPanel({
   const cooldownByJob = useMemo(() => {
     const latest = new Map<OperationalJobName, OperationalJobRequest>();
     for (const request of requests) {
-      if (request.scope_detail.selection_basis === "HELD_CLOSE") continue;
+      if (
+        request.scope_kind !== "ACTIVE_UNIVERSE" ||
+        request.scope_detail.selection_basis === "HELD_CLOSE"
+      )
+        continue;
       if (!latest.has(request.job_name)) latest.set(request.job_name, request);
     }
     return latest;
@@ -192,6 +216,7 @@ export function ManualRefreshPanel({
   }, []);
 
   const queueSec = async () => {
+    setOutcomes([]);
     setQueueingSec(true);
     setQueueError(null);
     setNotice(null);
@@ -211,12 +236,17 @@ export function ManualRefreshPanel({
   };
 
   const queue = async (jobName: OperationalJobName) => {
+    setOutcomes([]);
     setQueueing(jobName);
     setQueueError(null);
     setNotice(null);
     try {
       const data = await requestUniverseRefresh(jobName);
       recordRequest(data);
+      if (!["QUEUED", "RUNNING"].includes(data.status)) {
+        setOutcomes([data]);
+        return;
+      }
       setNotice(
         data.deduplicated
           ? "A matching request is already queued or within its cooldown; its status is shown below."
@@ -275,6 +305,99 @@ export function ManualRefreshPanel({
       ? `Available again after ${dateTime(refreshAllRequest.cooldown_until)}.`
       : undefined;
 
+  const messages = (
+    <>
+      {outcomes.map((outcome) => (
+        <p
+          key={outcome.id}
+          className={
+            "rounded-md border p-3 text-sm " +
+            (outcome.status === "SUCCEEDED" ? "text-positive" : "text-negative")
+          }
+          role={outcome.status === "SUCCEEDED" ? "status" : "alert"}
+        >
+          {statusLabel(outcome.job_name)} · {statusLabel(outcome.status)}{" "}
+          {outcome.error_message ?? outcome.error_code}
+        </p>
+      ))}
+      {notice && (
+        <p role="status" className="rounded-md border p-3 text-sm">
+          {notice}
+        </p>
+      )}
+      {queueError && (
+        <p
+          role="alert"
+          className="rounded-md border border-warning/40 p-3 text-sm"
+        >
+          {queueError}
+        </p>
+      )}
+      {loadError && (
+        <p
+          role="status"
+          className="rounded-md border border-warning/40 p-3 text-sm"
+        >
+          {loadError}
+        </p>
+      )}
+    </>
+  );
+  if (view === "Pipelines" && dashboard)
+    return (
+      <div className="space-y-2">
+        {messages}
+        <PipelineTimeline
+          data={dashboard}
+          requests={requests}
+          action={(name, label, busy) => {
+            const last = cooldownByJob.get(name);
+            const pending =
+              queueing === name ||
+              busy ||
+              last?.status === "RUNNING" ||
+              last?.status === "QUEUED";
+            const cooling = last && Date.parse(last.cooldown_until) > clockNow;
+            const reason = !(workerEnabled || manualRunnerEnabled)
+              ? "Manual refresh disabled"
+              : pending
+                ? "In progress"
+                : cooling
+                  ? "Available after " + dateTime(last.cooldown_until)
+                  : null;
+            const title = reason ?? "Refresh " + label + " · Active universe";
+            return (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={reason ? label + " · " + reason : title}
+                title={title}
+                disabled={!!reason || !!queueing || queueingSec}
+                onClick={() => void queue(name)}
+              >
+                <RefreshCw
+                  aria-hidden
+                  className={pending ? "animate-spin" : ""}
+                />
+                {pending
+                  ? last?.status === "QUEUED"
+                    ? "Queued"
+                    : "Running"
+                  : cooling
+                    ? "Wait"
+                    : "Run"}
+              </Button>
+            );
+          }}
+        />
+        <p className="text-xs text-muted-foreground">
+          {workerEnabled || manualRunnerEnabled
+            ? "Run targets the active universe. For held prices and FX, use Holdings."
+            : "Manual refresh disabled."}
+        </p>
+      </div>
+    );
+  if (view !== "Requests") return null;
   return (
     <PageSection
       title="Manual refresh"
@@ -404,29 +527,7 @@ export function ManualRefreshPanel({
             </RefreshAction>
           </CardContent>
         </Card>
-
-        {notice && (
-          <p role="status" className="rounded-md border p-3 text-sm">
-            {notice}
-          </p>
-        )}
-        {queueError && (
-          <p
-            role="alert"
-            className="rounded-md border border-warning/40 p-3 text-sm"
-          >
-            {queueError}
-          </p>
-        )}
-        {loadError && (
-          <p
-            role="status"
-            className="rounded-md border border-warning/40 p-3 text-sm"
-          >
-            {loadError}
-          </p>
-        )}
-
+        {messages}{" "}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">Recent requests</span>
@@ -443,6 +544,7 @@ export function ManualRefreshPanel({
             {requests.slice(0, 8).map((request) => (
               <li key={request.id} className="min-w-0">
                 <JobStatus
+                  flat
                   job={request}
                   manualRunnerEnabled={manualRunnerEnabled}
                 />

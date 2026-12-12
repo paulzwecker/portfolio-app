@@ -133,17 +133,15 @@ export function MarketRefreshPanel({
         {runs.length === 0 ? (
           <div className="space-y-2 text-sm text-muted-foreground">
             <p>Detailed refresh runs are unavailable.</p>
-            <details>
-              <summary className="cursor-pointer text-xs">
-                Refresh identifiers
-              </summary>
+            <div>
+              <p className="text-xs">Refresh identifiers</p>
               <p className="break-all text-xs">
                 Market run · {status.market_run_id ?? "Not recorded"}
               </p>
               <p className="break-all text-xs">
                 FX run · {status.fx_run_id ?? "Not recorded"}
               </p>
-            </details>
+            </div>
           </div>
         ) : (
           <ul aria-label="Market refresh runs" className="space-y-3">

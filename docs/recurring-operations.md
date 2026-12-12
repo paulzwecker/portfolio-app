@@ -484,3 +484,25 @@ readiness and the table privileges in the cloud market policy in
 actions, raw evidence, batches and run/attempt receipts. Provision only those
 grants. On the first new session compare the latest quote observation ID and
 observed time with the company's valuation page. Re-run the same scheduled slot and check the run and observation counts before widening scope.
+
+## Operations dashboard
+
+The Pipelines view reads `recurring-operations/status`. Its optional
+`observed_at` and `recent_runs` cover today and six previous UTC dates,
+up to 50 records per pipeline. A market run uses its latest attempt time.
+The history omits raw reports and skips resolved market preflights. Older
+servers still supply the latest state. An empty cell has no returned record
+and gives no assurance that an update succeeded.
+
+The row shows the latest pipeline state, including configuration blocks and
+overdue successful jobs based on their next scheduled attempt. A dated cell
+shows the most severe outcome. Select it to see each run and its diagnostic.
+Started single-job requests for the active universe from the last 30 receipts
+also appear as requests. A request and its provider run can describe the same
+work. The Requests view retains combined requests, retries and original scope.
+
+Run uses the existing active-universe endpoint, cooldown and execution gates.
+An operator-only queue may wait for an operator. Queuing is not completion.
+Holdings uses the selected portfolio's separate close and FX action. Its
+price coverage comes from the portfolio valuation response, independently
+of job status. The recurring worker indicator excludes external cron services.

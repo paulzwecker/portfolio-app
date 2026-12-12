@@ -1614,6 +1614,20 @@ export function isRecurringOperationsStatus(
 ): value is RecurringOperationsStatus {
   return (
     isRecord(value) &&
+    (value.observed_at == null || timestamp(value.observed_at)) &&
+    (value.recent_runs === undefined ||
+      array(
+        value.recent_runs,
+        (run) =>
+          isRecord(run) &&
+          uuid(run.id) &&
+          string(run.pipeline) &&
+          string(run.status) &&
+          timestamp(run.started_at) &&
+          (run.finished_at === null || timestamp(run.finished_at)) &&
+          nullableString(run.failure_code) &&
+          nullableString(run.failure_message),
+      )) &&
     typeof value.enabled === "boolean" &&
     typeof value.manual_operations_enabled === "boolean" &&
     typeof value.workbook_sync_enabled === "boolean" &&
@@ -1729,6 +1743,8 @@ export function isOperationalJobRequest(
       "SEC_FUNDAMENTALS",
       "SEC_FILINGS",
       "SHEETS_DISCOVERY",
+      "WORKBOOK_SYNC",
+      "DECISION_RECOMPUTE",
       "RESEARCH_REFRESH",
       "AGENT_WORK_FEED",
       "COMPANY_REFRESH",
