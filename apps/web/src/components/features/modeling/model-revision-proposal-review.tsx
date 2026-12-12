@@ -1,6 +1,13 @@
 "use client";
 
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
+import Link from "next/link";
+import {
+  executionHref,
+  executionReviewPaceLabel,
+  gapLabel,
+  isProposalAllocation,
+} from "@/lib/execution-review";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +26,85 @@ import {
   type ModelRevisionProposalRead,
 } from "@/lib/domain-contracts";
 import { dateTime, formatCurrency, formatPercent } from "@/lib/display";
+
+function ProposalAllocation({
+  proposal,
+}: {
+  proposal: ModelRevisionProposalRead;
+}) {
+  const { data, error, retry } = useResearch(
+    `model-revision-proposals/${proposal.id}/allocation`,
+    isProposalAllocation,
+  );
+  const source = proposal.proposal;
+  const verified =
+    data &&
+    data.proposal_id === proposal.id &&
+    data.accepted_revision_id === proposal.accepted_revision_id &&
+    data.portfolio_id === source.external_revision_id.split("/")[0] &&
+    data.company_id === source.company_id &&
+    data.valuation_listing_id === source.valuation_listing_id;
+
+  return (
+    <section
+      aria-label="Allocation check"
+      className="space-y-3 rounded-lg border bg-muted/20 p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Allocation check</h4>
+        {(data || error) && (
+          <Button size="sm" variant="outline" type="button" onClick={retry}>
+            {verified ? "Check again" : "Retry allocation"}
+          </Button>
+        )}
+      </div>
+      {verified ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={data.pace ? "default" : "secondary"}>
+              {data.pace
+                ? executionReviewPaceLabel(data.pace)
+                : "Review needed"}
+            </Badge>
+            <span className="text-xs text-muted-foreground">
+              Calculator · Session {data.market_session}
+            </span>
+          </div>
+          <p className="text-sm">{data.reason}</p>
+          <dl className="grid grid-cols-3 gap-2 text-xs">
+            {[
+              ["Current", formatPercent(data.current_weight, 2, "—")],
+              ["Target", formatPercent(data.target_weight, 2, "—")],
+              ["Gap", data.gap === null ? "—" : gapLabel(data.gap)],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="text-sm font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">
+              Checked {dateTime(data.checked_at)}
+            </span>
+            <Link
+              className="font-medium text-primary underline-offset-4 hover:underline"
+              href={executionHref(data.portfolio_id)}
+            >
+              Open execution →
+            </Link>
+          </div>
+        </>
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {data || error
+            ? "Could not verify the allocation. Your model decision is saved."
+            : "Checking current portfolio data…"}
+        </p>
+      )}
+    </section>
+  );
+}
 
 type Decision = "ACCEPT" | "REJECT";
 
@@ -438,6 +524,11 @@ export function ModelRevisionProposalReview({
             )}
           </p>
         )}
+        {selected.status === "ACCEPTED" &&
+          selected.accepted_revision_id &&
+          selected.producer_id === "investor-workspace" && (
+            <ProposalAllocation proposal={selected} />
+          )}
         {terminal && receipt.error && (
           <Button type="button" variant="outline" onClick={receipt.retry}>
             Retry loading reviewed comparison

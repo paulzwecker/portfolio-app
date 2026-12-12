@@ -94,7 +94,11 @@ from portfolio_api.domain.models import (
     now,
 )
 from portfolio_api.execution_pace import create_execution_pace_run
-from portfolio_api.execution_review import ExecutionReviewRead
+from portfolio_api.execution_review import (
+    ExecutionReviewRead,
+    ProposalAllocationRead,
+    proposal_allocation,
+)
 from portfolio_api.execution_review_worker import execution_review_read, execution_reviews_enabled
 from portfolio_api.expected_return_attribution import company_expected_return_attribution
 from portfolio_api.export_transaction_corrections import ExportCorrectionReview
@@ -2452,6 +2456,15 @@ def get_model_revision_proposal(
     if role == "AGENT" and proposal.producer_id != identity:
         raise HTTPException(404, "Model proposal not found.")
     return proposal
+
+
+@router.get("/model-revision-proposals/{proposal_id}/allocation")
+def get_proposal_allocation(
+    proposal_id: UUID,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> ProposalAllocationRead:
+    return proposal_allocation(db, proposal_id)
 
 
 @router.post(

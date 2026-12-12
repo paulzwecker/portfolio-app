@@ -141,6 +141,30 @@ flowchart TD
     D --> L
 ```
 
-Der Server prüft unter einer Modellsperre, ob Revision, Workspace-Entwurf und Quelle noch gültig sind. Eine Rückfrage ohne Änderung entwertet den Vorschlag nicht. Nach einer Änderung oder einer dokumentierten Beibehaltung kann eine alte Freigabe keine neue Revision erzeugen. Bereits entschiedene Vorschläge behalten ihre Begründung und den Bezug zur ursprünglichen Vorschau. Die Allokationsprüfung folgt in 2.7.
+Der Server prüft unter einer Modellsperre, ob Revision, Workspace-Entwurf und Quelle noch gültig sind. Eine Rückfrage ohne Änderung entwertet den Vorschlag nicht. Nach einer Änderung oder einer dokumentierten Beibehaltung kann eine alte Freigabe keine neue Revision erzeugen. Bereits entschiedene Vorschläge behalten ihre Begründung und den Bezug zur ursprünglichen Vorschau.
 
 **Lokaler Nachweis mit synthetischen Booking-Daten.** Zwei parallele HTTP-Anfragen an dieselbe Entscheidung erhielten bei identischer Übermittlung denselben Beleg. Eine Annahme erzeugte genau eine verknüpfte Revision, eine Ablehnung keine. Die Tests decken auch die Gegenentscheidung, einen anderen Entscheidungstext, fehlende oder falsche Vorschau, konkurrierende Revision, geänderten Entwurf, Beibehaltung und zurückgezogene Belege ab. Desktop und Mobilgerät prüften Annahme, Ablehnung und Konflikt mit simulierten Antworten. Ein zusätzlicher mobiler Durchlauf verwendete die React-Oberfläche mit direkter Weiterleitung an die lokale FastAPI und PostgreSQL einschließlich erneutem Öffnen des Belegs. Der produktive Next.js-Proxy, Live-Agent und eine reale Anlageentscheidung waren nicht Teil dieses Durchlaufs.
+
+## 2.7 · Allokation nach Freigabe
+
+Der Beleg einer angenommenen Workspace-Änderung zeigt unter **Allocation check** die heutige Einordnung im ursprünglichen Portfolio. **Check again** prüft erneut, auch nach einem Ladefehler über **Retry allocation**. Die Entscheidung bleibt gespeichert. **Open execution** führt zur Portfolioansicht mit dem separat datierten Agentenlauf.
+
+```mermaid
+flowchart TD
+    A["Modellentscheidung"] -->|Ablehnung oder Konflikt| B["Keine Allokationsprüfung"]
+    A -->|Freigabe| C["Beleg öffnen"]
+    C --> D{"Revision noch aktiv?"}
+    D -->|Nein| E["Auf aktuelle Prüfung verweisen"]
+    D -->|Ja| F{"Bestand, Ziel, Schlusskurse, FX und Modell vergleichbar?"}
+    F -->|Nein| G["Hinderungsgrund zeigen"]
+    F -->|Ja| H["Gewichte, Abstand und Tempo zeigen"]
+    G -->|Erneut prüfen| C
+```
+
+**Lokaler Nachweis am 12. Dezember 2026.** PostgreSQL-Tests mit synthetischen Daten prüfen die Freigabe, fehlendes Ziel, ausstehende FX-Bestätigung, gültige Berechnung, abweichendes Listing und überholte Revision. Erneutes Lesen erzeugt keinen Agentenlauf und ändert weder Ziel noch Bestand. Desktop und Mobilgerät zeigen mit simulierten Antworten nach einer Aktualisierung ohne bestätigten Schlusskurs keine alte Empfehlung mehr.
+
+## 2.8 · Durchlauf bis zur Wiedervorlage
+
+**Historische Wiederholung mit Testdaten.** Auf Desktop und Mobilgerät führt der Q3-Vergleich über **Open assessment** zur gespeicherten Beurteilung, zum 10-Q und zur Wiedervorlage für den Jahresabschluss samt Umsatzüberleitung. Der Test prüft die Verknüpfung, die Anzeige eines synthetischen Termins und die Sperre des alten Vergleichs bei einer Korrektur. Der Testtermin ist keine produktive Frist.
+
+**Betriebsnachweis offen.** Bei der nächsten regulären Prüfung von **Operations → Holdings → BKNG** aus die Meldung öffnen. Auf beiden Geräten Quelle, Beurteilung, Entscheidung und Wiedervorlage abgleichen. Nach einer Modellfreigabe zusätzlich Revision, Handelstag und Empfehlung oder Hinderungsgrund prüfen. Bei begründeter Beibehaltung bleibt das Modell unverändert. Für den Nachweis genügen Datum, Version, Ergebnis und nächster Prüfanlass ohne private Depotwerte.

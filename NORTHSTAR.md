@@ -123,7 +123,7 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 | Unternehmensanalyse & Visualisierung        |           85 % | Vergleichbare Datentiefe über Unternehmen hinweg              |
 | Datenbeschaffung & Aktualisierung           |           65 % | Internationale Quellen und verlässliche Aktualitätsprüfung    |
 | Research & Investmentthesen                 |           55 % | Überprüfbare Thesen mit Modellinputs verbinden                |
-| Portfolioallokation & Handlungsempfehlungen |           60 % | Fehlende Ziele und erneute Prüfung nach Änderungen            |
+| Portfolioallokation & Handlungsempfehlungen |           60 % | Fehlende Ziele und Betriebsnachweis nach Modellfreigabe       |
 | Zusammenarbeit zwischen Nutzer und Agents   |           40 % | Live-Nachweis der gemeinsamen Modellprüfung                   |
 | Automatische Modellpflege                   |           30 % | Vom Ereignis bis zur geprüften Modelländerung                 |
 | Aktive Betreuung des Aktienuniversums       |           25 % | Kandidaten, Erstmodelle und Wiedervorlagen                    |
@@ -146,4 +146,4 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 
 **Fortschreibung.** Nach jedem abgeschlossenen Meilenstein die betroffenen Zeilen mit Datum, neuem Nachweis und verbleibender Lücke aktualisieren. Den früheren Stand über Git nachvollziehbar halten. Für die laufende Priorisierung gilt die [Roadmap](ROADMAP.md). Eine neue Oberfläche allein belegt keinen laufenden Betrieb.
 
-**12. Dezember 2026 · [Modellentscheidung](docs/operations-booking-check.md#26--modellentscheidung-absichern).** Der Investor kann aus dem Workspace eine Änderung prüfen, begründet annehmen oder ablehnen und die gespeicherte Entscheidung erneut öffnen. Schritt 2.6 ist lokal mit synthetischen Daten geprüft. Der operative Nachweis und die anschließende Allokationsprüfung stehen aus.
+**12. Dezember 2026 · [Modellentscheidung](docs/operations-booking-check.md#26--modellentscheidung-absichern).** Der Investor kann aus dem Workspace eine Änderung prüfen, begründet annehmen oder ablehnen und die gespeicherte Entscheidung erneut öffnen. Nach einer Freigabe zeigt die [Allokationsprüfung](docs/operations-booking-check.md#27--allokation-nach-freigabe) das aktuelle Gewicht, das Ziel und eine rechnerische Empfehlung oder den Hinderungsgrund. Bestand und Ziel bleiben unverändert. Der Ablauf ist lokal mit Testdaten geprüft. Der Betriebsnachweis mit einer regulären Entscheidung steht aus.

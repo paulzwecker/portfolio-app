@@ -251,6 +251,8 @@ def test_booking_workspace_decision(postgres_engine: Engine, case: str) -> None:
         save(0, "edit", changes={key: "0.18"})
         proposal = save(1, "propose", note=note).history[-1].proposal_id
         endpoint = f"/v1/model-revision-proposals/{proposal}"
+        allocation = endpoint + "/allocation"
+        assert client.get(allocation).status_code == 409
         body = dict(preview_fingerprint="a" * 64, decision_note="Seasonality reviewed.")
         assert client.post(endpoint + "/accept", json=body).status_code == 409
         preview = client.post(endpoint + "/preview").json()
@@ -293,7 +295,27 @@ def test_booking_workspace_decision(postgres_engine: Engine, case: str) -> None:
             assert receipt["reviewed_preview"] == preview
             assert receipt["decision_note"] == body["decision_note"]
             assert receipt["reviewer_id"] == "investor"
-            if case == "reject":
+            if case == "accept":
+                assert client.get(
+                    allocation, headers={"X-Model-Proposal-Token": "bad"}
+                ).status_code in (401, 403)
+                for _ in range(2):
+                    response = client.get(allocation)
+                    assert response.status_code == 200, response.text
+                    check = response.json()
+                    assert check["portfolio_id"] == str(portfolio)
+                    assert check["proposal_id"] == str(proposal)
+                    assert check["accepted_revision_id"] == str(accepted)
+                    assert check["pace"] is None
+                    assert check["target_weight"] is None
+                    assert check["current_weight"] is None and check["gap"] is None
+                    assert "target weight" in check["reason"]
+                with Session(postgres_engine) as db:
+                    assert db.scalar(select(func.count()).select_from(m.ExecutionReviewRun)) == 0
+                    assert db.scalar(select(func.count()).select_from(m.TargetRevision)) == 0
+                    assert db.scalars(select(m.HoldingPosition.quantity)).one() == 1
+            else:
+                assert client.get(allocation).status_code == 409
                 assert save(2, "propose", note=note).history[-1].proposal_id != proposal
         else:
             if case == "revision":

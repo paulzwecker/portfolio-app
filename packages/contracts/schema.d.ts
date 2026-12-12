@@ -2087,6 +2087,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/model-revision-proposals/{proposal_id}/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal Allocation */
+        get: operations["get_proposal_allocation_v1_model_revision_proposals__proposal_id__allocation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/model-revision-proposals/{proposal_id}/preview": {
         parameters: {
             query?: never;
@@ -14826,6 +14843,53 @@ export interface components {
             /** Vs Dma 50 */
             vs_dma_50: string | null;
         };
+        /** ProposalAllocationRead */
+        ProposalAllocationRead: {
+            /**
+             * Accepted Revision Id
+             * Format: uuid
+             */
+            accepted_revision_id: string;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Current Weight */
+            current_weight: string | null;
+            /** Gap */
+            gap: string | null;
+            /**
+             * Market Session
+             * Format: date
+             */
+            market_session: string;
+            pace: components["schemas"]["ExecutionPace"] | null;
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+            /** Reason */
+            reason: string;
+            /** Target Weight */
+            target_weight: string | null;
+            /**
+             * Valuation Listing Id
+             * Format: uuid
+             */
+            valuation_listing_id: string;
+        };
         /** PublishInput */
         PublishInput: {
             /** Assessments */
@@ -22757,6 +22821,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelRevisionProposalDecisionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_allocation_v1_model_revision_proposals__proposal_id__allocation_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalAllocationRead"];
                 };
             };
             /** @description Validation Error */
