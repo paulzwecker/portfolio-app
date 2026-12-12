@@ -14,6 +14,7 @@ from synthetic_financial_fixtures import dcf_fixture
 from portfolio_api import earnings_release_agent as release_agent
 from portfolio_api import earnings_release_review as review
 from portfolio_api import earnings_release_source as source
+from portfolio_api import review_workspace as ws
 from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain import services
@@ -199,6 +200,106 @@ def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) ->
             )
             assert db.get_one(m.FinancialModel, mid).current_revision_id == revision
         agent.assert_called_once()
+    if decision == "INSUFFICIENT_EVIDENCE":
+        check_workspace(
+            postgres_engine, settings, portfolio, receipt, mid, revision, result.passage
+        )
+
+
+def check_workspace(
+    engine: Engine,
+    settings: Settings,
+    portfolio: UUID,
+    receipt: UUID,
+    mid: UUID,
+    revision: UUID,
+    passage: str,
+) -> None:
+    key = "BASE.revenue_growth.1"
+    other = "BULL.ebit_margin.2"
+    note = ws.ReviewNote(
+        reasoning="Test a timing effect",
+        counterargument="Durable demand",
+        falsifier="Calendar-adjusted nights accelerate",
+        next_check="Q4 release",
+    )
+
+    def run(cmd: ws.ReviewCommand | None = None) -> ws.ReviewWorkspace:
+        with Session(engine) as db, db.begin():
+            return ws.workspace(db, settings, portfolio, receipt, cmd)
+
+    def command(version: int, action: ws.Action, **kwargs: object) -> ws.ReviewCommand:
+        return ws.ReviewCommand.model_validate(
+            dict(version=version, revision_id=revision, action=action, **kwargs)
+        )
+
+    initial = run()
+    assert not initial.history and not initial.draft
+    with pytest.raises(services.DomainError, match="changed"):
+        run(command(0, "reset").model_copy(update={"revision_id": uuid4()}))
+    with pytest.raises(services.DomainError, match="bounds"):
+        run(command(0, "edit", changes={key: "-1.11"}))
+    with pytest.raises(services.DomainError, match="Unknown"):
+        run(command(0, "edit", changes={"BASE.probability.1": "0.33"}))
+    question = command(0, "ask", message="Is it holiday timing?", focus=[key])
+    reply = dict(**note.model_dump(), quote=passage, changes={key: "0.18"})
+    with (
+        patch.object(release_agent, "complete", return_value=json.dumps(reply)),
+        pytest.raises(services.DomainError, match="selection"),
+    ):
+        run(question)
+    with patch.object(release_agent, "complete", return_value=json.dumps(dict(reply, changes={}))):
+        assert run(question).history[0].quote == passage
+    with pytest.raises(services.DomainError, match="changed"):
+        run(question)
+    with patch.object(release_agent, "complete", return_value=json.dumps(reply)) as chat:
+        result = run(command(1, "suggest", message="Model normalized growth", focus=[key]))
+        assert chat.call_args.args[2]["conversation"][0]["message"] == question.message
+        assert result.impact.before.weighted != result.impact.after.weighted
+    run(command(2, "edit", changes={other: "0.2234"}))
+    assert run(command(3, "undo_agent")).draft == {other: Decimal("0.2234")}
+    assert run(command(4, "restore", restore_version=2)).draft == result.draft
+    assert run(command(5, "propose", note=note)).history[-1].proposal_id
+    with pytest.raises(services.DomainError, match="already"):
+        run(command(6, "propose", note=note))
+    run(command(6, "reset"))
+    saved = run(command(7, "retain", note=note))
+    assert not saved.draft and saved.history[5].draft == result.draft
+    from pydantic import SecretStr
+
+    auth = settings.model_copy(
+        update={
+            "model_proposal_reviewer_id": "reviewer",
+            "model_proposal_reviewer_token": SecretStr("test"),
+        }
+    )
+    path = f"/v1/portfolios/{portfolio}/earnings-inbox/workspaces/{receipt}"
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        TestClient(create_app(auth)) as client,
+    ):
+        assert client.get(path).status_code == 401
+        headers = {"X-Model-Proposal-Token": "test"}
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["history"] == saved.model_dump(mode="json")["history"]
+        assert (
+            client.post(path, json=question.model_dump(mode="json"), headers=headers).status_code
+            == 409
+        )
+        assert (
+            client.post(
+                path,
+                json=command(8, "edit", changes={key: "0.215"}).model_dump(mode="json"),
+                headers=headers,
+            ).status_code
+            == 200
+        )
+    with Session(engine) as db:
+        assert db.get_one(m.FinancialModel, mid).current_revision_id == revision
+        proposal = db.scalars(select(m.AgentModelRevisionProposal)).one()
+        assert proposal.id == saved.history[5].proposal_id
+        assert proposal.supporting_evidence[0]["reference_id"] == str(receipt)
 
 
 @pytest.mark.parametrize("bad_quote, future_period", [(True, False), (False, True), (False, False)])

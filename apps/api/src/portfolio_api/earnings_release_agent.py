@@ -79,28 +79,7 @@ def assess(
         "exhibit_sections": sections,
         "schema": Analysis.model_json_schema(),
     }
-    data = {
-        "model": settings.earnings_agent_model,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(context)},
-        ],
-    }
-    request = Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(data).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + settings.earnings_agent_api_key.get_secret_value(),
-        },
-    )
-    with build_opener(_NoSecRedirects()).open(request, timeout=35) as response:
-        payload = json.loads(response.read(250_000))
-    choice = payload["choices"][0]
-    if choice["finish_reason"] != "stop":
-        raise ValueError("Incomplete earnings agent result")
-    result = Analysis.model_validate_json(choice["message"]["content"])
+    result = Analysis.model_validate_json(complete(settings, system, context))
     if not any(result.passage in section for section in sections) or result.period_end > filed:
         raise ValueError("Draft quote or reporting period could not be verified")
     if (
@@ -128,3 +107,30 @@ def assess(
     if result.replacement == Decimal(assumptions[result.driver]):
         raise ValueError("Proposed change matches the accepted input")
     return result
+
+
+def complete(settings: Settings, system: str, context: object) -> str:
+    if not settings.earnings_agent_api_key or not settings.earnings_agent_model:
+        raise ValueError("Configure the earnings agent model and server-side credential")
+    data = {
+        "model": settings.earnings_agent_model,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(context)},
+        ],
+    }
+    request = Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=json.dumps(data).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + settings.earnings_agent_api_key.get_secret_value(),
+        },
+    )
+    with build_opener(_NoSecRedirects()).open(request, timeout=35) as response:
+        payload = json.loads(response.read(250_000))
+    choice = payload["choices"][0]
+    if choice["finish_reason"] != "stop":
+        raise ValueError("Incomplete earnings agent result")
+    return str(choice["message"]["content"])
