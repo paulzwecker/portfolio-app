@@ -67,6 +67,7 @@ class Filing:
     issuer_url: str | None = None
     period_end: date | None = None
     body: str | None = None
+    amendment: bool = False
 
 
 def fetch(url: str, user_agent: str, *, max_bytes: int = 8_000_000) -> bytes:
@@ -124,7 +125,7 @@ def announcements(listing: str, user_agent: str, *, baseline_reviewed: bool) -> 
         if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession):
             raise ValueError("Invalid SEC accession")
         folder = f"{SEC_ARCHIVES_BASE}/{int(issuer.cik)}/{accession.replace('-', '')}/"
-        result.append(Filing(accession, day, folder, period_end=end))
+        result.append(Filing(accession, day, folder, period_end=end, amendment=form == "8-K/A"))
     return sorted(result, key=lambda item: (item.filed, item.accession))
 
 

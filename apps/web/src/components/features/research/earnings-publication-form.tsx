@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import type { components } from "@portfolio/contracts";
-import { isEarningsBatch } from "@/lib/earnings-inbox";
+import { ValuationComparison } from "./valuation-comparison";
+import {
+  isEarningsBatch,
+  isDraftPreview,
+  type DraftPreview,
+} from "@/lib/earnings-inbox";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { Button } from "@/components/ui/button";
 
@@ -20,8 +25,9 @@ export function EarningsPublicationForm({
   initiallyOpen?: boolean;
 }) {
   const [file, setFile] = useState<File>();
-  const [preview, setPreview] =
-    useState<components["schemas"]["BatchResult"]>();
+  const [preview, setPreview] = useState<
+    components["schemas"]["BatchResult"] | DraftPreview
+  >();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function submit(action: "preview" | "publish") {
@@ -35,13 +41,13 @@ export function EarningsPublicationForm({
         ? draft.assessment
         : JSON.parse(await file!.text());
       const res = await fetch(
-        `/api/research/portfolios/${portfolio}/earnings-inbox/${draft && action === "publish" ? `drafts/${draft.id}/publish` : action}`,
+        `/api/research/portfolios/${portfolio}/earnings-inbox/${draft ? `drafts/${draft.id}/${action}` : action}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             snapshot_id: snapshot,
-            ...(action === "publish" && draft
+            ...(draft
               ? {}
               : { assessments: Array.isArray(content) ? content : [content] }),
             ...(action === "publish" ? { digest: preview?.digest } : {}),
@@ -59,7 +65,11 @@ export function EarningsPublicationForm({
         refresh();
         return;
       }
-      if (!res.ok || !isEarningsBatch(result))
+      if (
+        !res.ok ||
+        !isEarningsBatch(result) ||
+        (draft && (!isDraftPreview(result) || result.draft_id !== draft.id))
+      )
         throw new Error(
           res.status === 409
             ? "The holdings or model changed. Refresh and preview again."
@@ -87,8 +97,9 @@ export function EarningsPublicationForm({
     }
   }
   const [open, setOpen] = useState(Boolean(initiallyOpen));
+  const reviewed = isDraftPreview(preview) ? preview : undefined;
   const title = draft
-    ? `${draft.listing} · Release draft · revision ${draft.revision}`
+    ? `${draft.listing} · ${draft.amendment ? "Correction" : "Release draft"} · r${draft.revision} · ${draft.conclusion?.replaceAll("_", " ") ?? "Review"}`
     : "Publish earnings assessments";
   return (
     <>
@@ -131,10 +142,10 @@ export function EarningsPublicationForm({
             </label>
           )}
           <Button
-            disabled={(!file && !draft) || busy}
+            disabled={(!file && !draft) || busy || !!draft?.superseded_by}
             onClick={() => void submit("preview")}
           >
-            Preview
+            {busy ? "Working…" : "Preview"}
           </Button>
           {preview && (
             <>
@@ -162,11 +173,22 @@ export function EarningsPublicationForm({
                   </li>
                 ))}
               </ul>
-              {draft?.replacement != null && (
-                <p>
-                  Proposed base Year 1 input:{" "}
-                  {(Number(draft.replacement) * 100).toFixed(2)}%. Publishing
-                  opens a separate model proposal for review.
+              {reviewed?.impact && (
+                <ValuationComparison
+                  impact={reviewed.impact}
+                  driver={reviewed.items[0].driver}
+                />
+              )}
+              {reviewed && (
+                <p className="text-sm text-muted-foreground">
+                  Review again · {reviewed.uncertainty}
+                </p>
+              )}
+              {reviewed && (
+                <p className="text-sm">
+                  {reviewed.impact
+                    ? "Publishing opens a separate proposal. The accepted model stays unchanged."
+                    : "Research only · No model change"}
                 </p>
               )}
               <Button disabled={busy} onClick={() => void submit("publish")}>

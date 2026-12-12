@@ -2347,6 +2347,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Release Draft */
+        post: operations["preview_release_draft_v1_portfolios__portfolio_id__earnings_inbox_drafts__draft_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/publish": {
         parameters: {
             query?: never;
@@ -2392,6 +2409,23 @@ export interface paths {
         put?: never;
         /** Publish Earnings Batch */
         post: operations["publish_earnings_batch_v1_portfolios__portfolio_id__earnings_inbox_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/sensitivity/{listing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Earnings Sensitivity */
+        post: operations["preview_earnings_sensitivity_v1_portfolios__portfolio_id__earnings_inbox_sensitivity__listing_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6409,10 +6443,20 @@ export interface components {
         Draft: {
             /** Accession */
             accession: string;
+            /**
+             * Amendment
+             * @default false
+             */
+            amendment: boolean;
             /** Assessment */
             assessment: {
                 [key: string]: unknown;
             };
+            /**
+             * Conclusion
+             * @enum {string}
+             */
+            conclusion: "CHANGE" | "RETAIN" | "INSUFFICIENT_EVIDENCE";
             /**
              * Id
              * Format: uuid
@@ -6426,11 +6470,38 @@ export interface components {
             revision: number;
             /** Source Url */
             source_url: string;
+            /** Superseded By */
+            superseded_by?: string | null;
         };
         /** DraftDecision */
         DraftDecision: {
             /** Digest */
             digest: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+        };
+        /** DraftPreview */
+        DraftPreview: {
+            /** Digest */
+            digest: string;
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            impact: components["schemas"]["ReleaseImpact"] | null;
+            /** Items */
+            items: components["schemas"]["PreviewItem"][];
+            /** Revision Ids */
+            revision_ids: string[];
+            /** Uncertainty */
+            uncertainty: string;
+        };
+        /** DraftPreviewRequest */
+        DraftPreviewRequest: {
             /**
              * Snapshot Id
              * Format: uuid
@@ -14942,6 +15013,30 @@ export interface components {
              */
             worker_state: "STARTING" | "RUNNING" | "FAILED" | "STALE" | "STOPPED" | "NOT_STARTED" | "DISABLED";
         };
+        /** ReleaseImpact */
+        ReleaseImpact: {
+            /** Accepted */
+            accepted: string;
+            after: components["schemas"]["ReleaseValues"];
+            before: components["schemas"]["ReleaseValues"];
+            /** Currency */
+            currency: string;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Id */
+            price_id: string | null;
+            /** Price Status */
+            price_status: string;
+            /** Replacement */
+            replacement: string;
+            /** Return Label */
+            return_label: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+        };
         /** ReleaseRead */
         ReleaseRead: {
             /** Event Key */
@@ -14960,6 +15055,19 @@ export interface components {
             source_url: string;
             /** Title */
             title: string;
+        };
+        /** ReleaseValues */
+        ReleaseValues: {
+            /** Base */
+            base: string;
+            /** Bear */
+            bear: string;
+            /** Bull */
+            bull: string;
+            /** Irr */
+            irr: string | null;
+            /** Weighted */
+            weighted: string;
         };
         /** ReportedFundamentalCoverageRead */
         ReportedFundamentalCoverageRead: {
@@ -16570,6 +16678,8 @@ export interface components {
         };
         /** Review */
         Review: {
+            /** Assessment Id */
+            assessment_id?: string | null;
             /** Company */
             company: string;
             /** Company Id */
@@ -16583,8 +16693,15 @@ export interface components {
              * @default false
              */
             crosses_hurdle: boolean;
+            /** Current Revision Id */
+            current_revision_id?: string | null;
             /** Decision Note */
             decision_note?: string | null;
+            /**
+             * Historical Booking Review
+             * @default false
+             */
+            historical_booking_review: boolean;
             /** Impact Bps */
             impact_bps?: string | null;
             /** Irr After */
@@ -16630,6 +16747,8 @@ export interface components {
             return_label?: string | null;
             /** Reviewed At */
             reviewed_at?: string | null;
+            /** Reviewed Revision Id */
+            reviewed_revision_id?: string | null;
             /** Revision Number */
             revision_number: number | null;
             /** Title */
@@ -17253,6 +17372,21 @@ export interface components {
             share_class: string | null;
             /** Underlying Security Id */
             underlying_security_id: string | null;
+        };
+        /** SensitivityRequest */
+        SensitivityRequest: {
+            /** Growth Percent */
+            growth_percent: number | string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
         };
         /** ShadowBenchmark */
         ShadowBenchmark: {
@@ -23135,6 +23269,44 @@ export interface operations {
             };
         };
     };
+    preview_release_draft_v1_portfolios__portfolio_id__earnings_inbox_drafts__draft_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     publish_release_draft_v1_portfolios__portfolio_id__earnings_inbox_drafts__draft_id__publish_post: {
         parameters: {
             query?: never;
@@ -23234,6 +23406,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_earnings_sensitivity_v1_portfolios__portfolio_id__earnings_inbox_sensitivity__listing_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SensitivityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseImpact"];
                 };
             };
             /** @description Validation Error */

@@ -28,6 +28,8 @@ import {
   isEarningsInbox,
   isEarningsBatch,
   isReleaseDrafts,
+  isDraftPreview,
+  isReleaseImpact,
 } from "@/lib/earnings-inbox";
 import {
   isLedgerPublicationPlan,
@@ -310,6 +312,12 @@ const ledgerBodyPath = new RegExp(
 const releaseCheck = new RegExp(
   `^portfolios/${id}/earnings-inbox/check/${id}$`,
 );
+const releasePreview = new RegExp(
+  `^portfolios/${id}/earnings-inbox/drafts/${id}/preview$`,
+);
+const sensitivity = new RegExp(
+  `^portfolios/${id}/earnings-inbox/sensitivity/${id}$`,
+);
 const releasePublish = new RegExp(
   `^portfolios/${id}/earnings-inbox/drafts/${id}/publish$`,
 );
@@ -321,7 +329,7 @@ const earningsBatchPath = new RegExp(
   `^portfolios/${id}/earnings-inbox/(preview|publish)$`,
 );
 const writable = new RegExp(
-  `^(portfolios/${id}/market-refresh|portfolios/${id}/earnings-inbox/(check/${id}|drafts/${id}/publish|preview|publish)|operations/job-requests|operations/job-requests/${id}/retry|research-queue/${digest}/complete|research-triggers/refresh|research-revisions|investment-thesis-revisions|model-revision-proposals/${id}/(preview|accept|reject)|company-observation-proposals/${id}/(preview|accept|reject)|companies/${id}/(candidate-pipeline-revisions|lifecycle-transitions|score-assessments|source-documents|financial-models|financial-models/preview|canonical-financial-models/(owner-cash-flow|residual-income)(/preview)?)|financial-models/${id}/(revisions|revisions/preview|contract/(preview|import))|canonical-financial-models/${id}/(owner-cash-flow|residual-income)/revisions(/preview)?|canonical-financial-models/${id}/contract/(preview|import)|google-sheets-agent-operations/(DATA_UNIVERSE_STEWARD|PORTFOLIO_THESIS_SENTINEL|MODEL_ALLOCATION_STEWARD)/work/publish|google-sheets-sync/(connection-test|check|thesis-watch/publish|portfolio-state/publish|candidates/${id}/(preview|accept|reject))|google-sheets-risk-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|google-sheets-research-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|ranking-runs|execution-pace-runs|fx-observations|portfolios/${id}/holding-snapshots|portfolios/${id}/ledger/(preview|candidates(?:/${id}/(?:review|publish))?))$`,
+  `^(portfolios/${id}/market-refresh|portfolios/${id}/earnings-inbox/(check/${id}|sensitivity/${id}|drafts/${id}/(preview|publish)|preview|publish)|operations/job-requests|operations/job-requests/${id}/retry|research-queue/${digest}/complete|research-triggers/refresh|research-revisions|investment-thesis-revisions|model-revision-proposals/${id}/(preview|accept|reject)|company-observation-proposals/${id}/(preview|accept|reject)|companies/${id}/(candidate-pipeline-revisions|lifecycle-transitions|score-assessments|source-documents|financial-models|financial-models/preview|canonical-financial-models/(owner-cash-flow|residual-income)(/preview)?)|financial-models/${id}/(revisions|revisions/preview|contract/(preview|import))|canonical-financial-models/${id}/(owner-cash-flow|residual-income)/revisions(/preview)?|canonical-financial-models/${id}/contract/(preview|import)|google-sheets-agent-operations/(DATA_UNIVERSE_STEWARD|PORTFOLIO_THESIS_SENTINEL|MODEL_ALLOCATION_STEWARD)/work/publish|google-sheets-sync/(connection-test|check|thesis-watch/publish|portfolio-state/publish|candidates/${id}/(preview|accept|reject))|google-sheets-risk-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|google-sheets-research-sync/(connection-test|check|candidates/${id}/(preview|accept|reject))|ranking-runs|execution-pace-runs|fx-observations|portfolios/${id}/holding-snapshots|portfolios/${id}/ledger/(preview|candidates(?:/${id}/(?:review|publish))?))$`,
 );
 
 function snapshotValidationMessage(data: unknown): string {
@@ -472,6 +480,11 @@ function validWrite(path: string, data: unknown): boolean {
       data.company_id === path.split("/")[1].toLowerCase() &&
       data.capture_id === path.split("/")[3].toLowerCase()
     );
+  if (releasePreview.test(path))
+    return (
+      isDraftPreview(data) && data.draft_id === path.split("/")[4].toLowerCase()
+    );
+  if (sensitivity.test(path)) return isReleaseImpact(data);
   if (releasePublish.test(path))
     return typeof data === "string" && new RegExp(`^${id}$`).test(data);
   if (releaseCheck.test(path))
@@ -1546,6 +1559,8 @@ async function proxy(request: Request, path: string[]) {
       (request.method === "POST" && capturePath.test(joined)) ||
       draftList.test(joined) ||
       releaseCheck.test(joined) ||
+      releasePreview.test(joined) ||
+      sensitivity.test(joined) ||
       releasePublish.test(joined) ||
       earningsBatchPath.test(joined) ||
       joined.endsWith("/earnings-inbox") ||
@@ -1612,6 +1627,8 @@ async function proxy(request: Request, path: string[]) {
           ? 90000
           : ownerPortfolioWrite ||
               portfolioMarketRefreshPath.test(joined) ||
+              releasePreview.test(joined) ||
+              sensitivity.test(joined) ||
               earningsBatchPath.test(joined) ||
               joined.endsWith("/gain-history") ||
               portfolioRiskPath.test(joined) ||
