@@ -1,5 +1,7 @@
 # Portfolio Research Platform
 
+**[NORTHSTAR · Product vision and progress](NORTHSTAR.md)** · **[ROADMAP · Current priorities and next steps](ROADMAP.md)**
+
 Portfolio Research is the first flagship application for Personal Universe. The
 target is a private extensible app store with a shared App Hub, identity, design
 and safe operating conventions. Portfolio Research supports public-equity research and portfolio management with Next.js, FastAPI
@@ -8,7 +10,7 @@ publish versioned proposals. The application validates and presents accepted
 models, independent valuation methods, research and portfolio decisions.
 
 Start with the [documentation index](docs/README.md),
-[product vision](docs/PRODUCT_VISION.md) and [current roadmap](ROADMAP.md).
+[platform vision](docs/PRODUCT_VISION.md) and [Portfolio North Star](NORTHSTAR.md).
 The [canonical production baseline](docs/production-canonical-baseline.md) records
 verified holdings restoration and its enrichment exclusions.
 

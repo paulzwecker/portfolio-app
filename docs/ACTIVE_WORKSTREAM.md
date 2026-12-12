@@ -1,3 +1,6 @@
+> Historical implementation notes. For current Portfolio work, start with the
+> [North Star](../NORTHSTAR.md) and [roadmap](../ROADMAP.md).
+
 ## Accepted-model market price connection — November 22, 2026
 
 The accepted BKNG baseline was independently confirmed in production with
