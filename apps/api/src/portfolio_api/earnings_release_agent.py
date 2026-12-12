@@ -1,6 +1,7 @@
 """Generate a constrained draft from a primary exhibit. The model has no write tools."""
 
 import json
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Literal, Self
@@ -61,6 +62,15 @@ def assess(
         "Quote a contiguous verbatim passage of the supplied exhibit. Report its actual fiscal "
         "period and end date. Never invent values, citations or market prices."
     )
+    if listing == "NASDAQ:BKNG":
+        system += (
+            " Separate booked room nights from stays, cancellations, ADR, FX and take rate. "
+            "Check holiday shifts across quarters and GAAP versus adjusted revenue. "
+            "Explain whether the volume signal survives calendar normalization. "
+            "A quarterly volume surprise alone cannot change annual revenue growth. "
+            "For a change to revenue growth, quote the annual revenue evidence itself. "
+            "State the missing test or next release in uncertainty."
+        )
     context = {
         "listing": listing,
         "filed": str(filed),
@@ -93,6 +103,28 @@ def assess(
     result = Analysis.model_validate_json(choice["message"]["content"])
     if not any(result.passage in section for section in sections) or result.period_end > filed:
         raise ValueError("Draft quote or reporting period could not be verified")
+    if (
+        listing == "NASDAQ:BKNG"
+        and result.driver == "revenue_growth"
+        and result.conclusion == "CHANGE"
+        and (
+            not re.search(r"\brevenues?\b", result.passage, re.I)
+            or not re.search(
+                r"\b(full[ -]year|annual|FY\s*\d{2,4}|year ending|year ended)\b",
+                result.passage,
+                re.I,
+            )
+        )
+    ):
+        # A verified volume quote still cannot establish an annual revenue assumption.
+        return result.model_copy(
+            update={
+                "conclusion": "INSUFFICIENT_EVIDENCE",
+                "replacement": None,
+                "rationale": "The quote does not establish comparable annual revenue growth.",
+                "uncertainty": "How do timing, rates and take rate affect annual revenue?",
+            }
+        )
     if result.replacement == Decimal(assumptions[result.driver]):
         raise ValueError("Proposed change matches the accepted input")
     return result

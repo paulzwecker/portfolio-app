@@ -1,10 +1,13 @@
 """Shared manual and scheduled release discovery and reviewer-controlled publication."""
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -15,13 +18,57 @@ from portfolio_api.domain import queries, services
 from portfolio_api.domain import schemas as s
 from portfolio_api.earnings_inbox import earnings_inbox
 from portfolio_api.earnings_review_packet import bind_assessment
-from portfolio_api.holding_earnings_publication import PublishInput, review_batch
+from portfolio_api.holding_earnings_publication import (
+    BatchInput,
+    BatchResult,
+    PublishInput,
+    review_batch,
+)
 from portfolio_api.model_revision_proposals import _inputs_read, submit_model_revision_proposal
 from portfolio_api.sec_identity import reviewed_cik
 from portfolio_api.settings import Settings
 
 
+class DraftPreviewRequest(s.Contract):
+    snapshot_id: UUID
+
+
+class ReleaseValues(s.Contract):
+    bear: Decimal
+    base: Decimal
+    bull: Decimal
+    weighted: Decimal
+    irr: Decimal | None
+
+
+class SensitivityRequest(DraftPreviewRequest):
+    revision_id: UUID
+    growth_percent: Decimal = Field(ge=-99, le=1000, decimal_places=6)
+
+
+class ReleaseImpact(s.Contract):
+    accepted: Decimal
+    revision_id: UUID
+    before: ReleaseValues
+    after: ReleaseValues
+    currency: str
+    replacement: Decimal
+    price_id: UUID | None
+    price_date: datetime | None
+    price_status: str
+    return_label: str
+
+
+class DraftPreview(BatchResult):
+    draft_id: UUID
+    impact: ReleaseImpact | None
+    uncertainty: str
+
+
 class Draft(s.Contract):
+    amendment: bool = False
+    superseded_by: str | None = None
+    conclusion: Literal["CHANGE", "RETAIN", "INSUFFICIENT_EVIDENCE"]
     id: UUID
     listing: str
     revision: int
@@ -31,8 +78,7 @@ class Draft(s.Contract):
     replacement: Decimal | None
 
 
-class DraftDecision(s.Contract):
-    snapshot_id: UUID
+class DraftDecision(DraftPreviewRequest):
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
@@ -57,33 +103,69 @@ def held_model(db: Session, portfolio: UUID, listing_id: UUID) -> s.FinancialMod
     return queries.financial_model(db, model.id)
 
 
+class _Review(BaseModel):
+    period_end: str
+    conclusion: Literal["CHANGE", "RETAIN", "INSUFFICIENT_EVIDENCE"]
+
+
+class _Release(BaseModel):
+    earnings_review: _Review
+    evidence: list[s.ResearchEvidenceInput]
+
+    @property
+    def amendment(self) -> bool:
+        return self.evidence[0].note == "8-K/A"
+
+
+def describe(rows: list[m.EarningsReleaseDraft]) -> list[Draft]:
+    # Preserve the original accession. Only a later SEC amendment for the same
+    # listing, fiscal period and model basis invalidates the earlier draft.
+    releases = [(row, _Release.model_validate(row.assessment)) for row in rows]
+    latest: dict[tuple[UUID, UUID, str], str] = {}
+    result = []
+    for row, release in sorted(
+        releases,
+        key=lambda pair: (str(pair[1].evidence[0].published_at), pair[0].accession),
+        reverse=True,
+    ):
+        key = (row.listing_id, row.base_revision_id, release.earnings_review.period_end)
+        if row.publication_id is None:
+            result.append(
+                Draft(
+                    id=row.id,
+                    conclusion=release.earnings_review.conclusion,
+                    amendment=release.amendment,
+                    superseded_by=latest.get(key),
+                    listing=str(row.assessment["listing"]),
+                    revision=int(str(row.assessment["revision_number"])),
+                    accession=row.accession,
+                    source_url=str(row.assessment["source_reference"]),
+                    assessment=row.assessment,
+                    replacement=row.replacement,
+                )
+            )
+        if release.amendment:
+            latest.setdefault(key, row.accession)
+    return result
+
+
 def pending(db: Session, portfolio: UUID) -> list[Draft]:
     inbox = earnings_inbox(db, portfolio, include_model_decisions=False)
     ids = {r.listing_id for r in inbox.rows if r.revision_number and r.listing in source.ISSUERS}
-    rows = db.scalars(
-        select(m.EarningsReleaseDraft)
-        .join(
-            m.FinancialModel,
-            m.FinancialModel.current_revision_id == m.EarningsReleaseDraft.base_revision_id,
-        )
-        .where(
-            m.EarningsReleaseDraft.listing_id.in_(ids),
-            m.EarningsReleaseDraft.publication_id.is_(None),
-        )
-        .order_by(m.EarningsReleaseDraft.accession)
-    ).all()
-    return [
-        Draft(
-            id=r.id,
-            listing=str(r.assessment["listing"]),
-            revision=int(str(r.assessment["revision_number"])),
-            accession=r.accession,
-            source_url=str(r.assessment["source_reference"]),
-            assessment=r.assessment,
-            replacement=r.replacement,
-        )
-        for r in rows
-    ]
+    rows = list(
+        db.scalars(
+            select(m.EarningsReleaseDraft)
+            .join(
+                m.FinancialModel,
+                m.FinancialModel.current_revision_id == m.EarningsReleaseDraft.base_revision_id,
+            )
+            .where(
+                m.EarningsReleaseDraft.listing_id.in_(ids),
+            )
+            .order_by(m.EarningsReleaseDraft.accession)
+        ).all()
+    )
+    return describe(rows)
 
 
 def check_release(
@@ -192,6 +274,7 @@ def check_release(
                     external_identifier=filing.accession,
                     published_at=str(filing.filed),
                     excerpt=result.passage,
+                    note="8-K/A" if filing.amendment else "8-K",
                 )
             ],
             earnings_review=dict(
@@ -245,8 +328,154 @@ def check_release(
                 )
             )
             db.flush()
-        return CheckResult(listing=listing, message="Release draft ready")
+        return CheckResult(
+            listing=listing,
+            message="Correction ready for review" if filing.amendment else "Release draft ready",
+        )
     return CheckResult(listing=listing, message="No unreviewed release found")
+
+
+def proposed_inputs(
+    model: s.FinancialModelRead, driver: str, replacement: Decimal
+) -> s.DcfCalculationInput:
+    inputs = _inputs_read(model)
+    assert isinstance(inputs, s.DcfCalculationInput)
+    year = next(
+        y
+        for sc in inputs.scenarios
+        if sc.scenario == "BASE"
+        for y in sc.years
+        if y.forecast_year == 1
+    )
+    setattr(year, driver, replacement)
+    return s.DcfCalculationInput.model_validate(inputs.model_dump())
+
+
+def impact(
+    db: Session, model: s.FinancialModelRead, driver: str, replacement: Decimal
+) -> ReleaseImpact:
+    # Resolve the market observation once for both sides, as in proposal review.
+    entity = db.get_one(m.FinancialModel, model.id)
+    price, _ = services._latest_model_market_price(db, entity)
+
+    def calculate(inputs: s.DcfCalculationInput) -> s.FinancialModelCalculationOutputsRead:
+        return services.preview_financial_model_revision_calculation(
+            db,
+            model.id,
+            s.FinancialModelRevisionCalculationPreviewCreate(
+                **inputs.model_dump(), base_revision_id=model.current_revision_id
+            ),
+            market_price=price,
+        ).outputs
+
+    current = _inputs_read(model)
+    assert isinstance(current, s.DcfCalculationInput)
+    old = calculate(current)
+    new = calculate(proposed_inputs(model, driver, replacement))
+    comparable = (
+        old.price_status == new.price_status == "FRESH"
+        and old.price_observation_id is not None
+        and old.price_observation_id == new.price_observation_id
+        and old.return_methodology.id == new.return_methodology.id
+        and old.expected_cash_flow_irr is not None
+        and new.expected_cash_flow_irr is not None
+    )
+
+    def values(out: s.FinancialModelCalculationOutputsRead) -> ReleaseValues:
+        return ReleaseValues(
+            bear=out.bear_fv,
+            base=out.base_fv,
+            bull=out.bull_fv,
+            weighted=out.weighted_fv,
+            irr=out.expected_cash_flow_irr if comparable else None,
+        )
+
+    return ReleaseImpact(
+        revision_id=model.current_revision_id,
+        accepted=next(
+            getattr(y, driver)
+            for sc in current.scenarios
+            if sc.scenario == "BASE"
+            for y in sc.years
+            if y.forecast_year == 1
+        ),
+        before=values(old),
+        after=values(new),
+        currency=model.model_currency,
+        replacement=replacement,
+        price_id=old.price_observation_id,
+        price_date=old.price_effective_at,
+        price_status=old.price_status,
+        return_label=old.return_methodology.title,
+    )
+
+
+def sensitivity(
+    db: Session, portfolio: UUID, listing_id: UUID, value: SensitivityRequest
+) -> ReleaseImpact:
+    # Investor-entered what-if only. No path to submission or publication.
+    inbox = earnings_inbox(db, portfolio, include_model_decisions=False)
+    if inbox.snapshot_id != value.snapshot_id or not any(
+        r.listing_id == listing_id
+        and r.current_revision_id == value.revision_id
+        and r.listing in source.ISSUERS
+        for r in inbox.rows
+    ):
+        raise services.DomainError("Holdings or model changed. Refresh the inbox.", 409)
+    revision = db.get_one(m.FinancialModelRevision, value.revision_id)
+    model = queries.financial_model(db, revision.model_id)
+    if model.current_revision_id != value.revision_id:
+        raise services.DomainError("Model changed. Refresh the inbox.", 409)
+    return impact(db, model, "revenue_growth", value.growth_percent / 100)
+
+
+def _preview_draft(
+    db: Session, portfolio: UUID, draft_id: UUID, snapshot: UUID
+) -> tuple[DraftPreview, str]:
+    draft = db.get(m.EarningsReleaseDraft, draft_id)
+    if draft is None:
+        raise services.DomainError("Draft not found", 404)
+    model = held_model(db, portfolio, draft.listing_id)
+    if draft.publication_id or model.current_revision_id != draft.base_revision_id:
+        raise services.DomainError("Release or model changed. Refresh the inbox.", 409)
+    siblings = list(
+        db.scalars(
+            select(m.EarningsReleaseDraft).where(
+                m.EarningsReleaseDraft.listing_id == draft.listing_id,
+                m.EarningsReleaseDraft.base_revision_id == draft.base_revision_id,
+            )
+        )
+    )
+    if any(row.id == draft.id and row.superseded_by for row in describe(siblings)):
+        raise services.DomainError("A correction superseded this release.", 409)
+    batch = review_batch(
+        db, portfolio, BatchInput(snapshot_id=snapshot, assessments=[draft.assessment])
+    )
+    item = batch.items[0]
+    if (item.conclusion == "CHANGE") != (draft.replacement is not None):
+        raise services.DomainError("Release assessment and replacement disagree.", 409)
+    change = (
+        impact(db, model, item.driver, draft.replacement) if draft.replacement is not None else None
+    )
+    material = [
+        batch.digest,
+        str(draft.id),
+        str(draft.base_revision_id),
+        change.model_dump(mode="json") if change else None,
+    ]
+    digest = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+    return DraftPreview(
+        draft_id=draft.id,
+        digest=digest,
+        items=batch.items,
+        revision_ids=[],
+        impact=change,
+        uncertainty=str(draft.assessment["uncertainty"]),
+    ), batch.digest
+
+
+def preview_draft(db: Session, portfolio: UUID, draft_id: UUID, snapshot: UUID) -> DraftPreview:
+    return _preview_draft(db, portfolio, draft_id, snapshot)[0]
 
 
 def publish_draft(
@@ -265,23 +494,18 @@ def publish_draft(
         return draft.publication_id
     if model.current_revision_id != draft.base_revision_id:
         raise services.DomainError("Accepted model changed. Check for releases again.", 409)
+    db.scalar(select(m.FinancialModel.id).where(m.FinancialModel.id == model.id).with_for_update())
+    preview, packet_digest = _preview_draft(db, portfolio, draft_id, snapshot)
+    if preview.digest != digest:
+        raise services.DomainError("Draft or valuation changed. Preview again.", 409)
     receipt = review_batch(
         db,
         portfolio,
-        PublishInput(snapshot_id=snapshot, assessments=[draft.assessment], digest=digest),
+        PublishInput(snapshot_id=snapshot, assessments=[draft.assessment], digest=packet_digest),
     )
     draft.publication_id = receipt.revision_ids[0]
     if draft.replacement is not None:
-        inputs = _inputs_read(model)
-        assert isinstance(inputs, s.DcfCalculationInput)
-        year = next(
-            y
-            for sc in inputs.scenarios
-            if sc.scenario == "BASE"
-            for y in sc.years
-            if y.forecast_year == 1
-        )
-        setattr(year, receipt.items[0].driver, draft.replacement)
+        inputs = proposed_inputs(model, receipt.items[0].driver, draft.replacement)
         proposal = s.FinancialModelRevisionProposalV1.model_validate(
             dict(
                 contract_type="FinancialModelRevisionProposalV1",

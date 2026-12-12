@@ -47,3 +47,39 @@ Der [Entwurf #45](https://github.com/paulzwecker/portfolio-app/pull/45) beschrei
 4. Eine Verschiebung zwischen Buchungs- und Reisetag, Stornierungen oder Feiertage können Quartale unterschiedlich treffen. Der Q4-Ausblick von 1 bis 3 % spricht gegen eine automatische Fortschreibung. Nächste Frage an den Agenten ist, ob der Volumeneffekt nach Kalenderbereinigung und unter Berücksichtigung von Preisen und Vermittlungsquote anhält.
 
 Die akzeptierte DCF-Revision 2 vom 25. November ist jünger als der Bericht. Ihre Annahme für das Umsatzwachstum im ersten Basisjahr ist kein vor dem Bericht eingefrorener Erwartungswert. Die historische Ansicht erzeugt keine rückdatierte Entscheidung. Als Nächstes eine versionierte Prüfung an die aktuelle Modellbasis binden, Doppelverarbeitung und Korrekturen absichern und erst bei belastbarer Umsatzüberleitung eine Vorschau erstellen.
+
+## Schritte 2.2–2.4 · Beleg, Relevanz und Modellvorschau
+
+Der lesende Abgleich am 12. Dezember ergab für Booking bereits eine veröffentlichte Q3-Beurteilung zur Umsatzannahme von Revision 2. Das Ergebnis war `INSUFFICIENT_EVIDENCE`. Die hinterlegte Wiedervorlage verlangt den Jahresabschluss und eine Überleitung zum bereinigten Umsatz. In der Inbox verbindet der Link „Open assessment“ die historische Ansicht mit genau diesem Research-Eintrag. Entscheidend sind Emittent, Listing, Periode, Kennzahl und Quelle. Die Oberfläche kennzeichnet eine inzwischen geänderte Modellbasis.
+
+### Welche Entscheidung folgt aus dem Bericht?
+
+```mermaid
+flowchart TD
+    A["SEC-Meldung prüfen"] --> B{"Bereits geprüft?"}
+    B -->|Ja| C["Bestehenden Vorgang behalten"]
+    B -->|Nein| D{"Korrektur für dieselbe Periode?"}
+    D -->|Ja| E["Frühere Fassung sperren"]
+    E --> F["Beleg und Modellbasis prüfen"]
+    D -->|Nein| F
+    F --> G{"Aussage zum Jahreswert"}
+    G -->|Offen| H["Fehlenden Beleg benennen"]
+    G -->|Bestätigt| I["Beibehaltung begründen"]
+    G -->|Geändert| J["Szenarien vergleichen"]
+    J --> K["Research zur Freigabe vorlegen"]
+    H --> K
+    I --> K
+    K --> L{"Neue Annahme?"}
+    L -->|Ja| M["Separater Modellvorschlag"]
+    L -->|Nein| N["Research dokumentiert"]
+```
+
+**Meldung.** „Check for new releases“ nutzt den bestehenden SEC-Abruf und den konfigurierten Agenten. Ein gespeicherter Entwurf gehört zu Listing, SEC-Zugangsnummer und akzeptierter Basisrevision. Eine Wiederholung auf gleicher Basis erzeugt keinen weiteren Entwurf. Die Zuordnung von 8-K/A erfolgt über die vom Agenten gelieferte Berichtsperiode, das Listing und die Basisrevision. Bei gleichem Meldetag entscheidet die Zugangsnummer. Bereits veröffentlichte Beurteilungen bleiben erhalten. Eine spätere Korrektur widerruft keine bereits getroffene Modellentscheidung.
+
+**Relevanz.** Der Agent soll Buchungsdatum, Reisedatum, Stornierungen, Feiertage, Zimmerpreise und Vermittlungsquote gegeneinander prüfen. Bei Booking reicht ein Zitat über Zimmernächte allein für eine Änderung des jährlichen Umsatzwachstums nicht aus. Ein zusätzlicher Wortlautcheck verlangt Umsatz und Jahresbezug im belegten Ausschnitt. Die wirtschaftliche Vergleichbarkeit bleibt Gegenstand der Prüfung durch den Investor.
+
+**Vorschau.** „Preview“ lädt den gespeicherten Entwurf serverseitig. Bei `CHANGE` rechnet die vorhandene Revisions-API das akzeptierte Modell und die Variante mit derselben Kursbeobachtung. Nur die betroffene Base-Annahme im ersten Jahr wird ersetzt. Bear, Base, Bull und gewichteter Fair Value stehen nebeneinander mit der bisherigen Bewertung. Für den Renditevergleich müssen Methodik, frischer Kurs und beide Ergebnisse vorliegen. Eine geänderte Vorschau verlangt erneute Prüfung. Erst die Veröffentlichung der Beurteilung erstellt gegebenenfalls einen [Modellvorschlag](agent-model-revision-proposals.md). Dessen Annahme ist ein eigener Vorgang.
+
+**Produktabnahme nach Release.** In der fokussierten Booking-Inbox „Current DCF“ wählen, eine eigene Jahreswachstumsrate eingeben und „Calculate“ drücken. Die Eingabe ist eine ungespeicherte Sensitivität. Sie erzeugt keinen Vorschlag. Nach einer Eingabeänderung verschwindet das alte Ergebnis. Bei einem korrigierten historischen Beleg bleibt die historische Vergleichskarte gesperrt.
+
+**Testgrenzen.** Die drei Ergebnisarten, Korrekturen und der Wiederholungsfall verwenden synthetische Daten in `test_earnings_release_drafts.py` und `portfolio-data.spec.ts`. Die Produktionsabfrage war lesend. Es wurde keine neue echte Meldung durch den Agenten veröffentlicht. Die Prüfhistorie für Rückfragen und überarbeitete Vorschläge folgt in 2.5.
