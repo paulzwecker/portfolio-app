@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { components } from "@portfolio/contracts";
 import { isEarningsBatch } from "@/lib/earnings-inbox";
+import { DetailDrawer } from "@/components/app/detail-drawer";
 import { Button } from "@/components/ui/button";
 
 export function EarningsPublicationForm({
@@ -85,92 +86,98 @@ export function EarningsPublicationForm({
       setBusy(false);
     }
   }
+  const [open, setOpen] = useState(Boolean(initiallyOpen));
+  const title = draft
+    ? `${draft.listing} · Release draft · revision ${draft.revision}`
+    : "Publish earnings assessments";
   return (
-    <details
-      open={initiallyOpen || undefined}
-      className="rounded-md border p-3"
-    >
-      <summary>
-        {draft
-          ? `${draft.listing} · Release draft · revision ${draft.revision}`
-          : "Publish earnings assessments"}
-      </summary>
-      <div className="mt-3 space-y-3">
-        {draft ? (
-          <p>
-            {draft.accession} ·{" "}
-            <a
-              className="underline"
-              href={draft.source_url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              SEC earnings exhibit
-            </a>
-          </p>
-        ) : (
-          <label className="block">
-            Assessment file (JSON)
-            <input
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              className="block"
-              onChange={(e) => {
-                setFile(e.target.files?.[0]);
-                setPreview(undefined);
-                setMessage("");
-              }}
-            />
-          </label>
-        )}
-        <Button
-          disabled={(!file && !draft) || busy}
-          onClick={() => void submit("preview")}
-        >
-          Preview
-        </Button>
-        {preview && (
-          <>
-            <ul className="space-y-3">
-              {preview.items.map((item, index) => (
-                <li key={index}>
-                  <strong>
-                    {item.listing} · Revision {item.revision} ·{" "}
-                    {item.conclusion.replaceAll("_", " ")}
-                  </strong>
-                  <p>
-                    {item.driver.replaceAll("_", " ")} · {item.accepted_value} ·{" "}
-                    {item.comparable_period}
-                  </p>
-                  <blockquote>{item.passage}</blockquote>
-                  <p>{item.rationale}</p>
-                  <a
-                    href={item.source}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline"
-                  >
-                    Issuer publication
-                  </a>
-                </li>
-              ))}
-            </ul>
-            {draft?.replacement != null && (
-              <p>
-                Proposed base Year 1 input:{" "}
-                {(Number(draft.replacement) * 100).toFixed(2)}%. Publishing
-                opens a separate model proposal for review.
-              </p>
-            )}
-            <Button disabled={busy} onClick={() => void submit("publish")}>
-              Publish {preview.items.length}{" "}
-              {preview.items.length === 1 ? "assessment" : "assessments"}
-            </Button>
-          </>
-        )}
-        {message && <p role="status">{message}</p>}
-      </div>
-    </details>
+    <>
+      <Button
+        variant="outline"
+        className="h-auto max-w-full whitespace-normal text-left"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {title}
+      </Button>
+      <DetailDrawer open={open} onOpenChange={setOpen} title={title}>
+        <div className="space-y-3 break-words">
+          {draft ? (
+            <p>
+              {draft.accession} ·{" "}
+              <a
+                className="underline"
+                href={draft.source_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                SEC earnings exhibit
+              </a>
+            </p>
+          ) : (
+            <label className="block">
+              Assessment file (JSON)
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                className="block max-w-full"
+                onChange={(e) => {
+                  setFile(e.target.files?.[0]);
+                  setPreview(undefined);
+                  setMessage("");
+                }}
+              />
+            </label>
+          )}
+          <Button
+            disabled={(!file && !draft) || busy}
+            onClick={() => void submit("preview")}
+          >
+            Preview
+          </Button>
+          {preview && (
+            <>
+              <ul className="space-y-3">
+                {preview.items.map((item, index) => (
+                  <li key={index}>
+                    <strong>
+                      {item.listing} · Revision {item.revision} ·{" "}
+                      {item.conclusion.replaceAll("_", " ")}
+                    </strong>
+                    <p>
+                      {item.driver.replaceAll("_", " ")} · {item.accepted_value}{" "}
+                      · {item.comparable_period}
+                    </p>
+                    <blockquote>{item.passage}</blockquote>
+                    <p>{item.rationale}</p>
+                    <a
+                      href={item.source}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      Issuer publication
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {draft?.replacement != null && (
+                <p>
+                  Proposed base Year 1 input:{" "}
+                  {(Number(draft.replacement) * 100).toFixed(2)}%. Publishing
+                  opens a separate model proposal for review.
+                </p>
+              )}
+              <Button disabled={busy} onClick={() => void submit("publish")}>
+                Publish {preview.items.length}{" "}
+                {preview.items.length === 1 ? "assessment" : "assessments"}
+              </Button>
+            </>
+          )}
+          {message && <p role="status">{message}</p>}
+        </div>
+      </DetailDrawer>
+    </>
   );
 }

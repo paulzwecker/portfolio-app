@@ -96,7 +96,7 @@ export function EarningsInboxPanel({
             {data.listing_count} held listings · {data.modeled_count} with an
             accepted model · Holdings as of {data.effective_at?.slice(0, 10)}
           </p>
-          {replay && holding && (
+          {replay && holding && !focusDraft && (
             <BookingComparison replay={replay} listing={holding.listing_id} />
           )}
           {focusListing && (
@@ -207,11 +207,11 @@ export function EarningsInboxPanel({
             <ListPagination list={earningsPage} label="earnings reports" />
           )}
           {!focusListing && data.rows.some((r) => !r.url) && (
-            <details className="rounded-md border p-3">
-              <summary>
+            <section className="rounded-md border p-3">
+              <h3 className="font-semibold text-sm">
                 Holdings without a recorded earnings publication (
                 {data.rows.filter((r) => !r.url).length})
-              </summary>
+              </h3>
               <ul className="mt-2 divide-y">
                 {data.rows
                   .filter((r) => !r.url)
@@ -237,16 +237,15 @@ export function EarningsInboxPanel({
                     </li>
                   ))}
               </ul>
-            </details>
+            </section>
           )}
-          <details
+          <section
             id="issuer-release-drafts"
-            open={focusDraft ? true : undefined}
             className="scroll-mt-20 rounded-xl border bg-card p-4"
           >
-            <summary className="cursor-pointer text-sm font-semibold">
+            <h3 className="text-sm font-semibold">
               Check or record an earnings release
-            </summary>
+            </h3>
             <div className="mt-4 space-y-4">
               <ReleaseCheckPanel
                 key={id + data.snapshot_id + "-releases"}
@@ -267,7 +266,7 @@ export function EarningsInboxPanel({
                 refresh={inbox.retry}
               />
             </div>
-          </details>
+          </section>
         </>
       )}
     </section>

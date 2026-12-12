@@ -404,7 +404,9 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
           />
         </section>
       )}
-      {view === "Holdings" && <HoldingCoverage key={coverage.id} coverage={coverage} jobs={jobs} />}
+      {view === "Holdings" && (
+        <HoldingCoverage key={coverage.id} coverage={coverage} jobs={jobs} />
+      )}
       <ManualRefreshPanel
         dashboard={data}
         view={view}

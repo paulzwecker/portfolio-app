@@ -894,3 +894,92 @@ test("Holdings explain recorded and missing evidence without scheduling a job", 
   ).toBe(true);
   expect(writes).toEqual([]);
 });
+
+test("Booking replay stays separate from live publication", async ({
+  page,
+}) => {
+  const { overview, writes } = await installRoutes(page, operationsFixture());
+  const company = overview.companies[0];
+  const listing = company.positions[0].listing_id;
+  const issuer = company.company.id;
+  const replay = {
+    company_id: issuer,
+    report_id: "0001075531-26-000045",
+    state: "REVIEW",
+    low_tenths: 30,
+    high_tenths: 50,
+    actual_tenths: 67,
+    gap_tenths: 17,
+    correction_ids: [] as string[],
+  };
+  await page.route("**/api/research/portfolios/*/earnings-inbox", (route) =>
+    route.fulfill({
+      json: {
+        portfolio_id: portfolioId,
+        snapshot_id: overview.snapshot!.id,
+        effective_at: iso,
+        listing_count: 1,
+        modeled_count: 1,
+        booking_replay: replay,
+        rows: [
+          {
+            company_id: issuer,
+            listing_id: listing,
+            company: "Booking Holdings",
+            listing: "NASDAQ:BKNG",
+            revision_number: 2,
+            title: "Quarterly filing",
+            url: "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.html",
+            outcome: "Awaiting assessment",
+            period: "2026-09-30",
+            published_at: "2026-11-03",
+            rationale: null,
+            passage: null,
+            comparison: null,
+            proposal_id: null,
+            decision_note: null,
+            reviewed_at: null,
+            price_status: null,
+            irr_before: null,
+            irr_after: null,
+            impact_bps: null,
+            crosses_hurdle: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(
+    `/research?view=earnings&portfolio=${portfolioId}&listing=${listing}#earnings-inbox`,
+  );
+  const card = page.getByRole("region", { name: "Booking historical replay" });
+  await expect(card).toContainText("+1.7 pp");
+  await expect(card.getByRole("link", { name: "Q2 outlook" })).toHaveAttribute(
+    "href",
+    /q2-26bkngearningsrelease/,
+  );
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("#earnings-inbox details")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Publish earnings assessments" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Publish earnings assessments" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  Object.assign(replay, {
+    state: "CORRECTION",
+    actual_tenths: null,
+    gap_tenths: null,
+    correction_ids: ["corrected-filing"],
+  });
+  await page.reload();
+  await expect(card).toContainText("Correction detected");
+  await expect(card).not.toContainText("+1.7 pp");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(writes).toEqual([]);
+});

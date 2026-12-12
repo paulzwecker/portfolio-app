@@ -71,6 +71,7 @@ it("offers the earnings release check from the holdings inbox", () => {
 
 it("scopes the sourced historical comparison to the requested issuer", () => {
   const focused = renderToStaticMarkup(<EarningsInboxPanel listingId="l" />);
+  expect(focused).not.toContain("<details");
   expect(focused).toContain("Historical · Read only");
   expect(focused).toContain("3–5%");
   expect(focused).toContain("6.7%");
