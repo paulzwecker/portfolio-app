@@ -852,3 +852,21 @@ def test_downgrade_preserves_recorded_transaction_corrections(postgres_engine: E
     assert _current_heads(postgres_engine) == expected_heads()
     with postgres_engine.connect() as connection:
         assert connection.scalar(select(PortfolioTransactionCorrection.id)) == correction_id
+
+
+@pytest.mark.integration
+def test_workspace_only_adds_empty_review_history(postgres_engine: Engine) -> None:
+    from portfolio_api.production_migration_preflight import WORKSPACE_RELEASE, migration_required
+
+    config = alembic_config()
+    with postgres_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, WORKSPACE_RELEASE.predecessor)
+    assert migration_required(
+        _current_heads(postgres_engine), expected_heads(), release=WORKSPACE_RELEASE
+    )
+    with postgres_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, WORKSPACE_RELEASE.revision)
+        assert connection.scalar(text("select count(*) from model_review_turns")) == 0
+        command.check(config)

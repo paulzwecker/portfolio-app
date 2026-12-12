@@ -30839,6 +30839,70 @@
         "title": "ModelEvidenceType",
         "type": "string"
       },
+      "ModelImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/ReleaseValues"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ReleaseValues"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Id"
+          },
+          "price_status": {
+            "title": "Price Status",
+            "type": "string"
+          },
+          "return_label": {
+            "title": "Return Label",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "before",
+          "after",
+          "currency",
+          "price_id",
+          "price_date",
+          "price_status",
+          "return_label"
+        ],
+        "title": "ModelImpact",
+        "type": "object"
+      },
       "ModelInputEvidenceRead": {
         "additionalProperties": false,
         "properties": {
@@ -37740,16 +37804,16 @@
           }
         },
         "required": [
-          "accepted",
           "revision_id",
           "before",
           "after",
           "currency",
-          "replacement",
           "price_id",
           "price_date",
           "price_status",
-          "return_label"
+          "return_label",
+          "accepted",
+          "replacement"
         ],
         "title": "ReleaseImpact",
         "type": "object"
@@ -43166,6 +43230,148 @@
         "title": "Review",
         "type": "object"
       },
+      "ReviewCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "ask",
+              "suggest",
+              "edit",
+              "restore",
+              "undo_agent",
+              "reset",
+              "propose",
+              "retain"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "decimal_places": 18,
+              "max_digits": 38
+            },
+            "maxProperties": 15,
+            "propertyNames": {
+              "maxLength": 45
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "focus": {
+            "items": {
+              "maxLength": 45,
+              "type": "string"
+            },
+            "maxItems": 15,
+            "title": "Focus",
+            "type": "array"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Message",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Id"
+          },
+          "restore_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Version"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision_id",
+          "version",
+          "action"
+        ],
+        "title": "ReviewCommand",
+        "type": "object"
+      },
+      "ReviewNote": {
+        "additionalProperties": false,
+        "properties": {
+          "counterargument": {
+            "maxLength": 600,
+            "minLength": 3,
+            "title": "Counterargument",
+            "type": "string"
+          },
+          "falsifier": {
+            "maxLength": 600,
+            "minLength": 3,
+            "title": "Falsifier",
+            "type": "string"
+          },
+          "next_check": {
+            "maxLength": 600,
+            "minLength": 3,
+            "title": "Next Check",
+            "type": "string"
+          },
+          "reasoning": {
+            "maxLength": 1200,
+            "minLength": 5,
+            "title": "Reasoning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reasoning",
+          "counterargument",
+          "falsifier",
+          "next_check"
+        ],
+        "title": "ReviewNote",
+        "type": "object"
+      },
       "ReviewStatus": {
         "enum": [
           "QUEUED",
@@ -43183,6 +43389,132 @@
         ],
         "type": "string"
       },
+      "ReviewTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "ask",
+              "suggest",
+              "edit",
+              "restore",
+              "undo_agent",
+              "reset",
+              "propose",
+              "retain"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "draft": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Draft",
+            "type": "object"
+          },
+          "focus": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Focus",
+            "type": "array"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ModelImpact"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Previous",
+            "type": "object"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "revision_id",
+          "revision_number",
+          "created_at",
+          "action",
+          "message",
+          "focus",
+          "note",
+          "quote",
+          "previous",
+          "changes",
+          "draft",
+          "impact",
+          "proposal_id"
+        ],
+        "title": "ReviewTurn",
+        "type": "object"
+      },
       "ReviewUrgency": {
         "enum": [
           "HIGH",
@@ -43190,6 +43522,78 @@
           "WATCH"
         ],
         "type": "string"
+      },
+      "ReviewWorkspace": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Accepted",
+            "type": "object"
+          },
+          "agent_available": {
+            "title": "Agent Available",
+            "type": "boolean"
+          },
+          "assessment_id": {
+            "format": "uuid",
+            "title": "Assessment Id",
+            "type": "string"
+          },
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "draft": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Draft",
+            "type": "object"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewTurn"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ModelImpact"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "assessment_id",
+          "revision_id",
+          "revision_number",
+          "accepted",
+          "draft",
+          "impact",
+          "history",
+          "agent_available",
+          "blocked"
+        ],
+        "title": "ReviewWorkspace",
+        "type": "object"
       },
       "RevisionRead": {
         "additionalProperties": false,
@@ -57583,6 +57987,140 @@
           }
         },
         "summary": "Preview Earnings Sensitivity",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}": {
+      "get": {
+        "operationId": "get_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assessment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assessment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWorkspace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Review Workspace",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "update_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assessment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assessment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWorkspace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Review Workspace",
         "tags": [
           "Portfolio research"
         ]

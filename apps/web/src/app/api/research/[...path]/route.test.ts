@@ -2248,3 +2248,73 @@ it("forwards filing pages and accepts only public SEC archive links", async () =
   ).toBe(400);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it("binds workspace reads and writes to the authenticated assessment", async () => {
+  const path = ["portfolios", id, "earnings-inbox", "workspaces", id];
+  const url = "http://localhost/api/research/" + path.join("/");
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
+  const post = () =>
+    POST(
+      new Request(url, {
+        method: "POST",
+        headers: { Origin: "http://localhost" },
+        body: JSON.stringify({
+          action: "ask",
+          revision_id: id,
+          version: 0,
+          message: "Why?",
+        }),
+      }),
+      context(path),
+    );
+  expect((await GET(new Request(url), context(path))).status).toBe(503);
+  expect((await post()).status).toBe(503);
+  expect(fetcher).not.toHaveBeenCalled();
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "review");
+  const before = {
+    bear: "70",
+    base: "100",
+    bull: "130",
+    weighted: "100",
+    irr: null,
+  };
+  const data = {
+    portfolio_id: id,
+    assessment_id: id,
+    revision_id: id,
+    revision_number: 2,
+    accepted: {},
+    draft: {},
+    impact: {
+      revision_id: id,
+      currency: "USD",
+      price_id: null,
+      price_date: null,
+      price_status: "STALE",
+      return_label: "Enterprise IRR",
+      before,
+      after: before,
+    },
+    history: [],
+    agent_available: true,
+    blocked: false,
+  };
+  fetcher.mockResolvedValueOnce(Response.json(data));
+  expect((await GET(new Request(url), context(path))).status).toBe(200);
+  expect(fetcher.mock.calls[0][1].headers["X-Model-Proposal-Token"]).toBe(
+    "review",
+  );
+  fetcher.mockResolvedValueOnce(
+    Response.json({ ...data, assessment_id: "another" }),
+  );
+  expect((await post()).ok).toBe(false);
+  fetcher.mockResolvedValueOnce(
+    Response.json({ detail: "private" }, { status: 409 }),
+  );
+  const response = await post();
+  expect(response.status).toBe(409);
+  expect(await response.text()).not.toContain("private");
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
+});

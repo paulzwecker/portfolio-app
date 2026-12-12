@@ -46,17 +46,20 @@ class SensitivityRequest(DraftPreviewRequest):
     growth_percent: Decimal = Field(ge=-99, le=1000, decimal_places=6)
 
 
-class ReleaseImpact(s.Contract):
-    accepted: Decimal
+class ModelImpact(s.Contract):
     revision_id: UUID
     before: ReleaseValues
     after: ReleaseValues
     currency: str
-    replacement: Decimal
     price_id: UUID | None
     price_date: datetime | None
     price_status: str
     return_label: str
+
+
+class ReleaseImpact(ModelImpact):
+    accepted: Decimal
+    replacement: Decimal
 
 
 class DraftPreview(BatchResult):
@@ -354,6 +357,25 @@ def proposed_inputs(
 def impact(
     db: Session, model: s.FinancialModelRead, driver: str, replacement: Decimal
 ) -> ReleaseImpact:
+    current = _inputs_read(model)
+    assert isinstance(current, s.DcfCalculationInput)
+    comparison = compare_inputs(db, model, proposed_inputs(model, driver, replacement))
+    return ReleaseImpact(
+        **comparison.model_dump(),
+        replacement=replacement,
+        accepted=next(
+            getattr(y, driver)
+            for sc in current.scenarios
+            if sc.scenario == "BASE"
+            for y in sc.years
+            if y.forecast_year == 1
+        ),
+    )
+
+
+def compare_inputs(
+    db: Session, model: s.FinancialModelRead, proposed: s.DcfCalculationInput
+) -> ModelImpact:
     # Resolve the market observation once for both sides, as in proposal review.
     entity = db.get_one(m.FinancialModel, model.id)
     price, _ = services._latest_model_market_price(db, entity)
@@ -371,7 +393,7 @@ def impact(
     current = _inputs_read(model)
     assert isinstance(current, s.DcfCalculationInput)
     old = calculate(current)
-    new = calculate(proposed_inputs(model, driver, replacement))
+    new = calculate(proposed) if current != proposed else old
     comparable = (
         old.price_status == new.price_status == "FRESH"
         and old.price_observation_id is not None
@@ -390,19 +412,11 @@ def impact(
             irr=out.expected_cash_flow_irr if comparable else None,
         )
 
-    return ReleaseImpact(
+    return ModelImpact(
         revision_id=model.current_revision_id,
-        accepted=next(
-            getattr(y, driver)
-            for sc in current.scenarios
-            if sc.scenario == "BASE"
-            for y in sc.years
-            if y.forecast_year == 1
-        ),
         before=values(old),
         after=values(new),
         currency=model.model_currency,
-        replacement=replacement,
         price_id=old.price_observation_id,
         price_date=old.price_effective_at,
         price_status=old.price_status,

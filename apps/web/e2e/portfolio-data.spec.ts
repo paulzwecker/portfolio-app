@@ -1192,3 +1192,184 @@ test("Booking replay stays separate from live publication", async ({
   ).toBe(true);
   expect(writes).toEqual([]);
 });
+
+test("collaborative model discussion limits edits and separates review", async ({
+  page,
+}) => {
+  const { overview, writes } = await installRoutes(page, operationsFixture());
+  const listing = overview.companies[0].positions[0].listing_id;
+  const assessment = "10000000-0000-4000-8000-000000000033";
+  const revision = overview.snapshot!.id;
+  const passage = "Booked nights rose during the quarter.";
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/drafts",
+    (route) => route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/research/portfolios/*/earnings-inbox", (route) =>
+    route.fulfill({
+      json: {
+        portfolio_id: portfolioId,
+        snapshot_id: revision,
+        effective_at: iso,
+        listing_count: 1,
+        modeled_count: 1,
+        rows: [
+          {
+            company_id: overview.companies[0].company.id,
+            listing_id: listing,
+            company: "Booking Holdings",
+            listing: "NASDAQ:BKNG",
+            revision_number: 2,
+            current_revision_id: revision,
+            model_id: revision,
+            assessment_id: assessment,
+            release_check_available: true,
+            title: "Q3 release",
+            url: "https://www.sec.gov/Archives/test",
+            outcome: "INSUFFICIENT_EVIDENCE",
+            period: "Q3",
+            published_at: "2026-11-03",
+            passage,
+            rationale: null,
+            comparison: null,
+            proposal_id: null,
+            decision_note: null,
+            reviewed_at: null,
+            price_status: null,
+            irr_before: null,
+            irr_after: null,
+            impact_bps: null,
+            crosses_hurdle: false,
+          },
+        ],
+      },
+    }),
+  );
+  const accepted: Record<string, string> = {};
+  for (const scenario of ["BASE", "BEAR", "BULL"])
+    for (const d of [
+      "revenue_growth",
+      "ebit_margin",
+      "tax_rate",
+      "capex_to_revenue",
+      "da_to_revenue",
+      "nwc_to_revenue",
+      "discount_rate",
+    ])
+      for (let i = 1; i <= 5; i++)
+        accepted[scenario + "." + d + "." + i] = "0.08";
+  const before = {
+    bear: "70",
+    base: "100",
+    bull: "130",
+    weighted: "100",
+    irr: null,
+  };
+  const impact = {
+    revision_id: revision,
+    price_id: null,
+    price_date: null,
+    price_status: "STALE",
+    return_label: "Enterprise IRR",
+    currency: "USD",
+    before,
+    after: { ...before },
+  };
+  const key = "BASE.revenue_growth.1";
+  const actions: string[] = [];
+  const history: unknown[] = [];
+  const draft: Record<string, string> = {};
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/workspaces/*",
+    (route) => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        const cmd = req.postDataJSON();
+        expect(cmd.version).toBe(history.length);
+        actions.push(cmd.action);
+        if (cmd.action === "suggest") {
+          expect(cmd.focus).toEqual([key]);
+          draft[key] = "0.095";
+          impact.after.weighted = "105";
+        }
+        if (cmd.action === "edit") {
+          expect(cmd.changes[key]).toBe("0.09");
+          Object.assign(draft, cmd.changes);
+        }
+        history.push({
+          version: history.length + 1,
+          revision_id: revision,
+          revision_number: 2,
+          created_at: iso,
+          action: cmd.action,
+          message: cmd.message,
+          focus: cmd.focus ?? [],
+          note:
+            cmd.action === "edit"
+              ? null
+              : (cmd.note ?? {
+                  reasoning: "Compare adjacent quarters",
+                  counterargument: "Demand",
+                  falsifier: "Stable volumes",
+                  next_check: "Q4 results",
+                }),
+          quote: cmd.action === "suggest" ? passage : null,
+          previous: { [key]: "0.08" },
+          changes: { ...draft },
+          draft: { ...draft },
+          impact,
+          proposal_id: cmd.action === "propose" ? assessment : null,
+        });
+      }
+      return route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          assessment_id: assessment,
+          revision_id: revision,
+          revision_number: 2,
+          accepted,
+          draft,
+          impact,
+          agent_available: true,
+          blocked: false,
+          history,
+        },
+      });
+    },
+  );
+  await page.goto("/research?view=earnings&portfolio=" + portfolioId);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Discuss assumptions");
+  const mobile = (page.viewportSize()?.width ?? 1200) < 1024;
+  if (mobile) await click("Assumptions");
+  await click("BASE · Sales growth · Y1");
+  await click("Discuss selection (1)");
+  await click("Challenge seasonality");
+  await click("Adjust selected (1)");
+  await expect(
+    page.getByText("Compare adjacent quarters", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/\$100.*\$105/).first()).toBeVisible();
+  if (mobile) await click("Assumptions");
+  await click("Edit");
+  await page.getByLabel("Draft percent").fill("9");
+  await click("Save");
+  await expect(page.getByText(/Draft v2/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await click("BEAR");
+  await expect(page.getByText(/BEAR · Sales growth · Y1 · 8%/)).toBeVisible();
+  await click("BASE");
+  await click("Cell history");
+  await expect(page.getByText(/v1 · r2/)).toBeVisible();
+  await click("Review 1 change");
+  expect(actions).toEqual(["suggest", "edit"]);
+  await click("Create proposal");
+  await expect(page.getByText(/Proposal ready/)).toBeVisible();
+  expect(actions).toEqual(["suggest", "edit", "propose"]);
+  expect(writes).toEqual([]);
+});

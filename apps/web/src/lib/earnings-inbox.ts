@@ -138,6 +138,16 @@ export function isReleaseDrafts(
 export type ReleaseImpact = components["schemas"]["ReleaseImpact"];
 export type DraftPreview = components["schemas"]["DraftPreview"];
 export function isReleaseImpact(v: unknown): v is ReleaseImpact {
+  return (
+    record(v) &&
+    v.accepted != null &&
+    numeric(v.accepted) &&
+    v.replacement != null &&
+    numeric(v.replacement) &&
+    isModelImpact(v)
+  );
+}
+function isModelImpact(v: unknown): v is components["schemas"]["ModelImpact"] {
   const values = (x: unknown) =>
     record(x) &&
     ["bear", "base", "bull", "weighted"].every(
@@ -153,10 +163,6 @@ export function isReleaseImpact(v: unknown): v is ReleaseImpact {
     ) &&
     optional(v.price_date) &&
     optional(v.price_id) &&
-    v.accepted != null &&
-    numeric(v.accepted) &&
-    v.replacement != null &&
-    numeric(v.replacement) &&
     values(v.before) &&
     values(v.after)
   );
@@ -171,5 +177,52 @@ export function isDraftPreview(v: unknown): v is DraftPreview {
     "impact" in v &&
     v.items.length === 1 &&
     (v.items[0].conclusion === "CHANGE") === (v.impact !== null)
+  );
+}
+
+export type Workspace = components["schemas"]["ReviewWorkspace"];
+export function isReviewWorkspace(v: unknown): v is Workspace {
+  const cells = (a: unknown) =>
+    record(a) &&
+    Object.entries(a).every(
+      ([k, n]) =>
+        /^(BEAR|BASE|BULL)\.[a-z_]+\.[1-5]$/.test(k) && n != null && numeric(n),
+    );
+  return (
+    record(v) &&
+    typeof v.portfolio_id === "string" &&
+    typeof v.assessment_id === "string" &&
+    typeof v.revision_id === "string" &&
+    count(v.revision_number) &&
+    typeof v.agent_available === "boolean" &&
+    typeof v.blocked === "boolean" &&
+    cells(v.accepted) &&
+    cells(v.draft) &&
+    isModelImpact(v.impact) &&
+    v.impact.revision_id === v.revision_id &&
+    Array.isArray(v.history) &&
+    v.history.every(
+      (t, i) =>
+        record(t) &&
+        t.version === i + 1 &&
+        typeof t.revision_id === "string" &&
+        count(t.revision_number) &&
+        typeof t.action === "string" &&
+        typeof t.message === "string" &&
+        typeof t.created_at === "string" &&
+        Array.isArray(t.focus) &&
+        t.focus.every((k) => typeof k === "string") &&
+        cells(t.changes) &&
+        cells(t.previous) &&
+        cells(t.draft) &&
+        optional(t.quote) &&
+        optional(t.proposal_id) &&
+        isModelImpact(t.impact) &&
+        (t.note === null ||
+          (record(t.note) &&
+            ["reasoning", "counterargument", "falsifier", "next_check"].every(
+              (k) => record(t.note) && typeof t.note[k] === "string",
+            ))),
+    )
   );
 }

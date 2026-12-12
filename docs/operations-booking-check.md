@@ -83,3 +83,37 @@ flowchart TD
 **Produktabnahme nach Release.** In der fokussierten Booking-Inbox „Current DCF“ wählen, eine eigene Jahreswachstumsrate eingeben und „Calculate“ drücken. Die Eingabe ist eine ungespeicherte Sensitivität. Sie erzeugt keinen Vorschlag. Nach einer Eingabeänderung verschwindet das alte Ergebnis. Bei einem korrigierten historischen Beleg bleibt die historische Vergleichskarte gesperrt.
 
 **Testgrenzen.** Die drei Ergebnisarten, Korrekturen und der Wiederholungsfall verwenden synthetische Daten in `test_earnings_release_drafts.py` und `portfolio-data.spec.ts`. Die Produktionsabfrage war lesend. Es wurde keine neue echte Meldung durch den Agenten veröffentlicht. Die Prüfhistorie für Rückfragen und überarbeitete Vorschläge folgt in 2.5.
+
+## 2.5 · Gemeinsame Modellprüfung
+
+Unter **Research → Earnings** öffnet **Discuss assumptions** die Prüfung einer veröffentlichten Beurteilung. Der Einstieg gilt für die unterstützten DCF-Positionen mit Beleg. Für Booking bleibt Q3 ein historischer Befund. Der Entwurf startet bei der heute akzeptierten Revision, auch wenn die ursprüngliche Analyse älter ist.
+
+```mermaid
+flowchart TD
+    A["Bericht und Modellrevision"] --> B["Annahmen auswählen"]
+    B --> C{"Was möchtest du tun?"}
+    C -->|Nachfragen| D["Gegenhypothese und Quellenzitat"]
+    C -->|Selbst ändern| E["Entwurf neu berechnen"]
+    C -->|Agent beauftragen| F["Auswahl und Werte prüfen"]
+    F --> E
+    D --> G["Verlauf und Bewertung"]
+    E --> G
+    G -->|Weitere Frage oder Wiederherstellung| B
+    G -->|Review| H{"Geänderte Annahmen?"}
+    H -->|Nein| I["Beibehaltung dokumentieren"]
+    H -->|Ja| J["Vorschlag erstellen"]
+    J --> K["Separate Modellfreigabe"]
+```
+
+- **Ask agent** lässt alle Zellen unverändert. **Challenge seasonality** stellt die Frage nach Verschiebungen zwischen Quartalen. Der Agent erhält den gespeicherten Auszug, die Beurteilung, gegebenenfalls den historischen Vergleich, die aktuelle Tabelle, die Auswahl und höchstens zwölf vorherige Schritte derselben Modellrevision. Er hat keinen externen Datenabruf. Bei fehlenden Vergleichsquartalen soll er die Lücke benennen.
+- **Adjust selected** erlaubt dem Agenten Änderungen an bis zu 15 ausgewählten Zellen. Die API prüft das wörtliche Zitat gegen den Auszug und validiert die vollständige DCF-Eingabe. Manuelle Eingaben erfolgen in Prozent. **Save** berechnet den Entwurf auf derselben Kursbasis wie das akzeptierte Modell. Ohne vergleichbaren Kurs bleibt die Rendite offen.
+- **History** zeigt die gespeicherten Stände und ihre damaligen Bewertungen. **Cell history** filtert auf markierte oder veränderte Zellen. Das Zurücksetzen einzelner Werte, das Rückgängigmachen der letzten Agentenänderung und das Wiederherstellen eines Stands erzeugen jeweils eine neue Version. Spätere manuelle Werte bleiben beim Rückgängigmachen erhalten. Nach einem Modellwechsel bleiben alte Stände lesbar. Die Bearbeitung beginnt erneut mit den akzeptierten Werten.
+- **Review** übernimmt die letzte Begründung zur Prüfung. Gegenargument, Widerlegungskriterium und nächster Prüfschritt sind editierbar. **Create proposal** verknüpft den festgeschriebenen Stand mit der Research-Revision und öffnet den Weg in den bestehenden Freigabeprozess. **Record unchanged** dokumentiert die Beibehaltung im Verlauf. Chatnachrichten erteilen keine Freigabe.
+
+### Betrieb und Nachweis
+
+Die beiden Reviewer-Endpunkte liegen unter `/v1/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}`. Die Modellrevision und die fortlaufende Gesprächsversion schützen vor parallelem Überschreiben. Der Agent verwendet die bestehende serverseitige Earnings-Konfiguration. Fehlt diese, bleiben manuelle Bearbeitung und Verlauf verfügbar.
+
+Für die Produktion ist die additive Migration von `59a2c6e7d840` auf `72f08a4d39cb` separat freizugeben. Das bestehende Migrationswerkzeug kennt dafür `--release workspace`. Vor der Freigabe müssen Ziel, Sicherung und Inventar feststehen. Danach die leere neue Tabelle `model_review_turns`, unveränderte Bestandszahlen und den Schemaabgleich prüfen. Ein Downgrade mit gespeichertem Verlauf wird abgebrochen.
+
+Die lokalen PostgreSQL-Tests verwenden synthetische Belege und simulierte Agentenantworten. Die Browserprüfung deckt die Earnings-Ansicht mit Testdaten auf Desktop und Mobilgeräten ab. Die Prüfung mit Live-Agent und der produktive Entscheidungsdurchlauf stehen aus.

@@ -63,7 +63,12 @@ class SchemaRelease:
 
 EXECUTION_RELEASE = SchemaRelease(PRODUCTION_BASE_REVISION, RELEASE_HEAD, ADDITIVE_TABLES)
 ISSUER_STATEMENT_RELEASE = SchemaRelease("cb219bd7a6e4", "59a2c6e7d840", frozenset())
-SCHEMA_RELEASES = {"execution": EXECUTION_RELEASE, "issuer-statements": ISSUER_STATEMENT_RELEASE}
+WORKSPACE_RELEASE = SchemaRelease("59a2c6e7d840", "72f08a4d39cb", frozenset({"model_review_turns"}))
+SCHEMA_RELEASES = {
+    "execution": EXECUTION_RELEASE,
+    "issuer-statements": ISSUER_STATEMENT_RELEASE,
+    "workspace": WORKSPACE_RELEASE,
+}
 
 
 class ProductionMigrationPreflightError(RuntimeError):
@@ -603,7 +608,7 @@ def run_readonly_schema_check(
             try:
                 _check_mapped_alembic_metadata(connection)
                 _check_earnings_triggers(connection)
-                if release == ISSUER_STATEMENT_RELEASE:
+                if release in (ISSUER_STATEMENT_RELEASE, WORKSPACE_RELEASE):
                     _check_issuer_statement_periods(connection)
             finally:
                 connection.rollback()

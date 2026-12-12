@@ -141,7 +141,11 @@ def add_impact(row: Review, proposal: AgentModelRevisionProposal) -> None:
 
 
 def earnings_inbox(
-    session: Session, portfolio_id: UUID, *, include_model_decisions: bool = True
+    session: Session,
+    portfolio_id: UUID,
+    *,
+    include_model_decisions: bool = True,
+    assessment_only: bool = False,
 ) -> Inbox:
     if session.get(Portfolio, portfolio_id) is None:
         raise DomainError("Portfolio not found", 404)
@@ -198,7 +202,7 @@ def earnings_inbox(
         )
         .order_by(SourceDocument.recorded_at, SourceDocument.id)
     ).all()
-    if include_model_decisions:
+    if include_model_decisions or assessment_only:
         inbox.booking_replay = booking_replay(session, documents)
     research = session.execute(
         select(ResearchRevision, ResearchEvidence)
@@ -239,15 +243,19 @@ def earnings_inbox(
         else {}
     )
     linked_proposals = [r.proposal_id for r, _, _ in decisions.values() if r.proposal_id]
-    proposals = session.scalars(
-        select(AgentModelRevisionProposal).where(
-            AgentModelRevisionProposal.valuation_listing_id.in_(
-                [listing.id for listing, _, _ in holdings]
-            ),
-            (AgentModelRevisionProposal.model_type == "UFCF_DCF_10Y_FADE")
-            | AgentModelRevisionProposal.id.in_(linked_proposals),
-        )
-    ).all()
+    proposals = (
+        []
+        if assessment_only
+        else session.scalars(
+            select(AgentModelRevisionProposal).where(
+                AgentModelRevisionProposal.valuation_listing_id.in_(
+                    [listing.id for listing, _, _ in holdings]
+                ),
+                (AgentModelRevisionProposal.model_type == "UFCF_DCF_10Y_FADE")
+                | AgentModelRevisionProposal.id.in_(linked_proposals),
+            )
+        ).all()
+    )
     superseded = set(
         session.scalars(
             select(ResearchRevision.supersedes_revision_id).where(

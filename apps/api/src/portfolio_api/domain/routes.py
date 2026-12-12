@@ -49,6 +49,7 @@ from portfolio_api import portfolio_ledger as ledger
 from portfolio_api import portfolio_ledger_contracts as ledger_contracts
 from portfolio_api import portfolio_ledger_publication as ledger_publication
 from portfolio_api import portfolio_ledger_reviews as ledger_reviews
+from portfolio_api import review_workspace as workspace
 from portfolio_api import transaction_history as journal
 from portfolio_api.agent_work_sheet_sync import publish_agent_work_feed
 from portfolio_api.attention import attention_feed
@@ -80,6 +81,7 @@ from portfolio_api.domain.models import (
     FundamentalPeriodType,
     Lifecycle,
     ModelInputEvidence,
+    ModelReviewTurn,
     OperationalJobRequest,
     Portfolio,
     RankingType,
@@ -373,6 +375,12 @@ def model_review_session_for(
                 linked = reader.scalar(
                     select(ExpectationReviewDecision.id).where(
                         ExpectationReviewDecision.proposal_id == proposal_id
+                    )
+                )
+            if linked is None:
+                linked = reader.scalar(
+                    select(ModelReviewTurn.assessment_id).where(
+                        ModelReviewTurn.proposal_id == proposal_id
                     )
                 )
             if linked is None:
@@ -3291,3 +3299,25 @@ def post_targets(portfolio_id: UUID, value: s.TargetCreate, db: Db) -> s.TargetR
 )
 def post_accept(portfolio_id: UUID, revision_id: UUID, db: Db) -> s.TargetRead:
     return q.target_read(db, operations.accept_targets(db, portfolio_id, revision_id))
+
+
+@router.get("/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}")
+def get_review_workspace(
+    portfolio_id: UUID,
+    assessment_id: UUID,
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> workspace.ReviewWorkspace:
+    return workspace.workspace(db, request.app.state.settings, portfolio_id, assessment_id)
+
+
+@router.post("/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}")
+def update_review_workspace(
+    portfolio_id: UUID,
+    assessment_id: UUID,
+    value: workspace.ReviewCommand,
+    request: Request,
+    db: Annotated[Session, Depends(earnings_publish_session, scope="function")],
+) -> workspace.ReviewWorkspace:
+    return workspace.workspace(db, request.app.state.settings, portfolio_id, assessment_id, value)
