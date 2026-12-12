@@ -2657,6 +2657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/operations-coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Operations Coverage */
+        get: operations["get_operations_coverage_v1_portfolios__portfolio_id__operations_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/overview": {
         parameters: {
             query?: never;
@@ -3756,6 +3773,34 @@ export interface components {
             items: components["schemas"]["PreviewItem"][];
             /** Revision Ids */
             revision_ids: string[];
+        };
+        /** BookingReplay */
+        BookingReplay: {
+            /** Actual Tenths */
+            actual_tenths: number | null;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Correction Ids */
+            correction_ids: string[];
+            /** Gap Tenths */
+            gap_tenths: number | null;
+            /** High Tenths */
+            high_tenths: number;
+            /** Low Tenths */
+            low_tenths: number;
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "REVIEW" | "IN_RANGE" | "MISSING" | "CORRECTION";
         };
         /** CalculationEntryPriceRead */
         CalculationEntryPriceRead: {
@@ -5465,6 +5510,21 @@ export interface components {
             reason: string;
             /** Source Url */
             source_url: string;
+        };
+        /** CoveragePoint */
+        CoveragePoint: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Source */
+            source: string;
         };
         /** CrossCheck */
         CrossCheck: {
@@ -10445,6 +10505,7 @@ export interface components {
         };
         /** Inbox */
         Inbox: {
+            booking_replay?: components["schemas"]["BookingReplay"] | null;
             /** Effective At */
             effective_at: string | null;
             /** Listing Count */
@@ -12193,6 +12254,28 @@ export interface components {
             /** Source */
             source?: string | null;
         };
+        /** ListingCoverage */
+        ListingCoverage: {
+            /** Company Id */
+            company_id: string | null;
+            consensus: components["schemas"]["CoveragePoint"] | null;
+            daily_close: components["schemas"]["CoveragePoint"] | null;
+            financials: components["schemas"]["CoveragePoint"] | null;
+            guidance: components["schemas"]["CoveragePoint"] | null;
+            kpis: components["schemas"]["CoveragePoint"] | null;
+            /** Last Booking */
+            last_booking: string | null;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Models */
+            models: components["schemas"]["CoveragePoint"][];
+            research: components["schemas"]["CoveragePoint"] | null;
+            /** Sec Mapped */
+            sec_mapped: boolean;
+        };
         /** ListingCreate */
         ListingCreate: {
             /** Currency */
@@ -13619,6 +13702,20 @@ export interface components {
              */
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "BLOCKED" | "FAILED";
         };
+        /** OperationsCoverage */
+        OperationsCoverage: {
+            /** Export Through */
+            export_through: string | null;
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Rows */
+            rows: components["schemas"]["ListingCoverage"][];
+            /** Snapshot Id */
+            snapshot_id: string | null;
+        };
         /**
          * OwnerCashFlowBase
          * @description Owner-cash-flow method inputs. Amounts use source-model billions convention.
@@ -13856,6 +13953,29 @@ export interface components {
             net_dividends: string | null;
             /** Ttwror */
             ttwror: string | null;
+        };
+        /** PipelineRunRead */
+        PipelineRunRead: {
+            /** Failure Code */
+            failure_code: string | null;
+            /** Failure Message */
+            failure_message: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Pipeline */
+            pipeline: ("SEC_FUNDAMENTALS" | "SEC_FILINGS" | "FMP_CONSENSUS" | "SHEETS_DISCOVERY" | "RESEARCH_TRIGGER_SCAN" | "AGENT_WORK_FEED" | "DECISION_RECOMPUTE") | ("MARKET_DATA" | "FX" | "CORPORATE_ACTIONS");
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
         };
         /** PortfolioCreate */
         PortfolioCreate: {
@@ -14800,10 +14920,14 @@ export interface components {
             /** Manual Operations Enabled */
             manual_operations_enabled: boolean;
             market_data: components["schemas"]["MarketRefreshStatusRead"];
+            /** Observed At */
+            observed_at?: string | null;
             /** Portfolio Workbook Credentials Available */
             portfolio_workbook_credentials_available: boolean;
             /** Portfolio Workbook Source Configured */
             portfolio_workbook_source_configured: boolean;
+            /** Recent Runs */
+            recent_runs?: components["schemas"]["PipelineRunRead"][];
             /** Sec User Agent Configured */
             sec_user_agent_configured: boolean;
             /** Workbook Sync Enabled */
@@ -23752,6 +23876,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperationalJobRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_operations_coverage_v1_portfolios__portfolio_id__operations_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsCoverage"];
                 };
             };
             /** @description Validation Error */

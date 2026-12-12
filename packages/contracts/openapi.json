@@ -1400,6 +1400,81 @@
         "title": "BatchResult",
         "type": "object"
       },
+      "BookingReplay": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_tenths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Tenths"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "correction_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Correction Ids",
+            "type": "array"
+          },
+          "gap_tenths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Tenths"
+          },
+          "high_tenths": {
+            "title": "High Tenths",
+            "type": "integer"
+          },
+          "low_tenths": {
+            "title": "Low Tenths",
+            "type": "integer"
+          },
+          "report_id": {
+            "format": "uuid",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "REVIEW",
+              "IN_RANGE",
+              "MISSING",
+              "CORRECTION"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "report_id",
+          "state",
+          "low_tenths",
+          "high_tenths",
+          "actual_tenths",
+          "gap_tenths",
+          "correction_ids"
+        ],
+        "title": "BookingReplay",
+        "type": "object"
+      },
       "CalculationEntryPriceRead": {
         "additionalProperties": false,
         "properties": {
@@ -7020,6 +7095,32 @@
           "reason"
         ],
         "title": "CoverageGap",
+        "type": "object"
+      },
+      "CoveragePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "as_of",
+          "recorded_at"
+        ],
+        "title": "CoveragePoint",
         "type": "object"
       },
       "CrossCheck": {
@@ -24173,6 +24274,16 @@
       "Inbox": {
         "additionalProperties": false,
         "properties": {
+          "booking_replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingReplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effective_at": {
             "anyOf": [
               {
@@ -28810,6 +28921,126 @@
         "title": "LifecycleEventRead",
         "type": "object"
       },
+      "ListingCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "consensus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "financials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kpis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_booking": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Booking"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/CoveragePoint"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "research": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoveragePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sec_mapped": {
+            "title": "Sec Mapped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listing_id",
+          "company_id",
+          "sec_mapped",
+          "last_booking",
+          "daily_close",
+          "financials",
+          "kpis",
+          "guidance",
+          "consensus",
+          "research",
+          "models"
+        ],
+        "title": "ListingCoverage",
+        "type": "object"
+      },
       "ListingCreate": {
         "additionalProperties": false,
         "properties": {
@@ -32975,6 +33206,55 @@
         "title": "OperationalJobRequestRead",
         "type": "object"
       },
+      "OperationsCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "export_through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Through"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ListingCoverage"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "snapshot_id",
+          "export_through",
+          "rows"
+        ],
+        "title": "OperationsCoverage",
+        "type": "object"
+      },
       "OwnerCashFlowBase-Input": {
         "additionalProperties": false,
         "description": "Owner-cash-flow method inputs. Amounts use source-model billions convention.",
@@ -33904,6 +34184,95 @@
           "net_dividends"
         ],
         "title": "PeriodMetrics",
+        "type": "object"
+      },
+      "PipelineRunRead": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Message"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SEC_FUNDAMENTALS",
+                  "SEC_FILINGS",
+                  "FMP_CONSENSUS",
+                  "SHEETS_DISCOVERY",
+                  "RESEARCH_TRIGGER_SCAN",
+                  "AGENT_WORK_FEED",
+                  "DECISION_RECOMPUTE"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "MARKET_DATA",
+                  "FX",
+                  "CORPORATE_ACTIONS"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Pipeline"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipeline",
+          "id",
+          "started_at",
+          "finished_at",
+          "status",
+          "failure_code",
+          "failure_message"
+        ],
+        "title": "PipelineRunRead",
         "type": "object"
       },
       "PortfolioCreate": {
@@ -37122,6 +37491,18 @@
           "market_data": {
             "$ref": "#/components/schemas/MarketRefreshStatusRead"
           },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
           "portfolio_workbook_credentials_available": {
             "title": "Portfolio Workbook Credentials Available",
             "type": "boolean"
@@ -37129,6 +37510,13 @@
           "portfolio_workbook_source_configured": {
             "title": "Portfolio Workbook Source Configured",
             "type": "boolean"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineRunRead"
+            },
+            "title": "Recent Runs",
+            "type": "array"
           },
           "sec_user_agent_configured": {
             "title": "Sec User Agent Configured",
@@ -57840,6 +58228,49 @@
           }
         },
         "summary": "Post Portfolio Market Refresh",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/operations-coverage": {
+      "get": {
+        "operationId": "get_operations_coverage_v1_portfolios__portfolio_id__operations_coverage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsCoverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Operations Coverage",
         "tags": [
           "Portfolio research"
         ]

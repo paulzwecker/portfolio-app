@@ -51,6 +51,7 @@ test("real API and browser review exact selected identities without writes", asy
       writes.push(req.method());
   });
   await page.goto("/operations");
+  await page.getByRole("button", { name: "Imports", exact: true }).click();
   await page.getByLabel("Start date").fill("2024-02-01");
   await page.getByLabel("End date").fill("2024-11-30");
   await page.getByRole("button", { name: "Review scope" }).click();
@@ -235,10 +236,11 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
         ? "PARTIAL"
         : "UNAVAILABLE";
   await expect(panel.getByText(state, { exact: true })).toBeVisible();
-  await page.getByText("Request a data refresh", { exact: true }).click();
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();
+  await page.getByRole("button", { name: "Market runs", exact: true }).click();
   if (identity.scenario !== "unpriced") {
     await panel.getByRole("button", { name: "Inspect FX refresh" }).click();
     const drawer = page.getByRole("dialog", { name: "FX refresh details" });

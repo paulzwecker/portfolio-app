@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
 import { isPortfolios } from "@/lib/domain-contracts";
-import { isEarningsInbox } from "@/lib/earnings-inbox";
+import { isEarningsInbox, type EarningsInbox } from "@/lib/earnings-inbox";
 
 export function EarningsInboxPanel({
   portfolioId,
@@ -45,6 +45,14 @@ export function EarningsInboxPanel({
     return <PendingOrError error={portfolios.error} retry={portfolios.retry} />;
   if (!portfolios.data.length) return <p>No portfolio available.</p>;
   const data = inbox.data;
+  const replay = data?.booking_replay;
+  const holding =
+    replay && focusListing
+      ? data?.rows.find(
+          (r) =>
+            r.company_id === replay.company_id && r.listing_id === focusListing,
+        )
+      : undefined;
   return (
     <section
       id="earnings-inbox"
@@ -88,6 +96,9 @@ export function EarningsInboxPanel({
             {data.listing_count} held listings · {data.modeled_count} with an
             accepted model · Holdings as of {data.effective_at?.slice(0, 10)}
           </p>
+          {replay && holding && !focusDraft && (
+            <BookingComparison replay={replay} listing={holding.listing_id} />
+          )}
           {focusListing && (
             <p className="flex flex-wrap gap-2 text-sm text-muted-foreground">
               {data.rows.find((row) => row.listing_id === focusListing)
@@ -196,11 +207,11 @@ export function EarningsInboxPanel({
             <ListPagination list={earningsPage} label="earnings reports" />
           )}
           {!focusListing && data.rows.some((r) => !r.url) && (
-            <details className="rounded-md border p-3">
-              <summary>
+            <section className="rounded-md border p-3">
+              <h3 className="font-semibold text-sm">
                 Holdings without a recorded earnings publication (
                 {data.rows.filter((r) => !r.url).length})
-              </summary>
+              </h3>
               <ul className="mt-2 divide-y">
                 {data.rows
                   .filter((r) => !r.url)
@@ -226,16 +237,15 @@ export function EarningsInboxPanel({
                     </li>
                   ))}
               </ul>
-            </details>
+            </section>
           )}
-          <details
+          <section
             id="issuer-release-drafts"
-            open={focusDraft ? true : undefined}
             className="scroll-mt-20 rounded-xl border bg-card p-4"
           >
-            <summary className="cursor-pointer text-sm font-semibold">
+            <h3 className="text-sm font-semibold">
               Check or record an earnings release
-            </summary>
+            </h3>
             <div className="mt-4 space-y-4">
               <ReleaseCheckPanel
                 key={id + data.snapshot_id + "-releases"}
@@ -256,9 +266,101 @@ export function EarningsInboxPanel({
                 refresh={inbox.retry}
               />
             </div>
-          </details>
+          </section>
         </>
       )}
+    </section>
+  );
+}
+
+function BookingComparison({
+  replay,
+  listing,
+}: {
+  replay: NonNullable<EarningsInbox["booking_replay"]>;
+  listing: string;
+}) {
+  const gap = replay.gap_tenths;
+  return (
+    <section
+      aria-label="Booking historical replay"
+      className="space-y-3 rounded-xl border bg-card p-4 text-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong>Booking · Q3 2026</strong>
+        <Badge variant="outline">Historical · Read only</Badge>
+      </div>
+      <p>Room nights booked · Worldwide, year over year</p>
+      {replay.state === "CORRECTION" ? (
+        <div>
+          Correction detected · Recheck the filing before comparison.
+          {replay.correction_ids.map((id) => (
+            <p className="break-all text-xs" key={id}>
+              {id}
+            </p>
+          ))}
+        </div>
+      ) : replay.state === "MISSING" ? (
+        <p>
+          Evidence incomplete · Verify both releases and the quarterly filing.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-1 text-center text-xs">
+            {[
+              [
+                "Outlook",
+                `${replay.low_tenths / 10}–${replay.high_tenths / 10}%`,
+                "04 Aug",
+              ],
+              [
+                "Reported",
+                replay.actual_tenths === null
+                  ? "—"
+                  : `${replay.actual_tenths / 10}%`,
+                "03 Nov",
+              ],
+              [
+                "Outside range",
+                gap === null ? "—" : `${gap > 0 ? "+" : ""}${gap / 10} pp`,
+                "YoY",
+              ],
+            ].map(([label, value, when]) => (
+              <div className="rounded-lg bg-muted px-1 py-3" key={label}>
+                {label}
+                <strong className="block text-lg tabular-nums">{value}</strong>
+                {when}
+              </div>
+            ))}
+          </div>
+          <p>
+            {replay.state === "IN_RANGE"
+              ? "Within guidance · No volume signal for a change."
+              : "Review demand durability · Did holiday timing or cancellations shift bookings between quarters?"}
+          </p>
+          <p className="text-muted-foreground">
+            Volume can lift base-case revenue growth if rates and take rate
+            hold. Check Q4 guidance of 1–3% before extrapolating. No pre-release
+            DCF attached.
+          </p>
+        </>
+      )}
+      <div className="flex flex-wrap gap-3 text-primary underline">
+        <a href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000036/q2-26bkngearningsrelease.htm">
+          Q2 outlook
+        </a>
+        <a href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000044/q3-26bkngearningsrelease.htm">
+          Q3 units sold
+        </a>
+        <a href="https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.html">
+          10-Q
+        </a>
+        <Link
+          href={`/company/${replay.company_id}?view=valuation&listing=${listing}&desk=reviews`}
+        >
+          Current model →
+        </Link>
+      </div>
     </section>
   );
 }

@@ -489,7 +489,7 @@ test("recorded real SEC data reaches Financials and source evidence through manu
   await quarterlySource.getByRole("button", { name: "Close details" }).click();
 
   await control(true);
-  await page.goto("/operations");
+  await page.goto("/operations#manual-refresh");
   await page
     .getByRole("button", { name: "Refresh eligible SEC data", exact: true })
     .click();

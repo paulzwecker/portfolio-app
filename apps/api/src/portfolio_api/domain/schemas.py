@@ -1271,7 +1271,19 @@ class RecurringOperationJobRead(Contract):
     result: dict[str, object]
 
 
+class PipelineRunRead(Contract):
+    pipeline: RecurringOperationJobName | MarketRefreshDomain
+    id: UUID
+    started_at: datetime
+    finished_at: datetime | None
+    status: str
+    failure_code: str | None
+    failure_message: str | None
+
+
 class RecurringOperationsStatusRead(Contract):
+    observed_at: datetime | None = None
+    recent_runs: list[PipelineRunRead] = Field(default_factory=list)
     enabled: bool
     manual_operations_enabled: bool
     workbook_sync_enabled: bool

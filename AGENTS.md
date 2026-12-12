@@ -11,14 +11,21 @@ behavior, recording the conflict and obtaining a decision where required.
 
 ## Read selectively
 
-1. Read `ROADMAP.md` for the cursor and `docs/ACTIVE_WORKSTREAM.md` for current
-   build context, then inspect Git/worktrees before work.
+1. Read `NORTHSTAR.md` for Portfolio outcomes and `ROADMAP.md` for the next step.
+   Inspect Git/worktrees before work. `docs/ACTIVE_WORKSTREAM.md` is historical.
 2. Use `docs/README.md` to find the applicable contract or runbook.
-3. Read `docs/PRODUCT_VISION.md` for product outcomes and
+3. Read `docs/PRODUCT_VISION.md` for platform constraints and
    `docs/architecture/portfolio-application.md` for Portfolio architecture.
 4. Read scoped API/web guidance when touching those areas. Read the platform
    architecture only for shared-platform work. Historical reports are supporting
    evidence for their recorded date.
+
+## YAGNI — You Aren't Gonna Need It
+
+Write the simplest elegant solution that delivers the current user outcome.
+Reuse existing components, services and contracts. Extract a shared abstraction
+when concrete uses demonstrate the same behavior. Avoid speculative features,
+configuration and dependencies. Keep correctness, clear naming and focused tests.
 
 ## Preserve the contracts
 

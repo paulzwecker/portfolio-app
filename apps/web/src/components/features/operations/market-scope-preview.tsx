@@ -30,19 +30,16 @@ const listingColumns: ResponsiveColumn<ScopeListing>[] = [
         <p className="text-muted-foreground">
           {row.security_type.replaceAll("_", " ")}
         </p>
-        <details className="mt-1 text-xs text-muted-foreground">
-          <summary
-            className="cursor-pointer"
-            aria-label={`Canonical IDs for ${row.ticker} on ${row.venue}`}
-          >
+        <div className="mt-1 text-xs text-muted-foreground">
+          <p aria-label={`Canonical IDs for ${row.ticker} on ${row.venue}`}>
             Canonical IDs
-          </summary>
+          </p>
           <p className="break-all">Listing: {row.listing_id}</p>
           <p className="break-all">Security: {row.security_id}</p>
           {row.company_id && (
             <p className="break-all">Company: {row.company_id}</p>
           )}
-        </details>
+        </div>
       </>
     ),
   },
@@ -246,17 +243,17 @@ export function MarketScopePreview() {
               </p>
             )}
             {data.listing_review.length > 0 && (
-              <details className="space-y-3">
-                <summary className="cursor-pointer font-medium">
+              <div className="space-y-3">
+                <p className="font-medium">
                   Review {data.listing_review.length} selected listings
-                </summary>
+                </p>
                 <ResponsiveDataTable
                   caption="Selected market-data listings"
                   columns={listingColumns}
                   rows={data.listing_review}
                   getRowKey={(row) => row.listing_id}
                 />
-              </details>
+              </div>
             )}
             <p className="text-muted-foreground">
               Held listings use the most recent snapshot across portfolios; cash

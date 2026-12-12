@@ -670,3 +670,45 @@ def test_concurrent_scheduler_cycle_is_skipped_by_postgres_lock(
             )
         assert result["status"] == "SKIPPED"
         assert "another recurring operations cycle" in str(result["reason"]).lower()
+
+
+def test_recent_pipeline_runs_bound_each_stream_and_preserve_failures() -> None:
+    from sqlalchemy import create_engine
+
+    from portfolio_api.recurring_operations import recent_pipeline_runs
+
+    engine = create_engine("sqlite://")
+    Base.metadata.tables["recurring_operation_runs"].create(engine)
+    Base.metadata.tables["external_ingestion_runs"].create(engine)
+    current = datetime(2026, 12, 12, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        for index in range(52):
+            session.add(
+                RecurringOperationRun(
+                    job_name="SEC_FILINGS",
+                    status="SUCCEEDED",
+                    started_at=current - timedelta(minutes=index),
+                    result={"private": True},
+                )
+            )
+        for days in [-1, 0, 6, 7]:
+            session.add(
+                ExternalIngestionRun(
+                    domain="FX",
+                    provider_id="ECB_REFERENCE",
+                    status="FAILED",
+                    started_at=current - timedelta(days=days),
+                    requested_at=current - timedelta(days=days),
+                    idempotency_key=str(days),
+                    failure_message="Unavailable",
+                    request_scope={},
+                    report={"private": True},
+                )
+            )
+        session.flush()
+        runs = recent_pipeline_runs(session, current)
+        assert len(runs) == 52
+        fx = [run for run in runs if run.pipeline == "FX"]
+        assert [run.started_at.day for run in fx] == [12, 6]
+        assert fx[0].failure_message == "Unavailable"
+        assert all("private" not in run.model_dump_json() for run in runs)

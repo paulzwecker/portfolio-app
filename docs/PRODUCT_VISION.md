@@ -1,6 +1,7 @@
 # Personal Universe product vision
 
-Owner-confirmed direction, updated 2026-11-07. This document owns product outcomes.
+Owner-confirmed direction, updated 2026-11-07. This document describes the platform and its constraints.
+[NORTHSTAR.md](../NORTHSTAR.md) defines Portfolio outcomes and progress.
 [ROADMAP.md](../ROADMAP.md) owns capability status, priority and the execution cursor.
 The [platform architecture](architecture/personal-universe.md) and
 [Portfolio architecture](architecture/portfolio-application.md) own technical boundaries.

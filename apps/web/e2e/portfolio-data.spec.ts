@@ -139,9 +139,7 @@ test("Market history scope can be reviewed without starting work", async ({
     });
   });
   await page.goto("/operations");
-  await page
-    .getByText("Price coverage and historical imports", { exact: true })
-    .click();
+  await page.getByRole("button", { name: "Imports", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Review historical data scope" }),
   ).toBeVisible();
@@ -376,7 +374,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
   await expect(
     panel.getByText("Waiting for the retry cooldown.", { exact: false }),
   ).toBeVisible();
-  await page.getByText("Request a data refresh", { exact: true }).click();
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Market prices and FX", exact: true }),
   ).toBeDisabled();
@@ -384,6 +382,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
     path: testInfo.outputPath("operations-data-after.png"),
     scale: "css",
   });
+  await page.getByRole("button", { name: "Market runs", exact: true }).click();
   const inspect = panel.getByRole("button", { name: "Inspect FX refresh" });
   await inspect.click();
   const drawer = page.getByRole("dialog", { name: "FX refresh details" });
@@ -568,9 +567,7 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto("/operations");
-    await page
-      .getByText("Price coverage and historical imports", { exact: true })
-      .click();
+    await page.getByRole("button", { name: "Imports", exact: true }).click();
     const panel = page
       .locator("div")
       .filter({
@@ -579,13 +576,15 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
       .filter({ hasText: "Run:" })
       .last();
     await expect(panel).toContainText("FX sessions remain unassessed");
-    await panel.getByText("NYSE:SYNTH", { exact: false }).click();
+    await panel.getByRole("button", { name: /NYSE:SYNTH/ }).click();
     await panel.getByRole("button", { name: "Check stored batch" }).click();
     await expect(
       panel.getByText("SOURCE_PAYLOAD_HASH_MISMATCH", { exact: false }),
     ).toBeVisible();
     await expect(panel).toContainText("not confirmed missing trades");
-    await panel.getByText("Requested-window schedule review").click();
+    await expect(
+      panel.getByText("Requested-window schedule review", { exact: true }),
+    ).toBeVisible();
     await expect(
       panel.getByText("3 scheduled dates without eligible closes", {
         exact: false,
@@ -596,6 +595,7 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
         exact: false,
       }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(panel).toContainText("1 additional listings follow this page");
     await expect(
       page.getByRole("link", { name: "Skip to content" }),
@@ -610,13 +610,14 @@ test("Historical bootstrap schedule evidence is reviewable without writes", asyn
     await panel.getByRole("button", { name: "Next listings" }).click();
     await expect(panel).toContainText("NYSE:LAST");
     await expect(panel).toContainText("Showing 31–31 of 31");
-    await panel.getByText("NYSE:LAST", { exact: false }).click();
+    await panel.getByRole("button", { name: /NYSE:LAST/ }).click();
     await expect(
       panel.getByText("Provider reported no observations."),
     ).toBeVisible();
     await expect(
       panel.getByText("Normalization warnings: Not recorded", { exact: false }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await panel.getByRole("button", { name: "Previous listings" }).click();
     await expect(panel).toContainText("NYSE:SYNTH");
     expect(
@@ -779,3 +780,206 @@ for (const [state, description] of [
     expect(writes).toEqual([]);
   });
 }
+
+test("Operations separates run evidence, coverage and manual requests", async ({
+  page,
+}) => {
+  const operations = operationsFixture();
+  operations.observed_at = iso;
+  operations.manual_operations_enabled = true;
+  operations.recent_runs = [
+    {
+      pipeline: "FX",
+      id: operations.market_data.fx_run_id!,
+      started_at: iso,
+      finished_at: iso,
+      status: "FAILED",
+      failure_code: "NO_FX_RESPONSES",
+      failure_message: "No verified rate.",
+    },
+  ];
+  const { writes } = await installRoutes(page, operations);
+  await page.goto("/operations");
+  const timeline = page.getByRole("region", { name: "Pipeline activity" });
+  await timeline
+    .getByRole("button", { name: /Exchange rates · 2026-10-16 UTC/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Exchange rates" }),
+  ).toContainText("No verified rate.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("details")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await timeline.getByRole("button", { name: /Refresh Stock prices/ }).click();
+  await expect(
+    page.getByText("Read-only browser fixture", { exact: true }),
+  ).toBeVisible();
+  expect(writes).toEqual(["POST operations/job-requests"]);
+  await page
+    .getByRole("navigation", { name: "Operations views" })
+    .getByRole("button", { name: "Holdings" })
+    .click();
+  await expect(page.getByText("T01", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Holdings explain recorded and missing evidence without scheduling a job", async ({
+  page,
+}) => {
+  const { overview, writes } = await installRoutes(page, operationsFixture());
+  await page.route(
+    "**/api/research/portfolios/*/operations-coverage",
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          snapshot_id: overview.snapshot!.id,
+          export_through: "2026-10-10",
+          rows: overview.companies.flatMap((c) =>
+            c.positions.map((p) => ({
+              listing_id: p.listing_id,
+              company_id: c.company.id,
+              sec_mapped: false,
+              last_booking: null,
+              daily_close: {
+                source: "Daily feed",
+                as_of: "2026-10-14",
+                recorded_at: iso,
+              },
+              financials: {
+                source: "Issuer report",
+                as_of: "2026-06-30",
+                recorded_at: iso,
+              },
+              kpis: null,
+              guidance: null,
+              consensus: null,
+              research: null,
+              models: [],
+            })),
+          ),
+        },
+      }),
+  );
+  await page.goto("/operations");
+  await page
+    .getByRole("navigation", { name: "Operations views" })
+    .getByRole("button", { name: "Holdings" })
+    .click();
+  const first = page.getByRole("button", {
+    name: "T01 · Financials · 2026-06-30",
+  });
+  await expect(first).toHaveCount(1);
+  await expect(
+    page.getByText("Close · 2026-10-14 Daily feed").first(),
+  ).toBeVisible();
+  await first.click();
+  const drawer = page.getByRole("dialog", { name: "Financials" });
+  await expect(drawer).toContainText("Issuer report");
+  await expect(drawer).toContainText("No SEC mapping");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "T01 · Guidance · Missing" }).click();
+  await expect(page.getByRole("dialog", { name: "Guidance" })).toContainText(
+    "No qualifying record",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(writes).toEqual([]);
+});
+
+test("Booking replay stays separate from live publication", async ({
+  page,
+}) => {
+  const { overview, writes } = await installRoutes(page, operationsFixture());
+  const company = overview.companies[0];
+  const listing = company.positions[0].listing_id;
+  const issuer = company.company.id;
+  const replay = {
+    company_id: issuer,
+    report_id: "0001075531-26-000045",
+    state: "REVIEW",
+    low_tenths: 30,
+    high_tenths: 50,
+    actual_tenths: 67,
+    gap_tenths: 17,
+    correction_ids: [] as string[],
+  };
+  await page.route("**/api/research/portfolios/*/earnings-inbox", (route) =>
+    route.fulfill({
+      json: {
+        portfolio_id: portfolioId,
+        snapshot_id: overview.snapshot!.id,
+        effective_at: iso,
+        listing_count: 1,
+        modeled_count: 1,
+        booking_replay: replay,
+        rows: [
+          {
+            company_id: issuer,
+            listing_id: listing,
+            company: "Booking Holdings",
+            listing: "NASDAQ:BKNG",
+            revision_number: 2,
+            title: "Quarterly filing",
+            url: "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.html",
+            outcome: "Awaiting assessment",
+            period: "2026-09-30",
+            published_at: "2026-11-03",
+            rationale: null,
+            passage: null,
+            comparison: null,
+            proposal_id: null,
+            decision_note: null,
+            reviewed_at: null,
+            price_status: null,
+            irr_before: null,
+            irr_after: null,
+            impact_bps: null,
+            crosses_hurdle: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(
+    `/research?view=earnings&portfolio=${portfolioId}&listing=${listing}#earnings-inbox`,
+  );
+  const card = page.getByRole("region", { name: "Booking historical replay" });
+  await expect(card).toContainText("+1.7 pp");
+  await expect(card.getByRole("link", { name: "Q2 outlook" })).toHaveAttribute(
+    "href",
+    /q2-26bkngearningsrelease/,
+  );
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("#earnings-inbox details")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Publish earnings assessments" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Publish earnings assessments" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  Object.assign(replay, {
+    state: "CORRECTION",
+    actual_tenths: null,
+    gap_tenths: null,
+    correction_ids: ["corrected-filing"],
+  });
+  await page.reload();
+  await expect(card).toContainText("Correction detected");
+  await expect(card).not.toContainText("+1.7 pp");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(writes).toEqual([]);
+});

@@ -1614,6 +1614,20 @@ export function isRecurringOperationsStatus(
 ): value is RecurringOperationsStatus {
   return (
     isRecord(value) &&
+    (value.observed_at == null || timestamp(value.observed_at)) &&
+    (value.recent_runs === undefined ||
+      array(
+        value.recent_runs,
+        (run) =>
+          isRecord(run) &&
+          uuid(run.id) &&
+          string(run.pipeline) &&
+          string(run.status) &&
+          timestamp(run.started_at) &&
+          (run.finished_at === null || timestamp(run.finished_at)) &&
+          nullableString(run.failure_code) &&
+          nullableString(run.failure_message),
+      )) &&
     typeof value.enabled === "boolean" &&
     typeof value.manual_operations_enabled === "boolean" &&
     typeof value.workbook_sync_enabled === "boolean" &&
@@ -1729,6 +1743,8 @@ export function isOperationalJobRequest(
       "SEC_FUNDAMENTALS",
       "SEC_FILINGS",
       "SHEETS_DISCOVERY",
+      "WORKBOOK_SYNC",
+      "DECISION_RECOMPUTE",
       "RESEARCH_REFRESH",
       "AGENT_WORK_FEED",
       "COMPANY_REFRESH",
@@ -7841,4 +7857,39 @@ export function isLedgerCandidate(value: unknown): value is LedgerCandidate {
   )
     return false;
   return true;
+}
+
+export type OperationsCoverage = components["schemas"]["OperationsCoverage"];
+export function isOperationsCoverage(v: unknown): v is OperationsCoverage {
+  const point = (p: unknown) =>
+    isRecord(p) &&
+    string(p.source) &&
+    timestamp(p.as_of) &&
+    timestamp(p.recorded_at);
+  return (
+    isRecord(v) &&
+    uuid(v.portfolio_id) &&
+    nullableUuid(v.snapshot_id) &&
+    (v.export_through === null || timestamp(v.export_through)) &&
+    array(
+      v.rows,
+      (row) =>
+        isRecord(row) &&
+        uuid(row.listing_id) &&
+        nullableUuid(row.company_id) &&
+        typeof row.sec_mapped === "boolean" &&
+        (row.last_booking === null || timestamp(row.last_booking)) &&
+        [
+          "daily_close",
+          "financials",
+          "kpis",
+          "guidance",
+          "consensus",
+          "research",
+        ].every((k) => row[k] === null || point(row[k])) &&
+        array(row.models, point),
+    ) &&
+    Array.isArray(v.rows) &&
+    new Set(v.rows.map((row) => row.listing_id)).size === v.rows.length
+  );
 }
