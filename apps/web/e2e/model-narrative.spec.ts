@@ -12,6 +12,24 @@ const filingUrl = "https://example.org/northline/q3-filing";
 
 async function openNarrative(page: Page, view = "valuation") {
   const data = await modelExplorerFixture(page);
+  Object.assign(data.model.current_revision, {
+    supporting_evidence: [
+      {
+        evidence_type: "RESEARCH_REVISION",
+        reference_id: documentId,
+        relationship: "SUPPORTS",
+        note: "Customer renewals",
+        summary: "Model input review",
+        evidence_status: "PUBLISHED",
+        author_id: "synthetic-analyst",
+        source_reference: filingUrl,
+        observed_at: recorded,
+        recorded_at: recorded,
+        resolution_status: "VERIFIED",
+        resolution_issue: null,
+      },
+    ],
+  });
   const scope = {
     company_id: data.company.id,
     security_id: data.listing.security_id,
@@ -188,6 +206,102 @@ test("the selected model shows what changed since a condition was reviewed and t
     ),
   ).toBe(true);
   expect(data.writes).toEqual([]);
+});
+
+test("valuation leads to the accepted explanation and the exact assumption behind a review condition", async ({
+  page,
+}) => {
+  const { data, scope } = await openNarrative(page);
+  await page.getByRole("button", { name: "See valuation" }).click();
+  await page.getByRole("button", { name: "Read model reasoning" }).click();
+  const reasoning = page.getByRole("region", { name: "Model reasoning" });
+  await expect(
+    reasoning.getByText(
+      "Service revenue and renewal demand support the base case.",
+    ),
+  ).toBeVisible();
+  await expect(reasoning.getByText(/Accepted revision 1/)).toBeVisible();
+  const forecast = reasoning.getByRole("region", {
+    name: "DCF scenario forecast",
+  });
+  await expect(
+    forecast.getByRole("table", { name: "BASE scenario operating forecast" }),
+  ).toBeVisible();
+  await forecast.getByRole("button", { name: "Bear" }).click();
+  await expect(
+    forecast.getByRole("table", { name: "BEAR scenario operating forecast" }),
+  ).toBeVisible();
+  await expect(
+    forecast.getByRole("link", { name: /Test revenue growth in Year 5/ }),
+  ).toHaveAttribute("href", /assumptionScenario=BEAR&assumptionYear=5/);
+  await reasoning.getByText("Sources recorded with this revision").click();
+  await expect(
+    reasoning.getByRole("link", { name: "Model input review" }),
+  ).toHaveAttribute("href", filingUrl);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+
+  await reasoning.getByRole("button", { name: "Market expectations" }).click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("desk") === "market-expectations",
+  );
+  await page.getByRole("button", { name: "Narrative", exact: true }).click();
+  await reasoning.getByRole("link", { name: "Review conditions" }).click();
+  await expect(page).toHaveURL(
+    (url) => url.hash === "#model-review-conditions",
+  );
+  const conditions = page.getByRole("region", { name: "Model narrative" });
+  await expect(
+    conditions.getByText("Retention would sustain recurring service sales."),
+  ).toBeVisible();
+  await expect(
+    conditions.getByText("Reviewed against an earlier model revision"),
+  ).toBeVisible();
+  await conditions
+    .getByRole("link", { name: "Test current assumption" })
+    .click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("model") === scope.model_id &&
+      url.searchParams.get("listing") === scope.listing_id &&
+      url.searchParams.get("assumptionRevision") === scope.revision_id &&
+      url.searchParams.get("assumptionScenario") === "BASE" &&
+      url.searchParams.get("assumptionYear") === "1" &&
+      url.searchParams.get("assumptionField") === "revenue_growth",
+  );
+  await page.getByRole("link", { name: "Back to model reasoning" }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("desk") === "narrative" &&
+      url.searchParams.get("model") === scope.model_id &&
+      url.searchParams.get("listing") === scope.listing_id &&
+      !url.searchParams.has("assumptionRevision"),
+  );
+  expect(data.writes).toEqual([]);
+});
+
+test("an accepted source scenario shows its recorded rationale and supported review actions", async ({
+  page,
+}) => {
+  const { company, listing, reviewedModelId } =
+    await modelExplorerFixture(page);
+  await page.goto(
+    `/company/${company.id}?view=valuation&desk=narrative&listing=${listing.id}&model=${reviewedModelId}`,
+  );
+  const reasoning = page.getByRole("region", { name: "Model reasoning" });
+  await expect(reasoning.getByText(/Accepted revision 1/)).toBeVisible();
+  await expect(
+    reasoning.getByRole("button", { name: "Financial evidence" }),
+  ).toBeVisible();
+  await expect(
+    reasoning.getByRole("button", { name: "Market expectations" }),
+  ).toHaveCount(0);
+  await expect(
+    reasoning.getByRole("region", { name: "DCF scenario forecast" }),
+  ).toHaveCount(0);
 });
 
 test("the thesis links the reviewed input and the current value to the exact model condition", async ({

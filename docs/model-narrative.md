@@ -1,17 +1,19 @@
 # What has to be true for a model to hold?
 
-Open a holding's accepted model and choose **Narrative**. Use one condition for one assumption you would reconsider if the evidence changed. Give the condition a falsifiable statement, choose the exact scenario and input, and cite the disclosure or other public evidence that led to the judgment. The link belongs to this model, including its listing, method and accepted revision.
+From an accepted valuation, choose **Read model reasoning** or open **Narrative**. The explanation starts with the accepted revision's rationale and recorded sources. A native DCF shows its opening figures, the selected scenario's rationale and operating forecast, and the inputs that govern the cash-flow tail. Numbers come from that model revision. Open **Market expectations** to review market-implied assumptions or test a linked forecast input in **What-if**.
 
-For example, an investor might link *customers moving more of their payment volume to this platform* to an annual processed-volume projection. A quarterly release may support that explanation, challenge it, or cover a different merchant cohort. Record the period, definition and evidence locator before comparing the two. A single quarter can raise a review question even when it cannot supply a replacement annual assumption. This example is illustrative.
+Use one condition for one assumption you would reconsider if the evidence changed. Give the condition a falsifiable statement, choose the exact scenario and input, and cite the disclosure or other public evidence that led to the judgment. The link belongs to this model, including its listing, method and accepted revision. A condition reviewed on an earlier model revision shows its original reviewed value alongside the current input. Review the condition when new results, guidance or company updates affect its evidence.
+
+For example, an investor might link _customers moving more of their payment volume to this platform_ to an annual processed-volume projection. A quarterly release may support that explanation, challenge it, or cover a different merchant cohort. Record the period, definition and evidence locator before comparing the two. A single quarter can raise a review question even when it cannot supply a replacement annual assumption. This example is illustrative.
 
 ## How to review a change
 
-| What changed | What to inspect | How to resolve it |
-| --- | --- | --- |
-| The accepted assumption moved | The value when the condition was reviewed, the current value and their units | Revisit the source. Keep or revise the explanation and its falsification test. |
-| A source changed the investment case | The claim, its supporting or contrary evidence, and the model input it underpins | Keep the input with a rationale, prepare a sourced model change for review, or leave the question open. |
-| A line disappeared or the evidence is incomparable | The original revision, measurement basis, scenario and period | Keep the original link visible as unresolved. Choose an appropriate input only after reviewing the new model. |
-| The model has no reviewed conditions | Its material assumptions and the issuer's latest primary disclosure | Start with one consequential dependency. A model value alone is insufficient evidence for the business explanation. |
+| What changed                                       | What to inspect                                                                  | How to resolve it                                                                                                   |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The accepted assumption moved                      | The value when the condition was reviewed, the current value and their units     | Revisit the source. Keep or revise the explanation and its falsification test.                                      |
+| A source changed the investment case               | The claim, its supporting or contrary evidence, and the model input it underpins | Keep the input with a rationale, prepare a sourced model change for review, or leave the question open.             |
+| A line disappeared or the evidence is incomparable | The original revision, measurement basis, scenario and period                    | Keep the original link visible as unresolved. Choose an appropriate input only after reviewing the new model.       |
+| The model has no reviewed conditions               | Its material assumptions and the issuer's latest primary disclosure              | Start with one consequential dependency. A model value alone is insufficient evidence for the business explanation. |
 
 A narrative condition describes an investment judgment. It can be supported, weakened or left unresolved by a new fact. The displayed change in a linked input does not attribute a change in fair value to the condition. To quantify an impact, use the existing valuation preview on a separately proposed model revision.
 
