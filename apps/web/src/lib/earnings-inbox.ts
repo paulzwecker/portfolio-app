@@ -40,6 +40,27 @@ function row(v: unknown): v is Row {
     (v.revision_number === null || count(v.revision_number))
   );
 }
+function replay(v: unknown) {
+  return (
+    v == null ||
+    (record(v) &&
+      typeof v.company_id === "string" &&
+      typeof v.report_id === "string" &&
+      ["REVIEW", "IN_RANGE", "MISSING", "CORRECTION"].includes(
+        String(v.state),
+      ) &&
+      (v.state === "MISSING" || v.state === "CORRECTION"
+        ? v.actual_tenths === null && v.gap_tenths === null
+        : v.actual_tenths !== null && v.gap_tenths !== null) &&
+      count(v.low_tenths) &&
+      count(v.high_tenths) &&
+      [v.actual_tenths, v.gap_tenths].every(
+        (n) => n === null || Number.isSafeInteger(n),
+      ) &&
+      Array.isArray(v.correction_ids) &&
+      v.correction_ids.every((id) => typeof id === "string"))
+  );
+}
 export function isEarningsInbox(v: unknown): v is EarningsInbox {
   return (
     record(v) &&
@@ -48,6 +69,7 @@ export function isEarningsInbox(v: unknown): v is EarningsInbox {
     optional(v.effective_at) &&
     count(v.listing_count) &&
     count(v.modeled_count) &&
+    replay(v.booking_replay) &&
     Array.isArray(v.rows) &&
     v.rows.every(row)
   );

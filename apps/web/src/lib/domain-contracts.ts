@@ -7858,3 +7858,38 @@ export function isLedgerCandidate(value: unknown): value is LedgerCandidate {
     return false;
   return true;
 }
+
+export type OperationsCoverage = components["schemas"]["OperationsCoverage"];
+export function isOperationsCoverage(v: unknown): v is OperationsCoverage {
+  const point = (p: unknown) =>
+    isRecord(p) &&
+    string(p.source) &&
+    timestamp(p.as_of) &&
+    timestamp(p.recorded_at);
+  return (
+    isRecord(v) &&
+    uuid(v.portfolio_id) &&
+    nullableUuid(v.snapshot_id) &&
+    (v.export_through === null || timestamp(v.export_through)) &&
+    array(
+      v.rows,
+      (row) =>
+        isRecord(row) &&
+        uuid(row.listing_id) &&
+        nullableUuid(row.company_id) &&
+        typeof row.sec_mapped === "boolean" &&
+        (row.last_booking === null || timestamp(row.last_booking)) &&
+        [
+          "daily_close",
+          "financials",
+          "kpis",
+          "guidance",
+          "consensus",
+          "research",
+        ].every((k) => row[k] === null || point(row[k])) &&
+        array(row.models, point),
+    ) &&
+    Array.isArray(v.rows) &&
+    new Set(v.rows.map((row) => row.listing_id)).size === v.rows.length
+  );
+}

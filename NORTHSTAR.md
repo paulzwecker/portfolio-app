@@ -140,4 +140,6 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 
 **Messbare Ausgangslage.** 21 von 21 gehaltenen Einzelaktien hatten Modelle und Scores, 17 ein über den Standardvertrag revidierbares Modell, 16 ein Zielgewicht und 7 eine eigene Research-Revision. Es gab eine akzeptierte Agenten-Modellrevision. In den vorgesehenen Tabellen waren keine Research-Agenten-Arbeitsereignisse oder Execution Reviews erfasst. Das begrenzt den Nachweis des Dauerbetriebs.
 
+**12. Dezember 2026 · [Operations und Booking](docs/operations-booking-check.md).** Die Positionsmatrix und der historische Quellenvergleich sind in PR #130 geprüft. Der Produktionsabgleich zeigt zeitliche Lücken bei Schlusskursen und europäischen Berichten. Eine automatische Modellpflege ist damit weiterhin offen.
+
 **Fortschreibung.** Nach jedem abgeschlossenen Meilenstein die betroffenen Zeilen mit Datum, neuem Nachweis und verbleibender Lücke aktualisieren. Den früheren Stand über Git nachvollziehbar halten. Für die laufende Priorisierung gilt die [Roadmap](ROADMAP.md). Eine neue Oberfläche allein belegt keinen laufenden Betrieb.

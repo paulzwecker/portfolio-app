@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   PipelineTimeline,
+  filingResult,
   timelineDays,
   scheduleState,
   severity,
@@ -83,4 +84,29 @@ describe("operations timeline", () => {
     expect(html).not.toContain("<details");
     expect(html).toContain("text-negative");
   });
+});
+
+it("distinguishes confirmed unchanged filings from gaps and failed attempts", () => {
+  const receipt = {
+    domain: "SOURCE_DOCUMENTS",
+    provider_id: "sec_edgar",
+    status: "COMPLETE",
+    idempotent_reuse: false,
+    report: {
+      provider_result: {
+        status: "IMPORTED",
+        documents_imported: 0,
+        documents_reused: 42,
+      },
+    },
+  };
+  const checked = { ...job, result: { report: { domains: [receipt] } } };
+  expect(filingResult(checked)).toBe("Checked · No new filings");
+  expect(filingResult({ ...checked, status: "FAILED" })).toBeUndefined();
+  expect(filingResult({ ...checked, status: "PARTIAL" })).toBe(
+    "0 new · 42 existing",
+  );
+  receipt.idempotent_reuse = true;
+  expect(filingResult(checked)).toBeUndefined();
+  expect(filingResult(job)).toBeUndefined();
 });

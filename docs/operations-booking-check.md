@@ -1,0 +1,49 @@
+# Operations und Booking am 12. Dezember 2026
+
+## Phase 1 · Lesender Produktionsabgleich
+
+Web auf #129 (`70c1565`), API auf #127 (`8dcbbef`), Schema `59a2c6e7d840`. Die neue Oberfläche in #130 wurde separat mit Testdaten geprüft. Die unterschiedlichen Versionen erlauben keine Aussage über einen gemeinsamen Rollout.
+
+| Prüfung               | Beobachtung                                                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bestand und Buchungen | 22 unterschiedliche positive Listings im vollständigen Stand vom 2. Dezember, davon 21 Aktien und ein ETF. Aktivitätsexport bis 3. Dezember, letzte Buchung am 29. November. Für jedes Listing liegt mindestens eine Buchung vor. |
+| Kurs                  | 22 Marktbeobachtungen vom 11. Dezember. Der Filter auf `DAILY_CLOSE` ergibt vier Schlusskurse vom 11. und 18 vom 10. Dezember. Eine aktuelle Notierung darf keine Schlusskurslücke schließen.                                     |
+| Währung               | 18 USD-, eine DKK- und drei EUR-Positionen. EZB für USD/EUR und DKK/EUR bis 10. Dezember. Zusätzliche USD-Beobachtung vom 11. Dezember. Der bewertungsrelevante Kurs folgt weiterhin der Portfolio-API.                           |
+| Unternehmensdaten     | 20 Aktien mit geprüften Finanzdaten, 21 mit akzeptiertem Modell, 16 mit Ziel. Bei mehreren Methoden bleibt es bei einer Zeile pro Listing.                                                                                        |
+| Europäische Quellen   | Adyen ohne kanonisches Dokument und ohne standardisierte Finanzdaten. Syensqo mit neun Dokumenten und neun Finanzbeobachtungen. Die neun Beobachtungen belegen keine vollständige Zeitreihe.                                      |
+
+Die fünf Syensqo-Entwürfe wurden einzeln über ihren jeweiligen Modell-Stream mit den gespeicherten Thesen abgeglichen. Der Stand gilt für die abgefragte Datenbank.
+
+| Bedingung                           | Veröffentlichung |
+| ----------------------------------- | ---------------- |
+| Luftfahrt und Polymervolumen        | Offen            |
+| Nachholinvestitionen                | Offen            |
+| Abgrenzung Performance & Care       | Offen            |
+| Operativer Hebel und Marge          | Offen            |
+| Working Capital und Cash Conversion | Offen            |
+
+## Auslöser und Wiederanlauf
+
+Alle Zeiten in UTC. Ein konfigurierter Zeitplan allein belegt keinen erfolgreichen Lauf.
+
+| Bereich              | Auslöser und letzter beobachteter Umfang                                                                                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Markt und FX         | Render-Cron werktags 22:40 für Markt und FX. Letzter erkennbarer Holdings-Abruf am 11. Dezember gegen 10:48 bis zum 10. Dezember. Der spätere Dispatch gegen 18:33 war unternehmensbezogen. Abschluss für alle US-Listings nach Handelsschluss offen. |
+| SEC                  | Tägliche Jobs für Finanzdaten und Meldungen am 11. Dezember um 17:11 mit Teilerfolg. 20 von 21 zugeordnet. 4.324 bestehende Dokumente, keine neuen. Für Adyen europäische Quelle prüfen.                                                              |
+| Europäische Berichte | Manueller Anbieterimport pro Emittent. Letzter belegter Syensqo-Eintrag am 11. Dezember um 15:59. Für Adyen kein erfolgreicher Import nachgewiesen.                                                                                                   |
+| Research-Agenten     | Keine Arbeitsereignisse und kein gespeicherter Lauf des Agentenfeeds. Tatsächlicher regelmäßiger Betrieb offen.                                                                                                                                       |
+
+Unter **Operations → Holdings** ein Portfolio wählen und auf eine Datenzelle klicken. Eine datierte Zelle belegt mindestens einen passenden Eintrag. Der Tag meint bei Financials und KPIs das Periodenende, bei Guidance den Ausgabetag, bei Consensus den Snapshot, bei Research die Beobachtung und bei Modellen den fachlichen Stichtag. Erfassung und Zeitplan stehen separat im Detail. Ohne bekannten Termin bleibt der Termin offen. Modellbelege bleiben von der kanonischen Zeitreihe getrennt.
+
+Die Prüfung unter `tests/test_operations_coverage.py` entfernt einen Beleg aus dem Ausgangsszenario, ergänzt ihn, liest zweimal und prüft dann eine Korrektur. Der PostgreSQL-Test `test_missing_issuer_recovers_without_duplicating_either_filing` simuliert zusätzlich eine ausbleibende Antwort im echten SEC-Import. Er fordert nach Wiederholung genau ein Dokument pro Emittent. Kein Fehler wurde in Produktion ausgelöst.
+
+## Phase 2 · Booking Holdings
+
+Der [Entwurf #45](https://github.com/paulzwecker/portfolio-app/pull/45) beschreibt einen historischen Vergleich. Der heutige Hauptzweig besitzt bereits Earnings-Inbox, Modellprüfung und Vorschlags-API. Der historische Vergleich nutzt die vorhandene Inbox ohne parallelen Publikationsweg.
+
+1. Am 4. August 2026 nennt der [Q2-Ausblick](https://www.sec.gov/Archives/edgar/data/1075531/000107553126000036/q2-26bkngearningsrelease.htm) weltweit 3 bis 5 % Wachstum der für Q3 gebuchten Übernachtungen gegenüber dem Vorjahresquartal. Das ist die damalige Managementerwartung. Bei stabilen Preisen und stabiler Vermittlungsquote kann dauerhaft höheres Buchungsvolumen das Umsatzwachstum im Basisszenario stützen.
+2. Am 3. November nennt die [Q3-Mitteilung](https://www.sec.gov/Archives/edgar/data/1075531/000107553126000044/q3-26bkngearningsrelease.htm) unter „Units Sold“ 345 Millionen und 6,7 % Wachstum. Die Abweichung zur Obergrenze beträgt +1,7 Prozentpunkte. Für die Rate zählt die veröffentlichte Angabe, da die absoluten Werte gerundet sind.
+3. Der [10-Q](https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.html) zum 30. September verankert die Prüfung. Öffnen über **Operations → Holdings → BKNG → Review earnings**. Die drei SEC-Referenzen sind in Produktion vorhanden. Der Vergleich nutzt manuell übertragene Quellenwerte und prüft die gespeicherten Metadaten. Eine verknüpfte Korrektur sperrt die alte Berechnung.
+4. Eine Verschiebung zwischen Buchungs- und Reisetag, Stornierungen oder Feiertage können Quartale unterschiedlich treffen. Der Q4-Ausblick von 1 bis 3 % spricht gegen eine automatische Fortschreibung. Nächste Frage an den Agenten ist, ob der Volumeneffekt nach Kalenderbereinigung und unter Berücksichtigung von Preisen und Vermittlungsquote anhält.
+
+Die akzeptierte DCF-Revision 2 vom 25. November ist jünger als der Bericht. Ihre Annahme für das Umsatzwachstum im ersten Basisjahr ist kein vor dem Bericht eingefrorener Erwartungswert. Die historische Ansicht erzeugt keine rückdatierte Entscheidung. Als Nächstes eine versionierte Prüfung an die aktuelle Modellbasis binden, Doppelverarbeitung und Korrekturen absichern und erst bei belastbarer Umsatzüberleitung eine Vorschau erstellen.

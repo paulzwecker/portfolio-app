@@ -826,3 +826,71 @@ test("Operations separates run evidence, coverage and manual requests", async ({
     ),
   ).toBe(true);
 });
+
+test("Holdings explain recorded and missing evidence without scheduling a job", async ({
+  page,
+}) => {
+  const { overview, writes } = await installRoutes(page, operationsFixture());
+  await page.route(
+    "**/api/research/portfolios/*/operations-coverage",
+    (route) =>
+      route.fulfill({
+        json: {
+          portfolio_id: portfolioId,
+          snapshot_id: overview.snapshot!.id,
+          export_through: "2026-10-10",
+          rows: overview.companies.flatMap((c) =>
+            c.positions.map((p) => ({
+              listing_id: p.listing_id,
+              company_id: c.company.id,
+              sec_mapped: false,
+              last_booking: null,
+              daily_close: {
+                source: "Daily feed",
+                as_of: "2026-10-14",
+                recorded_at: iso,
+              },
+              financials: {
+                source: "Issuer report",
+                as_of: "2026-06-30",
+                recorded_at: iso,
+              },
+              kpis: null,
+              guidance: null,
+              consensus: null,
+              research: null,
+              models: [],
+            })),
+          ),
+        },
+      }),
+  );
+  await page.goto("/operations");
+  await page
+    .getByRole("navigation", { name: "Operations views" })
+    .getByRole("button", { name: "Holdings" })
+    .click();
+  const first = page.getByRole("button", {
+    name: "T01 · Financials · 2026-06-30",
+  });
+  await expect(first).toHaveCount(1);
+  await expect(
+    page.getByText("Close · 2026-10-14 Daily feed").first(),
+  ).toBeVisible();
+  await first.click();
+  const drawer = page.getByRole("dialog", { name: "Financials" });
+  await expect(drawer).toContainText("Issuer report");
+  await expect(drawer).toContainText("No SEC mapping");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "T01 · Guidance · Missing" }).click();
+  await expect(page.getByRole("dialog", { name: "Guidance" })).toContainText(
+    "No qualifying record",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(writes).toEqual([]);
+});

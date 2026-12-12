@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from portfolio_api.booking_replay import BookingReplay, booking_replay
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
     AgentModelRevisionProposal,
@@ -64,6 +65,7 @@ class Review(s.Contract):
 
 
 class Inbox(s.Contract):
+    booking_replay: BookingReplay | None = None
     portfolio_id: UUID
     snapshot_id: UUID | None
     effective_at: datetime | None
@@ -192,6 +194,8 @@ def earnings_inbox(
         )
         .order_by(SourceDocument.recorded_at, SourceDocument.id)
     ).all()
+    if include_model_decisions:
+        inbox.booking_replay = booking_replay(session, documents)
     research = session.execute(
         select(ResearchRevision, ResearchEvidence)
         .join(ResearchEvidence, ResearchEvidence.revision_id == ResearchRevision.id)

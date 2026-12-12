@@ -484,3 +484,20 @@ def test_receipt_requires_response_evidence_and_strict_nonnegative_counts() -> N
     assert _outcome(result, COMPANY_ID) == ("NOT_REPORTED", None)
     with pytest.raises(ValidationError):
         SecIssuerFilingReconciliation.model_validate({**empty, "documents_reused": 1})
+
+
+@pytest.mark.integration
+def test_missing_issuer_recovers_without_duplicating_either_filing(postgres_engine: Engine) -> None:
+    _companies(postgres_engine)
+    records = [_record(COMPANY_ID), _record(SECOND_COMPANY_ID)]
+    interrupted = _ingest(postgres_engine, records[:1])
+    assert _outcome(interrupted, SECOND_COMPANY_ID) == ("NOT_REPORTED", None)
+    recovered = _ingest(postgres_engine, records)
+    for company_id in IDENTIFIERS:
+        assert _outcome(recovered, company_id) == ("REPORTED", 1)
+    counts = table_counts(postgres_engine)
+    assert _ingest(postgres_engine, records)["status"] == "ALREADY_IMPORTED"
+    assert table_counts(postgres_engine) == counts
+    with Session(postgres_engine) as session:
+        for company_id in IDENTIFIERS:
+            assert company_sec_coverage(session, company_id).filings.record_count == 1

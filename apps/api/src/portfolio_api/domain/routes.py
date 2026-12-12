@@ -134,6 +134,7 @@ from portfolio_api.market_data_bootstrap import (
 from portfolio_api.market_data_ingestion import CROSSWALK_PATH
 from portfolio_api.market_expectations import MarketExpectationsResult
 from portfolio_api.model_migration_status import company_model_migration_status
+from portfolio_api.operations_coverage import OperationsCoverage, operations_coverage
 from portfolio_api.portfolio_decisions import HoldingDecision, portfolio_decisions
 from portfolio_api.portfolio_exposures import portfolio_exposures
 from portfolio_api.portfolio_risk import PortfolioRiskRead, RiskWindow, portfolio_risk
@@ -2996,6 +2997,11 @@ def get_portfolio_risk(
     portfolio_id: UUID, db: LedgerDb, window: RiskWindow = "1Y"
 ) -> PortfolioRiskRead:
     return portfolio_risk(db, portfolio_id, window, now())
+
+
+@router.get("/portfolios/{portfolio_id}/operations-coverage", response_model=OperationsCoverage)
+def get_operations_coverage(portfolio_id: UUID, db: Db) -> OperationsCoverage:
+    return operations_coverage(db, q.overview(db, portfolio_id))
 
 
 @router.get("/portfolios/{portfolio_id}/overview", response_model=s.PortfolioOverview)

@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 12. Dezember 2026 · Jetzt 1.1 und 1.2 · Danach 1.3 · Erster vollständiger Anwendungsfall Booking Holdings**
+**Stand 12. Dezember 2026 · Phase 1 im PR geprüft · Jetzt 2.2 und 2.3 für Booking Holdings · Danach 2.4**
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -19,9 +19,11 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **Ziel:** Für jede Position ist sichtbar, welche Aussage heute belastbar ist.
 
-- [ ] **1.1 Bestand aufnehmen.** Aktive Web- und API-Version, Schema und produktive Daten lesend abgleichen. Je Position letzten Bestand, Buchungsstand, Schlusskurs, benötigte FX-Kurse, Berichtsperiode, Modellrevision und Zielstatus erfassen. Für Adyen und Syensqo Berichte sowie die fünf vorgesehenen Syensqo-Bedingungen einzeln nachweisen oder als offen markieren.
-- [ ] **1.2 Abdeckung sichtbar machen.** Die Bestandsaufnahme in der App pro Unternehmen anzeigen. Je Datenart Quelle, Solltermin, letzten Erfolg, fehlende Zuordnung und nächste Aktion nennen. Einen ausgefallenen Abruf und eine erfolgreiche Prüfung ohne neue Daten unterscheidbar testen.
-- [ ] **1.3 Betrieb prüfen.** Für Kurse, FX, SEC, europäische Berichte und Agentenaufträge den tatsächlichen Auslöser, Umfang und letzten Lauf ermitteln. Eine Lücke gezielt nachstellen, erneut prüfen und die Wiederherstellung ohne Duplikate belegen.
+- [x] **1.1 Bestand aufnehmen.** Aktive Web- und API-Version, Schema und produktive Daten lesend abgleichen. Je Position letzten Bestand, Buchungsstand, Schlusskurs, benötigte FX-Kurse, Berichtsperiode, Modellrevision und Zielstatus erfassen. Für Adyen und Syensqo Berichte sowie die fünf vorgesehenen Syensqo-Bedingungen einzeln nachweisen oder als offen markieren.
+- [x] **1.2 Abdeckung sichtbar machen.** Die Bestandsaufnahme in der App pro Unternehmen anzeigen. Je Datenart Quelle, Solltermin, letzten Erfolg, fehlende Zuordnung und nächste Aktion nennen. Einen ausgefallenen Abruf und eine erfolgreiche Prüfung ohne neue Daten unterscheidbar testen.
+- [x] **1.3 Betrieb prüfen.** Für Kurse, FX, SEC, europäische Berichte und Agentenaufträge den tatsächlichen Auslöser, Umfang und letzten Lauf ermitteln. Eine Lücke gezielt nachstellen, erneut prüfen und die Wiederherstellung ohne Duplikate belegen.
+
+[Nachweis für 1.1–1.3](docs/operations-booking-check.md) mit lesendem Produktionsabgleich und lokalem Wiederanlauf. Die Freigabe und die Kontrolle im laufenden Betrieb stehen aus.
 
 **Abnahme:** Alle aktuell gehaltenen Positionen erscheinen genau einmal mit erklärbarem Datenstand. Fehlende Werte bleiben sichtbar. Ein Nutzer kann von einer Warnung zur Ursache gelangen. Der Vergleichsstand umfasst 21 Aktien und einen ETF.
 
@@ -29,7 +31,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **Voraussetzung:** Der Datenstand für Booking ist bekannt. Vor Beginn den offenen [Booking-Entwurf #45](https://github.com/paulzwecker/portfolio-app/pull/45) mit dem aktuellen Hauptzweig abgleichen. Die akzeptierte Revision 2 aus der Bestandsaufnahme vor Verwendung erneut prüfen.
 
-- [ ] **2.1 Ausgangslage festhalten.** Für Room Nights eine datierte Erwartung, Definition, Quelle, These und betroffene Modellannahme verknüpfen. Ein reales historisches Quartal mit dem damals verfügbaren Wissen auswählen. Spätere Informationen ausschließen.
+- [x] **2.1 Ausgangslage festhalten.** Für Room Nights eine datierte Erwartung, Definition, Quelle, These und betroffene Modellannahme verknüpfen. Ein reales historisches Quartal mit dem damals verfügbaren Wissen auswählen. Spätere Informationen ausschließen.
 - [ ] **2.2 Meldung erkennen.** Den Bericht einlesen und einen belegten Prüfauftrag erzeugen. Derselbe Bericht darf bei Wiederholung keinen zweiten Auftrag erzeugen. Eine Korrektur muss als neue Fassung erkennbar sein.
 - [ ] **2.3 Relevanz prüfen.** Abweichung und mögliche Kalendereffekte erklären. Je einen Fall mit Handlungsbedarf, ohne Änderungsbedarf und mit unzureichenden Belegen testen. Jeder Fall endet mit einer Begründung oder einer sichtbaren offenen Frage.
 - [ ] **2.4 Vorschau erstellen.** Die [bestehende Modellrevision-API](docs/agent-model-revision-proposals.md) verwenden. In der Inbox Quelle, bisherige und neue Annahme, Szenarien, Fair Value und vergleichbare Rendite zeigen. Vor Freigabe bleibt das akzeptierte Modell unverändert.
@@ -75,6 +77,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12.12.2026 | [Bestandsaufnahme](NORTHSTAR.md#entwicklungsstand) mit einer akzeptierten Agentenrevision und ohne protokollierte Research-Agenten-Arbeitsereignisse                                                                                                                          | Dauerbetrieb bleibt nachzuweisen.                                                                                                                                            |
 | 12.12.2026 | [PR #130](https://github.com/paulzwecker/portfolio-app/pull/130) · 1.1 und 1.2 in Arbeit. [Operations](docs/recurring-operations.md#operations-dashboard) mit Laufhistorie, Positionsdaten und Aktualisierung lokal geprüft. Web auf #129, API auf #127, Schema 59a2c6e7d840. | Europäische Daten und fünf Syensqo-Bedingungen erneut abgleichen. Je Position Berichtsperiode und Modellrevision ergänzen. Produktivnachweis und Wiederanlauf aus 1.3 offen. |
+| 12.12.2026 | [Abdeckung und Booking](docs/operations-booking-check.md) · 1.1–1.3 und 2.1 geprüft. Historische Inbox mit Quellenvergleich und Korrektursperre.                                                                                                                              | Versionierten Auftrag aus 2.2 absichern, Gegenhypothese prüfen. Produktivabnahme getrennt führen.                                                                            |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

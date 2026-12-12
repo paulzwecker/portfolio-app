@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Check, X, Minus, AlertTriangle, LoaderCircle } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { statusLabel, dateTime } from "@/lib/display";
+import { isRecord } from "@/lib/domain-contracts";
 import type {
   RecurringOperationsStatus,
   OperationalJobName,
@@ -71,6 +72,34 @@ export function severity(status: string) {
   if (["RUNNING", "REFRESHING"].includes(status)) return 2;
   return ["SUCCEEDED", "COMPLETE"].includes(status) ? 1 : 0;
 }
+export function filingResult(job: RecurringOperationJob) {
+  if (
+    job.job_name !== "SEC_FILINGS" ||
+    !["SUCCEEDED", "PARTIAL"].includes(job.status)
+  )
+    return;
+  const report = job.result.report;
+  if (!isRecord(report) || !Array.isArray(report.domains)) return;
+  const receipt = report.domains.find(
+    (d) => d?.domain === "SOURCE_DOCUMENTS" && d.provider_id === "sec_edgar",
+  );
+  const result = receipt?.report?.provider_result;
+  if (
+    !result ||
+    result.status !== "IMPORTED" ||
+    receipt.idempotent_reuse !== false
+  )
+    return;
+  const { documents_imported: added, documents_reused: reused } = result;
+  if (
+    ![added, reused].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    added + reused === 0
+  )
+    return;
+  return job.status === "SUCCEEDED" && receipt.status === "COMPLETE" && !added
+    ? "Checked · No new filings"
+    : `${added} new · ${reused} existing`;
+}
 export function scheduleState(job: RecurringOperationJob, at: number) {
   if (
     job.status === "SUCCEEDED" &&
@@ -104,6 +133,7 @@ export function pipelineRows(data: RecurringOperationsStatus) {
       state,
       runs,
       when: job?.last_attempt_at ?? market?.last_attempt_at,
+      result: job && filingResult(job),
       reason:
         job?.failure_message ??
         job?.failure_code ??
@@ -288,6 +318,7 @@ export function PipelineTimeline({
         {current && !selected?.date && (
           <div className="mb-4 space-y-1 text-sm">
             <strong>{statusLabel(current.state)}</strong>
+            <p>{current.result}</p>
             <p>Last attempt · {dateTime(current.when)}</p>
             {current.next && <p>Next attempt · {dateTime(current.next)}</p>}
             <p className="break-words">{current.reason}</p>
