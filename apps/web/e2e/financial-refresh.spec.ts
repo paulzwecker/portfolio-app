@@ -125,7 +125,11 @@ test("SEC refresh runs from company and Operations through real database to upda
     )
     .toBe(true);
   await expect(
-    page.getByText("SUCCEEDED", { exact: true }).first(),
+    page
+      .getByRole("region", { name: "Recent requests" })
+      .getByText("SUCCEEDED", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   const refreshed = await read();
   expect(refreshed.counts.source_documents).toBe(2);
@@ -137,7 +141,7 @@ test("SEC refresh runs from company and Operations through real database to upda
   ).toBe(true);
   await page.getByLabel("Appearance").selectOption("dark");
   await page
-    .getByRole("heading", { name: "Manual refresh", exact: true })
+    .getByRole("heading", { name: "Recent requests", exact: true })
     .scrollIntoViewIfNeeded();
   expect(
     await page.evaluate(

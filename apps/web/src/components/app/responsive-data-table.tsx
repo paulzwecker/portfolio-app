@@ -6,6 +6,7 @@ export type ResponsiveColumn<T> = {
   header: string;
   render: (row: T) => ReactNode;
   className?: string;
+  mobileClassName?: string;
 };
 
 export function ResponsiveDataTable<T>({
@@ -36,7 +37,7 @@ export function ResponsiveDataTable<T>({
 
   function mobileField(column: ResponsiveColumn<T>, row: T) {
     return (
-      <div key={column.id} className="min-w-0">
+      <div key={column.id} className={cn("min-w-0", column.mobileClassName)}>
         <dt className="break-words text-xs leading-5 text-muted-foreground">
           {column.header}
         </dt>

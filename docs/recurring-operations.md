@@ -487,6 +487,27 @@ observed time with the company's valuation page. Re-run the same scheduled slot 
 
 ## Operations dashboard
 
+The four views at `/operations` use the shared responsive table for job and
+coverage data. Schedules appear next to each workflow. External times denote
+planned checks. Render runs market data on weekdays at 22:40 UTC. The SEC
+workflow targets 20:45 New York time on weekdays. Keep these display labels
+aligned with the deployed cron and `scheduled-sec.yml`. The labels cannot
+verify activation or success. Worker intervals and receipts come from the API.
+
+- **Pipelines** covers deterministic updates. Guidance links to recorded
+  issuer outlooks in Holdings and has no scheduled collector. Consensus
+  shows the FMP opt-in state. Market diagnostics and historical imports
+  remain accessible here.
+- **Agents** lists language model tasks by trigger. The weekday 18:15 New York
+  window comes from `earnings-releases.yml`. A draft count describes the inbox.
+  Quarterly KPI run status remains unavailable without a receipt. Execution
+  reviews and investor challenges use the selected portfolio. The separate
+  delivery rows cover workbook staging, proposal discovery and research events.
+  Delivery alone does not establish that a language model ran.
+- **Holdings** shows prices, FX and source evidence by listing. Select a field
+  to inspect its provenance or a missing record.
+- **Service Connection** shows API connectivity and worker configuration.
+
 The Pipelines view reads `recurring-operations/status`. Its optional
 `observed_at` and `recent_runs` cover today and six previous UTC dates,
 up to 50 records per pipeline. A market run uses its latest attempt time.
@@ -499,7 +520,9 @@ overdue successful jobs based on their next scheduled attempt. A dated cell
 shows the most severe outcome. Select it to see each run and its diagnostic.
 Started single-job requests for the active universe from the last 30 receipts
 also appear as requests. A request and its provider run can describe the same
-work. The Requests view retains combined requests, retries and original scope.
+work. Recent requests in Pipelines and Agents retain scope, retry controls
+and receipts. Combined refreshes stay in Pipelines. Workbook staging, sheet
+discovery and agent feed requests appear in Agents.
 
 Run uses the existing active-universe endpoint, cooldown and execution gates.
 An operator-only queue may wait for an operator. Queuing is not completion.
