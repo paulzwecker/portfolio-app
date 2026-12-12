@@ -1,5 +1,6 @@
 "use client";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
+import { ReviewWorkspace } from "./review-workspace";
 import { GrowthSensitivity } from "./valuation-comparison";
 import { ReleaseCheckPanel } from "./release-check-panel";
 import { EarningsPublicationForm } from "./earnings-publication-form";
@@ -22,6 +23,7 @@ export function EarningsInboxPanel({
   draftId?: string;
 }) {
   const portfolios = useResearch("portfolios", isPortfolios);
+  const [review, setReview] = useState<EarningsInbox["rows"][number]>();
   const [selected, setSelected] = useState(portfolioId ?? "");
   const [focusListing, setFocusListing] = useState(listingId);
   const [focusDraft, setFocusDraft] = useState(draftId);
@@ -67,6 +69,17 @@ export function EarningsInboxPanel({
       r.historical_booking_review &&
       r.assessment_id,
   );
+  if (review)
+    return (
+      <ReviewWorkspace
+        portfolio={id}
+        row={review}
+        close={() => {
+          setReview(undefined);
+          inbox.retry();
+        }}
+      />
+    );
   return (
     <section
       id="earnings-inbox"
@@ -246,6 +259,14 @@ export function EarningsInboxPanel({
                   )}
                   {r.decision_note && (
                     <p className="text-sm">Reviewer note · {r.decision_note}</p>
+                  )}
+                  {r.assessment_id && r.release_check_available && (
+                    <button
+                      className="mr-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                      onClick={() => setReview(r)}
+                    >
+                      Discuss assumptions
+                    </button>
                   )}
                   <Link
                     className="text-sm underline"

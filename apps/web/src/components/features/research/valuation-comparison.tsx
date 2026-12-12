@@ -8,8 +8,8 @@ export function ValuationComparison({
   impact,
   driver,
 }: {
-  impact: ReleaseImpact;
-  driver: string;
+  impact: import("@portfolio/contracts").components["schemas"]["ModelImpact"];
+  driver?: string;
 }) {
   const { before, after, currency } = impact;
   const lines = [
@@ -20,15 +20,17 @@ export function ValuationComparison({
   ] as const;
   return (
     <div className="space-y-2 text-sm" aria-label="Model comparison">
-      <div className="rounded-lg bg-primary/10 p-3 text-primary">
-        <span className="block capitalize">
-          Base Y1 · {driver.replaceAll("_", " ")}
-        </span>
-        <strong className="text-lg tabular-nums">
-          {formatPercent(impact.accepted, 6)} →{" "}
-          {formatPercent(impact.replacement, 6)}
-        </strong>
-      </div>
+      {driver && isReleaseImpact(impact) && (
+        <div className="rounded-lg bg-primary/10 p-3 text-primary">
+          <span className="block capitalize">
+            Base Y1 · {driver.replaceAll("_", " ")}
+          </span>
+          <strong className="text-lg tabular-nums">
+            {formatPercent(impact.accepted, 6)} →{" "}
+            {formatPercent(impact.replacement, 6)}
+          </strong>
+        </div>
+      )}
       <table className="w-full table-fixed text-right text-xs tabular-nums">
         <thead className="text-muted-foreground">
           <tr>

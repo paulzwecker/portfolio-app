@@ -2432,6 +2432,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review Workspace */
+        get: operations["get_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__get"];
+        put?: never;
+        /** Update Review Workspace */
+        post: operations["update_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/execution-challenges": {
         parameters: {
             query?: never;
@@ -12973,6 +12991,26 @@ export interface components {
          * @enum {string}
          */
         ModelEvidenceType: "RESEARCH_REVISION" | "RESEARCH_FORECAST" | "THESIS_REVISION" | "THESIS_CLAIM";
+        /** ModelImpact */
+        ModelImpact: {
+            after: components["schemas"]["ReleaseValues"];
+            before: components["schemas"]["ReleaseValues"];
+            /** Currency */
+            currency: string;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Id */
+            price_id: string | null;
+            /** Price Status */
+            price_status: string;
+            /** Return Label */
+            return_label: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+        };
         /** ModelInputEvidenceRead */
         ModelInputEvidenceRead: {
             /**
@@ -16756,12 +16794,133 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** ReviewCommand */
+        ReviewCommand: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "ask" | "suggest" | "edit" | "restore" | "undo_agent" | "reset" | "propose" | "retain";
+            /** Changes */
+            changes?: {
+                [key: string]: number | string;
+            };
+            /** Focus */
+            focus?: string[];
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            note?: components["schemas"]["ReviewNote"] | null;
+            /** Price Id */
+            price_id?: string | null;
+            /** Restore Version */
+            restore_version?: number | null;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Version */
+            version: number;
+        };
+        /** ReviewNote */
+        ReviewNote: {
+            /** Counterargument */
+            counterargument: string;
+            /** Falsifier */
+            falsifier: string;
+            /** Next Check */
+            next_check: string;
+            /** Reasoning */
+            reasoning: string;
+        };
         /** @enum {string} */
         ReviewStatus: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | "SUPERSEDED";
         /** @enum {string} */
         ReviewTrigger: "MANUAL" | "INPUT_CHANGE";
+        /** ReviewTurn */
+        ReviewTurn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "ask" | "suggest" | "edit" | "restore" | "undo_agent" | "reset" | "propose" | "retain";
+            /** Changes */
+            changes: {
+                [key: string]: string;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Draft */
+            draft: {
+                [key: string]: string;
+            };
+            /** Focus */
+            focus: string[];
+            impact: components["schemas"]["ModelImpact"];
+            /** Message */
+            message: string;
+            note: components["schemas"]["ReviewNote"] | null;
+            /** Previous */
+            previous: {
+                [key: string]: string;
+            };
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Quote */
+            quote: string | null;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Revision Number */
+            revision_number: number;
+            /** Version */
+            version: number;
+        };
         /** @enum {string} */
         ReviewUrgency: "HIGH" | "STANDARD" | "WATCH";
+        /** ReviewWorkspace */
+        ReviewWorkspace: {
+            /** Accepted */
+            accepted: {
+                [key: string]: string;
+            };
+            /** Agent Available */
+            agent_available: boolean;
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /** Blocked */
+            blocked: boolean;
+            /** Draft */
+            draft: {
+                [key: string]: string;
+            };
+            /** History */
+            history: components["schemas"]["ReviewTurn"][];
+            impact: components["schemas"]["ModelImpact"];
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Revision Number */
+            revision_number: number;
+        };
         /** RevisionRead */
         RevisionRead: {
             /** Draft */
@@ -23444,6 +23603,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseImpact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_review_workspace_v1_portfolios__portfolio_id__earnings_inbox_workspaces__assessment_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspace"];
                 };
             };
             /** @description Validation Error */
