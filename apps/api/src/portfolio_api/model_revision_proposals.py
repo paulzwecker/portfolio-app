@@ -19,8 +19,10 @@ from portfolio_api.domain.models import (
     FinancialModelRevision,
     FinancialModelType,
     Listing,
+    ModelReviewTurn,
     Security,
 )
+from portfolio_api.earnings_inbox import earnings_inbox
 from portfolio_api.model_revision_evidence import persist_model_revision_evidence
 
 
@@ -260,12 +262,57 @@ def _canonical_projection_rows(
     return sorted(normalized, key=order)
 
 
+def _workspace_conflict(session: Session, candidate: AgentModelRevisionProposal) -> str | None:
+    if candidate.producer_id != "investor-workspace":
+        return None
+    turn = session.scalar(
+        select(ModelReviewTurn).where(ModelReviewTurn.proposal_id == candidate.id)
+    )
+    if turn is None or turn.revision_id != candidate.base_revision_id:
+        return "The original workspace proposal could not be verified."
+    # Follow-up questions without edits leave the submitted scenario intact.
+    newer = session.scalars(
+        select(ModelReviewTurn.record).where(
+            ModelReviewTurn.portfolio_id == turn.portfolio_id,
+            ModelReviewTurn.assessment_id == turn.assessment_id,
+            ModelReviewTurn.version > turn.version,
+        )
+    )
+    if any(
+        t.get("action") in {"retain", "propose"} or t.get("draft") != turn.record["draft"]
+        for t in newer
+    ):
+        return (
+            "The workspace draft changed. Review the latest assumptions and create a new proposal."
+        )
+    inbox = earnings_inbox(
+        session, turn.portfolio_id, include_model_decisions=False, assessment_only=True
+    )
+    row = next((r for r in inbox.rows if r.assessment_id == turn.assessment_id), None)
+    if (
+        not row
+        or not row.release_check_available
+        or row.model_id != candidate.model_id
+        or row.listing_id != candidate.valuation_listing_id
+        or row.url != candidate.source_reference
+        or (
+            row.historical_booking_review
+            and inbox.booking_replay
+            and inbox.booking_replay.state in {"MISSING", "CORRECTION"}
+        )
+    ):
+        return "The evidence changed or is unavailable. Reopen the current issuer review."
+    return None
+
+
 def _refresh_preview(
     session: Session,
     candidate: AgentModelRevisionProposal,
+    *,
+    recheck: bool = False,
 ) -> s.ModelRevisionProposalPreviewRead:
     proposal = s.FinancialModelRevisionProposalV1.model_validate(candidate.proposal_data)
-    model = session.get(FinancialModel, candidate.model_id)
+    model = session.get(FinancialModel, candidate.model_id, populate_existing=True)
     if model is None:
         raise services.DomainError("Financial model not found", 404)
     read: s.FinancialModelRead | s.ExtendedFinancialModelRead
@@ -309,6 +356,8 @@ def _refresh_preview(
     ):
         status = "CONFLICT"
         reason = "The accepted model advanced after this proposal was submitted."
+    elif reason := _workspace_conflict(session, candidate):
+        status = "CONFLICT"
     else:
         try:
             if isinstance(proposal.method, s.AgentUfcfDcfProposalMethod):
@@ -432,6 +481,9 @@ def _refresh_preview(
         "output_changes": [change.model_dump(mode="json") for change in output_changes],
     }
     fingerprint = _hash_json(fingerprint_payload) if status == "READY" else None
+    # The receipt retains the exact preview the reviewer saw, including its timestamp.
+    if recheck and fingerprint and fingerprint == candidate.preview_fingerprint:
+        return s.ModelRevisionProposalPreviewRead.model_validate(candidate.preview_data)
     previewed_at = datetime.now(UTC)
     result = s.ModelRevisionProposalPreviewRead(
         proposal_id=candidate.id,
@@ -457,16 +509,29 @@ def _refresh_preview(
     return result
 
 
-def preview_model_revision_proposal(
-    session: Session, proposal_id: UUID
-) -> s.ModelRevisionProposalPreviewRead:
+def _locked_proposal(session: Session, proposal_id: UUID) -> AgentModelRevisionProposal:
+    # Submission and workspace edits acquire the model first. Use the same order here.
+    session.scalar(
+        select(FinancialModel.id)
+        .join(AgentModelRevisionProposal, AgentModelRevisionProposal.model_id == FinancialModel.id)
+        .where(AgentModelRevisionProposal.id == proposal_id)
+        .with_for_update(of=FinancialModel)
+    )
     candidate = session.scalar(
         select(AgentModelRevisionProposal)
         .where(AgentModelRevisionProposal.id == proposal_id)
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     if candidate is None:
         raise services.DomainError("Model proposal not found", 404)
+    return candidate
+
+
+def preview_model_revision_proposal(
+    session: Session, proposal_id: UUID
+) -> s.ModelRevisionProposalPreviewRead:
+    candidate = _locked_proposal(session, proposal_id)
     if candidate.status in {"ACCEPTED", "REJECTED"}:
         raise services.DomainError("Final model proposal decisions cannot be previewed", 409)
     return _refresh_preview(session, candidate)
@@ -594,20 +659,22 @@ def accept_model_revision_proposal(
     *,
     reviewer_id: str,
 ) -> s.ModelRevisionProposalDecisionRead:
-    candidate = session.scalar(
-        select(AgentModelRevisionProposal)
-        .where(AgentModelRevisionProposal.id == proposal_id)
-        .with_for_update()
-    )
-    if candidate is None:
-        raise services.DomainError("Model proposal not found", 404)
+    candidate = _locked_proposal(session, proposal_id)
     if candidate.status == "ACCEPTED" and candidate.accepted_revision_id is not None:
+        if (
+            candidate.reviewer_id != reviewer_id
+            or candidate.decision_note != request.decision_note
+            or candidate.preview_fingerprint != request.preview_fingerprint
+        ):
+            raise services.DomainError("This proposal already has a different final decision.", 409)
         return s.ModelRevisionProposalDecisionRead(
             status="ACCEPTED",
             proposal=_proposal_read(session, candidate),
             accepted_revision_id=candidate.accepted_revision_id,
         )
-    if candidate.status in {"REJECTED", "CONFLICT", "INVALID"}:
+    if candidate.status == "REJECTED":
+        raise services.DomainError("A rejected model proposal cannot be accepted", 409)
+    if candidate.status in {"CONFLICT", "INVALID"}:
         return s.ModelRevisionProposalDecisionRead(
             status=cast(
                 Literal["ACCEPTED", "REJECTED", "PREVIEW_CHANGED", "CONFLICT", "INVALID"],
@@ -623,7 +690,7 @@ def accept_model_revision_proposal(
         raise services.DomainError(
             "A current reviewer preview is required before accepting this proposal", 409
         )
-    preview = _refresh_preview(session, candidate)
+    preview = _refresh_preview(session, candidate, recheck=True)
     if preview.status != "READY":
         return s.ModelRevisionProposalDecisionRead(
             status=preview.status,
@@ -651,14 +718,10 @@ def reject_model_revision_proposal(
     *,
     reviewer_id: str,
 ) -> s.ModelRevisionProposalDecisionRead:
-    candidate = session.scalar(
-        select(AgentModelRevisionProposal)
-        .where(AgentModelRevisionProposal.id == proposal_id)
-        .with_for_update()
-    )
-    if candidate is None:
-        raise services.DomainError("Model proposal not found", 404)
+    candidate = _locked_proposal(session, proposal_id)
     if candidate.status == "REJECTED":
+        if candidate.reviewer_id != reviewer_id or candidate.decision_note != decision_note:
+            raise services.DomainError("This proposal already has a different final decision.", 409)
         return s.ModelRevisionProposalDecisionRead(
             status="REJECTED", proposal=_proposal_read(session, candidate)
         )

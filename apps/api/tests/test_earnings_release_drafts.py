@@ -1,12 +1,15 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from threading import Barrier
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from pydantic import SecretStr
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from synthetic_financial_fixtures import dcf_fixture
@@ -44,9 +47,9 @@ def test_sec_discovery_checks_listing_and_distinguishes_amendments(
         source.announcements("NASDAQ:BKNG", "test", baseline_reviewed=True)
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize("decision", ["CHANGE", "INSUFFICIENT_EVIDENCE", "RETAIN"])
-def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) -> None:
+def published_booking(
+    postgres_engine: Engine, decision: str
+) -> tuple[Settings, UUID, UUID, UUID, UUID, str]:
     settings = Settings(database_url=None, sec_user_agent="Test research contact")
     with (
         patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
@@ -200,10 +203,155 @@ def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) ->
             )
             assert db.get_one(m.FinancialModel, mid).current_revision_id == revision
         agent.assert_called_once()
+    return settings, portfolio, receipt, mid, revision, result.passage
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("decision", ["CHANGE", "INSUFFICIENT_EVIDENCE", "RETAIN"])
+def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) -> None:
+    settings, portfolio, receipt, mid, revision, passage = published_booking(
+        postgres_engine, decision
+    )
     if decision == "INSUFFICIENT_EVIDENCE":
-        check_workspace(
-            postgres_engine, settings, portfolio, receipt, mid, revision, result.passage
-        )
+        check_workspace(postgres_engine, settings, portfolio, receipt, mid, revision, passage)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("case", ["accept", "reject", "revision", "draft", "retain", "evidence"])
+def test_booking_workspace_decision(postgres_engine: Engine, case: str) -> None:
+    settings, portfolio, assessment, model, base, _ = published_booking(postgres_engine, "CHANGE")
+    settings = settings.model_copy(
+        update={
+            "model_proposal_reviewer_id": "investor",
+            "model_proposal_reviewer_token": SecretStr("test"),
+        }
+    )
+    path = f"/v1/portfolios/{portfolio}/earnings-inbox/workspaces/{assessment}"
+    key = "BASE.revenue_growth.1"
+    note = dict(
+        reasoning="Normalize seasonal growth",
+        counterargument="Lasting demand",
+        falsifier="Growth persists after the holiday shift",
+        next_check="Q4 release",
+    )
+    with Session(postgres_engine) as db:
+        competing = db.scalars(select(m.AgentModelRevisionProposal.id)).one()
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
+        TestClient(create_app(settings), headers={"X-Model-Proposal-Token": "test"}) as client,
+    ):
+
+        def save(version: int, action: str, **values: object) -> ws.ReviewWorkspace:
+            response = client.post(
+                path, json=dict(revision_id=str(base), version=version, action=action, **values)
+            )
+            assert response.status_code == 200, response.text
+            return ws.ReviewWorkspace.model_validate(response.json())
+
+        save(0, "edit", changes={key: "0.18"})
+        proposal = save(1, "propose", note=note).history[-1].proposal_id
+        endpoint = f"/v1/model-revision-proposals/{proposal}"
+        body = dict(preview_fingerprint="a" * 64, decision_note="Seasonality reviewed.")
+        assert client.post(endpoint + "/accept", json=body).status_code == 409
+        preview = client.post(endpoint + "/preview").json()
+        assert preview["status"] == "READY", preview.get("reason")
+        assert client.post(endpoint + "/accept", json=body).status_code == 409
+        body["preview_fingerprint"] = preview["preview_fingerprint"]
+        accepted = None
+        if case in {"accept", "reject"}:
+            if case == "reject":
+                del body["preview_fingerprint"]
+            # Separate HTTP transactions arrive together, as from two browser tabs.
+            barrier = Barrier(2)
+
+            def decide() -> s.ModelRevisionProposalDecisionRead:
+                barrier.wait(timeout=10)
+                response = client.post(endpoint + "/" + case, json=body)
+                assert response.status_code == 200, response.text
+                return s.ModelRevisionProposalDecisionRead.model_validate(response.json())
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first, second = [
+                    task.result() for task in [pool.submit(decide), pool.submit(decide)]
+                ]
+            assert first == second
+            assert first.status == ("ACCEPTED" if case == "accept" else "REJECTED")
+            accepted = first.accepted_revision_id
+            assert (accepted is not None) == (case == "accept")
+            assert (
+                client.post(
+                    endpoint + "/" + case, json={**body, "decision_note": "Different decision"}
+                ).status_code
+                == 409
+            )
+            other = "reject" if case == "accept" else "accept"
+            opposite = {"decision_note": "Changed mind"}
+            if other == "accept":
+                opposite["preview_fingerprint"] = preview["preview_fingerprint"]
+            assert client.post(endpoint + "/" + other, json=opposite).status_code == 409
+            receipt = client.get(endpoint).json()
+            assert receipt["reviewed_preview"] == preview
+            assert receipt["decision_note"] == body["decision_note"]
+            assert receipt["reviewer_id"] == "investor"
+            if case == "reject":
+                assert save(2, "propose", note=note).history[-1].proposal_id != proposal
+        else:
+            if case == "revision":
+                other_path = f"/v1/model-revision-proposals/{competing}"
+                other_preview = client.post(other_path + "/preview").json()
+                decision = client.post(
+                    other_path + "/accept",
+                    json={**body, "preview_fingerprint": other_preview["preview_fingerprint"]},
+                )
+                assert decision.status_code == 200, decision.text
+                accepted = UUID(decision.json()["accepted_revision_id"])
+            elif case == "draft":
+                save(2, "edit", changes={key: "0.16"})
+            elif case == "retain":
+                save(2, "reset")
+                save(3, "retain", note=note)
+            else:
+                from portfolio_api.earnings_inbox import earnings_inbox
+
+                with Session(postgres_engine) as db:
+                    inbox = earnings_inbox(
+                        db, portfolio, include_model_decisions=False, assessment_only=True
+                    )
+                inbox.rows.clear()
+                with patch(
+                    "portfolio_api.model_revision_proposals.earnings_inbox", return_value=inbox
+                ):
+                    assert (
+                        client.post(endpoint + "/accept", json=body).json()["status"] == "CONFLICT"
+                    )
+            conflict = client.post(endpoint + "/accept", json=body).json()
+            assert conflict["status"] == "CONFLICT"
+            assert conflict["proposal"]["accepted_revision_id"] is None
+            if case != "evidence":
+                updated = client.post(endpoint + "/preview").json()
+                assert updated["status"] == "CONFLICT" and updated["preview_fingerprint"] is None
+        current = ws.ReviewWorkspace.model_validate(client.get(path).json())
+        assert current.revision_id == (accepted or base)
+        assert current.history[1].proposal_id == proposal
+        if accepted:
+            assert not current.draft
+            assert current.accepted[key] == Decimal("0.18" if case == "accept" else "0.21")
+        with Session(postgres_engine) as db:
+            assert db.scalar(
+                select(func.count())
+                .select_from(m.FinancialModelRevision)
+                .where(m.FinancialModelRevision.model_id == model)
+            ) == (2 if accepted else 1)
+            assert db.get_one(m.FinancialModel, model).current_revision_id == (accepted or base)
+            if accepted:
+                assert (
+                    db.scalars(
+                        select(m.FinancialModelRevisionEvidence.research_revision_id).where(
+                            m.FinancialModelRevisionEvidence.revision_id == accepted
+                        )
+                    ).one()
+                    == assessment
+                )
 
 
 def check_workspace(
@@ -265,7 +413,6 @@ def check_workspace(
     run(command(6, "reset"))
     saved = run(command(7, "retain", note=note))
     assert not saved.draft and saved.history[5].draft == result.draft
-    from pydantic import SecretStr
 
     auth = settings.model_copy(
         update={

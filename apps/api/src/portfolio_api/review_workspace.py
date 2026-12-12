@@ -338,7 +338,21 @@ def workspace(
             if bool(draft) != (cmd.action == "propose") or cmd.price_id != impact.price_id:
                 raise DomainError("Refresh the valuation and decision.", 409)
             if cmd.action == "propose":
-                if any(h.proposal_id and h.draft == draft for h in active):
+                # A superseded or rejected scenario may be submitted again as a new version.
+                prior = next(
+                    (
+                        h
+                        for h in reversed(active)
+                        if h.changes or h.proposal_id or h.action == "retain"
+                    ),
+                    None,
+                )
+                if (
+                    prior
+                    and prior.proposal_id
+                    and db.get_one(m.AgentModelRevisionProposal, prior.proposal_id).status
+                    in {"PENDING", "READY"}
+                ):
                     raise DomainError("This proposal already exists.", 409)
                 turn.proposal_id = propose(db, model, row, proposed, turn, portfolio)
         db.add(

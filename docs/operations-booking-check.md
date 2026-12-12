@@ -117,3 +117,30 @@ Die beiden Reviewer-Endpunkte liegen unter `/v1/portfolios/{portfolio_id}/earnin
 Für die Produktion ist die additive Migration von `59a2c6e7d840` auf `72f08a4d39cb` separat freizugeben. Das bestehende Migrationswerkzeug kennt dafür `--release workspace`. Vor der Freigabe müssen Ziel, Sicherung und Inventar feststehen. Danach die leere neue Tabelle `model_review_turns`, unveränderte Bestandszahlen und den Schemaabgleich prüfen. Ein Downgrade mit gespeichertem Verlauf wird abgebrochen.
 
 Die lokalen PostgreSQL-Tests verwenden synthetische Belege und simulierte Agentenantworten. Die Browserprüfung deckt die Earnings-Ansicht mit Testdaten auf Desktop und Mobilgeräten ab. Die Prüfung mit Live-Agent und der produktive Entscheidungsdurchlauf stehen aus.
+
+## 2.6 · Modellentscheidung absichern
+
+Unter **Research → Earnings → Discuss assumptions** führt **Create proposal** zu einem prüfbaren Vorschlag. **Open decision** lädt genau diesen Vorschlag. **Preview changes** zeigt die geänderten Annahmen, die drei Szenarien, den gewichteten Wert je Aktie und die Enterprise IRR. Ein fehlender Vergleichskurs bleibt erkennbar. Die Entscheidung erfordert eine Begründung und eine gesonderte Bestätigung.
+
+```mermaid
+flowchart TD
+    A["Vorschlag öffnen"] --> B{"Entscheidung"}
+    B -->|Ablehnen| C["Begründung und Bestätigung"]
+    C --> D["Ablehnung dokumentiert"]
+    B -->|Änderung prüfen| E["Vorschau berechnen"]
+    E --> F{"Basis und Belege gültig?"}
+    F -->|Nein| G["Aktuellen Vorgang prüfen"]
+    G --> H["Neuen Vorschlag erstellen"]
+    H --> A
+    F -->|Ja| I["Begründung und Freigabe"]
+    I --> J{"Erneute Prüfung"}
+    J -->|Bewertung geändert| E
+    J -->|Konflikt| G
+    J -->|Identisch| K["Eine neue Modellrevision"]
+    K --> L["Beleg im Verlauf"]
+    D --> L
+```
+
+Der Server prüft unter einer Modellsperre, ob Revision, Workspace-Entwurf und Quelle noch gültig sind. Eine Rückfrage ohne Änderung entwertet den Vorschlag nicht. Nach einer Änderung oder einer dokumentierten Beibehaltung kann eine alte Freigabe keine neue Revision erzeugen. Bereits entschiedene Vorschläge behalten ihre Begründung und den Bezug zur ursprünglichen Vorschau. Die Allokationsprüfung folgt in 2.7.
+
+**Lokaler Nachweis mit synthetischen Booking-Daten.** Zwei parallele HTTP-Anfragen an dieselbe Entscheidung erhielten bei identischer Übermittlung denselben Beleg. Eine Annahme erzeugte genau eine verknüpfte Revision, eine Ablehnung keine. Die Tests decken auch die Gegenentscheidung, einen anderen Entscheidungstext, fehlende oder falsche Vorschau, konkurrierende Revision, geänderten Entwurf, Beibehaltung und zurückgezogene Belege ab. Desktop und Mobilgerät prüften Annahme, Ablehnung und Konflikt mit simulierten Antworten. Ein zusätzlicher mobiler Durchlauf verwendete die React-Oberfläche mit direkter Weiterleitung an die lokale FastAPI und PostgreSQL einschließlich erneutem Öffnen des Belegs. Der produktive Next.js-Proxy, Live-Agent und eine reale Anlageentscheidung waren nicht Teil dieses Durchlaufs.

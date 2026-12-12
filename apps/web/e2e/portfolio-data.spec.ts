@@ -3,6 +3,7 @@ import type {
   MarketRefreshRun,
   RecurringOperationsStatus,
 } from "../src/lib/domain-contracts";
+import { contractBase, contractScenarios } from "./fixtures/accepted-model";
 import { portfolioFixture, portfolioId, iso } from "./fixtures/portfolio";
 
 function operationsFixture(): RecurringOperationsStatus {
@@ -1193,9 +1194,7 @@ test("Booking replay stays separate from live publication", async ({
   expect(writes).toEqual([]);
 });
 
-test("collaborative model discussion limits edits and separates review", async ({
-  page,
-}) => {
+async function prepareWorkspaceProposal(page: Page) {
   const { overview, writes } = await installRoutes(page, operationsFixture());
   const listing = overview.companies[0].positions[0].listing_id;
   const assessment = "10000000-0000-4000-8000-000000000033";
@@ -1369,7 +1368,196 @@ test("collaborative model discussion limits edits and separates review", async (
   await click("Review 1 change");
   expect(actions).toEqual(["suggest", "edit"]);
   await click("Create proposal");
-  await expect(page.getByText(/Proposal ready/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open decision" }),
+  ).toBeVisible();
   expect(actions).toEqual(["suggest", "edit", "propose"]);
   expect(writes).toEqual([]);
-});
+  return {
+    assessment,
+    revision,
+    companyId: overview.companies[0].company.id,
+    listing,
+    click,
+  };
+}
+
+for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
+  test(
+    "collaborative model discussion limits edits and separates review · " +
+      outcome,
+    async ({ page }, testInfo) => {
+      const { assessment, revision, companyId, listing, click } =
+        await prepareWorkspaceProposal(page);
+      const nextRevision = "10000000-0000-4000-8000-000000000034";
+      const detail = {
+        id: assessment,
+        producer_id: "investor-workspace",
+        proposal: {
+          contract_type: "FinancialModelRevisionProposalV1",
+          contract_version: "1.0.0",
+          model_id: revision,
+          company_id: companyId,
+          valuation_listing_id: listing,
+          model_currency: "USD",
+          methodology_version: "ufcf-dcf-fade-v1",
+          base_revision_id: revision,
+          base_revision_number: 2,
+          external_revision_id: [portfolioId, assessment, 3].join("/"),
+          authored_at: iso,
+          effective_at: iso,
+          source_reference: "https://www.sec.gov/Archives/test",
+          rationale: "Compare adjacent quarters",
+          supporting_evidence: [
+            {
+              evidence_type: "RESEARCH_REVISION",
+              relationship: "SUPPORTS",
+              reference_id: assessment,
+              note: "Q3 review",
+            },
+          ],
+          method: {
+            methodology: "UFCF_DCF_10Y_FADE",
+            inputs: { base: contractBase, scenarios: contractScenarios },
+          },
+        },
+        content_fingerprint: "a".repeat(64),
+        issue: null,
+        submitted_at: iso,
+        status: "PENDING",
+        reviewed_at: null,
+        accepted_revision_id: null,
+        reviewer_id: null,
+        decision_note: null,
+      };
+      const preview = {
+        proposal_id: assessment,
+        status: "READY",
+        reason: null,
+        current_revision_id: revision,
+        current_revision_number: 2,
+        input_changes: [
+          {
+            field: "scenarios[1].years[0].revenue_growth",
+            before: "0.08",
+            after: "0.09",
+          },
+        ],
+        current_inputs: {},
+        proposed_inputs: {},
+        current_outputs: { weighted_fv: "100" },
+        proposed_outputs: { weighted_fv: "105" },
+        preview_fingerprint: "b".repeat(64),
+        previewed_at: iso,
+      };
+      let decisionCount = 0;
+      const note = "Calendar effect reviewed.";
+      const finalProposal = {
+        ...detail,
+        status: outcome,
+        reviewer_id: outcome === "CONFLICT" ? null : "investor",
+        reviewed_at: outcome === "CONFLICT" ? null : iso,
+        decision_note: outcome === "CONFLICT" ? null : note,
+        accepted_revision_id: outcome === "ACCEPTED" ? nextRevision : null,
+      };
+      await page.route(
+        "**/api/research/model-revision-proposals/**",
+        (route) => {
+          const req = route.request();
+          if (req.method() === "GET")
+            return route.fulfill({
+              json: decisionCount
+                ? { ...finalProposal, reviewed_preview: preview }
+                : detail,
+            });
+          if (req.url().endsWith("/preview"))
+            return route.fulfill({ json: preview });
+          const reject = outcome === "REJECTED";
+          expect(req.url()).toContain(
+            assessment + (reject ? "/reject" : "/accept"),
+          );
+          expect(req.postDataJSON()).toEqual({
+            decision_note: note,
+            ...(reject
+              ? {}
+              : { preview_fingerprint: preview.preview_fingerprint }),
+          });
+          decisionCount++;
+          return route.fulfill({
+            json: {
+              status: outcome,
+              proposal: finalProposal,
+              accepted_revision_id: finalProposal.accepted_revision_id,
+              preview:
+                outcome === "CONFLICT"
+                  ? {
+                      ...preview,
+                      status: "CONFLICT",
+                      reason: "The accepted model advanced.",
+                      current_revision_number: 3,
+                      current_revision_id: nextRevision,
+                      preview_fingerprint: null,
+                    }
+                  : null,
+            },
+          });
+        },
+      );
+      await click("Open decision");
+      await page.getByLabel("Review decision note").fill(note);
+      const accept = page.getByRole("button", {
+        name: "Accept revision",
+        exact: true,
+      });
+      await expect(accept).toBeDisabled();
+      await click("Preview changes");
+      await expect(accept).toBeEnabled();
+      await expect(
+        page
+          .getByRole("region", { name: "Decision comparison" })
+          .getByText("BASE · Y1 · revenue growth")
+          .filter({ visible: true }),
+      ).toBeVisible();
+      await click("Accept revision");
+      await click("Refresh preview");
+      await expect(
+        page.getByRole("button", { name: "Confirm acceptance" }),
+      ).toHaveCount(0);
+      await click(
+        outcome === "REJECTED" ? "Reject proposal" : "Accept revision",
+      );
+      expect(decisionCount).toBe(0);
+      await click(
+        outcome === "REJECTED" ? "Confirm rejection" : "Confirm acceptance",
+      );
+      if (outcome === "CONFLICT") {
+        await expect(page.getByRole("alert")).toContainText("advanced");
+        await expect(accept).toBeDisabled();
+      } else {
+        await expect(
+          page.getByText(
+            outcome === "ACCEPTED"
+              ? /Acceptance recorded/
+              : /Rejection recorded/,
+          ),
+        ).toBeVisible();
+        await expect(accept).toHaveCount(0);
+        await expect(page.getByText("Reviewer note: " + note)).toBeVisible();
+      }
+      expect(decisionCount).toBe(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath("decision.png"),
+        fullPage: true,
+      });
+      await click("← Back to workspace");
+      await expect(
+        page.getByRole("button", { name: "Open decision" }),
+      ).toBeVisible();
+    },
+  );
+}

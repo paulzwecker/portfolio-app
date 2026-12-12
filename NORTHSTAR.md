@@ -145,3 +145,5 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 **12. Dezember 2026 · [Gemeinsame Modellprüfung](docs/operations-booking-check.md#25--gemeinsame-modellprüfung).** Rückfragen, gemeinsame Szenarioentwürfe und die Übergabe an die Modellprüfung sind lokal für Schritt 2.5 getestet. Die produktive Abnahme mit Agent steht aus. Die Schätzwerte oben beziehen sich weiterhin auf die Bestandsaufnahme.
 
 **Fortschreibung.** Nach jedem abgeschlossenen Meilenstein die betroffenen Zeilen mit Datum, neuem Nachweis und verbleibender Lücke aktualisieren. Den früheren Stand über Git nachvollziehbar halten. Für die laufende Priorisierung gilt die [Roadmap](ROADMAP.md). Eine neue Oberfläche allein belegt keinen laufenden Betrieb.
+
+**12. Dezember 2026 · [Modellentscheidung](docs/operations-booking-check.md#26--modellentscheidung-absichern).** Der Investor kann aus dem Workspace eine Änderung prüfen, begründet annehmen oder ablehnen und die gespeicherte Entscheidung erneut öffnen. Schritt 2.6 ist lokal mit synthetischen Daten geprüft. Der operative Nachweis und die anschließende Allokationsprüfung stehen aus.

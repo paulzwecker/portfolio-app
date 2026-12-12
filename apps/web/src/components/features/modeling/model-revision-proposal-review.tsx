@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { SourceReference } from "@/components/app/source-reference";
+import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { useResearch } from "@/hooks/use-research";
 import {
@@ -36,6 +37,85 @@ function outputValue(
 ) {
   const value = outputs?.[key];
   return typeof value === "string" ? value : null;
+}
+
+function WorkspaceComparison({
+  preview,
+  proposal,
+}: {
+  preview: ModelRevisionProposalPreviewRead;
+  proposal: ModelRevisionProposalRead["proposal"];
+}) {
+  const method = proposal.method;
+  if (method.methodology !== "UFCF_DCF_10Y_FADE" || preview.status !== "READY")
+    return null;
+  const rows = (preview.input_changes ?? []).map((change) => {
+    const match = /^scenarios\[(\d+)\]\.years\[(\d+)\]\.(\w+)$/.exec(
+      change.field,
+    );
+    const scenario = match && method.inputs.scenarios[Number(match[1])];
+    const year = match && scenario && scenario.years[Number(match[2])];
+    if (!match || !scenario || !year)
+      return {
+        ...change,
+        before: change.before ?? "—",
+        after: change.after ?? "—",
+      };
+    return {
+      field:
+        scenario.scenario +
+        " · Y" +
+        year.forecast_year +
+        " · " +
+        match[3].replaceAll("_", " "),
+      before: formatPercent(change.before ?? null, 10, "—"),
+      after: formatPercent(change.after ?? null, 10, "—"),
+    };
+  });
+  const metrics = [
+    ["bear_fv", "Bear"],
+    ["base_fv", "Base"],
+    ["bull_fv", "Bull"],
+    ["weighted_fv", "Weighted fair value"],
+    ["expected_cash_flow_irr", "Enterprise IRR"],
+  ];
+  for (const [key, field] of metrics) {
+    const show = (v: string | null) =>
+      key === "expected_cash_flow_irr"
+        ? formatPercent(v, 2, "Unavailable")
+        : formatCurrency(v, proposal.model_currency);
+    rows.push({
+      field,
+      before: show(outputValue(preview.current_outputs, key)),
+      after: show(outputValue(preview.proposed_outputs, key)),
+    });
+  }
+  const price = outputValue(preview.current_outputs, "current_price");
+  const effective = outputValue(preview.current_outputs, "price_effective_at");
+  return (
+    <section className="space-y-2" aria-label="Decision comparison">
+      <h3 className="font-semibold text-sm">Assumptions and value per share</h3>
+      <ResponsiveDataTable
+        caption="Decision comparison"
+        rows={rows}
+        getRowKey={(row) => row.field}
+        className="[&_td]:py-2 [&_th]:py-2"
+        columns={[
+          { id: "field", header: "Metric", render: (r) => r.field },
+          { id: "before", header: "Before", render: (r) => r.before },
+          {
+            id: "after",
+            header: "Proposed",
+            render: (r) => <strong>{r.after}</strong>,
+          },
+        ]}
+      />
+      <p className="text-xs text-muted-foreground">
+        Comparison price · {formatCurrency(price, proposal.model_currency, 6)}
+        {effective && " · " + dateTime(effective)}
+      </p>
+    </section>
+  );
 }
 
 function ModelProposalDiffs({
@@ -93,19 +173,32 @@ export function ModelRevisionProposalReview({
   companyId,
   modelId,
   listingId,
+  workspace,
 }: {
   companyId: string;
   modelId?: string;
   listingId?: string;
+  workspace?: {
+    proposalId: string;
+    version: number;
+    revisionId: string;
+    assessmentId: string;
+    portfolioId: string;
+    back: () => void;
+  };
 }) {
   const state = useResearch(
     `model-revision-proposals?company_id=${encodeURIComponent(companyId)}&limit=100`,
     isModelRevisionProposalList,
+    0,
+    !workspace,
   );
   const [selectedId, setSelectedId] = useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : (new URLSearchParams(window.location.search).get("proposal") ?? ""),
+    workspace
+      ? workspace.proposalId
+      : typeof window === "undefined"
+        ? ""
+        : (new URLSearchParams(window.location.search).get("proposal") ?? ""),
   );
   const [previewById, setPreviewById] = useState<
     Record<string, ModelRevisionProposalPreviewRead>
@@ -130,32 +223,52 @@ export function ModelRevisionProposalReview({
     `model-revision-proposals/${encodeURIComponent(selectedId)}`,
     isModelRevisionProposalDetailRead,
     0,
-    missingLinked,
+    !!workspace || missingLinked,
   );
+  const scoped =
+    workspace &&
+    linked.data?.id === workspace.proposalId &&
+    matchesModel(linked.data) &&
+    linked.data.producer_id === "investor-workspace" &&
+    linked.data.proposal.base_revision_id === workspace.revisionId &&
+    linked.data.proposal.external_revision_id ===
+      [workspace.portfolioId, workspace.assessmentId, workspace.version].join(
+        "/",
+      )
+      ? linked.data
+      : null;
   const proposals =
     missingLinked && linked.data?.id === selectedId && matchesModel(linked.data)
       ? [linked.data, ...listed]
       : listed;
   // Keep a linked proposal selectable even when the inbox contains many revisions.
-  const selected = selectedId
-    ? (proposals.find((item) => item.id === selectedId) ?? null)
-    : (proposals[0] ?? null);
+  const selected = workspace
+    ? scoped
+    : selectedId
+      ? (proposals.find((item) => item.id === selectedId) ?? null)
+      : (proposals[0] ?? null);
   const terminal =
     selected?.status === "ACCEPTED" || selected?.status === "REJECTED";
   const receipt = useResearch(
     `model-revision-proposals/${selected?.id}`,
     isModelRevisionProposalDetailRead,
     0,
-    terminal,
+    terminal && !workspace,
   );
   const preview = terminal
-    ? (receipt.data?.reviewed_preview ?? null)
+    ? ((workspace ? scoped : receipt.data)?.reviewed_preview ?? null)
     : selected
       ? (previewById[selected.id] ?? null)
       : null;
   const status = selected ? proposalStatus(selected, preview) : null;
+  const retry = workspace || missingLinked ? linked.retry : state.retry;
   const canAccept =
-    status === "READY" && Boolean(preview?.preview_fingerprint) && !terminal;
+    status === "READY" &&
+    Boolean(preview?.preview_fingerprint) &&
+    !terminal &&
+    preview?.current_revision_id === selected?.proposal.base_revision_id &&
+    preview?.current_revision_number ===
+      selected?.proposal.base_revision_number;
 
   function selectProposal(id: string) {
     setSelectedId(id);
@@ -166,10 +279,11 @@ export function ModelRevisionProposalReview({
   }
 
   async function review(action: "preview" | "accept" | "reject") {
-    if (!selected) return;
+    if (!selected || busy) return;
     if (action === "accept" && (!canAccept || !decisionNote.trim())) return;
     if (action === "reject" && !decisionNote.trim()) return;
     setBusy(true);
+    setConfirmDecision(null);
     setError("");
     setMessage("");
     try {
@@ -199,37 +313,51 @@ export function ModelRevisionProposalReview({
         throw new Error(detail);
       }
       if (action === "preview") {
-        if (!isModelRevisionProposalPreviewRead(data))
+        if (
+          !isModelRevisionProposalPreviewRead(data) ||
+          data.proposal_id !== selected.id
+        )
           throw new Error("The preview did not match the model contract.");
         setPreviewById((current) => ({ ...current, [selected.id]: data }));
         setMessage(
-          data.status === "READY"
+          data.status === "READY" && !workspace
             ? "Native calculation preview is ready. No accepted model was changed."
-            : (data.reason ??
-                "The proposal requires review before acceptance."),
+            : "",
         );
       } else {
-        if (!isModelRevisionProposalDecisionRead(data))
+        if (
+          !isModelRevisionProposalDecisionRead(data) ||
+          data.proposal.id !== selected.id ||
+          (data.preview && data.preview.proposal_id !== selected.id) ||
+          (data.status === "ACCEPTED" &&
+            (!data.accepted_revision_id ||
+              data.accepted_revision_id !== data.proposal.accepted_revision_id))
+        )
           throw new Error(
             "The review response did not match the model contract.",
           );
+        // The confirmation applies to one preview only, even when the response is a conflict.
         if (data.preview) {
           setPreviewById((current) => ({
             ...current,
             [selected.id]: data.preview!,
           }));
-        }
-        setConfirmDecision(null);
+        } else
+          setPreviewById((current) => {
+            const next = { ...current };
+            delete next[selected.id];
+            return next;
+          });
         if (data.status === "ACCEPTED" || data.status === "REJECTED")
           setDecisionNote("");
         setMessage(
           data.status === "PREVIEW_CHANGED"
             ? "The calculation changed. Review the updated comparison and confirm again if you agree."
-            : (data.preview?.reason ?? ""),
+            : "",
         );
-        if (action === "accept" && data.status === "ACCEPTED")
+        if (data.status === "ACCEPTED" || data.status === "REJECTED")
           window.dispatchEvent(new Event("portfolio:data-refreshed"));
-        state.retry();
+        else retry();
       }
     } catch (failure) {
       setConfirmDecision(null);
@@ -238,7 +366,7 @@ export function ModelRevisionProposalReview({
         delete next[selected.id];
         return next;
       });
-      state.retry();
+      retry();
       setError(
         failure instanceof Error
           ? failure.message +
@@ -252,6 +380,368 @@ export function ModelRevisionProposalReview({
     }
   }
 
+  const card = selected && (
+    <Card className="min-w-0 shadow-none">
+      <CardHeader className="gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusIndicator status={status ?? selected.status} />
+            <Badge variant="outline">
+              {selected.proposal.methodology_version}
+            </Badge>
+            <Badge variant="secondary">
+              {selected.proposal.model_currency}
+            </Badge>
+          </div>
+          <CardTitle className="mt-2 break-words text-base">
+            {workspace
+              ? "Draft v" +
+                workspace.version +
+                " · Based on r" +
+                selected.proposal.base_revision_number
+              : selected.proposal.external_revision_id}
+          </CardTitle>
+        </div>
+        {!terminal && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void review("preview")}
+          >
+            {busy
+              ? "Working…"
+              : preview
+                ? "Refresh preview"
+                : "Preview changes"}
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {terminal && (
+          <p role="status" className="rounded-md border p-3 text-sm">
+            {selected.status === "ACCEPTED"
+              ? "Acceptance recorded"
+              : "Rejection recorded"}
+            {selected.reviewed_at && (
+              <span className="block text-xs text-muted-foreground">
+                {dateTime(selected.reviewed_at)}
+              </span>
+            )}
+            {workspace && (
+              <span className="block font-medium">
+                {selected.accepted_revision_id
+                  ? "Created revision r" +
+                    (selected.proposal.base_revision_number + 1)
+                  : "Model unchanged"}
+              </span>
+            )}
+          </p>
+        )}
+        {terminal && receipt.error && (
+          <Button type="button" variant="outline" onClick={receipt.retry}>
+            Retry loading reviewed comparison
+          </Button>
+        )}
+        {!workspace && (
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-xs font-medium">
+              Submission and revision details
+            </summary>
+            <dl className="grid gap-3 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
+              <Meta
+                label="Canonical base revision"
+                value={`${selected.proposal.base_revision_number} · ${selected.proposal.base_revision_id}`}
+              />
+              <Meta label="Model identity" value={selected.proposal.model_id} />
+              <Meta
+                label="Exact listing"
+                value={selected.proposal.valuation_listing_id}
+              />
+              <Meta label="Producer / author" value={selected.producer_id} />
+              <Meta
+                label="Authored"
+                value={dateTime(selected.proposal.authored_at)}
+              />
+              <Meta
+                label="Received by app"
+                value={dateTime(selected.submitted_at)}
+              />
+              {selected.reviewer_id && (
+                <Meta label="Reviewed by" value={selected.reviewer_id} />
+              )}
+              {selected.accepted_revision_id && (
+                <Meta
+                  label="Accepted revision"
+                  value={selected.accepted_revision_id}
+                />
+              )}
+            </dl>
+          </details>
+        )}
+
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold">Rationale</h3>
+          <p className="whitespace-pre-wrap text-sm leading-6">
+            {selected.proposal.rationale}
+          </p>
+        </div>
+        <SourceReference
+          href={selected.proposal.source_reference}
+          label="Open source evidence"
+        />
+        {!workspace && (
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Supporting evidence</h3>
+            <ul className="space-y-2">
+              {selected.proposal.supporting_evidence.map((evidence) => (
+                <li
+                  key={`${evidence.evidence_type}:${evidence.reference_id}`}
+                  className="rounded-md border p-3 text-xs"
+                >
+                  <p className="font-medium">
+                    {evidence.evidence_type.replaceAll("_", " ")} ·{" "}
+                    {evidence.relationship}
+                  </p>
+                  <details className="mt-1 text-muted-foreground">
+                    <summary className="cursor-pointer">
+                      Evidence reference
+                    </summary>
+                    <p className="mt-1 break-all">{evidence.reference_id}</p>
+                  </details>
+                  {evidence.note && (
+                    <p className="mt-1 text-foreground">{evidence.note}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {(selected.issue || preview?.reason) && (
+          <p
+            role="alert"
+            className="rounded-md border border-warning/40 bg-warning/5 p-3 text-sm"
+          >
+            {preview?.reason ?? selected.issue}
+          </p>
+        )}
+        {terminal && (scoped || receipt.data) && !preview && (
+          <p className="text-sm">No preview was recorded for this decision.</p>
+        )}
+        {workspace && status === "CONFLICT" && !terminal && (
+          <p className="text-sm">
+            Return to the workspace to review the current model and prepare a
+            new proposal.
+          </p>
+        )}
+        {workspace && preview && (
+          <WorkspaceComparison preview={preview} proposal={selected.proposal} />
+        )}
+        {!workspace && preview && (
+          <div className="space-y-4 border-t pt-4">
+            <p className="text-xs text-muted-foreground">
+              Valuation preview · {dateTime(preview.previewed_at)}
+              {preview.current_revision_number
+                ? ` · based on revision ${preview.current_revision_number}`
+                : ""}
+            </p>
+            {selected.proposal.method.methodology === "UFCF_DCF_10Y_FADE" &&
+              preview.status === "READY" && (
+                <p className="text-sm">
+                  Comparison price ·{" "}
+                  {typeof preview.current_outputs?.current_price === "string"
+                    ? `${selected.proposal.model_currency} ${Number(preview.current_outputs.current_price).toLocaleString(undefined, { maximumFractionDigits: 6 })}`
+                    : "Unavailable"}
+                  {typeof preview.current_outputs?.price_effective_at ===
+                    "string" &&
+                    ` · ${dateTime(preview.current_outputs.price_effective_at)}`}
+                </p>
+              )}
+            <ModelProposalDiffs
+              title="Assumption changes"
+              changes={preview.input_changes ?? []}
+            />
+            {selected.proposal.method.methodology === "UFCF_DCF_10Y_FADE" &&
+              preview.status === "READY" && (
+                <ModelProposalDiffs
+                  title="Valuation impact at the comparison price"
+                  changes={[
+                    {
+                      field: "Weighted fair value per share",
+                      before: formatCurrency(
+                        outputValue(preview.current_outputs, "weighted_fv"),
+                        selected.proposal.model_currency,
+                      ),
+                      after: formatCurrency(
+                        outputValue(preview.proposed_outputs, "weighted_fv"),
+                        selected.proposal.model_currency,
+                      ),
+                    },
+                    {
+                      field: "Expected enterprise cash-flow IRR",
+                      before: formatPercent(
+                        outputValue(
+                          preview.current_outputs,
+                          "expected_cash_flow_irr",
+                        ),
+                        2,
+                        "Unavailable",
+                      ),
+                      after: formatPercent(
+                        outputValue(
+                          preview.proposed_outputs,
+                          "expected_cash_flow_irr",
+                        ),
+                        2,
+                        "Unavailable",
+                      ),
+                    },
+                  ]}
+                />
+              )}
+            <ModelProposalDiffs
+              title="Recalculated output changes"
+              changes={preview.output_changes ?? []}
+            />
+            <p className="text-xs text-muted-foreground">
+              Full method-specific assumptions and projections remain available
+              in the accepted model editor. Imported output snapshots are not
+              accepted model inputs.
+            </p>
+          </div>
+        )}
+        {!preview && !terminal && (
+          <p className="rounded-md border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
+            Preview changes to verify the current revision before accepting.
+          </p>
+        )}
+        {terminal && selected.decision_note && (
+          <p className="rounded-md border p-3 text-sm">
+            Reviewer note: {selected.decision_note}
+          </p>
+        )}
+
+        {!terminal && (
+          <div className="space-y-3 border-t pt-4">
+            <label className="block space-y-1.5 text-xs font-medium">
+              Review decision note
+              <textarea
+                disabled={busy}
+                value={decisionNote}
+                onChange={(event) => {
+                  setConfirmDecision(null);
+                  setDecisionNote(event.target.value);
+                }}
+                rows={3}
+                maxLength={2000}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                placeholder="Record why you accept or reject this change."
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {confirmDecision ? (
+                <>
+                  <Button
+                    type="button"
+                    variant={
+                      confirmDecision === "REJECT" ? "destructive" : "default"
+                    }
+                    disabled={
+                      busy ||
+                      !decisionNote.trim() ||
+                      (confirmDecision === "ACCEPT" && !canAccept)
+                    }
+                    onClick={() =>
+                      void review(
+                        confirmDecision === "ACCEPT" ? "accept" : "reject",
+                      )
+                    }
+                  >
+                    {confirmDecision === "ACCEPT"
+                      ? "Confirm acceptance"
+                      : "Confirm rejection"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setConfirmDecision(null)}
+                  >
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    disabled={!canAccept || !decisionNote.trim() || busy}
+                    onClick={() => setConfirmDecision("ACCEPT")}
+                  >
+                    Accept revision
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || !decisionNote.trim()}
+                    onClick={() => setConfirmDecision("REJECT")}
+                  >
+                    Reject proposal
+                  </Button>
+                </>
+              )}
+            </div>
+            {confirmDecision && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {confirmDecision === "ACCEPT"
+                  ? "This creates one new model revision. Holdings and targets stay unchanged."
+                  : "This closes the proposal and leaves the model unchanged."}
+              </p>
+            )}
+          </div>
+        )}
+        {error && !terminal && (
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/40 p-3 text-sm"
+          >
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="rounded-md border p-3 text-sm">
+            {message}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+  if (workspace)
+    return (
+      <section
+        className="mx-auto max-w-3xl space-y-3"
+        aria-label="Model decision"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={workspace.back}
+          >
+            ← Back to workspace
+          </Button>
+          <h2 className="font-semibold">Model decision</h2>
+        </div>
+        {linked.data ? (
+          (card ?? (
+            <p role="alert">This proposal does not match the workspace.</p>
+          ))
+        ) : (
+          <PendingOrError error={linked.error} retry={linked.retry} />
+        )}
+      </section>
+    );
   return (
     <section aria-labelledby="model-proposals-title" className="space-y-3">
       <div>
@@ -352,347 +842,7 @@ export function ModelRevisionProposalReview({
             </CardContent>
           </Card>
 
-          {selected && (
-            <Card className="min-w-0 shadow-none">
-              <CardHeader className="gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusIndicator status={status ?? selected.status} />
-                    <Badge variant="outline">
-                      {selected.proposal.methodology_version}
-                    </Badge>
-                    <Badge variant="secondary">
-                      {selected.proposal.model_currency}
-                    </Badge>
-                  </div>
-                  <CardTitle className="mt-2 break-words text-base">
-                    {selected.proposal.external_revision_id}
-                  </CardTitle>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || terminal}
-                  onClick={() => void review("preview")}
-                >
-                  {busy
-                    ? "Working…"
-                    : preview
-                      ? "Refresh preview"
-                      : "Preview changes"}
-                </Button>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {terminal && (
-                  <p role="status" className="rounded-md border p-3 text-sm">
-                    {selected.status === "ACCEPTED"
-                      ? "Acceptance recorded"
-                      : "Rejection recorded"}
-                    {selected.reviewed_at &&
-                      ` · ${dateTime(selected.reviewed_at)}`}
-                  </p>
-                )}
-                {terminal && receipt.error && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={receipt.retry}
-                  >
-                    Retry loading reviewed comparison
-                  </Button>
-                )}
-                <details className="rounded-md border p-3">
-                  <summary className="cursor-pointer text-xs font-medium">
-                    Submission and revision details
-                  </summary>
-                  <dl className="grid gap-3 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
-                    <Meta
-                      label="Canonical base revision"
-                      value={`${selected.proposal.base_revision_number} · ${selected.proposal.base_revision_id}`}
-                    />
-                    <Meta
-                      label="Model identity"
-                      value={selected.proposal.model_id}
-                    />
-                    <Meta
-                      label="Exact listing"
-                      value={selected.proposal.valuation_listing_id}
-                    />
-                    <Meta
-                      label="Producer / author"
-                      value={selected.producer_id}
-                    />
-                    <Meta
-                      label="Authored"
-                      value={dateTime(selected.proposal.authored_at)}
-                    />
-                    <Meta
-                      label="Received by app"
-                      value={dateTime(selected.submitted_at)}
-                    />
-                    {selected.reviewer_id && (
-                      <Meta label="Reviewed by" value={selected.reviewer_id} />
-                    )}
-                    {selected.accepted_revision_id && (
-                      <Meta
-                        label="Accepted revision"
-                        value={selected.accepted_revision_id}
-                      />
-                    )}
-                  </dl>
-                </details>
-
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold">Rationale</h3>
-                  <p className="whitespace-pre-wrap text-sm leading-6">
-                    {selected.proposal.rationale}
-                  </p>
-                </div>
-                <SourceReference
-                  href={selected.proposal.source_reference}
-                  label="Open source evidence"
-                />
-                <div className="space-y-2">
-                  <h3 className="text-sm font-semibold">Supporting evidence</h3>
-                  <ul className="space-y-2">
-                    {selected.proposal.supporting_evidence.map((evidence) => (
-                      <li
-                        key={`${evidence.evidence_type}:${evidence.reference_id}`}
-                        className="rounded-md border p-3 text-xs"
-                      >
-                        <p className="font-medium">
-                          {evidence.evidence_type.replaceAll("_", " ")} ·{" "}
-                          {evidence.relationship}
-                        </p>
-                        <details className="mt-1 text-muted-foreground">
-                          <summary className="cursor-pointer">
-                            Evidence reference
-                          </summary>
-                          <p className="mt-1 break-all">
-                            {evidence.reference_id}
-                          </p>
-                        </details>
-                        {evidence.note && (
-                          <p className="mt-1 text-foreground">
-                            {evidence.note}
-                          </p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {(selected.issue || preview?.reason) && (
-                  <p
-                    role="alert"
-                    className="rounded-md border border-warning/40 bg-warning/5 p-3 text-sm"
-                  >
-                    {preview?.reason ?? selected.issue}
-                  </p>
-                )}
-                {terminal && receipt.data && !preview && (
-                  <p className="text-sm">
-                    No preview was recorded for this decision.
-                  </p>
-                )}
-                {preview && (
-                  <div className="space-y-4 border-t pt-4">
-                    <p className="text-xs text-muted-foreground">
-                      Valuation preview · {dateTime(preview.previewed_at)}
-                      {preview.current_revision_number
-                        ? ` · based on revision ${preview.current_revision_number}`
-                        : ""}
-                    </p>
-                    {selected.proposal.method.methodology ===
-                      "UFCF_DCF_10Y_FADE" &&
-                      preview.status === "READY" && (
-                        <p className="text-sm">
-                          Comparison price ·{" "}
-                          {typeof preview.current_outputs?.current_price ===
-                          "string"
-                            ? `${selected.proposal.model_currency} ${Number(preview.current_outputs.current_price).toLocaleString(undefined, { maximumFractionDigits: 6 })}`
-                            : "Unavailable"}
-                          {typeof preview.current_outputs
-                            ?.price_effective_at === "string" &&
-                            ` · ${dateTime(preview.current_outputs.price_effective_at)}`}
-                        </p>
-                      )}
-                    <ModelProposalDiffs
-                      title="Assumption changes"
-                      changes={preview.input_changes ?? []}
-                    />
-                    {selected.proposal.method.methodology ===
-                      "UFCF_DCF_10Y_FADE" &&
-                      preview.status === "READY" && (
-                        <ModelProposalDiffs
-                          title="Valuation impact at the comparison price"
-                          changes={[
-                            {
-                              field: "Weighted fair value per share",
-                              before: formatCurrency(
-                                outputValue(
-                                  preview.current_outputs,
-                                  "weighted_fv",
-                                ),
-                                selected.proposal.model_currency,
-                              ),
-                              after: formatCurrency(
-                                outputValue(
-                                  preview.proposed_outputs,
-                                  "weighted_fv",
-                                ),
-                                selected.proposal.model_currency,
-                              ),
-                            },
-                            {
-                              field: "Expected enterprise cash-flow IRR",
-                              before: formatPercent(
-                                outputValue(
-                                  preview.current_outputs,
-                                  "expected_cash_flow_irr",
-                                ),
-                                2,
-                                "Unavailable",
-                              ),
-                              after: formatPercent(
-                                outputValue(
-                                  preview.proposed_outputs,
-                                  "expected_cash_flow_irr",
-                                ),
-                                2,
-                                "Unavailable",
-                              ),
-                            },
-                          ]}
-                        />
-                      )}
-                    <ModelProposalDiffs
-                      title="Recalculated output changes"
-                      changes={preview.output_changes ?? []}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Full method-specific assumptions and projections remain
-                      available in the accepted model editor. Imported output
-                      snapshots are not accepted model inputs.
-                    </p>
-                  </div>
-                )}
-                {!preview && !terminal && (
-                  <p className="rounded-md border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
-                    Run a deterministic preview first. Acceptance remains
-                    disabled until the server confirms the proposal is based on
-                    the current canonical revision.
-                  </p>
-                )}
-                {selected.decision_note && (
-                  <p className="rounded-md border p-3 text-sm">
-                    Reviewer note: {selected.decision_note}
-                  </p>
-                )}
-
-                {!terminal && (
-                  <div className="space-y-3 border-t pt-4">
-                    <label className="block space-y-1.5 text-xs font-medium">
-                      Review decision note
-                      <textarea
-                        value={decisionNote}
-                        onChange={(event) =>
-                          setDecisionNote(event.target.value)
-                        }
-                        rows={3}
-                        maxLength={2000}
-                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                        placeholder="Record why you accept or reject this change."
-                      />
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {confirmDecision === "ACCEPT" ? (
-                        <>
-                          <Button
-                            type="button"
-                            disabled={
-                              busy || !canAccept || !decisionNote.trim()
-                            }
-                            onClick={() => void review("accept")}
-                          >
-                            {busy ? "Accepting…" : "Confirm acceptance"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => setConfirmDecision(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          disabled={!canAccept || !decisionNote.trim() || busy}
-                          onClick={() => setConfirmDecision("ACCEPT")}
-                        >
-                          Accept revision
-                        </Button>
-                      )}
-                      {confirmDecision === "REJECT" ? (
-                        <>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            disabled={busy || !decisionNote.trim()}
-                            onClick={() => void review("reject")}
-                          >
-                            {busy ? "Rejecting…" : "Confirm rejection"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => setConfirmDecision(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={busy || !decisionNote.trim()}
-                          onClick={() => setConfirmDecision("REJECT")}
-                        >
-                          Reject proposal
-                        </Button>
-                      )}
-                    </div>
-                    {confirmDecision && (
-                      <p
-                        role="status"
-                        className="text-xs text-muted-foreground"
-                      >
-                        Confirm {confirmDecision.toLowerCase()} for external
-                        revision {selected.proposal.external_revision_id}. This
-                        decision is recorded in canonical review history.
-                      </p>
-                    )}
-                  </div>
-                )}
-                {error && !terminal && (
-                  <p
-                    role="alert"
-                    className="rounded-md border border-destructive/40 p-3 text-sm"
-                  >
-                    {error}
-                  </p>
-                )}
-                {message && (
-                  <p role="status" className="rounded-md border p-3 text-sm">
-                    {message}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
+          {card}
         </div>
       )}
     </section>
