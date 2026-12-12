@@ -1212,11 +1212,12 @@ test("Booking replay stays separate from live publication", async ({
   expect(writes).toEqual([]);
 });
 
-async function prepareWorkspaceProposal(page: Page) {
+async function openWorkspace(page: Page) {
   const { overview, writes } = await installRoutes(page, operationsFixture());
   const listing = overview.companies[0].positions[0].listing_id;
   const assessment = "10000000-0000-4000-8000-000000000033";
   const revision = overview.snapshot!.id;
+  let retention: Record<string, unknown> | null = null;
   const passage = "Booked nights rose during the quarter.";
   await page.route(
     "**/api/research/portfolios/*/earnings-inbox/drafts",
@@ -1240,6 +1241,8 @@ async function prepareWorkspaceProposal(page: Page) {
             current_revision_id: revision,
             model_id: revision,
             assessment_id: assessment,
+            retention,
+            reopen_trigger: "Original research follow-up",
             release_check_available: true,
             title: "Q3 release",
             url: "https://www.sec.gov/Archives/test",
@@ -1304,6 +1307,17 @@ async function prepareWorkspaceProposal(page: Page) {
         const cmd = req.postDataJSON();
         expect(cmd.version).toBe(history.length);
         actions.push(cmd.action);
+        if (cmd.action === "retain") {
+          expect(cmd.revision_id).toBe(revision);
+          expect(draft).toEqual({});
+          retention = {
+            version: cmd.version + 1,
+            revision_id: revision,
+            recorded_at: iso,
+            reasoning: cmd.note.reasoning,
+            next_check: cmd.note.next_check,
+          };
+        }
         if (cmd.action === "suggest") {
           expect(cmd.focus).toEqual([key]);
           draft[key] = "0.095";
@@ -1358,6 +1372,54 @@ async function prepareWorkspaceProposal(page: Page) {
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Discuss assumptions");
+  return { overview, writes, actions, click, assessment, revision, listing };
+}
+
+test("Booking retention survives reopening and keeps the original release", async ({
+  page,
+}) => {
+  const { click, actions, writes } = await openWorkspace(page);
+  await click("Challenge seasonality");
+  await click("Ask agent");
+  await expect(
+    page.getByText("Compare adjacent quarters", { exact: false }).first(),
+  ).toBeVisible();
+  await click("Review assumptions");
+  await page.getByLabel("Next check").fill("Reconcile full-year revenue");
+  await click("Record unchanged");
+  await expect(
+    page.getByText("Unchanged assumptions recorded · v2"),
+  ).toBeVisible();
+  await click("← Reports");
+  const decision = page.getByRole("region", { name: "Investor decision" });
+  await expect(decision).toContainText("Reconcile full-year revenue");
+  await page.reload();
+  await expect(decision).toContainText("Assumptions unchanged");
+  await expect(decision).toContainText("Investor · r2 · v2");
+  await expect(decision).toContainText("Compare adjacent quarters");
+  await expect(decision).toContainText("Reconcile full-year revenue");
+  await expect(page.getByText("INSUFFICIENT EVIDENCE")).toBeVisible();
+  await expect(page.getByText(/Original research follow-up/)).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await click("Discuss assumptions");
+  await expect(
+    page.getByText("Unchanged assumptions recorded · v2"),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Q3 ·/ })).toHaveAttribute(
+    "href",
+    "https://www.sec.gov/Archives/test",
+  );
+  expect(actions).toEqual(["ask", "retain"]);
+  expect(writes).toEqual([]);
+});
+
+async function prepareWorkspaceProposal(page: Page) {
+  const { overview, writes, actions, click, assessment, revision, listing } =
+    await openWorkspace(page);
   const mobile = (page.viewportSize()?.width ?? 1200) < 1024;
   if (mobile) await click("Assumptions");
   await click("BASE · Sales growth · Y1");

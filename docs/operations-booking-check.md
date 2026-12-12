@@ -167,4 +167,18 @@ flowchart TD
 
 **Historische Wiederholung mit Testdaten.** Auf Desktop und Mobilgerät führt der Q3-Vergleich über **Open assessment** zur gespeicherten Beurteilung, zum 10-Q und zur Wiedervorlage für den Jahresabschluss samt Umsatzüberleitung. Der Test prüft die Verknüpfung, die Anzeige eines synthetischen Termins und die Sperre des alten Vergleichs bei einer Korrektur. Der Testtermin ist keine produktive Frist.
 
+### Beibehaltung nachvollziehen
+
+**Discuss assumptions → Review assumptions** öffnet die Entscheidung zum aktuellen Entwurf. Ohne geänderte Zellen speichert **Record unchanged** Begründung, Gegenargument, Widerlegungskriterium und nächsten Prüfanlass. **← Reports** führt zur Meldung zurück. Der Research-Befund bleibt erhalten. Der Bereich **Investor decision** zeigt die gespeicherte Beibehaltung mit Modellrevision, Gesprächsversion, Zeitpunkt, Begründung und **Next check**. Ein ereignisbezogener Anlass braucht kein erfundenes Datum.
+
+Die Inbox liest den letzten Gesprächseintrag zum selben Portfolio und derselben Beurteilung. Die Bestätigung gilt für die aktive Revision. Nach einem weiteren Gesprächsschritt, einer anderen Modellrevision oder einem gesperrten historischen Vergleich bleibt die Beibehaltung im Verlauf nachlesbar. Die Inbox stellt sie dann nicht mehr als aktuellen Abschluss dar.
+
+### Prüfprotokoll vom 12. Dezember 2026
+
+| Prüfung                  | Beobachtung                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Lokaler Durchlauf        | In Chromium bei 1440 × 1000 und 390 × 844 über **Operations → Holdings → Review earnings** in den Q3-Vergleich gewechselt. Am Desktop eine Rückfrage zur Saisonalität gestellt und die Beibehaltung mit eigenem Prüfanlass gespeichert. Nach Neuladen und im zweiten Browserkontext dieselbe Version, Wiedervorlage und Verknüpfung zum Bericht geprüft.     |
+| Testgrenzen              | Lokales Next.js mit API-Proxy, FastAPI und isoliertem PostgreSQL. Synthetisches Portfolio, Testbericht, historische Vergleichswerte und simulierte Agentenantwort. Die mobilen Tests nutzen einen emulierten Bildschirm.                                                                                                                                     |
+| Produktiver Leseabgleich | Web und API auf dem Stand von #136. Für die drei SEC-Belege liegt jeweils ein gültiger Eintrag ohne zugeordnete Korrektur vor. Die veröffentlichte Q3-Beurteilung gehört zum aktiven Listing und zur Modellrevision 2. Ihr Prüfanlass ist der Jahresabschluss mit Umsatzüberleitung. Zum Prüfzeitpunkt enthält der Workspace dazu keine Anlegerentscheidung. |
+
 **Betriebsnachweis offen.** Bei der nächsten regulären Prüfung von **Operations → Holdings → BKNG** aus die Meldung öffnen. Auf beiden Geräten Quelle, Beurteilung, Entscheidung und Wiedervorlage abgleichen. Nach einer Modellfreigabe zusätzlich Revision, Handelstag und Empfehlung oder Hinderungsgrund prüfen. Bei begründeter Beibehaltung bleibt das Modell unverändert. Für den Nachweis genügen Datum, Version, Ergebnis und nächster Prüfanlass ohne private Depotwerte.

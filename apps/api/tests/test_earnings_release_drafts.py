@@ -217,6 +217,58 @@ def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) ->
 
 
 @pytest.mark.integration
+def test_retention_readback_is_scoped_to_the_current_review(postgres_engine: Engine) -> None:
+    from portfolio_api.booking_replay import room_nights_review
+    from portfolio_api.earnings_inbox import _include_retentions, earnings_inbox
+
+    settings, portfolio, assessment, model, base, _ = published_booking(
+        postgres_engine, "INSUFFICIENT_EVIDENCE"
+    )
+    note = ws.ReviewNote(
+        reasoning="Quarterly volumes alone do not establish annual revenue growth.",
+        counterargument="The volume gain could persist.",
+        falsifier="Comparable annual revenue shows a sustained change.",
+        next_check="Full-year revenue reconciliation",
+    )
+    cmd = ws.ReviewCommand(revision_id=base, version=0, action="retain", note=note)
+    with Session(postgres_engine) as db, db.begin():
+        saved = ws.workspace(db, settings, portfolio, assessment, cmd)
+        assert not saved.draft and len(saved.history) == 1
+    with Session(postgres_engine) as db:
+        inbox = earnings_inbox(db, portfolio)
+        row = next(r for r in inbox.rows if r.assessment_id == assessment)
+        assert row.outcome == "INSUFFICIENT_EVIDENCE"
+        assert row.reopen_trigger != note.next_check
+        assert row.retention and row.retention.next_check == note.next_check
+        assert row.retention.reasoning == note.reasoning
+        assert row.retention.recorded_at == saved.history[0].created_at
+        assert row.retention.revision_id == base and row.retention.version == 1
+        assert db.get_one(m.FinancialModel, model).current_revision_id == base
+        assert not db.scalars(select(m.AgentModelRevisionProposal)).all()
+        assert row.company_id
+        for scope in (
+            dict(portfolio_id=uuid4()),
+            dict(booking_replay=room_nights_review(row.company_id, uuid4(), None, [uuid4()])),
+        ):
+            historical = row.model_copy(
+                update={"retention": None, "historical_booking_review": True}
+            )
+            _include_retentions(db, inbox.model_copy(update={**scope, "rows": [historical]}))
+            assert historical.retention is None
+        changed = row.model_copy(update={"retention": None, "current_revision_id": uuid4()})
+        _include_retentions(db, inbox.model_copy(update={"rows": [changed]}))
+        assert changed.retention is None
+    with Session(postgres_engine) as db, db.begin():
+        edit = ws.ReviewCommand(
+            revision_id=base, version=1, action="edit", changes={"BASE.revenue_growth.1": "0.18"}
+        )
+        ws.workspace(db, settings, portfolio, assessment, edit)
+    with Session(postgres_engine) as db:
+        assert all(r.retention is None for r in earnings_inbox(db, portfolio).rows)
+        assert ws.workspace(db, settings, portfolio, assessment).history[0].note == note
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("case", ["accept", "reject", "revision", "draft", "retain", "evidence"])
 def test_booking_workspace_decision(postgres_engine: Engine, case: str) -> None:
     settings, portfolio, assessment, model, base, _ = published_booking(postgres_engine, "CHANGE")
