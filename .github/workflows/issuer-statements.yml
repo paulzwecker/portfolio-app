@@ -3,6 +3,15 @@ name: European issuer financial statements
 on:
   workflow_dispatch:
     inputs:
+      issuer:
+        description: Reviewed filing catalog to import
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - ADYEN
+          - SYENS
       review_sha256:
         description: Review digest from a preview on this main commit. Leave empty to preview.
         required: false
@@ -36,6 +45,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Preview or apply the reviewed filing catalog
         env:
+          ISSUER_SCOPE: ${{ inputs.issuer }}
           REVIEW_SHA256: ${{ inputs.review_sha256 }}
           DATABASE_URL: ${{ secrets.SEC_DATABASE_URL }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -48,6 +58,11 @@ jobs:
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
         run: |
           args=(--target-environment production)
+          case "$ISSUER_SCOPE" in
+            all) ;;
+            ADYEN|SYENS) args+=(--issuer "$ISSUER_SCOPE") ;;
+            *) echo '::error::Select a reviewed issuer filing catalog.'; exit 1 ;;
+          esac
           if [[ -n "$REVIEW_SHA256" ]]; then args+=(--apply-reviewed "$REVIEW_SHA256"); fi
           apps/api/.venv/bin/python -m portfolio_api.issuer_fundamentals "${args[@]}" > "$RUNNER_TEMP/issuer-statements.json"
           jq '{status, review_sha256, filings: [.filings[]?.filing], batches: [.results[]? | {status, facts_inserted, facts_reused}]}' "$RUNNER_TEMP/issuer-statements.json" | tee "$GITHUB_STEP_SUMMARY"
