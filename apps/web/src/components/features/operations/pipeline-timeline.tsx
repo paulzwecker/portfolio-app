@@ -1,6 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { Check, X, Minus, AlertTriangle, LoaderCircle } from "lucide-react";
+import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { statusLabel, dateTime } from "@/lib/display";
 import { isRecord } from "@/lib/domain-contracts";
@@ -12,13 +13,14 @@ import type {
 } from "@/lib/domain-contracts";
 
 type Run = NonNullable<RecurringOperationsStatus["recent_runs"]>[number];
-type Pipeline = Run["pipeline"];
+type Pipeline = Run["pipeline"] | "GUIDANCE";
 const labels: Record<Pipeline, string> = {
   MARKET_DATA: "Stock prices",
   FX: "Exchange rates",
   CORPORATE_ACTIONS: "Corporate actions",
   SEC_FUNDAMENTALS: "SEC financials",
   SEC_FILINGS: "SEC filings",
+  GUIDANCE: "Guidance",
   FMP_CONSENSUS: "Consensus",
   SHEETS_DISCOVERY: "Sheet proposals",
   RESEARCH_TRIGGER_SCAN: "Research scan",
@@ -143,56 +145,91 @@ export function pipelineRows(data: RecurringOperationsStatus) {
     };
   });
 }
+
+export function agentSupport(name: string) {
+  return ["SHEETS_DISCOVERY", "WORKBOOK_SYNC", "AGENT_WORK_FEED"].includes(
+    name,
+  );
+}
+
+function schedule(
+  id: Pipeline,
+  job: RecurringOperationJob | undefined,
+  data: RecurringOperationsStatus,
+) {
+  const seconds = job?.cadence_seconds;
+  const cadence = seconds
+    ? seconds % 3600 === 0
+      ? seconds / 3600 + " h"
+      : seconds / 60 + " min"
+    : null;
+  if (id === "GUIDANCE") return "Manual · Issuer outlook";
+  if (id === "MARKET_DATA" || id === "FX") return "Render · Mon–Fri 22:40 UTC";
+  if (id === "CORPORATE_ACTIONS") return "With market data";
+  if (id === "SEC_FILINGS" || id === "SEC_FUNDAMENTALS")
+    return "GitHub · Mon–Fri 20:45 ET";
+  if (id === "FMP_CONSENSUS" && !data.fmp_consensus_ingestion_enabled)
+    return "Opt-in · Off";
+  if (id === "SHEETS_DISCOVERY" && !data.google_sheets_poll_seconds)
+    return "Manual only";
+  return cadence ? "Every " + cadence : "Unavailable";
+}
+
 export function PipelineTimeline({
   data,
   requests = [],
+  support = false,
+  onHoldings,
   action,
 }: {
   data: RecurringOperationsStatus;
   requests?: OperationalJobRequest[];
+  support?: boolean;
+  onHoldings?: () => void;
   action: (name: OperationalJobName, label: string, busy: boolean) => ReactNode;
 }) {
   const [selected, select] = useState<{ id: Pipeline; date?: string }>();
   const at = Date.parse(data.observed_at ?? "");
   const days = Number.isFinite(at) ? timelineDays(at) : [];
-  const rows = pipelineRows(data).map((row) => {
-    const manual = requests
-      .filter(
-        (r) =>
-          r.scope_kind === "ACTIVE_UNIVERSE" &&
-          r.job_name === actions[row.id] &&
-          r.started_at,
-      )
-      .map((r) => ({
-        pipeline: row.id,
-        id: r.id,
-        started_at: r.started_at!,
-        finished_at: r.finished_at,
-        status: r.status,
-        failure_code: r.error_code,
-        failure_message: r.error_message,
-        manual: true,
-      }));
-    return {
-      ...row,
-      runs: [...row.runs, ...manual].sort(
-        (a, b) => Date.parse(b.started_at) - Date.parse(a.started_at),
-      ),
-    };
-  });
+  const rows = pipelineRows(data)
+    .filter((r) => agentSupport(r.id) === support)
+    .map((row) => {
+      const manual = requests
+        .filter(
+          (r) =>
+            r.scope_kind === "ACTIVE_UNIVERSE" &&
+            r.job_name === actions[row.id] &&
+            r.started_at,
+        )
+        .map((r) => ({
+          pipeline: row.id,
+          id: r.id,
+          started_at: r.started_at!,
+          finished_at: r.finished_at,
+          status: r.status,
+          failure_code: r.error_code,
+          failure_message: r.error_message,
+          manual: true,
+        }));
+      return {
+        ...row,
+        job: data.jobs.find((j) => j.job_name === row.id),
+        runs: [...row.runs, ...manual].sort(
+          (a, b) => Date.parse(b.started_at) - Date.parse(a.started_at),
+        ),
+      };
+    });
   const current = rows.find((r) => r.id === selected?.id);
   const selectedRuns = current?.runs.filter(
     (run) =>
       !selected?.date ||
       new Date(run.started_at).toISOString().startsWith(selected.date),
   );
+  const title = support ? "Workbook and agent delivery" : "Pipeline activity";
   return (
-    <section
-      aria-label="Pipeline activity"
-      className="min-w-0 overflow-hidden rounded-xl border bg-card"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 p-4">
-        <h2 className="font-semibold">Pipeline activity</h2>
+    <section aria-label={title} className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{title}</h2>
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {tones.slice(1).map(({ icon: Icon, label, color }) => (
             <span key={label} className="flex items-center gap-1">
@@ -207,103 +244,182 @@ export function PipelineTimeline({
           History unavailable · latest states only
         </p>
       )}
-      <div className="grid grid-cols-7 border-y bg-muted/40 px-2 py-2 text-center text-xs text-muted-foreground md:grid-cols-[minmax(10rem,1fr)_repeat(7,minmax(2rem,0.42fr))_7rem]">
-        <span className="hidden pl-2 text-left md:block">Latest state</span>
-        {days.map((day) => (
-          <time key={day} dateTime={day}>
-            {day.slice(8)}{" "}
-            {new Date(day).toLocaleString("en-GB", {
-              month: "short",
-              timeZone: "UTC",
-            })}
-          </time>
-        ))}
-        <span className="hidden md:block">Run</span>
-      </div>
-      {rows.map(({ id, state, runs, when }) => {
-        const tone = tones[severity(state)],
-          name = actions[id];
-        return (
-          <div
-            key={id}
-            className={
-              "grid grid-cols-7 items-center border-b px-2 py-1 md:grid-cols-[minmax(10rem,1fr)_repeat(7,minmax(2rem,0.42fr))_7rem] " +
-              tone.bg
-            }
-          >
-            <button
-              type="button"
-              className="col-span-5 min-w-0 rounded px-2 py-1 text-left hover:underline md:col-span-1"
-              onClick={() => select({ id })}
-            >
-              <span className="block text-sm font-medium">{labels[id]}</span>
-              <span className={"block text-xs " + tone.color}>
-                {statusLabel(state)}
-                {when
-                  ? " · " +
-                    new Date(when).toLocaleDateString("en-GB", {
-                      month: "short",
-                      day: "numeric",
-                      timeZone: "UTC",
-                    })
-                  : ""}
-              </span>
-            </button>
-            {days.map((date) => {
-              const events = runs.filter((r) =>
-                new Date(r.started_at).toISOString().startsWith(date),
-              );
-              if (!events.length)
+      <ResponsiveDataTable
+        caption={title}
+        rows={rows}
+        getRowKey={(row) => row.id}
+        className="[&_table]:min-w-[48rem] [&_td]:px-2 [&_th]:px-2 [&_td]:py-2"
+        columns={[
+          {
+            id: "job",
+            header: "Pipeline",
+            className: "w-[22%]",
+            render: ({ id, state, result }) => {
+              if (id === "GUIDANCE")
                 return (
-                  <span
-                    key={date}
-                    aria-hidden="true"
-                    className="mx-auto my-4 size-1 rounded-full bg-muted-foreground/25"
-                  />
+                  <div className="px-2 py-1 font-medium">
+                    {labels[id]}
+                    <p className="text-xs font-normal text-muted-foreground">
+                      Reviewed imports
+                    </p>
+                  </div>
                 );
-              const worst =
-                tones[Math.max(...events.map((e) => severity(e.status)))];
-              const title =
-                labels[id] +
-                " · " +
-                date +
-                " UTC · " +
-                events.map((e) => statusLabel(e.status)).join(", ");
+              const tone = tones[severity(state)];
               return (
                 <button
                   type="button"
-                  key={date}
-                  title={title}
-                  aria-label={title}
                   className={
-                    "flex min-h-10 items-center justify-center rounded-md hover:bg-muted " +
-                    worst.color
+                    "block w-full rounded-md px-2 py-1 text-left hover:underline " +
+                    tone.bg
                   }
-                  onClick={() => select({ id, date })}
+                  onClick={() => select({ id })}
                 >
-                  <span className="rounded-full border border-current p-0.5">
-                    <worst.icon
-                      aria-hidden="true"
-                      size={13}
-                      strokeWidth={2.5}
-                    />
+                  <span className="block font-medium">{labels[id]}</span>
+                  <span className={"block text-xs " + tone.color}>
+                    {result ?? statusLabel(state)}
                   </span>
-                  {events.length > 1 && (
-                    <span className="ml-0.5 text-[10px]">{events.length}</span>
-                  )}
                 </button>
               );
-            })}
-            <div className="col-span-2 col-start-6 row-start-1 justify-self-end pr-1 text-xs text-muted-foreground md:col-span-1 md:col-start-9">
-              {name ? action(name, labels[id], state === "RUNNING") : "—"}
-            </div>
-          </div>
-        );
-      })}
-      <p className="px-4 py-3 text-xs text-muted-foreground">
-        UTC · Up to 50 runs per pipeline + recent requests · Worst result per
-        day · Blank means no recorded run. Row colors show job state, not data
-        coverage.
+            },
+          },
+          {
+            id: "schedule",
+            header: "Schedule",
+            className: "w-[21%]",
+            render: ({ id, job }) => (
+              <div className="text-xs">
+                {schedule(id, job, data)}
+                {job && !id.startsWith("SEC_") && (
+                  <p className="text-muted-foreground">
+                    {!data.enabled
+                      ? "Worker off"
+                      : job.next_attempt_at
+                        ? "Next · " + dateTime(job.next_attempt_at)
+                        : "No next run"}
+                  </p>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: "when",
+            header: "Last attempt",
+            className: "w-[16%] text-xs",
+            render: (row) => (row.when ? dateTime(row.when) : "—"),
+          },
+          {
+            id: "activity",
+            header: "Last 7 days · UTC",
+            mobileClassName: "col-span-2",
+            render: ({ id, runs }) =>
+              id === "GUIDANCE" ? (
+                <span className="text-xs text-muted-foreground">
+                  No scheduled collector
+                </span>
+              ) : days.length ? (
+                <div className="grid grid-cols-7 items-center text-center">
+                  {days.map((day) => (
+                    <time
+                      key={day}
+                      dateTime={day}
+                      title={day}
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      {day.slice(8)}
+                    </time>
+                  ))}
+                  {days.map((date) => {
+                    const events = runs.filter((r) =>
+                      new Date(r.started_at).toISOString().startsWith(date),
+                    );
+                    if (!events.length)
+                      return (
+                        <span
+                          key={date}
+                          aria-hidden="true"
+                          className="mx-auto my-4 size-1 rounded-full bg-muted-foreground/25"
+                        />
+                      );
+                    const worst =
+                      tones[Math.max(...events.map((e) => severity(e.status)))];
+                    const title =
+                      labels[id] +
+                      " · " +
+                      date +
+                      " UTC · " +
+                      events.map((e) => statusLabel(e.status)).join(", ");
+                    return (
+                      <button
+                        type="button"
+                        key={date}
+                        title={title}
+                        aria-label={title}
+                        className={
+                          "flex min-h-10 items-center justify-center rounded-md hover:bg-muted " +
+                          worst.color
+                        }
+                        onClick={() => select({ id, date })}
+                      >
+                        <span className="rounded-full border border-current p-0.5">
+                          <worst.icon
+                            aria-hidden="true"
+                            size={13}
+                            strokeWidth={2.5}
+                          />
+                        </span>
+                        {events.length > 1 && (
+                          <span className="ml-0.5 text-[10px]">
+                            {events.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                "—"
+              ),
+          },
+          {
+            id: "run",
+            header: "Action",
+            className: "w-[15%]",
+            render: ({ id, state }) => {
+              if (id === "GUIDANCE")
+                return onHoldings ? (
+                  <button
+                    type="button"
+                    className="text-xs text-primary underline"
+                    aria-label="View guidance by holding"
+                    onClick={onHoldings}
+                  >
+                    Holdings →
+                  </button>
+                ) : (
+                  "—"
+                );
+              if (
+                id === "FMP_CONSENSUS" &&
+                !data.fmp_consensus_ingestion_enabled
+              )
+                return (
+                  <span className="text-xs text-muted-foreground">
+                    Disabled
+                  </span>
+                );
+              const name = actions[id];
+              return name ? (
+                action(name, labels[id], state === "RUNNING")
+              ) : (
+                <span className="text-xs text-muted-foreground">Automatic</span>
+              );
+            },
+          },
+        ]}
+      />
+      <p className="text-xs text-muted-foreground">
+        Planned schedules · ET is New York time. Select a daily result for
+        receipts or a pipeline for diagnostics.
       </p>
       <DetailDrawer
         open={!!current}
@@ -321,7 +437,21 @@ export function PipelineTimeline({
             <p>{current.result}</p>
             <p>Last attempt · {dateTime(current.when)}</p>
             {current.next && <p>Next attempt · {dateTime(current.next)}</p>}
+            <p>
+              Last success ·{" "}
+              {dateTime(
+                current.job?.last_successful_at ??
+                  data.market_data.runs?.find((r) => r.domain === current.id)
+                    ?.last_successful_at ??
+                  null,
+              )}
+            </p>
             <p className="break-words">{current.reason}</p>
+            {current.job && Object.keys(current.job.result).length > 0 && (
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-xs">
+                {JSON.stringify(current.job.result, null, 2)}
+              </pre>
+            )}
           </div>
         )}
         {selectedRuns?.map((run) => (
