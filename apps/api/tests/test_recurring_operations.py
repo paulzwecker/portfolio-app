@@ -678,8 +678,8 @@ def test_recent_pipeline_runs_bound_each_stream_and_preserve_failures() -> None:
     from portfolio_api.recurring_operations import recent_pipeline_runs
 
     engine = create_engine("sqlite://")
-    RecurringOperationRun.__table__.create(engine)
-    ExternalIngestionRun.__table__.create(engine)
+    Base.metadata.tables["recurring_operation_runs"].create(engine)
+    Base.metadata.tables["external_ingestion_runs"].create(engine)
     current = datetime(2026, 12, 12, 10, tzinfo=UTC)
     with Session(engine) as session:
         for index in range(52):
