@@ -3,6 +3,8 @@ import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
 import {
   executionReviewPath,
   isExecutionReview,
+  isProposalAllocation,
+  proposalAllocationPath,
   isScopedExecutionReview,
 } from "@/lib/execution-review";
 import {
@@ -722,6 +724,11 @@ function validRead(
       isReturnHurdle(data) &&
       data.model_id.toLowerCase() === path.split("/")[1].toLowerCase()
     );
+  if (proposalAllocationPath.test(path))
+    return (
+      isProposalAllocation(data) &&
+      data.proposal_id === path.split("/")[1].toLowerCase()
+    );
   if (path === "model-revision-proposals")
     return isModelRevisionProposalList(data);
   if (path === "company-observation-proposals")
@@ -948,6 +955,7 @@ async function proxy(request: Request, path: string[]) {
   const challengeRoute = challengeList || challengeDecision;
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
+    !(request.method === "GET" && proposalAllocationPath.test(joined)) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
@@ -1030,6 +1038,11 @@ async function proxy(request: Request, path: string[]) {
     if (investorAgentPath.test(joined) && search.size)
       return Response.json(
         { detail: "Unexpected analyst filter." },
+        { status: 400, headers },
+      );
+    if (proposalAllocationPath.test(joined) && search.size)
+      return Response.json(
+        { detail: "Allocation uses the accepted workspace scope." },
         { status: 400, headers },
       );
     if (executionReviewPath.test(joined) && search.size) {
@@ -1584,6 +1597,7 @@ async function proxy(request: Request, path: string[]) {
       joined.endsWith("/earnings-inbox") ||
       joined.endsWith("/decisions") ||
       joined === "model-revision-proposals" ||
+      proposalAllocationPath.test(joined) ||
       /^model-revision-proposals\/[0-9a-fA-F-]{36}(?:\/(?:preview|accept|reject))?$/.test(
         joined,
       );
@@ -1651,6 +1665,7 @@ async function proxy(request: Request, path: string[]) {
               earningsBatchPath.test(joined) ||
               joined.endsWith("/gain-history") ||
               portfolioRiskPath.test(joined) ||
+              proposalAllocationPath.test(joined) ||
               joined.endsWith("/decisions")
             ? 30000
             : 6000,

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from portfolio_api.domain import queries as q
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
+    AgentModelRevisionProposal,
     Company,
     ConsensusEstimateObservation,
     EarningsReleaseDraft,
@@ -28,6 +29,7 @@ from portfolio_api.domain.models import (
     InvestmentThesisRevision,
     Listing,
     MarketDataBatch,
+    ModelReviewTurn,
     PortfolioActivityCapture,
     PortfolioActivityExport,
     PortfolioLedgerPublication,
@@ -40,6 +42,7 @@ from portfolio_api.domain.models import (
     ScoreAssessment,
     Security,
 )
+from portfolio_api.domain.services import DomainError
 from portfolio_api.execution_challenge_thesis import CHALLENGE_SOURCE, THESIS_STREAM
 from portfolio_api.execution_pace import METHODOLOGY_VERSION, preview_portfolio_execution_pace
 from portfolio_api.holdings_close_dates import latest_closed_weekday
@@ -538,7 +541,12 @@ def _add_company_evidence(
 
 
 def prepare_execution_review(
-    db: Session, portfolio_id: UUID, basis: ReviewBasis, at: datetime
+    db: Session,
+    portfolio_id: UUID,
+    basis: ReviewBasis,
+    at: datetime,
+    *,
+    company_id: UUID | None = None,
 ) -> ExecutionReviewResult:
     overview = q.overview(db, portfolio_id, at, closing_marks=basis.close)
     equity_rows = db.execute(
@@ -561,6 +569,8 @@ def prepare_execution_review(
     blocker = _close_blocker(overview, basis)
     if not held and blocker is None:
         blocker = "This holdings snapshot has no public equity positions."
+    if company_id is not None:
+        held.intersection_update({company_id})
     preview = (
         preview_portfolio_execution_pace(
             db,
@@ -569,7 +579,7 @@ def prepare_execution_review(
             company_ids=held,
             closing_price_ids=basis.close.price_ids,
         )
-        if blocker is None and basis.close is not None
+        if held and blocker is None and basis.close is not None
         else None
     )
     decisions = {entry.company_id: entry for entry in preview.decisions} if preview else {}
@@ -679,3 +689,84 @@ def prepare_execution_review(
             {"basis": basis.fingerprint, "rows": [r.model_dump(mode="json") for r in rows]}
         ),
     )
+
+
+class ProposalAllocationRead(s.Contract):
+    proposal_id: UUID
+    portfolio_id: UUID
+    company_id: UUID
+    valuation_listing_id: UUID
+    accepted_revision_id: UUID
+    checked_at: datetime
+    market_session: date
+    current_weight: s.FixedDecimal | None
+    target_weight: s.FixedDecimal | None
+    gap: s.FixedDecimal | None
+    pace: ExecutionPace | None
+    reason: str
+
+
+def proposal_allocation(db: Session, proposal_id: UUID) -> ProposalAllocationRead:
+    """Recalculate on opening a workspace receipt, without enrolling a portfolio."""
+    proposal = db.get(AgentModelRevisionProposal, proposal_id)
+    turn = db.scalar(select(ModelReviewTurn).where(ModelReviewTurn.proposal_id == proposal_id))
+    if (
+        proposal is None
+        or proposal.producer_id != "investor-workspace"
+        or turn is None
+        or turn.revision_id != proposal.base_revision_id
+        or proposal.external_revision_id
+        != f"{turn.portfolio_id}/{turn.assessment_id}/{turn.version}"
+    ):
+        raise DomainError("Workspace proposal not found.", 404)
+    return allocation_for_proposal(db, turn.portfolio_id, proposal)
+
+
+def allocation_for_proposal(
+    db: Session, portfolio_id: UUID, proposal: AgentModelRevisionProposal
+) -> ProposalAllocationRead:
+    revision = proposal.accepted_revision_id
+    if proposal.status != "ACCEPTED" or revision is None:
+        raise DomainError("Allocation requires an accepted model revision.", 409)
+
+    at = datetime.now(UTC)
+    basis = current_review_basis(db, portfolio_id, at, None)
+    answer = ProposalAllocationRead(
+        proposal_id=proposal.id,
+        portfolio_id=portfolio_id,
+        company_id=proposal.company_id,
+        valuation_listing_id=proposal.valuation_listing_id,
+        accepted_revision_id=revision,
+        checked_at=at,
+        market_session=basis.market_session,
+        current_weight=None,
+        target_weight=None,
+        gap=None,
+        pace=None,
+        reason="A newer model revision is active. Open the latest model review.",
+    )
+    if db.get_one(FinancialModel, proposal.model_id).current_revision_id != revision:
+        return answer
+
+    result = prepare_execution_review(db, portfolio_id, basis, at, company_id=proposal.company_id)
+    row = next((r for r in result.rows if r.company_id == proposal.company_id), None)
+    if row is None:
+        answer.reason = result.blocker or "No current equity position for this company."
+        return answer
+
+    answer.target_weight = row.target_weight
+    answer.reason = row.baseline_reason
+    if result.blocker:
+        return answer
+    answer.current_weight = row.current_weight
+    answer.gap = row.gap
+    if row.baseline_pace is not None:
+        if (
+            row.inputs is None
+            or row.inputs.model_revision_id != revision
+            or row.inputs.valuation_listing_id != proposal.valuation_listing_id
+        ):
+            answer.reason = "The calculator selected a different model or valuation listing."
+        else:
+            answer.pace = row.baseline_pace
+    return answer

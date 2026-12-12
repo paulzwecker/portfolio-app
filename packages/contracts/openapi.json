@@ -37095,6 +37095,109 @@
         "title": "PriceRegimeRead",
         "type": "object"
       },
+      "ProposalAllocationRead": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_revision_id": {
+            "format": "uuid",
+            "title": "Accepted Revision Id",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "current_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Weight"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "market_session": {
+            "format": "date",
+            "title": "Market Session",
+            "type": "string"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionPace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
+          },
+          "valuation_listing_id": {
+            "format": "uuid",
+            "title": "Valuation Listing Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "portfolio_id",
+          "company_id",
+          "valuation_listing_id",
+          "accepted_revision_id",
+          "checked_at",
+          "market_session",
+          "current_weight",
+          "target_weight",
+          "gap",
+          "pace",
+          "reason"
+        ],
+        "title": "ProposalAllocationRead",
+        "type": "object"
+      },
       "PublishInput": {
         "additionalProperties": false,
         "properties": {
@@ -56583,6 +56686,59 @@
           }
         },
         "summary": "Post Model Revision Proposal Accept",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/model-revision-proposals/{proposal_id}/allocation": {
+      "get": {
+        "operationId": "get_proposal_allocation_v1_model_revision_proposals__proposal_id__allocation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalAllocationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Proposal Allocation",
         "tags": [
           "Portfolio research"
         ]

@@ -12,6 +12,11 @@ import { useResearch } from "@/hooks/use-research";
 import { dateTime, formatPercent, marketDate } from "@/lib/display";
 import {
   executionReviewPaceLabel,
+  executionHash,
+  executionRunParam,
+  executionCompanyParam,
+  executionHref,
+  gapLabel,
   isExecutionReview,
   type ExecutionReview,
   type ExecutionReviewRow,
@@ -23,36 +28,13 @@ import {
 } from "@/components/features/portfolio/portfolio-table";
 import { ExecutionChallengeDrawer } from "./execution-challenge-drawer";
 
-const executionHash = "#decision-execution";
-const executionRunParam = "executionRun";
-const executionCompanyParam = "executionCompany";
 const executionChallengeParam = "executionChallenge";
 function weight(value: string | null) {
   return formatPercent(value, 2, "Unavailable");
 }
 
-function gapLabel(gap: string | null) {
-  if (gap === null) return "Gap unavailable";
-  const points = new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 2,
-    signDisplay: "exceptZero",
-  }).format(Number(gap) * 100);
-  return `${points} pp`;
-}
-
 function reviewPath(portfolioId: string) {
   return `portfolios/${portfolioId}/agents/execution-review`;
-}
-
-function executionHref(
-  portfolioId: string,
-  runId?: string,
-  companyId?: string,
-) {
-  const query = new URLSearchParams({ portfolio: portfolioId });
-  if (runId) query.set(executionRunParam, runId);
-  if (companyId) query.set(executionCompanyParam, companyId);
-  return `/portfolio?${query}${executionHash}`;
 }
 
 function selectReview(runId: string | null) {

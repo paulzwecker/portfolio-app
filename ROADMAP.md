@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 12. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.6 für Booking Holdings implementiert · Als Nächstes 2.7**
+**Stand 12. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 im Betrieb offen**
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -39,7 +39,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 - [x] **2.4 Vorschau erstellen.** Die [bestehende Modellrevision-API](docs/agent-model-revision-proposals.md) verwenden. In der Inbox Quelle, bisherige und neue Annahme, Szenarien, Fair Value und vergleichbare Rendite zeigen. Vor Freigabe bleibt das akzeptierte Modell unverändert.
 - [x] **2.5 Rückfrage bearbeiten.** Der Investor hinterfragt die Saisonalität. Der Agent prüft die Gegenhypothese und antwortet im selben Vorgang. Alte und neue Vorschläge samt Belegen bleiben lesbar.
 - [x] **2.6 Entscheidung absichern.** Annahme, Ablehnung, wiederholte Übermittlung und zwischenzeitlich geänderte Ausgangsrevision testen. Nur die gültige Freigabe erzeugt genau eine neue Revision. Konflikte erfordern eine aktualisierte Vorschau.
-- [ ] **2.7 Portfolio einordnen.** Nach einer Freigabe die [Allokationsprüfung](docs/execution-pace.md) mit aktuellen Daten auslösen. Empfehlung oder konkreten Hinderungsgrund anzeigen. Zielgewicht und Bestand bleiben unverändert.
+- [x] **2.7 Portfolio einordnen.** Nach einer Freigabe die [Allokationsprüfung](docs/execution-pace.md) mit aktuellen Daten auslösen. Empfehlung oder konkreten Hinderungsgrund anzeigen. Zielgewicht und Bestand bleiben unverändert.
 - [ ] **2.8 Durchlauf belegen.** Auf Desktop und Mobilgeräten den Weg von der Meldung bis zum nächsten Prüftermin nachvollziehen. Historische Wiederholung und echten Betrieb getrennt protokollieren. Für den Betriebsnachweis eine reguläre Entscheidung des Investors verwenden.
 
 **Abnahme:** Der Investor kann ohne Shell, Datenbankeingriff oder manuelle Dateiübergabe prüfen, diskutieren und entscheiden. Vom Ergebnis führt ein nachvollziehbarer Weg zurück zum Bericht. Eine begründete Beibehaltung ist ein gültiger Abschluss.
@@ -84,6 +84,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 12.12.2026 | [Booking 2.2–2.4](docs/operations-booking-check.md) · Q3-Beurteilung lesend bestätigt. Entwürfe mit Korrekturstatus, drei Ergebnisarten und Modellvorschau.                                                                                                                   | Produktivabnahme getrennt. Als Nächstes Rückfrage zur Saisonalität im selben Vorgang.                                                                                        |
 | 12.12.2026 | [Gemeinsame Modellprüfung 2.5](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) · Rückfragen, Zellverlauf, Entwurf und Vorschlag lokal mit PostgreSQL und im Browser geprüft.                                                                                   | Migration und Live-Agent noch offen. Nächster Schritt 2.6 mit Freigabe und Konfliktprüfung.                                                                                  |
 | 12.12.2026 | [Modellentscheidung 2.6](docs/operations-booking-check.md#26--modellentscheidung-absichern) · Parallele Übermittlung, Ablehnung, Vorschau und Konflikte lokal mit PostgreSQL geprüft.                                                                                         | Produktivabnahme offen. Als Nächstes 2.7 mit Allokationsprüfung.                                                                                                             |
+| 12.12.2026 | [Allokationsprüfung 2.7](docs/operations-booking-check.md#27--allokation-nach-freigabe) · Rechner, Sperrgründe und unveränderte Bestände lokal geprüft. Historische Wiedervorlage auf Desktop und Mobilgeräten mit Testdaten geprüft.                                         | 2.8 bleibt für den Betriebsnachweis mit einer regulären Entscheidung offen.                                                                                                  |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

@@ -9,6 +9,29 @@ type Schemas = components["schemas"];
 export type ExecutionReview = Schemas["ExecutionReviewRead"];
 export type ExecutionReviewRow = Schemas["ExecutionReviewRow"];
 
+export const executionHash = "#decision-execution";
+export const executionRunParam = "executionRun";
+export const executionCompanyParam = "executionCompany";
+export function gapLabel(gap: string | null) {
+  if (gap === null) return "Gap unavailable";
+  const points = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 2,
+    signDisplay: "exceptZero",
+  }).format(Number(gap) * 100);
+  return `${points} pp`;
+}
+
+export function executionHref(
+  portfolioId: string,
+  runId?: string,
+  companyId?: string,
+) {
+  const query = new URLSearchParams({ portfolio: portfolioId });
+  if (runId) query.set(executionRunParam, runId);
+  if (companyId) query.set(executionCompanyParam, companyId);
+  return `/portfolio?${query}${executionHash}`;
+}
+
 const paceLabels: Record<string, string> = {
   SMALL_LADDER: "Small staged additions",
   LADDER: "Add in stages",
@@ -168,5 +191,35 @@ export function isScopedExecutionReview(path: string, value: unknown): boolean {
   return (
     isExecutionReview(value) &&
     value.portfolio_id === path.split("/")[1].toLowerCase()
+  );
+}
+
+export const proposalAllocationPath = new RegExp(
+  "^model-revision-proposals/" + uuid + "/allocation$",
+  "i",
+);
+
+export function isProposalAllocation(
+  value: unknown,
+): value is Schemas["ProposalAllocationRead"] {
+  return (
+    record(value) &&
+    id(value.proposal_id) &&
+    id(value.accepted_revision_id) &&
+    id(value.company_id) &&
+    id(value.portfolio_id) &&
+    id(value.valuation_listing_id) &&
+    time(value.checked_at) &&
+    dateOnly(value.market_session) &&
+    typeof value.reason === "string" &&
+    value.reason.trim().length > 0 &&
+    decimal(value.current_weight) &&
+    decimal(value.target_weight) &&
+    decimal(value.gap) &&
+    (value.pace === null ||
+      (executionPaces.includes(value.pace as never) &&
+        value.current_weight !== null &&
+        value.target_weight !== null &&
+        value.gap !== null))
   );
 }

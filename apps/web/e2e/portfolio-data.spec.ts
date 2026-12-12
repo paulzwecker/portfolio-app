@@ -1121,12 +1121,15 @@ test("Booking replay stays separate from live publication", async ({
             revision_number: 2,
             title: "Quarterly filing",
             url: "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.html",
-            outcome: "Awaiting assessment",
+            outcome: "INSUFFICIENT_EVIDENCE",
+            reviewed_revision_id: revision,
+            reopen_trigger: "Check annual results and the revenue bridge.",
+            reopen_on: "2027-03-01",
             period: "2026-09-30",
             published_at: "2026-11-03",
             rationale: null,
             passage: null,
-            comparison: null,
+            comparison: "Room nights exceeded guidance by 1.7 pp.",
             proposal_id: null,
             decision_note: null,
             reviewed_at: null,
@@ -1150,6 +1153,20 @@ test("Booking replay stays separate from live publication", async ({
     /q2-26bkngearningsrelease/,
   );
   await expect(card.getByRole("button")).toHaveCount(0);
+  const recorded = page.getByRole("region", { name: "Recorded review" });
+  await expect(recorded).toContainText("INSUFFICIENT EVIDENCE");
+  await recorded.getByRole("link", { name: "Open assessment" }).click();
+  await expect(page).toHaveURL(/#assessment-recorded$/);
+  const assessment = page.locator("#assessment-recorded");
+  await expect(assessment).toContainText(
+    "Room nights exceeded guidance by 1.7 pp.",
+  );
+  await expect(
+    assessment.getByRole("link", { name: "Quarterly filing" }),
+  ).toHaveAttribute("href", /0001075531-26-000045-index.html$/);
+  await expect(assessment).toContainText(
+    "Review again · Check annual results and the revenue bridge. · 2027-03-01",
+  );
   const scenario = page.getByRole("region", {
     name: "Current model sensitivity",
   });
@@ -1185,6 +1202,7 @@ test("Booking replay stays separate from live publication", async ({
   });
   await page.reload();
   await expect(card).toContainText("Correction detected");
+  await expect(recorded).toHaveCount(0);
   await expect(card).not.toContainText("+1.7 pp");
   expect(
     await page.evaluate(
@@ -1450,6 +1468,8 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
         preview_fingerprint: "b".repeat(64),
         previewed_at: iso,
       };
+      let allocationReads = 0;
+      let fresh = true;
       let decisionCount = 0;
       const note = "Calendar effect reviewed.";
       const finalProposal = {
@@ -1464,6 +1484,31 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
         "**/api/research/model-revision-proposals/**",
         (route) => {
           const req = route.request();
+          if (req.url().endsWith("/allocation")) {
+            expect(req.method()).toBe("GET");
+            expect(outcome).toBe("ACCEPTED");
+            expect(decisionCount).toBe(1);
+            allocationReads++;
+
+            return route.fulfill({
+              json: {
+                proposal_id: assessment,
+                portfolio_id: portfolioId,
+                accepted_revision_id: nextRevision,
+                company_id: companyId,
+                valuation_listing_id: listing,
+                checked_at: iso,
+                market_session: "2026-10-15",
+                current_weight: fresh ? "0.04" : null,
+                target_weight: "0.05",
+                gap: fresh ? "0.01" : null,
+                pace: fresh ? "NORMAL_BUILD" : null,
+                reason: fresh
+                  ? "Below the accepted target."
+                  : "Waiting for verified closing prices and required FX.",
+              },
+            });
+          }
           if (req.method() === "GET")
             return route.fulfill({
               json: decisionCount
@@ -1531,7 +1576,11 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
         outcome === "REJECTED" ? "Confirm rejection" : "Confirm acceptance",
       );
       if (outcome === "CONFLICT") {
-        await expect(page.getByRole("alert")).toContainText("advanced");
+        await expect(
+          page
+            .getByRole("alert")
+            .filter({ hasText: "The accepted model advanced." }),
+        ).toBeVisible();
         await expect(accept).toBeDisabled();
       } else {
         await expect(
@@ -1554,6 +1603,29 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
         path: testInfo.outputPath("decision.png"),
         fullPage: true,
       });
+      const allocation = page.getByRole("region", { name: "Allocation check" });
+      if (outcome === "ACCEPTED") {
+        await expect(allocation).toContainText("Build at normal pace");
+        await expect(allocation).toContainText("+1 pp");
+        await expect(allocation.getByRole("link")).toHaveAttribute(
+          "href",
+          "/portfolio?portfolio=" + portfolioId + "#decision-execution",
+        );
+        await allocation.screenshot({
+          path: testInfo.outputPath("allocation.png"),
+        });
+        fresh = false;
+        await click("Check again");
+        await expect(allocation).toContainText(
+          "Waiting for verified closing prices",
+        );
+        await expect(allocation).not.toContainText("Build at normal pace");
+        await expect(allocation).not.toContainText("+1 pp");
+        expect(decisionCount).toBe(1);
+      } else {
+        await expect(allocation).toHaveCount(0);
+        expect(allocationReads).toBe(0);
+      }
       await click("← Back to workspace");
       await expect(
         page.getByRole("button", { name: "Open decision" }),

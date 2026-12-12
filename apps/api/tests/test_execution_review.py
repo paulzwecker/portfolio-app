@@ -19,6 +19,7 @@ from portfolio_api.execution_review import (
     ExecutionEvidence,
     ExecutionReviewRead,
     ExecutionReviewRow,
+    allocation_for_proposal,
     allowed_paces,
     priority_companies,
     urgency_for,
@@ -249,6 +250,59 @@ def _holdings_and_close(engine: Engine, at: datetime) -> tuple[UUID, UUID, UUID,
         return portfolio.id, issuer, holdings.id, fx_run.id
 
 
+def _confirm_fx(postgres_engine: Engine, holdings_id: UUID, fx_run_id: UUID, at: datetime) -> None:
+    with Session(postgres_engine) as db:
+        holdings = db.get_one(m.HoldingSnapshot, holdings_id)
+        assert (
+            record_close_inputs(
+                db,
+                {"domains": [{"domain": "FX", "status": "COMPLETE", "run_id": str(fx_run_id)}]},
+                holdings,
+                100,
+                "FX",
+                at,
+                at,
+            )
+            == "READY"
+        )
+
+
+@pytest.mark.integration
+def test_allocation_requires_verified_close_and_matching_revision(postgres_engine: Engine) -> None:
+    at = datetime.now(UTC)
+    portfolio_id, issuer_id, holdings_id, fx_run_id = _holdings_and_close(postgres_engine, at)
+    with Session(postgres_engine) as db:
+        model = db.scalars(
+            select(m.FinancialModel).where(m.FinancialModel.company_id == issuer_id)
+        ).one()
+        proposal = m.AgentModelRevisionProposal(
+            id=uuid4(),
+            status="ACCEPTED",
+            company_id=issuer_id,
+            model_id=model.id,
+            valuation_listing_id=model.valuation_listing_id,
+            accepted_revision_id=model.current_revision_id,
+        )
+        blocked = allocation_for_proposal(db, portfolio_id, proposal)
+        assert blocked.pace is None and blocked.current_weight is None and blocked.gap is None
+        assert "verified closing prices and required FX" in blocked.reason
+
+    _confirm_fx(postgres_engine, holdings_id, fx_run_id, at)
+    with Session(postgres_engine) as db:
+        result = allocation_for_proposal(db, portfolio_id, proposal)
+        assert result.pace == m.ExecutionPace.NORMAL_TRIM
+        assert result.current_weight == Decimal(".35")
+        assert result.target_weight == Decimal(".05")
+        assert result.gap == Decimal("-.30")
+        proposal.valuation_listing_id = uuid4()
+        mismatch = allocation_for_proposal(db, portfolio_id, proposal)
+        assert mismatch.pace is None and "different model or valuation listing" in mismatch.reason
+        proposal.valuation_listing_id = result.valuation_listing_id
+        proposal.accepted_revision_id = uuid4()
+        stale = allocation_for_proposal(db, portfolio_id, proposal)
+        assert stale.pace is None and "newer model revision" in stale.reason
+
+
 @pytest.mark.integration
 def test_execution_pipeline_waits_for_fx_and_reruns_only_on_new_inputs(
     postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch
@@ -307,20 +361,7 @@ def test_execution_pipeline_waits_for_fx_and_reruns_only_on_new_inputs(
         assert "verified closing prices and required FX" in blocked.result.blocker
         assert not calls and not blocked.result.priority_company_ids
 
-        with Session(postgres_engine) as db:
-            holdings = db.get_one(m.HoldingSnapshot, holdings_id)
-            assert (
-                record_close_inputs(
-                    db,
-                    {"domains": [{"domain": "FX", "status": "COMPLETE", "run_id": str(fx_run_id)}]},
-                    holdings,
-                    100,
-                    "FX",
-                    at,
-                    at,
-                )
-                == "READY"
-            )
+        _confirm_fx(postgres_engine, holdings_id, fx_run_id, at)
         assert client.get(path).json()["state"] == "OUTDATED"
         process_execution_review(postgres_engine, settings)
         current = ExecutionReviewRead.model_validate(client.get(path).json())

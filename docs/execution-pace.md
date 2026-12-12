@@ -1,5 +1,20 @@
 # Execution Pace
 
+## After a model decision
+
+Opening an accepted workspace proposal calls
+`GET /v1/model-revision-proposals/{proposal_id}/allocation` with the reviewer
+identity. The server derives the portfolio from the original workspace turn.
+It checks the current portfolio and verified close, then computes the baseline
+pace for the issuer using the same rules as **Allocation → Execution**.
+The accepted revision must still be active and match the calculator's revision
+and valuation listing. A blocker replaces an unavailable recommendation.
+
+**Check again** refreshes this read independently of the saved decision.
+Opening the receipt does not change holdings or targets, enroll the portfolio
+or request an agent review. **Open execution** links to the portfolio where
+the investor can inspect the date and state of the separate agent review.
+
 ## Portfolio execution reviews
 
 **Allocation → Execution** shows the calculator's pace alongside a dated agent
