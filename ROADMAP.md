@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 12. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 im Betrieb offen**
+**Stand 12. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -41,6 +41,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 - [x] **2.6 Entscheidung absichern.** Annahme, Ablehnung, wiederholte Übermittlung und zwischenzeitlich geänderte Ausgangsrevision testen. Nur die gültige Freigabe erzeugt genau eine neue Revision. Konflikte erfordern eine aktualisierte Vorschau.
 - [x] **2.7 Portfolio einordnen.** Nach einer Freigabe die [Allokationsprüfung](docs/execution-pace.md) mit aktuellen Daten auslösen. Empfehlung oder konkreten Hinderungsgrund anzeigen. Zielgewicht und Bestand bleiben unverändert.
 - [ ] **2.8 Durchlauf belegen.** Auf Desktop und Mobilgeräten den Weg von der Meldung bis zum nächsten Prüftermin nachvollziehen. Historische Wiederholung und echten Betrieb getrennt protokollieren. Für den Betriebsnachweis eine reguläre Entscheidung des Investors verwenden.
+
+**Stand 2.8.** [Lokaler Durchlauf und Produktionsabgleich](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) sind dokumentiert. Die Q3-Beurteilung gehört zur aktiven Revision. Eine Entscheidung des Investors im Workspace fehlt noch. Die nächste reguläre Prüfung auf beiden Geräten nachvollziehen. Keine Modelländerung zu Testzwecken.
 
 **Abnahme:** Der Investor kann ohne Shell, Datenbankeingriff oder manuelle Dateiübergabe prüfen, diskutieren und entscheiden. Vom Ergebnis führt ein nachvollziehbarer Weg zurück zum Bericht. Eine begründete Beibehaltung ist ein gültiger Abschluss.
 
@@ -85,6 +87,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 12.12.2026 | [Gemeinsame Modellprüfung 2.5](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) · Rückfragen, Zellverlauf, Entwurf und Vorschlag lokal mit PostgreSQL und im Browser geprüft.                                                                                   | Migration und Live-Agent noch offen. Nächster Schritt 2.6 mit Freigabe und Konfliktprüfung.                                                                                  |
 | 12.12.2026 | [Modellentscheidung 2.6](docs/operations-booking-check.md#26--modellentscheidung-absichern) · Parallele Übermittlung, Ablehnung, Vorschau und Konflikte lokal mit PostgreSQL geprüft.                                                                                         | Produktivabnahme offen. Als Nächstes 2.7 mit Allokationsprüfung.                                                                                                             |
 | 12.12.2026 | [Allokationsprüfung 2.7](docs/operations-booking-check.md#27--allokation-nach-freigabe) · Rechner, Sperrgründe und unveränderte Bestände lokal geprüft. Historische Wiedervorlage auf Desktop und Mobilgeräten mit Testdaten geprüft.                                         | 2.8 bleibt für den Betriebsnachweis mit einer regulären Entscheidung offen.                                                                                                  |
+| 12.12.2026 | [Wiedervorlage 2.8](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) · Beibehaltung vom Bericht bis zum erneuten Öffnen mit lokaler API und PostgreSQL geprüft.                                                                                          | Produktivdaten lesend abgeglichen. Der Betriebsnachweis bleibt offen, bis eine echte Entscheidung und ihr Ergebnis in der App bestätigt sind.                                |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

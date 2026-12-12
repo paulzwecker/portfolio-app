@@ -8,11 +8,22 @@ const optional = (v: unknown) => v === null || typeof v === "string";
 const numeric = (v: unknown) =>
   v === null ||
   (typeof v === "string" && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(v));
-const count = (v: unknown) =>
+const count = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 function row(v: unknown): v is Row {
   return (
     record(v) &&
+    (v.retention == null ||
+      (record(v.retention) &&
+        typeof v.assessment_id === "string" &&
+        typeof v.current_revision_id === "string" &&
+        v.retention.revision_id === v.current_revision_id &&
+        count(v.retention.version) &&
+        v.retention.version > 0 &&
+        typeof v.retention.recorded_at === "string" &&
+        Number.isFinite(Date.parse(v.retention.recorded_at)) &&
+        typeof v.retention.reasoning === "string" &&
+        typeof v.retention.next_check === "string")) &&
     ["listing_id", "listing", "company", "title", "outcome"].every(
       (k) => typeof v[k] === "string",
     ) &&

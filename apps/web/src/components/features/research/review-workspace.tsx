@@ -287,9 +287,13 @@ function WorkspaceEditor({
           Historical evidence · Current model scenario
         </p>
       )}
-      {latest?.action === "retain" && (
-        <p role="status">Unchanged assumptions recorded · v{latest.version}</p>
-      )}
+      {latest?.action === "retain" &&
+        latest.revision_id === revision_id &&
+        !data.blocked && (
+          <p role="status">
+            Unchanged assumptions recorded · v{latest.version}
+          </p>
+        )}
       {data.blocked && (
         <p role="alert">Evidence needs review. History is read-only.</p>
       )}
