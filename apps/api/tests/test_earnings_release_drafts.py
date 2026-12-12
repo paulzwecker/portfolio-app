@@ -2,7 +2,7 @@ import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +18,6 @@ from portfolio_api.domain import models as m
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain import services
 from portfolio_api.earnings_release_agent import Analysis
-from portfolio_api.holding_earnings_publication import BatchInput, review_batch
 from portfolio_api.main import create_app
 from portfolio_api.settings import Settings
 
@@ -38,6 +37,7 @@ def test_sec_discovery_checks_listing_and_distinguishes_amendments(
     assert len(source.announcements("NASDAQ:BKNG", "test", baseline_reviewed=False)) == 2
     filings = source.announcements("NASDAQ:BKNG", "test", baseline_reviewed=True)
     assert [x.accession for x in filings] == ["0001075531-26-000045"]
+    assert filings[0].amendment
     data["exchanges"] = ["NYSE"]
     with pytest.raises(ValueError, match="identity"):
         source.announcements("NASDAQ:BKNG", "test", baseline_reviewed=True)
@@ -143,9 +143,51 @@ def test_new_filing_review_and_replay(postgres_engine: Engine, decision: str) ->
             (draft,) = review.pending(db, portfolio)
             assert db.get_one(m.FinancialModel, mid).current_revision_id == revision
             assert not db.scalars(select(m.AgentModelRevisionProposal)).all()
-            preview = review_batch(
-                db, portfolio, BatchInput(snapshot_id=snapshot, assessments=[draft.assessment])
-            )
+            assert draft.conclusion == decision and not draft.amendment
+            preview = review.preview_draft(db, portfolio, draft.id, snapshot)
+            assert preview.uncertainty == result.uncertainty
+            assert preview.digest == review.preview_draft(db, portfolio, draft.id, snapshot).digest
+            assert preview.items[0].passage == result.passage
+            if decision == "CHANGE":
+                change = preview.impact
+                assert (
+                    change
+                    and change.accepted == Decimal("0.08")
+                    and change.replacement == Decimal("0.21")
+                )
+                assert change.before.weighted < change.after.weighted
+                assert change.before.base < change.after.base
+                assert (
+                    change.before.bear == change.after.bear
+                    and change.before.bull == change.after.bull
+                )
+                assert change.before.irr is None and change.after.irr is None
+                assert (
+                    review.sensitivity(
+                        db,
+                        portfolio,
+                        listing,
+                        review.SensitivityRequest(
+                            snapshot_id=snapshot, revision_id=revision, growth_percent=Decimal("21")
+                        ),
+                    )
+                    == change
+                )
+                with pytest.raises(services.DomainError, match="changed"):
+                    review.sensitivity(
+                        db,
+                        portfolio,
+                        listing,
+                        review.SensitivityRequest(
+                            snapshot_id=snapshot, revision_id=uuid4(), growth_percent=Decimal("21")
+                        ),
+                    )
+            else:
+                assert preview.impact is None
+            assert not db.scalars(select(m.AgentModelRevisionProposal)).all()
+            assert db.get_one(m.FinancialModel, mid).current_revision_id == revision
+            with pytest.raises(services.DomainError, match="changed"):
+                review.publish_draft(db, portfolio, draft.id, snapshot, "a" * 64)
             receipt = review.publish_draft(db, portfolio, draft.id, snapshot, preview.digest)
         with Session(postgres_engine) as db, db.begin():
             assert (
@@ -198,3 +240,77 @@ def test_agent_validates_quoted_evidence_and_period(bad_quote: bool, future_peri
     )
     with pytest.raises(ValueError, match="cash-basis"):
         Analysis.model_validate(content)
+
+
+def test_amendment_keeps_original_and_matches_only_the_same_period_and_basis() -> None:
+    listing, revision = uuid4(), uuid4()
+
+    def entry(number: int, amended: bool, end: str = "2026-09-30") -> m.EarningsReleaseDraft:
+        return m.EarningsReleaseDraft(
+            id=uuid4(),
+            listing_id=listing,
+            base_revision_id=revision,
+            accession=f"0001075531-26-{number:06d}",
+            assessment=dict(
+                listing="NASDAQ:BKNG",
+                revision_number=2,
+                source_reference="https://www.sec.gov/Archives/test",
+                earnings_review=dict(period_end=end, conclusion="RETAIN"),
+                evidence=[
+                    dict(
+                        source_name="Earnings",
+                        source_url="https://www.sec.gov/Archives/test",
+                        published_at="2026-11-03",
+                        note="8-K/A" if amended else "8-K",
+                    )
+                ],
+            ),
+        )
+
+    original = entry(1, False)
+    amended = entry(2, True)
+    prior = entry(3, False, "2026-06-30")
+    other = entry(4, True)
+    other.base_revision_id = uuid4()
+    rows = {r.id: r for r in review.describe([original, amended, prior, other])}
+    assert rows[original.id].superseded_by == amended.accession
+    assert rows[amended.id].amendment and rows[amended.id].superseded_by is None
+    assert rows[prior.id].superseded_by is None
+    amended.publication_id = uuid4()
+    assert review.describe([original, amended])[0].superseded_by == amended.accession
+
+
+@pytest.mark.parametrize(
+    ("passage", "conclusion"),
+    [
+        ("Room nights increased 12% in the third quarter.", "INSUFFICIENT_EVIDENCE"),
+        ("Full-year revenue growth is expected to reach 12%.", "CHANGE"),
+    ],
+)
+def test_booking_volume_cannot_be_applied_as_annual_revenue(passage: str, conclusion: str) -> None:
+    from io import BytesIO
+
+    content = dict(
+        driver="revenue_growth",
+        conclusion="CHANGE",
+        period="Q3",
+        period_end="2026-09-30",
+        comparable_period="Next fiscal year",
+        passage=passage,
+        rationale="Synthetic revenue assessment.",
+        uncertainty="Check cancellations.",
+        replacement="0.12",
+    )
+    envelope = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(content)}}]}
+    with patch.object(release_agent, "build_opener") as opener:
+        opener.return_value.open.return_value = BytesIO(json.dumps(envelope).encode())
+        result = release_agent.assess(
+            Settings(earnings_agent_model="fixture", earnings_agent_api_key="fixture"),
+            "NASDAQ:BKNG",
+            passage,
+            {"revenue_growth": "0.08"},
+            "Prior research",
+            date(2026, 11, 3),
+        )
+    assert result.conclusion == conclusion
+    assert (result.replacement is None) == (conclusion == "INSUFFICIENT_EVIDENCE")

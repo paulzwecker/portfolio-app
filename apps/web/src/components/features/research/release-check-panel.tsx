@@ -83,19 +83,29 @@ export function ReleaseCheckPanel({
           The selected earnings draft is no longer pending.
         </p>
       )}
-      {visibleDrafts?.map((draft) => (
-        <EarningsPublicationForm
-          key={draft.id}
-          portfolio={portfolio}
-          snapshot={snapshot}
-          draft={draft}
-          initiallyOpen={draft.id === focusDraftId}
-          refresh={() => {
-            drafts.retry();
-            refresh();
-          }}
-        />
-      ))}
+      {visibleDrafts?.map((draft) =>
+        draft.superseded_by ? (
+          <p
+            key={draft.id}
+            className="break-words text-sm text-muted-foreground"
+          >
+            {draft.listing} · {draft.accession} superseded by{" "}
+            {draft.superseded_by}
+          </p>
+        ) : (
+          <EarningsPublicationForm
+            key={draft.id}
+            portfolio={portfolio}
+            snapshot={snapshot}
+            draft={draft}
+            initiallyOpen={draft.id === focusDraftId}
+            refresh={() => {
+              drafts.retry();
+              refresh();
+            }}
+          />
+        ),
+      )}
     </section>
   );
 }

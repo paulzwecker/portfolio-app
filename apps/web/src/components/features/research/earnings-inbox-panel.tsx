@@ -1,5 +1,6 @@
 "use client";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
+import { GrowthSensitivity } from "./valuation-comparison";
 import { ReleaseCheckPanel } from "./release-check-panel";
 import { EarningsPublicationForm } from "./earnings-publication-form";
 import Link from "next/link";
@@ -35,9 +36,16 @@ export function EarningsInboxPanel({
     Boolean(id),
   );
   const earningsPage = useListPage(
-    (inbox.data?.rows ?? []).filter(
-      (row) => row.url && (!focusListing || row.listing_id === focusListing),
-    ),
+    (inbox.data?.rows ?? [])
+      .filter(
+        (row) => row.url && (!focusListing || row.listing_id === focusListing),
+      )
+      .sort((a, b) =>
+        focusListing
+          ? Number(!!b.historical_booking_review) -
+            Number(!!a.historical_booking_review)
+          : 0,
+      ),
     id + ":" + (focusListing ?? ""),
     4,
   );
@@ -53,6 +61,12 @@ export function EarningsInboxPanel({
             r.company_id === replay.company_id && r.listing_id === focusListing,
         )
       : undefined;
+  const prior = data?.rows.find(
+    (r) =>
+      r.listing_id === focusListing &&
+      r.historical_booking_review &&
+      r.assessment_id,
+  );
   return (
     <section
       id="earnings-inbox"
@@ -99,6 +113,40 @@ export function EarningsInboxPanel({
           {replay && holding && !focusDraft && (
             <BookingComparison replay={replay} listing={holding.listing_id} />
           )}
+          {prior && !focusDraft && replay?.state === "REVIEW" && (
+            <section
+              aria-label="Recorded review"
+              className="space-y-2 rounded-xl border bg-card p-4 text-sm"
+            >
+              <strong>
+                Recorded review · {prior.outcome.replaceAll("_", " ")}
+              </strong>
+              <p>{prior.comparison}</p>
+              {prior.reviewed_revision_id &&
+                prior.reviewed_revision_id !== prior.current_revision_id && (
+                  <p>Earlier model revision · Recheck before use</p>
+                )}
+              <p>{prior.reopen_trigger}</p>
+              <a
+                className="underline"
+                href={"#assessment-" + prior.assessment_id}
+              >
+                Open assessment →
+              </a>
+            </section>
+          )}
+          {holding?.current_revision_id &&
+            !focusDraft &&
+            replay?.state === "REVIEW" && (
+              <GrowthSensitivity
+                key={holding.current_revision_id + data.snapshot_id}
+                snapshot={data.snapshot_id}
+                revision={holding.current_revision_id}
+                number={holding.proposal_id ? null : holding.revision_number}
+                portfolio={id}
+                listing={holding.listing_id}
+              />
+            )}
           {focusListing && (
             <p className="flex flex-wrap gap-2 text-sm text-muted-foreground">
               {data.rows.find((row) => row.listing_id === focusListing)
@@ -128,7 +176,12 @@ export function EarningsInboxPanel({
           )}
           {!focusDraft &&
             earningsPage.items.map((r, i) => (
-              <Card key={[r.listing_id, r.url, r.proposal_id, i].join("/")}>
+              <Card
+                id={
+                  r.assessment_id ? "assessment-" + r.assessment_id : undefined
+                }
+                key={[r.listing_id, r.url, r.proposal_id, i].join("/")}
+              >
                 <CardContent className="space-y-3 p-4 sm:p-5">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h3 className="font-semibold">{r.company}</h3>
@@ -339,9 +392,9 @@ function BookingComparison({
               : "Review demand durability · Did holiday timing or cancellations shift bookings between quarters?"}
           </p>
           <p className="text-muted-foreground">
-            Volume can lift base-case revenue growth if rates and take rate
-            hold. Check Q4 guidance of 1–3% before extrapolating. No pre-release
-            DCF attached.
+            Earlier bookings can shift volume across quarters without changing
+            annual stays. Check cancellations, room rates, take rate and Q4
+            guidance of 1–3% before revising annual revenue.
           </p>
         </>
       )}

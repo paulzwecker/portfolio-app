@@ -35,6 +35,11 @@ function row(v: unknown): v is Row {
     ) &&
     (v.comparison_price_date === undefined ||
       optional(v.comparison_price_date)) &&
+    ["current_revision_id", "reviewed_revision_id", "assessment_id"].every(
+      (k) => v[k] === undefined || optional(v[k]),
+    ) &&
+    (v.historical_booking_review === undefined ||
+      typeof v.historical_booking_review === "boolean") &&
     optional(v.company_id) &&
     typeof v.crosses_hurdle === "boolean" &&
     (v.revision_number === null || count(v.revision_number))
@@ -116,10 +121,55 @@ export function isReleaseDrafts(
         typeof r.listing === "string" &&
         typeof r.accession === "string" &&
         typeof r.revision === "number" &&
+        (r.amendment === undefined || typeof r.amendment === "boolean") &&
+        (r.superseded_by === undefined || optional(r.superseded_by)) &&
+        (r.conclusion === undefined ||
+          ["CHANGE", "RETAIN", "INSUFFICIENT_EVIDENCE"].includes(
+            String(r.conclusion),
+          )) &&
         record(r.assessment) &&
         typeof r.source_url === "string" &&
         r.source_url.startsWith("https://www.sec.gov/Archives/") &&
         numeric(r.replacement),
     )
+  );
+}
+
+export type ReleaseImpact = components["schemas"]["ReleaseImpact"];
+export type DraftPreview = components["schemas"]["DraftPreview"];
+export function isReleaseImpact(v: unknown): v is ReleaseImpact {
+  const values = (x: unknown) =>
+    record(x) &&
+    ["bear", "base", "bull", "weighted"].every(
+      (k) => x[k] != null && numeric(x[k]),
+    ) &&
+    numeric(x.irr);
+  return (
+    record(v) &&
+    typeof v.currency === "string" &&
+    /^[A-Z]{3}$/.test(v.currency) &&
+    ["revision_id", "return_label", "price_status"].every(
+      (k) => typeof v[k] === "string",
+    ) &&
+    optional(v.price_date) &&
+    optional(v.price_id) &&
+    v.accepted != null &&
+    numeric(v.accepted) &&
+    v.replacement != null &&
+    numeric(v.replacement) &&
+    values(v.before) &&
+    values(v.after)
+  );
+}
+export function isDraftPreview(v: unknown): v is DraftPreview {
+  return (
+    record(v) &&
+    typeof v.draft_id === "string" &&
+    typeof v.uncertainty === "string" &&
+    (v.impact === null || isReleaseImpact(v.impact)) &&
+    isEarningsBatch(v) &&
+    "impact" in v &&
+    v.items.length === 1 &&
+    (v.items[0].conclusion === "CHANGE") === (v.impact !== null)
   );
 }

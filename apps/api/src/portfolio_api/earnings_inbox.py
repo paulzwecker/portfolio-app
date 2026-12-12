@@ -28,13 +28,17 @@ from portfolio_api.domain.models import (
     SourceDocument,
 )
 from portfolio_api.domain.services import DomainError
-from portfolio_api.earnings_release_source import ISSUERS
+from portfolio_api.earnings_release_source import BASELINE_SOURCES, ISSUERS
 
 DOCUMENT_TYPES = ("10-K", "10-Q", "20-F", "ANNUAL_REPORT", "EARNINGS_RELEASE")
 HURDLE = Decimal("0.15")
 
 
 class Review(s.Contract):
+    assessment_id: UUID | None = None
+    reviewed_revision_id: UUID | None = None
+    current_revision_id: UUID | None = None
+    historical_booking_review: bool = False
     listing_id: UUID
     company_id: UUID | None
     listing: str
@@ -261,6 +265,7 @@ def earnings_inbox(
             company=company.name if company else listing.ticker,
             revision_number=revision.revision_number if revision else None,
             model_id=revision.model_id if revision else None,
+            current_revision_id=revision.id if revision else None,
             release_check_available=revision is not None
             and revision.model_type == "UFCF_DCF_10Y_FADE"
             and f"{listing.venue}:{listing.ticker}" in ISSUERS,
@@ -323,6 +328,16 @@ def earnings_inbox(
             row.passage = evidence.excerpt
             row.rationale = packet.rationale
             if assessment:
+                row.assessment_id = packet.id
+                row.reviewed_revision_id = assessment.base_revision_id
+                row.reopen_trigger = packet.uncertainty
+                row.historical_booking_review = bool(
+                    inbox.booking_replay
+                    and inbox.booking_replay.company_id == company.id
+                    and assessment.period_end == date(2026, 9, 30)
+                    and assessment.driver == "revenue_growth"
+                    and url == BASELINE_SOURCES["NASDAQ:BKNG"]
+                )
                 row.period = assessment.period
                 row.outcome = assessment.conclusion
                 row.comparison = (

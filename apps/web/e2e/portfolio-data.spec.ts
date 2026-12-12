@@ -902,6 +902,87 @@ test("Booking replay stays separate from live publication", async ({
   const company = overview.companies[0];
   const listing = company.positions[0].listing_id;
   const issuer = company.company.id;
+  const revision = "10000000-0000-4000-8000-000000000022";
+  const draftId = "10000000-0000-4000-8000-000000000033";
+  const source = "https://www.sec.gov/Archives/test";
+  const impact = {
+    accepted: "0.08",
+    replacement: "0.1",
+    revision_id: revision,
+    currency: "USD",
+    price_id: null,
+    price_date: null,
+    price_status: "STALE",
+    return_label: "Enterprise IRR",
+    before: {
+      bear: "70",
+      base: "100",
+      bull: "130",
+      weighted: "100",
+      irr: null,
+    },
+    after: { bear: "70", base: "110", bull: "130", weighted: "105", irr: null },
+  };
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/drafts",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: draftId,
+            listing: "NASDAQ:BKNG",
+            revision: 2,
+            source_url: source,
+            accession: "0001075531-26-000099",
+            assessment: {},
+            replacement: "0.1",
+            conclusion: "CHANGE",
+            amendment: true,
+          },
+        ],
+      }),
+  );
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/drafts/*/preview",
+    (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        snapshot_id: overview.snapshot!.id,
+      });
+      return route.fulfill({
+        json: {
+          draft_id: draftId,
+          digest: "a".repeat(64),
+          uncertainty: "Check annual guidance.",
+          items: [
+            {
+              listing: "NASDAQ:BKNG",
+              revision: 2,
+              conclusion: "CHANGE",
+              driver: "revenue_growth",
+              accepted_value: "8%",
+              comparable_period: "Annual",
+              rationale: "Comparable annual figures",
+              source,
+              passage: "Synthetic annual outlook.",
+            },
+          ],
+          revision_ids: [],
+          impact,
+        },
+      });
+    },
+  );
+  await page.route(
+    "**/api/research/portfolios/*/earnings-inbox/sensitivity/*",
+    (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        snapshot_id: overview.snapshot!.id,
+        revision_id: revision,
+        growth_percent: "10.0",
+      });
+      return route.fulfill({ json: impact });
+    },
+  );
   const replay = {
     company_id: issuer,
     report_id: "0001075531-26-000045",
@@ -926,6 +1007,9 @@ test("Booking replay stays separate from live publication", async ({
             company_id: issuer,
             listing_id: listing,
             company: "Booking Holdings",
+            current_revision_id: revision,
+            assessment_id: "recorded",
+            historical_booking_review: true,
             listing: "NASDAQ:BKNG",
             revision_number: 2,
             title: "Quarterly filing",
@@ -959,6 +1043,25 @@ test("Booking replay stays separate from live publication", async ({
     /q2-26bkngearningsrelease/,
   );
   await expect(card.getByRole("button")).toHaveCount(0);
+  const scenario = page.getByRole("region", {
+    name: "Current model sensitivity",
+  });
+  await scenario.getByRole("textbox").fill("10,0");
+  await scenario.getByRole("button", { name: "Calculate" }).click();
+  await expect(scenario).toContainText("$105");
+  await expect(scenario).toContainText("No comparable return");
+  await scenario.getByRole("textbox").fill("9");
+  await expect(scenario).not.toContainText("$105");
+  await page.getByRole("button", { name: /BKNG.*Correction/ }).click();
+  const dialog = page.getByRole("dialog", { name: /BKNG.*Correction/ });
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog).toContainText("Check annual guidance.");
+  await expect(dialog).toContainText("8% → 10%");
+  await expect(dialog).toContainText("$105");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press("Escape");
   await expect(page.locator("#earnings-inbox details")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Publish earnings assessments" })

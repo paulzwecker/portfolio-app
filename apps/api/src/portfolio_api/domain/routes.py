@@ -519,6 +519,28 @@ def check_issuer_release(
         ) from error
 
 
+@router.post("/portfolios/{portfolio_id}/earnings-inbox/sensitivity/{listing_id}")
+def preview_earnings_sensitivity(
+    portfolio_id: UUID,
+    listing_id: UUID,
+    value: release_review.SensitivityRequest,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> release_review.ReleaseImpact:
+    return release_review.sensitivity(db, portfolio_id, listing_id, value)
+
+
+@router.post("/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/preview")
+def preview_release_draft(
+    portfolio_id: UUID,
+    draft_id: UUID,
+    value: release_review.DraftPreviewRequest,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> release_review.DraftPreview:
+    return release_review.preview_draft(db, portfolio_id, draft_id, value.snapshot_id)
+
+
 @router.post("/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/publish")
 def publish_release_draft(
     portfolio_id: UUID,

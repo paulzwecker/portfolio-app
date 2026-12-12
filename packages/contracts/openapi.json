@@ -10502,10 +10502,24 @@
             "title": "Accession",
             "type": "string"
           },
+          "amendment": {
+            "default": false,
+            "title": "Amendment",
+            "type": "boolean"
+          },
           "assessment": {
             "additionalProperties": true,
             "title": "Assessment",
             "type": "object"
+          },
+          "conclusion": {
+            "enum": [
+              "CHANGE",
+              "RETAIN",
+              "INSUFFICIENT_EVIDENCE"
+            ],
+            "title": "Conclusion",
+            "type": "string"
           },
           "id": {
             "format": "uuid",
@@ -10535,9 +10549,21 @@
           "source_url": {
             "title": "Source Url",
             "type": "string"
+          },
+          "superseded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By"
           }
         },
         "required": [
+          "conclusion",
           "id",
           "listing",
           "revision",
@@ -10568,6 +10594,74 @@
           "digest"
         ],
         "title": "DraftDecision",
+        "type": "object"
+      },
+      "DraftPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "draft_id": {
+            "format": "uuid",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "revision_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Revision Ids",
+            "type": "array"
+          },
+          "uncertainty": {
+            "title": "Uncertainty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "items",
+          "revision_ids",
+          "draft_id",
+          "impact",
+          "uncertainty"
+        ],
+        "title": "DraftPreview",
+        "type": "object"
+      },
+      "DraftPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id"
+        ],
+        "title": "DraftPreviewRequest",
         "type": "object"
       },
       "DriverField": {
@@ -37584,6 +37678,82 @@
         "title": "RecurringOperationsStatusRead",
         "type": "object"
       },
+      "ReleaseImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accepted",
+            "type": "string"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ReleaseValues"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ReleaseValues"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Id"
+          },
+          "price_status": {
+            "title": "Price Status",
+            "type": "string"
+          },
+          "replacement": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Replacement",
+            "type": "string"
+          },
+          "return_label": {
+            "title": "Return Label",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "revision_id",
+          "before",
+          "after",
+          "currency",
+          "replacement",
+          "price_id",
+          "price_date",
+          "price_status",
+          "return_label"
+        ],
+        "title": "ReleaseImpact",
+        "type": "object"
+      },
       "ReleaseRead": {
         "additionalProperties": false,
         "properties": {
@@ -37618,6 +37788,52 @@
           "title"
         ],
         "title": "ReleaseRead",
+        "type": "object"
+      },
+      "ReleaseValues": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Base",
+            "type": "string"
+          },
+          "bear": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Bear",
+            "type": "string"
+          },
+          "bull": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Bull",
+            "type": "string"
+          },
+          "irr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr"
+          },
+          "weighted": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Weighted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bear",
+          "base",
+          "bull",
+          "weighted",
+          "irr"
+        ],
+        "title": "ReleaseValues",
         "type": "object"
       },
       "ReportedFundamentalCoverageRead": {
@@ -42635,6 +42851,18 @@
       "Review": {
         "additionalProperties": false,
         "properties": {
+          "assessment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessment Id"
+          },
           "company": {
             "title": "Company",
             "type": "string"
@@ -42679,6 +42907,18 @@
             "title": "Crosses Hurdle",
             "type": "boolean"
           },
+          "current_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Revision Id"
+          },
           "decision_note": {
             "anyOf": [
               {
@@ -42689,6 +42929,11 @@
               }
             ],
             "title": "Decision Note"
+          },
+          "historical_booking_review": {
+            "default": false,
+            "title": "Historical Booking Review",
+            "type": "boolean"
           },
           "impact_bps": {
             "anyOf": [
@@ -42870,6 +43115,18 @@
               }
             ],
             "title": "Reviewed At"
+          },
+          "reviewed_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Revision Id"
           },
           "revision_number": {
             "anyOf": [
@@ -44894,6 +45151,42 @@
           "is_demo"
         ],
         "title": "SecurityRead",
+        "type": "object"
+      },
+      "SensitivityRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "growth_percent": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": -99.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,6}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Growth Percent"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "revision_id",
+          "growth_percent"
+        ],
+        "title": "SensitivityRequest",
         "type": "object"
       },
       "ShadowBenchmark": {
@@ -56948,6 +57241,79 @@
         ]
       }
     },
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/preview": {
+      "post": {
+        "operationId": "preview_release_draft_v1_portfolios__portfolio_id__earnings_inbox_drafts__draft_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Release Draft",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/portfolios/{portfolio_id}/earnings-inbox/drafts/{draft_id}/publish": {
       "post": {
         "operationId": "publish_release_draft_v1_portfolios__portfolio_id__earnings_inbox_drafts__draft_id__publish_post",
@@ -57144,6 +57510,79 @@
           }
         },
         "summary": "Publish Earnings Batch",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/earnings-inbox/sensitivity/{listing_id}": {
+      "post": {
+        "operationId": "preview_earnings_sensitivity_v1_portfolios__portfolio_id__earnings_inbox_sensitivity__listing_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensitivityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImpact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Earnings Sensitivity",
         "tags": [
           "Portfolio research"
         ]

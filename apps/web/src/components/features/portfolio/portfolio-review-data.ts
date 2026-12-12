@@ -361,6 +361,7 @@ export function portfolioReviewItems({
   }
 
   for (const draft of drafts ?? []) {
+    if (draft.superseded_by) continue;
     const row = heldEarnings.find((entry) => entry.listing === draft.listing);
     const matches = holdings.filter(
       (holding) => `${holding.venue}:${holding.ticker}` === draft.listing,
@@ -379,7 +380,9 @@ export function portfolioReviewItems({
       kind: "Earnings",
       companyId: holding.companyId,
       subject: holding.companyName + " · " + draft.listing,
-      title: "Earnings assessment draft",
+      title: draft.amendment
+        ? "Corrected earnings release"
+        : "Earnings assessment draft",
       status: "Draft ready",
       date: textValue(evidence?.published_at),
       summary: textValue(assessment?.narrative),
