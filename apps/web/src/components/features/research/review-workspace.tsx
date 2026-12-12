@@ -9,6 +9,7 @@ import {
   type Workspace,
   isReviewWorkspace,
 } from "@/lib/earnings-inbox";
+import { ModelRevisionProposalReview } from "../modeling/model-revision-proposal-review";
 import { ValuationComparison } from "./valuation-comparison";
 
 type Props = {
@@ -51,7 +52,39 @@ function ratio(value: string) {
   );
 }
 
-export function ReviewWorkspace({ portfolio, row, close }: Props) {
+type Decision = { proposalId: string; version: number; revisionId: string };
+
+export function ReviewWorkspace(props: Props) {
+  const [decision, openDecision] = useState<Decision>();
+  const { row, portfolio } = props;
+  if (decision && row.company_id && row.model_id && row.assessment_id)
+    return (
+      <div className="space-y-3">
+        <h2 className="text-center font-semibold">
+          {row.company} · {row.period ?? row.title}
+        </h2>
+        <ModelRevisionProposalReview
+          companyId={row.company_id}
+          modelId={row.model_id}
+          listingId={row.listing_id}
+          workspace={{
+            ...decision,
+            assessmentId: row.assessment_id,
+            portfolioId: portfolio,
+            back: () => openDecision(undefined),
+          }}
+        />
+      </div>
+    );
+  return <WorkspaceLoader {...props} openDecision={openDecision} />;
+}
+
+function WorkspaceLoader({
+  portfolio,
+  row,
+  close,
+  openDecision,
+}: Props & { openDecision: (d: Decision) => void }) {
   const path =
     "portfolios/" +
     portfolio +
@@ -70,6 +103,8 @@ export function ReviewWorkspace({ portfolio, row, close }: Props) {
     );
   return (
     <WorkspaceEditor
+      key={data.revision_id + ":" + data.history.at(-1)?.version}
+      openDecision={openDecision}
       initial={data}
       row={row}
       close={close}
@@ -81,12 +116,14 @@ export function ReviewWorkspace({ portfolio, row, close }: Props) {
 
 function WorkspaceEditor({
   initial,
+  openDecision,
   row,
   close,
   reload,
   path,
 }: {
   initial: Workspace;
+  openDecision: (d: Decision) => void;
   row: Props["row"];
   close: () => void;
   reload: () => void;
@@ -270,12 +307,27 @@ function WorkspaceEditor({
         </p>
       )}
       {latest?.proposal_id && (
-        <a
-          className="block rounded-md bg-muted p-3 underline"
-          href={link + latest.proposal_id + "#model-proposals-title"}
-        >
-          Proposal ready · Open separate review ↗
-        </a>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3">
+          <span>
+            Proposal v{latest.version} ·{" "}
+            {latest.revision_id === revision_id
+              ? "Review and decision"
+              : "Previous model revision"}
+          </span>
+          <Button
+            size="sm"
+            disabled={!!busy || editing}
+            onClick={() =>
+              openDecision({
+                proposalId: latest.proposal_id!,
+                version: latest.version,
+                revisionId: latest.revision_id,
+              })
+            }
+          >
+            Open decision
+          </Button>
+        </div>
       )}
       <nav
         aria-label="Workspace views"
