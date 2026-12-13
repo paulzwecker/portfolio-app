@@ -1266,18 +1266,19 @@ async function openWorkspace(page: Page) {
     }),
   );
   const accepted: Record<string, string> = {};
+  const drivers = {
+    revenue_growth: ["0.08", "0.082", "0.079", "0.074", "0.069"],
+    ebit_margin: ["0.31", "0.312", "0.317", "0.32", "0.32"],
+    tax_rate: ["0.22"],
+    capex_to_revenue: ["0.024"],
+    da_to_revenue: ["0.02"],
+    nwc_to_revenue: ["-0.01"],
+    discount_rate: ["0.10"],
+  };
   for (const scenario of ["BASE", "BEAR", "BULL"])
-    for (const d of [
-      "revenue_growth",
-      "ebit_margin",
-      "tax_rate",
-      "capex_to_revenue",
-      "da_to_revenue",
-      "nwc_to_revenue",
-      "discount_rate",
-    ])
+    for (const [d, values] of Object.entries(drivers))
       for (let i = 1; i <= 5; i++)
-        accepted[scenario + "." + d + "." + i] = "0.08";
+        accepted[scenario + "." + d + "." + i] = values[i - 1] ?? values[0];
   const before = {
     bear: "70",
     base: "100",
@@ -1318,6 +1319,14 @@ async function openWorkspace(page: Page) {
             next_check: cmd.note.next_check,
           };
         }
+        if (cmd.action === "undo") {
+          delete draft[key];
+          impact.after.weighted = "100";
+        }
+        if (cmd.action === "redo") {
+          draft[key] = "0.095";
+          impact.after.weighted = "105";
+        }
         if (cmd.action === "suggest") {
           expect(cmd.focus).toEqual([key]);
           draft[key] = "0.095";
@@ -1331,7 +1340,11 @@ async function openWorkspace(page: Page) {
           version: history.length + 1,
           revision_id: revision,
           revision_number: 2,
-          created_at: iso,
+          created_at: "2026-11-18T12:00:00Z",
+          view:
+            cmd.message === "Show bull margins"
+              ? { driver: "ebit_margin", scenario: "BULL" }
+              : null,
           action: cmd.action,
           message: cmd.message,
           focus: cmd.focus ?? [],
@@ -1361,6 +1374,24 @@ async function openWorkspace(page: Page) {
           accepted,
           draft,
           impact,
+          context: {
+            driver: "revenue_growth",
+            rationale: "Scale supports operating leverage as room nights grow.",
+            scenarios: {
+              BASE: "Steady demand",
+              BEAR: "Slower travel",
+              BULL: "Higher conversion",
+            },
+            conditions: ["Watch cancellation rates"],
+            annual: ["0.112", "0.097", "0.104", "0.09"].map(
+              (revenue_growth, i) => ({
+                period_end: 2022 + i + "-12-31",
+                ratios: { revenue_growth },
+              }),
+            ),
+          },
+          can_undo: key in draft,
+          can_redo: actions.at(-1) === "undo",
           agent_available: true,
           blocked: false,
           history,
@@ -1699,10 +1730,11 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
 test("Research hub links to the shared workspace, history and scoped calendars", async ({
   page,
 }, info) => {
-  const { overview, writes, assessment, revision, listing } =
+  await page.emulateMedia({ colorScheme: "dark" });
+  const { click, overview, writes, assessment, revision, listing } =
     await openWorkspace(page);
   const companies = [
-    ["Booking Holdings", "BKNG", "revenue_growth", "0.085", "03"],
+    ["Booking Holdings", "BKNG", "revenue_growth", "0.08", "03"],
     ["Microsoft", "MSFT", "capex_to_revenue", "0.21", "07"],
     ["Amazon", "AMZN", "ebit_margin", "0.112", "12"],
     ["Mastercard", "MA", "revenue_growth", "0.124", "17"],
@@ -1711,6 +1743,9 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   const items = companies.map(([company, ticker, driver, value], i) => ({
     driver,
     value,
+    recorded_at: "2026-11-" + (18 - i * 2) + "T09:00:00Z",
+    replacement: i === 0 ? "0.095" : null,
+    draft: {},
     version: i === 0 ? 2 : i === 1 ? 1 : 0,
     updated_at: i < 2 ? iso : null,
     report: {
@@ -1851,8 +1886,106 @@ test("Research hub links to the shared workspace, history and scoped calendars",
     path: info.outputPath("research.png"),
     animations: "disabled",
   });
+  await click("Preview Booking Holdings");
+  await expect(page.getByText("8% → 9.5%")).toBeVisible();
+  const mobile = info.project.name === "mobile";
+  if (mobile) await page.evaluate(() => window.scrollTo(0, 350));
+  await page.screenshot({
+    path: info.outputPath("preview.png"),
+    scale: "css",
+
+    animations: "disabled",
+  });
+  await click("Preview Booking Holdings");
+  await expect(page.getByText("8% → 9.5%")).toHaveCount(0);
+  if (info.project.name === "desktop") {
+    await click("Sort by Added");
+    await expect(
+      page
+        .getByRole("table", { name: "Open assumptions" })
+        .getByRole("row")
+        .nth(1),
+    ).toContainText("Alphabet");
+    await click("Sort by Added");
+  }
+  await page.getByLabel("Filter proposals").fill("BKNG");
+  await expect(page.getByLabel("Preview Microsoft")).toHaveCount(0);
+  await page.getByLabel("Filter proposals").fill("");
   await review.click();
   await expect(page.getByRole("button", { name: "Ask agent" })).toBeVisible();
+  if (mobile) await click("Assumptions");
+  await click("Reasoning");
+  await expect(page.getByText("Watch cancellation rates")).toBeVisible();
+  await click("Reasoning");
+  await click("EBIT margin");
+  await expect(page.getByText(/BASE · EBIT margin · Y1 · 31%/)).toBeVisible();
+  await click("BASE · Sales growth · Y1");
+  await click("Discuss selection (1)");
+  await page
+    .getByLabel("Question")
+    .fill("What if volume holds? Raise growth for the first year.");
+  await click("Adjust selected (1)");
+  await expect(page.getByText(/Draft v1/)).toBeVisible();
+  if (mobile) {
+    await page.screenshot({
+      path: info.outputPath("chat.png"),
+      scale: "css",
+      animations: "disabled",
+    });
+    await click("Assumptions");
+  }
+  await expect(page.getByLabel("2024 · Reported 10.4%")).toBeVisible();
+  await expect(page.getByLabel("Y1 · Accepted 8% · Draft 9.5%")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  const viewport = page.viewportSize()!;
+  if (mobile) {
+    await expect(
+      page.getByRole("button", { name: "BASE · Sales growth · Y5" }),
+    ).toBeInViewport({ ratio: 0.98 });
+    // Capture the complete narrow layout without the fixed dock covering rows.
+    await page.setViewportSize({ ...viewport, height: 1100 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  await page.screenshot({
+    path: info.outputPath("workspace.png"),
+    scale: "css",
+    animations: "disabled",
+  });
+  if (mobile) await page.setViewportSize(viewport);
+  else {
+    await click("Reasoning");
+    await page.screenshot({
+      path: info.outputPath("reasoning.png"),
+      animations: "disabled",
+    });
+    await click("Reasoning");
+  }
+  await click("Undo");
+  await expect(page.getByText(/Draft v2/)).toBeVisible();
+  await click("Redo");
+  await expect(page.getByText(/Draft v3/)).toBeVisible();
+  if (mobile) await click("Discussion");
+  else {
+    const bar = page.getByRole("separator", { name: "Discussion width" });
+    await bar.press("ArrowRight");
+    await expect(bar).toHaveAttribute("aria-valuenow", "37");
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + 8, box.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 75, box.y + 24, { steps: 5 });
+    await page.mouse.up();
+    await expect(bar).not.toHaveAttribute("aria-valuenow", "37");
+  }
+  await page.getByLabel("Question").fill("Show bull margins");
+  await click("Ask agent");
+  await expect(page.getByText(/Draft v4/)).toBeVisible();
+  if (mobile) await click("Assumptions");
+  await expect(page.getByText(/BULL · EBIT margin · Y1 · 31%/)).toBeVisible();
+  await click("← Back");
   await page.getByRole("link", { name: "Change Feed" }).click();
   await expect(
     page.getByText("Could seasonality explain the increase?"),

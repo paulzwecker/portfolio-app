@@ -1,11 +1,17 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, FileText, MessagesSquare, Sparkles } from "lucide-react";
+import {
+  ChevronRight,
+  ArrowUpRight,
+  FileText,
+  MessagesSquare,
+  Sparkles,
+} from "lucide-react";
 import { useResearch } from "@/hooks/use-research";
 import { isPortfolios } from "@/lib/domain-contracts";
-import { dateTime, formatPercent } from "@/lib/display";
+import { marketDate, dateTime, formatPercent } from "@/lib/display";
 import {
   isQueue,
   isHistory,
@@ -13,7 +19,11 @@ import {
   type Queue,
   type History,
 } from "@/lib/research-hub";
-import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "../portfolio/portfolio-table";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
 import { ReviewWorkspace } from "./review-workspace";
 
@@ -163,6 +173,11 @@ function ProposalList({
     "portfolios/" + portfolio + "/assumption-reviews",
     isQueue,
   );
+  const controls = usePortfolioTable(
+    "research.proposals",
+    columns.map((c) => c.id),
+    "date",
+  );
   const [selected, select] = useState<string>();
   if (!queue.data) return <PendingOrError {...queue} />;
   const items = queue.data.items;
@@ -194,153 +209,299 @@ function ProposalList({
         }
       />
     );
-  const current =
-    items.find((i) => i.report.assessment_id === selected) ?? items[0];
-  const r = current.report;
   return (
-    <section aria-label="Assumption reviews" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-label="Assumption reviews" className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
           Open assumptions{" "}
           <span className="ml-1 rounded-full bg-primary/10 px-2 py-1 text-sm text-primary">
             {items.length}
           </span>
         </h2>
-        <span className="text-sm text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {items.filter((i) => i.version).length} started ·{" "}
           {items.filter((i) => !i.version).length} new
         </span>
       </div>
-      <ResponsiveDataTable
-        caption="Open assumptions"
+      <PortfolioTable
+        controls={controls}
         rows={items}
-        getRowKey={(i) => i.report.assessment_id!}
-        columns={[
-          {
-            id: "company",
-            header: "Company",
-            className: "w-[23%]",
-            render: (i) => (
-              <button
-                aria-pressed={i === current}
-                className="flex items-center gap-3 text-left hover:text-primary"
-                onClick={() => select(i.report.assessment_id!)}
-              >
-                <span
-                  className={
-                    "grid size-9 shrink-0 place-items-center rounded-lg text-xs font-semibold " +
-                    (i === current
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground")
-                  }
-                >
-                  {i.report.listing.split(":").at(-1)?.slice(0, 2)}
-                </span>
-                <span className="font-semibold">
-                  {i.report.company}
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {i.report.listing}
-                  </span>
-                </span>
-              </button>
-            ),
-          },
-          {
-            id: "metric",
-            header: "Assumption",
-            render: (i) => driverLabel(i.driver),
-          },
-          {
-            id: "value",
-            header: "Base · Year 1",
-            render: (i) => (
-              <strong className="tabular-nums">
-                {formatPercent(i.value, 2)}
-              </strong>
-            ),
-          },
-          {
-            id: "source",
-            header: "Report",
-            render: (i) => i.report.period ?? i.report.title,
-          },
-          {
-            id: "status",
-            header: "Status",
-            render: (i) => (
-              <span
-                className={
-                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium " +
-                  (i.report.proposal_id
-                    ? "bg-positive/10 text-positive"
-                    : i.version
-                      ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                      : "bg-muted text-muted-foreground")
-                }
-              >
-                <span className="size-1.5 rounded-full bg-current" />
-                {status(i)}
-              </span>
-            ),
-          },
-          {
-            id: "open",
-            header: "Workspace",
-            render: (i) => (
-              <Link
-                aria-label={"Review " + i.report.company}
-                href={href(portfolio, i.report.assessment_id)}
-                className={
-                  i === current
-                    ? openClass
-                    : "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-medium hover:bg-muted"
-                }
-              >
-                {i.version ? "Resume" : "Review"}
-                <ArrowUpRight size={14} />
-              </Link>
-            ),
-          },
+        columns={columns}
+        pinned="company"
+        trailing="Workspace"
+        groups={[["Review", undefined]]}
+        searchLabel="Filter proposals"
+        searchValues={(i) => [
+          i.report.listing,
+          ...columns.map((c) => c.read(i)),
         ]}
-      />
-      <div className="grid gap-5 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
-        <div className="space-y-2">
-          <h3 className="flex items-center gap-2 font-semibold text-primary">
-            <Sparkles size={16} />
-            {r.company} · {driverLabel(current.driver)}
-          </h3>
-          <p className="line-clamp-3 leading-relaxed">
-            {r.rationale ?? r.comparison}
-          </p>
-          {current.version > 0 && (
+        tableLabel="Open assumptions"
+        paginationLabel="proposals"
+        mobileSummary
+        empty="No open reviews"
+        noMatches="No proposals match your filters."
+        renderRow={(i, displayed, compact) => {
+          const r = i.report,
+            id = r.assessment_id!,
+            expanded = selected === id;
+          const toggle = () => select(expanded ? undefined : id);
+          const open = (
             <Link
-              href={href(portfolio, r.assessment_id, true)}
-              className="inline-flex items-center gap-1 text-xs text-primary"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={"Review " + r.company}
+              href={href(portfolio, id)}
+              className={
+                expanded
+                  ? openClass
+                  : "inline-flex items-center gap-1 rounded-lg border px-3 py-2 font-medium hover:bg-muted"
+              }
             >
-              <MessagesSquare size={14} /> Discussion history
+              {i.version ? "Resume" : "Review"}
+              <ArrowUpRight size={14} />
             </Link>
-          )}
-        </div>
-        <div className="space-y-2 md:border-l md:pl-5">
-          <a
-            href={r.url ?? undefined}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 font-medium hover:underline"
-          >
-            <FileText size={16} />
-            {r.title}
-            <ArrowUpRight size={14} />
-          </a>
-          <blockquote className="line-clamp-3 leading-relaxed text-muted-foreground">
-            “{r.passage}”
-          </blockquote>
-        </div>
-      </div>
+          );
+          return (
+            <Fragment key={id}>
+              <tr
+                className={
+                  "cursor-pointer text-sm " +
+                  (expanded ? "bg-primary/5" : "hover:bg-muted/50")
+                }
+                onClick={toggle}
+              >
+                {displayed.map((c) => (
+                  <td
+                    key={c.id}
+                    className={
+                      "border-b px-3 py-3 tabular-nums " +
+                      (c.id === "company"
+                        ? "sticky left-0 bg-card"
+                        : c.align === "left"
+                          ? "text-left"
+                          : "text-right")
+                    }
+                  >
+                    {c.id === "company" ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            aria-expanded={expanded}
+                            aria-label={"Preview " + r.company}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggle();
+                            }}
+                            className="flex items-center gap-2 text-left"
+                          >
+                            <ChevronRight
+                              className={
+                                "size-4 shrink-0 text-primary transition-transform " +
+                                (expanded ? "rotate-90" : "")
+                              }
+                            />
+                            <span className="font-semibold">
+                              {r.company}
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                {r.listing}
+                              </span>
+                            </span>
+                          </button>
+                          {compact && open}
+                        </div>
+                        {compact && (
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <strong>
+                              {driverLabel(i.driver)} ·{" "}
+                              {formatPercent(i.value, 2)}
+                            </strong>
+                            <span>{r.period}</span>
+                            <span className="text-muted-foreground">
+                              {marketDate(i.recorded_at)}
+                            </span>
+                            <Status item={i} />
+                          </div>
+                        )}
+                      </>
+                    ) : c.id === "value" ? (
+                      <strong>{formatPercent(i.value, 2)}</strong>
+                    ) : c.id === "date" ? (
+                      <time
+                        dateTime={i.recorded_at}
+                        title={dateTime(i.recorded_at)}
+                        className="whitespace-nowrap"
+                      >
+                        {marketDate(i.recorded_at)}
+                      </time>
+                    ) : c.id === "status" ? (
+                      <Status item={i} />
+                    ) : (
+                      c.read(i)
+                    )}
+                  </td>
+                ))}
+                {!compact && (
+                  <td className="border-b px-3 py-3 text-right">{open}</td>
+                )}
+              </tr>
+              {expanded && (
+                <tr>
+                  <td
+                    className="border-b bg-primary/5 p-4"
+                    colSpan={displayed.length + Number(!compact)}
+                  >
+                    <Preview item={i} portfolio={portfolio} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          );
+        }}
+      />
     </section>
   );
 }
 
+const columns: TableColumn<Item>[] = [
+  {
+    id: "company",
+    label: "Company",
+    kind: "text",
+    read: (i) => i.report.company,
+  },
+  {
+    id: "date",
+    label: "Added",
+    kind: "date",
+    read: (i) => i.recorded_at.slice(0, 10),
+    sortValue: (i) => i.recorded_at,
+    title: "When the assessment was recorded (UTC)",
+    align: "left",
+  },
+  {
+    id: "metric",
+    label: "Assumption",
+    kind: "category",
+    read: (i) => driverLabel(i.driver),
+    align: "left",
+  },
+  {
+    id: "value",
+    label: "Base · Y1",
+    kind: "number",
+    unit: "%",
+    read: (i) => i.value,
+  },
+  {
+    id: "source",
+    label: "Report",
+    kind: "category",
+    read: (i) => i.report.period ?? i.report.title,
+    align: "left",
+  },
+  {
+    id: "status",
+    label: "Status",
+    kind: "category",
+    read: status,
+    align: "left",
+  },
+];
+function Status({ item }: { item: Item }) {
+  return (
+    <span
+      className={
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium " +
+        (item.version
+          ? "bg-primary/10 text-primary"
+          : "bg-muted text-muted-foreground")
+      }
+    >
+      <span className="size-1.5 rounded-full bg-current" />
+      {status(item)}
+    </span>
+  );
+}
+
+function Preview({ item: i, portfolio }: { item: Item; portfolio: string }) {
+  const r = i.report;
+  const changes = Object.entries(i.draft);
+  const title = "mb-2 text-xs font-semibold text-muted-foreground";
+  return (
+    <div className="space-y-3 text-sm leading-relaxed wrap-anywhere">
+      <div className="grid gap-4 md:grid-cols-[1fr_1.7fr_1.2fr]">
+        <div>
+          <h3 className={title}>Current model · r{r.revision_number}</h3>
+          <strong>{driverLabel(i.driver)}</strong>
+          <p className="text-xl font-semibold tabular-nums">
+            {formatPercent(i.value, 3)}
+          </p>
+          <span className="text-xs text-muted-foreground">Base · Year 1</span>
+        </div>
+        <div>
+          <h3 className={title}>Reported · {r.period}</h3>
+          <blockquote>“{r.passage}”</blockquote>
+          <a
+            href={r.url ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <FileText size={13} />
+            {r.title} · {r.published_at} ↗
+          </a>
+        </div>
+        <div>
+          <h3 className={title}>Agent proposal</h3>
+          <strong className="text-primary">
+            {i.replacement !== null
+              ? formatPercent(i.value, 3) +
+                " → " +
+                formatPercent(i.replacement, 3)
+              : r.outcome === "RETAIN"
+                ? "Keep current assumption"
+                : r.outcome === "INSUFFICIENT_EVIDENCE"
+                  ? "More evidence needed"
+                  : "No numeric adjustment recorded"}
+          </strong>
+          {changes.length > 0 && (
+            <div className="mt-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Working draft
+              </span>
+              {changes.map(([key, v]) => {
+                const [s, d, y] = key.split(".");
+                return (
+                  <p key={key}>
+                    {s} · {driverLabel(d)} · Y{y}{" "}
+                    <strong>{formatPercent(v, 3)}</strong>
+                  </p>
+                );
+              })}
+            </div>
+          )}
+          {r.reopen_trigger && (
+            <p className="mt-1 text-xs">{r.reopen_trigger}</p>
+          )}
+        </div>
+      </div>
+      {r.rationale && (
+        <p className="whitespace-pre-line border-t pt-3">
+          <strong>Assessment · </strong>
+          {r.rationale}
+        </p>
+      )}
+      {i.version > 0 && (
+        <Link
+          href={href(portfolio, r.assessment_id, true)}
+          className="inline-flex items-center gap-1 text-xs text-primary"
+        >
+          <MessagesSquare size={14} />
+          Discussion history
+        </Link>
+      )}
+    </div>
+  );
+}
 function outcome(t: Thread) {
   const step = t.steps.findLast((s) => s.action !== "ask");
   return (

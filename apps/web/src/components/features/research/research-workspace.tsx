@@ -105,6 +105,15 @@ export function ResearchWorkspace({
     riskProposals.retry();
   };
 
+  if (initialView === "queue" && assessmentId && !showQueue)
+    return (
+      <ReviewHub
+        key={assessmentId}
+        portfolioId={portfolioId}
+        assessmentId={assessmentId}
+        history={false}
+      />
+    );
   return (
     <div className="space-y-6">
       <PageHeader

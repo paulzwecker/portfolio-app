@@ -18,6 +18,7 @@ from portfolio_api.domain.services import DomainError
 from portfolio_api.earnings_inbox import Review, earnings_inbox
 from portfolio_api.earnings_release_review import ModelImpact, compare_inputs
 from portfolio_api.model_revision_proposals import _inputs_read, submit_model_revision_proposal
+from portfolio_api.review_context import ReviewContext, review_context
 from portfolio_api.settings import Settings
 
 DRIVERS = (
@@ -30,7 +31,9 @@ DRIVERS = (
     "discount_rate",
 )
 Cell = Annotated[str, Field(max_length=45)]
-Action = Literal["ask", "suggest", "edit", "restore", "undo_agent", "reset", "propose", "retain"]
+Action = Literal[
+    "ask", "suggest", "edit", "restore", "undo", "redo", "undo_agent", "reset", "propose", "retain"
+]
 
 
 class ReviewNote(s.Contract):
@@ -40,12 +43,27 @@ class ReviewNote(s.Contract):
     next_check: str = Field(min_length=3, max_length=600)
 
 
+class ReviewView(s.Contract):
+    scenario: Literal["BEAR", "BASE", "BULL"]
+    driver: Literal[
+        "revenue_growth",
+        "ebit_margin",
+        "tax_rate",
+        "da_to_revenue",
+        "capex_to_revenue",
+        "nwc_to_revenue",
+        "discount_rate",
+    ]
+
+
 class ReviewAnswer(ReviewNote):
+    view: ReviewView | None = None
     quote: str = Field(min_length=8, max_length=1500)
     changes: dict[Cell, s.ModelNumber] = Field(max_length=15)
 
 
 class ReviewCommand(s.Contract):
+    view: ReviewView | None = None
     revision_id: UUID
     version: int = Field(ge=0)
     action: Action
@@ -58,6 +76,7 @@ class ReviewCommand(s.Contract):
 
 
 class ReviewTurn(s.Contract):
+    view: ReviewView | None = None
     version: int
     revision_id: UUID
     revision_number: int
@@ -75,6 +94,9 @@ class ReviewTurn(s.Contract):
 
 
 class ReviewWorkspace(s.Contract):
+    context: ReviewContext
+    can_undo: bool
+    can_redo: bool
     portfolio_id: UUID
     assessment_id: UUID
     revision_id: UUID
@@ -117,6 +139,7 @@ def discuss(
     accepted: dict[str, Decimal],
     history: list[ReviewTurn],
     replay: object,
+    review: ReviewContext,
 ) -> ReviewAnswer:
     system = (
         "You are a model reviewer. Answer the investor's question in their language. "
@@ -129,10 +152,16 @@ def discuss(
         "Historical replay is dated evidence. Do not treat it as a new release. "
         "Use decimal strings for changes (0.08 means 8%). Only change editable keys when "
         "the investor requests a defensible hypothetical scenario. Otherwise return {} for "
-        "changes. Discuss the focus cells and use the latest draft over older messages."
+        "changes. Discuss the focus cells and use the latest draft over older messages. "
+        "The investor sees current_view. Return view only when asked to show another chart "
+        "or scenario. A view change never grants permission to edit. Model context contains "
+        "accepted reasoning and recent annual ratios derived from reports. These are current "
+        "context, not evidence known at release. Never infer missing years or ratios."
     )
     context = dict(
         schema=ReviewAnswer.model_json_schema(),
+        current_view=cmd.view.model_dump() if cmd.view else None,
+        model_context=review.model_dump(mode="json"),
         listing=row.listing,
         period=row.period,
         source=row.url,
@@ -163,6 +192,21 @@ def discuss(
     return answer
 
 
+def checkpoints(history: list[ReviewTurn]) -> tuple[list[dict[str, Decimal]], int]:
+    """Rebuild the cursor for this model only. Every move is itself an immutable turn."""
+    states: list[dict[str, Decimal]] = [{}]
+    cursor = 0
+    for turn in history:
+        if turn.action == "undo":
+            cursor -= 1
+        elif turn.action == "redo":
+            cursor += 1
+        elif turn.changes:
+            cursor += 1
+            states[cursor:] = [turn.draft]
+    return states, cursor
+
+
 def revise(
     cmd: ReviewCommand,
     accepted: dict[str, Decimal],
@@ -170,6 +214,12 @@ def revise(
     answer: ReviewAnswer | None,
 ) -> dict[str, Decimal]:
     draft = history[-1].draft.copy() if history else {}
+    if cmd.action in {"undo", "redo"}:
+        states, cursor = checkpoints(history)
+        target = cursor + (-1 if cmd.action == "undo" else 1)
+        if not 0 <= target < len(states):
+            raise DomainError("No matching change in this revision.", 409)
+        return states[target].copy()
     if cmd.action == "reset":
         return {}
     if cmd.action == "restore":
@@ -256,6 +306,7 @@ def workspace(
     if not isinstance(inputs, s.DcfCalculationInput) or revision != row.current_revision_id:
         raise DomainError("Reopen the current model.", 409)
     accepted = grid(inputs)
+    context = review_context(db, model, assessment)
     table = m.ModelReviewTurn
     scope = select(table).where(table.portfolio_id == portfolio, table.assessment_id == assessment)
     history = [
@@ -287,6 +338,7 @@ def workspace(
                 accepted,
                 active,
                 replay.model_dump(mode="json") if replay else None,
+                context,
             )
         draft = revise(cmd, accepted, active, answer)
         if draft == old and not answer and not cmd.note:
@@ -318,13 +370,14 @@ def workspace(
         changes = {k: v for k, v in (accepted | draft).items() if v != current[k]}
         turn = ReviewTurn(
             version=version + 1,
+            view=answer.view if answer else None,
             revision_id=revision,
             revision_number=model.current_revision.revision_number,
             created_at=datetime.now(UTC),
             action=cmd.action,
             message=cmd.message,
             focus=cmd.focus,
-            note=ReviewNote.model_validate(answer.model_dump(exclude={"changes", "quote"}))
+            note=ReviewNote.model_validate(answer.model_dump(exclude={"changes", "quote", "view"}))
             if answer
             else cmd.note,
             quote=answer.quote if answer else None,
@@ -367,7 +420,12 @@ def workspace(
         )
         db.flush()
         history.append(turn)
+        active.append(turn)
+    states, cursor = checkpoints(active)
     return ReviewWorkspace(
+        context=context,
+        can_undo=cursor > 0,
+        can_redo=cursor < len(states) - 1,
         portfolio_id=portfolio,
         assessment_id=assessment,
         revision_id=revision,

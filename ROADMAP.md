@@ -31,7 +31,9 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 ## 2 · P0 · Booking vom Bericht bis zur Entscheidung
 
-**PC-Review · 13.12.2026** [Agent Proposals und Kalender](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. 18 Browserprüfungen auf Desktop und Mobilgeräten, 30 gezielte Backend-Tests und 882 Web-Tests bestanden. Nächster Schritt ist die gemeinsame Designprüfung am Entwurf. Die produktive Abnahme bleibt offen.
+**Workspace · 13.12.2026** [Interaktive Modellprüfung](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. Belegvorschau, Diskussion, Modellbegründung, Chart und schrittweise Änderungen sind gemeinsam prüfbar. Als Nächstes folgt die Designprüfung auf Desktop und Handy.
+
+**PC-Review · 13.12.2026** [Agent Proposals und Kalender](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. 18 Browserprüfungen auf Desktop und Mobilgeräten, 30 gezielte Backend-Tests und 882 Web-Tests bestanden. Die erste Fassung wurde mit #140 gemergt. Die produktive Abnahme bleibt offen.
 
 **Voraussetzung:** Der Datenstand für Booking ist bekannt. Vor Beginn den offenen [Booking-Entwurf #45](https://github.com/paulzwecker/portfolio-app/pull/45) mit dem aktuellen Hauptzweig abgleichen. Die akzeptierte Revision 2 aus der Bestandsaufnahme vor Verwendung erneut prüfen.
 
@@ -90,6 +92,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 12.12.2026 | [Modellentscheidung 2.6](docs/operations-booking-check.md#26--modellentscheidung-absichern) · Parallele Übermittlung, Ablehnung, Vorschau und Konflikte lokal mit PostgreSQL geprüft.                                                                                         | Produktivabnahme offen. Als Nächstes 2.7 mit Allokationsprüfung.                                                                                                             |
 | 12.12.2026 | [Allokationsprüfung 2.7](docs/operations-booking-check.md#27--allokation-nach-freigabe) · Rechner, Sperrgründe und unveränderte Bestände lokal geprüft. Historische Wiedervorlage auf Desktop und Mobilgeräten mit Testdaten geprüft.                                         | 2.8 bleibt für den Betriebsnachweis mit einer regulären Entscheidung offen.                                                                                                  |
 | 12.12.2026 | [Wiedervorlage 2.8](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) · Beibehaltung vom Bericht bis zum erneuten Öffnen mit lokaler API und PostgreSQL geprüft.                                                                                          | Produktivdaten lesend abgeglichen. Der Betriebsnachweis bleibt offen, bis eine echte Entscheidung und ihr Ergebnis in der App bestätigt sind.                                |
+| 13.12.2026 | [Interaktive Modellprüfung 2.5–2.8](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) · Vorschau, Chat, Chart, Undo und Redo mit Testdaten geprüft. 14 Browserprüfungen, 882 Web-Tests und 26 gezielte Backend-Tests.                                            | Entwurf gemeinsam prüfen. Die echte Anlegerentscheidung für 2.8 bleibt offen.                                                                                                |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

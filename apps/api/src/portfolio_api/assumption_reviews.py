@@ -19,6 +19,9 @@ class AssumptionReview(s.Contract):
     value: s.FixedDecimal
     version: int
     updated_at: datetime | None
+    recorded_at: datetime
+    replacement: s.FixedDecimal | None
+    draft: dict[str, s.FixedDecimal]
 
 
 class AssumptionQueue(s.Contract):
@@ -101,15 +104,21 @@ def review_queue(db: Session, portfolio_id: UUID) -> AssumptionQueue:
         # A question alone neither changes the draft nor reopens a decision.
         if turn.record["action"] != "ask" or turn.assessment_id not in latest:
             latest[turn.assessment_id] = (turn, status)
-    for key, raw in db.execute(
-        select(m.ResearchRevision.id, m.ResearchRevision.earnings_review).where(
-            m.ResearchRevision.id.in_(rows)
+    for key, raw, recorded, replacement in db.execute(
+        select(
+            m.ResearchRevision.id,
+            m.ResearchRevision.earnings_review,
+            m.ResearchRevision.recorded_at,
+            d.replacement,
         )
+        .outerjoin(d, d.publication_id == m.ResearchRevision.id)
+        .where(m.ResearchRevision.id.in_(rows))
     ):
         report = rows[key]
         assumption = s.EarningsAssessment.model_validate(raw)
         version = 0
         updated = None
+        draft = {}
         if key in resolved and key not in latest:
             continue
         if key in latest:
@@ -119,6 +128,8 @@ def review_queue(db: Session, portfolio_id: UUID) -> AssumptionQueue:
             saved = ReviewTurn.model_validate(progress[key].record)
             version = saved.version
             updated = saved.created_at
+            if saved.revision_id == report.current_revision_id:
+                draft = saved.draft
             report.proposal_id = turn.proposal_id if status in ("PENDING", "READY") else None
         queue.items.append(
             AssumptionReview(
@@ -127,16 +138,12 @@ def review_queue(db: Session, portfolio_id: UUID) -> AssumptionQueue:
                 value=assumption.accepted_base_year_one,
                 version=version,
                 updated_at=updated,
+                recorded_at=recorded,
+                replacement=replacement,
+                draft=draft,
             )
         )
-    queue.items.sort(
-        key=lambda i: (
-            not i.version,
-            i.report.outcome == "RETAIN",
-            -(i.report.published_at.toordinal() if i.report.published_at else 0),
-            i.report.company,
-        )
-    )
+    queue.items.sort(key=lambda i: i.recorded_at, reverse=True)
     return queue
 
 

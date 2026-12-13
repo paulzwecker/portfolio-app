@@ -1129,9 +1129,32 @@
       "AssumptionReview": {
         "additionalProperties": false,
         "properties": {
+          "draft": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Draft",
+            "type": "object"
+          },
           "driver": {
             "title": "Driver",
             "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement"
           },
           "report": {
             "$ref": "#/components/schemas/Review"
@@ -1162,7 +1185,10 @@
           "driver",
           "value",
           "version",
-          "updated_at"
+          "updated_at",
+          "recorded_at",
+          "replacement",
+          "draft"
         ],
         "title": "AssumptionReview",
         "type": "object"
@@ -43635,6 +43661,8 @@
               "suggest",
               "edit",
               "restore",
+              "undo",
+              "redo",
               "undo_agent",
               "reset",
               "propose",
@@ -43721,6 +43749,16 @@
             "minimum": 0.0,
             "title": "Version",
             "type": "integer"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -43729,6 +43767,49 @@
           "action"
         ],
         "title": "ReviewCommand",
+        "type": "object"
+      },
+      "ReviewContext": {
+        "additionalProperties": false,
+        "properties": {
+          "annual": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewYear"
+            },
+            "title": "Annual",
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "driver": {
+            "title": "Driver",
+            "type": "string"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "scenarios": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Scenarios",
+            "type": "object"
+          }
+        },
+        "required": [
+          "driver",
+          "rationale",
+          "scenarios",
+          "conditions",
+          "annual"
+        ],
+        "title": "ReviewContext",
         "type": "object"
       },
       "ReviewHistory": {
@@ -44002,6 +44083,8 @@
               "suggest",
               "edit",
               "restore",
+              "undo",
+              "redo",
               "undo_agent",
               "reset",
               "propose",
@@ -44098,6 +44181,16 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -44127,6 +44220,39 @@
         ],
         "type": "string"
       },
+      "ReviewView": {
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "enum": [
+              "revenue_growth",
+              "ebit_margin",
+              "tax_rate",
+              "da_to_revenue",
+              "capex_to_revenue",
+              "nwc_to_revenue",
+              "discount_rate"
+            ],
+            "title": "Driver",
+            "type": "string"
+          },
+          "scenario": {
+            "enum": [
+              "BEAR",
+              "BASE",
+              "BULL"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "driver"
+        ],
+        "title": "ReviewView",
+        "type": "object"
+      },
       "ReviewWorkspace": {
         "additionalProperties": false,
         "properties": {
@@ -44150,6 +44276,17 @@
           "blocked": {
             "title": "Blocked",
             "type": "boolean"
+          },
+          "can_redo": {
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "title": "Can Undo",
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ReviewContext"
           },
           "draft": {
             "additionalProperties": {
@@ -44185,6 +44322,9 @@
           }
         },
         "required": [
+          "context",
+          "can_undo",
+          "can_redo",
           "portfolio_id",
           "assessment_id",
           "revision_id",
@@ -44197,6 +44337,29 @@
           "blocked"
         ],
         "title": "ReviewWorkspace",
+        "type": "object"
+      },
+      "ReviewYear": {
+        "additionalProperties": false,
+        "properties": {
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "ratios": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Ratios",
+            "type": "object"
+          }
+        },
+        "required": [
+          "period_end",
+          "ratios"
+        ],
+        "title": "ReviewYear",
         "type": "object"
       },
       "RevisionRead": {

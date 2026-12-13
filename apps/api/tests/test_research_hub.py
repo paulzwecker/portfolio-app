@@ -26,6 +26,7 @@ def test_active_reviews_and_read_only_history(postgres_engine: Engine) -> None:
     with Session(postgres_engine) as db, db.begin():
         (item,) = review_queue(db, portfolio).items
         assert item.report.assessment_id == assessment
+        assert item.replacement is None and not item.draft
         assert not review_history(db, portfolio).threads
         db.add(
             m.SourceDocument(
@@ -85,8 +86,120 @@ def test_active_reviews_and_read_only_history(postgres_engine: Engine) -> None:
 def test_release_proposal_without_discussion(postgres_engine: Engine) -> None:
     _, portfolio, assessment, _, _, _ = published_booking(postgres_engine, "CHANGE")
     with Session(postgres_engine) as db:
+        (item,) = review_queue(db, portfolio).items
+        assert item.value == Decimal("0.08") and item.replacement == Decimal("0.21")
+        assert item.draft == {}
         (thread,) = review_history(db, portfolio).threads
         assert thread.assessment_id == assessment
         (step,) = thread.steps
         assert step.proposal_id and step.action == "release_proposal"
         assert list(step.changes.values()) == [Decimal("0.21")]
+
+
+@pytest.mark.integration
+def test_chat_view_and_undo_across_reloads(postgres_engine: Engine) -> None:
+    import json
+    from unittest.mock import patch
+
+    from portfolio_api.domain.services import DomainError
+
+    settings, portfolio, assessment, _, base, passage = published_booking(
+        postgres_engine, "INSUFFICIENT_EVIDENCE"
+    )
+
+    def send(version: int, action: ws.Action, **data: object) -> ws.ReviewWorkspace:
+        with Session(postgres_engine) as db, db.begin():
+            cmd = ws.ReviewCommand.model_validate(
+                dict(version=version, action=action, revision_id=base, **data)
+            )
+            return ws.workspace(db, settings, portfolio, assessment, cmd)
+
+    key = "BASE.revenue_growth.1"
+    one = send(0, "edit", changes={key: "0.16"})
+    assert one.can_undo and not one.can_redo
+    view = {"driver": "ebit_margin", "scenario": "BEAR"}
+    reply = dict(
+        reasoning="Inspect the margin trend",
+        counterargument="Pricing",
+        falsifier="Costs fall",
+        next_check="Next quarter",
+        quote=passage,
+        changes={},
+        view=view,
+    )
+    with patch(
+        "portfolio_api.earnings_release_agent.complete", return_value=json.dumps(reply)
+    ) as chat:
+        result = send(
+            1,
+            "ask",
+            message="Show bear margins",
+            view={"scenario": "BASE", "driver": "revenue_growth"},
+        )
+        assert chat.call_args.args[2]["current_view"]["scenario"] == "BASE"
+        assert chat.call_args.args[2]["model_context"]["rationale"]
+        assert result.history[-1].view == ws.ReviewView.model_validate(view)
+        assert result.draft == one.draft
+    two = send(2, "edit", changes={key: "0.19"})
+    assert send(3, "undo").draft == one.draft
+    assert not send(4, "undo").draft
+    assert send(5, "redo").draft == one.draft
+    assert send(6, "redo").draft == two.draft
+    send(7, "undo")
+    assert not send(8, "edit", changes={key: "0.21"}).can_redo
+    with pytest.raises(DomainError, match="No matching"):
+        send(9, "redo")
+    with Session(postgres_engine) as db:
+        (item,) = review_queue(db, portfolio).items
+        assert item.draft == {key: Decimal("0.21")} and item.version == 9
+        assert item.updated_at and item.recorded_at <= item.updated_at
+
+
+def test_review_history_keeps_only_comparable_annual_ratios() -> None:
+    from portfolio_api.domain.schemas import ReportedFundamentalPeriodRead
+    from portfolio_api.review_context import annual_ratios
+
+    def fact(
+        year: int, metric: str, amount: str, currency: str = "USD"
+    ) -> ReportedFundamentalPeriodRead:
+        return ReportedFundamentalPeriodRead.model_validate(
+            dict(
+                metric=metric,
+                statement="CASH_FLOW_STATEMENT"
+                if metric == "CAPITAL_EXPENDITURES"
+                else "INCOME_STATEMENT",
+                period_start=f"{year}-01-01T00:00:00Z",
+                period_end=f"{year}-12-31T00:00:00Z",
+                period_type="ANNUAL",
+                fiscal_year=year,
+                fiscal_period="FY",
+                currency=currency,
+                unit="currency",
+                value=amount,
+                selection_status="AVAILABLE",
+                selected_observation=None,
+                observations=[],
+            )
+        )
+
+    years = annual_ratios(
+        [
+            fact(2022, "REVENUE", "100"),
+            fact(2023, "REVENUE", "120"),
+            fact(2023, "CAPITAL_EXPENDITURES", "-12"),
+            fact(2023, "OPERATING_INCOME", "-6"),
+            fact(2024, "REVENUE", "150", "EUR"),
+            fact(2024, "OPERATING_INCOME", "30"),
+            fact(2024, "CAPITAL_EXPENDITURES", "12", "EUR").model_copy(
+                update={"selection_status": "CONFLICT"}
+            ),
+            fact(2026, "REVENUE", "250", "EUR"),
+        ]
+    )
+    assert years[1].ratios == {
+        "revenue_growth": Decimal("0.2"),
+        "ebit_margin": Decimal("-0.05"),
+        "capex_to_revenue": Decimal("0.1"),
+    }
+    assert not years[2].ratios
+    assert not years[3].ratios

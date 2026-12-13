@@ -3836,8 +3836,19 @@ export interface components {
         };
         /** AssumptionReview */
         AssumptionReview: {
+            /** Draft */
+            draft: {
+                [key: string]: string;
+            };
             /** Driver */
             driver: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Replacement */
+            replacement: string | null;
             report: components["schemas"]["Review"];
             /** Updated At */
             updated_at: string | null;
@@ -17035,7 +17046,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ask" | "suggest" | "edit" | "restore" | "undo_agent" | "reset" | "propose" | "retain";
+            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
             /** Changes */
             changes?: {
                 [key: string]: number | string;
@@ -17059,6 +17070,22 @@ export interface components {
             revision_id: string;
             /** Version */
             version: number;
+            view?: components["schemas"]["ReviewView"] | null;
+        };
+        /** ReviewContext */
+        ReviewContext: {
+            /** Annual */
+            annual: components["schemas"]["ReviewYear"][];
+            /** Conditions */
+            conditions: string[];
+            /** Driver */
+            driver: string;
+            /** Rationale */
+            rationale: string;
+            /** Scenarios */
+            scenarios: {
+                [key: string]: string;
+            };
         };
         /** ReviewHistory */
         ReviewHistory: {
@@ -17159,7 +17186,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ask" | "suggest" | "edit" | "restore" | "undo_agent" | "reset" | "propose" | "retain";
+            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
             /** Changes */
             changes: {
                 [key: string]: string;
@@ -17196,9 +17223,23 @@ export interface components {
             revision_number: number;
             /** Version */
             version: number;
+            view?: components["schemas"]["ReviewView"] | null;
         };
         /** @enum {string} */
         ReviewUrgency: "HIGH" | "STANDARD" | "WATCH";
+        /** ReviewView */
+        ReviewView: {
+            /**
+             * Driver
+             * @enum {string}
+             */
+            driver: "revenue_growth" | "ebit_margin" | "tax_rate" | "da_to_revenue" | "capex_to_revenue" | "nwc_to_revenue" | "discount_rate";
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "BEAR" | "BASE" | "BULL";
+        };
         /** ReviewWorkspace */
         ReviewWorkspace: {
             /** Accepted */
@@ -17214,6 +17255,11 @@ export interface components {
             assessment_id: string;
             /** Blocked */
             blocked: boolean;
+            /** Can Redo */
+            can_redo: boolean;
+            /** Can Undo */
+            can_undo: boolean;
+            context: components["schemas"]["ReviewContext"];
             /** Draft */
             draft: {
                 [key: string]: string;
@@ -17233,6 +17279,18 @@ export interface components {
             revision_id: string;
             /** Revision Number */
             revision_number: number;
+        };
+        /** ReviewYear */
+        ReviewYear: {
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Ratios */
+            ratios: {
+                [key: string]: string;
+            };
         };
         /** RevisionRead */
         RevisionRead: {

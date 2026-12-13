@@ -55,7 +55,9 @@ export function matchesColumnFilter(
       )
     );
   const mark =
-    column.kind === "number" ? filterNumber(value, column.unit) : value;
+    column.kind === "number"
+      ? filterNumber(value, currency === "%" ? "%" : column.unit)
+      : value;
   const min = column.kind === "number" ? Number(filter.min) : filter.min;
   const max = column.kind === "number" ? Number(filter.max) : filter.max;
   return (
@@ -253,7 +255,9 @@ export function ColumnFilterForm({
   const numberValues =
     column.kind === "number" && !needsCurrency
       ? available
-          .map((value) => filterNumber(value, column.unit))
+          .map((value) =>
+            filterNumber(value, draft.currency === "%" ? "%" : column.unit),
+          )
           .filter((value) => value !== null)
       : [];
   const domain: [number, number] = [
@@ -312,7 +316,7 @@ export function ColumnFilterForm({
     >
       {currencies && (
         <label className="block text-xs font-medium">
-          Booking currency
+          {currencyOptions.includes("%") ? "Unit" : "Booking currency"}
           <select
             className={fieldClass}
             value={draft.currency ?? ""}
@@ -342,7 +346,9 @@ export function ColumnFilterForm({
       )}
       <p className="text-xs text-muted-foreground">
         {needsCurrency
-          ? "Choose a booking currency to filter by amount."
+          ? currencyOptions.includes("%")
+            ? "Choose a unit to filter by value."
+            : "Choose a booking currency to filter by amount."
           : `${available.length} values · ${scopedValues.length - available.length} missing`}
       </p>
       <fieldset

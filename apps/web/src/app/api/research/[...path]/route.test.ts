@@ -2298,6 +2298,15 @@ it("binds workspace reads and writes to the authenticated assessment", async () 
       after: before,
     },
     history: [],
+    context: {
+      driver: "revenue_growth",
+      rationale: "Accepted forecast",
+      scenarios: {},
+      conditions: [],
+      annual: [],
+    },
+    can_undo: false,
+    can_redo: false,
     agent_available: true,
     blocked: false,
   };

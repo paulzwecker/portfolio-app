@@ -81,6 +81,7 @@ export function usePortfolioTable(
   preference: string,
   defaults: string[],
   initialSort: string,
+  direction: SortDirection = "descending",
 ) {
   const stored = useSyncExternalStore(
     subscribeColumns,
@@ -90,7 +91,7 @@ export function usePortfolioTable(
   const [localColumns, setLocalColumns] = useState<string[] | null>(null);
   const [sort, setSort] = usePortfolioSession(preference + ":sort", {
     id: initialSort,
-    direction: "descending" as SortDirection,
+    direction,
   });
   const [search, setSearch] = usePortfolioSession(preference + ":search", "");
   const [filters, setFilters] = usePortfolioSession<
@@ -143,6 +144,8 @@ export function PortfolioTable<Row>({
   empty,
   noMatches,
   mobileSummary = false,
+  trailing,
+  dense = false,
   renderRow,
 }: {
   controls: ReturnType<typeof usePortfolioTable>;
@@ -158,10 +161,13 @@ export function PortfolioTable<Row>({
   empty: string;
   noMatches: string;
   mobileSummary?: boolean;
+  trailing?: string;
+  dense?: boolean;
   renderRow: (
     entry: Row,
     columns: TableColumn<Row>[],
     compact: boolean,
+    sorted: Row[],
   ) => ReactNode;
 }) {
   const {
@@ -225,24 +231,26 @@ export function PortfolioTable<Row>({
     ),
   );
   const sortDirection = sortsBy.id === sort.id ? sort.direction : "ascending";
-  const sorted = filtered.sort((a, b) => {
-    const sortValue = sortsBy.sortValue ?? sortsBy.read;
-    const left = sortValue(a);
-    const right = sortValue(b);
-    if (left === null) return right === null ? 0 : 1;
-    if (right === null) return -1;
-    if (sortsBy.currency) {
-      const byCurrency = (sortsBy.currency(a) ?? "").localeCompare(
-        sortsBy.currency(b) ?? "",
-      );
-      if (byCurrency) return byCurrency;
-    }
-    const comparison =
-      sortsBy.kind === "number"
-        ? Number(left) - Number(right)
-        : left.localeCompare(right, undefined, { sensitivity: "base" });
-    return sortDirection === "ascending" ? comparison : -comparison;
-  });
+  const sorted = !sort.id
+    ? filtered
+    : filtered.sort((a, b) => {
+        const sortValue = sortsBy.sortValue ?? sortsBy.read;
+        const left = sortValue(a);
+        const right = sortValue(b);
+        if (left === null) return right === null ? 0 : 1;
+        if (right === null) return -1;
+        if (sortsBy.currency) {
+          const byCurrency = (sortsBy.currency(a) ?? "").localeCompare(
+            sortsBy.currency(b) ?? "",
+          );
+          if (byCurrency) return byCurrency;
+        }
+        const comparison =
+          sortsBy.kind === "number"
+            ? Number(left) - Number(right)
+            : left.localeCompare(right, undefined, { sensitivity: "base" });
+        return sortDirection === "ascending" ? comparison : -comparison;
+      });
   const page = useListPage(
     sorted,
     JSON.stringify([preference, search, sortsBy.id, sortDirection, filters]),
@@ -259,6 +267,7 @@ export function PortfolioTable<Row>({
         className={cn(
           "flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3",
           mobileSummary && narrow && fullTable && "flex-wrap",
+          dense && "p-2 @min-[30rem]/portfolio-table:p-2",
         )}
       >
         <div
@@ -424,7 +433,7 @@ export function PortfolioTable<Row>({
             <tr>
               {displayed.map((column) => {
                 const { id, label } = column;
-                const selectedSort = sortsBy.id === id;
+                const selectedSort = !!sort.id && sortsBy.id === id;
                 const SortIcon = !selectedSort
                   ? ArrowDownUp
                   : sortDirection === "ascending"
@@ -439,22 +448,32 @@ export function PortfolioTable<Row>({
                     className={cn(
                       "border-y bg-muted px-2.5 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground @min-[42rem]/portfolio-table:px-3",
                       id === pinned && "sticky left-0 z-[2]",
+                      dense &&
+                        "px-0 @min-[32rem]/portfolio-table:px-1 @min-[42rem]/portfolio-table:px-1",
                       filter && "border-b-primary bg-muted/95",
                     )}
                   >
                     <div
                       className={cn(
                         "flex items-center",
+                        dense &&
+                          "@max-[32rem]/portfolio-table:grid @max-[32rem]/portfolio-table:grid-cols-[auto_auto] @max-[32rem]/portfolio-table:justify-center",
                         id !== pinned &&
                           column.align !== "left" &&
                           "justify-end",
                       )}
                     >
-                      <span title={column.title}>{label}</span>
+                      <span
+                        title={column.title}
+                        className={dense ? "col-span-2 text-center" : undefined}
+                      >
+                        {label}
+                      </span>
                       <button
                         type="button"
                         className={cn(
                           headerButton,
+                          dense && "size-6",
                           selectedSort && "text-primary",
                         )}
                         aria-label={`Sort by ${label}`}
@@ -490,6 +509,7 @@ export function PortfolioTable<Row>({
                         }
                         triggerClassName={cn(
                           headerButton,
+                          dense && "size-6",
                           filter && "bg-primary/15 text-primary",
                         )}
                       >
@@ -510,10 +530,17 @@ export function PortfolioTable<Row>({
                   </th>
                 );
               })}
+              {trailing && !compact && (
+                <th className="border-y bg-muted px-3 text-right text-xs font-medium text-muted-foreground">
+                  {trailing}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
-            {page.items.map((entry) => renderRow(entry, displayed, compact))}
+            {page.items.map((entry) =>
+              renderRow(entry, displayed, compact, sorted),
+            )}
           </tbody>
         </table>
       </div>
