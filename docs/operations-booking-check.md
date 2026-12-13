@@ -86,7 +86,11 @@ flowchart TD
 
 ## 2.5 · Gemeinsame Modellprüfung
 
-Unter **Research → Earnings** öffnet **Discuss assumptions** die Prüfung einer veröffentlichten Beurteilung. Der Einstieg gilt für die unterstützten DCF-Positionen mit Beleg. Für Booking bleibt Q3 ein historischer Befund. Der Entwurf startet bei der heute akzeptierten Revision, auch wenn die ursprüngliche Analyse älter ist.
+Unter **Research → Agent Proposals** öffnen **Review** und **Resume** denselben Workspace wie die Hinweise in **Portfolio → Overview**, **Company → Overview** und **Company → Valuation**. Die Liste zeigt offene Beurteilungen mit Quelle für unterstützte DCF-Positionen auf der aktuellen Revision. Ein gesperrter historischer Booking-Vergleich erscheint dort erst nach Klärung. Bestehende Direktlinks zur Earnings-Inbox für Veröffentlichung und Nachprüfung bleiben erhalten.
+
+**Change Feed** zeigt je Beurteilung die einzelnen Gesprächsschritte, Änderungen je Szenario und Modelljahr sowie den gespeicherten Entscheidungsstand. Die Gesprächshistorie gehört zum Portfolio. Bereits mit dem Bericht veröffentlichte Modellvorschläge werden anhand der gehaltenen Listings zugeordnet. **Candidate Pipeline** speichert die manuelle Reihenfolge im jeweiligen Browser. Drag-and-drop und Pfeiltasten ändern weder Research Rank noch Lebenszyklus.
+
+**Calendar** umfasst im Portfolio die positiven Positionen des letzten vollständigen Bestands und im Universe alle Unternehmen. Im Monatsraster oder in der mobilen Terminliste zeigen Maus, Tastatur oder Antippen die Details. Kommende Termine stammen aus bestätigten Daten und gespeicherten Erwartungen. Das erste Basisjahr ist Modellkontext. Ein vor Veröffentlichung gespeicherter Stand heißt „Pre-release“, ein heutiger Stand „Current model“. Gemeldete Werte brauchen dieselbe Quelle, Firma und Periode. Fehlende Angaben bleiben offen. Ein Quartalswert wird nicht als Jahresabweichung ausgewiesen.
 
 ```mermaid
 flowchart TD
@@ -120,7 +124,7 @@ Die lokalen PostgreSQL-Tests verwenden synthetische Belege und simulierte Agente
 
 ## 2.6 · Modellentscheidung absichern
 
-Unter **Research → Earnings → Discuss assumptions** führt **Create proposal** zu einem prüfbaren Vorschlag. **Open decision** lädt genau diesen Vorschlag. **Preview changes** zeigt die geänderten Annahmen, die drei Szenarien, den gewichteten Wert je Aktie und die Enterprise IRR. Ein fehlender Vergleichskurs bleibt erkennbar. Die Entscheidung erfordert eine Begründung und eine gesonderte Bestätigung.
+Unter **Research → Agent Proposals → Review** führt **Create proposal** zu einem prüfbaren Vorschlag. **Open decision** lädt genau diesen Vorschlag. **Preview changes** zeigt die geänderten Annahmen, die drei Szenarien, den gewichteten Wert je Aktie und die Enterprise IRR. Ein fehlender Vergleichskurs bleibt erkennbar. Die Entscheidung erfordert eine Begründung und eine gesonderte Bestätigung.
 
 ```mermaid
 flowchart TD

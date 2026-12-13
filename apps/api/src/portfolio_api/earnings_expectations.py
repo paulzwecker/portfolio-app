@@ -146,7 +146,7 @@ def _request_digest(company_id: UUID, value: ExpectationCaptureCreate) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def _read(row: m.EarningsExpectationCapture) -> ExpectationCaptureRead:
+def read_capture(row: m.EarningsExpectationCapture) -> ExpectationCaptureRead:
     return ExpectationCaptureRead.model_validate(
         {
             **row.snapshot,
@@ -164,7 +164,7 @@ def load_capture(db: Session, capture_id: UUID) -> ExpectationCaptureRead:
     row = db.get(m.EarningsExpectationCapture, capture_id)
     if row is None:
         raise DomainError("Expectation capture not found.", 404)
-    return _read(row)
+    return read_capture(row)
 
 
 def list_captures(
@@ -181,10 +181,10 @@ def list_captures(
         .order_by(m.EarningsExpectationCapture.captured_at.desc(), m.EarningsExpectationCapture.id)
         .limit(100)
     )
-    return [_read(row) for row in rows]
+    return [read_capture(row) for row in rows]
 
 
-def _assumptions(
+def base_assumptions(
     db: Session, model: m.FinancialModel, revision_id: UUID
 ) -> list[AcceptedAssumption]:
     year: m.DcfYearAssumption | m.OwnerCashFlowYearAssumption | None
@@ -359,7 +359,7 @@ def capture_expectations(
         )
     )
     if prior:
-        return _read(prior)
+        return read_capture(prior)
     if held_reviewer_only:
         holding_earnings_publication.require_current_holding(db, value.listing_id)
     statement_time = func.statement_timestamp(type_=DateTime(timezone=True))
@@ -403,7 +403,7 @@ def capture_expectations(
         for g in value.gaps
     ):
         raise DomainError("A source cannot supply and lack the same selected observation.", 422)
-    assumptions = _assumptions(db, model, revision.id)
+    assumptions = base_assumptions(db, model, revision.id)
     metrics = {row.metric for row in rows} | {gap.metric for gap in value.gaps}
     prior_actuals = _prior_context(db, revision.id, value.reporting_period_end, metrics, now)
     if not set(value.context_actual_ids).issubset(r.id for r in prior_actuals):
@@ -473,4 +473,4 @@ def capture_expectations(
     )
     if not captured:
         raise DomainError("The revision changed or results are already known for this period.", 409)
-    return _read(captured)
+    return read_capture(captured)

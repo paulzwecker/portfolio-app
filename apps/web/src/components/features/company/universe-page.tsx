@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DemoNotice } from "@/components/app/demo-notice";
-import { PageHeader as PageTitle } from "@/components/app/page-header";
+
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
@@ -402,10 +402,6 @@ export default function UniversePage() {
   const companyPage = useListPage(companies, resultKey, 15);
   return (
     <>
-      <PageTitle
-        title="Universe"
-        description="Compare the companies in your portfolio and watchlist."
-      />
       <div className="mb-2 grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <label className="text-xs font-medium">
           Company name

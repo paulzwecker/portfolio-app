@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 12. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
+**Stand 13. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -30,6 +30,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 **Abnahme:** Alle aktuell gehaltenen Positionen erscheinen genau einmal mit erklärbarem Datenstand. Fehlende Werte bleiben sichtbar. Ein Nutzer kann von einer Warnung zur Ursache gelangen. Der Vergleichsstand umfasst 21 Aktien und einen ETF.
 
 ## 2 · P0 · Booking vom Bericht bis zur Entscheidung
+
+**PC-Review · 13.12.2026** [Agent Proposals und Kalender](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. 18 Browserprüfungen auf Desktop und Mobilgeräten, 30 gezielte Backend-Tests und 882 Web-Tests bestanden. Nächster Schritt ist die gemeinsame Designprüfung am Entwurf. Die produktive Abnahme bleibt offen.
 
 **Voraussetzung:** Der Datenstand für Booking ist bekannt. Vor Beginn den offenen [Booking-Entwurf #45](https://github.com/paulzwecker/portfolio-app/pull/45) mit dem aktuellen Hauptzweig abgleichen. Die akzeptierte Revision 2 aus der Bestandsaufnahme vor Verwendung erneut prüfen.
 

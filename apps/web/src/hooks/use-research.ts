@@ -28,6 +28,8 @@ export function useResearch<T>(
         });
       },
       path.endsWith("/decisions") ||
+        path.includes("/assumption-") ||
+        path.includes("/earnings-calendar/") ||
         /\/(?:gain-history|risk|allocation)$/.test(path.split("?")[0])
         ? 35_000
         : 10_000,

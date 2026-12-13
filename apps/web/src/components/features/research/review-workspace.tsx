@@ -240,7 +240,7 @@ function WorkspaceEditor({
     >
       <header className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="outline" disabled={!!busy} onClick={close}>
-          ← Reports
+          ← Back
         </Button>
         <div className="flex-1">
           <h2 className="font-semibold text-lg">{row.company}</h2>

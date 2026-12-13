@@ -1,3 +1,4 @@
+import { assumptionPath, calendarPath, validHubRead } from "@/lib/research-hub";
 import { isOperationsCoverage } from "@/lib/domain-contracts";
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
 import {
@@ -632,6 +633,8 @@ function validRead(
   data: unknown,
   search: URLSearchParams,
 ): boolean {
+  if (assumptionPath.test(path) || calendarPath.test(path))
+    return validHubRead(path, data);
   if (workspacePath.test(path)) return validWorkspace(path, data);
   if (executionReviewPath.test(path))
     return isScopedExecutionReview(path, data);
@@ -955,7 +958,12 @@ async function proxy(request: Request, path: string[]) {
   const challengeRoute = challengeList || challengeDecision;
   if (
     !(request.method === "GET" ? readable : writable).test(joined) &&
-    !(request.method === "GET" && proposalAllocationPath.test(joined)) &&
+    !(
+      request.method === "GET" &&
+      (proposalAllocationPath.test(joined) ||
+        assumptionPath.test(joined) ||
+        calendarPath.test(joined))
+    ) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
@@ -1040,9 +1048,14 @@ async function proxy(request: Request, path: string[]) {
         { detail: "Unexpected analyst filter." },
         { status: 400, headers },
       );
-    if (proposalAllocationPath.test(joined) && search.size)
+    if (
+      (proposalAllocationPath.test(joined) ||
+        assumptionPath.test(joined) ||
+        calendarPath.test(joined)) &&
+      search.size
+    )
       return Response.json(
-        { detail: "Allocation uses the accepted workspace scope." },
+        { detail: "This view uses the scope in its URL." },
         { status: 400, headers },
       );
     if (executionReviewPath.test(joined) && search.size) {
@@ -1597,6 +1610,7 @@ async function proxy(request: Request, path: string[]) {
       joined.endsWith("/earnings-inbox") ||
       joined.endsWith("/decisions") ||
       joined === "model-revision-proposals" ||
+      assumptionPath.test(joined) ||
       proposalAllocationPath.test(joined) ||
       /^model-revision-proposals\/[0-9a-fA-F-]{36}(?:\/(?:preview|accept|reject))?$/.test(
         joined,
@@ -1665,6 +1679,8 @@ async function proxy(request: Request, path: string[]) {
               earningsBatchPath.test(joined) ||
               joined.endsWith("/gain-history") ||
               portfolioRiskPath.test(joined) ||
+              calendarPath.test(joined) ||
+              assumptionPath.test(joined) ||
               proposalAllocationPath.test(joined) ||
               joined.endsWith("/decisions")
             ? 30000

@@ -1390,7 +1390,7 @@ test("Booking retention survives reopening and keeps the original release", asyn
   await expect(
     page.getByText("Unchanged assumptions recorded · v2"),
   ).toBeVisible();
-  await click("← Reports");
+  await click("← Back");
   const decision = page.getByRole("region", { name: "Investor decision" });
   await expect(decision).toContainText("Reconcile full-year revenue");
   await page.reload();
@@ -1695,3 +1695,202 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
     },
   );
 }
+
+test("Research hub links to the shared workspace, history and scoped calendars", async ({
+  page,
+}, info) => {
+  const { overview, writes, assessment, revision, listing } =
+    await openWorkspace(page);
+  const companies = [
+    ["Booking Holdings", "BKNG", "revenue_growth", "0.085", "03"],
+    ["Microsoft", "MSFT", "capex_to_revenue", "0.21", "07"],
+    ["Amazon", "AMZN", "ebit_margin", "0.112", "12"],
+    ["Mastercard", "MA", "revenue_growth", "0.124", "17"],
+    ["Alphabet", "GOOGL", "ebit_margin", "0.32", "24"],
+  ];
+  const items = companies.map(([company, ticker, driver, value], i) => ({
+    driver,
+    value,
+    version: i === 0 ? 2 : i === 1 ? 1 : 0,
+    updated_at: i < 2 ? iso : null,
+    report: {
+      company_id: overview.companies[0].company.id,
+      listing_id: listing,
+      company,
+      listing: (i === 3 ? "NYSE:" : "NASDAQ:") + ticker,
+      revision_number: 2,
+      current_revision_id: revision,
+      reviewed_revision_id: revision,
+      model_id: revision,
+      assessment_id:
+        i === 0 ? assessment : assessment.slice(0, -1) + String(i + 4),
+      release_check_available: true,
+      title: "Q3 2026 earnings release",
+      url: "https://example.org/results",
+      outcome: "INSUFFICIENT_EVIDENCE",
+      period: "Q3 2026",
+      published_at: "2026-11-03",
+      passage:
+        "Room nights grew 11% year over year, with stronger demand across European destinations.",
+      rationale:
+        "Is the increase in room nights sustainable? Check the timing of summer travel before raising the annual growth assumption.",
+      comparison: null,
+      proposal_id: null,
+      decision_note: null,
+      reviewed_at: null,
+      price_status: null,
+      irr_before: null,
+      irr_after: null,
+      impact_bps: null,
+      crosses_hurdle: false,
+    },
+  }));
+  await page.route("**/api/research/portfolios/*/assumption-reviews", (r) =>
+    r.fulfill({ json: { portfolio_id: portfolioId, items } }),
+  );
+  const step = {
+    version: 1,
+    recorded_at: iso,
+    revision: 2,
+    action: "ask",
+    message: "Could seasonality explain the increase?",
+    quote: null,
+    note: {
+      reasoning: "Compare consecutive quarters before revising annual growth.",
+      counterargument: "Demand may be structural.",
+      falsifier: "Check cancellation rates.",
+      next_check: "Read the full-year release.",
+    },
+    previous: {},
+    changes: {},
+    proposal_id: null,
+    decision: null,
+    decision_note: null,
+    decided_at: null,
+  };
+  await page.route("**/api/research/portfolios/*/assumption-history", (r) =>
+    r.fulfill({
+      json: {
+        portfolio_id: portfolioId,
+        threads: [
+          {
+            ...items[0].report,
+            source: "Q3 results",
+            driver: "revenue_growth",
+            steps: [
+              step,
+              {
+                ...step,
+                version: 2,
+                action: "edit",
+                message: "",
+                note: null,
+                previous: { "BASE.revenue_growth.1": "0.085" },
+                changes: { "BASE.revenue_growth.1": "0.09" },
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/research/**/earnings-calendar/*", (r) => {
+    const month = r.request().url().split("/").at(-1)!;
+    return r.fulfill({
+      json: {
+        month,
+        portfolio_id: r.request().url().includes("/universe/")
+          ? null
+          : portfolioId,
+        events: companies.map(([company, ticker, , , day], i) => ({
+          company,
+          company_id: items[i].report.company_id,
+          ticker,
+          listing_id: listing,
+          day: month + "-" + day,
+          period_end: "2026-09-30",
+          title: i >= 3 ? "Expected results" : "Quarterly earnings release",
+          form: i >= 3 ? "Results" : "10-Q",
+          url: "https://example.org/results",
+          expected: i >= 3,
+          captured_at: i === 0 ? "2026-09-14T09:00:00Z" : null,
+          assumptions: [
+            { field: "revenue_growth", value: "0.085", unit: "ratio" },
+            { field: "ebit_margin", value: "0.31", unit: "ratio" },
+            { field: "capex_to_revenue", value: "0.024", unit: "ratio" },
+          ],
+          actuals:
+            i >= 3
+              ? []
+              : [
+                  {
+                    metric: "REVENUE",
+                    period: "Q3",
+                    value: "8400000000",
+                    unit: "USD",
+                  },
+                  {
+                    metric: "OPERATING_INCOME",
+                    period: "Q3",
+                    value: "2800000000",
+                    unit: "USD",
+                  },
+                ],
+        })),
+      },
+    });
+  });
+  await page.goto("/research");
+  await expect(
+    page.getByRole("navigation", { name: "Research views" }).getByRole("link"),
+  ).toHaveCount(3);
+  const review = page.getByRole("link", { name: "Review Booking Holdings" });
+  await expect(review).toBeVisible();
+  await page.addStyleTag({ content: "nextjs-portal{display:none}" });
+  await page.screenshot({
+    path: info.outputPath("research.png"),
+    animations: "disabled",
+  });
+  await review.click();
+  await expect(page.getByRole("button", { name: "Ask agent" })).toBeVisible();
+  await page.getByRole("link", { name: "Change Feed" }).click();
+  await expect(
+    page.getByText("Could seasonality explain the increase?"),
+  ).toBeVisible();
+  await expect(page.getByText(/8.5% → 9%/)).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("history.png"),
+    animations: "disabled",
+  });
+  await page.getByRole("link", { name: "Earnings calendar" }).click();
+  await expect(page.getByText(/Holdings · 5 events/)).toBeVisible();
+  await page.getByRole("button", { name: /Mastercard Results/ }).click();
+  const panel = page.getByRole("complementary", { name: "Filing details" });
+  await expect(panel).not.toContainText("Reported");
+  await page.goto("/portfolio?portfolio=" + portfolioId);
+  const widget = page.getByRole("region", { name: "Agent proposals" });
+  await expect(widget.getByRole("link", { name: /BKNG/ })).toHaveAttribute(
+    "href",
+    "/research?view=queue&portfolio=" +
+      portfolioId +
+      "&assessment=" +
+      assessment,
+  );
+  await page.goto("/universe?view=calendar");
+  const entry = page.getByRole("button", { name: /Booking Holdings 10-Q/ });
+  if (info.project.name === "mobile") await entry.tap();
+  else await entry.hover();
+  await expect(panel).toContainText("Pre-release");
+  await expect(panel).toContainText("8.4B USD");
+  await page.getByRole("button", { name: /Microsoft 10-Q/ }).focus();
+  await expect(panel).toContainText("No pre-release snapshot");
+  await entry.focus();
+  await page.addStyleTag({ content: "nextjs-portal{display:none}" });
+  await page.screenshot({
+    path: info.outputPath("calendar.png"),
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(panel).toBeVisible();
+  expect(writes).toEqual([]);
+});

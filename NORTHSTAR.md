@@ -25,7 +25,7 @@ flowchart TD
     F -->|Keine| G["Begründung und nächsten Termin speichern"]
     F -->|Unklar| H["Gezielt nachrecherchieren"]
     H --> C
-    F -->|Wesentlich| I["Vorschlag in die Review Inbox"]
+    F -->|Wesentlich| I["Annahme in Agent Proposals"]
     I --> J["Investor prüft und entscheidet"]
     J --> K["Auswirkung auf Portfolio prüfen"]
     K --> G

@@ -1,4 +1,6 @@
 "use client";
+import { ReviewWidget } from "../research/review-hub";
+import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Plus } from "lucide-react";
@@ -29,6 +31,7 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
   { key: "allocation", label: "Allocation" },
+  { key: "calendar", label: "Calendar" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
   { key: "transactions", label: "Transaction history" },
@@ -206,12 +209,17 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
       {view.portfolio.is_demo && <DemoNotice />}
       <PortfolioTabs section={section} />
 
+      {section === "calendar" && <EarningsCalendar key={id} portfolio={id} />}
       {section === "overview" && (
-        <PortfolioOverviewSection overview={view} rows={rows} />
+        <>
+          <ReviewWidget portfolio={id} />
+          <PortfolioOverviewSection overview={view} rows={rows} />
+        </>
       )}
       {section === "risk" && (
         <PortfolioRiskSection key={id} overview={view} rows={rows} />
       )}
+
       {section === "overview" && (
         <PortfolioPerformanceSection overview={view} />
       )}

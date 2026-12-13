@@ -5,6 +5,8 @@ import {
 
 const views = new Set<ResearchView>([
   "earnings",
+  "tasks",
+  "attention",
   "pipeline",
   "queue",
   "reviews",
@@ -34,6 +36,7 @@ export default async function ResearchPage({
   return (
     <ResearchWorkspace
       initialView={initialView}
+      assessmentId={identity(params.assessment)}
       portfolioId={identity(params.portfolio)}
       listingId={identity(params.listing)}
       draftId={identity(params.draft)}

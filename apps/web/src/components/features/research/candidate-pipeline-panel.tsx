@@ -1,6 +1,7 @@
 "use client";
 
-import { ListPagination, useListPage } from "@/components/app/list-pagination";
+import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
+import { GripVertical, ChevronUp, ChevronDown } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,16 @@ import {
 } from "@/lib/domain-contracts";
 import { useResearch } from "@/hooks/use-research";
 import { date } from "@/lib/display";
+
+const storageKey = "research.candidate-order.v1";
+function savedOrder(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    if (Array.isArray(ids) && ids.every((id) => typeof id === "string"))
+      return ids;
+  } catch {}
+  return [];
+}
 
 const gates = [
   ["DISCOVERY", "Discovery"],
@@ -58,15 +69,44 @@ export function CandidatePipelinePanel({
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [recordedMessage, setRecordedMessage] = useState("");
-  const visible = (candidates ?? []).filter((item) =>
+  const [order, setOrder] = useState(savedOrder);
+  const [temporary, setTemporary] = useState(false);
+  const [dragging, setDragging] = useState("");
+  const positions = new Map(order.map((id, i) => [id, i]));
+  const ordered = [...(candidates ?? [])].sort(
+    (a, b) =>
+      (positions.get(a.company.id) ?? Infinity) -
+      (positions.get(b.company.id) ?? Infinity),
+  );
+  const visible = ordered.filter((item) =>
     item.company.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const candidatePage = useListPage(visible, search);
-  const effectiveSelectedId = candidatePage.items.some(
+
+  function move(from: string, to: string) {
+    const ids = visible.map((i) => i.company.id);
+    const start = ids.indexOf(from),
+      end = ids.indexOf(to);
+    if (start < 0 || end < 0 || start === end) return;
+    ids.splice(start, 1);
+    ids.splice(end, 0, from);
+    const targets = new Set(ids);
+    let index = 0;
+    const next = ordered.map(({ company }) =>
+      targets.has(company.id) ? ids[index++] : company.id,
+    );
+    setOrder(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setTemporary(false);
+    } catch {
+      setTemporary(true);
+    }
+  }
+  const effectiveSelectedId = visible.some(
     (item) => item.company.id === selectedId,
   )
     ? selectedId
-    : (candidatePage.items[0]?.company.id ?? "");
+    : (visible[0]?.company.id ?? "");
   const detail = useResearch(
     effectiveSelectedId
       ? "companies/" +
@@ -86,8 +126,8 @@ export function CandidatePipelinePanel({
             Candidate Pipeline
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Follow each candidate from initial research to a full investment
-            review.
+            {visible.length} candidates · Drag to prioritise ·{" "}
+            {temporary ? "Order temporary" : "Order saved in this browser"}
           </p>
         </div>
         <label className="grid gap-1 text-xs font-medium sm:w-72">
@@ -126,55 +166,124 @@ export function CandidatePipelinePanel({
             : "No companies currently have the explicit Candidate lifecycle."}
         </p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(240px,0.72fr)_minmax(0,1.6fr)]">
-          <div className="space-y-2" aria-label="Candidate companies">
-            {candidatePage.items.map((item) => (
-              <button
-                key={item.company.id}
-                type="button"
-                aria-pressed={effectiveSelectedId === item.company.id}
-                onClick={() => setSelectedId(item.company.id)}
-                className={
-                  "w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
-                  (effectiveSelectedId === item.company.id
-                    ? "border-primary bg-primary/5"
-                    : "hover:bg-muted/50")
-                }
-              >
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">{item.company.name}</span>
-                  <StatusIndicator status={item.status} />
-                </span>
-                <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span>{readable(item.stage)}</span>
-                  <span>
-                    Research Rank{" "}
-                    {item.research_rank_position
-                      ? "#" + item.research_rank_position
-                      : readable(item.research_rank_status)}
-                  </span>
-                  {item.candidate_tier && (
-                    <span>{item.candidate_tier} tier</span>
-                  )}
-                </span>
-              </button>
-            ))}
-            <ListPagination list={candidatePage} label="candidates" />
+        <div className="space-y-5">
+          <ResponsiveDataTable
+            rows={visible}
+            caption="Candidate companies"
+            getRowKey={(i) => i.company.id}
+            getRowProps={({ company }) => ({
+              draggable: true,
+              onDragStart: (e) => {
+                setDragging(company.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", company.id);
+              },
+              onDragOver: (e) => {
+                if (dragging) e.preventDefault();
+              },
+              onDragEnd: () => setDragging(""),
+              onDrop: (e) => {
+                e.preventDefault();
+                move(dragging, company.id);
+                setDragging("");
+              },
+            })}
+            columns={[
+              {
+                id: "company",
+                header: "Priority · Company",
+                render: (i) => (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 text-left font-semibold aria-pressed:text-primary"
+                    aria-pressed={i.company.id === effectiveSelectedId}
+                    onClick={() => {
+                      setSelectedId(i.company.id);
+                      document
+                        .getElementById("candidate-detail")
+                        ?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    <GripVertical
+                      className="cursor-grab text-muted-foreground"
+                      size={16}
+                    />
+                    <span className="w-6 text-muted-foreground">
+                      {ordered.indexOf(i) + 1}
+                    </span>
+                    {i.company.name}
+                  </button>
+                ),
+              },
+              {
+                id: "stage",
+                header: "Stage",
+                render: (i) =>
+                  stages.find(([key]) => key === i.stage)?.[1] ??
+                  readable(i.stage),
+              },
+              {
+                id: "tier",
+                header: "Tier",
+                render: (i) => i.candidate_tier ?? "—",
+              },
+              {
+                id: "rank",
+                header: "Research Rank",
+                render: (i) =>
+                  i.research_rank_position
+                    ? "#" + i.research_rank_position
+                    : readable(i.research_rank_status),
+              },
+              {
+                id: "status",
+                header: "Status",
+                render: (i) => <StatusIndicator status={i.status} />,
+              },
+              {
+                id: "move",
+                header: "Move",
+                render: (i) => (
+                  <div className="flex gap-1">
+                    {[-1, 1].map((delta) => {
+                      const target = visible[visible.indexOf(i) + delta];
+                      return (
+                        <Button
+                          size="sm"
+                          key={delta}
+                          variant="outline"
+                          aria-label={
+                            (delta < 0 ? "Move up " : "Move down ") +
+                            i.company.name
+                          }
+                          disabled={!target}
+                          onClick={() => move(i.company.id, target.company.id)}
+                        >
+                          {delta < 0 ? <ChevronUp /> : <ChevronDown />}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                ),
+              },
+            ]}
+          />
+          <div id="candidate-detail" className="scroll-mt-20">
+            {effectiveSelectedId && (
+              <CandidateDetail
+                key={effectiveSelectedId}
+                detail={detail.data}
+                loading={!detail.data && !detail.error}
+                error={detail.error}
+                retry={detail.retry}
+                onRecorded={(message) => {
+                  setRecordedMessage(message);
+                  detail.retry();
+                  retry();
+                }}
+              />
+            )}
           </div>
-          {effectiveSelectedId && (
-            <CandidateDetail
-              key={effectiveSelectedId}
-              detail={detail.data}
-              loading={!detail.data && !detail.error}
-              error={detail.error}
-              retry={detail.retry}
-              onRecorded={(message) => {
-                setRecordedMessage(message);
-                detail.retry();
-                retry();
-              }}
-            />
-          )}
         </div>
       )}
     </section>
@@ -240,10 +349,10 @@ function CandidateDetail({
               )}
               {latest ? (
                 <>
-                  <details className="rounded-lg border p-3">
-                    <summary className="cursor-pointer text-sm font-medium">
+                  <section className="rounded-lg border p-3">
+                    <h4 className="text-sm font-medium">
                       Research checks · {latest.gates.length}
-                    </summary>
+                    </h4>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {latest.gates.map((gate) => (
                         <div
@@ -271,7 +380,7 @@ function CandidateDetail({
                         </div>
                       ))}
                     </div>
-                  </details>
+                  </section>
                   <div className="grid gap-3 border-t pt-3 text-sm sm:grid-cols-2">
                     <p>
                       <span className="text-muted-foreground">
@@ -296,10 +405,10 @@ function CandidateDetail({
                         : "None recorded"}
                     </p>
                   </div>
-                  <details className="rounded-md border p-3 text-sm">
-                    <summary className="cursor-pointer font-medium">
+                  <section className="rounded-md border p-3 text-sm">
+                    <h4 className="font-medium">
                       Revision history · {detail.history.length}
-                    </summary>
+                    </h4>
                     <ol className="mt-3 space-y-3">
                       {detail.history.map((revision) => (
                         <li key={revision.id} className="border-l-2 pl-3">
@@ -315,7 +424,7 @@ function CandidateDetail({
                         </li>
                       ))}
                     </ol>
-                  </details>
+                  </section>
                 </>
               ) : (
                 <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
@@ -324,10 +433,8 @@ function CandidateDetail({
               )}
             </CardContent>
           </Card>
-          <details className="rounded-lg border bg-card p-4">
-            <summary className="cursor-pointer text-sm font-semibold">
-              Update candidate research
-            </summary>
+          <section className="rounded-lg border bg-card p-4">
+            <h4 className="text-sm font-semibold">Update candidate research</h4>
             <div className="mt-3">
               <CandidateRevisionForm
                 key={(latest?.id ?? "new") + ":" + detail.history.length}
@@ -335,7 +442,7 @@ function CandidateDetail({
                 onRecorded={onRecorded}
               />
             </div>
-          </details>
+          </section>
         </>
       )}
     </div>
