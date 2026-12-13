@@ -1,4 +1,9 @@
 "use client";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "../portfolio/portfolio-table";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatPercent } from "@/lib/display";
@@ -17,7 +22,38 @@ export function ValuationComparison({
     ["Base", "base"],
     ["Bull", "bull"],
     ["Weighted FV", "weighted"],
+    ["Expected IRR", "irr"],
   ] as const;
+  type Line = (typeof lines)[number];
+  const unit = ([, key]: Line) => (key === "irr" ? "%" : currency);
+  const columns: TableColumn<Line>[] = [
+    {
+      id: "name",
+      label: currency + " / share",
+      align: "left",
+      kind: "text",
+      read: ([l]) => l,
+    },
+    {
+      id: "before",
+      label: "Accepted",
+      kind: "number",
+      read: ([, k]) => before[k],
+      currency: unit,
+    },
+    {
+      id: "after",
+      label: "Preview",
+      kind: "number",
+      read: ([, k]) => after[k],
+      currency: unit,
+    },
+  ];
+  const controls = usePortfolioTable(
+    "research.valuation",
+    columns.map((c) => c.id),
+    "",
+  );
   return (
     <div className="space-y-2 text-sm" aria-label="Model comparison">
       {driver && isReleaseImpact(impact) && (
@@ -31,42 +67,52 @@ export function ValuationComparison({
           </strong>
         </div>
       )}
-      <table className="w-full table-fixed text-right text-xs tabular-nums">
-        <thead className="text-muted-foreground">
-          <tr>
-            <th className="text-left">{currency} / share</th>
-            <th>Accepted</th>
-            <th>Preview</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {lines.map(([label, key]) => (
+      <PortfolioTable
+        controls={controls}
+        dense
+        columns={columns}
+        rows={[...lines]}
+        pinned="name"
+        groups={[["Comparison", undefined]]}
+        searchLabel="Filter valuation"
+        searchValues={([name]) => [name]}
+        tableLabel="Valuation impact"
+        paginationLabel="Valuation"
+        empty="No valuations"
+        noMatches="No matching outcomes"
+        renderRow={(line, displayed) => {
+          const [name, key] = line;
+          return (
             <tr
               key={key}
-              className={key === "weighted" ? "bg-muted font-semibold" : ""}
+              className={key === "weighted" ? "bg-primary/5 font-semibold" : ""}
             >
-              <th scope="row" className="py-2 text-left">
-                {label}
-              </th>
-              <td>{formatCurrency(before[key], currency)}</td>
-              <td
-                className={
-                  before[key] === after[key] ? "" : "font-semibold text-primary"
-                }
-              >
-                {formatCurrency(after[key], currency)}
-              </td>
+              {displayed.map((c) => {
+                const value = c.read(line);
+                return c.id === "name" ? (
+                  <th key={c.id} scope="row" className="text-left px-2 py-2">
+                    {name}
+                  </th>
+                ) : (
+                  <td
+                    key={c.id}
+                    className={
+                      "px-2 text-right tabular-nums " +
+                      (c.id === "after" && before[key] !== after[key]
+                        ? "font-semibold text-primary"
+                        : "")
+                    }
+                  >
+                    {key === "irr"
+                      ? formatPercent(value, 2, "—")
+                      : formatCurrency(value, currency)}
+                  </td>
+                );
+              })}
             </tr>
-          ))}
-          <tr>
-            <th scope="row" className="py-2 text-left">
-              Expected IRR
-            </th>
-            <td>{formatPercent(before.irr, 2, "—")}</td>
-            <td>{formatPercent(after.irr, 2, "—")}</td>
-          </tr>
-        </tbody>
-      </table>
+          );
+        }}
+      />
       <p className="text-xs text-muted-foreground">
         {before.irr === null || after.irr === null
           ? `No comparable return · ${impact.price_status.replaceAll("_", " ")}`

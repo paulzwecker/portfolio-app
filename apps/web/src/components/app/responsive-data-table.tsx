@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type ResponsiveColumn<T> = {
@@ -14,7 +14,6 @@ export function ResponsiveDataTable<T>({
   columns,
   rows,
   getRowKey,
-  getRowProps,
   className,
   mobileSummary,
   mobileDetailsLabel = "Row details",
@@ -23,7 +22,6 @@ export function ResponsiveDataTable<T>({
   columns: ResponsiveColumn<T>[];
   rows: T[];
   getRowKey: (row: T) => string;
-  getRowProps?: (row: T) => HTMLAttributes<HTMLElement>;
   className?: string;
   mobileSummary?: readonly string[];
   mobileDetailsLabel?: string;
@@ -72,7 +70,6 @@ export function ResponsiveDataTable<T>({
             {rows.map((row) => (
               <tr
                 key={getRowKey(row)}
-                {...getRowProps?.(row)}
                 className="align-middle transition-colors hover:bg-muted/45 focus-within:bg-muted/45"
               >
                 {columns.map((column) => (
@@ -96,11 +93,7 @@ export function ResponsiveDataTable<T>({
         aria-label={`${caption}, mobile view`}
       >
         {rows.map((row) => (
-          <div
-            key={getRowKey(row)}
-            {...getRowProps?.(row)}
-            className="space-y-2 px-4 py-3.5"
-          >
+          <div key={getRowKey(row)} className="space-y-2 px-4 py-3.5">
             <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 text-sm">
               {primary && (
                 <div className="col-span-2 min-w-0">

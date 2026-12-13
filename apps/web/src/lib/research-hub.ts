@@ -36,6 +36,10 @@ export function isQueue(v: unknown): v is Queue {
         str(i.report.company_id) &&
         str(i.driver) &&
         decimal(i.value) &&
+        str(i.recorded_at) &&
+        Number.isFinite(Date.parse(i.recorded_at)) &&
+        (i.replacement === null || decimal(i.replacement)) &&
+        mapping(i.draft) &&
         Number.isInteger(i.version) &&
         optional(i.updated_at),
     )

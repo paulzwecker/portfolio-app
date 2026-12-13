@@ -1,6 +1,10 @@
 "use client";
 
-import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "../portfolio/portfolio-table";
 import { GripVertical, ChevronUp, ChevronDown } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -55,6 +59,38 @@ function readable(value: string | null | undefined) {
   return value ? value.replaceAll("_", " ") : "Unavailable";
 }
 
+const stage = (i: CandidatePipelineQueueEntry) =>
+  stages.find(([key]) => key === i.stage)?.[1] ?? readable(i.stage);
+const columns: TableColumn<CandidatePipelineQueueEntry>[] = [
+  {
+    id: "company",
+    label: "Priority · Company",
+    align: "left",
+    kind: "text",
+    read: (i) => i.company.name,
+  },
+  { id: "stage", label: "Stage", align: "left", kind: "category", read: stage },
+  {
+    id: "tier",
+    label: "Tier",
+    align: "left",
+    kind: "category",
+    read: (i) => i.candidate_tier,
+  },
+  {
+    id: "rank",
+    label: "Research Rank",
+    kind: "number",
+    read: (i) => i.research_rank_position?.toString() ?? null,
+  },
+  {
+    id: "status",
+    label: "Status",
+    align: "left",
+    kind: "category",
+    read: (i) => readable(i.status),
+  },
+];
 export function CandidatePipelinePanel({
   candidates,
   loading,
@@ -66,7 +102,12 @@ export function CandidatePipelinePanel({
   error?: string;
   retry: () => void;
 }) {
-  const [search, setSearch] = useState("");
+  const controls = usePortfolioTable(
+    "research.candidates",
+    columns.map((c) => c.id),
+    "",
+  );
+  const manual = !controls.sort.id;
   const [selectedId, setSelectedId] = useState("");
   const [recordedMessage, setRecordedMessage] = useState("");
   const [order, setOrder] = useState(savedOrder);
@@ -78,11 +119,12 @@ export function CandidatePipelinePanel({
       (positions.get(a.company.id) ?? Infinity) -
       (positions.get(b.company.id) ?? Infinity),
   );
-  const visible = ordered.filter((item) =>
-    item.company.name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-
-  function move(from: string, to: string) {
+  function move(
+    from: string,
+    to: string,
+    visible: CandidatePipelineQueueEntry[],
+  ) {
+    if (!manual) return;
     const ids = visible.map((i) => i.company.id);
     const start = ids.indexOf(from),
       end = ids.indexOf(to);
@@ -102,11 +144,11 @@ export function CandidatePipelinePanel({
       setTemporary(true);
     }
   }
-  const effectiveSelectedId = visible.some(
+  const effectiveSelectedId = ordered.some(
     (item) => item.company.id === selectedId,
   )
     ? selectedId
-    : (visible[0]?.company.id ?? "");
+    : (ordered[0]?.company.id ?? "");
   const detail = useResearch(
     effectiveSelectedId
       ? "companies/" +
@@ -126,19 +168,20 @@ export function CandidatePipelinePanel({
             Candidate Pipeline
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            {visible.length} candidates · Drag to prioritise ·{" "}
+            {ordered.length} candidates ·{" "}
+            {manual ? "Drag to prioritise" : "Sorted by column"} ·{" "}
             {temporary ? "Order temporary" : "Order saved in this browser"}
           </p>
         </div>
-        <label className="grid gap-1 text-xs font-medium sm:w-72">
-          Find a Candidate
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-10 rounded-md border bg-background px-3 text-sm"
-            placeholder="Company name"
-          />
-        </label>
+        {!manual && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => controls.setSort({ id: "", direction: "ascending" })}
+          >
+            Restore manual order
+          </Button>
+        )}
       </div>
       {recordedMessage && (
         <p
@@ -159,114 +202,135 @@ export function CandidatePipelinePanel({
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
           Loading Candidate research state…
         </p>
-      ) : !visible.length ? (
-        <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-          {candidates?.length
-            ? "No Candidates match this search."
-            : "No companies currently have the explicit Candidate lifecycle."}
+      ) : !ordered.length ? (
+        <p className="text-sm text-muted-foreground">
+          No companies currently have the explicit Candidate lifecycle.
         </p>
       ) : (
         <div className="space-y-5">
-          <ResponsiveDataTable
-            rows={visible}
-            caption="Candidate companies"
-            getRowKey={(i) => i.company.id}
-            getRowProps={({ company }) => ({
-              draggable: true,
-              onDragStart: (e) => {
-                setDragging(company.id);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", company.id);
-              },
-              onDragOver: (e) => {
-                if (dragging) e.preventDefault();
-              },
-              onDragEnd: () => setDragging(""),
-              onDrop: (e) => {
-                e.preventDefault();
-                move(dragging, company.id);
-                setDragging("");
-              },
-            })}
-            columns={[
-              {
-                id: "company",
-                header: "Priority · Company",
-                render: (i) => (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-2 text-left font-semibold aria-pressed:text-primary"
-                    aria-pressed={i.company.id === effectiveSelectedId}
-                    onClick={() => {
-                      setSelectedId(i.company.id);
-                      document
-                        .getElementById("candidate-detail")
-                        ?.scrollIntoView({ block: "start" });
-                    }}
-                  >
-                    <GripVertical
-                      className="cursor-grab text-muted-foreground"
-                      size={16}
-                    />
-                    <span className="w-6 text-muted-foreground">
-                      {ordered.indexOf(i) + 1}
-                    </span>
-                    {i.company.name}
-                  </button>
-                ),
-              },
-              {
-                id: "stage",
-                header: "Stage",
-                render: (i) =>
-                  stages.find(([key]) => key === i.stage)?.[1] ??
-                  readable(i.stage),
-              },
-              {
-                id: "tier",
-                header: "Tier",
-                render: (i) => i.candidate_tier ?? "—",
-              },
-              {
-                id: "rank",
-                header: "Research Rank",
-                render: (i) =>
-                  i.research_rank_position
-                    ? "#" + i.research_rank_position
-                    : readable(i.research_rank_status),
-              },
-              {
-                id: "status",
-                header: "Status",
-                render: (i) => <StatusIndicator status={i.status} />,
-              },
-              {
-                id: "move",
-                header: "Move",
-                render: (i) => (
-                  <div className="flex gap-1">
-                    {[-1, 1].map((delta) => {
-                      const target = visible[visible.indexOf(i) + delta];
-                      return (
-                        <Button
-                          size="sm"
-                          key={delta}
-                          variant="outline"
-                          aria-label={
-                            (delta < 0 ? "Move up " : "Move down ") +
-                            i.company.name
-                          }
-                          disabled={!target}
-                          onClick={() => move(i.company.id, target.company.id)}
-                        >
-                          {delta < 0 ? <ChevronUp /> : <ChevronDown />}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ),
-              },
-            ]}
+          <PortfolioTable
+            controls={controls}
+            rows={ordered}
+            columns={columns}
+            pinned="company"
+            trailing="Move"
+            groups={[["Candidates", undefined]]}
+            searchLabel="Find a Candidate"
+            searchValues={(i) => [i.company.name]}
+            tableLabel="Candidate companies"
+            paginationLabel="candidates"
+            mobileSummary
+            empty="No candidates"
+            noMatches="No Candidates match this search."
+            renderRow={(i, displayed, compact, visible) => {
+              const arrows = (
+                <div className="flex gap-1">
+                  {[-1, 1].map((delta) => {
+                    const target = visible[visible.indexOf(i) + delta];
+                    return (
+                      <Button
+                        size="sm"
+                        key={delta}
+                        variant="outline"
+                        aria-label={
+                          (delta < 0 ? "Move up " : "Move down ") +
+                          i.company.name
+                        }
+                        disabled={!manual || !target}
+                        onClick={() =>
+                          move(i.company.id, target.company.id, visible)
+                        }
+                      >
+                        {delta < 0 ? <ChevronUp /> : <ChevronDown />}
+                      </Button>
+                    );
+                  })}
+                </div>
+              );
+              const rank = i.research_rank_position
+                ? "#" + i.research_rank_position
+                : readable(i.research_rank_status);
+              return (
+                <tr
+                  key={i.company.id}
+                  draggable={manual}
+                  onDragStart={(e) => {
+                    setDragging(i.company.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", i.company.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (dragging) e.preventDefault();
+                  }}
+                  onDragEnd={() => setDragging("")}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    move(dragging, i.company.id, visible);
+                    setDragging("");
+                  }}
+                >
+                  {displayed.map((c) => (
+                    <td
+                      key={c.id}
+                      className={
+                        "border-b p-3 text-sm " +
+                        (c.id === "company"
+                          ? "sticky left-0 bg-card"
+                          : c.id === "rank"
+                            ? "text-right"
+                            : "text-left")
+                      }
+                    >
+                      {c.id === "company" ? (
+                        <>
+                          <div className="flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-2 text-left font-semibold aria-pressed:text-primary"
+                              aria-pressed={
+                                i.company.id === effectiveSelectedId
+                              }
+                              onClick={() => {
+                                setSelectedId(i.company.id);
+                                document
+                                  .getElementById("candidate-detail")
+                                  ?.scrollIntoView({ block: "start" });
+                              }}
+                            >
+                              {manual && (
+                                <GripVertical
+                                  className="cursor-grab text-muted-foreground"
+                                  size={16}
+                                />
+                              )}
+                              <span className="w-6 text-muted-foreground">
+                                {ordered.indexOf(i) + 1}
+                              </span>
+                              {i.company.name}
+                            </button>
+                            {compact && arrows}
+                          </div>
+                          {compact && (
+                            <div className="mt-2 flex items-center flex-wrap gap-2 text-xs">
+                              <span>{rank}</span>
+                              {stage(i)} · {i.candidate_tier ?? "—"}
+                              <StatusIndicator status={i.status} />
+                            </div>
+                          )}
+                        </>
+                      ) : c.id === "rank" ? (
+                        rank
+                      ) : c.id === "status" ? (
+                        <StatusIndicator status={i.status} />
+                      ) : (
+                        (c.read(i) ?? "—")
+                      )}
+                    </td>
+                  ))}
+                  {!compact && <td className="border-b p-3">{arrows}</td>}
+                </tr>
+              );
+            }}
           />
           <div id="candidate-detail" className="scroll-mt-20">
             {effectiveSelectedId && (

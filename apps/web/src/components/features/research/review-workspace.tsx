@@ -1,5 +1,22 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  ArrowUp,
+  BookOpen,
+  GripVertical,
+  History,
+  Pencil,
+  Redo2,
+  Sparkles,
+  Undo2,
+} from "lucide-react";
+import { ChartAxes, chartBounds } from "@/components/app/chart-axes";
+import { useChartWidth } from "@/hooks/use-chart-width";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "../portfolio/portfolio-table";
 import type { components } from "@portfolio/contracts";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
@@ -131,7 +148,15 @@ function WorkspaceEditor({
 }) {
   const [data, setData] = useState(initial);
   const [tab, setTab] = useState("Discussion");
-  const [scenario, setScenario] = useState("BASE");
+  type View = NonNullable<Command["view"]>;
+  const [scenario, setScenario] = useState<View["scenario"]>("BASE");
+  const [driver, setDriver] = useState(initial.context.driver);
+  const [split, setSplit] = useState(35);
+  const resize = (value: number) =>
+    setSplit(Math.max(26, Math.min(58, Math.round(value))));
+  const [reasoning, setReasoning] = useState(false);
+  const transcript = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ key: string; value: string }>();
   const [message, setMessage] = useState("");
@@ -143,28 +168,44 @@ function WorkspaceEditor({
   const { accepted, draft, impact, revision_id } = data;
   const latest = data.history.at(-1);
   const count = Object.keys(draft).length;
-  const entries = data.history
-    .filter((t) => !filter || filter in t.changes || t.focus.includes(filter))
-    .toReversed();
+  const entries = data.history.filter(
+    (t) => !filter || filter in t.changes || t.focus.includes(filter),
+  );
   const current = data.history.filter((t) => t.revision_id === revision_id);
   const locked = !!busy || data.blocked;
   const lastAnswer = current.findLast((t) => t.note)?.note;
-  const lastAgent = current.findLast(
-    (t) =>
-      ["reset", "restore", "undo_agent"].includes(t.action) ||
-      (t.action === "suggest" && Object.keys(t.changes).length > 0),
-  );
-  const canUndo =
-    lastAgent?.action === "suggest" &&
-    Object.keys(lastAgent.changes).some(
-      (k) =>
-        !current.some((t) => t.version > lastAgent.version && k in t.changes),
-    );
   const editing = !!editor || !!note;
+  const canSend =
+    !locked && !editing && !!message.trim() && data.agent_available;
   const active =
-    focus.findLast((k) => k.startsWith(scenario + ".")) ??
-    scenario + ".revenue_growth.1";
+    focus.findLast((k) => k.startsWith(scenario + "." + driver + ".")) ??
+    scenario + "." + driver + ".1";
+  useEffect(() => {
+    const el = transcript.current;
+    if (el) el.scrollTop = history || !latest ? 0 : el.scrollHeight;
+  }, [history, latest, tab, filter]);
   const values = { ...accepted, ...draft };
+  const columns: TableColumn<string>[] = [
+    {
+      id: "driver",
+      label: "Metric",
+      kind: "text",
+      read: (d) => drivers[d],
+      align: "left",
+    },
+    ...years.map((n) => ({
+      id: "Y" + n,
+      label: "Y" + n,
+      kind: "number" as const,
+      unit: "%",
+      read: (d: string) => values[scenario + "." + d + "." + n],
+    })),
+  ];
+  const controls = usePortfolioTable(
+    "research.metrics",
+    columns.map((c) => c.id),
+    "",
+  );
   const link =
     "/company/" +
     row.company_id +
@@ -174,6 +215,7 @@ function WorkspaceEditor({
     row.model_id +
     "&desk=reviews&proposal=";
   function prepare() {
+    content.current?.scrollTo(0, 0);
     setNote(
       note ??
         lastAnswer ?? {
@@ -202,6 +244,9 @@ function WorkspaceEditor({
           version: latest?.version ?? 0,
           action,
           message: "",
+          ...((action === "ask" || action === "suggest") && {
+            view: { driver: driver as View["driver"], scenario },
+          }),
           ...args,
         } satisfies Command),
       });
@@ -220,6 +265,13 @@ function WorkspaceEditor({
       )
         throw Error();
       setData(next);
+      const view = next.history.at(-1)?.view;
+      if (view && Object.hasOwn(drivers, view.driver)) {
+        setScenario(view.scenario);
+        setDriver(view.driver);
+        setReasoning(false);
+        content.current?.scrollTo(0, 0);
+      }
       setEditor(undefined);
       setNote(undefined);
       setFilter("");
@@ -242,15 +294,18 @@ function WorkspaceEditor({
         <Button size="sm" variant="outline" disabled={!!busy} onClick={close}>
           ← Back
         </Button>
-        <div className="flex-1">
-          <h2 className="font-semibold text-lg">{row.company}</h2>
+        <div className="flex items-baseline gap-2 min-w-0 flex-1 basis-64">
+          <h2 className="font-semibold text-base sm:text-lg truncate">
+            {row.company}
+          </h2>
           <a
             href={row.url!}
             target="_blank"
             rel="noreferrer"
-            className="text-xs underline"
+            className="text-xs underline shrink-0 max-w-[55%] truncate"
           >
-            {row.period ?? row.title} · {row.published_at} ↗
+            {row.period ?? row.title}
+            <span className="max-sm:sr-only"> · {row.published_at}</span> ↗
           </a>
         </div>
         <span className="text-xs text-muted-foreground">
@@ -348,16 +403,22 @@ function WorkspaceEditor({
           </Button>
         ))}
       </nav>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
+      <div
+        style={{ "--chat-width": split + "%" } as CSSProperties}
+        className="grid min-w-0 lg:grid-cols-[var(--chat-width)_1rem_minmax(0,1fr)] lg:h-[max(540px,calc(100dvh-250px))]"
+      >
         <div
-          className={panel + (tab === "Discussion" ? "" : " hidden lg:block")}
+          className={
+            "min-w-0 min-h-0 flex-col gap-3 rounded-xl border bg-card p-3 h-[max(385px,calc(100dvh-355px))] lg:h-full " +
+            (tab === "Discussion" ? "flex" : "hidden lg:flex")
+          }
         >
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2">
             {["Discussion", "History"].map((t) => (
               <Button
                 key={t}
                 size="sm"
-                variant={history === (t === "History") ? "default" : "outline"}
+                variant={history === (t === "History") ? "default" : "ghost"}
                 onClick={() => {
                   setFilter("");
                   setHistory(t === "History");
@@ -368,77 +429,47 @@ function WorkspaceEditor({
             ))}
           </div>
           {filter && (
-            <button className="text-primary" onClick={() => setFilter("")}>
+            <button
+              className="text-primary text-xs text-left"
+              onClick={() => setFilter("")}
+            >
               {label(filter)} ×
             </button>
           )}
+          <div
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+            ref={transcript}
+          >
+            {!history && (
+              <div className="space-y-2">
+                <strong className="flex gap-2 text-primary items-center">
+                  <Sparkles size={16} />
+                  {drivers[data.context.driver]} · {row.period}
+                </strong>
+                <blockquote className="border-l-2 border-primary/40 pl-3 text-muted-foreground">
+                  {row.passage}
+                </blockquote>
+                {row.rationale && <p>{row.rationale}</p>}
+              </div>
+            )}
+            <TurnList
+              entries={history ? entries.toReversed() : entries}
+              latest={latest}
+              history={history}
+              row={row}
+              link={link}
+              revision_id={revision_id}
+              locked={locked || editing}
+              restore={(version) =>
+                save("restore", {
+                  restore_version: version,
+                  message: "Restored v" + version,
+                })
+              }
+            />
+          </div>
           {!history && (
             <>
-              <div className="flex flex-wrap gap-1">
-                {focus.map((k) => (
-                  <button
-                    key={k}
-                    className="rounded bg-muted p-1 text-xs"
-                    disabled={!!editor}
-                    onClick={() => setFocus(focus.filter((a) => a !== k))}
-                  >
-                    {label(k)} ×
-                  </button>
-                ))}
-              </div>
-              <textarea
-                aria-label="Question"
-                maxLength={2000}
-                className={input}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Challenge an assumption…"
-                disabled={locked}
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={
-                    locked ||
-                    editing ||
-                    !message.trim() ||
-                    !data.agent_available
-                  }
-                  onClick={() => save("ask", { focus, message })}
-                >
-                  Ask agent
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    locked ||
-                    editing ||
-                    !message.trim() ||
-                    !focus.length ||
-                    !data.agent_available
-                  }
-                  onClick={() => save("suggest", { focus, message })}
-                >
-                  Adjust selected ({focus.length})
-                </Button>
-              </div>
-              {!data.agent_available ? (
-                <p className="text-xs">
-                  Agent unavailable · Manual edits still available
-                </p>
-              ) : (
-                <button
-                  className="text-xs text-primary underline"
-                  onClick={() =>
-                    setMessage(
-                      "Could holiday timing explain the surprise? Test it against adjacent quarters. What evidence is missing?",
-                    )
-                  }
-                >
-                  Challenge seasonality
-                </button>
-              )}
               {latest?.action === "ask" &&
                 !editing &&
                 /^(das )?(passt|ready|looks good|agree|einverstanden)\b/i.test(
@@ -448,26 +479,128 @@ function WorkspaceEditor({
                     Review outcome
                   </Button>
                 )}
+              {!data.agent_available ? (
+                <p className="text-xs">
+                  Agent unavailable · Manual edits still available
+                </p>
+              ) : (
+                !message &&
+                !entries.length && (
+                  <button
+                    className="self-start rounded-full border px-3 py-1 text-xs text-primary"
+                    onClick={() =>
+                      setMessage(
+                        "Could holiday timing explain the surprise? Test it against adjacent quarters. What evidence is missing?",
+                      )
+                    }
+                  >
+                    Challenge seasonality
+                  </button>
+                )
+              )}
+              <div className="rounded-xl border bg-background p-2 focus-within:border-primary">
+                {focus.length > 0 && (
+                  <div className="flex flex-wrap gap-1 overflow-y-auto max-h-20">
+                    {focus.map((k) => (
+                      <button
+                        key={k}
+                        className="rounded bg-muted p-1 text-xs"
+                        disabled={!!editor || !!busy}
+                        onClick={() => setFocus(focus.filter((a) => a !== k))}
+                      >
+                        {label(k)} ×
+                      </button>
+                    ))}
+                    {focus.length > 1 && (
+                      <button
+                        className="text-xs text-primary"
+                        disabled={!!editor || !!busy}
+                        onClick={() => setFocus([])}
+                      >
+                        Clear selection
+                      </button>
+                    )}
+                  </div>
+                )}
+                <textarea
+                  aria-label="Question"
+                  maxLength={2000}
+                  className="w-full resize-none bg-transparent px-1 py-2 outline-none"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Ask about this model…"
+                  disabled={locked || !data.agent_available}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      if (canSend) void save("ask", { focus, message });
+                    }
+                  }}
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                  {focus.length ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!canSend}
+                      onClick={() => save("suggest", { focus, message })}
+                    >
+                      Adjust selected ({focus.length})
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {scenario} · {drivers[driver]}
+                    </span>
+                  )}
+                  <Button
+                    aria-label="Ask agent"
+                    title="Ask agent"
+                    className="ml-auto rounded-full size-8"
+                    size="sm"
+                    disabled={!canSend}
+                    onClick={() => save("ask", { focus, message })}
+                  >
+                    <ArrowUp size={16} />
+                  </Button>
+                </div>
+              </div>
             </>
           )}
-          <TurnList
-            key={(latest?.version ?? 0) + filter + history}
-            entries={entries}
-            latest={latest}
-            history={history}
-            row={row}
-            link={link}
-            revision_id={revision_id}
-            locked={locked || editing}
-            restore={(version) =>
-              save("restore", {
-                restore_version: version,
-                message: "Restored v" + version,
-              })
-            }
-          />
         </div>
-        <div className="min-w-0 space-y-3">
+        <div
+          role="separator"
+          aria-label="Discussion width"
+          aria-orientation="vertical"
+          tabIndex={0}
+          aria-valuenow={split}
+          aria-valuemin={26}
+          aria-valuemax={58}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              const rect =
+                e.currentTarget.parentElement!.getBoundingClientRect();
+              resize((100 * (e.clientX - rect.left)) / rect.width);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+              e.preventDefault();
+              resize(split + (e.key === "ArrowRight" ? 2 : -2));
+            }
+          }}
+          className="hidden lg:flex items-center justify-center cursor-col-resize touch-none select-none text-muted-foreground hover:text-primary hover:bg-primary/5"
+        >
+          <GripVertical size={16} />
+        </div>
+        <div
+          ref={content}
+          className="min-w-0 min-h-0 space-y-3 lg:overflow-y-auto"
+        >
           {note && (
             <form
               className={panel + (tab === "Impact" ? "" : " hidden lg:block")}
@@ -516,123 +649,81 @@ function WorkspaceEditor({
           )}
           <div
             className={
-              panel + (tab === "Assumptions" ? "" : " hidden lg:block")
+              panel +
+              " max-sm:px-1.5" +
+              (tab === "Assumptions" ? "" : " hidden lg:block")
             }
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {["BEAR", "BASE", "BULL"].map((s) => (
+            <div className="flex flex-wrap items-center gap-1">
+              {(["BEAR", "BASE", "BULL"] as const).map((s) => (
                 <Button
                   key={s}
                   size="sm"
-                  variant={s === scenario ? "default" : "outline"}
+                  className="px-2"
+                  variant={s === scenario ? "default" : "ghost"}
                   disabled={!!editor}
                   onClick={() => setScenario(s)}
                 >
                   {s}
                 </Button>
               ))}
-              <button
-                className="ml-auto text-xs underline"
-                disabled={!focus.length}
-                onClick={() => {
-                  setTab("Discussion");
-                  setHistory(false);
-                }}
+              <Button
+                size="sm"
+                variant={reasoning ? "secondary" : "ghost"}
+                aria-expanded={reasoning}
+                onClick={() => setReasoning(!reasoning)}
               >
-                Discuss selection ({focus.length})
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Select cells to discuss · Edit one at a time · All values in %
-            </p>
-            <table className="w-full table-fixed text-xs tabular-nums">
-              <thead>
-                <tr>
-                  <th className="w-[28%] text-left">Driver</th>
-                  {years.map((n) => (
-                    <th key={n}>Y{n}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {Object.entries(drivers).map(([d, title]) => (
-                  <tr key={d}>
-                    <th className="text-left font-medium">{title}</th>
-                    {years.map((n) => {
-                      const k = scenario + "." + d + "." + n;
-                      const selected = focus.includes(k);
-                      return (
-                        <td key={k}>
-                          <button
-                            className={
-                              "min-h-10 w-full rounded text-[11px] sm:text-xs " +
-                              (selected
-                                ? "ring-2 ring-inset ring-primary "
-                                : " ") +
-                              (k in draft
-                                ? "bg-primary/10 font-bold text-primary"
-                                : "hover:bg-muted")
-                            }
-                            aria-pressed={selected}
-                            aria-label={label(k)}
-                            disabled={
-                              !!editor || (!selected && focus.length >= 15)
-                            }
-                            onClick={() =>
-                              setFocus(
-                                selected
-                                  ? focus.filter((a) => a !== k)
-                                  : [...focus, k],
-                              )
-                            }
-                          >
-                            {pct(values[k]).replace("%", "")}
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-              <strong className="text-xs">
-                {label(active)} · {pct(accepted[active])} →{" "}
-                {pct(values[active])}
-              </strong>
-              {editor ? (
-                <form
-                  className="flex flex-wrap items-center gap-1"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const value = ratio(editor.value);
-                    if (value)
-                      void save("edit", { changes: { [editor.key]: value } });
+                <BookOpen /> Reasoning
+              </Button>
+              <div className="ml-auto flex items-center justify-end flex-wrap gap-1">
+                {focus.length > 0 && (
+                  <button
+                    className="text-xs text-primary"
+                    onClick={() => {
+                      setTab("Discussion");
+                      setHistory(false);
+                      setFilter("");
+                    }}
+                  >
+                    Discuss selection ({focus.length})
+                  </button>
+                )}
+                <Button
+                  size="sm"
+                  className="size-8"
+                  variant="ghost"
+                  title="Cell history"
+                  aria-label="Cell history"
+                  onClick={() => {
+                    setTab("Discussion");
+                    setFilter(active);
+                    setHistory(true);
                   }}
                 >
-                  <input
-                    aria-label="Draft percent"
-                    className="w-24 rounded border bg-background p-1"
-                    inputMode="decimal"
-                    value={editor.value}
-                    onChange={(e) =>
-                      setEditor({ ...editor, value: e.target.value })
-                    }
-                  />
-                  %
-                  <Button size="sm" disabled={locked || !ratio(editor.value)}>
-                    Save
-                  </Button>
-                  <Button
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setEditor(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
+                  <History />
+                </Button>
+                <Button
+                  size="sm"
+                  className="size-8"
+                  variant="ghost"
+                  title="Undo"
+                  aria-label="Undo"
+                  disabled={!data.can_undo || locked || editing}
+                  onClick={() => save("undo")}
+                >
+                  <Undo2 />
+                </Button>
+                <Button
+                  size="sm"
+                  className="size-8"
+                  variant="ghost"
+                  title="Redo"
+                  aria-label="Redo"
+                  disabled={!data.can_redo || locked || editing}
+                  onClick={() => save("redo")}
+                >
+                  <Redo2 />
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -644,55 +735,187 @@ function WorkspaceEditor({
                     })
                   }
                 >
+                  <Pencil />
                   Edit
                 </Button>
-              )}
-              <button
-                className="text-xs underline"
-                onClick={() => {
-                  setTab("Discussion");
-                  setFilter(active);
-                  setHistory(true);
+              </div>
+            </div>
+            {reasoning && (
+              <section
+                aria-label="Model reasoning"
+                className="space-y-2 rounded-lg bg-muted/50 p-3 text-sm break-words"
+              >
+                <h3 className="font-semibold">
+                  Accepted model · r{data.revision_number}
+                </h3>
+                <p>{data.context.rationale}</p>
+                {Object.entries(data.context.scenarios).map(
+                  ([s, rationale]) => (
+                    <p key={s}>
+                      <strong className={s === scenario ? "text-primary" : ""}>
+                        {s} ·{" "}
+                      </strong>
+                      {rationale}
+                    </p>
+                  ),
+                )}
+                {data.context.conditions.map((c, i) => (
+                  <p key={i} className="border-l-2 border-primary pl-2">
+                    {c}
+                  </p>
+                ))}
+              </section>
+            )}
+            {editor && (
+              <form
+                className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-2 text-xs"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const value = ratio(editor.value);
+                  if (value)
+                    void save("edit", { changes: { [editor.key]: value } });
                 }}
               >
-                Cell history
-              </button>
-              {active in draft && (
-                <button
-                  className="text-xs underline"
-                  disabled={locked || editing}
-                  onClick={() =>
-                    save("edit", { changes: { [active]: accepted[active] } })
+                <strong>
+                  {label(editor.key)} · {pct(accepted[editor.key])} →
+                </strong>
+                <input
+                  aria-label="Draft percent"
+                  className="w-24 rounded border bg-background p-2"
+                  inputMode="decimal"
+                  value={editor.value}
+                  onChange={(e) =>
+                    setEditor({ ...editor, value: e.target.value })
                   }
+                />
+                %
+                <Button size="sm" disabled={locked || !ratio(editor.value)}>
+                  Save
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setEditor(undefined)}
                 >
-                  Reset cell
-                </button>
+                  Cancel
+                </Button>
+                {active in draft && (
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                    disabled={locked}
+                    onClick={() =>
+                      save("edit", { changes: { [active]: accepted[active] } })
+                    }
+                  >
+                    Reset cell
+                  </Button>
+                )}
+                {count > 0 && (
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                    disabled={locked}
+                    onClick={() => save("reset")}
+                  >
+                    Reset draft
+                  </Button>
+                )}
+              </form>
+            )}
+            <PortfolioTable
+              dense
+              controls={controls}
+              columns={columns}
+              rows={Object.keys(drivers)}
+              pinned="driver"
+              groups={[["Metrics", undefined]]}
+              searchLabel="Filter metrics"
+              searchValues={(d) => [drivers[d]]}
+              tableLabel="Model assumptions"
+              paginationLabel="Metrics"
+              empty="No assumptions"
+              noMatches="No matching metrics"
+              renderRow={(d, displayed) => (
+                <tr
+                  key={d}
+                  className={
+                    (driver === d ? "bg-primary/10 " : "") +
+                    (editor ? "" : "cursor-pointer hover:bg-primary/5")
+                  }
+                  onClick={() => {
+                    if (!editor) setDriver(d);
+                  }}
+                >
+                  {displayed.map((c) => {
+                    if (c.id === "driver")
+                      return (
+                        <th
+                          key={d}
+                          scope="row"
+                          className={
+                            "sticky left-0 z-10 text-left font-medium " +
+                            (driver === d
+                              ? "bg-accent text-primary"
+                              : "bg-card")
+                          }
+                        >
+                          <button
+                            className="whitespace-nowrap px-1 py-2.5 text-xs @min-[32rem]/portfolio-table:px-2 @min-[32rem]/portfolio-table:text-sm"
+                            aria-pressed={driver === d}
+                            disabled={!!editor}
+                          >
+                            {drivers[d]}
+                          </button>
+                        </th>
+                      );
+                    const k = scenario + "." + d + "." + c.id.slice(1);
+                    const selected = focus.includes(k);
+                    return (
+                      <td key={k} className="p-0.5">
+                        <button
+                          className={
+                            "w-full rounded py-2 px-0.5 text-xs text-center tabular-nums @min-[32rem]/portfolio-table:px-2 @min-[32rem]/portfolio-table:text-sm @min-[32rem]/portfolio-table:text-right " +
+                            (selected
+                              ? "ring-2 ring-inset ring-primary "
+                              : "") +
+                            (k in draft
+                              ? "font-bold text-primary"
+                              : "hover:bg-muted")
+                          }
+                          aria-pressed={selected}
+                          aria-label={label(k)}
+                          disabled={
+                            !!editor ||
+                            !!busy ||
+                            (!selected && focus.length >= 15)
+                          }
+                          onClick={() =>
+                            setFocus(
+                              selected
+                                ? focus.filter((a) => a !== k)
+                                : [...focus, k],
+                            )
+                          }
+                        >
+                          {pct(values[k])}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
               )}
-            </div>
-            <div className="flex flex-wrap gap-3 text-xs">
-              <button
-                className="underline disabled:opacity-40"
-                disabled={locked || editing || !canUndo}
-                onClick={() => save("undo_agent")}
-              >
-                Undo agent edit
-              </button>
-              <button
-                className="underline disabled:opacity-40"
-                disabled={!count || locked || editing}
-                onClick={() => save("reset")}
-              >
-                Reset draft
-              </button>
-              <button
-                className="underline"
-                onClick={() => setFocus([])}
-                disabled={!!editor}
-              >
-                Clear selection
-              </button>
-            </div>
-            <DriverChart active={active} accepted={accepted} values={values} />
+            />
+            <DriverChart
+              key={scenario + driver}
+              active={active}
+              accepted={accepted}
+              values={values}
+              annual={data.context.annual}
+            />
           </div>
           <div className={panel + (tab === "Impact" ? "" : " hidden lg:block")}>
             <ValuationComparison impact={impact} />
@@ -717,68 +940,170 @@ function DriverChart({
   active,
   accepted,
   values,
+  annual,
 }: {
   active: string;
   accepted: Workspace["accepted"];
   values: Workspace["accepted"];
+  annual: Workspace["context"]["annual"];
 }) {
-  const [series, driver] = active.split(".");
-  const trend = years.map((y) => series + "." + driver + "." + y);
-  const points = trend.flatMap((k) => [Number(accepted[k]), Number(values[k])]);
-  const low = Math.min(...points),
-    high = Math.max(...points);
+  const { width, containerRef } = useChartWidth();
+  const [selected, select] = useState<number>();
+  const [scenario, driver] = active.split(".");
+  const first = annual.findIndex((p) => driver in p.ratios);
+  const history = first < 0 ? [] : annual.slice(first);
+  const forecast = years.map((n) => scenario + "." + driver + "." + n);
+  const ticks = [
+    ...history.map((p) => p.period_end.slice(0, 4)),
+    ...years.map((n) => "Y" + n),
+  ];
+  const height = 185,
+    left = 58,
+    right = 18,
+    top = 15,
+    bottom = 28;
+  const step = (width - left - right) / (ticks.length - 1);
+  const x = (i: number) => left + i * step;
+  const series = [
+    {
+      name: "Reported",
+      color: "var(--muted-foreground)",
+      points: history.map((p) => p.ratios[driver]),
+      offset: 0,
+    },
+    {
+      name: "Accepted",
+      color: "var(--chart-2)",
+      points: forecast.map((k) => accepted[k]),
+      offset: history.length,
+    },
+    {
+      name: "Draft",
+      color: "var(--primary)",
+      points: forecast.map((k) => values[k]),
+      offset: history.length,
+    },
+  ].filter((s) => s.points.length);
+  const { low, high } = chartBounds(
+    series.flatMap((s) =>
+      s.points.filter((v) => v != null).map((v) => Number(v) * 100),
+    ),
+  );
   const y = (v: string) =>
-    high === low ? 40 : 70 - (60 * (Number(v) - low)) / (high - low);
+    top + ((high - Number(v) * 100) * (height - top - bottom)) / (high - low);
+  const detail = (i: number) =>
+    [
+      ticks[i],
+      ...series.flatMap((s) => {
+        const v = s.points[i - s.offset];
+        return v == null ? [] : [s.name + " " + pct(v)];
+      }),
+    ].join(" · ");
   return (
-    <>
-      {" "}
-      <div className="flex flex-wrap justify-between text-xs">
-        <span>
-          {series} · {drivers[driver]}
-        </span>
-        <span>
-          ┄ Accepted　<span className="text-primary">━ Draft</span>
-        </span>
+    <div ref={containerRef} className="space-y-1 px-1 text-xs">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <strong>
+          {label(active)} · {pct(accepted[active])} → {pct(values[active])}
+        </strong>
+        <div className="flex gap-3">
+          {series.map((s) => (
+            <span className="flex gap-1 items-center" key={s.name}>
+              <span
+                className={
+                  "w-4 border-t-2 " +
+                  (s.name === "Accepted" ? "border-dashed" : "")
+                }
+                style={{ borderColor: s.color }}
+              />
+              {s.name}
+            </span>
+          ))}
+        </div>
       </div>
-      <svg
-        role="img"
-        aria-label="Accepted and draft by forecast year"
-        viewBox="0 0 360 94"
-        className="w-full"
-      >
-        {[accepted, values].map((set, i) => (
-          <polyline
-            key={i}
-            points={trend
-              .map((k, j) => 30 + 75 * j + "," + y(set[k]))
-              .join(" ")}
-            fill="none"
-            stroke={i ? "var(--primary)" : "currentColor"}
-            strokeDasharray={i ? undefined : "4 3"}
-            strokeWidth={i ? 2 : 1.5}
-          />
-        ))}
-        {trend.map((k, j) => (
-          <g key={k}>
-            <circle
-              cx={30 + 75 * j}
-              cy={y(values[k])}
-              r="3"
-              fill="var(--primary)"
+      <div className="relative">
+        <svg
+          role="group"
+          aria-label="Accepted and draft by forecast year"
+          className="w-full"
+          viewBox={`0 0 ${width} ${height}`}
+          onMouseLeave={() => select(undefined)}
+        >
+          {history.length > 0 && (
+            <rect
+              x={left}
+              y={top}
+              width={step * (history.length - 0.5)}
+              height={height - top - bottom}
+              className="fill-muted/60"
             />
-            <text
-              x={30 + 75 * j}
-              y="89"
-              fontSize="10"
-              textAnchor="middle"
-              fill="currentColor"
-            >
-              Y{j + 1} {pct(values[k])}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </>
+          )}
+          <ChartAxes
+            {...{ width, height, left, right, top, bottom, low, high }}
+            percent
+            start={0}
+            end={ticks.length - 1}
+            unit=""
+            periodTicks={ticks.map((t, i) => ({
+              time: i,
+              label: width < 360 && i < history.length ? "’" + t.slice(2) : t,
+              alignedAt: x(i),
+            }))}
+          />
+          {series.map(({ name, color, points, offset }) => (
+            <g key={name} stroke={color} fill="none" strokeWidth={2}>
+              {points.map(
+                (v, i) =>
+                  v != null &&
+                  i > 0 &&
+                  points[i - 1] != null && (
+                    <line
+                      key={i}
+                      x1={x(i + offset - 1)}
+                      x2={x(i + offset)}
+                      y1={y(points[i - 1])}
+                      y2={y(v)}
+                      strokeDasharray={name === "Accepted" ? "4 4" : undefined}
+                    />
+                  ),
+              )}
+              {points.map(
+                (v, i) =>
+                  v != null && (
+                    <circle
+                      key={i}
+                      cx={x(i + offset)}
+                      cy={y(v)}
+                      r={name === "Accepted" ? 4.5 : 2.5}
+                      fill={name === "Draft" ? color : "var(--card)"}
+                    />
+                  ),
+              )}
+            </g>
+          ))}
+          {ticks.map((t, i) => (
+            <rect
+              key={i}
+              tabIndex={0}
+              aria-label={detail(i)}
+              onFocus={() => select(i)}
+              onBlur={() => select(undefined)}
+              onMouseEnter={() => select(i)}
+              onClick={() => select(i)}
+              x={x(i) - step / 2}
+              width={step}
+              height={height}
+              fill="var(--primary)"
+              fillOpacity={selected === i ? 0.07 : 0}
+            />
+          ))}
+        </svg>
+        {selected !== undefined && (
+          <div className="absolute top-0 right-0 pointer-events-none rounded-lg border bg-card p-2 shadow-sm">
+            {detail(selected)}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 function TurnList({
@@ -801,14 +1126,18 @@ function TurnList({
   restore: (version: number) => void;
 }) {
   return (
-    <div className="max-h-[55vh] space-y-3 overflow-y-auto break-words">
+    <div className="space-y-3 break-words">
       {entries.map((t) => (
         <article key={t.version} className="space-y-2 border-t pt-2">
           <div className="text-xs text-muted-foreground">
             v{t.version} · r{t.revision_number} · {t.action.replace("_", " ")} ·{" "}
             {new Date(t.created_at).toLocaleString()}
           </div>
-          {t.message && <p className="rounded-lg bg-muted p-2">{t.message}</p>}
+          {t.message && (
+            <p className="ml-auto w-fit max-w-[95%] rounded-xl bg-muted p-3">
+              {t.message}
+            </p>
+          )}
           {t.focus.length > 0 && (
             <p className="text-xs">{t.focus.map(label).join(", ")}</p>
           )}
@@ -879,7 +1208,7 @@ function TurnList({
           )}
         </article>
       ))}
-      {!entries.length && (
+      {history && !entries.length && (
         <p className="text-xs text-muted-foreground">No turns yet</p>
       )}
       {row.proposal_id && (
@@ -890,7 +1219,6 @@ function TurnList({
           Open linked proposal · {row.outcome}
         </a>
       )}
-      <blockquote className="border-l-2 pl-3 text-xs">{row.passage}</blockquote>
     </div>
   );
 }

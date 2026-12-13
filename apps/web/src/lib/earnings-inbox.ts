@@ -207,6 +207,23 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     count(v.revision_number) &&
     typeof v.agent_available === "boolean" &&
     typeof v.blocked === "boolean" &&
+    typeof v.can_undo === "boolean" &&
+    typeof v.can_redo === "boolean" &&
+    record(v.context) &&
+    typeof v.context.driver === "string" &&
+    typeof v.context.rationale === "string" &&
+    record(v.context.scenarios) &&
+    Object.values(v.context.scenarios).every((t) => typeof t === "string") &&
+    Array.isArray(v.context.conditions) &&
+    v.context.conditions.every((t: unknown) => typeof t === "string") &&
+    Array.isArray(v.context.annual) &&
+    v.context.annual.every(
+      (a) =>
+        record(a) &&
+        typeof a.period_end === "string" &&
+        record(a.ratios) &&
+        Object.values(a.ratios).every((t) => t !== null && numeric(t)),
+    ) &&
     cells(v.accepted) &&
     cells(v.draft) &&
     isModelImpact(v.impact) &&
@@ -219,6 +236,10 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
         typeof t.revision_id === "string" &&
         count(t.revision_number) &&
         typeof t.action === "string" &&
+        (t.view == null ||
+          (record(t.view) &&
+            ["BASE", "BEAR", "BULL"].includes(String(t.view.scenario)) &&
+            typeof t.view.driver === "string")) &&
         typeof t.message === "string" &&
         typeof t.created_at === "string" &&
         Array.isArray(t.focus) &&
