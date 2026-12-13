@@ -16581,6 +16581,25 @@ export interface components {
             /** Terminal Growth */
             terminal_growth: string;
         };
+        /** RetainedAssumptions */
+        RetainedAssumptions: {
+            /** Next Check */
+            next_check: string;
+            /** Reasoning */
+            reasoning: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Version */
+            version: number;
+        };
         /** ReturnComparabilityRuleRead */
         ReturnComparabilityRuleRead: {
             /** Left Methodology */
@@ -16845,6 +16864,7 @@ export interface components {
             reopen_on?: string | null;
             /** Reopen Trigger */
             reopen_trigger?: string | null;
+            retention?: components["schemas"]["RetainedAssumptions"] | null;
             /** Return Label */
             return_label?: string | null;
             /** Reviewed At */

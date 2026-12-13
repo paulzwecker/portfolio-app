@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from portfolio_api.booking_replay import BookingReplay, booking_replay
@@ -21,6 +21,7 @@ from portfolio_api.domain.models import (
     HoldingPosition,
     HoldingSnapshot,
     Listing,
+    ModelReviewTurn,
     Portfolio,
     ResearchEvidence,
     ResearchRevision,
@@ -34,7 +35,16 @@ DOCUMENT_TYPES = ("10-K", "10-Q", "20-F", "ANNUAL_REPORT", "EARNINGS_RELEASE")
 HURDLE = Decimal("0.15")
 
 
+class RetainedAssumptions(s.Contract):
+    version: int
+    revision_id: UUID
+    recorded_at: datetime
+    reasoning: str
+    next_check: str
+
+
 class Review(s.Contract):
+    retention: RetainedAssumptions | None = None
     assessment_id: UUID | None = None
     reviewed_revision_id: UUID | None = None
     current_revision_id: UUID | None = None
@@ -138,6 +148,50 @@ def add_impact(row: Review, proposal: AgentModelRevisionProposal) -> None:
     row.irr_before, row.irr_after = Decimal(str(before)), Decimal(str(after))
     row.impact_bps = (row.irr_after - row.irr_before) * 10000
     row.crosses_hurdle = (row.irr_before >= HURDLE) != (row.irr_after >= HURDLE)
+
+
+def _include_retentions(session: Session, inbox: Inbox) -> None:
+    """Only show a decision while it is the latest turn on the active model."""
+    ids = {row.assessment_id for row in inbox.rows if row.assessment_id}
+    if not ids:
+        return
+    turn = ModelReviewTurn
+    latest = (
+        select(turn.assessment_id, func.max(turn.version))
+        .where(turn.portfolio_id == inbox.portfolio_id, turn.assessment_id.in_(ids))
+        .group_by(turn.assessment_id)
+    )
+    decisions = {
+        record.assessment_id: record
+        for record in session.scalars(
+            select(turn).where(
+                turn.portfolio_id == inbox.portfolio_id,
+                tuple_(turn.assessment_id, turn.version).in_(latest),
+                turn.record["action"].as_string() == "retain",
+            )
+        )
+    }
+    for row in inbox.rows:
+        saved = decisions.get(row.assessment_id) if row.assessment_id else None
+        if not saved or saved.revision_id != row.current_revision_id:
+            continue
+        if (
+            row.historical_booking_review
+            and inbox.booking_replay
+            and inbox.booking_replay.state in {"MISSING", "CORRECTION"}
+        ):
+            continue
+        note = saved.record.get("note")
+        if isinstance(note, dict):
+            row.retention = RetainedAssumptions.model_validate(
+                {
+                    "version": saved.version,
+                    "revision_id": saved.revision_id,
+                    "recorded_at": saved.record["created_at"],
+                    "reasoning": note["reasoning"],
+                    "next_check": note["next_check"],
+                }
+            )
 
 
 def earnings_inbox(
@@ -402,6 +456,8 @@ def earnings_inbox(
         reviewed_urls = {row.url for row in detailed}
         detailed.extend(row for url, row in publications.items() if url not in reviewed_urls)
         inbox.rows.extend(detailed or [base])
+    if include_model_decisions and not assessment_only:
+        _include_retentions(session, inbox)
     inbox.rows.sort(
         key=lambda r: (
             r.outcome in {"ACCEPTED", "REJECTED"},

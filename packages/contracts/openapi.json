@@ -42448,6 +42448,42 @@
         "title": "ResidualIncomeScenarioInput",
         "type": "object"
       },
+      "RetainedAssumptions": {
+        "additionalProperties": false,
+        "properties": {
+          "next_check": {
+            "title": "Next Check",
+            "type": "string"
+          },
+          "reasoning": {
+            "title": "Reasoning",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "revision_id",
+          "recorded_at",
+          "reasoning",
+          "next_check"
+        ],
+        "title": "RetainedAssumptions",
+        "type": "object"
+      },
       "ReturnComparabilityRuleRead": {
         "additionalProperties": false,
         "properties": {
@@ -43259,6 +43295,16 @@
               }
             ],
             "title": "Reopen Trigger"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetainedAssumptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "return_label": {
             "anyOf": [

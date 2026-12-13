@@ -10,6 +10,7 @@ import { PendingOrError } from "@/components/app/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useResearch } from "@/hooks/use-research";
+import { dateTime } from "@/lib/display";
 import { isPortfolios } from "@/lib/domain-contracts";
 import { isEarningsInbox, type EarningsInbox } from "@/lib/earnings-inbox";
 
@@ -139,7 +140,12 @@ export function EarningsInboxPanel({
                 prior.reviewed_revision_id !== prior.current_revision_id && (
                   <p>Earlier model revision · Recheck before use</p>
                 )}
-              <p>{prior.reopen_trigger}</p>
+              <p>
+                {prior.retention
+                  ? "Assumptions unchanged · Next check · " +
+                    prior.retention.next_check
+                  : prior.reopen_trigger}
+              </p>
               <a
                 className="underline"
                 href={"#assessment-" + prior.assessment_id}
@@ -251,11 +257,31 @@ export function EarningsInboxPanel({
                             : "No valuation comparison recorded"}
                     </p>
                   )}
-                  {r.reopen_trigger && (
-                    <p className="text-sm text-muted-foreground">
-                      Review again · {r.reopen_trigger}
-                      {r.reopen_on ? ` · ${r.reopen_on}` : ""}
-                    </p>
+                  {r.retention ? (
+                    <section
+                      aria-label="Investor decision"
+                      className="space-y-1 rounded-lg border bg-muted/20 p-3 text-sm [overflow-wrap:anywhere]"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">Assumptions unchanged</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          Investor · r{r.revision_number} · v
+                          {r.retention.version} ·{" "}
+                          {dateTime(r.retention.recorded_at)}
+                        </span>
+                      </div>
+                      <p>{r.retention.reasoning}</p>
+                      <p>
+                        <strong>Next check</strong> · {r.retention.next_check}
+                      </p>
+                    </section>
+                  ) : (
+                    r.reopen_trigger && (
+                      <p className="text-sm text-muted-foreground">
+                        Review again · {r.reopen_trigger}
+                        {r.reopen_on ? ` · ${r.reopen_on}` : ""}
+                      </p>
+                    )
                   )}
                   {r.decision_note && (
                     <p className="text-sm">Reviewer note · {r.decision_note}</p>
