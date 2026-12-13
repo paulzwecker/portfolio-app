@@ -5255,7 +5255,7 @@ test("Attention Center keeps missing times explicit and filters by company and e
   });
 
   await page.goto("/attention");
-  await expect(page).toHaveURL(/\/research\?view=changes$/);
+  await expect(page).toHaveURL(/\/research\?view=attention$/);
   await expect(
     page.getByRole("heading", { name: "Research change feed" }),
   ).toBeVisible();
@@ -5904,8 +5904,7 @@ test("portfolio state publication is explicit and preserves incomplete valuation
     },
   );
 
-  await page.goto("/research?view=queue");
-  await page.getByText("Research publication tools", { exact: true }).click();
+  await page.goto("/research?view=tasks");
   await expect(
     page.getByText("Publish canonical portfolio state", { exact: true }),
   ).toBeVisible();
@@ -6059,8 +6058,7 @@ test("agent work feed publishes a bounded role and offset to Sheets responsively
     },
   );
 
-  await page.goto("/research?view=queue");
-  await page.getByText("Research publication tools", { exact: true }).click();
+  await page.goto("/research?view=tasks");
   await page
     .getByLabel("Research agent role")
     .selectOption("PORTFOLIO_THESIS_SENTINEL");
@@ -6112,7 +6110,20 @@ test("Candidate Pipeline records evidence-aware research without lifecycle promo
   };
   const postedRevisions: Array<Record<string, unknown>> = [];
   await page.route("**/api/research/candidate-pipeline**", (route) =>
-    route.fulfill({ json: [initialQueueEntry] }),
+    route.fulfill({
+      json: [
+        initialQueueEntry,
+        {
+          ...initialQueueEntry,
+          company: {
+            ...candidate,
+            name: "Second Candidate",
+            id: "44444444-4444-4444-8444-444444444445",
+          },
+          research_rank_position: 8,
+        },
+      ],
+    }),
   );
   await page.route(
     `**/api/research/companies/${candidateId}/candidate-pipeline`,
@@ -6174,8 +6185,31 @@ test("Candidate Pipeline records evidence-aware research without lifecycle promo
   await expect(
     page.getByRole("heading", { name: "Candidate Pipeline" }),
   ).toBeVisible();
-  await expect(page.getByText("Research Rank #7")).toBeVisible();
-  await page.getByRole("button", { name: /Pipeline Candidate/ }).click();
+  await expect(
+    page.getByText("#7", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+
+  const first = page.getByRole("button", { name: /^1 Pipeline Candidate/ });
+  if (test.info().project.name === "desktop")
+    await first.dragTo(
+      page.getByRole("button", { name: /^2 Second Candidate/ }),
+    );
+  else
+    await page
+      .getByRole("button", { name: "Move down Pipeline Candidate" })
+      .tap();
+  await expect(
+    page.getByRole("button", { name: /^1 Second Candidate/ }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /^2 Pipeline Candidate/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Move up Pipeline Candidate" })
+    .click();
+  await first.click();
+
   await expect(
     page.getByText("No prior Candidate pipeline history exists."),
   ).toBeVisible();

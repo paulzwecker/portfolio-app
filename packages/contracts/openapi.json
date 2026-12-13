@@ -1103,6 +1103,70 @@
         "title": "AllocationInput",
         "type": "object"
       },
+      "AssumptionQueue": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssumptionReview"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "items"
+        ],
+        "title": "AssumptionQueue",
+        "type": "object"
+      },
+      "AssumptionReview": {
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "title": "Driver",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report",
+          "driver",
+          "value",
+          "version",
+          "updated_at"
+        ],
+        "title": "AssumptionReview",
+        "type": "object"
+      },
       "AttentionEventRead": {
         "additionalProperties": false,
         "properties": {
@@ -1515,6 +1579,125 @@
           "unavailable_reason"
         ],
         "title": "CalculationEntryPriceRead",
+        "type": "object"
+      },
+      "CalendarEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "actuals": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportedValue"
+            },
+            "title": "Actuals",
+            "type": "array"
+          },
+          "assumptions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AcceptedAssumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "boolean"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "company_id",
+          "company",
+          "listing_id",
+          "ticker",
+          "day",
+          "period_end",
+          "title",
+          "form",
+          "url",
+          "expected"
+        ],
+        "title": "CalendarEvent",
         "type": "object"
       },
       "CandidateGateEvidenceType": {
@@ -10811,6 +10994,41 @@
           "accepted_base_year_one"
         ],
         "title": "EarningsAssessment",
+        "type": "object"
+      },
+      "EarningsCalendar": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          }
+        },
+        "required": [
+          "month",
+          "portfolio_id",
+          "events"
+        ],
+        "title": "EarningsCalendar",
         "type": "object"
       },
       "EstimateMomentumPeriodRead": {
@@ -38483,6 +38701,35 @@
         "title": "ReportedFundamentalPeriodRead",
         "type": "object"
       },
+      "ReportedValue": {
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "value",
+          "unit",
+          "period"
+        ],
+        "title": "ReportedValue",
+        "type": "object"
+      },
       "ResearchAgentAcknowledgmentContractV1": {
         "additionalProperties": false,
         "properties": {
@@ -43484,6 +43731,29 @@
         "title": "ReviewCommand",
         "type": "object"
       },
+      "ReviewHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "threads": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewThread"
+            },
+            "title": "Threads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "threads"
+        ],
+        "title": "ReviewHistory",
+        "type": "object"
+      },
       "ReviewNote": {
         "additionalProperties": false,
         "properties": {
@@ -43530,6 +43800,191 @@
           "SUPERSEDED"
         ],
         "type": "string"
+      },
+      "ReviewStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Previous",
+            "type": "object"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "recorded_at",
+          "revision",
+          "action",
+          "message",
+          "note",
+          "quote",
+          "previous",
+          "changes",
+          "proposal_id",
+          "decision",
+          "decision_note",
+          "decided_at"
+        ],
+        "title": "ReviewStep",
+        "type": "object"
+      },
+      "ReviewThread": {
+        "additionalProperties": false,
+        "properties": {
+          "assessment_id": {
+            "format": "uuid",
+            "title": "Assessment Id",
+            "type": "string"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "driver": {
+            "title": "Driver",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assessment_id",
+          "company_id",
+          "company",
+          "model_id",
+          "listing_id",
+          "source",
+          "period",
+          "driver",
+          "steps"
+        ],
+        "title": "ReviewThread",
+        "type": "object"
       },
       "ReviewTrigger": {
         "enum": [
@@ -57617,6 +58072,112 @@
         ]
       }
     },
+    "/v1/portfolios/{portfolio_id}/assumption-history": {
+      "get": {
+        "operationId": "assumption_history_read_v1_portfolios__portfolio_id__assumption_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assumption History Read",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/assumption-reviews": {
+      "get": {
+        "operationId": "assumption_reviews_read_v1_portfolios__portfolio_id__assumption_reviews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssumptionQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assumption Reviews Read",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/portfolios/{portfolio_id}/decisions": {
       "get": {
         "operationId": "get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get",
@@ -57669,6 +58230,58 @@
           }
         },
         "summary": "Get Portfolio Decisions",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/earnings-calendar/{month}": {
+      "get": {
+        "operationId": "portfolio_calendar_v1_portfolios__portfolio_id__earnings_calendar__month__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarningsCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portfolio Calendar",
         "tags": [
           "Portfolio research"
         ]
@@ -61232,6 +61845,48 @@
           }
         },
         "summary": "Get Universe",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/universe/earnings-calendar/{month}": {
+      "get": {
+        "operationId": "universe_calendar_v1_universe_earnings_calendar__month__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarningsCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Universe Calendar",
         "tags": [
           "Portfolio research"
         ]

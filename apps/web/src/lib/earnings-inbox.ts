@@ -237,3 +237,4 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     )
   );
 }
+export { row as isEarningsRow };

@@ -2296,6 +2296,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/assumption-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assumption History Read */
+        get: operations["assumption_history_read_v1_portfolios__portfolio_id__assumption_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/assumption-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assumption Reviews Read */
+        get: operations["assumption_reviews_read_v1_portfolios__portfolio_id__assumption_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/decisions": {
         parameters: {
             query?: never;
@@ -2305,6 +2339,23 @@ export interface paths {
         };
         /** Get Portfolio Decisions */
         get: operations["get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolios/{portfolio_id}/earnings-calendar/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portfolio Calendar */
+        get: operations["portfolio_calendar_v1_portfolios__portfolio_id__earnings_calendar__month__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3255,6 +3306,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/universe/earnings-calendar/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Universe Calendar */
+        get: operations["universe_calendar_v1_universe_earnings_calendar__month__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/universe/estimate-momentum-summary": {
         parameters: {
             query?: never;
@@ -3756,6 +3824,28 @@ export interface components {
             /** Weight */
             weight: string;
         };
+        /** AssumptionQueue */
+        AssumptionQueue: {
+            /** Items */
+            items: components["schemas"]["AssumptionReview"][];
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+        };
+        /** AssumptionReview */
+        AssumptionReview: {
+            /** Driver */
+            driver: string;
+            report: components["schemas"]["Review"];
+            /** Updated At */
+            updated_at: string | null;
+            /** Value */
+            value: string;
+            /** Version */
+            version: number;
+        };
         /** AttentionEventRead */
         AttentionEventRead: {
             /** Company Id */
@@ -3879,6 +3969,47 @@ export interface components {
             unavailable_reason: string | null;
             /** Weighted Entry Price */
             weighted_entry_price: string | null;
+        };
+        /** CalendarEvent */
+        CalendarEvent: {
+            /**
+             * Actuals
+             * @default []
+             */
+            actuals: components["schemas"]["ReportedValue"][];
+            /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: components["schemas"]["AcceptedAssumption"][];
+            /** Captured At */
+            captured_at?: string | null;
+            /** Company */
+            company: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Expected */
+            expected: boolean;
+            /** Form */
+            form: string;
+            /** Listing Id */
+            listing_id: string | null;
+            /** Period End */
+            period_end: string | null;
+            /** Ticker */
+            ticker: string | null;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string | null;
         };
         /**
          * CandidateGateEvidenceType
@@ -6612,6 +6743,15 @@ export interface components {
              * Format: date
              */
             period_end: string;
+        };
+        /** EarningsCalendar */
+        EarningsCalendar: {
+            /** Events */
+            events: components["schemas"]["CalendarEvent"][];
+            /** Month */
+            month: string;
+            /** Portfolio Id */
+            portfolio_id: string | null;
         };
         /** EstimateMomentumPeriodRead */
         EstimateMomentumPeriodRead: {
@@ -15312,6 +15452,17 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** ReportedValue */
+        ReportedValue: {
+            /** Metric */
+            metric: string;
+            /** Period */
+            period: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+        };
         /** ResearchAgentAcknowledgmentContractV1 */
         ResearchAgentAcknowledgmentContractV1: {
             /** Actor Id */
@@ -16909,6 +17060,16 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ReviewHistory */
+        ReviewHistory: {
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Threads */
+            threads: components["schemas"]["ReviewThread"][];
+        };
         /** ReviewNote */
         ReviewNote: {
             /** Counterargument */
@@ -16922,6 +17083,74 @@ export interface components {
         };
         /** @enum {string} */
         ReviewStatus: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | "SUPERSEDED";
+        /** ReviewStep */
+        ReviewStep: {
+            /** Action */
+            action: string;
+            /** Changes */
+            changes: {
+                [key: string]: string;
+            };
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision */
+            decision: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /** Message */
+            message: string;
+            note: components["schemas"]["ReviewNote"] | null;
+            /** Previous */
+            previous: {
+                [key: string]: string;
+            };
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Quote */
+            quote: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Revision */
+            revision: number;
+            /** Version */
+            version: number;
+        };
+        /** ReviewThread */
+        ReviewThread: {
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /** Company */
+            company: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Driver */
+            driver: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Period */
+            period: string;
+            /** Source */
+            source: string;
+            /** Steps */
+            steps: components["schemas"]["ReviewStep"][];
+        };
         /** @enum {string} */
         ReviewTrigger: "MANUAL" | "INPUT_CHANGE";
         /** ReviewTurn */
@@ -23412,6 +23641,72 @@ export interface operations {
             };
         };
     };
+    assumption_history_read_v1_portfolios__portfolio_id__assumption_history_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assumption_reviews_read_v1_portfolios__portfolio_id__assumption_reviews_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssumptionQueue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_portfolio_decisions_v1_portfolios__portfolio_id__decisions_get: {
         parameters: {
             query?: never;
@@ -23432,6 +23727,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldingDecision"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_calendar_v1_portfolios__portfolio_id__earnings_calendar__month__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningsCalendar"];
                 };
             };
             /** @description Validation Error */
@@ -25486,6 +25813,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    universe_calendar_v1_universe_earnings_calendar__month__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningsCalendar"];
                 };
             };
             /** @description Validation Error */

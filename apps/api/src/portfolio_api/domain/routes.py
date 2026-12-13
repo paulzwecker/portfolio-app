@@ -27,14 +27,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from portfolio_api import activity_captures as captures
-from portfolio_api import candidate_pipeline as candidate_research
-from portfolio_api import company_agent_context as agent_context_ops
-from portfolio_api import company_observation_proposals as observation_proposal_ops
-from portfolio_api import company_observations as company_observation_ops
-from portfolio_api import earnings_expectations as expectations
-from portfolio_api import earnings_inbox as earnings
-from portfolio_api import earnings_release_review as release_review
 from portfolio_api import (
+    assumption_reviews,
+    earnings_calendar,
     execution_challenges,
     holding_confirmations,
     investor_agents,
@@ -43,6 +38,13 @@ from portfolio_api import (
     observation_proposal_auth,
     observation_sheet_sync,
 )
+from portfolio_api import candidate_pipeline as candidate_research
+from portfolio_api import company_agent_context as agent_context_ops
+from portfolio_api import company_observation_proposals as observation_proposal_ops
+from portfolio_api import company_observations as company_observation_ops
+from portfolio_api import earnings_expectations as expectations
+from portfolio_api import earnings_inbox as earnings
+from portfolio_api import earnings_release_review as release_review
 from portfolio_api import holding_earnings_publication as earnings_publication
 from portfolio_api import model_revision_proposals as proposal_operations
 from portfolio_api import portfolio_ledger as ledger
@@ -3334,3 +3336,33 @@ def update_review_workspace(
     db: Annotated[Session, Depends(earnings_publish_session, scope="function")],
 ) -> workspace.ReviewWorkspace:
     return workspace.workspace(db, request.app.state.settings, portfolio_id, assessment_id, value)
+
+
+@router.get("/portfolios/{portfolio_id}/assumption-reviews")
+def assumption_reviews_read(
+    portfolio_id: UUID,
+    db: LedgerDb,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> assumption_reviews.AssumptionQueue:
+    return assumption_reviews.review_queue(db, portfolio_id)
+
+
+@router.get("/portfolios/{portfolio_id}/assumption-history")
+def assumption_history_read(
+    portfolio_id: UUID,
+    db: LedgerDb,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> assumption_reviews.ReviewHistory:
+    return assumption_reviews.review_history(db, portfolio_id)
+
+
+@router.get("/portfolios/{portfolio_id}/earnings-calendar/{month}")
+def portfolio_calendar(
+    portfolio_id: UUID, month: str, db: LedgerDb
+) -> earnings_calendar.EarningsCalendar:
+    return earnings_calendar.earnings_calendar(db, month, portfolio_id)
+
+
+@router.get("/universe/earnings-calendar/{month}")
+def universe_calendar(month: str, db: LedgerDb) -> earnings_calendar.EarningsCalendar:
+    return earnings_calendar.earnings_calendar(db, month, None)
