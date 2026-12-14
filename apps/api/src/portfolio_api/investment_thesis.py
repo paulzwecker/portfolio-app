@@ -45,7 +45,7 @@ def publish_investment_thesis_revision(
     narrative_reviewer: str | None = None,
 ) -> tuple[InvestmentThesisRevision, Literal["PUBLISHED", "ALREADY_PUBLISHED"]]:
     """Append a complete thesis snapshot using the company's current stream revision as base."""
-    reserved = value.stream_key.casefold().startswith(model_narrative.STREAM_PREFIX)
+    reserved = value.stream_key.casefold().startswith(model_narrative.REVIEWED_PREFIXES)
     if reserved and not narrative_reviewer:
         raise DomainError("Use the authenticated reviewer for model narrative conditions.", 403)
     if narrative_reviewer is not None:

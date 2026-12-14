@@ -5763,7 +5763,7 @@ function isInvestmentThesisClaim(
   );
 }
 
-function isInvestmentThesisRevision(
+export function isInvestmentThesisRevision(
   value: unknown,
 ): value is InvestmentThesisRevision {
   if (!isRecord(value)) return false;

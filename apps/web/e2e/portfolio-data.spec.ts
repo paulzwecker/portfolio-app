@@ -1375,6 +1375,64 @@ async function openWorkspace(page: Page) {
           draft,
           impact,
           context: {
+            brief: {
+              id: assessment,
+              company_id: overview.companies[0].company.id,
+              security_id: listing,
+              stream_key: `model-brief:${revision}:${revision}`,
+              revision_number: 1,
+              contract_version: "1.0.0",
+              external_revision_id: "case-1",
+              supersedes_revision_id: null,
+              author_id: "fixture",
+              source_id: "workbook-review",
+              source_reference: "test",
+              observed_at: iso,
+              recorded_at: iso,
+              status: "PUBLISHED",
+              thesis_statement: "Direct demand reduces distribution costs.",
+              confidence: "MEDIUM",
+              rationale: "Returning customers book without paid referrals.",
+              uncertainty: "Revisit if repeat bookings decline.",
+              content_fingerprint: "b".repeat(64),
+              claims: [
+                {
+                  id: revision,
+                  claim_key: "distribution",
+                  claim_type: "GROWTH_DRIVER",
+                  status: "ACTIVE",
+                  confidence: "MEDIUM",
+                  uncertainty: null,
+                  statement:
+                    "Distribution economics\nHigher direct traffic lowers acquisition spend.",
+                  evidence: [
+                    {
+                      id: assessment,
+                      relationship: "CONTRADICTS",
+                      source_document_id: null,
+                      source_document_title: null,
+                      source_document_type: null,
+                      source_document_url: null,
+                      reported_fundamental_observation_id: null,
+                      reported_fundamental: null,
+                      source_name: "Distribution report",
+                      source_url: "https://example.org/distribution",
+                      external_identifier: null,
+                      published_at: null,
+                      excerpt: "Paid traffic increased.",
+                      note: "Channel detail, p. 12",
+                    },
+                  ],
+                },
+              ],
+            },
+            case_inputs: {
+              BASE: {
+                probability: "0.5",
+                year10_ufcf_growth: "0.045",
+                terminal_growth: "0.025",
+              },
+            },
             driver: "revenue_growth",
             rationale: "Scale supports operating leverage as room nights grow.",
             scenarios: {
@@ -1945,11 +2003,23 @@ test("Research hub links to the shared workspace, history and scoped calendars",
         );
       }),
     ).toBe(true);
-    await click("Assumptions");
   }
-  await click("Reasoning");
+  await click(mobile ? "Thesis" : "Reasoning");
   await expect(page.getByText("Watch cancellation rates")).toBeVisible();
-  await click("Reasoning");
+  await expect(
+    page.getByText("Revisit if repeat bookings decline."),
+  ).toBeVisible();
+  await expect(page.getByText("Paid traffic increased.")).toBeVisible();
+  await expect(page.getByText(/Terminal growth 2.5%/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Distribution report" }),
+  ).toHaveAttribute("href", "https://example.org/distribution");
+  await click("Discuss ↗");
+  await expect(page.getByLabel("Question")).toHaveValue(
+    /Distribution economics/,
+  );
+  await page.getByLabel("Question").fill("");
+  await click(mobile ? "Assumptions" : "Reasoning");
   await click("EBIT margin");
   await expect(page.getByText(/BASE · EBIT margin · Y1 · 31%/)).toBeVisible();
   await click("BASE · Sales growth · Y1");

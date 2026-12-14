@@ -100,12 +100,44 @@ def test_release_proposal_without_discussion(postgres_engine: Engine) -> None:
 def test_chat_view_and_undo_across_reloads(postgres_engine: Engine) -> None:
     import json
     from unittest.mock import patch
+    from uuid import uuid4
+
+    from test_model_narrative import publish, request
 
     from portfolio_api.domain.services import DomainError
+    from portfolio_api.investment_thesis import publish_investment_thesis_revision
 
-    settings, portfolio, assessment, _, base, passage = published_booking(
+    settings, portfolio, assessment, model_id, base, passage = published_booking(
         postgres_engine, "INSUFFICIENT_EVIDENCE"
     )
+    with Session(postgres_engine) as db, db.begin():
+        model = db.get_one(m.FinancialModel, model_id)
+        condition = request(db, model)
+        publish(db, condition)
+        point = condition.claims[0]
+        brief = condition.model_copy(
+            update={
+                "stream_key": f"model-brief:{model_id}:{base}",
+                "uncertainty": "Revisit if direct sales fall.",
+                "claims": [point.model_copy(update={"evidence": point.evidence[1:]})],
+            }
+        )
+        with pytest.raises(DomainError, match="authenticated reviewer"):
+            publish_investment_thesis_revision(db, brief)
+        with pytest.raises(DomainError, match="current revision"):
+            publish(
+                db, brief.model_copy(update={"stream_key": f"model-brief:{model_id}:{uuid4()}"})
+            )
+        with pytest.raises(DomainError, match="thesis breaker"):
+            publish(db, brief.model_copy(update={"uncertainty": None}))
+        saved, _ = publish(db, brief)
+        brief_id = saved.id
+        workspace = ws.workspace(db, settings, portfolio, assessment)
+        assert workspace.context.brief and workspace.context.brief.id == saved.id
+        assert workspace.context.case_inputs["BASE"].probability > 0
+        assert "Retention table, page 6" in workspace.context.conditions[0]
+        assert "Revisit if renewal rates" in workspace.context.conditions[0]
+        assert model.current_revision_id == base
 
     def send(version: int, action: ws.Action, **data: object) -> ws.ReviewWorkspace:
         with Session(postgres_engine) as db, db.begin():
@@ -115,7 +147,9 @@ def test_chat_view_and_undo_across_reloads(postgres_engine: Engine) -> None:
             return ws.workspace(db, settings, portfolio, assessment, cmd)
 
     key = "BASE.revenue_growth.1"
-    one = send(0, "edit", changes={key: "0.16"})
+    with pytest.raises(DomainError, match="Investment case changed"):
+        send(0, "ask", brief_id=None, message="Outdated question")
+    one = send(0, "edit", brief_id=brief_id, changes={key: "0.16"})
     assert one.can_undo and not one.can_redo
     view = {"driver": "ebit_margin", "scenario": "BEAR"}
     reply = dict(
@@ -137,7 +171,15 @@ def test_chat_view_and_undo_across_reloads(postgres_engine: Engine) -> None:
             view={"scenario": "BASE", "driver": "revenue_growth"},
         )
         assert chat.call_args.args[2]["current_view"]["scenario"] == "BASE"
-        assert chat.call_args.args[2]["model_context"]["rationale"]
+        shared = chat.call_args.args[2]["model_context"]
+        assert shared["rationale"]
+        assert shared["brief"]["uncertainty"] == "Revisit if direct sales fall."
+        assert "author_id" not in shared["brief"]
+        assert len(shared["brief"]["claims"][0]["evidence"]) == 1
+        assert shared["conditions"] == result.context.conditions
+        assert any(
+            e["note"] == "Retention table, page 6" for e in shared["brief"]["claims"][0]["evidence"]
+        )
         assert result.history[-1].view == ws.ReviewView.model_validate(view)
         assert result.draft == one.draft
     two = send(2, "edit", changes={key: "0.19"})

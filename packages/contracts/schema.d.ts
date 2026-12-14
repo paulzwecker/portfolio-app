@@ -4392,6 +4392,15 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** CaseInputs */
+        CaseInputs: {
+            /** Probability */
+            probability: string;
+            /** Terminal Growth */
+            terminal_growth: string;
+            /** Year10 Ufcf Growth */
+            year10_ufcf_growth: string;
+        };
         /** CashBooking */
         "CashBooking-Input": {
             /** Account Label */
@@ -17047,6 +17056,8 @@ export interface components {
              * @enum {string}
              */
             action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
+            /** Brief Id */
+            brief_id?: string | null;
             /** Changes */
             changes?: {
                 [key: string]: number | string;
@@ -17076,10 +17087,17 @@ export interface components {
         ReviewContext: {
             /** Annual */
             annual: components["schemas"]["ReviewYear"][];
+            brief?: components["schemas"]["InvestmentThesisRevisionRead"] | null;
+            /** Case Inputs */
+            case_inputs?: {
+                [key: string]: components["schemas"]["CaseInputs"];
+            };
             /** Conditions */
             conditions: string[];
             /** Driver */
             driver: string;
+            /** Evidence */
+            evidence?: components["schemas"]["FinancialModelEvidenceRead"][];
             /** Rationale */
             rationale: string;
             /** Scenarios */

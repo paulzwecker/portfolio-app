@@ -2818,7 +2818,10 @@ def post_model_narrative(
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
     db: Annotated[Session, Depends(narrative_review_session, scope="function")],
 ) -> s.InvestmentThesisPublicationResult:
-    if not value.stream_key.startswith(f"{model_narrative.STREAM_PREFIX}{model_id}:"):
+    if not any(
+        value.stream_key.startswith(f"{prefix}{model_id}:")
+        for prefix in model_narrative.REVIEWED_PREFIXES
+    ):
         raise HTTPException(422, "The condition must belong to this model.")
     return _publish_thesis_result(db, value, response, narrative_reviewer=reviewer_id)
 

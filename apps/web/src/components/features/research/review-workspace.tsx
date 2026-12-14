@@ -27,6 +27,8 @@ import {
   isReviewWorkspace,
 } from "@/lib/earnings-inbox";
 import { ModelRevisionProposalReview } from "../modeling/model-revision-proposal-review";
+import { InvestmentCase } from "../company/investment-case";
+import { sourceLink, sourceRelationships } from "@/lib/model-narrative";
 import { ValuationComparison } from "./valuation-comparison";
 
 type Props = {
@@ -96,6 +98,15 @@ export function ReviewWorkspace(props: Props) {
   return <WorkspaceLoader {...props} openDecision={openDecision} />;
 }
 
+function matchesCase(data: Workspace, row: Props["row"]) {
+  const brief = data.context.brief;
+  return (
+    !brief ||
+    (brief.company_id === row.company_id &&
+      brief.stream_key === `model-brief:${row.model_id}:${data.revision_id}`)
+  );
+}
+
 function WorkspaceLoader({
   portfolio,
   row,
@@ -108,6 +119,8 @@ function WorkspaceLoader({
     "/earnings-inbox/workspaces/" +
     row.assessment_id;
   const { data, error, retry } = useResearch(path, isReviewWorkspace);
+  if (data && !matchesCase(data, row))
+    return <p role="alert">Investment case mismatch. Reopen this proposal.</p>;
   if (!data)
     return (
       <div className={panel}>
@@ -155,6 +168,21 @@ function WorkspaceEditor({
   const resize = (value: number) =>
     setSplit(Math.max(26, Math.min(58, Math.round(value))));
   const [reasoning, setReasoning] = useState(false);
+  const question = useRef<HTMLTextAreaElement>(null);
+  function discussCase(topic: string) {
+    setTab("Discussion");
+    setFilter("");
+    setHistory(false);
+    setMessage(
+      (previous) =>
+        previous ||
+        `How does the report affect “${topic}” and our ${scenario} ${drivers[driver]} assumption? What evidence would invalidate the thesis?`,
+    );
+    requestAnimationFrame(() => {
+      question.current?.focus();
+      question.current?.scrollIntoView({ block: "center" });
+    });
+  }
   const transcript = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<string[]>([]);
@@ -225,6 +253,7 @@ function WorkspaceEditor({
           next_check: row.reopen_trigger ?? "",
         },
     );
+    setReasoning(false);
     setTab("Impact");
   }
   async function save(action: Command["action"], args: Partial<Command> = {}) {
@@ -241,6 +270,9 @@ function WorkspaceEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           revision_id,
+          ...("brief" in data.context && {
+            brief_id: data.context.brief?.id ?? null,
+          }),
           version: latest?.version ?? 0,
           action,
           message: "",
@@ -260,6 +292,7 @@ function WorkspaceEditor({
       }
       if (
         !isReviewWorkspace(next) ||
+        !matchesCase(next, row) ||
         next.assessment_id !== data.assessment_id ||
         next.portfolio_id !== data.portfolio_id
       )
@@ -311,6 +344,18 @@ function WorkspaceEditor({
         <span className="text-xs text-muted-foreground">
           Accepted r{data.revision_number} · Draft v{latest?.version ?? 0}
         </span>
+        <Button
+          size="sm"
+          className="hidden lg:inline-flex"
+          variant={reasoning ? "secondary" : "ghost"}
+          aria-expanded={reasoning}
+          onClick={() => {
+            setReasoning(!reasoning);
+            content.current?.scrollTo(0, 0);
+          }}
+        >
+          <BookOpen /> Reasoning
+        </Button>
         <Button disabled={locked || !!editor} size="sm" onClick={prepare}>
           Review{" "}
           {count
@@ -390,12 +435,13 @@ function WorkspaceEditor({
       )}
       <nav
         aria-label="Workspace views"
-        className="grid grid-cols-3 gap-1 lg:hidden"
+        className="grid grid-cols-[1fr_auto_1fr_auto] gap-1 lg:hidden"
       >
-        {["Discussion", "Assumptions", "Impact"].map((t) => (
+        {["Discussion", "Thesis", "Assumptions", "Impact"].map((t) => (
           <Button
             size="sm"
             key={t}
+            className="min-w-0 px-1.5 text-xs max-[360px]:text-[11px]"
             variant={tab === t ? "default" : "outline"}
             onClick={() => setTab(t)}
           >
@@ -523,6 +569,7 @@ function WorkspaceEditor({
                   </div>
                 )}
                 <textarea
+                  ref={question}
                   aria-label="Question"
                   maxLength={2000}
                   className="w-full resize-none bg-transparent px-1 py-2 outline-none"
@@ -648,6 +695,107 @@ function WorkspaceEditor({
             </form>
           )}
           <div
+            className={`space-y-3 ${tab === "Thesis" ? "" : "hidden"} ${reasoning ? "lg:block" : "lg:hidden"}`}
+          >
+            <section
+              aria-label="Model reasoning"
+              className={panel + " wrap-anywhere"}
+            >
+              <header className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold">
+                  Accepted model · r{data.revision_number}
+                </h3>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="hidden lg:inline-flex"
+                  onClick={() => setReasoning(false)}
+                >
+                  Back to metrics
+                </Button>
+              </header>
+              <InvestmentCase
+                brief={data.context.brief}
+                discuss={
+                  data.agent_available && !message && !locked && !editing
+                    ? discussCase
+                    : undefined
+                }
+              />
+              <h4 className="font-semibold">Revision rationale</h4>
+              <p className="whitespace-pre-wrap">{data.context.rationale}</p>
+              {data.context.evidence?.map((e) => {
+                const url = sourceLink(e.source_reference);
+                return (
+                  <article
+                    key={e.reference_id}
+                    className="space-y-1 border-l-2 border-primary pl-3"
+                  >
+                    <strong className="text-xs">
+                      {sourceRelationships[e.relationship]} ·{" "}
+                      {e.resolution_status}
+                    </strong>
+                    {e.summary && <p>{e.summary}</p>}
+                    {e.note && <p>{e.note}</p>}
+                    {e.resolution_issue && (
+                      <p className="text-warning">{e.resolution_issue}</p>
+                    )}
+                    {url && (
+                      <a
+                        className="text-primary underline"
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Revision source ↗
+                      </a>
+                    )}
+                  </article>
+                );
+              })}
+              <h4 className="font-semibold">Scenario assumptions</h4>
+              {["BEAR", "BASE", "BULL"].map((name) => {
+                const inputs = data.context.case_inputs?.[name];
+                return (
+                  <article
+                    key={name}
+                    className={`space-y-1 rounded-lg border p-3 ${scenario === name ? "border-primary/50 bg-primary/5" : ""}`}
+                  >
+                    <div className="flex flex-wrap gap-2 font-semibold">
+                      {name}{" "}
+                      {inputs && (
+                        <span className="text-primary">
+                          {pct(inputs.probability)} weight
+                        </span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap">
+                      {data.context.scenarios[name] ||
+                        "No scenario rationale recorded."}
+                    </p>
+                    {inputs && (
+                      <p className="text-xs text-muted-foreground">
+                        Y10 UFCF growth {pct(inputs.year10_ufcf_growth)} ·
+                        Terminal growth {pct(inputs.terminal_growth)}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+              {!!data.context.conditions.length && (
+                <h4 className="font-semibold">What has to hold true</h4>
+              )}
+              {data.context.conditions.map((c, i) => (
+                <p
+                  key={i}
+                  className="whitespace-pre-wrap border-l-2 border-primary pl-3"
+                >
+                  {c}
+                </p>
+              ))}
+            </section>
+          </div>
+          <div
             className={
               panel +
               " max-sm:px-1.5" +
@@ -667,14 +815,6 @@ function WorkspaceEditor({
                   {s}
                 </Button>
               ))}
-              <Button
-                size="sm"
-                variant={reasoning ? "secondary" : "ghost"}
-                aria-expanded={reasoning}
-                onClick={() => setReasoning(!reasoning)}
-              >
-                <BookOpen /> Reasoning
-              </Button>
               <div className="ml-auto flex items-center justify-end flex-wrap gap-1">
                 {focus.length > 0 && (
                   <button
@@ -740,32 +880,6 @@ function WorkspaceEditor({
                 </Button>
               </div>
             </div>
-            {reasoning && (
-              <section
-                aria-label="Model reasoning"
-                className="space-y-2 rounded-lg bg-muted/50 p-3 text-sm break-words"
-              >
-                <h3 className="font-semibold">
-                  Accepted model · r{data.revision_number}
-                </h3>
-                <p>{data.context.rationale}</p>
-                {Object.entries(data.context.scenarios).map(
-                  ([s, rationale]) => (
-                    <p key={s}>
-                      <strong className={s === scenario ? "text-primary" : ""}>
-                        {s} ·{" "}
-                      </strong>
-                      {rationale}
-                    </p>
-                  ),
-                )}
-                {data.context.conditions.map((c, i) => (
-                  <p key={i} className="border-l-2 border-primary pl-2">
-                    {c}
-                  </p>
-                ))}
-              </section>
-            )}
             {editor && (
               <form
                 className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-2 text-xs"

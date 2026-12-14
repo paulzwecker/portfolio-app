@@ -2897,6 +2897,30 @@
         "title": "CapturedObservation",
         "type": "object"
       },
+      "CaseInputs": {
+        "additionalProperties": false,
+        "properties": {
+          "probability": {
+            "title": "Probability",
+            "type": "string"
+          },
+          "terminal_growth": {
+            "title": "Terminal Growth",
+            "type": "string"
+          },
+          "year10_ufcf_growth": {
+            "title": "Year10 Ufcf Growth",
+            "type": "string"
+          }
+        },
+        "required": [
+          "probability",
+          "terminal_growth",
+          "year10_ufcf_growth"
+        ],
+        "title": "CaseInputs",
+        "type": "object"
+      },
       "CashBooking-Input": {
         "additionalProperties": false,
         "properties": {
@@ -43671,6 +43695,18 @@
             "title": "Action",
             "type": "string"
           },
+          "brief_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief Id"
+          },
           "changes": {
             "additionalProperties": {
               "anyOf": [
@@ -43779,6 +43815,23 @@
             "title": "Annual",
             "type": "array"
           },
+          "brief": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestmentThesisRevisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "case_inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CaseInputs"
+            },
+            "title": "Case Inputs",
+            "type": "object"
+          },
           "conditions": {
             "items": {
               "type": "string"
@@ -43789,6 +43842,13 @@
           "driver": {
             "title": "Driver",
             "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialModelEvidenceRead"
+            },
+            "title": "Evidence",
+            "type": "array"
           },
           "rationale": {
             "title": "Rationale",

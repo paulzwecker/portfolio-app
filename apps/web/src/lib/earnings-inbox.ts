@@ -1,5 +1,10 @@
 import type { components } from "@portfolio/contracts";
 
+import {
+  isInvestmentThesisRevision,
+  isFinancialModelEvidenceRead,
+} from "./domain-contracts";
+
 export type EarningsInbox = components["schemas"]["Inbox"];
 type Row = EarningsInbox["rows"][number];
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -211,6 +216,22 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     typeof v.can_redo === "boolean" &&
     record(v.context) &&
     typeof v.context.driver === "string" &&
+    (v.context.brief == null ||
+      (isInvestmentThesisRevision(v.context.brief) &&
+        v.context.brief.status === "PUBLISHED" &&
+        v.context.brief.stream_key.endsWith(":" + v.revision_id))) &&
+    (v.context.evidence === undefined ||
+      (Array.isArray(v.context.evidence) &&
+        v.context.evidence.every(isFinancialModelEvidenceRead))) &&
+    (v.context.case_inputs === undefined ||
+      (record(v.context.case_inputs) &&
+        Object.values(v.context.case_inputs).every(
+          (c) =>
+            record(c) &&
+            [c.probability, c.terminal_growth, c.year10_ufcf_growth].every(
+              (n) => n != null && numeric(n),
+            ),
+        ))) &&
     typeof v.context.rationale === "string" &&
     record(v.context.scenarios) &&
     Object.values(v.context.scenarios).every((t) => typeof t === "string") &&

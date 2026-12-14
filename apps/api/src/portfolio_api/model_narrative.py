@@ -19,6 +19,8 @@ from portfolio_api.domain.services import DomainError
 from portfolio_api.model_narrative_inputs import Coordinates, revision_inputs
 
 STREAM_PREFIX = "model-narrative:"
+BRIEF_PREFIX = "model-brief:"
+REVIEWED_PREFIXES = (STREAM_PREFIX, BRIEF_PREFIX)
 BINDING_PREFIX = "model-assumption:"
 REVIEW_RECEIPT_PREFIX = "model-narrative-review:"
 _KEY = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}")
@@ -192,14 +194,14 @@ def validate_narrative_publication(
         for evidence in claim.evidence
         if (evidence.external_identifier or "").casefold().startswith(BINDING_PREFIX)
     ]
-    if not value.stream_key.casefold().startswith(STREAM_PREFIX):
+    if not value.stream_key.casefold().startswith(REVIEWED_PREFIXES):
         if references:
             raise DomainError(
                 "A model assumption reference requires a model narrative stream.", 422
             )
         return
     parts = value.stream_key.split(":")
-    if len(parts) != 3 or parts[0] != "model-narrative" or not _KEY.fullmatch(parts[2]):
+    if len(parts) != 3 or parts[0] + ":" not in REVIEWED_PREFIXES or not _KEY.fullmatch(parts[2]):
         raise DomainError("Invalid model narrative stream.", 422)
     try:
         model_id = UUID(parts[1])
@@ -217,30 +219,49 @@ def validate_narrative_publication(
         if value.supersedes_revision_id is None:
             raise DomainError("Only a previously published condition can be withdrawn.", 422)
         return
-    if len(value.claims) != 1 or len(references) != 1 or value.claims[0].claim_key != parts[2]:
-        raise DomainError("Each condition needs its own claim and one linked assumption.", 422)
-    claim, link = references[0]
-    binding = parse_binding(link.external_identifier)
-    if not binding or link.relationship.value != "CONTEXT":
-        raise DomainError("Invalid accepted assumption reference.", 422)
-    if binding.revision_id != model.current_revision_id:
-        raise DomainError("The accepted model changed. Refresh the assumption before review.", 409)
-    revision = db.get(m.FinancialModelRevision, binding.revision_id)
-    if (
-        not revision
-        or revision.model_id != model.id
-        or max(revision.recorded_at, revision.effective_at) > value.observed_at
-    ):
-        raise DomainError("The assumption was unavailable on the review date.", 422)
-    key = (binding.scenario, binding.forecast_year, binding.field)
-    if key not in _inputs(db, model, binding.revision_id, value.observed_at):
-        raise DomainError("This assumption is missing from the selected scenario and year.", 422)
-    sources = [item for item in claim.evidence if item is not link]
-    if (
-        not (claim.uncertainty or "").strip()
-        or not sources
-        or not all(_independent_source(i) for i in sources)
-    ):
+    if parts[0] + ":" == BRIEF_PREFIX:
+        # A model-wide argument need not pretend to explain one particular cell.
+        if not model.current_revision_id or str(model.current_revision_id) != parts[2]:
+            raise DomainError("The investment case must target the current revision.", 409)
+        accepted = db.get(m.FinancialModelRevision, model.current_revision_id)
+        if not accepted or max(accepted.recorded_at, accepted.effective_at) > value.observed_at:
+            raise DomainError("The model was unavailable on the review date.", 422)
+        if (
+            references
+            or not (value.uncertainty or "").strip()
+            or not all(claim.evidence for claim in value.claims)
+        ):
+            raise DomainError("Supply a thesis breaker and evidence for each model claim.", 422)
+        sources = [item for claim in value.claims for item in claim.evidence]
+    else:
+        if len(value.claims) != 1 or len(references) != 1 or value.claims[0].claim_key != parts[2]:
+            raise DomainError("Each condition needs its own claim and one linked assumption.", 422)
+        claim, link = references[0]
+        binding = parse_binding(link.external_identifier)
+        if not binding or link.relationship.value != "CONTEXT":
+            raise DomainError("Invalid accepted assumption reference.", 422)
+        if binding.revision_id != model.current_revision_id:
+            raise DomainError(
+                "The accepted model changed. Refresh the assumption before review.", 409
+            )
+        revision = db.get(m.FinancialModelRevision, binding.revision_id)
+        if (
+            not revision
+            or revision.model_id != model.id
+            or max(revision.recorded_at, revision.effective_at) > value.observed_at
+        ):
+            raise DomainError("The assumption was unavailable on the review date.", 422)
+        key = (binding.scenario, binding.forecast_year, binding.field)
+        if key not in _inputs(db, model, binding.revision_id, value.observed_at):
+            raise DomainError(
+                "This assumption is missing from the selected scenario and year.", 422
+            )
+        sources = [item for item in claim.evidence if item is not link]
+        if not (claim.uncertainty or "").strip():
+            raise DomainError(
+                "Supply a review trigger and independent evidence with a locator.", 422
+            )
+    if not sources or not all(_independent_source(i) for i in sources):
         raise DomainError("Supply a review trigger and independent evidence with a locator.", 422)
     if any(i.published_at and i.published_at > value.observed_at.date() for i in sources):
         raise DomainError("Evidence publication follows the narrative review date.", 422)

@@ -1551,8 +1551,13 @@ async function proxy(request: Request, path: string[]) {
             narrativePath.test(joined) &&
             (!isRecord(submitted) ||
               typeof submitted.stream_key !== "string" ||
-              !submitted.stream_key.startsWith(
-                "model-narrative:" + joined.split("/")[1].toLowerCase() + ":",
+              !(
+                submitted.stream_key.startsWith(
+                  "model-narrative:" + joined.split("/")[1].toLowerCase() + ":",
+                ) ||
+                submitted.stream_key.startsWith(
+                  "model-brief:" + joined.split("/")[1].toLowerCase() + ":",
+                )
               ))
           )
             return Response.json(

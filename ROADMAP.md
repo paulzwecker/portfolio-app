@@ -31,6 +31,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 ## 2 · P0 · Booking vom Bericht bis zur Entscheidung
 
+**Investment Case · 14.12.2026** [Modellthese im Review](docs/operations-booking-check.md#investment-case) lokal umgesetzt. Modellansicht, Review und Agent teilen sich die geprüfte Argumentation derselben Modellrevision. Private Entwürfe bleiben bis zur inhaltlichen Prüfung getrennt. Die produktive Abnahme von 2.8 steht aus.
+
 **Mobilansicht · 14.12.2026** Die [Portfolio-Übersicht](docs/portfolio-dashboard.md#information-architecture) verlinkt offene Vorschläge über ihre Anzahl. Die Diskussion zeigt die vollständige Begründung. Bestätigte, vollständige Bestände bleiben bis zur Änderung gültig. Die Fristen für Kurse und FX gelten weiter.
 
 **Workspace · 13.12.2026** [Interaktive Modellprüfung](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. Belegvorschau, Diskussion, Modellbegründung, Chart und schrittweise Änderungen sind gemeinsam prüfbar. Als Nächstes folgt die Designprüfung auf Desktop und Handy.
@@ -96,6 +98,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 12.12.2026 | [Wiedervorlage 2.8](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) · Beibehaltung vom Bericht bis zum erneuten Öffnen mit lokaler API und PostgreSQL geprüft.                                                                                          | Produktivdaten lesend abgeglichen. Der Betriebsnachweis bleibt offen, bis eine echte Entscheidung und ihr Ergebnis in der App bestätigt sind.                                |
 | 13.12.2026 | [Interaktive Modellprüfung 2.5–2.8](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) · Vorschau, Chat, Chart, Undo und Redo mit Testdaten geprüft. 14 Browserprüfungen, 882 Web-Tests und 26 gezielte Backend-Tests.                                            | Entwurf gemeinsam prüfen. Die echte Anlegerentscheidung für 2.8 bleibt offen.                                                                                                |
 | 14.12.2026 | [Mobilansicht und Bestandsprüfung](docs/portfolio-dashboard.md#information-architecture) · 12 lokale Browserprüfungen, darunter die Zeitraumwahl mit 320, 360, 390 und 412 Pixeln Breite. 882 Web-Tests bestanden.                                                            | Feedback im offenen PR sammeln. Die produktive Entscheidung für 2.8 bleibt offen.                                                                                            |
+| 14.12.2026 | [Investment Case in PR #142](https://github.com/paulzwecker/portfolio-app/pull/142) · 2.5 und 2.6. Vorschau, Revisionsbindung und Gesprächskontext lokal geprüft.                                                                                                             | Inhalte je Modell fachlich prüfen und nach Freigabe veröffentlichen. Anschließend den Review mit einer belegten Gegenposition testen.                                        |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

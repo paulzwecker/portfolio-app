@@ -157,83 +157,135 @@ export function ModelNarrativeProposal({
       {preview && (
         <article
           className="space-y-3 border-t pt-4"
-          aria-label="Review proposed condition"
+          aria-label={
+            preview.kind === "case"
+              ? "Review investment case"
+              : "Review proposed condition"
+          }
         >
-          <h4 className="text-base font-semibold">Review proposed condition</h4>
-          <p className="text-xs text-muted-foreground">
-            {preview.category} · {preview.status} ·{" "}
-            {preview.prior ? "Revision" : "New condition"}
-          </p>
-          {preview.prior && (
-            <div className="text-sm">
-              <strong>Current condition</strong>
-              <p>{preview.prior}</p>
-            </div>
-          )}
-          <div className="text-sm">
-            <strong>Proposed condition</strong>
-            <p>{preview.statement}</p>
-          </div>
-          {preview.thesis !== preview.statement && (
-            <p className="text-sm">{preview.thesis}</p>
-          )}
-          <p className="text-sm">
-            <strong>Revisit if </strong>
-            {preview.trigger}
-          </p>
-          <p className="text-sm">{preview.rationale}</p>
-          <div className="rounded-lg bg-muted/40 p-3 text-sm">
-            <strong>
-              {preview.assumption.label} · {preview.assumption.scenario} ·{" "}
-              {yearLabel(preview.assumption.forecast_year)}
-            </strong>
-            <p>
-              Current accepted input ·{" "}
-              {assumptionAmount(
-                preview.assumption.value,
-                preview.assumption.unit,
-              )}
-            </p>
-            {preview.priorInput && (
-              <p className="text-muted-foreground">
-                Previously linked · {preview.priorInput.label} ·{" "}
-                {preview.priorInput.scenario} ·{" "}
-                {yearLabel(preview.priorInput.forecast_year)} ·{" "}
-                {preview.priorInput.bound_value === null
-                  ? "Unavailable"
-                  : assumptionAmount(
-                      preview.priorInput.bound_value,
-                      preview.priorInput.unit,
-                    )}
+          {preview.kind === "case" ? (
+            <>
+              <h4 className="font-semibold">Review investment case</h4>
+              <p className="text-sm text-muted-foreground">
+                Accepting adds the argument to this revision and shares it with
+                the review agent. Model inputs stay unchanged.
               </p>
-            )}
-          </div>
-          <ul className="space-y-2 text-sm">
-            {preview.sources.map((s, i) => (
-              <li className="break-words" key={i}>
-                <span className="mr-2 text-xs text-muted-foreground">
-                  {s.relationship}
-                </span>
-                {s.url ? (
-                  <a
-                    className={textLink}
-                    href={s.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {s.name}
-                  </a>
-                ) : (
-                  s.name
-                )}
-                {s.published && " · " + dateOnly(s.published)}
+              <p className="whitespace-pre-wrap font-medium text-primary">
+                {preview.thesis}
+              </p>
+              <p className="whitespace-pre-wrap">{preview.rationale}</p>
+              <p className="whitespace-pre-wrap text-warning">
+                Thesis breaker · {preview.trigger}
+              </p>
+              {preview.sections.map((section, i) => (
+                <div className="space-y-2 border-t pt-3 wrap-anywhere" key={i}>
+                  <p className="text-xs text-muted-foreground">
+                    {section.category} · {section.status}
+                  </p>
+                  <p className="whitespace-pre-wrap">{section.statement}</p>
+                  {section.uncertainty && <p>{section.uncertainty}</p>}
+                  {section.sources.map((source, j) => (
+                    <p key={j} className="text-xs">
+                      {source.relationship} ·{" "}
+                      {source.url ? (
+                        <a
+                          className={textLink}
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {source.name}
+                        </a>
+                      ) : (
+                        source.name
+                      )}{" "}
+                      · {source.locator}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              <h4 className="text-base font-semibold">
+                Review proposed condition
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                {preview.category} · {preview.status} ·{" "}
+                {preview.prior ? "Revision" : "New condition"}
+              </p>
+              {preview.prior && (
+                <div className="text-sm">
+                  <strong>Current condition</strong>
+                  <p>{preview.prior}</p>
+                </div>
+              )}
+              <div className="text-sm">
+                <strong>Proposed condition</strong>
+                <p>{preview.statement}</p>
+              </div>
+              {preview.thesis !== preview.statement && (
+                <p className="text-sm">{preview.thesis}</p>
+              )}
+              <p className="text-sm">
+                <strong>Revisit if </strong>
+                {preview.trigger}
+              </p>
+              <p className="text-sm">{preview.rationale}</p>
+              <div className="rounded-lg bg-muted/40 p-3 text-sm">
+                <strong>
+                  {preview.assumption.label} · {preview.assumption.scenario} ·{" "}
+                  {yearLabel(preview.assumption.forecast_year)}
+                </strong>
                 <p>
-                  {s.canonical && s.canonical + " · "}
-                  {s.locator}
+                  Current accepted input ·{" "}
+                  {assumptionAmount(
+                    preview.assumption.value,
+                    preview.assumption.unit,
+                  )}
                 </p>
-              </li>
-            ))}
-          </ul>
+                {preview.priorInput && (
+                  <p className="text-muted-foreground">
+                    Previously linked · {preview.priorInput.label} ·{" "}
+                    {preview.priorInput.scenario} ·{" "}
+                    {yearLabel(preview.priorInput.forecast_year)} ·{" "}
+                    {preview.priorInput.bound_value === null
+                      ? "Unavailable"
+                      : assumptionAmount(
+                          preview.priorInput.bound_value,
+                          preview.priorInput.unit,
+                        )}
+                  </p>
+                )}
+              </div>
+              <ul className="space-y-2 text-sm">
+                {preview.sources.map((s, i) => (
+                  <li className="break-words" key={i}>
+                    <span className="mr-2 text-xs text-muted-foreground">
+                      {s.relationship}
+                    </span>
+                    {s.url ? (
+                      <a
+                        className={textLink}
+                        href={s.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {s.name}
+                      </a>
+                    ) : (
+                      s.name
+                    )}
+                    {s.published && " · " + dateOnly(s.published)}
+                    <p>
+                      {s.canonical && s.canonical + " · "}
+                      {s.locator}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <p className="break-words text-xs text-muted-foreground">
             Proposed by {preview.author} · {preview.sourceId} ·{" "}
             {dateTime(preview.observed)}
@@ -258,7 +310,11 @@ export function ModelNarrativeProposal({
             </pre>
           </details>
           <Button type="button" onClick={accept} disabled={busy}>
-            {busy ? "Saving…" : "Accept proposal"}
+            {busy
+              ? "Saving…"
+              : preview.kind === "case"
+                ? "Accept investment case"
+                : "Accept proposal"}
           </Button>
         </article>
       )}
