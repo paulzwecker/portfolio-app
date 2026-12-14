@@ -1,5 +1,4 @@
 "use client";
-import { ReviewWidget } from "../research/review-hub";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -66,17 +65,26 @@ function PortfolioTabs({
 }: {
   section: ReturnType<typeof portfolioSection>;
 }) {
+  const active = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const link = active.current;
+    const nav = link?.parentElement;
+    if (link && nav)
+      nav.scrollLeft =
+        link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+  }, [section]);
   return (
     <nav
       aria-label="Portfolio sections"
-      className="grid grid-cols-3 gap-x-1 border-b text-sm sm:flex sm:flex-wrap sm:gap-x-3"
+      className="relative flex min-w-0 gap-x-1 overflow-x-auto border-b text-sm sm:gap-x-3"
     >
       {sections.map(({ key, label }) => (
         <a
           key={key}
+          ref={section === key ? active : undefined}
           href={`#portfolio-${key}`}
           aria-current={section === key ? "page" : undefined}
-          className="flex min-h-11 items-center justify-center rounded-t-md border-b-2 border-transparent px-1 text-center text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-muted/40 aria-[current=page]:text-foreground sm:px-3 sm:text-sm"
+          className="flex min-h-11 items-center justify-center rounded-t-md border-b-2 border-transparent shrink-0 whitespace-nowrap px-2.5 text-center text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-muted/40 aria-[current=page]:text-foreground sm:px-3 sm:text-sm"
         >
           {label}
         </a>
@@ -211,10 +219,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
 
       {section === "calendar" && <EarningsCalendar key={id} portfolio={id} />}
       {section === "overview" && (
-        <>
-          <ReviewWidget portfolio={id} />
-          <PortfolioOverviewSection overview={view} rows={rows} />
-        </>
+        <PortfolioOverviewSection overview={view} rows={rows} />
       )}
       {section === "risk" && (
         <PortfolioRiskSection key={id} overview={view} rows={rows} />

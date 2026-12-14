@@ -1733,6 +1733,10 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   await page.emulateMedia({ colorScheme: "dark" });
   const { click, overview, writes, assessment, revision, listing } =
     await openWorkspace(page);
+  const rationale =
+    "Is the increase in room nights sustainable? Check the timing of summer travel before raising the annual growth assumption.\n" +
+    "Higher volumes could reflect earlier bookings instead of incremental demand. Compare cancellation rates and the mix of destinations across quarters. " +
+    "Check the full year before revising the base case.";
   const companies = [
     ["Booking Holdings", "BKNG", "revenue_growth", "0.08", "03"],
     ["Microsoft", "MSFT", "capex_to_revenue", "0.21", "07"],
@@ -1767,8 +1771,7 @@ test("Research hub links to the shared workspace, history and scoped calendars",
       published_at: "2026-11-03",
       passage:
         "Room nights grew 11% year over year, with stronger demand across European destinations.",
-      rationale:
-        "Is the increase in room nights sustainable? Check the timing of summer travel before raising the annual growth assumption.",
+      rationale,
       comparison: null,
       proposal_id: null,
       decision_note: null,
@@ -1875,7 +1878,23 @@ test("Research hub links to the shared workspace, history and scoped calendars",
       },
     });
   });
-  await page.goto("/research");
+  const mobile = info.project.name === "mobile";
+  await page.goto("/portfolio?portfolio=" + portfolioId);
+  const counter = page.getByRole("link", { name: "Agent Proposals · 5" });
+  await expect(counter).toBeVisible();
+  const widget = page.getByRole("region", { name: "Agent proposals" });
+  if (mobile) {
+    await expect(widget).toHaveCount(0);
+  } else {
+    await expect(widget.getByRole("link", { name: /BKNG/ })).toHaveAttribute(
+      "href",
+      "/research?view=queue&portfolio=" +
+        portfolioId +
+        "&assessment=" +
+        assessment,
+    );
+  }
+  await counter.click();
   await expect(
     page.getByRole("navigation", { name: "Research views" }).getByRole("link"),
   ).toHaveCount(3);
@@ -1888,7 +1907,6 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   });
   await click("Preview Booking Holdings");
   await expect(page.getByText("8% → 9.5%")).toBeVisible();
-  const mobile = info.project.name === "mobile";
   if (mobile) await page.evaluate(() => window.scrollTo(0, 350));
   await page.screenshot({
     path: info.outputPath("preview.png"),
@@ -1913,7 +1931,22 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   await page.getByLabel("Filter proposals").fill("");
   await review.click();
   await expect(page.getByRole("button", { name: "Ask agent" })).toBeVisible();
-  if (mobile) await click("Assumptions");
+  if (mobile) {
+    const text = page.getByText(
+      "Check the full year before revising the base case.",
+    );
+    await expect(text).toHaveText(rationale);
+    expect(
+      await text.evaluate((node) => {
+        const transcript = node.parentElement!.parentElement!;
+        return (
+          transcript.scrollHeight <= transcript.clientHeight + 1 &&
+          node.scrollWidth <= node.clientWidth
+        );
+      }),
+    ).toBe(true);
+    await click("Assumptions");
+  }
   await click("Reasoning");
   await expect(page.getByText("Watch cancellation rates")).toBeVisible();
   await click("Reasoning");
@@ -2000,15 +2033,6 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   await page.getByRole("button", { name: /Mastercard Results/ }).click();
   const panel = page.getByRole("complementary", { name: "Filing details" });
   await expect(panel).not.toContainText("Reported");
-  await page.goto("/portfolio?portfolio=" + portfolioId);
-  const widget = page.getByRole("region", { name: "Agent proposals" });
-  await expect(widget.getByRole("link", { name: /BKNG/ })).toHaveAttribute(
-    "href",
-    "/research?view=queue&portfolio=" +
-      portfolioId +
-      "&assessment=" +
-      assessment,
-  );
   await page.goto("/universe?view=calendar");
   const entry = page.getByRole("button", { name: /Booking Holdings 10-Q/ });
   if (info.project.name === "mobile") await entry.tap();

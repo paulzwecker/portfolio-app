@@ -320,9 +320,7 @@ def current_review_basis(
         "method": (POLICY_VERSION, METHODOLOGY_VERSION, model),
         "session": session_day,
         "holdings": snapshot.id if snapshot else None,
-        "holdings_fresh": (
-            snapshot is not None and (at.date() - snapshot.effective_at.date()).days <= q.FRESH_DAYS
-        ),
+        "holdings_fresh": q.holdings_freshness(snapshot) == "FRESH",
         "target": target.id if target else None,
         "price_ids": sorted(close.price_ids.values()) if close else None,
         "fx_ids": sorted(close.fx_ids.values()) if close else None,

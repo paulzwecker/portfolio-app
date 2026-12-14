@@ -10,18 +10,22 @@ The page structure and interaction rationale are recorded in
 
 ## Information architecture
 
-The six Portfolio destinations fit on two rows on narrow screens. Chart
-selections, table filters and scroll positions stay available in the browser tab
-when returning from another Portfolio view or a detail page.
+The seven Portfolio tabs share a horizontally scrollable row on narrow screens.
+Selecting a tab brings it into view. Chart selections, table filters and scroll
+positions persist in the browser tab when returning from another Portfolio view
+or a detail page.
 
 1. **Overview** is the landing tab of `/portfolio`. Requests to `/` redirect
    there and keep an explicit portfolio selection. The allocation card shows
    the latest portfolio value, position count, three largest security exposures
    and total cash weight. Hover, focus or tap an allocation segment to see its
-   name and value. The card distinguishes the valuation time from the holdings
-   snapshot and latest selected price and surfaces stale holdings or missing
-   valuation inputs. Valuation details show pricing and FX evidence. The full
+   name and value. The card shows valuation time and flags missing inputs.
+   Valuation details retain snapshot, price and FX timestamps. The full
    allocation view shows accepted target gaps.
+   On phones a count under the allocation chart links to open Agent Proposals.
+   Desktop keeps the individual shortcuts. On phones the full excerpt and
+   rationale scroll with the page above the chat input.
+   All nine performance periods fit on one row, with 1W and 1M on phones.
    The revenue-by-country and primary-business charts use the marked value of positive
    holdings in the portfolio currency. Cash is excluded. Each country receives
    the holding value multiplied by its share of issuer-reported annual revenue.
@@ -458,9 +462,10 @@ for thresholds and coverage limits.
 - Current mark-to-market uses the latest accepted holdings quantities with fresh
   exact-listing prices and dated FX at the valuation cutoff. The dashboard shows
   positions-as-of, market-session dates, exact quote/FX timestamps, non-synchronous
-  marks and holdings confirmation age separately. A stale holdings snapshot can be marked for context,
-  but Portfolio Rank and Execution Pace remain in data-check/review until holdings
-  are reconfirmed. Partial valuations keep aggregate totals, weights and gaps null.
+  marks and holdings age separately. A complete accepted snapshot remains current
+  until superseded, with eligible transactions applied at the cutoff. Age alone
+  never requires reconfirmation. Missing or partial holdings still block decisions.
+  Partial valuations keep aggregate totals, weights and gaps null.
 - Missing targets for held Portfolio companies are surfaced as investor decisions.
   The dashboard assigns no default weight. Query the current canonical target
   revision to identify gaps. Historical gap lists describe their dated population.

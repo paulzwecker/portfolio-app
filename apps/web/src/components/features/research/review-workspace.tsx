@@ -409,7 +409,7 @@ function WorkspaceEditor({
       >
         <div
           className={
-            "min-w-0 min-h-0 flex-col gap-3 rounded-xl border bg-card p-3 h-[max(385px,calc(100dvh-355px))] lg:h-full " +
+            "min-w-0 min-h-0 flex-col gap-3 rounded-xl border bg-card p-3 lg:h-full " +
             (tab === "Discussion" ? "flex" : "hidden lg:flex")
           }
         >
@@ -437,11 +437,11 @@ function WorkspaceEditor({
             </button>
           )}
           <div
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+            className="min-w-0 space-y-3 wrap-anywhere lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1"
             ref={transcript}
           >
             {!history && (
-              <div className="space-y-2">
+              <div className="space-y-2 whitespace-pre-wrap">
                 <strong className="flex gap-2 text-primary items-center">
                   <Sparkles size={16} />
                   {drivers[data.context.driver]} · {row.period}

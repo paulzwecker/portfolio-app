@@ -500,20 +500,30 @@ function GainChart({
         <div
           role="group"
           aria-label="Performance chart period"
-          className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-1"
+          className="grid w-full grid-cols-9 rounded-lg bg-muted p-1 sm:flex sm:w-auto sm:gap-0.5"
         >
           {periods.map((option) => (
             <button
               type="button"
               key={option}
+              aria-label={option}
               aria-pressed={period === option}
               onClick={() => {
                 setPeriod(option);
                 setSelected(null);
               }}
-              className="min-h-9 rounded-md px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+              className="min-h-10 min-w-0 rounded-md text-[11px] font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:min-h-9 sm:px-2 sm:text-xs"
             >
-              {option}
+              {option === "Week" || option === "Month" ? (
+                <>
+                  <span className="sm:hidden">
+                    {option === "Week" ? "1W" : "1M"}
+                  </span>
+                  <span className="hidden sm:inline">{option}</span>
+                </>
+              ) : (
+                option
+              )}
             </button>
           ))}
         </div>

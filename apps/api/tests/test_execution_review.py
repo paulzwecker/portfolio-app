@@ -117,7 +117,8 @@ def _ingestion_run(domain: str, provider: str, at: datetime) -> m.ExternalIngest
 def _holdings_and_close(engine: Engine, at: datetime) -> tuple[UUID, UUID, UUID, UUID]:
     day = latest_closed_weekday(at)
     dated = datetime.combine(day, time.min, tzinfo=UTC)
-    confirmed_at = dated - timedelta(days=1, hours=1)
+    # Unchanged positions must still work with a verified close weeks later.
+    confirmed_at = dated - timedelta(days=12)
     with Session(engine, expire_on_commit=False) as db:
         model_id, _, main_listing = seed_model(db, UFCF_ENTERPRISE_IRR, effective=confirmed_at)
         issuer = db.get_one(m.FinancialModel, model_id).company_id

@@ -183,6 +183,13 @@ def target_read(session: Session, revision: TargetRevision) -> s.TargetRead:
     )
 
 
+def holdings_freshness(snapshot: HoldingSnapshot | None) -> Literal["FRESH", "STALE", "NO_DATA"]:
+    """Positions persist until changed. Prices and FX expire independently."""
+    if snapshot is None:
+        return "NO_DATA"
+    return "FRESH" if snapshot.completeness == "COMPLETE" else "STALE"
+
+
 def current_holdings_snapshot(
     session: Session, portfolio_id: UUID, cutoff: datetime
 ) -> HoldingSnapshot | None:
@@ -568,13 +575,7 @@ def overview(
         holdings_age_days=(
             max((cutoff.date() - snapshot.effective_at.date()).days, 0) if snapshot else None
         ),
-        holdings_freshness=(
-            "NO_DATA"
-            if snapshot is None
-            else "STALE"
-            if (cutoff.date() - snapshot.effective_at.date()).days > FRESH_DAYS
-            else "FRESH"
-        ),
+        holdings_freshness=holdings_freshness(snapshot),
         base_market_value=total,
         valuation_currency=item.base_currency,
         current_cash_weight=cash_weight,
