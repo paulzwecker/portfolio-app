@@ -53,6 +53,14 @@ export function ModelRevisionReasoning({
             size="sm"
             className="min-h-11 min-w-0 whitespace-normal leading-snug"
           >
+            <a href="#model-investment-case">Investment case</a>
+          </Button>
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="min-h-11 min-w-0 whitespace-normal leading-snug"
+          >
             <a href="#model-review-conditions">Review conditions</a>
           </Button>
           <Button

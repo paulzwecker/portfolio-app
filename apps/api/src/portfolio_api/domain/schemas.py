@@ -4098,6 +4098,40 @@ ModelRevisionProposalStatus = Literal[
 ]
 
 
+RuleText = Annotated[str, Field(min_length=1, max_length=1200)]
+
+
+class MandateRules(Contract):
+    horizon_years: int = Field(strict=True, ge=1, le=100)
+    annual_return_pct: Decimal = Field(ge=0, le=100, decimal_places=2)
+    screening: RuleText
+    quality: RuleText
+    durability: RuleText
+    valuation: RuleText
+    pipeline: RuleText
+    risk: RuleText
+    sizing: RuleText
+
+
+class MandateCreate(Contract):
+    base_version: int = Field(strict=True, ge=0)
+    rules: MandateRules
+    reason: str = Field(min_length=1, max_length=400)
+
+
+class MandateRevision(Contract):
+    portfolio_id: UUID
+    version: int
+    recorded_at: datetime
+    rules: MandateRules
+    reason: str
+
+
+class MandateHistory(Contract):
+    portfolio_id: UUID
+    revisions: list[MandateRevision]
+
+
 class ModelRevisionProposalRead(Contract):
     id: UUID
     producer_id: str
@@ -4136,6 +4170,7 @@ class ModelRevisionProposalPreviewRead(Contract):
 
 
 class ModelRevisionProposalDetailRead(ModelRevisionProposalRead):
+    mandate: MandateRevision | None = None
     reviewed_preview: ModelRevisionProposalPreviewRead | None = None
 
 

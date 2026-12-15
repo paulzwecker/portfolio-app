@@ -4399,6 +4399,7 @@ def protect_history(session: Session, flush_context: object, instances: object) 
         PortfolioActivityCapture,
         PortfolioTransactionCorrection,
         InvestorAgentRun,
+        InvestmentMandate,
         ModelReviewTurn,
         PortfolioLedgerCandidate,
         PortfolioLedgerReview,
@@ -4966,3 +4967,13 @@ class ModelReviewTurn(Base):
         ForeignKey("agent_model_revision_proposals.id"), unique=True
     )
     record: Mapped[dict[str, object]] = mapped_column(JSON)
+
+
+class InvestmentMandate(Base):
+    __tablename__ = "investment_mandates"
+    portfolio_id: Mapped[UUID] = mapped_column(ForeignKey("portfolios.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reviewer_id: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    rules: Mapped[dict[str, object]] = mapped_column(JSON)

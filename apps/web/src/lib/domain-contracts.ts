@@ -1,3 +1,4 @@
+import { isMandate } from "./strategy";
 import type { components } from "@portfolio/contracts";
 
 export type ModelInputEvidence =
@@ -100,6 +101,9 @@ export function isCompanyAgentContext(
 ): value is CompanyAgentContext {
   return (
     isRecord(value) &&
+    (value.mandate == null ||
+      (isMandate(value.mandate) &&
+        value.mandate.portfolio_id === value.portfolio_id)) &&
     value.contract_type === "CompanyAgentContextV1" &&
     value.contract_version === "1.0.0" &&
     isCompany(value.company) &&
@@ -4450,6 +4454,13 @@ export function isModelRevisionProposalDetailRead(
 ): value is components["schemas"]["ModelRevisionProposalDetailRead"] {
   return (
     isModelRevisionProposalRead(value) &&
+    (!("mandate" in value) ||
+      value.mandate == null ||
+      (isMandate(value.mandate) &&
+        value.producer_id === "investor-workspace" &&
+        value.proposal.external_revision_id.startsWith(
+          value.mandate.portfolio_id + "/",
+        ))) &&
     (!("reviewed_preview" in value) ||
       value.reviewed_preview === null ||
       (isModelRevisionProposalPreviewRead(value.reviewed_preview) &&
@@ -5763,7 +5774,7 @@ function isInvestmentThesisClaim(
   );
 }
 
-function isInvestmentThesisRevision(
+export function isInvestmentThesisRevision(
   value: unknown,
 ): value is InvestmentThesisRevision {
   if (!isRecord(value)) return false;

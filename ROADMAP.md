@@ -2,7 +2,9 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 13. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
+**Stand 15. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
+
+**Aktuell in PR #142** · [Mandat aus 4.1](docs/portfolio-dashboard.md#investment-strategy) für die gemeinsame Modellprüfung vorgezogen. Der nächste Betriebsnachweis bleibt 2.8 mit einer regulären Anlegerentscheidung.
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -30,6 +32,10 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 **Abnahme:** Alle aktuell gehaltenen Positionen erscheinen genau einmal mit erklärbarem Datenstand. Fehlende Werte bleiben sichtbar. Ein Nutzer kann von einer Warnung zur Ursache gelangen. Der Vergleichsstand umfasst 21 Aktien und einen ETF.
 
 ## 2 · P0 · Booking vom Bericht bis zur Entscheidung
+
+**Investment Case · 14.12.2026** [Modellthese im Review](docs/operations-booking-check.md#investment-case) lokal umgesetzt. Modellansicht, Review und Agent teilen sich die geprüfte Argumentation derselben Modellrevision. Private Entwürfe bleiben bis zur inhaltlichen Prüfung getrennt. Die produktive Abnahme von 2.8 steht aus.
+
+**Mobilansicht · 14.12.2026** Die [Portfolio-Übersicht](docs/portfolio-dashboard.md#information-architecture) verlinkt offene Vorschläge über ihre Anzahl. Die Diskussion zeigt die vollständige Begründung. Bestätigte, vollständige Bestände bleiben bis zur Änderung gültig. Die Fristen für Kurse und FX gelten weiter.
 
 **Workspace · 13.12.2026** [Interaktive Modellprüfung](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) lokal umgesetzt. Belegvorschau, Diskussion, Modellbegründung, Chart und schrittweise Änderungen sind gemeinsam prüfbar. Als Nächstes folgt die Designprüfung auf Desktop und Handy.
 
@@ -64,6 +70,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 ## 4 · P1 · Entscheidungen für das Gesamtportfolio
 
+**15.12.2026** · Anlagehorizont, Renditeziel und sieben fachliche Kriterien sind im Entwurf von PR #142 bearbeitbar. Agentenkontext und Review-Historie verwenden die zugehörige Version. Die Hinweise im Universum und bei der Allokation ändern keine Ränge oder Gewichte. Die produktive Prüfung steht aus.
+
 - [ ] **4.1 Mandat versionieren.** Anlagehorizont, Renditeanforderung, Qualitäts- und Risikoregeln bearbeitbar machen. Ein alter Vorschlag muss mit seiner damaligen Mandatsfassung nachvollziehbar bleiben.
 - [ ] **4.2 Zielgewichte klären.** Die fünf ursprünglich offenen Ziele erneut ermitteln und einzeln zur Entscheidung vorlegen. Unentschieden, explizites Nullziel und positives Ziel getrennt behandeln.
 - [ ] **4.3 Kapital priorisieren.** Bei neuer Bewertung, neuem Cash oder geänderten Risiken Alternativen, Konzentration und Abwarten prüfen. Nur vergleichbare Renditen verwenden. Fehlende Voraussetzungen je Position erklären.
@@ -93,6 +101,9 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 12.12.2026 | [Allokationsprüfung 2.7](docs/operations-booking-check.md#27--allokation-nach-freigabe) · Rechner, Sperrgründe und unveränderte Bestände lokal geprüft. Historische Wiedervorlage auf Desktop und Mobilgeräten mit Testdaten geprüft.                                         | 2.8 bleibt für den Betriebsnachweis mit einer regulären Entscheidung offen.                                                                                                  |
 | 12.12.2026 | [Wiedervorlage 2.8](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) · Beibehaltung vom Bericht bis zum erneuten Öffnen mit lokaler API und PostgreSQL geprüft.                                                                                          | Produktivdaten lesend abgeglichen. Der Betriebsnachweis bleibt offen, bis eine echte Entscheidung und ihr Ergebnis in der App bestätigt sind.                                |
 | 13.12.2026 | [Interaktive Modellprüfung 2.5–2.8](docs/operations-booking-check.md#25--gemeinsame-modellprüfung) · Vorschau, Chat, Chart, Undo und Redo mit Testdaten geprüft. 14 Browserprüfungen, 882 Web-Tests und 26 gezielte Backend-Tests.                                            | Entwurf gemeinsam prüfen. Die echte Anlegerentscheidung für 2.8 bleibt offen.                                                                                                |
+| 14.12.2026 | [Mobilansicht und Bestandsprüfung](docs/portfolio-dashboard.md#information-architecture) · 12 lokale Browserprüfungen, darunter die Zeitraumwahl mit 320, 360, 390 und 412 Pixeln Breite. 882 Web-Tests bestanden.                                                            | Feedback im offenen PR sammeln. Die produktive Entscheidung für 2.8 bleibt offen.                                                                                            |
+| 14.12.2026 | [Investment Case in PR #142](https://github.com/paulzwecker/portfolio-app/pull/142) · 2.5 und 2.6. Vorschau, Revisionsbindung und Gesprächskontext lokal geprüft.                                                                                                             | Inhalte je Modell fachlich prüfen und nach Freigabe veröffentlichen. Anschließend den Review mit einer belegten Gegenposition testen.                                        |
+| 15.12.2026 | [Investmentmandat 4.1 in PR #142](docs/portfolio-dashboard.md#investment-strategy) · Desktop, Mobilansicht und isoliertes PostgreSQL mit Fassungswechsel und konkurrierender Änderung geprüft.                                                                                | Migration und Mandat getrennt freigeben. Bei 2.8 die damalige Fassung aus dem Entscheidungsverlauf öffnen.                                                                   |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

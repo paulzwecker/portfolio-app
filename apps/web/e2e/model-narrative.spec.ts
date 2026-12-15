@@ -118,6 +118,15 @@ async function openNarrative(page: Page, view = "valuation") {
       },
     ],
   };
+  const brief = {
+    ...revision,
+    stream_key: `model-brief:${scope.model_id}:${scope.revision_id}`,
+    id: documentId,
+    thesis_statement: "Long contracts support pricing power.",
+    rationale: "Customers face switching costs at renewal.",
+    uncertainty: "Look again if contract terms shorten.",
+    claims: [],
+  };
   const condition = {
     stream_key: stream,
     thesis_revision_id: thesisRevision,
@@ -148,6 +157,11 @@ async function openNarrative(page: Page, view = "valuation") {
         as_of: null,
         known_at: null,
         streams: [
+          {
+            stream_key: brief.stream_key,
+            current_revision: brief,
+            history: [brief],
+          },
           {
             stream_key: stream,
             current_revision: revision,
@@ -189,6 +203,10 @@ test("the selected model shows what changed since a condition was reviewed and t
   const { data } = await openNarrative(page);
   await expect(
     page.getByRole("heading", { name: "What has to hold true" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Investment case" }).click();
+  await expect(
+    page.getByText("Long contracts support pricing power."),
   ).toBeVisible();
   await expect(page.getByText(claim, { exact: true }).first()).toBeVisible();
   await expect(
@@ -248,7 +266,12 @@ test("valuation leads to the accepted explanation and the exact assumption behin
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("desk") === "market-expectations",
   );
+  await expect(page.getByRole("region", { name: /priced in/ })).toBeVisible();
   await page.getByRole("button", { name: "Narrative", exact: true }).click();
+  await reasoning.getByRole("link", { name: "Investment case" }).click();
+  await expect(
+    page.getByRole("region", { name: "Investment case", exact: true }),
+  ).toBeInViewport();
   await reasoning.getByRole("link", { name: "Review conditions" }).click();
   await expect(page).toHaveURL(
     (url) => url.hash === "#model-review-conditions",
@@ -642,6 +665,20 @@ test("an agent proposal must match the accepted model and is only saved after ex
   await expect(
     page.getByRole("button", { name: "Accept proposal", exact: true }),
   ).not.toBeVisible();
+  expect(submissions).toHaveLength(0);
+  const modelCase = {
+    ...candidate,
+    stream_key: `model-brief:${scope.model_id}:${scope.revision_id}`,
+    supersedes_revision_id: documentId,
+    claims: [{ ...candidate.claims[0], evidence: [citation] }],
+  };
+  await proposal.fill(JSON.stringify(modelCase));
+  await page
+    .getByRole("button", { name: "Preview proposal", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Accept investment case", exact: true }),
+  ).toBeVisible();
   expect(submissions).toHaveLength(0);
   await proposal.fill(JSON.stringify(candidate));
   await page

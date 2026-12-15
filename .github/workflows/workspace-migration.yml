@@ -1,10 +1,10 @@
-name: Reviewed model workspace migration
+name: Reviewed investment mandate migration
 
 on:
   workflow_dispatch:
     inputs:
       expected_checkout_sha:
-        description: Full reviewed main commit containing migration 72f08a4d39cb
+        description: Full reviewed main commit containing migration 8313a0c6d9e2
         required: true
         type: string
       maintenance_window:
@@ -62,13 +62,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
-      - name: Verify the reviewed workspace transition
+      - name: Verify the reviewed mandate transition
         run: |
           set -euo pipefail
           node scripts/deployment/schema-gate.mjs review | jq -e '
-            .attested_revision == "59a2c6e7d840" and
-            .pending_revisions == ["72f08a4d39cb"] and
-            .repository_history_sha256 == "2211d93166a4466702ecc1b2155309e7495c4f03672327cc809b692be83543ae"'
+            .attested_revision == "72f08a4d39cb" and
+            .pending_revisions == ["8313a0c6d9e2"] and
+            .repository_history_sha256 == "b233e4cad9345473f2d5969acc0363d494d121e33339f67577d97082ad6965d3"'
       - name: Install locked migration tooling
         run: npm run setup
       - name: Confirm production collection and migration jobs have drained
@@ -103,10 +103,10 @@ jobs:
           APP_ENV: development
           DATABASE_PRODUCTION_WRITES_AUTHORIZED: "false"
           PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
-          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/59a2c6e7d840->72f08a4d39cb
+          MIGRATION_CONFIRMATION: MIGRATE blue-pond-96398788/br-square-butterfly-bacw0rn5/ep-floral-cake-bae16liy/neondb/72f08a4d39cb->8313a0c6d9e2
         run: |
           set -euo pipefail
-          preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight --release workspace)
+          preflight=(apps/api/.venv/bin/python -m portfolio_api.production_migration_preflight --release mandate)
           report="$(mktemp)"
           trap 'rm -f "$report"' EXIT
           "${preflight[@]}" readonly > "$report"
@@ -115,7 +115,7 @@ jobs:
               test -z "$PRIOR_INVENTORY"
               baseline="$(jq -er '.inventory_fingerprint' "$report")"
               "${preflight[@]}" migration-preflight > "$report"
-              digest="$(jq -er --arg sha "$EXPECTED_CHECKOUT_SHA" 'select(.checkout_sha == $sha and .production_head == "59a2c6e7d840" and .repository_head == "72f08a4d39cb" and .recovery_verified == "verified") | .inventory_fingerprint | select(test("^[0-9a-f]{64}$"))' "$report")"
+              digest="$(jq -er --arg sha "$EXPECTED_CHECKOUT_SHA" 'select(.checkout_sha == $sha and .production_head == "72f08a4d39cb" and .repository_head == "8313a0c6d9e2" and .recovery_verified == "verified") | .inventory_fingerprint | select(test("^[0-9a-f]{64}$"))' "$report")"
               test "$digest" = "$baseline"
               echo "Verified pre-migration inventory SHA-256: \`$digest\`." >> "$GITHUB_STEP_SUMMARY"
               test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_CHECKOUT_SHA"
@@ -124,7 +124,7 @@ jobs:
                 exit 1
               fi
               "${preflight[@]}" schema-check --prior-inventory "$digest"
-              echo "Verified 72f08a4d39cb, empty model_review_turns, original table counts, statement constraint and earnings immutability triggers." >> "$GITHUB_STEP_SUMMARY"
+              echo "Verified 8313a0c6d9e2, empty investment_mandates, original table counts, statement constraint and earnings immutability triggers." >> "$GITHUB_STEP_SUMMARY"
               ;;
             false)
               if [[ -n "$PRIOR_INVENTORY" ]]; then

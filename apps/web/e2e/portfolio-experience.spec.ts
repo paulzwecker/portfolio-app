@@ -183,8 +183,12 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     });
   }
   await expect(
-    page.getByText("Holdings need confirmation · snapshot 6 days old"),
-  ).toBeVisible();
+    page
+      .getByText(
+        /Holdings need confirmation|Holdings snapshot|Latest selected price/,
+      )
+      .filter({ visible: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Valuation details" }).click();
   await expect(
     page.getByText("Holdings snapshot is 6 days old."),
@@ -206,6 +210,14 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     page.getByRole("button", { name: /Sector · unavailable/ }),
   ).toHaveCount(0);
   const sections = page.getByRole("navigation", { name: "Portfolio sections" });
+  expect(
+    await sections
+      .getByRole("link")
+      .evaluateAll(
+        (links) =>
+          new Set(links.map((link) => link.getBoundingClientRect().top)).size,
+      ),
+  ).toBe(1);
   await expect(
     sections.getByRole("link", { name: "Overview", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -673,6 +685,29 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
   const periods = chart.getByRole("group", {
     name: "Performance chart period",
   });
+  const viewport = page.viewportSize()!;
+  const compact = viewport.width < 640;
+  await expect(periods.getByRole("button")).toHaveCount(9);
+  for (const width of compact
+    ? [320, 360, 412, viewport.width]
+    : [viewport.width]) {
+    if (compact) await page.setViewportSize({ ...viewport, width });
+    expect(
+      await periods.evaluate((group) => {
+        const buttons = Array.from(group.querySelectorAll("button"));
+        return (
+          group.scrollWidth <= group.clientWidth &&
+          group.getBoundingClientRect().right <= window.innerWidth &&
+          buttons.every(
+            (button) =>
+              button.offsetTop === buttons[0].offsetTop &&
+              button.scrollWidth <= button.clientWidth,
+          )
+        );
+      }),
+      `Periods fit on one line at ${width}px`,
+    ).toBe(true);
+  }
   const compare = chart.getByRole("button", {
     name: "Compare with SPYY shadow portfolio",
   });
@@ -765,17 +800,20 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
     "Account €24.75",
     "SPYY €0.00",
   ]);
-  await expect(periods.getByRole("button")).toHaveText([
-    "Week",
-    "Month",
-    "MTD",
-    "YTD",
-    "1Y",
-    "2Y",
-    "3Y",
-    "5Y",
-    "All",
-  ]);
+  await expect(periods.getByRole("button")).toHaveText(
+    [
+      compact ? "1W" : "Week",
+      compact ? "1M" : "Month",
+      "MTD",
+      "YTD",
+      "1Y",
+      "2Y",
+      "3Y",
+      "5Y",
+      "All",
+    ],
+    { useInnerText: true },
+  );
   await periods.getByRole("button", { name: "Week", exact: true }).click();
   await expect(figures).toHaveText([
     "Account €12,100.00",

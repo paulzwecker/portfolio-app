@@ -18,6 +18,7 @@ from portfolio_api.domain.models import (
     FinancialModel,
     FinancialModelRevision,
     FinancialModelType,
+    InvestmentMandate,
     Listing,
     ModelReviewTurn,
     Security,
@@ -747,8 +748,15 @@ def get_model_revision_proposal(
     preview = None
     if reviewer and item.status in {"ACCEPTED", "REJECTED"} and item.preview_data:
         preview = s.ModelRevisionProposalPreviewRead.model_validate(item.preview_data)
+    mandate = None
+    if reviewer and item.producer_id == "investor-workspace":
+        turn = session.scalar(select(ModelReviewTurn).where(ModelReviewTurn.proposal_id == item.id))
+        if turn and (version := turn.record.get("mandate_version")):
+            mandate = s.MandateRevision.model_validate(
+                session.get_one(InvestmentMandate, (turn.portfolio_id, version))
+            )
     return s.ModelRevisionProposalDetailRead(
-        **_proposal_read(session, item).model_dump(), reviewed_preview=preview
+        **_proposal_read(session, item).model_dump(), reviewed_preview=preview, mandate=mandate
     )
 
 

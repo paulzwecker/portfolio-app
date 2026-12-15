@@ -193,6 +193,7 @@ test("the repository graph and owner marker identify the pending migrations", ()
     "cb219bd7a6e4",
     "59a2c6e7d840",
     "72f08a4d39cb",
+    "8313a0c6d9e2",
   ];
   assert.equal(result.repository_head, releaseHistory.at(-1));
   const attested = releaseHistory.indexOf(marker.revision);

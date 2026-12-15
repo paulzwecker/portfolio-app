@@ -1,3 +1,4 @@
+import { isStrategyHistory } from "@/lib/strategy";
 import { assumptionPath, calendarPath, validHubRead } from "@/lib/research-hub";
 import { isOperationsCoverage } from "@/lib/domain-contracts";
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
@@ -325,6 +326,10 @@ const sensitivity = new RegExp(
 const releasePublish = new RegExp(
   `^portfolios/${id}/earnings-inbox/drafts/${id}/publish$`,
 );
+const strategyPath = new RegExp(
+  `^portfolios/${expectationUuid}/strategy$`,
+  "i",
+);
 const workspacePath = new RegExp(
   `^portfolios/${id}/earnings-inbox/workspaces/${id}$`,
 );
@@ -459,6 +464,8 @@ function legacySnapshotInstant(
 }
 
 function validWrite(path: string, data: unknown): boolean {
+  if (strategyPath.test(path))
+    return isStrategyHistory(data) && data.portfolio_id === path.split("/")[1];
   if (workspacePath.test(path)) return validWorkspace(path, data);
   if (executionReviewPath.test(path))
     return isScopedExecutionReview(path, data);
@@ -635,6 +642,8 @@ function validRead(
 ): boolean {
   if (assumptionPath.test(path) || calendarPath.test(path))
     return validHubRead(path, data);
+  if (strategyPath.test(path))
+    return isStrategyHistory(data) && data.portfolio_id === path.split("/")[1];
   if (workspacePath.test(path)) return validWorkspace(path, data);
   if (executionReviewPath.test(path))
     return isScopedExecutionReview(path, data);
@@ -964,6 +973,7 @@ async function proxy(request: Request, path: string[]) {
         assumptionPath.test(joined) ||
         calendarPath.test(joined))
     ) &&
+    !strategyPath.test(joined) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
     !investorAgentPath.test(joined) &&
@@ -1519,7 +1529,7 @@ async function proxy(request: Request, path: string[]) {
             : holdingSnapshotsPath.test(joined) ||
                 holdingConfirmationPath.test(joined)
               ? 128_000
-              : workspacePath.test(joined)
+              : workspacePath.test(joined) || strategyPath.test(joined)
                 ? 16000
                 : 5_000)
       )
@@ -1551,8 +1561,13 @@ async function proxy(request: Request, path: string[]) {
             narrativePath.test(joined) &&
             (!isRecord(submitted) ||
               typeof submitted.stream_key !== "string" ||
-              !submitted.stream_key.startsWith(
-                "model-narrative:" + joined.split("/")[1].toLowerCase() + ":",
+              !(
+                submitted.stream_key.startsWith(
+                  "model-narrative:" + joined.split("/")[1].toLowerCase() + ":",
+                ) ||
+                submitted.stream_key.startsWith(
+                  "model-brief:" + joined.split("/")[1].toLowerCase() + ":",
+                )
               ))
           )
             return Response.json(
@@ -1600,6 +1615,7 @@ async function proxy(request: Request, path: string[]) {
           challengeRoute)) ||
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
+      strategyPath.test(joined) ||
       workspacePath.test(joined) ||
       draftList.test(joined) ||
       releaseCheck.test(joined) ||
@@ -1711,6 +1727,22 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     if (!response.ok) {
+      if (strategyPath.test(joined)) {
+        const status = [401, 403, 404, 409, 422].includes(response.status)
+          ? response.status
+          : 503;
+        return Response.json(
+          {
+            detail:
+              status === 409
+                ? "Strategy changed. Reload before editing."
+                : status === 422
+                  ? "Check the values and change at least one rule."
+                  : "Strategy unavailable.",
+          },
+          { status, headers },
+        );
+      }
       if (workspacePath.test(joined)) {
         const reasons: Record<number, string> = {
           404: "This assessment is no longer available.",

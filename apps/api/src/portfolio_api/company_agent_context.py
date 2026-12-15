@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from portfolio_api import company_observations as observations
+from portfolio_api import mandates
 from portfolio_api.domain import queries as q
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain import services
@@ -80,6 +81,7 @@ class CompanyAgentContextV1(s.Contract):
     company: s.CompanyRead
     securities: list[s.SecurityRead]
     listings: list[s.ListingRead]
+    mandate: s.MandateRevision | None = None
     portfolio_status: AgentContextCoverage
     portfolio_id: UUID | None
     portfolio_snapshot_id: UUID | None
@@ -471,6 +473,9 @@ def company_agent_context(
         securities=[s.SecurityRead.model_validate(item) for item in security_rows],
         listings=[s.ListingRead.model_validate(item) for item in listing_rows],
         portfolio_status=portfolio_status,
+        mandate=mandates.current(session, selected_portfolio_id, cutoff)
+        if selected_portfolio_id and not data_universe_only
+        else None,
         portfolio_id=selected_portfolio_id,
         portfolio_snapshot_id=snapshot_id,
         portfolio_target_revision_id=target_revision_id,

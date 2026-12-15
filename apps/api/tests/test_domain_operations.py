@@ -162,6 +162,11 @@ def test_fresh_listing_prices_and_dated_fx_enable_current_weights_without_changi
         assert usd_cash.valuation_status == "FX_UNAVAILABLE"
 
 
+def test_missing_or_partial_holdings_are_not_current() -> None:
+    assert q.holdings_freshness(None) == "NO_DATA"
+    assert q.holdings_freshness(HoldingSnapshot(completeness="PARTIAL")) == "STALE"
+
+
 def test_portfolio_current_mark_uses_newer_market_and_fx_without_rewriting_history(
     postgres_engine: Engine,
 ) -> None:
@@ -309,7 +314,7 @@ def test_portfolio_current_mark_uses_newer_market_and_fx_without_rewriting_histo
         assert current.valuation_status == "VALUED"
         assert current.base_market_value == Decimal("1202.400")
         assert current.holdings_age_days == 9
-        assert current.holdings_freshness == "STALE"
+        assert current.holdings_freshness == "FRESH"
         assert current.market_data_through == new_mark
         assert current.fx_data_through == new_fx
         assert current.companies[0].current_weight == Decimal("110.40") / Decimal("1202.400")
@@ -324,7 +329,7 @@ def test_portfolio_current_mark_uses_newer_market_and_fx_without_rewriting_histo
         assert current_cash["USD"].portfolio_weight == Decimal("92.00") / Decimal("1202.400")
         assert repeated.base_market_value == current.base_market_value
         assert repeated.companies[0].current_weight == current.companies[0].current_weight
-        assert stale_quote.holdings_freshness == "STALE"
+        assert stale_quote.holdings_freshness == "FRESH"
         assert stale_quote.valuation_status == "INCOMPLETE_PRICE_COVERAGE"
         assert stale_quote.companies[0].positions[0].price_freshness == "STALE"
         assert row_counts_before == (

@@ -15,7 +15,7 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from portfolio_api import narrative_review_work
+from portfolio_api import model_narrative, narrative_review_work
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.lifecycle_history import lifecycle_events_at
 from portfolio_api.domain.models import (
@@ -409,12 +409,14 @@ def _derive_tasks(
             )
         )
     )
-    # Linked model conditions have their own bounded scope. One such condition
-    # cannot stand in for the company's overall investment thesis.
-    narrative_rows = [row for row in thesis_rows if row.stream_key.startswith("model-narrative:")]
+    # Model-specific briefs and conditions cannot stand in for a company-wide
+    # thesis or trigger a new review of a sibling model.
+    narrative_rows = [
+        row for row in thesis_rows if row.stream_key.startswith(model_narrative.STREAM_PREFIX)
+    ]
     thesis_current: dict[tuple[UUID, str], InvestmentThesisRevision] = {}
     for thesis_revision in thesis_rows:
-        if thesis_revision.stream_key.startswith("model-narrative:"):
+        if thesis_revision.stream_key.startswith(model_narrative.REVIEWED_PREFIXES):
             continue
         thesis_current.setdefault(
             (thesis_revision.company_id, thesis_revision.stream_key), thesis_revision

@@ -1,5 +1,6 @@
 "use client";
 
+import { ScreeningStrategy } from "../portfolio/investment-strategy";
 import Link from "next/link";
 import { ReviewHub } from "./review-hub";
 import { Button } from "@/components/ui/button";
@@ -163,6 +164,9 @@ export function ResearchWorkspace({
           listingId={listingId}
           draftId={draftId}
         />
+      )}
+      {initialView === "pipeline" && (
+        <ScreeningStrategy portfolio={portfolioId} />
       )}
       {initialView === "pipeline" && (
         <CandidatePipelinePanel

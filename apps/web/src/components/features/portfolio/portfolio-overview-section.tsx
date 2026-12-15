@@ -10,6 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PortfolioSnapshotCard } from "./portfolio-snapshot-card";
 import { PortfolioMarketRefreshAction } from "./portfolio-market-refresh-action";
+import {
+  ReviewCountLink,
+  ReviewLinks,
+  useReviewQueue,
+} from "../research/review-hub";
 import { ExecutionPriorities } from "../decisions/execution-review";
 import { ValuationFxEvidence } from "@/components/features/portfolio/valuation-fx-evidence";
 import type { Overview } from "@/lib/domain-contracts";
@@ -31,16 +36,21 @@ export function PortfolioOverviewSection({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
+  const portfolio = overview.portfolio.id;
+  const queue = useReviewQueue(portfolio);
   const missingTargets = overview.companies.filter(
     (company) =>
       company.company.lifecycle === "PORTFOLIO" &&
       company.target_weight === null,
   );
-  const staleHolding = overview.holdings_freshness === "STALE";
+  const staleHolding =
+    overview.snapshot?.completeness === "COMPLETE" &&
+    overview.holdings_freshness === "STALE";
   const unresolvedCount = overview.valuation_gaps.length;
 
   return (
     <section aria-labelledby="portfolio-overview" className="min-w-0 space-y-3">
+      <ReviewLinks portfolio={portfolio} queue={queue} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <h2
@@ -422,7 +432,12 @@ export function PortfolioOverviewSection({
           </details>
         </div>
       </div>
-      <PortfolioSnapshotCard overview={overview} />
+      <PortfolioSnapshotCard overview={overview}>
+        <ReviewCountLink
+          portfolio={portfolio}
+          count={queue.data?.items.length ?? 0}
+        />
+      </PortfolioSnapshotCard>
       {!overview.portfolio.is_demo && (
         <ExecutionPriorities portfolioId={overview.portfolio.id} />
       )}

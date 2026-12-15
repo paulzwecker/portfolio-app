@@ -5,11 +5,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
-import { dateOnly, dateTime, formatPercent } from "@/lib/display";
+import { dateTime, formatPercent } from "@/lib/display";
 import {
   isCompanyInvestmentThesis,
   isResearchQueue,
-  type InvestmentThesisEvidence,
   type InvestmentThesisStream,
 } from "@/lib/domain-contracts";
 import {
@@ -19,7 +18,6 @@ import {
   isModelNarrative,
   modelConditionAnchor,
   sourceLink,
-  sourceRelationships,
   yearLabel,
   type NarrativeCondition,
 } from "@/lib/model-narrative";
@@ -27,6 +25,7 @@ import {
   textLink,
   type ModelScope,
 } from "./earnings-expectations/capture-form";
+import { ConditionSources, InvestmentCase } from "./investment-case";
 import { ModelNarrativeForm } from "./model-narrative-form";
 import {
   dcfAssumptionLabels,
@@ -39,67 +38,6 @@ type AssumptionHref = (
   field: DcfAssumption["field"],
 ) => string | null;
 import { ModelNarrativeProposal } from "./model-narrative-proposal";
-
-function ConditionSources({
-  evidence,
-  reviewer,
-}: {
-  evidence: InvestmentThesisEvidence[];
-  reviewer: string;
-}) {
-  const sources = evidence.filter(
-    (e) =>
-      !e.external_identifier?.startsWith("model-assumption:") &&
-      !e.external_identifier?.startsWith("model-narrative-review:"),
-  );
-  const receipt = evidence.find((e) =>
-    e.external_identifier?.startsWith("model-narrative-review:"),
-  );
-  return (
-    <div>
-      <p className="text-xs text-muted-foreground">
-        {receipt?.note && "Proposed by " + receipt.note + " · "}Reviewed by{" "}
-        {reviewer}
-      </p>
-      <ul className="mt-2 space-y-2">
-        {sources.map((e) => {
-          const url =
-            sourceLink(e.source_url) ??
-            sourceLink(e.source_document_url) ??
-            sourceLink(e.reported_fundamental?.source_url);
-          return (
-            <li key={e.id} className="break-words">
-              <span className="mr-2 text-xs text-muted-foreground">
-                {sourceRelationships[e.relationship]}
-              </span>
-              {url ? (
-                <a
-                  href={url}
-                  className={textLink}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  {e.source_name}
-                </a>
-              ) : (
-                e.source_name
-              )}
-              {e.published_at && (
-                <span className="text-xs text-muted-foreground">
-                  {" "}
-                  · {dateOnly(e.published_at)}
-                </span>
-              )}
-              {(e.note || e.excerpt) && (
-                <p className="text-xs">{e.note ?? e.excerpt}</p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
 
 function ConditionCard({
   row,
@@ -372,6 +310,9 @@ export function ModelNarrativeWorkspace({
       </div>
     );
   const streams = new Map(thesis.data.streams.map((s) => [s.stream_key, s]));
+  const brief = streams.get(
+    `model-brief:${model.model_id}:${model.revision_id}`,
+  )?.current_revision;
   const rows = model.conditions.map((row) => ({
     row,
     stream: streams.get(row.stream_key),
@@ -397,13 +338,28 @@ export function ModelNarrativeWorkspace({
     );
   const current = rows.find(({ row }) => row.stream_key === edit);
   const saved = () => {
-    setMessage("Condition saved.");
+    setMessage("Model reasoning saved.");
     setEdit(null);
     refresh();
   };
   return (
     <section aria-label="Model narrative" className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <InvestmentCase
+        brief={
+          brief?.status === "PUBLISHED" &&
+          brief.company_id === scope.companyId &&
+          brief.stream_key ===
+            `model-brief:${model.model_id}:${model.revision_id}` &&
+          brief.security_id === model.security_id
+            ? brief
+            : null
+        }
+      />
+      <header
+        id="model-review-conditions"
+        tabIndex={-1}
+        className="scroll-mt-20 flex flex-wrap items-start justify-between gap-3"
+      >
         <div>
           <h3 className="text-xl font-semibold">What has to hold true</h3>
           <p className="text-sm text-muted-foreground">

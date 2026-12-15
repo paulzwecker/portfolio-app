@@ -41,23 +41,53 @@ function status(item: Item) {
       : "New";
 }
 
-export function ReviewWidget({
-  portfolio,
-  company,
-  listing,
-  model,
-  valuation = false,
-}: {
+type WidgetProps = {
   portfolio: string;
   company?: string;
   listing?: string | null;
   model?: string | null;
   valuation?: boolean;
-}) {
-  const { data, error, retry } = useResearch(
+};
+
+export function useReviewQueue(portfolio: string) {
+  return useResearch(
     "portfolios/" + portfolio + "/assumption-reviews",
     isQueue,
   );
+}
+
+export function ReviewWidget(props: WidgetProps) {
+  const queue = useReviewQueue(props.portfolio);
+  return <ReviewLinks {...props} queue={queue} />;
+}
+
+export function ReviewCountLink({
+  portfolio,
+  count,
+}: {
+  portfolio: string;
+  count: number;
+}) {
+  if (!count) return null;
+  return (
+    <Link
+      href={href(portfolio)}
+      className="mx-auto flex min-h-10 w-fit items-center justify-center gap-2 rounded-full bg-primary/10 px-4 text-sm font-medium text-primary md:hidden"
+    >
+      <Sparkles size={16} /> Agent Proposals · {count}{" "}
+      <ArrowUpRight size={14} />
+    </Link>
+  );
+}
+
+export function ReviewLinks({
+  portfolio,
+  company,
+  listing,
+  model,
+  valuation = false,
+  queue: { data, error, retry },
+}: WidgetProps & { queue: ReturnType<typeof useReviewQueue> }) {
   if (error)
     return (
       <button className="text-sm text-muted-foreground" onClick={retry}>
@@ -74,7 +104,7 @@ export function ReviewWidget({
   return (
     <section
       aria-label="Agent proposals"
-      className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:px-5"
+      className={`${company ? "flex" : "hidden md:flex"} flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:px-5`}
     >
       <Link
         href={href(portfolio)}
@@ -169,10 +199,7 @@ function ProposalList({
   assessment?: string;
 }) {
   const router = useRouter();
-  const queue = useResearch(
-    "portfolios/" + portfolio + "/assumption-reviews",
-    isQueue,
-  );
+  const queue = useReviewQueue(portfolio);
   const controls = usePortfolioTable(
     "research.proposals",
     columns.map((c) => c.id),
@@ -583,6 +610,17 @@ function ChangeFeed({
                     {dateTime(s.recorded_at)} · Model r{s.revision}
                   </span>
                 </div>
+                {s.mandate_version && (
+                  <p className="text-sm">
+                    <Link
+                      className="text-primary underline"
+                      href={`/portfolio?portfolio=${portfolio}&strategyVersion=${s.mandate_version}#portfolio-strategy`}
+                    >
+                      Strategy v{s.mandate_version}
+                    </Link>
+                    {s.strategy_reason && " · " + s.strategy_reason}
+                  </p>
+                )}
                 {s.message && (
                   <p className="whitespace-pre-line">{s.message}</p>
                 )}

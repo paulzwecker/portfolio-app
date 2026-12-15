@@ -154,6 +154,7 @@ TABLE_GROUPS: dict[str, tuple[str, ...]] = {
         "source_documents",
         "filing_inspections",
         "research_revisions",
+        "investment_mandates",
         "model_review_turns",
         "earnings_release_drafts",
         "expectation_review_decisions",

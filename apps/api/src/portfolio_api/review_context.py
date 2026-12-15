@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,7 +13,8 @@ from portfolio_api.domain import models as m
 from portfolio_api.domain import queries
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
-from portfolio_api.model_narrative import read_narrative
+from portfolio_api.investment_thesis import thesis_revision_read
+from portfolio_api.model_narrative import BRIEF_PREFIX, read_narrative
 
 
 class ReviewYear(s.Contract):
@@ -20,7 +22,16 @@ class ReviewYear(s.Contract):
     ratios: dict[str, s.FixedDecimal]
 
 
+class CaseInputs(s.Contract):
+    probability: s.FixedDecimal
+    terminal_growth: s.FixedDecimal
+    year10_ufcf_growth: s.FixedDecimal
+
+
 class ReviewContext(s.Contract):
+    brief: s.InvestmentThesisRevisionRead | None = None
+    evidence: list[s.FinancialModelEvidenceRead] = Field(default_factory=list)
+    case_inputs: dict[str, CaseInputs] = Field(default_factory=dict)
     driver: str
     rationale: str
     scenarios: dict[str, str]
@@ -94,6 +105,21 @@ def annual_ratios(periods: list[s.ReportedFundamentalPeriodRead]) -> list[Review
     return result[-4:]
 
 
+def current_brief(db: Session, model: s.FinancialModelRead) -> m.InvestmentThesisRevision | None:
+    thesis = m.InvestmentThesisRevision
+    brief = db.scalar(
+        select(thesis)
+        .where(
+            thesis.company_id == model.company_id,
+            thesis.stream_key == f"{BRIEF_PREFIX}{model.id}:{model.current_revision_id}",
+        )
+        .order_by(thesis.revision_number.desc())
+        .limit(1)
+    )
+    # A withdrawal supersedes the earlier publication, too.
+    return brief if brief and brief.status == "PUBLISHED" else None
+
+
 def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -> ReviewContext:
     revision = model.current_revision
     packet = db.get_one(m.ResearchRevision, assessment)
@@ -101,20 +127,77 @@ def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -
     narrative = read_narrative(db, model.id)
     if narrative.revision_id != revision.id:
         raise DomainError("Reopen the current model.", 409)
-    bindings = {
-        c.thesis_revision_id for c in narrative.conditions if c.model_revision_id == revision.id
-    }
     thesis = m.InvestmentThesisRevision
-    reasons = [
-        " · ".join(filter(None, [r.thesis_statement, r.rationale, r.uncertainty]))
-        for r in db.scalars(
-            select(thesis).where(thesis.id.in_(bindings)).order_by(thesis.stream_key)
+    brief = current_brief(db, model)
+    if brief and brief.security_id != narrative.security_id:
+        raise DomainError("Investment case security mismatch.", 409)
+    bindings = {
+        c.thesis_revision_id: c for c in narrative.conditions if c.model_revision_id == revision.id
+    }
+    reasons = []
+    if bindings:
+        claim = m.InvestmentThesisClaim
+        ev = m.InvestmentThesisEvidence
+        rows = db.execute(
+            select(thesis, claim, ev)
+            .join(claim, claim.revision_id == thesis.id)
+            .join(ev, ev.claim_id == claim.id)
+            .where(
+                thesis.id.in_(bindings),
+                thesis.security_id == narrative.security_id,
+                ev.source_url.is_not(None)
+                | ev.source_document_id.is_not(None)
+                | ev.reported_fundamental_observation_id.is_not(None),
+            )
+            .order_by(thesis.stream_key, ev.id)
         )
-    ]
+        grouped: dict[UUID, list[str]] = {}
+        for record, point, source in rows:
+            c = bindings[record.id]
+            if c.claim_key != point.claim_key:
+                continue
+            if record.id not in grouped:
+                title = f"{c.scenario} · {c.label}"
+                if c.forecast_year:
+                    title += f" · Y{c.forecast_year}"
+                parts = (
+                    title,
+                    record.thesis_statement,
+                    record.rationale,
+                    point.statement,
+                    record.uncertainty,
+                    point.uncertainty,
+                )
+                grouped[record.id] = list(dict.fromkeys(part for part in parts if part))
+            grouped[record.id].append(
+                " · ".join(
+                    filter(
+                        None,
+                        [
+                            source.relationship,
+                            source.source_name,
+                            source.excerpt,
+                            source.note,
+                            source.source_url,
+                        ],
+                    )
+                )
+            )
+        reasons = ["\n".join(lines) for lines in grouped.values()]
     facts = queries.company_reported_fundamentals(
         db, model.company_id, period_type="ANNUAL", as_of=datetime.now(UTC).date()
     )
     return ReviewContext(
+        brief=thesis_revision_read(db, brief) if brief else None,
+        evidence=revision.supporting_evidence,
+        case_inputs={
+            c.scenario: CaseInputs(
+                probability=c.probability,
+                terminal_growth=c.terminal_growth,
+                year10_ufcf_growth=c.year10_ufcf_growth,
+            )
+            for c in revision.scenarios
+        },
         driver=driver,
         rationale=revision.rationale,
         scenarios={c.scenario: c.rationale for c in revision.scenarios},

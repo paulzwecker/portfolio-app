@@ -68,9 +68,38 @@ describe("agent model narrative proposals", () => {
     ]) {
       const preview = inspect(input);
       expect(preview.contract).toEqual(draft);
+      if (preview.kind !== "condition") throw new Error("Expected condition");
       expect(preview.assumption).toEqual(model.assumptions[0]);
       expect(preview.sources[0].locator).toBe("Renewals, page 6");
     }
+  });
+  it("checks the selected revision, a thesis breaker and a source per section", () => {
+    const section = { ...claim, evidence: [evidence[1]] };
+    const proposal = {
+      ...draft,
+      stream_key: `model-brief:${modelId}:${revision}`,
+      uncertainty: "Customers stop renewing.",
+      claims: [section, { ...section, claim_key: "risk" }],
+    };
+    expect(inspect(proposal)).toMatchObject({
+      kind: "case",
+      sections: [
+        { statement: claim.statement },
+        { statement: claim.statement },
+      ],
+    });
+    expect(() =>
+      inspect({ ...proposal, stream_key: `model-brief:${modelId}:${modelId}` }),
+    ).toThrow(/another model or revision/);
+    expect(() => inspect({ ...proposal, uncertainty: "" })).toThrow(
+      /thesis breaker/,
+    );
+    expect(() =>
+      inspect({ ...proposal, claims: [section, { ...section, evidence: [] }] }),
+    ).toThrow(/needs evidence/);
+    expect(() => inspect({ ...proposal, claims: [claim] })).toThrow(
+      /canonical citation/,
+    );
   });
   it("rejects foreign identities, stale condition bases, forged receipts and unsourced assertions", () => {
     expect(() => inspect({ ...draft, company_id: revision })).toThrow(

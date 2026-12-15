@@ -1,4 +1,10 @@
+import { isMandate } from "./strategy";
 import type { components } from "@portfolio/contracts";
+
+import {
+  isInvestmentThesisRevision,
+  isFinancialModelEvidenceRead,
+} from "./domain-contracts";
 
 export type EarningsInbox = components["schemas"]["Inbox"];
 type Row = EarningsInbox["rows"][number];
@@ -207,10 +213,28 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     count(v.revision_number) &&
     typeof v.agent_available === "boolean" &&
     typeof v.blocked === "boolean" &&
+    (v.mandate == null ||
+      (isMandate(v.mandate) && v.mandate.portfolio_id === v.portfolio_id)) &&
     typeof v.can_undo === "boolean" &&
     typeof v.can_redo === "boolean" &&
     record(v.context) &&
     typeof v.context.driver === "string" &&
+    (v.context.brief == null ||
+      (isInvestmentThesisRevision(v.context.brief) &&
+        v.context.brief.status === "PUBLISHED" &&
+        v.context.brief.stream_key.endsWith(":" + v.revision_id))) &&
+    (v.context.evidence === undefined ||
+      (Array.isArray(v.context.evidence) &&
+        v.context.evidence.every(isFinancialModelEvidenceRead))) &&
+    (v.context.case_inputs === undefined ||
+      (record(v.context.case_inputs) &&
+        Object.values(v.context.case_inputs).every(
+          (c) =>
+            record(c) &&
+            [c.probability, c.terminal_growth, c.year10_ufcf_growth].every(
+              (n) => n != null && numeric(n),
+            ),
+        ))) &&
     typeof v.context.rationale === "string" &&
     record(v.context.scenarios) &&
     Object.values(v.context.scenarios).every((t) => typeof t === "string") &&
@@ -232,6 +256,9 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     v.history.every(
       (t, i) =>
         record(t) &&
+        (t.mandate_version == null ||
+          (count(t.mandate_version) && t.mandate_version > 0)) &&
+        (t.strategy_reason == null || typeof t.strategy_reason === "string") &&
         t.version === i + 1 &&
         typeof t.revision_id === "string" &&
         count(t.revision_number) &&
