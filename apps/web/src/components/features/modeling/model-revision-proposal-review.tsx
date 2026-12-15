@@ -1,4 +1,5 @@
 "use client";
+import { StrategySummary } from "../portfolio/investment-strategy";
 
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import Link from "next/link";
@@ -339,8 +340,9 @@ export function ModelRevisionProposalReview({
     `model-revision-proposals/${selected?.id}`,
     isModelRevisionProposalDetailRead,
     0,
-    terminal && !workspace,
+    !workspace && (terminal || selected?.producer_id === "investor-workspace"),
   );
+  const strategySource = workspace ? scoped : receipt.data;
   const preview = terminal
     ? ((workspace ? scoped : receipt.data)?.reviewed_preview ?? null)
     : selected
@@ -571,6 +573,12 @@ export function ModelRevisionProposalReview({
           </details>
         )}
 
+        {strategySource?.id === selected.id && strategySource.mandate && (
+          <StrategySummary
+            revision={strategySource.mandate}
+            caption="Strategy at submission"
+          />
+        )}
         <div className="space-y-1">
           <h3 className="text-sm font-semibold">Rationale</h3>
           <p className="whitespace-pre-wrap text-sm leading-6">

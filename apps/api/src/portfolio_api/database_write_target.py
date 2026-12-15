@@ -36,6 +36,7 @@ AuditSink = Callable[[Mapping[str, Any]], None]
 _API_BASE = "https://console.neon.tech/api/v2"
 _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
+MANDATE_WRITE_OPERATION = "reviewer_investment_mandate"
 INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
 EXECUTION_REVIEW_WRITE_OPERATION = "execution_review"
 EXECUTION_CHALLENGE_WRITE_OPERATION = "execution_challenge"
@@ -159,6 +160,15 @@ def _write_permission_scope(
             for name in ("portfolio_activity_captures", "portfolio_transaction_corrections"):
                 permissions[name] = frozenset({"SELECT", "INSERT"})
         return permissions
+    if operation == MANDATE_WRITE_OPERATION:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Expected application."
+            )
+        return {
+            "portfolios": frozenset({"SELECT", "UPDATE"}),  # FOR UPDATE
+            "investment_mandates": frozenset({"SELECT", "INSERT"}),
+        }
     if operation == INVESTOR_AGENT_WRITE_OPERATION:
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
@@ -959,6 +969,7 @@ def validate_database_write_target(
             and operation_kind == "application"
             and operation
             in {
+                MANDATE_WRITE_OPERATION,
                 "reviewer_earnings_publication",
                 "reviewer_model_narrative",
                 INVESTOR_AGENT_WRITE_OPERATION,

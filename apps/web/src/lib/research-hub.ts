@@ -69,6 +69,11 @@ export function isHistory(v: unknown): v is History {
           (s) =>
             record(s) &&
             Number.isInteger(s.version) &&
+            (s.mandate_version == null ||
+              (typeof s.mandate_version === "number" &&
+                Number.isSafeInteger(s.mandate_version) &&
+                s.mandate_version > 0)) &&
+            (s.strategy_reason == null || str(s.strategy_reason)) &&
             Number.isInteger(s.revision) &&
             strings(s, ["action", "recorded_at", "message"]) &&
             [

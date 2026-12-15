@@ -478,6 +478,7 @@ def test_new_migration_parity_replay_and_downgrade_retain_accepted_ownership(
             "company_observation_proposals",
             "execution_review_runs",
             "execution_challenges",
+            "investment_mandates",
             "model_review_turns",
         }
         alembic_command.upgrade(config, "head")

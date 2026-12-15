@@ -3657,6 +3657,16 @@
             "title": "Listings",
             "type": "array"
           },
+          "mandate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandateRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "metric_definitions": {
             "items": {
               "$ref": "#/components/schemas/CompanyMetricDefinitionRead"
@@ -29638,6 +29648,241 @@
         "title": "LivenessResponse",
         "type": "object"
       },
+      "MandateCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "minimum": 0.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/MandateRules-Input"
+          }
+        },
+        "required": [
+          "base_version",
+          "rules",
+          "reason"
+        ],
+        "title": "MandateCreate",
+        "type": "object"
+      },
+      "MandateHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/MandateRevision"
+            },
+            "title": "Revisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "revisions"
+        ],
+        "title": "MandateHistory",
+        "type": "object"
+      },
+      "MandateRevision": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/MandateRules-Output"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "version",
+          "recorded_at",
+          "rules",
+          "reason"
+        ],
+        "title": "MandateRevision",
+        "type": "object"
+      },
+      "MandateRules-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Annual Return Pct"
+          },
+          "durability": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Durability",
+            "type": "string"
+          },
+          "horizon_years": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Horizon Years",
+            "type": "integer"
+          },
+          "pipeline": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Pipeline",
+            "type": "string"
+          },
+          "quality": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Quality",
+            "type": "string"
+          },
+          "risk": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Risk",
+            "type": "string"
+          },
+          "screening": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Screening",
+            "type": "string"
+          },
+          "sizing": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Sizing",
+            "type": "string"
+          },
+          "valuation": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Valuation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "horizon_years",
+          "annual_return_pct",
+          "screening",
+          "quality",
+          "durability",
+          "valuation",
+          "pipeline",
+          "risk",
+          "sizing"
+        ],
+        "title": "MandateRules",
+        "type": "object"
+      },
+      "MandateRules-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return_pct": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+            "title": "Annual Return Pct",
+            "type": "string"
+          },
+          "durability": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Durability",
+            "type": "string"
+          },
+          "horizon_years": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Horizon Years",
+            "type": "integer"
+          },
+          "pipeline": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Pipeline",
+            "type": "string"
+          },
+          "quality": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Quality",
+            "type": "string"
+          },
+          "risk": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Risk",
+            "type": "string"
+          },
+          "screening": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Screening",
+            "type": "string"
+          },
+          "sizing": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Sizing",
+            "type": "string"
+          },
+          "valuation": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Valuation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "horizon_years",
+          "annual_return_pct",
+          "screening",
+          "quality",
+          "durability",
+          "valuation",
+          "pipeline",
+          "risk",
+          "sizing"
+        ],
+        "title": "MandateRules",
+        "type": "object"
+      },
       "MarketBootstrapCanonicalReadinessRead": {
         "additionalProperties": false,
         "properties": {
@@ -32004,6 +32249,16 @@
               }
             ],
             "title": "Issue"
+          },
+          "mandate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandateRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "producer_id": {
             "title": "Producer Id",
@@ -43737,6 +43992,18 @@
             "title": "Focus",
             "type": "array"
           },
+          "mandate_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Version"
+          },
           "message": {
             "default": "",
             "maxLength": 2000,
@@ -43780,6 +44047,19 @@
             "format": "uuid",
             "title": "Revision Id",
             "type": "string"
+          },
+          "strategy_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Reason"
           },
           "version": {
             "minimum": 0.0,
@@ -43990,6 +44270,17 @@
             ],
             "title": "Decision Note"
           },
+          "mandate_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Version"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -44042,6 +44333,17 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "strategy_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Reason"
           },
           "version": {
             "title": "Version",
@@ -44184,6 +44486,17 @@
           "impact": {
             "$ref": "#/components/schemas/ModelImpact"
           },
+          "mandate_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Version"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -44237,6 +44550,17 @@
           "revision_number": {
             "title": "Revision Number",
             "type": "integer"
+          },
+          "strategy_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Reason"
           },
           "version": {
             "title": "Version",
@@ -44365,6 +44689,16 @@
           },
           "impact": {
             "$ref": "#/components/schemas/ModelImpact"
+          },
+          "mandate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandateRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "portfolio_id": {
             "format": "uuid",
@@ -60461,6 +60795,120 @@
           }
         },
         "summary": "Get Portfolio Risk Assessments",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/strategy": {
+      "get": {
+        "operationId": "read_strategy_v1_portfolios__portfolio_id__strategy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Strategy",
+        "tags": [
+          "Portfolio research"
+        ]
+      },
+      "post": {
+        "operationId": "publish_strategy_v1_portfolios__portfolio_id__strategy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MandateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Strategy",
         "tags": [
           "Portfolio research"
         ]

@@ -30,6 +30,8 @@ class AssumptionQueue(s.Contract):
 
 
 class ReviewStep(s.Contract):
+    mandate_version: int | None = None
+    strategy_reason: str | None = None
     version: int
     recorded_at: datetime
     revision: int
@@ -203,6 +205,8 @@ def review_history(db: Session, portfolio_id: UUID) -> ReviewHistory:
         threads[key].steps.append(
             ReviewStep(
                 version=turn.version,
+                mandate_version=saved.mandate_version,
+                strategy_reason=saved.strategy_reason,
                 recorded_at=saved.created_at,
                 revision=saved.revision_number,
                 action=saved.action,

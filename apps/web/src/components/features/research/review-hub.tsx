@@ -610,6 +610,17 @@ function ChangeFeed({
                     {dateTime(s.recorded_at)} · Model r{s.revision}
                   </span>
                 </div>
+                {s.mandate_version && (
+                  <p className="text-sm">
+                    <Link
+                      className="text-primary underline"
+                      href={`/portfolio?portfolio=${portfolio}&strategyVersion=${s.mandate_version}#portfolio-strategy`}
+                    >
+                      Strategy v{s.mandate_version}
+                    </Link>
+                    {s.strategy_reason && " · " + s.strategy_reason}
+                  </p>
+                )}
                 {s.message && (
                   <p className="whitespace-pre-line">{s.message}</p>
                 )}

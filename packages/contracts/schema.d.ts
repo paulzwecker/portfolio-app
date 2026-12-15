@@ -2845,6 +2845,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/strategy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Strategy */
+        get: operations["read_strategy_v1_portfolios__portfolio_id__strategy_get"];
+        put?: never;
+        /** Publish Strategy */
+        post: operations["publish_strategy_v1_portfolios__portfolio_id__strategy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/target-revisions": {
         parameters: {
             query?: never;
@@ -4620,6 +4638,7 @@ export interface components {
             known_at: string;
             /** Listings */
             listings: components["schemas"]["ListingRead"][];
+            mandate?: components["schemas"]["MandateRevision"] | null;
             /** Metric Definitions */
             metric_definitions: components["schemas"]["CompanyMetricDefinitionRead"][];
             /** Metric Observations */
@@ -12616,6 +12635,84 @@ export interface components {
              */
             status: "ok";
         };
+        /** MandateCreate */
+        MandateCreate: {
+            /** Base Version */
+            base_version: number;
+            /** Reason */
+            reason: string;
+            rules: components["schemas"]["MandateRules-Input"];
+        };
+        /** MandateHistory */
+        MandateHistory: {
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Revisions */
+            revisions: components["schemas"]["MandateRevision"][];
+        };
+        /** MandateRevision */
+        MandateRevision: {
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            rules: components["schemas"]["MandateRules-Output"];
+            /** Version */
+            version: number;
+        };
+        /** MandateRules */
+        "MandateRules-Input": {
+            /** Annual Return Pct */
+            annual_return_pct: number | string;
+            /** Durability */
+            durability: string;
+            /** Horizon Years */
+            horizon_years: number;
+            /** Pipeline */
+            pipeline: string;
+            /** Quality */
+            quality: string;
+            /** Risk */
+            risk: string;
+            /** Screening */
+            screening: string;
+            /** Sizing */
+            sizing: string;
+            /** Valuation */
+            valuation: string;
+        };
+        /** MandateRules */
+        "MandateRules-Output": {
+            /** Annual Return Pct */
+            annual_return_pct: string;
+            /** Durability */
+            durability: string;
+            /** Horizon Years */
+            horizon_years: number;
+            /** Pipeline */
+            pipeline: string;
+            /** Quality */
+            quality: string;
+            /** Risk */
+            risk: string;
+            /** Screening */
+            screening: string;
+            /** Sizing */
+            sizing: string;
+            /** Valuation */
+            valuation: string;
+        };
         /** MarketBootstrapCanonicalReadinessRead */
         MarketBootstrapCanonicalReadinessRead: {
             /** Bootstrap Status */
@@ -13456,6 +13553,7 @@ export interface components {
             id: string;
             /** Issue */
             issue: string | null;
+            mandate?: components["schemas"]["MandateRevision"] | null;
             /** Producer Id */
             producer_id: string;
             proposal: components["schemas"]["FinancialModelRevisionProposalV1-Output"];
@@ -17064,6 +17162,8 @@ export interface components {
             };
             /** Focus */
             focus?: string[];
+            /** Mandate Version */
+            mandate_version?: number | null;
             /**
              * Message
              * @default
@@ -17079,6 +17179,8 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+            /** Strategy Reason */
+            strategy_reason?: string | null;
             /** Version */
             version: number;
             view?: components["schemas"]["ReviewView"] | null;
@@ -17142,6 +17244,8 @@ export interface components {
             decision: string | null;
             /** Decision Note */
             decision_note: string | null;
+            /** Mandate Version */
+            mandate_version?: number | null;
             /** Message */
             message: string;
             note: components["schemas"]["ReviewNote"] | null;
@@ -17160,6 +17264,8 @@ export interface components {
             recorded_at: string;
             /** Revision */
             revision: number;
+            /** Strategy Reason */
+            strategy_reason?: string | null;
             /** Version */
             version: number;
         };
@@ -17221,6 +17327,8 @@ export interface components {
             /** Focus */
             focus: string[];
             impact: components["schemas"]["ModelImpact"];
+            /** Mandate Version */
+            mandate_version?: number | null;
             /** Message */
             message: string;
             note: components["schemas"]["ReviewNote"] | null;
@@ -17239,6 +17347,8 @@ export interface components {
             revision_id: string;
             /** Revision Number */
             revision_number: number;
+            /** Strategy Reason */
+            strategy_reason?: string | null;
             /** Version */
             version: number;
             view?: components["schemas"]["ReviewView"] | null;
@@ -17285,6 +17395,7 @@ export interface components {
             /** History */
             history: components["schemas"]["ReviewTurn"][];
             impact: components["schemas"]["ModelImpact"];
+            mandate?: components["schemas"]["MandateRevision"] | null;
             /**
              * Portfolio Id
              * Format: uuid
@@ -24968,6 +25079,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRiskAssessmentsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_strategy_v1_portfolios__portfolio_id__strategy_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_strategy_v1_portfolios__portfolio_id__strategy_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MandateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateHistory"];
                 };
             };
             /** @description Validation Error */

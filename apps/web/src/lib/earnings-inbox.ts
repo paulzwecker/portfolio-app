@@ -1,3 +1,4 @@
+import { isMandate } from "./strategy";
 import type { components } from "@portfolio/contracts";
 
 import {
@@ -212,6 +213,8 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     count(v.revision_number) &&
     typeof v.agent_available === "boolean" &&
     typeof v.blocked === "boolean" &&
+    (v.mandate == null ||
+      (isMandate(v.mandate) && v.mandate.portfolio_id === v.portfolio_id)) &&
     typeof v.can_undo === "boolean" &&
     typeof v.can_redo === "boolean" &&
     record(v.context) &&
@@ -253,6 +256,9 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     v.history.every(
       (t, i) =>
         record(t) &&
+        (t.mandate_version == null ||
+          (count(t.mandate_version) && t.mandate_version > 0)) &&
+        (t.strategy_reason == null || typeof t.strategy_reason === "string") &&
         t.version === i + 1 &&
         typeof t.revision_id === "string" &&
         count(t.revision_number) &&

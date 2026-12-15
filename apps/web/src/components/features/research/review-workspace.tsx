@@ -1,4 +1,5 @@
 "use client";
+import { StrategySummary } from "../portfolio/investment-strategy";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowUp,
@@ -188,6 +189,7 @@ function WorkspaceEditor({
   const [focus, setFocus] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ key: string; value: string }>();
   const [message, setMessage] = useState("");
+  const [strategyReason, setStrategyReason] = useState("");
   const [note, setNote] = useState<Note>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -201,7 +203,10 @@ function WorkspaceEditor({
   );
   const current = data.history.filter((t) => t.revision_id === revision_id);
   const locked = !!busy || data.blocked;
-  const lastAnswer = current.findLast((t) => t.note)?.note;
+  const lastAnswer = current.findLast(
+    (t) =>
+      t.note && (t.mandate_version ?? null) === (data.mandate?.version ?? null),
+  )?.note;
   const editing = !!editor || !!note;
   const canSend =
     !locked && !editing && !!message.trim() && data.agent_available;
@@ -270,6 +275,9 @@ function WorkspaceEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           revision_id,
+          ...("mandate" in data && {
+            mandate_version: data.mandate?.version ?? null,
+          }),
           ...("brief" in data.context && {
             brief_id: data.context.brief?.id ?? null,
           }),
@@ -297,6 +305,7 @@ function WorkspaceEditor({
         next.portfolio_id !== data.portfolio_id
       )
         throw Error();
+      setStrategyReason("");
       setData(next);
       const view = next.history.at(-1)?.view;
       if (view && Object.hasOwn(drivers, view.driver)) {
@@ -655,6 +664,7 @@ function WorkspaceEditor({
                 e.preventDefault();
                 void save(count ? "propose" : "retain", {
                   note,
+                  ...(data.mandate && { strategy_reason: strategyReason }),
                   price_id: impact.price_id,
                 });
               }}
@@ -668,6 +678,21 @@ function WorkspaceEditor({
                   {label(k)} · {pct(accepted[k])} → {pct(v)}
                 </p>
               ))}
+              {data.mandate && (
+                <>
+                  <StrategySummary revision={data.mandate} />
+                  <label className="block text-xs">
+                    Which rule matters, and why?
+                    <textarea
+                      className={input}
+                      value={strategyReason}
+                      onChange={(e) => setStrategyReason(e.target.value)}
+                      required
+                      maxLength={500}
+                    />
+                  </label>
+                </>
+              )}
               {fields.map((k) => (
                 <label key={k} className="block text-xs">
                   {labels[k]}
@@ -714,6 +739,23 @@ function WorkspaceEditor({
                   Back to metrics
                 </Button>
               </header>
+              {data.mandate ? (
+                <StrategySummary revision={data.mandate} />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  No investment strategy in this review.{" "}
+                  <a
+                    className="underline"
+                    href={
+                      "/portfolio?portfolio=" +
+                      data.portfolio_id +
+                      "#portfolio-strategy"
+                    }
+                  >
+                    Open strategy
+                  </a>
+                </p>
+              )}
               <InvestmentCase
                 brief={data.context.brief}
                 discuss={
@@ -1247,6 +1289,12 @@ function TurnList({
             v{t.version} · r{t.revision_number} · {t.action.replace("_", " ")} ·{" "}
             {new Date(t.created_at).toLocaleString()}
           </div>
+          {t.mandate_version && (
+            <p className="text-xs text-muted-foreground">
+              Strategy v{t.mandate_version}
+              {t.strategy_reason && " · " + t.strategy_reason}
+            </p>
+          )}
           {t.message && (
             <p className="ml-auto w-fit max-w-[95%] rounded-xl bg-muted p-3">
               {t.message}

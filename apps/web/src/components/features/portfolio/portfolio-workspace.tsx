@@ -1,4 +1,5 @@
 "use client";
+import { InvestmentStrategy, StrategyContext } from "./investment-strategy";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -30,6 +31,7 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "holdings", label: "Holdings" },
   { key: "allocation", label: "Allocation" },
+  { key: "strategy", label: "Strategy" },
   { key: "calendar", label: "Calendar" },
   { key: "risk", label: "Risk" },
   { key: "decision-context", label: "Review" },
@@ -120,7 +122,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
     `portfolios/${id}/overview`,
     isOverview,
     0,
-    section !== "transactions",
+    section !== "transactions" && section !== "strategy",
   );
   const [confirmationMessage, setConfirmationMessage] = useState("");
   const view = state.data;
@@ -130,7 +132,8 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
     id,
     section,
     hash,
-    !followedChallengeId && Boolean(view || section === "transactions"),
+    !followedChallengeId &&
+      Boolean(view || section === "transactions" || section === "strategy"),
   );
 
   useEffect(() => {
@@ -167,7 +170,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
     }
   }, [followedChallengeId, hash, view]);
 
-  if (section === "transactions")
+  if (section === "transactions" || section === "strategy")
     return (
       <div ref={scrollFrame} className="space-y-5">
         <PageHeader
@@ -177,7 +180,11 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         />
         {portfolio.is_demo && <DemoNotice />}
         <PortfolioTabs section={section} />
-        <ActivityHistoryPanel key={id} portfolioId={id} />
+        {section === "strategy" ? (
+          <InvestmentStrategy key={id} portfolio={id} />
+        ) : (
+          <ActivityHistoryPanel key={id} portfolioId={id} />
+        )}
       </div>
     );
   if (!view) return <PendingOrError error={state.error} retry={state.retry} />;
@@ -247,6 +254,9 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
           </p>
         )}
       </div>
+      {(section === "allocation" || reviewing) && (
+        <StrategyContext portfolio={id} focus="allocation" />
+      )}
       {section === "allocation" && (
         <DecisionsWorkspace overview={view} hash={hash} />
       )}

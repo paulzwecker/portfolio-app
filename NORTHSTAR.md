@@ -34,6 +34,8 @@ flowchart TD
 
 Das **Investmentmandat** beschreibt Anlagehorizont, Renditeanforderung, Qualitätskriterien, Konzentrationsgrenzen und Risikopräferenzen. Ein Investor kann etwa 15 % jährliche Rendite anstreben. Dieser Wert gehört zum jeweiligen Mandat. Jeder Vorschlag nennt die verwendete Fassung und erklärt, welche Regel für die Entscheidung relevant war.
 
+Für die Unternehmenssuche hält das Mandat fest, welche Geschäftsmodelle infrage kommen und wann eine Idee vertieft oder zurückgestellt wird. Geschäftsqualität und langfristige Beständigkeit werden getrennt beurteilt. Das erwartete Wachstum je Aktie, die Rendite zum heutigen Kurs und das strategische Gewicht beantworten jeweils eine eigene Frage. Der Investor kann begründete Ausnahmen nachvollziehen.
+
 ## Vom Quartalsbericht zur Modellrevision
 
 **Beispiel Booking, hypothetisch.** Die gebuchten Übernachtungen wachsen langsamer als erwartet. Der Agent prüft zuerst Berichtszeitraum, Vergleichsbasis und Saisonalität. Der Investor vermutet einen Kalendereffekt. Die Rückfrage bleibt mit dem Vorschlag verbunden. Der Agent prüft die Gegenhypothese und erklärt, ob sie auch die langfristige Wachstumsannahme betrifft.
@@ -147,3 +149,5 @@ Diese Aufgaben dürfen sich auf die [bestehenden Agentenrollen](docs/research-ag
 **Fortschreibung.** Nach jedem abgeschlossenen Meilenstein die betroffenen Zeilen mit Datum, neuem Nachweis und verbleibender Lücke aktualisieren. Den früheren Stand über Git nachvollziehbar halten. Für die laufende Priorisierung gilt die [Roadmap](ROADMAP.md). Eine neue Oberfläche allein belegt keinen laufenden Betrieb.
 
 **12. Dezember 2026 · [Modellentscheidung](docs/operations-booking-check.md#26--modellentscheidung-absichern).** Der Investor kann aus dem Workspace eine Änderung prüfen, begründet annehmen oder ablehnen und die gespeicherte Entscheidung erneut öffnen. Nach einer Freigabe zeigt die [Allokationsprüfung](docs/operations-booking-check.md#27--allokation-nach-freigabe) das aktuelle Gewicht, das Ziel und eine rechnerische Empfehlung oder den Hinderungsgrund. Bestand und Ziel bleiben unverändert. Bei einer [begründeten Beibehaltung](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) zeigt die Inbox die Anlegerentscheidung und den nächsten Prüfanlass getrennt vom Research. Der Ablauf ist lokal mit Testdaten geprüft. Der Betriebsnachweis mit einer regulären Entscheidung steht aus.
+
+**15. Dezember 2026 · [Investmentmandat](docs/portfolio-dashboard.md#investment-strategy).** In PR #142 ist die Strategie pro Portfolio versioniert. Die gemeinsame Modellprüfung hält die verwendete Fassung und die Begründung fest. Der Wechsel zwischen zwei Fassungen ist lokal geprüft. Die produktive Abnahme, die Priorisierung von Kandidaten und der Kapitalvergleich stehen aus.

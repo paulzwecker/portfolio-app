@@ -33,6 +33,7 @@ from portfolio_api import (
     execution_challenges,
     holding_confirmations,
     investor_agents,
+    mandates,
     model_narrative,
     model_proposal_auth,
     observation_proposal_auth,
@@ -65,6 +66,7 @@ from portfolio_api.database_write_target import (
     EXECUTION_REVIEW_WRITE_OPERATION,
     HOLDINGS_CONFIRMATION_WRITE_OPERATION,
     INVESTOR_AGENT_WRITE_OPERATION,
+    MANDATE_WRITE_OPERATION,
     DatabaseWriteTargetError,
 )
 from portfolio_api.dcf_sensitivity import model_dcf_sensitivity
@@ -3317,6 +3319,32 @@ def post_targets(portfolio_id: UUID, value: s.TargetCreate, db: Db) -> s.TargetR
 )
 def post_accept(portfolio_id: UUID, revision_id: UUID, db: Db) -> s.TargetRead:
     return q.target_read(db, operations.accept_targets(db, portfolio_id, revision_id))
+
+
+def mandate_session(
+    request: Request,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> Iterator[Session]:
+    yield from _investor_analysis_session(request, MANDATE_WRITE_OPERATION)
+
+
+@router.get("/portfolios/{portfolio_id}/strategy")
+def read_strategy(
+    portfolio_id: UUID,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: LedgerDb,
+) -> s.MandateHistory:
+    return mandates.history(db, portfolio_id)
+
+
+@router.post("/portfolios/{portfolio_id}/strategy", status_code=201)
+def publish_strategy(
+    portfolio_id: UUID,
+    value: s.MandateCreate,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: Annotated[Session, Depends(mandate_session, scope="function")],
+) -> s.MandateHistory:
+    return mandates.publish(db, portfolio_id, value, reviewer_id)
 
 
 @router.get("/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}")

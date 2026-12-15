@@ -10,7 +10,7 @@ The page structure and interaction rationale are recorded in
 
 ## Information architecture
 
-The seven Portfolio tabs share a horizontally scrollable row on narrow screens.
+The eight Portfolio tabs share a horizontally scrollable row on narrow screens.
 Selecting a tab brings it into view. Chart selections, table filters and scroll
 positions persist in the browser tab when returning from another Portfolio view
 or a detail page.
@@ -141,6 +141,40 @@ or a detail page.
    that company is eligible and the existing worker can execute requests.
    Review portfolio exposures runs for the selected portfolio and opens the
    saved analysis in Risk. Proposal decisions stay in their corresponding reviewer.
+
+## Investment strategy
+
+Open **Portfolio → Strategy** to start with a blank mandate or edit the growth
+example. The example is illustrative. Its business growth screen, annual return
+target and durability period are separate judgments. Review all three before
+publishing. The annual target uses percentage points (15 means 15% per year).
+The editor records selection, quality, durability, valuation and execution,
+pipeline, risk and exceptions, and strategic sizing. Publishing requires a
+reason. Version history shows the original rules and timestamp.
+
+Universe and Candidate Pipeline show selection criteria. Select a portfolio when
+several exist. Company overview shows the analytical criteria for its portfolio.
+Allocation and Review show risk, sizing and timing. These are decision aids.
+Publication leaves model inputs, lifecycle, ranking, scores, targets and holdings
+unchanged. Automated screening and capital prioritization remain separate work.
+
+The reviewer reads and appends revisions at `/v1/portfolios/{portfolio_id}/strategy`.
+Supply the last seen `base_version`, starting at zero. The server serializes
+publication per portfolio. A stale write returns 409. CompanyAgentContextV1
+includes only the strategy known at the requested cutoff for a resolved
+portfolio. Data Universe credentials receive no mandate.
+
+The workspace sends the active version and rules to the review agent, excluding
+reviewer identity and publication reason. If the strategy changes during review,
+reload before continuing. Proposals and retain decisions require an explanation
+of how the rule applies. Change Feed links to that version. A proposal from the
+workspace keeps the submission version in its detail even after later edits.
+Earlier reviews and portfolio-independent release drafts carry no inferred rules.
+
+Migration `8313a0c6d9e2` adds an empty `investment_mandates` table after
+`72f08a4d39cb`. The manual migration uses the mandate preflight and checks the
+prior inventory. Deployment requires separate authorization and verified schema
+attestation. A downgrade refuses to drop recorded versions.
 
 ## Risk and return
 
