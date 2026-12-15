@@ -26,15 +26,47 @@ const landingAssets = new Set([
   "/landing/tour-scoring.webp",
 ]);
 
+const legacyPages = new Set(["/research", "/universe", "/operations"]);
+
 export function proxy(request: NextRequest) {
-  if (request.method === "GET" || request.method === "HEAD") {
-    const { pathname, searchParams } = request.nextUrl;
-    if (pathname === "/" && !searchParams.has("portfolio")) {
+  const { pathname, searchParams } = request.nextUrl;
+  const read = request.method === "GET" || request.method === "HEAD";
+  const oldSelection =
+    (pathname === "/" || pathname === "/portfolio") &&
+    searchParams.has("portfolio");
+
+  if (read && !oldSelection) {
+    if (pathname === "/portfolio") {
       return NextResponse.rewrite(new URL("/landing/index.html", request.url));
     }
-    if (landingAssets.has(pathname)) return NextResponse.next();
+    if (
+      pathname === "/" ||
+      pathname === "/stud-finder" ||
+      landingAssets.has(pathname)
+    ) {
+      return NextResponse.next();
+    }
   }
-  return webAccessRejection(request) ?? NextResponse.next();
+
+  const rejection = webAccessRejection(request);
+  if (rejection) return rejection;
+  if (read) {
+    const target = request.nextUrl.clone();
+    if (oldSelection) {
+      target.pathname = "/portfolio/overview";
+    } else if (pathname === "/portfolio/feature") {
+      target.pathname = "/portfolio/research";
+    } else if (
+      legacyPages.has(pathname) ||
+      /^\/company\/[^/]+$/.test(pathname)
+    ) {
+      target.pathname = "/portfolio" + pathname;
+    } else {
+      return NextResponse.next();
+    }
+    return NextResponse.redirect(target);
+  }
+  return NextResponse.next();
 }
 
 export const config = {

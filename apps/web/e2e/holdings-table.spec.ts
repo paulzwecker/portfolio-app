@@ -66,7 +66,7 @@ test("holding headers filter by value type and open the exact accepted model", a
       ],
     }),
   );
-  await page.goto("/portfolio#portfolio-models");
+  await page.goto("/portfolio/overview#portfolio-models");
   const table = page.getByRole("table", {
     name: "Portfolio holdings and current valuation",
   });
@@ -76,9 +76,18 @@ test("holding headers filter by value type and open the exact accepted model", a
   if (test.info().project.name === "mobile") {
     await page.setViewportSize({ width: 320, height: 844 });
     const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
-    expect(await tabs.evaluate((nav) => nav.scrollWidth)).toBeLessThanOrEqual(
-      await tabs.evaluate((nav) => nav.clientWidth),
-    );
+    // The section strip scrolls independently, keeping the page itself within the viewport.
+    await expect(tabs).toBeInViewport({ ratio: 1 });
+    await expect(
+      tabs.getByRole("link", { name: "Holdings", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    const lastTab = tabs.getByRole("link").last();
+    await lastTab.scrollIntoViewIfNeeded();
+    // The scroll offset rounds to a CSS pixel even if the link width is fractional.
+    await expect(lastTab).toBeInViewport({ ratio: 0.99 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
     const value = table.getByTestId("holding-summary-value").first();
     await expect(value).toBeVisible();
     const bounds = await value.boundingBox();
@@ -94,7 +103,7 @@ test("holding headers filter by value type and open the exact accepted model", a
   }
   await expect(table.getByRole("link", { name: model.name })).toHaveAttribute(
     "href",
-    `/company/${issuer.company.id}?view=valuation&model=${model.id}&listing=${listing.listing_id}&from=portfolio#valuation-workspace`,
+    `/portfolio/company/${issuer.company.id}?view=valuation&model=${model.id}&listing=${listing.listing_id}&from=portfolio#valuation-workspace`,
   );
   await expect(table.getByText("Different listing model")).toHaveCount(0);
   await expect(table.getByRole("cell", { name: "UFCF DCF" })).toHaveCount(1);

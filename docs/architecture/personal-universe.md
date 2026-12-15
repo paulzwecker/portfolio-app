@@ -9,7 +9,7 @@
 
 ## 1. Executive decision
 
-Build a **Personal Universe** as a **modular monolith**: one Git repository, one deployed Next.js web application, one deployed FastAPI service, and initially one Neon PostgreSQL database. The root page is a private **App Hub** (an app-store-style launcher). Each personal application is an internally modular product that reuses the same platform foundation.
+Build a **Personal Universe** as a **modular monolith**: one Git repository, one deployed Next.js web application, one deployed FastAPI service, and initially one Neon PostgreSQL database. The root page is a public **App Hub** with app descriptions only. Feature pages require the existing workspace login. Each personal application is an internally modular product that reuses the same platform foundation.
 
 This is deliberately optimized for **one primary developer, personal use, low concurrency, low recurring costs, and agent-assisted development**. It is not an enterprise multi-tenant SaaS architecture. The system should nevertheless preserve clear contracts so an application can be extracted into its own deployment if future security, reliability, or performance needs justify doing so.
 
@@ -66,9 +66,9 @@ and measured total cost may justify a separately reviewed isolation boundary.
                                   |
              +--------------------+-------------------+
              |                    |                   |
-       /apps/portfolio      /apps/planning      /apps/<new-app>
+       /portfolio           /stud-finder        /<new-app>
              |                    |                   |
-        Portfolio UI         Planning UI          App-specific UI
+        Portfolio UI         StudFinder UI        App-specific UI
              +--------------------+-------------------+
                                   |
                    Authenticated server-side proxy
@@ -111,10 +111,9 @@ personal-universe/
 │   │       ├── app/
 │   │       │   ├── page.tsx                  # App Hub at /
 │   │       │   ├── (platform)/               # Shared account/settings/auth flows
-│   │       │   ├── apps/
-│   │       │   │   ├── portfolio/             # Portfolio routes
-│   │       │   │   ├── planning/              # Example future app routes
-│   │       │   │   └── <app-id>/
+│   │       │   ├── portfolio/                # Portfolio routes
+│   │       │   ├── stud-finder/              # Reserved routes
+│   │       │   ├── <app-id>/
 │   │       │   └── api/                      # Trusted same-origin API proxy
 │   │       ├── features/
 │   │       │   ├── portfolio/
@@ -156,21 +155,24 @@ personal-universe/
 
 ### Web routing
 
-| Route                 | Responsibility                                                         |
-| --------------------- | ---------------------------------------------------------------------- |
-| `/`                   | Private App Hub, showing only apps available to the authenticated user |
-| `/apps/portfolio`     | Portfolio landing page                                                 |
-| `/apps/portfolio/...` | Portfolio feature pages                                                |
-| `/apps/<app-id>/...`  | Other app pages                                                        |
-| `/api/...`            | Same-origin Next.js server/proxy endpoints where needed                |
+| Route                                                                                            | Responsibility                                                           |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `/`                                                                                              | Public app cards without account data                                    |
+| `/portfolio`                                                                                     | Existing public Portfolio Research landing page                          |
+| `/portfolio/overview`                                                                            | Protected holdings and performance dashboard                             |
+| `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
+| `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
+| `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
+| `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
+| `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-During migration, keep established Portfolio URLs working through redirects, route adapters, or parallel route support until tested. Avoid breaking deep links or saved application state.
+The hub and both app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. No StudFinder API or new credentials are needed for this preview.
 
 ### Backend routing
 
 Use one FastAPI app that includes versioned, app-scoped routers (for example `/api/v1/portfolio/...` and `/api/v1/planning/...`). Existing Portfolio routes may remain available during transition. Do not rename established endpoints without a compatibility and contract plan.
 
-## 5. App registry and private App Hub
+## 5. App registry and App Hub
 
 The App Hub is an **application catalog**, not a second business-logic system. App metadata should be machine-readable and used to drive both portal cards and architecture checks.
 
@@ -183,7 +185,7 @@ app:
   name: Planning
   description: Private planning and task tracking
   icon: clipboard-list
-  route: /apps/planning
+  route: /planning
   status: active
 ownership:
   webModule: planning

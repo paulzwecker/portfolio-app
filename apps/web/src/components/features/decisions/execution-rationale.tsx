@@ -221,7 +221,7 @@ export function ExecutionRationale({
                   )}
                   <div className="flex flex-wrap gap-3 border-t pt-3 text-xs">
                     <Link
-                      href={`/company/${row.company.id}#execution-pace`}
+                      href={`/portfolio/company/${row.company.id}#execution-pace`}
                       className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline"
                     >
                       Company evidence{" "}

@@ -30,7 +30,7 @@ import { ReviewWorkspace } from "./review-workspace";
 type Item = Queue["items"][number];
 type Thread = History["threads"][number];
 const href = (portfolio: string, assessment?: string | null, history = false) =>
-  `/research?view=${history ? "changes" : "queue"}&portfolio=${portfolio}${assessment ? "&assessment=" + assessment : ""}`;
+  `/portfolio/research?view=${history ? "changes" : "queue"}&portfolio=${portfolio}${assessment ? "&assessment=" + assessment : ""}`;
 const openClass =
   "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90";
 function status(item: Item) {
@@ -614,7 +614,7 @@ function ChangeFeed({
                   <p className="text-sm">
                     <Link
                       className="text-primary underline"
-                      href={`/portfolio?portfolio=${portfolio}&strategyVersion=${s.mandate_version}#portfolio-strategy`}
+                      href={`/portfolio/overview?portfolio=${portfolio}&strategyVersion=${s.mandate_version}#portfolio-strategy`}
                     >
                       Strategy v{s.mandate_version}
                     </Link>
@@ -656,7 +656,7 @@ function ChangeFeed({
                 {s.proposal_id && (
                   <Link
                     className="inline-block text-primary underline"
-                    href={`/company/${selected.company_id}?view=valuation&listing=${selected.listing_id}&model=${selected.model_id}&desk=reviews&proposal=${s.proposal_id}#model-proposals-title`}
+                    href={`/portfolio/company/${selected.company_id}?view=valuation&listing=${selected.listing_id}&model=${selected.model_id}&desk=reviews&proposal=${s.proposal_id}#model-proposals-title`}
                   >
                     {s.decision ?? "Proposal"} ↗
                   </Link>

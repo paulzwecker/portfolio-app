@@ -26,8 +26,9 @@ export function AgentActivity({ portfolio }: { portfolio: string }) {
     isExecutionChallengeList,
     60000,
   );
-  const earnings = "/research?view=earnings&portfolio=" + portfolio;
-  const execution = "/portfolio?portfolio=" + portfolio + "#decision-execution";
+  const earnings = "/portfolio/research?view=earnings&portfolio=" + portfolio;
+  const execution =
+    "/portfolio/overview?portfolio=" + portfolio + "#decision-execution";
   const run = review.data?.current ?? review.data?.history[0];
   // External workflow plans are not worker heartbeats. Only report observed outputs.
   const window = "Mon–Fri · 18:15 ET";
@@ -49,7 +50,7 @@ export function AgentActivity({ portfolio }: { portfolio: string }) {
       trigger: "New disclosure",
       schedule: window,
       output: "Run status unavailable",
-      href: "/research?view=reviews",
+      href: "/portfolio/research?view=reviews",
       action: "Proposals",
     },
     {

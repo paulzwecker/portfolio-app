@@ -58,7 +58,7 @@ test("the consolidated Overview opens from home and links to allocation", async 
   );
   await page.goto(`/?portfolio=${portfolioId}`);
   await expect(page).toHaveURL(
-    new RegExp(`/portfolio\\?portfolio=${portfolioId}$`),
+    new RegExp(`/portfolio/overview\\?portfolio=${portfolioId}$`),
   );
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   const modes = chart.getByRole("group", { name: "Performance metric" });
@@ -139,7 +139,9 @@ test("the consolidated Overview opens from home and links to allocation", async 
   await expect(chart).toHaveCount(0);
   await page.goBack();
   await expect(chart).toBeVisible();
-  await page.goto(`/portfolio?portfolio=${portfolioId}#portfolio-performance`);
+  await page.goto(
+    `/portfolio/overview?portfolio=${portfolioId}#portfolio-performance`,
+  );
   await expect(chart).toBeVisible();
   await expect(
     sections.getByRole("link", { name: "Overview" }),
@@ -174,7 +176,7 @@ test("overview keeps published gain history usable when other performance inputs
         },
       }),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   const modes = chart.getByRole("group", { name: "Performance metric" });
   const inspect = chart.getByRole("slider", {
@@ -208,7 +210,7 @@ test("empty workspace is usable without horizontal overflow", async ({
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "Portfolio", exact: true, level: 1 }),
   ).toBeVisible();
@@ -771,7 +773,7 @@ test("recurring operations status explains partial provider work and fits mobile
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Open research reviews" }).first(),
-  ).toHaveAttribute("href", "/research?view=reviews");
+  ).toHaveAttribute("href", "/portfolio/research?view=reviews");
   await visit("Schedules");
   const jobView =
     testInfo.project.name === "mobile"
@@ -877,7 +879,7 @@ test("imported workbook data appears in the live portfolio and universe flows", 
     process.env.E2E_LIVE_API !== "1",
     "Requires the explicitly enabled running API and imported local PostgreSQL data.",
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(page.getByText("Imported Legacy Portfolio")).toBeVisible();
   await expect(page.getByText("Current portfolio value")).toBeVisible();
   await expect(page.getByText("Published Expected IRR").first()).toBeVisible();

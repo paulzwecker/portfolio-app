@@ -757,7 +757,7 @@ export function ExecutionChallengeDrawer({
                         <div className="flex flex-wrap gap-x-3">
                           <Link
                             className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline"
-                            href={`/company/${row.company_id}#investment-thesis`}
+                            href={`/portfolio/company/${row.company_id}#investment-thesis`}
                           >
                             Open company thesis{" "}
                             <ArrowUpRight
@@ -821,7 +821,7 @@ export function ExecutionChallengeDrawer({
           </section>
         )}
         <Link
-          href={`/company/${row.company_id}`}
+          href={`/portfolio/company/${row.company_id}`}
           className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-ring"
         >
           Company research{" "}

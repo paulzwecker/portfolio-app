@@ -296,7 +296,7 @@ export function EarningsInboxPanel({
                   )}
                   <Link
                     className="text-sm underline"
-                    href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
+                    href={`/portfolio/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}
                   >
                     {r.proposal_id ? "Open proposal" : "Open valuation"}
                   </Link>
@@ -322,7 +322,7 @@ export function EarningsInboxPanel({
                     >
                       {r.company_id ? (
                         <Link
-                          href={`/company/${r.company_id}?view=valuation&listing=${r.listing_id}`}
+                          href={`/portfolio/company/${r.company_id}?view=valuation&listing=${r.listing_id}`}
                         >
                           {r.company} · {r.listing}
                         </Link>
@@ -456,7 +456,7 @@ function BookingComparison({
           10-Q
         </a>
         <Link
-          href={`/company/${replay.company_id}?view=valuation&listing=${listing}&desk=reviews`}
+          href={`/portfolio/company/${replay.company_id}?view=valuation&listing=${listing}&desk=reviews`}
         >
           Current model →
         </Link>

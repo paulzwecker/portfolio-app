@@ -38,7 +38,7 @@ function DecisionRow({ row }: { row: HoldingDecision }) {
   const query = new URLSearchParams({ view: "valuation", from: "portfolio" });
   if (model) query.set("model", model.id);
   if (quote?.listing_id) query.set("listing", quote.listing_id);
-  const href = `/company/${encodeURIComponent(row.company_id)}?${query}#valuation-workspace`;
+  const href = `/portfolio/company/${encodeURIComponent(row.company_id)}?${query}#valuation-workspace`;
   function evidence(item: HoldingDecision["reasons"][number]) {
     return /^https?:\/\//i.test(item.evidence) ? (
       <a className="underline underline-offset-2" href={item.evidence}>
@@ -184,7 +184,7 @@ export function PortfolioDecisions({
     <>
       <Link
         className="text-sm underline"
-        href="/portfolio#portfolio-allocation"
+        href="/portfolio/overview#portfolio-allocation"
       >
         Back to allocation
       </Link>

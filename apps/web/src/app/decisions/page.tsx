@@ -16,7 +16,7 @@ export default function DecisionsPage() {
       portfolio.length === 1
         ? "?" + new URLSearchParams({ portfolio: portfolio[0] })
         : "";
-    window.location.replace("/portfolio" + query + destination);
+    window.location.replace("/portfolio/overview" + query + destination);
   }, []);
 
   return (

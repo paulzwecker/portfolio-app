@@ -416,7 +416,7 @@ test("the history tab filters and sorts across the complete booking history", as
     });
   });
 
-  await page.goto(`/portfolio?portfolio=${id}`);
+  await page.goto(`/portfolio/overview?portfolio=${id}`);
   const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
   const tab = tabs.getByRole("link", {
     name: "Transaction history",
@@ -425,7 +425,7 @@ test("the history tab filters and sorts across the complete booking history", as
   await tab.click();
   await expect(tab).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(
-    new RegExp(`/portfolio\\?portfolio=${id}#portfolio-transactions$`),
+    new RegExp(`/portfolio/overview\\?portfolio=${id}#portfolio-transactions$`),
   );
 
   const table = page.getByRole("table", {

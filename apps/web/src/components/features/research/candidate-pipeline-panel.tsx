@@ -398,7 +398,10 @@ function CandidateDetail({
                   </p>
                 </div>
                 <Link
-                  href={"/company/" + encodeURIComponent(detail.company.id)}
+                  href={
+                    "/portfolio/company/" +
+                    encodeURIComponent(detail.company.id)
+                  }
                   className="text-sm font-medium text-primary underline-offset-4 hover:underline"
                 >
                   Open Company Explorer

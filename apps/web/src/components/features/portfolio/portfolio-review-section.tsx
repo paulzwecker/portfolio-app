@@ -417,7 +417,7 @@ function PortfolioReviewActions({ portfolioId }: { portfolioId: string }) {
         <div className="px-4 pb-4">
           <SharedExposures
             portfolioId={portfolioId}
-            detailsHref={`/portfolio?portfolio=${encodeURIComponent(portfolioId)}#portfolio-risk`}
+            detailsHref={`/portfolio/overview?portfolio=${encodeURIComponent(portfolioId)}#portfolio-risk`}
           />
         </div>
       )}

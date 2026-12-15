@@ -20,7 +20,7 @@ export function CompanyResearchLink({
 }) {
   const query = useSearchParams();
   const sameCompany =
-    usePathname() === `/company/${encodeURIComponent(companyId)}`;
+    usePathname() === `/portfolio/company/${encodeURIComponent(companyId)}`;
   return (
     <Link
       className={className}

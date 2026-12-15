@@ -191,7 +191,7 @@ export function PortfolioLedgerPublication({
               >
                 Download private publication receipt
               </Button>
-              <Link href="/portfolio" className="block underline">
+              <Link href="/portfolio/overview" className="block underline">
                 View canonical Portfolio holdings
               </Link>
             </div>

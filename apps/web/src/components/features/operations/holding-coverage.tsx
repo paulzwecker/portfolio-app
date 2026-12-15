@@ -388,7 +388,7 @@ export function HoldingCoverage({
                 {selected.company_id && (
                   <Link
                     className="block text-primary underline"
-                    href={`/company/${selected.company_id}`}
+                    href={`/portfolio/company/${selected.company_id}`}
                   >
                     Open company →
                   </Link>

@@ -39,7 +39,7 @@ const input =
   "mt-1 block w-full min-w-0 rounded-lg border bg-background p-2.5 text-base font-normal leading-6 focus-visible:outline-2 focus-visible:outline-ring sm:text-sm";
 const card = "rounded-xl border bg-card p-4 sm:p-5 space-y-4";
 const strategyLink = (id: string) =>
-  "/portfolio?portfolio=" + id + "#portfolio-strategy";
+  "/portfolio/overview?portfolio=" + id + "#portfolio-strategy";
 
 function Rules({
   revision: r,

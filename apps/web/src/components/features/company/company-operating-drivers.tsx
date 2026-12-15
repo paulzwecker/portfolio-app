@@ -869,7 +869,7 @@ function PublishedInputLinks({
         {metrics.map((metric) => (
           <li key={metric}>
             <Link
-              href={`/company/${encodeURIComponent(companyId)}?view=financials&metric=${encodeURIComponent(metric)}#consensus-estimates`}
+              href={`/portfolio/company/${encodeURIComponent(companyId)}?view=financials&metric=${encodeURIComponent(metric)}#consensus-estimates`}
               className="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium text-primary hover:bg-muted"
             >
               {metric.replaceAll("_", " ")}

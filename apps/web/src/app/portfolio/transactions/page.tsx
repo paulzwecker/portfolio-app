@@ -12,6 +12,6 @@ export default async function TransactionsPage({
     : (portfolio ?? []))
     query.append("portfolio", id);
   permanentRedirect(
-    `/portfolio${query.size ? `?${query}` : ""}#portfolio-transactions`,
+    `/portfolio/overview${query.size ? `?${query}` : ""}#portfolio-transactions`,
   );
 }

@@ -624,7 +624,9 @@ function ProposalDetail({
           </div>
           {proposal.companyId && (
             <Link
-              href={"/company/" + encodeURIComponent(proposal.companyId)}
+              href={
+                "/portfolio/company/" + encodeURIComponent(proposal.companyId)
+              }
               className="text-sm text-primary underline-offset-4 hover:underline"
             >
               Open Company Explorer

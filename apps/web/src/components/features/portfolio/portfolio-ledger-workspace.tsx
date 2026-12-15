@@ -245,7 +245,7 @@ export function PortfolioLedgerWorkspace({
     <div className="space-y-7">
       <Link
         className="text-sm underline underline-offset-4"
-        href={`/portfolio?portfolio=${portfolioId}`}
+        href={`/portfolio/overview?portfolio=${portfolioId}`}
       >
         Back to portfolio
       </Link>

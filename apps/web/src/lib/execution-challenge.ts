@@ -172,7 +172,7 @@ export function executionChallengeHref(
     executionCompany: challenge.company_id,
     executionChallenge: challenge.id,
   });
-  return `/portfolio?${search}#decision-execution`;
+  return `/portfolio/overview?${search}#decision-execution`;
 }
 
 export function executionChallengeStatus(

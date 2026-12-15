@@ -319,7 +319,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
 }, testInfo) => {
   const operations = operationsFixture();
   const { overview, writes } = await installRoutes(page, operations);
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "Portfolio at a glance" }),
   ).toBeVisible();
@@ -355,7 +355,7 @@ test("Portfolio data investigation reaches Operations without writes", async ({
     holding.getByRole("link", {
       name: "Review global price and FX status, from T02 NASDAQ",
     }),
-  ).toHaveAttribute("href", "/operations#market-data-refresh");
+  ).toHaveAttribute("href", "/portfolio/operations#market-data-refresh");
   await page.screenshot({
     path: testInfo.outputPath("portfolio-data-after.png"),
     scale: "css",
@@ -441,12 +441,15 @@ test("Portfolio data investigation reaches Operations without writes", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByText("€2,262.00", { exact: true }).first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Holdings", exact: true }).click();
   await expect(page.getByText("22 listing positions")).toBeVisible();
+  const filter = page.getByRole("searchbox", { name: "Find a position" });
+  await expect(filter).toHaveValue("T02");
+  await filter.clear();
   await expect(
     page.getByText("SPYY · XETRA · EUR").filter({ visible: true }).first(),
   ).toBeVisible();
@@ -1760,7 +1763,9 @@ for (const outcome of ["ACCEPTED", "REJECTED", "CONFLICT"] as const) {
         await expect(allocation).toContainText("+1 pp");
         await expect(allocation.getByRole("link")).toHaveAttribute(
           "href",
-          "/portfolio?portfolio=" + portfolioId + "#decision-execution",
+          "/portfolio/overview?portfolio=" +
+            portfolioId +
+            "#decision-execution",
         );
         await allocation.screenshot({
           path: testInfo.outputPath("allocation.png"),
@@ -1937,7 +1942,7 @@ test("Research hub links to the shared workspace, history and scoped calendars",
     });
   });
   const mobile = info.project.name === "mobile";
-  await page.goto("/portfolio?portfolio=" + portfolioId);
+  await page.goto("/portfolio/overview?portfolio=" + portfolioId);
   const counter = page.getByRole("link", { name: "Agent Proposals · 5" });
   await expect(counter).toBeVisible();
   const widget = page.getByRole("region", { name: "Agent proposals" });
@@ -1946,7 +1951,7 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   } else {
     await expect(widget.getByRole("link", { name: /BKNG/ })).toHaveAttribute(
       "href",
-      "/research?view=queue&portfolio=" +
+      "/portfolio/research?view=queue&portfolio=" +
         portfolioId +
         "&assessment=" +
         assessment,

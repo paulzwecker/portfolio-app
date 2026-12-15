@@ -6,6 +6,7 @@ import {
   BriefcaseBusiness,
   Building2,
   ClipboardList,
+  LayoutGrid,
   Menu,
   X,
   Settings2,
@@ -22,12 +23,12 @@ import { cn } from "@/lib/utils";
 
 const mainItems = [
   {
-    href: "/portfolio",
+    href: "/portfolio/overview",
     label: "Portfolio",
     icon: BriefcaseBusiness,
     match: (path: string) =>
       [
-        "/portfolio",
+        "/portfolio/overview",
         "/portfolio/ledger",
         "/portfolio/activity",
         "/portfolio/transactions",
@@ -37,16 +38,16 @@ const mainItems = [
 
 const researchItems = [
   {
-    href: "/universe",
+    href: "/portfolio/universe",
     label: "Universe",
     icon: BookOpen,
-    match: (path: string) => path.startsWith("/universe"),
+    match: (path: string) => path.startsWith("/portfolio/universe"),
   },
   {
-    href: "/research",
+    href: "/portfolio/research",
     label: "Research",
     icon: ClipboardList,
-    match: (path: string) => path.startsWith("/research"),
+    match: (path: string) => path.startsWith("/portfolio/research"),
   },
 ];
 
@@ -223,11 +224,18 @@ function NavigationLinks({
   onNavigate?: () => void;
 }) {
   const selectedPath = selected
-    ? `/company/${encodeURIComponent(selected.id)}`
+    ? `/portfolio/company/${encodeURIComponent(selected.id)}`
     : null;
   const isCompanyPage = pathname === selectedPath;
   return (
     <div className="space-y-5">
+      <NavigationLink
+        href="/"
+        label="All apps"
+        icon={LayoutGrid}
+        active={false}
+        onNavigate={onNavigate}
+      />
       <NavigationGroup title="Workspace">
         {mainItems.map((item) => (
           <NavigationLink
@@ -236,7 +244,7 @@ function NavigationLinks({
             active={
               item.label === "Decisions"
                 ? item.match(pathname) ||
-                  (pathname === "/portfolio" &&
+                  (pathname === "/portfolio/overview" &&
                     hash === "#portfolio-rank-heading")
                 : item.match(pathname) &&
                   !(
@@ -278,7 +286,7 @@ function NavigationLinks({
           </>
         ) : (
           <Link
-            href="/universe"
+            href="/portfolio/universe"
             onClick={onNavigate}
             className="flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
           >
@@ -289,10 +297,10 @@ function NavigationLinks({
       </NavigationGroup>
       <NavigationGroup title="Operations">
         <NavigationLink
-          href="/operations"
+          href="/portfolio/operations"
           label="Data updates"
           icon={Settings2}
-          active={pathname.startsWith("/operations")}
+          active={pathname.startsWith("/portfolio/operations")}
           onNavigate={onNavigate}
         />
       </NavigationGroup>

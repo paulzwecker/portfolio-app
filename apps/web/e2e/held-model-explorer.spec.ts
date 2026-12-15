@@ -9,7 +9,7 @@ test("a holding opens its exact model, source evidence and a reversible assumpti
   const scheme = phone ? "light" : "dark";
   if (phone) await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: scheme });
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await page.getByRole("link", { name: "Holdings", exact: true }).click();
   await page
     .getByRole("searchbox", { name: "Find a position" })
@@ -22,7 +22,7 @@ test("a holding opens its exact model, source evidence and a reversible assumpti
   await link.click();
   await expect(page).toHaveURL(
     (url) =>
-      url.pathname === `/company/${data.company.id}` &&
+      url.pathname === `/portfolio/company/${data.company.id}` &&
       url.searchParams.get("model") === data.model.id &&
       url.searchParams.get("listing") === data.listing.id &&
       url.searchParams.get("from") === "portfolio",

@@ -53,7 +53,7 @@ test("SEC refresh runs from company and Operations through real database to upda
   expect(job.scope_kind).toBe("COMPANY");
   expect(job.company_id).toBe(before.company_id);
   expect(job.status).toBe("QUEUED");
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await page.goto(company);
   await page.reload();
   await page.getByText("Data & refresh", { exact: true }).click();

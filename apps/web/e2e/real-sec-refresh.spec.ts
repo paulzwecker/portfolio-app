@@ -213,7 +213,7 @@ test("recorded real SEC data reaches Financials and source evidence through manu
   expect(job.company_id).toBe(before.company_id);
   expect(job.status).toBe("QUEUED");
   expect((await read()).provider_request_count).toBe(0);
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await page.goto(company);
   await page.reload();
   await page.getByText("Data & refresh", { exact: true }).click();

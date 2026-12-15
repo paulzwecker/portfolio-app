@@ -339,13 +339,13 @@ export function SecCoverageDetails({ data }: { data: CompanySecCoverage }) {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" asChild>
-          <Link href={`/company/${data.company_id}?view=financials`}>
+          <Link href={`/portfolio/company/${data.company_id}?view=financials`}>
             Open Financials
           </Link>
         </Button>
         <Button variant="outline" asChild>
           <Link
-            href={`/company/${data.company_id}?view=research#source-documents`}
+            href={`/portfolio/company/${data.company_id}?view=research#source-documents`}
           >
             Open filing sources
           </Link>
@@ -519,7 +519,7 @@ export function CompanySecCoveragePanel({
               {!operations && (
                 <Button variant="ghost" size="sm" asChild>
                   <Link
-                    href={`/operations?company=${encodeURIComponent(companyId)}#company-sec-coverage`}
+                    href={`/portfolio/operations?company=${encodeURIComponent(companyId)}#company-sec-coverage`}
                   >
                     Open company data diagnostics
                   </Link>

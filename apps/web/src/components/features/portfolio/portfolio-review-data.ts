@@ -73,7 +73,7 @@ function researchLink(
   hash?: string,
 ) {
   return (
-    "/research?" +
+    "/portfolio/research?" +
     new URLSearchParams({ view, ...values }) +
     (hash ? "#" + hash : "")
   );

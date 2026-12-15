@@ -287,7 +287,8 @@ export function ResearchQueuePanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
                       href={
-                        "/company/" + encodeURIComponent(trigger.company.id)
+                        "/portfolio/company/" +
+                        encodeURIComponent(trigger.company.id)
                       }
                       className="font-medium hover:text-primary"
                     >
@@ -340,7 +341,7 @@ function QueueTaskCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={"/company/" + encodeURIComponent(task.company.id)}
+              href={"/portfolio/company/" + encodeURIComponent(task.company.id)}
               className="font-semibold hover:text-primary"
             >
               {task.company.name}
@@ -376,8 +377,8 @@ function QueueTaskCard({
           <Link
             href={
               task.company.lifecycle === "CANDIDATE"
-                ? "/research?view=pipeline"
-                : "/company/" + encodeURIComponent(task.company.id)
+                ? "/portfolio/research?view=pipeline"
+                : "/portfolio/company/" + encodeURIComponent(task.company.id)
             }
             className="inline-flex min-h-9 items-center rounded-md px-2 text-sm text-primary underline-offset-4 hover:underline"
           >
@@ -589,7 +590,10 @@ function CompletedReviewHistory({
           {completedPage.items.map((entry) => (
             <li key={entry.id} className="rounded-md border p-3">
               <Link
-                href={"/company/" + encodeURIComponent(entry.task.company.id)}
+                href={
+                  "/portfolio/company/" +
+                  encodeURIComponent(entry.task.company.id)
+                }
                 className="font-medium hover:text-primary"
               >
                 {entry.task.company.name}

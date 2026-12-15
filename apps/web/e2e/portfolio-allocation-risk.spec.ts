@@ -418,7 +418,7 @@ test("Allocation filters company weights and scores and combines securities and 
   page,
 }, info) => {
   const { requests } = await setup(page);
-  await page.goto("/portfolio#portfolio-allocation");
+  await page.goto("/portfolio/overview#portfolio-allocation");
   const standalone = page.getByRole("region", {
     name: "Standalone securities and cash",
     exact: true,
@@ -515,7 +515,7 @@ test("Risk finds saved event evidence and keeps unresolved exposure explicit", a
   page,
 }, info) => {
   const { requests } = await setup(page, true);
-  await page.goto("/portfolio#portfolio-risk");
+  await page.goto("/portfolio/overview#portfolio-risk");
   const panel = page.getByRole("region", { name: "Event exposure" });
   await expect(panel).toBeVisible();
   await expect(panel.getByLabel("Saved evidence topics")).toBeVisible();
@@ -572,7 +572,7 @@ test("Risk compares the account, exact benchmark and selected listings with expl
   page,
 }, info) => {
   const { requests } = await setup(page);
-  await page.goto("/portfolio#portfolio-risk");
+  await page.goto("/portfolio/overview#portfolio-risk");
   await expect(
     page.getByRole("heading", { name: "Concentration", exact: true }),
   ).toBeVisible();

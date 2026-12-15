@@ -12,23 +12,23 @@ import {
 } from "@/lib/selected-company";
 
 function currentLabel(pathname: string, selected: SelectedCompany | null) {
-  if (pathname === "/portfolio") return "Portfolio";
+  if (pathname === "/portfolio/overview") return "Portfolio";
   if (pathname === "/portfolio/activity") return "Add transaction";
   if (pathname === "/portfolio/transactions") return "Transaction history";
   if (pathname === "/portfolio/ledger") return "Ledger reconciliation";
   if (pathname.startsWith("/portfolio/") && pathname.endsWith("/decisions"))
     return "Portfolio decisions";
-  if (pathname === "/research") return "Research";
+  if (pathname === "/portfolio/research") return "Research";
   if (pathname === "/research-queue") return "Research queue";
   if (pathname === "/candidates") return "Candidates";
   if (pathname === "/model-sync") return "Model review";
   if (pathname === "/decisions") return "Decisions";
-  if (pathname === "/universe") return "Universe";
+  if (pathname === "/portfolio/universe") return "Universe";
   if (pathname === "/attention") return "Attention Center";
-  if (pathname === "/operations") return "Operations";
-  if (pathname.startsWith("/company/"))
+  if (pathname === "/portfolio/operations") return "Operations";
+  if (pathname.startsWith("/portfolio/company/"))
     return selected &&
-      pathname === `/company/${encodeURIComponent(selected.id)}`
+      pathname === `/portfolio/company/${encodeURIComponent(selected.id)}`
       ? selected.name
       : "Company";
   if (pathname === "/design-system") return "Design system";
@@ -51,7 +51,7 @@ export function ContextHeader() {
 
   const crumb = currentLabel(pathname, selected);
   const selectedPath = selected
-    ? `/company/${encodeURIComponent(selected.id)}`
+    ? `/portfolio/company/${encodeURIComponent(selected.id)}`
     : null;
 
   return (
@@ -60,10 +60,10 @@ export function ContextHeader() {
         aria-label="Breadcrumb"
         className="hidden min-w-0 items-center gap-2 text-sm sm:flex"
       >
-        {pathname !== "/portfolio" && (
+        {pathname !== "/portfolio/overview" && (
           <>
             <Link
-              href="/portfolio"
+              href="/portfolio/overview"
               className="shrink-0 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
               Portfolio

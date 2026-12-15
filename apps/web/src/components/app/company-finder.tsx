@@ -42,7 +42,7 @@ export function CompanyFinder() {
     });
     setOpen(false);
     setQuery("");
-    router.push(`/company/${encodeURIComponent(row.company.id)}`);
+    router.push(`/portfolio/company/${encodeURIComponent(row.company.id)}`);
     inputRef.current?.blur();
   }
 
