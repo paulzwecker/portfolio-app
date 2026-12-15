@@ -2,9 +2,9 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 15. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 lokal geprüft · Anlegerentscheidung im Betrieb offen**
+**Stand 15. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 teilweise belegt · gemeinsame Abnahme auf Desktop und Mobilgeräten offen**
 
-**Aktuell in PR #142** · [Mandat aus 4.1](docs/portfolio-dashboard.md#investment-strategy) für die gemeinsame Modellprüfung vorgezogen. Der nächste Betriebsnachweis bleibt 2.8 mit einer regulären Anlegerentscheidung.
+**[PR #142](https://github.com/paulzwecker/portfolio-app/pull/142) ist in main.** Das [Mandat aus 4.1](docs/portfolio-dashboard.md#investment-strategy) ist für die gemeinsame Modellprüfung integriert. Die [Produktionsmigration](https://github.com/paulzwecker/portfolio-app/actions/runs/49618939326) ist geprüft. Nach dem Deployment folgt die gemeinsame Abnahme von 2.8.
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
@@ -52,7 +52,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 - [x] **2.7 Portfolio einordnen.** Nach einer Freigabe die [Allokationsprüfung](docs/execution-pace.md) mit aktuellen Daten auslösen. Empfehlung oder konkreten Hinderungsgrund anzeigen. Zielgewicht und Bestand bleiben unverändert.
 - [ ] **2.8 Durchlauf belegen.** Auf Desktop und Mobilgeräten den Weg von der Meldung bis zum nächsten Prüftermin nachvollziehen. Historische Wiederholung und echten Betrieb getrennt protokollieren. Für den Betriebsnachweis eine reguläre Entscheidung des Investors verwenden.
 
-**Stand 2.8.** [Lokaler Durchlauf und Produktionsabgleich](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) sind dokumentiert. Die Q3-Beurteilung gehört zur aktiven Revision. Eine Entscheidung des Investors im Workspace fehlt noch. Die nächste reguläre Prüfung auf beiden Geräten nachvollziehen. Keine Modelländerung zu Testzwecken.
+**Stand 2.8.** [Lokaler Durchlauf und Produktionsabgleich](docs/operations-booking-check.md#28--durchlauf-bis-zur-wiedervorlage) sind dokumentiert. Der lesende Abgleich am 15. Dezember bestätigt für Booking Q3 eine Rückfrage und die begründete Beibehaltung vom 13. Dezember zur aktiven Revision 2. Den Verlauf auf Desktop und Mobilgeräten vom Bericht bis zum nächsten Prüfanlass nachvollziehen. Für einen neuen Durchlauf einen offenen Fall wählen und die Entscheidung nur einmal erfassen. Keine Modelländerung zu Testzwecken.
 
 **Abnahme:** Der Investor kann ohne Shell, Datenbankeingriff oder manuelle Dateiübergabe prüfen, diskutieren und entscheiden. Vom Ergebnis führt ein nachvollziehbarer Weg zurück zum Bericht. Eine begründete Beibehaltung ist ein gültiger Abschluss.
 
@@ -104,6 +104,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 14.12.2026 | [Mobilansicht und Bestandsprüfung](docs/portfolio-dashboard.md#information-architecture) · 12 lokale Browserprüfungen, darunter die Zeitraumwahl mit 320, 360, 390 und 412 Pixeln Breite. 882 Web-Tests bestanden.                                                            | Feedback im offenen PR sammeln. Die produktive Entscheidung für 2.8 bleibt offen.                                                                                            |
 | 14.12.2026 | [Investment Case in PR #142](https://github.com/paulzwecker/portfolio-app/pull/142) · 2.5 und 2.6. Vorschau, Revisionsbindung und Gesprächskontext lokal geprüft.                                                                                                             | Inhalte je Modell fachlich prüfen und nach Freigabe veröffentlichen. Anschließend den Review mit einer belegten Gegenposition testen.                                        |
 | 15.12.2026 | [Investmentmandat 4.1 in PR #142](docs/portfolio-dashboard.md#investment-strategy) · Desktop, Mobilansicht und isoliertes PostgreSQL mit Fassungswechsel und konkurrierender Änderung geprüft.                                                                                | Migration und Mandat getrennt freigeben. Bei 2.8 die damalige Fassung aus dem Entscheidungsverlauf öffnen.                                                                   |
+| 15.12.2026 | [Merge #142](https://github.com/paulzwecker/portfolio-app/pull/142) · 2.8. Rückfrage und Beibehaltung für Booking im Betrieb bestätigt.                                                                                                                                       | Nach Auslieferung den Verlauf auf beiden Geräten prüfen und einen offenen Review gemeinsam durchlaufen.                                                                      |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 
