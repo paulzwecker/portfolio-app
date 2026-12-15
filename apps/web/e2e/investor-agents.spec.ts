@@ -264,7 +264,7 @@ test("Portfolio Review runs a portfolio-scoped exposure review and opens its sav
       limitations: ["Certain holdings have no comparable disclosure."],
     },
   );
-  await page.goto("/portfolio#portfolio-decision-context");
+  await page.goto("/portfolio/overview#portfolio-decision-context");
   await page.getByText("Run a check", { exact: true }).click();
   await page.getByText("Review portfolio exposures", { exact: true }).click();
   const review = page.getByRole("button", {
@@ -284,7 +284,7 @@ test("Portfolio Review runs a portfolio-scoped exposure review and opens its sav
   });
   await expect(details).toHaveAttribute(
     "href",
-    `/portfolio?portfolio=${id}#portfolio-risk`,
+    `/portfolio/overview?portfolio=${id}#portfolio-risk`,
   );
   await details.click();
   await expect(

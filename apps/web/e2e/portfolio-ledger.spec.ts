@@ -35,7 +35,7 @@ test("private ledger source reconciles through the real API with exact ending di
       calls.push(`${req.method()} ${new URL(req.url()).pathname}`);
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await page.getByRole("link", { name: "Ledger review", exact: true }).click();
   await expect(
     page.getByRole("heading", {

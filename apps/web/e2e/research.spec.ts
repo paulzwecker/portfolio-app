@@ -642,7 +642,7 @@ test("research empty and unavailable states recover", async ({ page }) => {
   await page.route("**/api/research/portfolios", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "No portfolio yet" }),
   ).toBeVisible();
@@ -3400,7 +3400,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       page.getByRole("figure", { name: "Net income" }),
     ).toBeVisible();
     statementMode = "populated";
-    await page.goto("/portfolio");
+    await page.goto("/portfolio/overview");
     await page
       .getByRole("navigation", { name: "Portfolio sections" })
       .getByRole("link", { name: "Holdings", exact: true })
@@ -3462,7 +3462,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     });
     await expect(
       page.getByRole("link", { name: "← Back to holdings" }),
-    ).toHaveAttribute("href", "/portfolio#portfolio-holdings");
+    ).toHaveAttribute("href", "/portfolio/overview#portfolio-holdings");
     await expect(
       page.getByRole("link", { name: "Review allocation →" }),
     ).toHaveCount(0);
@@ -4236,7 +4236,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       new RegExp(`view=history.*listing=${listingId}.*from=portfolio`),
     );
     await page.getByRole("link", { name: "Review allocation →" }).click();
-    await expect(page).toHaveURL(/portfolio#portfolio-allocation$/);
+    await expect(page).toHaveURL(/overview#portfolio-allocation$/);
     await expect(
       page.getByRole("heading", { name: "Allocation", exact: true }),
     ).toBeVisible();
@@ -5048,7 +5048,7 @@ test("portfolio dashboard composes canonical posture, ranks and missing states r
     }),
   );
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "Portfolio at a glance" }),
   ).toBeVisible();
@@ -5291,7 +5291,7 @@ test("live portfolio, universe filters, company identity and history", async ({
     process.env.E2E_DEMO_SEED !== "1",
     "Requires a disposable API database with the fictional development seed",
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByText("Demonstration portfolio", { exact: true }),
   ).toBeVisible();

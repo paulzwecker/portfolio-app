@@ -103,7 +103,7 @@ export function DataQualityCard({
     });
   }
   for (const row of overview.companies) {
-    const href = `/company/${row.company.id}`;
+    const href = `/portfolio/company/${row.company.id}`;
     if (row.allocation_status !== "VALUED") {
       issues.push({
         id: `allocation-${row.company.id}`,
@@ -190,7 +190,7 @@ export function DataQualityCard({
   }
   for (const row of rankingRows ?? []) {
     if (row.company.lifecycle !== "WATCHLIST") continue;
-    const href = `/company/${row.company.id}`;
+    const href = `/portfolio/company/${row.company.id}`;
     const outputs = modelRows?.find(
       (item) => item.company.id === row.company.id,
     )?.outputs;

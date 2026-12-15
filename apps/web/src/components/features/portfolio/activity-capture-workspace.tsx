@@ -51,7 +51,7 @@ export function ActivityCaptureWorkspace({
   useEffect(() => {
     if (window.location.hash === "#transaction-history") {
       router.replace(
-        `/portfolio?portfolio=${portfolioId}#portfolio-transactions`,
+        `/portfolio/overview?portfolio=${portfolioId}#portfolio-transactions`,
       );
     }
   }, [router, portfolioId]);
@@ -212,13 +212,13 @@ export function ActivityCaptureWorkspace({
           <div className="flex flex-wrap gap-1">
             <Button asChild variant="outline" size="sm">
               <Link
-                href={`/portfolio?portfolio=${portfolioId}#portfolio-transactions`}
+                href={`/portfolio/overview?portfolio=${portfolioId}#portfolio-transactions`}
               >
                 View history
               </Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <Link href={`/portfolio?portfolio=${portfolioId}`}>
+              <Link href={`/portfolio/overview?portfolio=${portfolioId}`}>
                 <ArrowLeft aria-hidden="true" />
                 Portfolio
               </Link>
@@ -498,14 +498,14 @@ export function ActivityCaptureWorkspace({
             </Button>
             <Button asChild variant="outline">
               <Link
-                href={`/portfolio?portfolio=${portfolioId}#portfolio-performance`}
+                href={`/portfolio/overview?portfolio=${portfolioId}#portfolio-performance`}
               >
                 View portfolio
               </Link>
             </Button>
             <Button asChild variant="ghost">
               <Link
-                href={`/portfolio?portfolio=${portfolioId}#portfolio-transactions`}
+                href={`/portfolio/overview?portfolio=${portfolioId}#portfolio-transactions`}
               >
                 Transaction history
               </Link>

@@ -159,7 +159,7 @@ export function PortfolioOverviewSection({
                   coverage for every position.
                 </p>
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/operations#market-data-refresh">
+                  <Link href="/portfolio/operations#market-data-refresh">
                     Review prices and FX
                   </Link>
                 </Button>
@@ -312,7 +312,7 @@ export function PortfolioOverviewSection({
                       />
                       {valuation?.valuation_status === "FX_UNAVAILABLE" && (
                         <Link
-                          href="/operations#market-data-refresh"
+                          href="/portfolio/operations#market-data-refresh"
                           aria-label={`Review global price and FX status, from ${cash.currency} cash`}
                           className="block w-fit text-primary underline underline-offset-2"
                         >

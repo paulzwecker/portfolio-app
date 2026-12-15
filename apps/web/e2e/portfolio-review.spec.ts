@@ -482,7 +482,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   await page.addInitScript(() =>
     localStorage.setItem("personal-universe-theme", "dark"),
   );
-  await page.goto("/portfolio#portfolio-decision-context");
+  await page.goto("/portfolio/overview#portfolio-decision-context");
   const feed = page.getByRole("region", { name: "Portfolio review feed" });
   const actions = page.getByRole("region", { name: "Holding review actions" });
   await expect(
@@ -511,7 +511,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     feed.getByRole("link", { name: /Northline fourth-quarter results/ }),
   ).toHaveAttribute(
     "href",
-    `/research?view=earnings&portfolio=${id}&listing=${listing.listing_id}#earnings-inbox`,
+    `/portfolio/research?view=earnings&portfolio=${id}&listing=${listing.listing_id}#earnings-inbox`,
   );
   await expect(
     feed.getByRole("link", { name: /FY2027 revenue consensus raised/ }),
@@ -526,7 +526,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
   });
   await expect(challengeCard).toHaveAttribute(
     "href",
-    `/portfolio?portfolio=${id}&executionRun=${challenge.run_id}&executionCompany=${challenge.company_id}&executionChallenge=${challenge.id}#decision-execution`,
+    `/portfolio/overview?portfolio=${id}&executionRun=${challenge.run_id}&executionCompany=${challenge.company_id}&executionChallenge=${challenge.id}#decision-execution`,
   );
   await expect(
     challengeCard.getByText("Queued", { exact: true }),
@@ -562,7 +562,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     feed.getByRole("link", { name: /Operating cash flow DCF/ }),
   ).toHaveAttribute(
     "href",
-    `/research?view=reviews&proposal=MODEL%3A${modelId}#proposal-review-heading`,
+    `/portfolio/research?view=reviews&proposal=MODEL%3A${modelId}#proposal-review-heading`,
   );
 
   await page.getByText("Run a check", { exact: true }).click();
@@ -606,7 +606,7 @@ test("Portfolio Review routes scoped cards and runs only the selected holding ch
     actions.getByRole("link", { name: "View price analysis" }),
   ).toHaveAttribute(
     "href",
-    `/company/${issuer.company.id}?view=valuation&model=${analysisModel.id}&listing=${listing.listing_id}&from=portfolio&desk=market-expectations`,
+    `/portfolio/company/${issuer.company.id}?view=valuation&model=${analysisModel.id}&listing=${listing.listing_id}&from=portfolio&desk=market-expectations`,
   );
   expect(writes).toEqual([
     `/api/research/research-triggers/refresh?company_id=${merchant.company.id}&lookback_days=30`,

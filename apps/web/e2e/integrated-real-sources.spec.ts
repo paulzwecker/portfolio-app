@@ -132,7 +132,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
   expect(decimal(overview.base_market_value)).toBe(
     decimal(before.market.expected.portfolio_eur),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page
       .getByText(formatCurrency(overview.base_market_value, "EUR"), {
@@ -156,7 +156,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
     .click();
   await page
     .getByRole("region", { name: "Holdings", exact: true })
-    .locator(`a[href^="/company/${before.company_id}"]`)
+    .locator(`a[href^="/portfolio/company/${before.company_id}"]`)
     .filter({ visible: true })
     .first()
     .click();
@@ -267,7 +267,7 @@ test("portfolio research joins exact prices, expectations and separate SEC evide
     page.getByRole("region", { name: "Return hurdle explorer" }),
   ).toHaveCount(0);
   await page.getByRole("link", { name: "← Back to holdings" }).click();
-  await expect(page).toHaveURL(/\/portfolio#portfolio-holdings$/);
+  await expect(page).toHaveURL(/\/portfolio\/overview#portfolio-holdings$/);
   await page
     .getByRole("combobox", { name: "Search companies and listings" })
     .fill(before.sec.issuer.ticker);

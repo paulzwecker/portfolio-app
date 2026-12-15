@@ -231,7 +231,7 @@ test("challenges a saved pace, reopens it from Review and accepts a sourced insi
     return route.fulfill({ json: [] });
   });
 
-  await page.goto("/portfolio#portfolio-decision-context");
+  await page.goto("/portfolio/overview#portfolio-decision-context");
   const feed = page.getByRole("region", { name: "Portfolio review feed" });
   const recent = feed.getByRole("button", { name: "Recent changes" });
   const kpi = feed.getByRole("button", { name: "KPI", exact: true });
@@ -242,7 +242,7 @@ test("challenges a saved pace, reopens it from Review and accepts a sourced insi
   await recent.click();
   await kpi.click();
   await holdingFilter.selectOption(otherCompanyId);
-  await page.goto("/portfolio#decision-execution");
+  await page.goto("/portfolio/overview#decision-execution");
   await page.getByRole("button", { name: /Why.*Meridian Payments/i }).click();
   const panel = page.getByRole("dialog");
   await expect(panel.getByText(rationale, { exact: true })).toBeVisible();

@@ -79,7 +79,7 @@ test("accepted targets, selected valuations and the held company review stay ali
   await page.route("**/api/research/universe/*-summary", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/portfolio#portfolio-allocation");
+  await page.goto("/portfolio/overview#portfolio-allocation");
   const gaps = page.getByRole("table", { name: "Company weights and scores" });
   const issuer = gaps.getByRole("button", {
     name: `Inspect ${first.company.name} decision context`,

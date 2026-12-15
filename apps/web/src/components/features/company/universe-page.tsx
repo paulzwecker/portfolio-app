@@ -745,7 +745,7 @@ export default function UniversePage() {
                           </span>
                           <div className="min-w-0">
                             <Link
-                              href={`/company/${company.id}`}
+                              href={`/portfolio/company/${company.id}`}
                               className="break-words text-sm font-semibold leading-tight hover:text-primary hover:underline"
                             >
                               {company.name}

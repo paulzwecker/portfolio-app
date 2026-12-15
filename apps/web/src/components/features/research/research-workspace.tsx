@@ -122,7 +122,7 @@ export function ResearchWorkspace({
         actions={
           <Link
             className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
-            href={`/portfolio${portfolioId ? "?portfolio=" + portfolioId : ""}#portfolio-calendar`}
+            href={`/portfolio/overview${portfolioId ? "?portfolio=" + portfolioId : ""}#portfolio-calendar`}
           >
             Earnings calendar ↗
           </Link>
@@ -133,7 +133,7 @@ export function ResearchWorkspace({
           <Link
             key={value}
             href={
-              "/research?view=" +
+              "/portfolio/research?view=" +
               value +
               (portfolioId ? "&portfolio=" + portfolioId : "")
             }

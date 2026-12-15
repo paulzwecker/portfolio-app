@@ -181,7 +181,9 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
               Refresh status
             </Button>
             <Button asChild>
-              <Link href="/research?view=reviews">Open research reviews</Link>
+              <Link href="/portfolio/research?view=reviews">
+                Open research reviews
+              </Link>
             </Button>
           </div>
         }
@@ -584,7 +586,9 @@ export function OperationsOverview({ companyId }: { companyId?: string } = {}) {
             description="See which research requests have reached an agent."
             actions={
               <Button asChild variant="outline">
-                <Link href="/research?view=changes">Open research changes</Link>
+                <Link href="/portfolio/research?view=changes">
+                  Open research changes
+                </Link>
               </Button>
             }
           >
@@ -790,7 +794,9 @@ function IntegrationCard({ integration }: { integration: IntegrationSummary }) {
           </ul>
         ) : null}
         <Button asChild variant="outline" className="w-full">
-          <Link href="/research?view=reviews">Open proposal review</Link>
+          <Link href="/portfolio/research?view=reviews">
+            Open proposal review
+          </Link>
         </Button>
       </CardContent>
     </Card>

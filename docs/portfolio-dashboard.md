@@ -15,8 +15,9 @@ Selecting a tab brings it into view. Chart selections, table filters and scroll
 positions persist in the browser tab when returning from another Portfolio view
 or a detail page.
 
-1. **Overview** is the landing tab of `/portfolio`. Requests to `/` redirect
-   there and keep an explicit portfolio selection. The allocation card shows
+1. **Overview** opens at `/portfolio/overview`. The app hub lives at `/` and
+   the public product tour at `/portfolio`. Both forward existing links with
+   an explicit portfolio selection to the protected overview. The allocation card shows
    the latest portfolio value, position count, three largest security exposures
    and total cash weight. Hover, focus or tap an allocation segment to see its
    name and value. The card shows valuation time and flags missing inputs.

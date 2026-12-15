@@ -45,7 +45,7 @@ function PositionReviewLink({
     row.valuationStatus === "FX_UNAVAILABLE" ||
     row.valuationStatus === "PRICE_UNAVAILABLE"
   ) {
-    href = "/operations#market-data-refresh";
+    href = "/portfolio/operations#market-data-refresh";
     label = "Review global price and FX status";
     accessibleName = `${label}, from ${listing}`;
   } else if (row.valuationStatus === "QUANTITY_UNAVAILABLE") {

@@ -29,7 +29,7 @@ export function executionHref(
   const query = new URLSearchParams({ portfolio: portfolioId });
   if (runId) query.set(executionRunParam, runId);
   if (companyId) query.set(executionCompanyParam, companyId);
-  return `/portfolio?${query}${executionHash}`;
+  return `/portfolio/overview?${query}${executionHash}`;
 }
 
 const paceLabels: Record<string, string> = {

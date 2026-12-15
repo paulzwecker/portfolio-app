@@ -97,7 +97,7 @@ test("Portfolio Overview explains country and primary business exposure and thei
     `**/api/research/portfolios/${portfolioId}/overview`,
     (route) => route.fulfill({ json: { ...overview, exposures } }),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const section = page.getByRole("region", { name: "Portfolio exposure" });
   const glance = page.getByRole("region", { name: "Portfolio at a glance" });
   const info = glance.getByRole("button", { name: "Valuation details" });

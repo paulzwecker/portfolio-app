@@ -259,7 +259,7 @@ export function CompanyPositionContext({
   const decisionsHref =
     detail.portfolio && held
       ? `/portfolio/${encodeURIComponent(detail.portfolio.id)}/decisions?company=${encodeURIComponent(detail.company.id)}`
-      : "/portfolio#portfolio-allocation";
+      : "/portfolio/overview#portfolio-allocation";
   const review = companyDecisionAlert(attention, detail.company.id);
   let brief: Brief;
   if (review) {
@@ -282,7 +282,7 @@ export function CompanyPositionContext({
           ? "The recorded execution review flagged stale holdings."
           : "This position needs current price and FX coverage before its weight can be compared.",
       action: "Check holdings",
-      href: "/portfolio#portfolio-holdings",
+      href: "/portfolio/overview#portfolio-holdings",
       tone: "warning",
     };
   } else if (attentionError) {

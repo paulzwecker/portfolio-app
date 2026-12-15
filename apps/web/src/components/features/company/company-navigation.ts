@@ -19,7 +19,7 @@ export function companyResearchHref(
   if (options.fromPortfolio) query.set("from", "portfolio");
   if (options.fromPortfolio && options.backToModels)
     query.set("back", "models");
-  return `/company/${encodeURIComponent(companyId)}${query.size ? `?${query}` : ""}`;
+  return `/portfolio/company/${encodeURIComponent(companyId)}${query.size ? `?${query}` : ""}`;
 }
 
 export function selectedCompanyListing(

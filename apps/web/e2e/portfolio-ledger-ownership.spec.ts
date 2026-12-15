@@ -55,7 +55,7 @@ test("published ledger ownership is visible with exact readback and source-safe 
       writes.push(req.url());
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("link", { name: "Review ledger", exact: true }),
   ).toBeVisible();

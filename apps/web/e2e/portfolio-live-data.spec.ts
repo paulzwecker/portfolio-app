@@ -173,7 +173,7 @@ test("real importer, proxy and browser preserve the portfolio baseline", async (
   expect(health.status()).toBe(200);
   expect((await health.json()).schema).toBe("current");
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "Portfolio at a glance" }),
   ).toBeVisible();

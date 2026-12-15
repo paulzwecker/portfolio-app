@@ -23,7 +23,9 @@ export default async function UniverseRoute({
         {["Companies", "Calendar"].map((label, i) => (
           <Link
             key={label}
-            href={i ? "/universe?view=calendar" : "/universe"}
+            href={
+              i ? "/portfolio/universe?view=calendar" : "/portfolio/universe"
+            }
             aria-current={calendar === Boolean(i) ? "page" : undefined}
             className="border-b-2 border-transparent px-4 py-3 text-sm text-muted-foreground aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
           >

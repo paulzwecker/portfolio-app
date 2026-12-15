@@ -54,13 +54,13 @@ export function DecisionDetailDrawer({
             </Badge>
             <Link
               className="text-sm text-primary underline-offset-4 hover:underline"
-              href={`/company/${opportunity.company.id}`}
+              href={`/portfolio/company/${opportunity.company.id}`}
             >
               Company Explorer
             </Link>
             <Link
               className="text-sm text-primary underline-offset-4 hover:underline"
-              href={`/company/${opportunity.company.id}#canonical-models`}
+              href={`/portfolio/company/${opportunity.company.id}#canonical-models`}
             >
               Modeling
             </Link>

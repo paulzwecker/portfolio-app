@@ -49,7 +49,7 @@ function EventDetail({ event: e }: { event: Entry }) {
       </div>
       <div>
         <Link
-          href={`/company/${e.company_id}${e.listing_id ? "?listing=" + e.listing_id : ""}`}
+          href={`/portfolio/company/${e.company_id}${e.listing_id ? "?listing=" + e.listing_id : ""}`}
           className="text-lg font-semibold hover:underline"
         >
           {e.company}

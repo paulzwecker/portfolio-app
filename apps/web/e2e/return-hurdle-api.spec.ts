@@ -42,11 +42,13 @@ test("investor explores accepted-model return requirements and returns to holdin
   page.on("request", (r) => {
     if (r.url().includes("/api/research/") && r.method() !== "GET") writes += 1;
   });
-  await page.goto("/portfolio#portfolio-holdings");
+  await page.goto("/portfolio/overview#portfolio-holdings");
   const holding = page
     .getByRole("table", { name: "Portfolio holdings and current valuation" })
     .getByRole("row")
-    .filter({ has: page.locator(`a[href^="/company/${metadata.company_id}"]`) })
+    .filter({
+      has: page.locator(`a[href^="/portfolio/company/${metadata.company_id}"]`),
+    })
     .first();
   const details = holding.getByRole("button", {
     name: /^Position details for /,
@@ -156,7 +158,7 @@ test("investor explores accepted-model return requirements and returns to holdin
     }
   }
   await page.getByRole("link", { name: "← Back to holdings" }).click();
-  await expect(page).toHaveURL(/\/portfolio#portfolio-holdings$/);
+  await expect(page).toHaveURL(/\/portfolio\/overview#portfolio-holdings$/);
   expect(writes).toBe(0);
   expect(await accepted()).toEqual(before);
   const after = await (await request.get(`${api}/__test/fixture`)).json();

@@ -1,4 +1,14 @@
 (() => {
+  // Fragments on old workspace bookmarks never reach the server.
+  if (
+    location.pathname === "/portfolio" &&
+    /^#(portfolio-|decision-|holdings-confirmation$|shared-exposures$|transaction-history$)/.test(
+      location.hash,
+    )
+  ) {
+    location.replace("/portfolio/overview" + location.search + location.hash);
+    return;
+  }
   const root = document.documentElement;
   const themeChoice = document.getElementById("theme-choice");
   const themeKey = "personal-universe-theme";

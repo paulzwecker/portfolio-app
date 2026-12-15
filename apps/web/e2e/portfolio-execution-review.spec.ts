@@ -190,7 +190,7 @@ test("Execution priorities and review share the current recommendations", async 
       }),
   );
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const priorities = page.getByRole("region", { name: "Execution priorities" });
   await expect(priorities.getByRole("listitem")).toHaveCount(5);
   await expect(priorities.getByRole("listitem").first()).toContainText("T01");
@@ -316,7 +316,7 @@ test("Execution priorities and review share the current recommendations", async 
   expect(requests).toBe(1);
 
   state = "OUTDATED";
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(priorities.getByText(/Inputs changed/)).toBeVisible();
   await expect(priorities.getByRole("listitem")).toHaveCount(0);
   expect(

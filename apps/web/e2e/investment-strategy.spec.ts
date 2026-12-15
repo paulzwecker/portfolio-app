@@ -36,7 +36,7 @@ test("Strategy is explicit, versioned and available alongside allocation", async
       return route.fulfill({ json: { portfolio_id: portfolioId, revisions } });
     },
   );
-  await page.goto("/portfolio#portfolio-strategy");
+  await page.goto("/portfolio/overview#portfolio-strategy");
   const panel = page.getByRole("region", { name: "Investment strategy" });
   await panel.getByText("Review growth example").click();
   expect(revisions).toHaveLength(0);

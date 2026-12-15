@@ -266,6 +266,7 @@ export function PortfolioTable<Row>({
       <div
         className={cn(
           "flex items-center justify-between gap-2 p-2.5 @min-[30rem]/portfolio-table:p-3",
+          mobileSummary && "@max-[20rem]/portfolio-table:flex-wrap",
           mobileSummary && narrow && fullTable && "flex-wrap",
           dense && "p-2 @min-[30rem]/portfolio-table:p-2",
         )}
@@ -273,6 +274,7 @@ export function PortfolioTable<Row>({
         <div
           className={cn(
             "relative min-w-0 max-w-md flex-1",
+            mobileSummary && "@max-[20rem]/portfolio-table:basis-full",
             mobileSummary &&
               narrow &&
               fullTable &&

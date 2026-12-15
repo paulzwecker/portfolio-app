@@ -217,7 +217,7 @@ test("recorded official FX and demo prices refresh into native charts and EUR va
     ),
   ).toBe(true);
   expect(overview.companies[0].positions[0].portfolio_weight).not.toBeNull();
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page
       .getByText(formatCurrency(before.expected.portfolio_eur, "EUR", 2), {

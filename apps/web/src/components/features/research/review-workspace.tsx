@@ -240,7 +240,7 @@ function WorkspaceEditor({
     "",
   );
   const link =
-    "/company/" +
+    "/portfolio/company/" +
     row.company_id +
     "?view=valuation&listing=" +
     row.listing_id +
@@ -747,7 +747,7 @@ function WorkspaceEditor({
                   <a
                     className="underline"
                     href={
-                      "/portfolio?portfolio=" +
+                      "/portfolio/overview?portfolio=" +
                       data.portfolio_id +
                       "#portfolio-strategy"
                     }

@@ -15,7 +15,7 @@ export default function PortfolioLedgerPage() {
             title="Transaction ledger review"
             description="A canonical portfolio and complete observed snapshot are required."
           />
-          <Link href="/portfolio" className="text-sm underline">
+          <Link href="/portfolio/overview" className="text-sm underline">
             Open portfolio
           </Link>
         </div>

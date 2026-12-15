@@ -31,13 +31,13 @@ describe("research listing navigation", () => {
       }),
       "https://example.test",
     );
-    expect(url.pathname).toBe("/company/company");
+    expect(url.pathname).toBe("/portfolio/company/company");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       listing: "held",
       from: "portfolio",
       view: "history",
     });
-    expect(companyResearchHref("company")).toBe("/company/company");
+    expect(companyResearchHref("company")).toBe("/portfolio/company/company");
   });
   it("keeps the chosen model on a detour to its financials", () => {
     const href = companyResearchHref("company", {

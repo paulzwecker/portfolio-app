@@ -246,6 +246,7 @@ figure {
   background: var(--surface);
 }
 .footer-inner {
+  flex-wrap: wrap;
   min-height: 5.8rem;
   display: flex;
   align-items: center;
@@ -5312,5 +5313,40 @@ main > section {
     display: inline-flex;
     align-items: center;
     font-size: 0.88rem;
+  }
+}
+
+/* Keep both position outcomes together on short, narrow screens. */
+@media (max-width: 360px) and (max-height: 640px) {
+  .fund-hero-layout {
+    gap: 0.65rem;
+    padding-top: 0.65rem;
+  }
+  .fund-hero-actions {
+    flex-wrap: nowrap;
+    gap: 0.65rem;
+  }
+  .fund-hero-actions .button {
+    flex-shrink: 0;
+  }
+  .fund-proof-card,
+  .fund-sizing-bridge {
+    padding: 0.625rem 0.75rem;
+  }
+  .fund-diff small {
+    font-size: 0.8rem;
+  }
+  .fund-bridge-choice strong {
+    font-size: 1.075rem;
+  }
+  .fund-sizing-bridge b {
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .phone-nav-price,
+  .phone-nav-menu summary {
+    padding-inline: 0.2rem;
   }
 }

@@ -63,13 +63,17 @@ export function CompanyIdentityHeader({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link
           className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-          href={fromPortfolio ? "/portfolio#portfolio-holdings" : "/universe"}
+          href={
+            fromPortfolio
+              ? "/portfolio/overview#portfolio-holdings"
+              : "/portfolio/universe"
+          }
         >
           {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
         </Link>
         {fromPortfolio && !compact && (
           <Link
-            href="/portfolio#portfolio-allocation"
+            href="/portfolio/overview#portfolio-allocation"
             className="ml-auto font-medium text-primary hover:underline"
           >
             Review allocation →

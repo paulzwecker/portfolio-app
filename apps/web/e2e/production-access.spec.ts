@@ -20,6 +20,12 @@ test("the public landing page and its assets open without credentials", async ({
   expect(page.status).toBe(200);
   expect(page.headers.get("content-type")).toContain("text/html");
   expect(await page.text()).toContain('href="/portfolio"');
+  const portfolio = await fetch(new URL("/portfolio", baseURL));
+  expect(portfolio.status).toBe(200);
+  expect(await portfolio.text()).toContain('href="/portfolio/overview"');
+  const stud = await fetch(new URL("/stud-finder", baseURL));
+  expect(stud.status).toBe(200);
+  expect(await stud.text()).toContain("StudFinder");
   const files = readdirSync(new URL("../public/landing/", import.meta.url));
   for (const asset of files) {
     const response = await fetch(new URL(`/landing/${asset}`, baseURL), {
@@ -38,7 +44,10 @@ test("production access rejects absent and incorrect credentials on pages and pr
   baseURL,
 }) => {
   for (const pathname of [
-    "/portfolio",
+    "/portfolio/overview",
+    "/portfolio/research",
+    "/portfolio?portfolio=selected",
+    "/stud-finder/feature",
     "/?portfolio=selected",
     "/landing/unlisted.json",
     "/api/health",
@@ -51,7 +60,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
   }
   expect(
     (
-      await fetch(new URL("/portfolio", baseURL), {
+      await fetch(new URL("/portfolio/overview", baseURL), {
         headers: { authorization: "Basic aW52YWxpZDppbnZhbGlk" },
       })
     ).status,
@@ -61,7 +70,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
 test("production access forwards authenticated read-only sensitivity through verified HTTPS", async ({
   request,
 }) => {
-  expect((await request.get("/portfolio")).status()).toBe(200);
+  expect((await request.get("/portfolio/overview")).status()).toBe(200);
   const endpoint = `/api/research/financial-models/${modelId}/sensitivity`;
   const response = await request.get(
     `${endpoint}?base_revision_id=${revisionId}&password=discarded`,

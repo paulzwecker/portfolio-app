@@ -66,7 +66,7 @@ test("Dashboard refreshes portfolio data after one prices and FX request", async
     });
   });
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const refresh = page.getByRole("button", { name: "Refresh prices & FX" });
   await expect(refresh).toBeEnabled();
   await refresh.click();
@@ -170,7 +170,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
     }),
   );
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(
     page.getByRole("heading", { name: "Portfolio at a glance" }),
   ).toBeVisible();
@@ -298,7 +298,7 @@ test("Portfolio presents 22 exact positions, cash and missing states on desktop 
   await expect(
     sections.getByRole("link", { name: "Performance", exact: true }),
   ).toHaveCount(0);
-  await page.goto("/portfolio#portfolio-performance");
+  await page.goto("/portfolio/overview#portfolio-performance");
   await expect(chart).toBeInViewport();
   await chart.getByRole("button", { name: "Gain / loss", exact: true }).click();
   const slider = page.getByRole("slider", {
@@ -475,8 +475,8 @@ test("The combined Overview distinguishes dated estimates from account history",
         },
       }),
   );
-  await page.goto("/portfolio");
-  await expect(page).toHaveURL((url) => url.pathname === "/portfolio");
+  await page.goto("/portfolio/overview");
+  await expect(page).toHaveURL((url) => url.pathname === "/portfolio/overview");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   await expect(chart).toHaveCount(1);
   await chart.getByText("Other performance views", { exact: true }).click();
@@ -582,7 +582,7 @@ test("Securities history identifies transaction coverage and can open the prior 
       });
     },
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   await expect(
     chart.getByText("From recorded transactions · 1 open · 1 exited"),
@@ -676,7 +676,7 @@ test("period KPIs and all five portfolio charts compare the same account and SPY
     `**/api/research/portfolios/${portfolioId}/gain-history`,
     (r) => r.fulfill({ json: { ...performance, period_kpis } }),
   );
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const chart = page.getByRole("figure", { name: "Portfolio performance" });
   const indicators = chart.getByLabel("Performance indicators", {
     exact: true,

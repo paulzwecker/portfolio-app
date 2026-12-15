@@ -1,6 +1,42 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
+test("the app hub opens both landing pages without mounting Portfolio navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Search companies and listings" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "StudFinder", exact: true }).click();
+  await expect(page).toHaveURL(/\/stud-finder$/);
+  await expect(page.getByRole("heading", { name: "StudFinder" })).toBeVisible();
+  await page.goto("/stud-finder/feature");
+  await expect(page).toHaveURL(/\/stud-finder\/feature$/);
+  await expect(page.getByText("Features · Coming soon")).toBeVisible();
+  await page.getByRole("link", { name: "All apps" }).click();
+  await page
+    .getByRole("link", { name: "Portfolio Research", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(
+    page.getByRole("link", { name: "Open workspace" }).first(),
+  ).toHaveAttribute("href", "/portfolio/overview");
+});
+
+test("old bookmarks keep their workspace section and research view", async ({
+  page,
+}) => {
+  await page.route("**/api/research/**", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/portfolio#portfolio-holdings");
+  await expect(page).toHaveURL(/\/portfolio\/overview#portfolio-holdings$/);
+  await page.goto("/research?view=tasks");
+  await expect(page).toHaveURL(/\/portfolio\/research\?view=tasks$/);
+});
+
 test("fund managers can inspect the reviewed model and triage portfolio coverage", async ({
   page,
   isMobile,
@@ -11,7 +47,7 @@ test("fund managers can inspect the reviewed model and triage portfolio coverage
       apiRequests.push(request.url());
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/portfolio");
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
     isMobile
       ? "Does your buy price still hold?"
@@ -110,7 +146,7 @@ test("the Booking research record connects filing evidence to mandate-specific s
   isMobile,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/portfolio");
   if (isMobile) await page.locator(".fund-evidence-fold > summary").click();
   await page
     .getByRole("link", { name: "Replay the Booking review", exact: true })
@@ -174,7 +210,7 @@ test("the historical case attributes a documented exit and separates the mandate
   page,
   isMobile,
 }) => {
-  await page.goto("/#netflix-history");
+  await page.goto("/portfolio#netflix-history");
   const history = page.locator("#netflix-history");
   if (isMobile) await expect(history).toHaveJSProperty("open", true);
   else await history.locator("summary").first().click();
@@ -204,7 +240,7 @@ test("one-holding review produces a private, downloadable brief", async ({
   isMobile,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/portfolio");
   if (isMobile) await page.locator(".phone-nav-menu > summary").click();
   await page
     .getByRole("link", { name: "Discuss a pilot", exact: true })
@@ -266,7 +302,10 @@ test("one-holding review produces a private, downloadable brief", async ({
   await expect(pilot.getByText("0 bps", { exact: true })).toBeVisible();
   expect(outgoing).toEqual([]);
   const inbox = pilot.getByRole("link", { name: "Open the earnings inbox" });
-  await expect(inbox).toHaveAttribute("href", "/research?view=earnings");
+  await expect(inbox).toHaveAttribute(
+    "href",
+    "/portfolio/research?view=earnings",
+  );
   await inbox.click();
   await expect(page).toHaveURL(/\/research\?view=earnings$/);
 });
@@ -275,7 +314,7 @@ test("ASML distinguishes its original scenario, updated outlook and later actual
   page,
   isMobile,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   if (isMobile) await pilot.locator("#trial-more").click();
   await pilot.getByRole("button", { name: /ASML.*Load brief/ }).click();
@@ -315,7 +354,7 @@ test("Microsoft's revised brief connects the filing to the entry limit and pilot
   page,
   isMobile,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   if (isMobile) await pilot.locator("#trial-more").click();
   await pilot.getByRole("button", { name: /Microsoft.*Load brief/ }).click();
@@ -360,7 +399,7 @@ test("a visitor can look up an issuer, compare one figure and recognize unavaila
   page,
   isMobile,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   const openLookup = page.getByRole("link", { name: "Check a ticker" });
   await openLookup.click();
@@ -431,7 +470,7 @@ test("a visitor can look up an issuer, compare one figure and recognize unavaila
 test("a chosen MercadoLibre forecast flows into the source-backed sensitivity and pilot", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   await pilot.getByLabel("Company or ticker").fill("MELI");
   await pilot.getByRole("button", { name: "Find filing" }).click();
@@ -473,7 +512,7 @@ test("a chosen MercadoLibre forecast flows into the source-backed sensitivity an
 test("forecast-first mode conceals the source figure and sensitivity until comparison", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   await pilot.getByLabel("Hide the reported figure until I compare").check();
   await pilot.getByLabel("Company or ticker").fill("MELI");
@@ -504,7 +543,7 @@ test("the pilot invitation and next-review calendar stay under the visitor's con
     if (request.method() !== "GET" || request.url().includes("QA-MANDATE"))
       submitted.push(request.url());
   });
-  await page.goto("/");
+  await page.goto("/portfolio");
   const pilot = page.locator("#one-holding");
   await pilot.locator("#pilot-request-options > summary").click();
   await pilot.locator("#pilot-ticker").fill("ASML");
@@ -591,7 +630,7 @@ test("a one-holding pilot preserves its baseline and exports the buyer's measure
       unexpectedRequests.push(request.url());
     }
   });
-  await page.goto("/");
+  await page.goto("/portfolio");
   if (isMobile) await page.locator("#trial-more").click();
   await page.getByRole("button", { name: /ASML.*Load brief/ }).click();
   const scorecard = page.locator("#pilot-scorecard");
@@ -682,7 +721,7 @@ test("the scorecard remains downloadable when local storage is unavailable", asy
       write.call(this, key, value);
     };
   });
-  await page.goto("/");
+  await page.goto("/portfolio");
   const scorecard = page.locator("#pilot-scorecard");
   await scorecard.locator("summary").click();
   await scorecard.locator("#score-holding").fill("ASML");
@@ -710,7 +749,7 @@ test("the scorecard remains downloadable when local storage is unavailable", asy
 test("the public filing replay links the native results to both executable entry limits", async ({
   page,
 }) => {
-  await page.goto("/#msft-replay");
+  await page.goto("/portfolio#msft-replay");
   const demo = page.locator("#msft-replay");
   const data = await page.request.get("/landing/microsoft-model-replay.json");
   expect(data.ok()).toBe(true);
@@ -765,7 +804,7 @@ test("visitors can inspect the real product screens", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/");
+  await page.goto("/portfolio");
   if (isMobile) await page.locator(".phone-nav-menu > summary").click();
   await page
     .getByRole("link", { name: "Product screens", exact: true })
@@ -856,7 +895,7 @@ test("landing respects workspace appearance and reduced motion", async ({
   await page.addInitScript(() =>
     localStorage.setItem("personal-universe-theme", "dark"),
   );
-  await page.goto("/");
+  await page.goto("/portfolio");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page
     .getByRole("combobox", { name: "Appearance" })
@@ -879,7 +918,7 @@ test.describe("phone landing page", () => {
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await page.goto("/portfolio");
     const hero = page.locator("#product-tour");
     const decisions = hero.locator(".fund-sizing-bridge");
     const evidence = hero.locator(".fund-evidence-fold");
@@ -945,7 +984,7 @@ test.describe("phone landing page", () => {
   test("a ticker tap opens a sourced filing and a sample forecast without typing", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/portfolio");
     await page.getByRole("link", { name: "Check a ticker" }).tap();
     await expect(page.locator("#phone-lookup-title")).toBeFocused();
     const lookup = page.locator("#issuer-lookup");
@@ -1013,7 +1052,7 @@ test.describe("without JavaScript", () => {
     page,
     isMobile,
   }) => {
-    await page.goto("/#pricing");
+    await page.goto("/portfolio#pricing");
     const pricing = page.locator("#pricing");
     await expect(
       pricing.getByRole("heading", { name: "Founding prices" }),
@@ -1098,7 +1137,7 @@ test.describe("without JavaScript", () => {
     page,
     isMobile,
   }) => {
-    await page.goto(isMobile ? "/#asml-rule-replay" : "/");
+    await page.goto(isMobile ? "/portfolio#asml-rule-replay" : "/portfolio");
     const quarterly = page.locator("#asml-rule-replay");
     await quarterly.locator("summary").click();
     await expect(quarterly.getByRole("table").getByRole("row")).toHaveCount(5);
@@ -1111,7 +1150,7 @@ test.describe("without JavaScript", () => {
       await hero.locator(".fund-evidence-fold > summary").click();
       await hero.locator("label:has(#fund-evidence)").click();
       await expect(hero.getByRole("table").getByRole("link")).toHaveCount(2);
-      await page.goto("/#booking-plan");
+      await page.goto("/portfolio#booking-plan");
       await expect(page.locator("#booking-sensitivity")).toHaveJSProperty(
         "open",
         true,
@@ -1207,7 +1246,7 @@ test("company finder resolves canonical companies and preserves company context"
     route.fulfill({ status: 404, json: { detail: "Not found" } }),
   );
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   const search = page.getByRole("combobox", {
     name: "Search companies and listings",
   });
@@ -1250,7 +1289,7 @@ test("the legacy Decisions route leads to Portfolio Allocation", async ({
     route.fulfill({ json: [] }),
   );
   await page.goto("/decisions");
-  await expect(page).toHaveURL(/\/portfolio#portfolio-allocation$/);
+  await expect(page).toHaveURL(/\/portfolio\/overview#portfolio-allocation$/);
   await expect(
     page.getByRole("heading", { name: "Portfolio", exact: true, level: 1 }),
   ).toBeVisible();
@@ -1269,9 +1308,9 @@ test("mobile navigation has direct destinations and an accessible full menu", as
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/overview");
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
-  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(page).toHaveURL(/\/portfolio\/overview$/);
   const quick = page.getByRole("navigation", { name: "Quick navigation" });
   await expect(quick.getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(quick.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
@@ -1287,7 +1326,7 @@ test("mobile navigation has direct destinations and an accessible full menu", as
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Portfolio", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(page).toHaveURL(/\/portfolio\/overview$/);
   await expect(page.getByRole("button", { name: "Menu" })).toHaveAttribute(
     "aria-expanded",
     "false",
