@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { MarkdownDocument } from "@/components/editor/markdown-document";
-import { isMandate, strategyMarkdown } from "./strategy";
+import { applyEdits, isMandate, strategyMarkdown } from "./strategy";
 
 const revision = {
   portfolio_id: "p",
@@ -68,4 +68,13 @@ it("renders tables and safe links without active HTML, remote images or script U
   expect(html).toContain("<table>");
   expect(html).toContain('href="https://example.org"');
   expect(html).not.toMatch(/<img|<script|javascript:/i);
+});
+it("applies independent exact excerpts once against the original text", () => {
+  const edit = (before: string, after: string) => ({ before, after });
+  expect(applyEdits("abc", [edit("a", "b"), edit("b", "d")])).toBe("bdc");
+  expect(applyEdits("", [edit("", "first draft")])).toBe("first draft");
+  expect(applyEdits("abc", [edit("ab", "b"), edit("bc", "c")])).toBeNull();
+  expect(applyEdits("aaa", [edit("aa", "a")])).toBeNull();
+  expect(applyEdits("abc", [edit("", "prefix")])).toBeNull();
+  expect(applyEdits("abc", [edit("a", "d".repeat(24000))])).toBeNull();
 });

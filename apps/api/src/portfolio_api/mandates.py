@@ -21,13 +21,20 @@ def current(
     return s.MandateRevision.model_validate(row) if row else None
 
 
-def history(db: Session, portfolio_id: UUID) -> s.MandateHistory:
+def history(db: Session, portfolio_id: UUID, *, agent_available: bool = False) -> s.MandateHistory:
     portfolio(db, portfolio_id)
     rows = db.scalars(
         select(Mandate).where(Mandate.portfolio_id == portfolio_id).order_by(Mandate.version.desc())
-    )
+    ).all()
     return s.MandateHistory(
-        portfolio_id=portfolio_id, revisions=[s.MandateRevision.model_validate(r) for r in rows]
+        agent_available=agent_available,
+        agent_edits={
+            r.version: [s.StrategyEdit.model_validate(e) for e in edits]
+            for r in rows
+            if isinstance(edits := r.rules.get("_agent_edits"), list)
+        },
+        portfolio_id=portfolio_id,
+        revisions=[s.MandateRevision.model_validate(r) for r in rows],
     )
 
 
@@ -40,12 +47,15 @@ def publish(
         raise DomainError("Investment strategy changed. Reload before saving.", 409)
     if latest and value.rules == latest.rules:
         raise DomainError("Change at least one investment rule.", 422)
+    stored = value.rules.model_dump(mode="json")
+    if value.agent_edits:
+        stored["_agent_edits"] = [e.model_dump(mode="json") for e in value.agent_edits]
     db.add(
         Mandate(
             portfolio_id=portfolio_id,
             version=value.base_version + 1,
             reviewer_id=reviewer_id,
-            rules=value.rules.model_dump(mode="json"),
+            rules=stored,
             reason=value.reason,
         )
     )

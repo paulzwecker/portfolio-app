@@ -1,4 +1,4 @@
-import { isStrategyHistory } from "@/lib/strategy";
+import { isStrategyHistory, validStrategyReply } from "@/lib/strategy";
 import { assumptionPath, calendarPath, validHubRead } from "@/lib/research-hub";
 import { isOperationsCoverage } from "@/lib/domain-contracts";
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
@@ -325,6 +325,10 @@ const sensitivity = new RegExp(
 );
 const releasePublish = new RegExp(
   `^portfolios/${id}/earnings-inbox/drafts/${id}/publish$`,
+);
+const discussionPath = new RegExp(
+  `^portfolios/${expectationUuid}/strategy/discuss$`,
+  "i",
 );
 const strategyPath = new RegExp(
   `^portfolios/${expectationUuid}/strategy$`,
@@ -973,6 +977,7 @@ async function proxy(request: Request, path: string[]) {
         assumptionPath.test(joined) ||
         calendarPath.test(joined))
     ) &&
+    !(request.method === "POST" && discussionPath.test(joined)) &&
     !strategyPath.test(joined) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
@@ -1517,22 +1522,23 @@ async function proxy(request: Request, path: string[]) {
       if (
         !ledgerBodyPath.test(joined) &&
         (body?.length ?? 0) >
-          (earningsBatchPath.test(joined) ||
-          capturePath.test(joined) ||
-          decisionPath.test(joined) ||
-          joined.includes("financial-models") ||
-          joined === "research-revisions" ||
-          joined === "investment-thesis-revisions" ||
-          joined.includes("candidate-pipeline") ||
-          joined.startsWith("research-queue/")
-            ? 500_000
-            : holdingSnapshotsPath.test(joined) ||
-                holdingConfirmationPath.test(joined) ||
-                strategyPath.test(joined)
-              ? 128_000
-              : workspacePath.test(joined)
-                ? 16000
-                : 5_000)
+          (strategyPath.test(joined) || discussionPath.test(joined)
+            ? 800_000
+            : earningsBatchPath.test(joined) ||
+                capturePath.test(joined) ||
+                decisionPath.test(joined) ||
+                joined.includes("financial-models") ||
+                joined === "research-revisions" ||
+                joined === "investment-thesis-revisions" ||
+                joined.includes("candidate-pipeline") ||
+                joined.startsWith("research-queue/")
+              ? 500_000
+              : holdingSnapshotsPath.test(joined) ||
+                  holdingConfirmationPath.test(joined)
+                ? 128_000
+                : workspacePath.test(joined)
+                  ? 16000
+                  : 5_000)
       )
         return Response.json(
           { detail: "Request is too large" },
@@ -1617,6 +1623,7 @@ async function proxy(request: Request, path: string[]) {
       decisionPath.test(joined) ||
       (request.method === "POST" && capturePath.test(joined)) ||
       strategyPath.test(joined) ||
+      discussionPath.test(joined) ||
       workspacePath.test(joined) ||
       draftList.test(joined) ||
       releaseCheck.test(joined) ||
@@ -1685,7 +1692,8 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        workspacePath.test(joined) ||
+        discussionPath.test(joined) ||
+          workspacePath.test(joined) ||
           releaseCheck.test(joined) ||
           (investorAgentPath.test(joined) && request.method === "POST")
           ? 90000
@@ -1728,7 +1736,7 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     if (!response.ok) {
-      if (strategyPath.test(joined)) {
+      if (strategyPath.test(joined) || discussionPath.test(joined)) {
         const status = [401, 403, 404, 409, 422].includes(response.status)
           ? response.status
           : 503;
@@ -2001,7 +2009,9 @@ async function proxy(request: Request, path: string[]) {
               typeof submitted.question === "string" &&
               data.question === submitted.question.trim())
       : request.method === "POST"
-        ? validWrite(joined, data)
+        ? discussionPath.test(joined)
+          ? validStrategyReply(data, joined.split("/")[1], submitted)
+          : validWrite(joined, data)
         : validRead(joined, data, url.searchParams);
     if (
       !valid ||

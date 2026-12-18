@@ -2863,6 +2863,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/portfolios/{portfolio_id}/strategy/discuss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discuss Strategy */
+        post: operations["discuss_strategy_v1_portfolios__portfolio_id__strategy_discuss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios/{portfolio_id}/target-revisions": {
         parameters: {
             query?: never;
@@ -6912,6 +6929,13 @@ export interface components {
              * @enum {string}
              */
             window: "12M" | "6M" | "3M";
+        };
+        /** Exchange */
+        Exchange: {
+            /** Question */
+            question: string;
+            /** Reply */
+            reply: string;
         };
         /** ExecutionAgentChoice */
         ExecutionAgentChoice: {
@@ -12637,6 +12661,8 @@ export interface components {
         };
         /** MandateCreate */
         MandateCreate: {
+            /** Agent Edits */
+            agent_edits?: components["schemas"]["StrategyEdit"][];
             /** Base Version */
             base_version: number;
             /** Reason */
@@ -12668,6 +12694,15 @@ export interface components {
         };
         /** MandateHistory */
         MandateHistory: {
+            /**
+             * Agent Available
+             * @default false
+             */
+            agent_available: boolean;
+            /** Agent Edits */
+            agent_edits?: {
+                [key: string]: components["schemas"]["StrategyEdit"][];
+            };
             /**
              * Portfolio Id
              * Format: uuid
@@ -18359,6 +18394,55 @@ export interface components {
             profile: "P-AMD" | "P-SPGI" | "P-MELI" | "W-TSM" | "P-MORN";
             /** Source Currency Per Usd */
             source_currency_per_usd: string;
+        };
+        /** StrategyEdit */
+        StrategyEdit: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+        };
+        /** StrategyQuestion */
+        StrategyQuestion: {
+            /** Annual Return Pct */
+            annual_return_pct?: number | string | null;
+            /** Base Version */
+            base_version: number;
+            /** Conversation */
+            conversation?: components["schemas"]["Exchange"][];
+            /** Draft Version */
+            draft_version: number;
+            /** Horizon Years */
+            horizon_years?: number | null;
+            /** Markdown */
+            markdown: string;
+            /** Max Position Pct */
+            max_position_pct?: number | string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ask" | "suggest";
+            /** Pending */
+            pending?: components["schemas"]["StrategyEdit"][];
+            /** Question */
+            question: string;
+        };
+        /** StrategyResponse */
+        StrategyResponse: {
+            /** Base Version */
+            base_version: number;
+            /** Draft Version */
+            draft_version: number;
+            /** Edits */
+            edits: components["schemas"]["StrategyEdit"][];
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+            /** Reply */
+            reply: string;
         };
         /** TargetCreate */
         TargetCreate: {
@@ -25179,6 +25263,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MandateHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discuss_strategy_v1_portfolios__portfolio_id__strategy_discuss_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyResponse"];
                 };
             };
             /** @description Validation Error */

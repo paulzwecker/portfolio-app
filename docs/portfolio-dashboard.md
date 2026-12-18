@@ -161,6 +161,39 @@ from the published view. Drafts are scoped to this portfolio in this browser
 tab and can be resumed after reload while session storage is available.
 Use **Discard draft** to remove a draft. Publishing requires a reason.
 
+### Working with the strategy agent
+
+Use **Discussion** beside the document, or switch between **Document**,
+**Discussion** and **Versions** on mobile. **Ask** only discusses the text.
+**Suggest edits** shows exact changes before you select and apply them.
+A follow-up can refer to pending suggestions. A new set replaces pending
+suggestions. Editing the text or parameters invalidates earlier suggestions.
+Only the reviewer can change parameters or publish the strategy.
+
+The tab keeps up to 20 draft snapshots and 20 exchanges per portfolio.
+Typing creates a checkpoint after a pause. Applying edits creates an agent
+checkpoint. Restoring text and parameters adds a checkpoint and leaves
+the publication reason alone. Publish or discard clears this working history.
+Publication includes accepted before and after excerpts, even for later
+revisions or reversals. The version picker shows these separately from the
+net text changes since the previous publication. Discussion messages and
+rejected suggestions are excluded from published history.
+
+The reviewer-only POST to `/v1/portfolios/{portfolio_id}/strategy/discuss`
+sends the question, current Markdown and parameters, pending suggestions
+and up to eight recent exchanges to the configured earnings agent provider.
+There is no background request. The API checks the published base before
+and after the call. The browser checks the draft version and exact excerpts.
+When the agent is unavailable the document and local versions still work.
+
+Accepted edits are reviewer-supplied annotations. The server does not attest to authorship.
+The API stores them under `_agent_edits` in the revision JSON, removes them
+from mandate rules in all responses and exposes them separately by version
+in reviewer history. Once annotated revisions exist, keep a compatible
+API reader for rollback. No database migration or historical backfill is required.
+
+### Published versions
+
 New revisions store `rules.markdown`, `horizon_years`, `annual_return_pct`
 and optional `max_position_pct` in the existing rules JSON. Older versions
 retain their seven fields and the original contextual views. Editing one

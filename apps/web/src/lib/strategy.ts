@@ -87,6 +87,13 @@ export function isStrategyHistory(v: unknown): v is StrategyHistory {
   if (
     !record(v) ||
     typeof v.portfolio_id !== "string" ||
+    (v.agent_available !== undefined &&
+      typeof v.agent_available !== "boolean") ||
+    (v.agent_edits !== undefined &&
+      (!record(v.agent_edits) ||
+        !Object.values(v.agent_edits).every(
+          (edits) => Array.isArray(edits) && edits.every(validEdit),
+        ))) ||
     !Array.isArray(v.revisions)
   )
     return false;
@@ -95,5 +102,62 @@ export function isStrategyHistory(v: unknown): v is StrategyHistory {
       isMandate(r) &&
       r.portfolio_id === v.portfolio_id &&
       r.version === rows.length - i,
+  );
+}
+
+export type StrategyEdit = components["schemas"]["StrategyEdit"];
+export type StrategyQuestion = components["schemas"]["StrategyQuestion"];
+export type StrategyResponse = components["schemas"]["StrategyResponse"];
+
+function validEdit(e: unknown): e is StrategyEdit {
+  return (
+    record(e) &&
+    typeof e.before === "string" &&
+    typeof e.after === "string" &&
+    e.before !== e.after &&
+    e.before.length <= maxStrategyLength &&
+    e.after.length <= maxStrategyLength
+  );
+}
+
+// Resolve every excerpt against the same source, never the output of a previous edit.
+export function applyEdits(source: string, edits: StrategyEdit[]) {
+  let cursor = 0;
+  let output = "";
+  for (const { before, after } of edits) {
+    const start = source.indexOf(before);
+    if (
+      start < cursor ||
+      (!before && (source !== "" || edits.length !== 1)) ||
+      start !== source.lastIndexOf(before)
+    )
+      return null;
+    output += source.slice(cursor, start) + after;
+    cursor = start + before.length;
+  }
+  output += source.slice(cursor);
+  return output.length > maxStrategyLength ? null : output;
+}
+
+export function validStrategyReply(
+  data: unknown,
+  portfolio: string,
+  request: unknown,
+): data is StrategyResponse {
+  return (
+    record(data) &&
+    record(request) &&
+    data.portfolio_id === portfolio &&
+    data.base_version === request.base_version &&
+    data.draft_version === request.draft_version &&
+    typeof request.markdown === "string" &&
+    typeof data.reply === "string" &&
+    !!data.reply.trim() &&
+    data.reply.length <= 3000 &&
+    Array.isArray(data.edits) &&
+    data.edits.length <= 8 &&
+    data.edits.every(validEdit) &&
+    (request.mode === "suggest" || data.edits.length === 0) &&
+    applyEdits(request.markdown, data.edits) !== null
   );
 }
