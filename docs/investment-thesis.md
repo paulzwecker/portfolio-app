@@ -147,6 +147,9 @@ In **Assessment review**, edit the rationale, counterargument, falsifier,
 next check and any applicable strategy explanation before recording an
 unchanged assessment or creating a proposal. Decision notes and model
 conditions return to the original form for separate confirmation.
+The same applies to score assessments, earnings comparisons, queue reviews,
+candidate research and lifecycle notes. Only prose returns to those forms.
+Scores, dispositions, lifecycle transitions and decisions remain manual.
 
 The document, discussion and versions share the strategy editor. On mobile,
 switch views using the three buttons. Draft history and applied changes

@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkdownDocument } from "@/components/editor/markdown-document";
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { useState, type ReactNode } from "react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { DataFreshnessIndicator } from "@/components/app/data-freshness-indicator";
@@ -154,9 +156,7 @@ export function CompanyDetailsAction({
                           {event.previous_state ?? "Unassigned"} →{" "}
                           {event.new_state}
                         </p>
-                        <p className="mt-1 break-words text-sm">
-                          {event.reason}
-                        </p>
+                        <MarkdownDocument value={event.reason} />
                         <p className="mt-2 text-xs text-muted-foreground">
                           Effective {date(event.effective_at)} · Recorded{" "}
                           {date(event.recorded_at)} · {event.actor}
@@ -320,6 +320,25 @@ function LifecycleEditor({
           className="mt-2 block w-full rounded-md border bg-card p-2 text-sm"
         />
       </label>
+      <DecisionEditor
+        company={detail.company.id}
+        scope={JSON.stringify([
+          "lifecycle",
+          detail.company.lifecycle_event_id,
+          state,
+        ])}
+        context={
+          "Lifecycle transition from " +
+          (detail.company.lifecycle ?? "unassigned") +
+          " to " +
+          state
+        }
+        note={reason}
+        limit={1000}
+        disabled={busy}
+        apply={setReason}
+      />
+
       {error && (
         <div role="alert" className="space-y-2 text-xs text-destructive">
           <p>{error}</p>

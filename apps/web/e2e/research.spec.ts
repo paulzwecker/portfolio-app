@@ -1306,6 +1306,7 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(
     details.getByText("No holding observed; data may be incomplete."),
   ).toBeVisible();
+  await expect(details.getByText("Unassigned", { exact: true })).toBeVisible();
   await details.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await expect(
@@ -1318,7 +1319,6 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(
     page.getByText("No legacy model tab is mapped to this company."),
   ).toBeVisible();
-  await expect(page.getByText("Lifecycle unassigned")).toBeVisible();
   await page.getByRole("tab", { name: "Prices & history" }).click();
   await page
     .getByRole("navigation", { name: "Historical analysis" })
@@ -1343,6 +1343,19 @@ test("model outputs keep missing values visible across responsive universe and c
     name: "Record a new assessment",
   });
   await expect(scoreEditor.getByLabel("Score dimension")).toBeVisible();
+  await scoreEditor.getByRole("button", { name: "Edit & discuss" }).click();
+  const assessmentText = page.getByRole("dialog", { name: "Decision note" });
+  await assessmentText
+    .getByRole("button", { name: "Markdown", exact: true })
+    .click();
+  await assessmentText
+    .getByLabel("Review rationale Markdown")
+    .fill("Assess **pricing power**.");
+  await assessmentText.getByRole("button", { name: "Review draft" }).click();
+  await assessmentText.getByRole("button", { name: "Apply to form" }).click();
+  await expect(scoreEditor.getByLabel("Rationale")).toHaveValue(
+    "Assess **pricing power**.",
+  );
   await scoreEditor.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await openModelSection(page, "Assumptions");

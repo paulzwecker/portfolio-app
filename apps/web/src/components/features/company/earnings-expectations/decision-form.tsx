@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkdownDocument } from "@/components/editor/markdown-document";
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -98,9 +100,7 @@ export function DecisionRecord({
           Source
         </a>
       </p>
-      <p className="whitespace-pre-line break-words text-sm">
-        {receipt.rationale}
-      </p>
+      <MarkdownDocument value={receipt.rationale} />
       {receipt.replacement && captured && (
         <p className="text-sm">
           Proposed {readable(captured.field)} ·{" "}
@@ -327,6 +327,27 @@ export function DecisionForm({
                 onChange={(e) => setRationale(e.target.value)}
               />
             </label>
+            <DecisionEditor
+              company={scope.companyId}
+              scope={JSON.stringify([
+                "expectation",
+                capture.id,
+                row.comparison_digest,
+                previous?.id,
+                outcome,
+              ])}
+              context={JSON.stringify({
+                outcome,
+                trigger,
+                missing,
+                prior: previous?.rationale,
+              })}
+              note={rationale}
+              limit={4000}
+              disabled={busy}
+              apply={setRationale}
+            />
+
             {outcome === "WAIT" && (
               <label className="block text-xs">
                 Evidence needed
