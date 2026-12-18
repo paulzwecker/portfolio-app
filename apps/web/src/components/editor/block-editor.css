@@ -1,0 +1,30 @@
+.document-blocks .bn-root[data-color-scheme] {
+  --bn-background-color-editor: var(--card);
+  --bn-text-color-primary: var(--foreground);
+  --bn-text-color-muted: var(--muted-foreground);
+  --bn-background-color-menu: var(--popover);
+  --bn-text-color-menu: var(--popover-foreground);
+  --bn-background-color-hovered: var(--accent);
+  --bn-text-color-hovered: var(--accent-foreground);
+  --bn-border-color: var(--border);
+  --bn-font-family-default: inherit;
+}
+.document-blocks .bn-editor {
+  --bn-editor-background: var(--card);
+  --bn-editor-color: var(--foreground);
+  --bn-editor-font-family: inherit;
+  min-height: 16rem;
+  padding: 1.25rem 1rem 2rem 3.5rem;
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.document-blocks .bn-block-content[data-content-type="heading"] {
+  --level: 1.2rem;
+  margin-top: 0.25em;
+}
+@media (max-width: 640px) {
+  .document-blocks .bn-editor {
+    padding: 0.5rem 0.75rem 1.5rem;
+  }
+}

@@ -1527,9 +1527,10 @@ async function proxy(request: Request, path: string[]) {
           joined.startsWith("research-queue/")
             ? 500_000
             : holdingSnapshotsPath.test(joined) ||
-                holdingConfirmationPath.test(joined)
+                holdingConfirmationPath.test(joined) ||
+                strategyPath.test(joined)
               ? 128_000
-              : workspacePath.test(joined) || strategyPath.test(joined)
+              : workspacePath.test(joined)
                 ? 16000
                 : 5_000)
       )

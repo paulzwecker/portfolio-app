@@ -14,6 +14,49 @@ export const ruleLabels = {
 export type Rule = keyof typeof ruleLabels;
 export const ruleNames = Object.keys(ruleLabels) as Rule[];
 
+export const maxStrategyLength = 24_000;
+
+export function strategyMarkdown(rules: Mandate["rules"]) {
+  if ("markdown" in rules) return rules.markdown;
+  // Old fields contain plain text, including punctuation that may look like markup.
+  return ruleNames
+    .map(
+      (k) =>
+        "## " +
+        ruleLabels[k] +
+        "\n\n" +
+        rules[k]
+          .replace(/[\\`*_[\]<>|~]/g, "\\$&")
+          .replace(
+            /^(\s*)([-+#=]|\d+[.)])/gm,
+            (_, space, marker: string) =>
+              space + marker.slice(0, -1) + "\\" + marker.slice(-1),
+          )
+          .replace(/\r?\n/g, "  \n"),
+    )
+    .join("\n\n");
+}
+
+function validProse(r: Record<string, unknown>) {
+  if (!("markdown" in r))
+    return (
+      !("max_position_pct" in r) &&
+      ruleNames.every((k) => typeof r[k] === "string" && !!r[k].trim())
+    );
+  const cap = r.max_position_pct;
+  return (
+    !ruleNames.some((k) => k in r) &&
+    typeof r.markdown === "string" &&
+    !!r.markdown.trim() &&
+    r.markdown.length <= maxStrategyLength &&
+    (cap == null ||
+      (typeof cap === "string" &&
+        /^\d+(\.\d+)?$/.test(cap) &&
+        Number(cap) > 0 &&
+        Number(cap) <= 100))
+  );
+}
+
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -36,7 +79,7 @@ export function isMandate(v: unknown): v is Mandate {
     typeof r.annual_return_pct === "string" &&
     /^\d+(\.\d+)?$/.test(r.annual_return_pct) &&
     Number(r.annual_return_pct) <= 100 &&
-    ruleNames.every((k) => typeof r[k] === "string" && !!r[k].trim())
+    validProse(r)
   );
 }
 

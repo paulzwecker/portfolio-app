@@ -12641,7 +12641,30 @@ export interface components {
             base_version: number;
             /** Reason */
             reason: string;
-            rules: components["schemas"]["MandateRules-Input"];
+            /** Rules */
+            rules: components["schemas"]["MandateRules-Input"] | components["schemas"]["MandateDocument-Input"];
+        };
+        /** MandateDocument */
+        "MandateDocument-Input": {
+            /** Annual Return Pct */
+            annual_return_pct: number | string;
+            /** Horizon Years */
+            horizon_years: number;
+            /** Markdown */
+            markdown: string;
+            /** Max Position Pct */
+            max_position_pct?: number | string | null;
+        };
+        /** MandateDocument */
+        "MandateDocument-Output": {
+            /** Annual Return Pct */
+            annual_return_pct: string;
+            /** Horizon Years */
+            horizon_years: number;
+            /** Markdown */
+            markdown: string;
+            /** Max Position Pct */
+            max_position_pct?: string | null;
         };
         /** MandateHistory */
         MandateHistory: {
@@ -12667,11 +12690,15 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
-            rules: components["schemas"]["MandateRules-Output"];
+            /** Rules */
+            rules: components["schemas"]["MandateRules-Output"] | components["schemas"]["MandateDocument-Output"];
             /** Version */
             version: number;
         };
-        /** MandateRules */
+        /**
+         * MandateRules
+         * @description Original seven-section mandates remain readable at their recorded version.
+         */
         "MandateRules-Input": {
             /** Annual Return Pct */
             annual_return_pct: number | string;
@@ -12692,7 +12719,10 @@ export interface components {
             /** Valuation */
             valuation: string;
         };
-        /** MandateRules */
+        /**
+         * MandateRules
+         * @description Original seven-section mandates remain readable at their recorded version.
+         */
         "MandateRules-Output": {
             /** Annual Return Pct */
             annual_return_pct: string;

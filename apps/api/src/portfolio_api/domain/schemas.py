@@ -4101,9 +4101,19 @@ ModelRevisionProposalStatus = Literal[
 RuleText = Annotated[str, Field(min_length=1, max_length=1200)]
 
 
-class MandateRules(Contract):
+class MandateParameters(Contract):
     horizon_years: int = Field(strict=True, ge=1, le=100)
     annual_return_pct: Decimal = Field(ge=0, le=100, decimal_places=2)
+
+
+class MandateDocument(MandateParameters):
+    markdown: str = Field(min_length=1, max_length=24000)
+    max_position_pct: Decimal | None = Field(default=None, gt=0, le=100, decimal_places=2)
+
+
+class MandateRules(MandateParameters):
+    """Original seven-section mandates remain readable at their recorded version."""
+
     screening: RuleText
     quality: RuleText
     durability: RuleText
@@ -4115,7 +4125,7 @@ class MandateRules(Contract):
 
 class MandateCreate(Contract):
     base_version: int = Field(strict=True, ge=0)
-    rules: MandateRules
+    rules: MandateRules | MandateDocument
     reason: str = Field(min_length=1, max_length=400)
 
 
@@ -4123,7 +4133,7 @@ class MandateRevision(Contract):
     portfolio_id: UUID
     version: int
     recorded_at: datetime
-    rules: MandateRules
+    rules: MandateRules | MandateDocument
     reason: str
 
 
