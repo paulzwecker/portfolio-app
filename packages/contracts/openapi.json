@@ -29663,7 +29663,15 @@
             "type": "string"
           },
           "rules": {
-            "$ref": "#/components/schemas/MandateRules-Input"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandateRules-Input"
+              },
+              {
+                "$ref": "#/components/schemas/MandateDocument-Input"
+              }
+            ],
+            "title": "Rules"
           }
         },
         "required": [
@@ -29672,6 +29680,102 @@
           "reason"
         ],
         "title": "MandateCreate",
+        "type": "object"
+      },
+      "MandateDocument-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Annual Return Pct"
+          },
+          "horizon_years": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Horizon Years",
+            "type": "integer"
+          },
+          "markdown": {
+            "maxLength": 24000,
+            "minLength": 1,
+            "title": "Markdown",
+            "type": "string"
+          },
+          "max_position_pct": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Position Pct"
+          }
+        },
+        "required": [
+          "horizon_years",
+          "annual_return_pct",
+          "markdown"
+        ],
+        "title": "MandateDocument",
+        "type": "object"
+      },
+      "MandateDocument-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return_pct": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+            "title": "Annual Return Pct",
+            "type": "string"
+          },
+          "horizon_years": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Horizon Years",
+            "type": "integer"
+          },
+          "markdown": {
+            "maxLength": 24000,
+            "minLength": 1,
+            "title": "Markdown",
+            "type": "string"
+          },
+          "max_position_pct": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Position Pct"
+          }
+        },
+        "required": [
+          "horizon_years",
+          "annual_return_pct",
+          "markdown"
+        ],
+        "title": "MandateDocument",
         "type": "object"
       },
       "MandateHistory": {
@@ -29715,7 +29819,15 @@
             "type": "string"
           },
           "rules": {
-            "$ref": "#/components/schemas/MandateRules-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandateRules-Output"
+              },
+              {
+                "$ref": "#/components/schemas/MandateDocument-Output"
+              }
+            ],
+            "title": "Rules"
           },
           "version": {
             "title": "Version",
@@ -29734,6 +29846,7 @@
       },
       "MandateRules-Input": {
         "additionalProperties": false,
+        "description": "Original seven-section mandates remain readable at their recorded version.",
         "properties": {
           "annual_return_pct": {
             "anyOf": [
@@ -29814,6 +29927,7 @@
       },
       "MandateRules-Output": {
         "additionalProperties": false,
+        "description": "Original seven-section mandates remain readable at their recorded version.",
         "properties": {
           "annual_return_pct": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",

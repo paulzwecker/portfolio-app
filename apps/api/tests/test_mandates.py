@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from test_earnings_release_drafts import published_booking
@@ -15,6 +15,33 @@ from portfolio_api.company_agent_context import company_agent_context
 from portfolio_api.domain import models as m
 from portfolio_api.domain.schemas import MandateCreate
 from portfolio_api.main import create_app
+
+document = {
+    "horizon_years": 10,
+    "annual_return_pct": "12.5",
+    "markdown": "## Risk\n\n- Stress FX\n- **Check debt**",
+    "max_position_pct": "7.25",
+}
+
+
+def test_mandate_document_requires_only_horizon_return_and_prose() -> None:
+    data = {k: v for k, v in document.items() if k != "max_position_pct"}
+    value = MandateCreate.model_validate(dict(base_version=0, reason="Initial", rules=data))
+    assert value.rules.model_dump(exclude_none=True, mode="json") == data
+    for changes in (
+        {"horizon_years": 0},
+        {"annual_return_pct": "-1"},
+        {"max_position_pct": "0"},
+        {"max_position_pct": "101"},
+        {"max_position_pct": "1.001"},
+        {"markdown": "  "},
+        {"markdown": "x" * 24001},
+        {"risk": "ambiguous legacy field"},
+    ):
+        with pytest.raises(ValidationError):
+            MandateCreate.model_validate(
+                dict(base_version=0, reason="Initial", rules={**data, **changes})
+            )
 
 
 @pytest.mark.integration
@@ -99,12 +126,19 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
             path,
             json=dict(
                 base_version=1,
-                rules={**rules, "risk": "Stress FX"},
+                rules=document,
                 reason="Additional currency exposure",
             ),
         )
         assert [r["version"] for r in updated.json()["revisions"]] == [2, 1]
-        assert client.get(workspace).json()["mandate"]["version"] == 2
+        assert updated.json()["revisions"][1] == first
+        active = client.get(workspace).json()["mandate"]
+        assert active["version"] == 2 and active["rules"] == document
+        assert client.post(path, json={**payload, "base_version": 1}).status_code == 409
+        with Session(postgres_engine) as db:
+            context_doc = company_agent_context(db, company_id, portfolio).mandate
+            assert context_doc is not None
+            assert context_doc.model_dump(mode="json")["rules"] == document
         detail = client.get(f"/v1/model-revision-proposals/{turn['proposal_id']}").json()
         assert detail["mandate"] == first
         assert "Strategy v1 · Check leverage first" in detail["proposal"]["rationale"]
@@ -152,7 +186,7 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
             )
             assert response.status_code == 409
             context = chat.call_args.args[2]["investment_mandate"]
-            assert context["rules"]["risk"] == "Stress FX" and context["version"] == 2
+            assert context["rules"] == document and context["version"] == 2
             assert "reason" not in context and "reviewer_id" not in context
         assert len(client.get(workspace).json()["history"]) == 2
         with Session(postgres_engine) as db:

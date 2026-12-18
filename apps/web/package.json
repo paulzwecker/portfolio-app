@@ -12,6 +12,9 @@
     "test": "vitest run --configLoader native --pool=threads"
   },
   "dependencies": {
+    "@blocknote/core": "0.58.0",
+    "@blocknote/mantine": "0.58.0",
+    "@blocknote/react": "0.58.0",
     "@next/env": "16.4.5",
     "@portfolio/contracts": "*",
     "@radix-ui/react-slot": "1.3.3",
@@ -23,6 +26,8 @@
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "3.7.0",
     "tesseract.js": "7.0.0"
   },

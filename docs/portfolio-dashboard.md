@@ -145,17 +145,32 @@ or a detail page.
 
 ## Investment strategy
 
-Open **Portfolio → Strategy** to start with a blank mandate or edit the growth
-example. The example is illustrative. Its business growth screen, annual return
-target and durability period are separate judgments. Review all three before
-publishing. The annual target uses percentage points (15 means 15% per year).
-The editor records selection, quality, durability, valuation and execution,
-pipeline, risk and exceptions, and strategic sizing. Publishing requires a
-reason. Version history shows the original rules and timestamp.
+Open **Portfolio → Strategy** to start a blank document, review the growth
+example or edit the current version. Set a horizon in years and a required
+annual return in percentage points (15 means 15% p.a.). The optional maximum
+position is a percentage of the portfolio, greater than zero and at most 100.
+It is guidance for research and review. Leaving it blank sets no limit.
 
-Universe and Candidate Pipeline show selection criteria. Select a portfolio when
-several exist. Company overview shows the analytical criteria for its portfolio.
-Allocation and Review show risk, sizing and timing. These are decision aids.
+**Write** opens a block editor. Type `/` for headings, lists and tables.
+**Markdown** edits the source directly. **Import** reads a UTF-8 Markdown
+file locally and asks before replacing draft text. **Preview** shows the
+published layout. The visual editor normalizes formatting when edited.
+Use source mode for syntax outside the supported block set. The document
+supports up to 24,000 characters. Raw HTML and embedded media are excluded
+from the published view. Drafts are scoped to this portfolio in this browser
+tab and can be resumed after reload while session storage is available.
+Use **Discard draft** to remove a draft. Publishing requires a reason.
+
+New revisions store `rules.markdown`, `horizon_years`, `annual_return_pct`
+and optional `max_position_pct` in the existing rules JSON. Older versions
+retain their seven fields and the original contextual views. Editing one
+prefills an editable document from those fields. No historical row changes.
+Universe, Candidate Pipeline, Company, Allocation and Review can display the
+full document through the strategy summary. Select the portfolio when
+several exist. Deploy the compatible API before the web editor and keep
+both readers compatible with both formats once a document is published.
+To correct a published document, publish a new revision.
+
 Publication leaves model inputs, lifecycle, ranking, scores, targets and holdings
 unchanged. Automated screening and capital prioritization remain separate work.
 

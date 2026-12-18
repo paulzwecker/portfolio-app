@@ -4,6 +4,9 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Compass, Pencil } from "lucide-react";
+import { MarkdownEditor } from "@/components/editor/markdown-editor";
+import { MarkdownDocument } from "@/components/editor/markdown-document";
+import { usePortfolioSession } from "./portfolio-session";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
@@ -11,6 +14,8 @@ import { isPortfolios } from "@/lib/domain-contracts";
 import { dateTime } from "@/lib/display";
 import {
   isStrategyHistory,
+  strategyMarkdown,
+  maxStrategyLength,
   ruleLabels,
   ruleNames,
   type Mandate,
@@ -48,6 +53,13 @@ function Rules({
   revision: Mandate;
   focus?: Rule[];
 }) {
+  const rules = r.rules;
+  if ("markdown" in rules)
+    return (
+      <div className="pt-3">
+        <MarkdownDocument value={rules.markdown} />
+      </div>
+    );
   return (
     <dl className="divide-y text-sm [overflow-wrap:anywhere]">
       {focus.map((k) => (
@@ -57,7 +69,7 @@ function Rules({
         >
           <dt className="font-medium">{ruleLabels[k]}</dt>
           <dd className="whitespace-pre-wrap leading-6 text-muted-foreground">
-            {r.rules[k]}
+            {rules[k]}
           </dd>
         </div>
       ))}
@@ -80,6 +92,9 @@ export function StrategySummary({
         {caption} · v{r.version}{" "}
         <span className="ml-1 inline-block text-xs font-normal text-muted-foreground">
           {r.rules.horizon_years} years · {r.rules.annual_return_pct}% p.a.
+          {"markdown" in r.rules &&
+            r.rules.max_position_pct &&
+            " · Max position " + r.rules.max_position_pct + "%"}
         </span>
       </summary>
       <Rules revision={r} focus={focus} />
@@ -184,7 +199,14 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
   const requested = Number(useSearchParams().get("strategyVersion"));
   const [version, setVersion] = useState(requested);
   const [editing, setEditing] = useState(false);
-  const [template, setTemplate] = useState(false);
+  const [draft, setDraft] = usePortfolioSession<{
+    base: number;
+    horizon: string;
+    requiredReturn: string;
+    cap: string;
+    markdown: string;
+    reason: string;
+  } | null>("portfolio:strategy:draft:" + initial.portfolio_id, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -193,9 +215,21 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
     ? history.revisions.find((r) => r.version === version)
     : current;
   const base = current?.version ?? 0;
-  const defaults = current?.rules ?? (template ? example : undefined);
+  const stale = draft !== null && draft.base !== base;
   function start(sample = false) {
-    setTemplate(sample);
+    const defaults = current?.rules ?? (sample ? example : undefined);
+    if (!draft)
+      setDraft({
+        base,
+        horizon: defaults ? String(defaults.horizon_years) : "",
+        requiredReturn: defaults?.annual_return_pct ?? "",
+        cap:
+          defaults && "max_position_pct" in defaults
+            ? (defaults.max_position_pct ?? "")
+            : "",
+        markdown: defaults ? strategyMarkdown(defaults) : "",
+        reason: "",
+      });
     setEditing(true);
     setSaved(false);
     setError("");
@@ -203,9 +237,23 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
   }
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const fields = Object.fromEntries(data);
-    const { reason, horizon_years, ...rules } = fields;
+    if (!draft || busy || stale) return;
+    if (
+      !draft.markdown.trim() ||
+      draft.markdown.length > maxStrategyLength ||
+      !draft.reason.trim()
+    ) {
+      setError(
+        "Enter a strategy of up to 24,000 characters and a reason for this version.",
+      );
+      return;
+    }
+    const rules = {
+      horizon_years: Number(draft.horizon),
+      annual_return_pct: draft.requiredReturn,
+      max_position_pct: draft.cap || null,
+      markdown: draft.markdown,
+    };
     setBusy(true);
     setError("");
     try {
@@ -216,8 +264,8 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             base_version: base,
-            reason,
-            rules: { ...rules, horizon_years: Number(horizon_years) },
+            reason: draft.reason,
+            rules,
           }),
         },
       );
@@ -229,7 +277,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
       }
       if (response.status === 422) {
         setError(
-          "Change at least one rule and fill in all fields, including the reason.",
+          "Check the parameters and document. A new version needs at least one change.",
         );
         return;
       }
@@ -242,6 +290,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
       )
         throw Error();
       setHistory(value);
+      setDraft(null);
       setVersion(0);
       setEditing(false);
       setSaved(true);
@@ -266,10 +315,10 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
             weights stay unchanged.
           </p>
         </div>
-        {!editing && current && (
+        {!editing && (current || draft) && (
           <Button variant="outline" onClick={() => start()}>
             <Pencil />
-            Edit current strategy
+            {draft ? "Resume draft" : "Edit current strategy"}
           </Button>
         )}
       </header>
@@ -286,7 +335,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
           </button>
         </p>
       )}
-      {!editing && !current && (
+      {!editing && !current && !draft && (
         <div className={card}>
           <Compass className="text-primary" />
           <h3 className="font-semibold">Set your investment criteria</h3>
@@ -302,78 +351,106 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
           </div>
         </div>
       )}
-      {editing ? (
+      {editing && draft ? (
         <form onSubmit={publish} className={card}>
           <fieldset
             disabled={busy}
             className="min-w-0 space-y-4 text-sm font-medium"
           >
             <legend className="mb-3 text-primary">
-              {template
-                ? "Growth example · editable draft"
-                : "Draft · v" + (base + 1)}
+              Draft · v{draft.base + 1}
             </legend>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3">
               <label>
                 Horizon (years)
                 <input
                   className={input}
-                  name="horizon_years"
                   type="number"
                   min={1}
                   max={100}
                   required
-                  defaultValue={defaults?.horizon_years}
+                  value={draft.horizon}
+                  onChange={(e) =>
+                    setDraft({ ...draft, horizon: e.target.value })
+                  }
                 />
               </label>
               <label>
-                Return target (% p.a.)
+                Required return
+                <span className="relative block">
+                  <input
+                    className={input + " pr-16"}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    required
+                    aria-label="Required return (% p.a.)"
+                    value={draft.requiredReturn}
+                    onChange={(e) =>
+                      setDraft({ ...draft, requiredReturn: e.target.value })
+                    }
+                  />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-normal text-muted-foreground"
+                  >
+                    % p.a.
+                  </span>
+                </span>
+              </label>
+              <label className="col-span-2 md:col-span-1">
+                Max position (%){" "}
+                <span className="font-normal text-muted-foreground">
+                  Optional
+                </span>
                 <input
                   className={input}
-                  name="annual_return_pct"
                   type="number"
-                  min={0}
+                  min="0.01"
                   max={100}
                   step="0.01"
-                  required
-                  defaultValue={defaults?.annual_return_pct}
+                  placeholder="No limit specified"
+                  value={draft.cap}
+                  onChange={(e) => setDraft({ ...draft, cap: e.target.value })}
                 />
               </label>
             </div>
-            {ruleNames.map((k) => (
-              <label key={k} className="block">
-                {ruleLabels[k]}
-                <textarea
-                  className={input}
-                  required
-                  maxLength={1200}
-                  name={k}
-                  rows={3}
-                  defaultValue={defaults?.[k]}
-                />
-              </label>
-            ))}
+            <MarkdownEditor
+              label="Strategy document"
+              value={draft.markdown}
+              onChange={(markdown) =>
+                setDraft((prev) => (prev ? { ...prev, markdown } : prev))
+              }
+              disabled={busy}
+              maxLength={maxStrategyLength}
+            />
             <label className="block">
               Reason for this version
-              <textarea
+              <input
                 className={input}
                 required
                 maxLength={400}
-                name="reason"
-                rows={2}
+                value={draft.reason}
+                onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
               />
             </label>
             <p className="text-xs font-normal leading-5 text-muted-foreground">
-              The rules are shared with research agents and the review chat.
-              Each published version stays in history.
+              Draft saved in this tab. Research and reviews use only published
+              versions.
             </p>
-            {error && (
+            {(error || stale) && (
               <p role="alert" className="text-destructive">
-                {error}
+                {stale
+                  ? "A newer strategy was published. Copy your changes before discarding this draft and editing the current version."
+                  : error}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit">
+              <Button
+                type="submit"
+                disabled={stale || draft.markdown.length > maxStrategyLength}
+              >
                 {busy ? "Publishing…" : "Publish strategy v" + (base + 1)}
               </Button>
               <Button
@@ -381,7 +458,19 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
                 variant="outline"
                 onClick={() => setEditing(false)}
               >
-                Cancel
+                Close draft
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  if (window.confirm("Discard your unpublished draft?")) {
+                    setDraft(null);
+                    setEditing(false);
+                  }
+                }}
+              >
+                Discard draft
               </Button>
             </div>
           </fieldset>
@@ -410,7 +499,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
                   ))}
                 </select>
               </label>
-              <div className="flex gap-6">
+              <div className="flex flex-wrap gap-6">
                 <div>
                   <p className="text-xs text-muted-foreground">Horizon</p>
                   <strong className="text-lg tabular-nums">
@@ -418,11 +507,24 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
                   </strong>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Return target</p>
+                  <p className="text-xs text-muted-foreground">
+                    Required return
+                  </p>
                   <strong className="text-lg tabular-nums">
                     {viewed.rules.annual_return_pct}% p.a.
                   </strong>
                 </div>
+                {"markdown" in viewed.rules &&
+                  viewed.rules.max_position_pct && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Max position
+                      </p>
+                      <strong className="text-lg tabular-nums">
+                        {viewed.rules.max_position_pct}%
+                      </strong>
+                    </div>
+                  )}
               </div>
             </div>
             <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere]">
