@@ -1,4 +1,8 @@
-import { isStrategyHistory, validStrategyReply } from "@/lib/strategy";
+import {
+  isStrategyHistory,
+  validStrategyReply,
+  validResearchReply,
+} from "@/lib/strategy";
 import { assumptionPath, calendarPath, validHubRead } from "@/lib/research-hub";
 import { isOperationsCoverage } from "@/lib/domain-contracts";
 import { investorAgentPath, isScopedAgentHistory } from "@/lib/investor-agents";
@@ -326,6 +330,16 @@ const sensitivity = new RegExp(
 const releasePublish = new RegExp(
   `^portfolios/${id}/earnings-inbox/drafts/${id}/publish$`,
 );
+const researchDiscussion = new RegExp(
+  `^companies/${expectationUuid}/documents/discuss$`,
+  "i",
+);
+const thesisEdit = new RegExp(
+  `^companies/${expectationUuid}/thesis/edit$`,
+  "i",
+);
+const documentRoute = (path: string) =>
+  researchDiscussion.test(path) || thesisEdit.test(path);
 const discussionPath = new RegExp(
   `^portfolios/${expectationUuid}/strategy/discuss$`,
   "i",
@@ -977,7 +991,10 @@ async function proxy(request: Request, path: string[]) {
         assumptionPath.test(joined) ||
         calendarPath.test(joined))
     ) &&
-    !(request.method === "POST" && discussionPath.test(joined)) &&
+    !(
+      request.method === "POST" &&
+      (discussionPath.test(joined) || documentRoute(joined))
+    ) &&
     !strategyPath.test(joined) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
@@ -1087,7 +1104,7 @@ async function proxy(request: Request, path: string[]) {
         );
       url.searchParams.set("run_id", run.toLowerCase());
     }
-    if (narrativePath.test(joined) && search.size)
+    if ((narrativePath.test(joined) || documentRoute(joined)) && search.size)
       return Response.json(
         { detail: "Unexpected narrative filter." },
         { status: 400, headers },
@@ -1522,7 +1539,9 @@ async function proxy(request: Request, path: string[]) {
       if (
         !ledgerBodyPath.test(joined) &&
         (body?.length ?? 0) >
-          (strategyPath.test(joined) || discussionPath.test(joined)
+          (strategyPath.test(joined) ||
+          discussionPath.test(joined) ||
+          documentRoute(joined)
             ? 800_000
             : earningsBatchPath.test(joined) ||
                 capturePath.test(joined) ||
@@ -1624,6 +1643,7 @@ async function proxy(request: Request, path: string[]) {
       (request.method === "POST" && capturePath.test(joined)) ||
       strategyPath.test(joined) ||
       discussionPath.test(joined) ||
+      documentRoute(joined) ||
       workspacePath.test(joined) ||
       draftList.test(joined) ||
       releaseCheck.test(joined) ||
@@ -1693,6 +1713,7 @@ async function proxy(request: Request, path: string[]) {
       redirect: "error",
       signal: AbortSignal.timeout(
         discussionPath.test(joined) ||
+          documentRoute(joined) ||
           workspacePath.test(joined) ||
           releaseCheck.test(joined) ||
           (investorAgentPath.test(joined) && request.method === "POST")
@@ -1736,14 +1757,19 @@ async function proxy(request: Request, path: string[]) {
       }
     }
     if (!response.ok) {
-      if (strategyPath.test(joined) || discussionPath.test(joined)) {
+      if (
+        strategyPath.test(joined) ||
+        discussionPath.test(joined) ||
+        documentRoute(joined)
+      ) {
         const status = [401, 403, 404, 409, 422].includes(response.status)
           ? response.status
           : 503;
         return Response.json(
           {
-            detail:
-              status === 409
+            detail: documentRoute(joined)
+              ? "Research document unavailable."
+              : status === 409
                 ? "Strategy changed. Reload before editing."
                 : status === 422
                   ? "Check the values and change at least one rule."
@@ -2009,9 +2035,17 @@ async function proxy(request: Request, path: string[]) {
               typeof submitted.question === "string" &&
               data.question === submitted.question.trim())
       : request.method === "POST"
-        ? discussionPath.test(joined)
-          ? validStrategyReply(data, joined.split("/")[1], submitted)
-          : validWrite(joined, data)
+        ? researchDiscussion.test(joined)
+          ? validResearchReply(data, joined.split("/")[1], submitted)
+          : thesisEdit.test(joined)
+            ? isRecord(submitted) &&
+              isInvestmentThesisPublicationResult(data) &&
+              data.revision.company_id === joined.split("/")[1] &&
+              data.revision.stream_key === submitted.stream_key &&
+              data.revision.supersedes_revision_id === submitted.base_id
+            : discussionPath.test(joined)
+              ? validStrategyReply(data, joined.split("/")[1], submitted)
+              : validWrite(joined, data)
         : validRead(joined, data, url.searchParams);
     if (
       !valid ||

@@ -139,6 +139,27 @@ export function applyEdits(source: string, edits: StrategyEdit[]) {
   return output.length > maxStrategyLength ? null : output;
 }
 
+export type ResearchQuestion = components["schemas"]["ResearchQuestion"];
+export type ResearchResponse = components["schemas"]["ResearchResponse"];
+export type ResearchTarget = Pick<
+  ResearchQuestion,
+  "document" | "section" | "context" | "limit" | "base_id" | "stream_key"
+> & { companyId: string };
+export function validResearchReply(
+  data: unknown,
+  company: string,
+  request: unknown,
+): data is ResearchResponse {
+  return (
+    record(data) &&
+    record(request) &&
+    data.company_id === company &&
+    data.document === request.document &&
+    data.section === request.section &&
+    data.base_id === (request.base_id ?? null) &&
+    validReply(data, request)
+  );
+}
 export function validStrategyReply(
   data: unknown,
   portfolio: string,
@@ -148,6 +169,14 @@ export function validStrategyReply(
     record(data) &&
     record(request) &&
     data.portfolio_id === portfolio &&
+    validReply(data, request)
+  );
+}
+function validReply(
+  data: Record<string, unknown>,
+  request: Record<string, unknown>,
+) {
+  return (
     data.base_version === request.base_version &&
     data.draft_version === request.draft_version &&
     typeof request.markdown === "string" &&

@@ -1,6 +1,6 @@
 "use client";
-import { StrategySummary } from "../portfolio/investment-strategy";
 
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import Link from "next/link";
 import {
@@ -342,7 +342,6 @@ export function ModelRevisionProposalReview({
     0,
     !workspace && (terminal || selected?.producer_id === "investor-workspace"),
   );
-  const strategySource = workspace ? scoped : receipt.data;
   const preview = terminal
     ? ((workspace ? scoped : receipt.data)?.reviewed_preview ?? null)
     : selected
@@ -573,12 +572,6 @@ export function ModelRevisionProposalReview({
           </details>
         )}
 
-        {strategySource?.id === selected.id && strategySource.mandate && (
-          <StrategySummary
-            revision={strategySource.mandate}
-            caption="Strategy at submission"
-          />
-        )}
         <div className="space-y-1">
           <h3 className="text-sm font-semibold">Rationale</h3>
           <p className="whitespace-pre-wrap text-sm leading-6">
@@ -738,6 +731,16 @@ export function ModelRevisionProposalReview({
                 placeholder="Record why you accept or reject this change."
               />
             </label>
+            <DecisionEditor
+              company={companyId}
+              scope={"model:" + selected.id}
+              note={decisionNote}
+              disabled={busy}
+              apply={(value) => {
+                setConfirmDecision(null);
+                setDecisionNote(value);
+              }}
+            />
             <div className="flex flex-wrap gap-2">
               {confirmDecision ? (
                 <>

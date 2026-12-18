@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { iso, portfolioFixture, portfolioId } from "./fixtures/portfolio";
 import type { Mandate } from "../src/lib/strategy";
 
-test("Strategy is explicit, versioned and available alongside allocation", async ({
+test("Strategy is explicit, versioned and confined to its own tab", async ({
   page,
 }, info) => {
   if (info.project.name === "mobile")
@@ -115,11 +115,11 @@ test("Strategy is explicit, versioned and available alongside allocation", async
     .getByRole("navigation", { name: "Portfolio sections" })
     .getByText("Allocation")
     .click();
-  await page.getByText(/Investment strategy · v2/).click();
-  await expect(
-    page.getByText("Limit correlated risks across the portfolio."),
-  ).toBeVisible();
-  await page.getByText("Strategy & history").click();
+  await expect(page.getByText(/Investment strategy · v2/)).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Portfolio sections" })
+    .getByText("Strategy", { exact: true })
+    .click();
   await panel.getByText("Edit current strategy").click();
   stale = true;
   await panel.getByLabel("Reason for this version").fill("Revisit leverage");

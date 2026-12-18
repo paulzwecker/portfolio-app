@@ -17,12 +17,14 @@ type Mode = keyof typeof modes;
 export function MarkdownEditor({
   value,
   onChange,
+  onImportDocument,
   disabled = false,
   label,
   maxLength,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onImportDocument?: (markdown: string) => void;
   disabled?: boolean;
   label: string;
   maxLength: number;
@@ -33,16 +35,25 @@ export function MarkdownEditor({
   async function importMarkdown(file: File) {
     setImportError("");
     try {
-      if (file.size > maxLength * 4) throw Error();
+      if (file.size > (onImportDocument ? 512000 : maxLength * 4))
+        throw Error();
       const text = new TextDecoder("utf-8", { fatal: true }).decode(
         await file.arrayBuffer(),
       );
+      if (text.startsWith("<!-- portfolio-thesis") && !text.includes("\0")) {
+        if (onImportDocument) onImportDocument(text);
+        else
+          setImportError(
+            "Open the matching company thesis to import this document.",
+          );
+        return;
+      }
       if (!text.trim() || text.length > maxLength || text.includes("\0"))
         throw Error();
       if (
         value.trim() &&
         !window.confirm(
-          "Replace your draft text with this Markdown file? Your parameters and published version will stay unchanged.",
+          "Replace your draft text with this Markdown file? Other sections and published versions stay unchanged.",
         )
       )
         return;

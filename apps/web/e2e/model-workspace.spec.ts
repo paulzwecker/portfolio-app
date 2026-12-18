@@ -244,8 +244,17 @@ test("model proposal review previews and requires an explicit confirmed decision
   await expect(accept).toBeDisabled();
 
   await page
-    .getByLabel("Review decision note")
-    .fill("Reviewed synthetic evidence and deterministic model impact.");
+    .getByRole("button", { name: "Edit & discuss", exact: true })
+    .click();
+  const decision = page.getByRole("dialog", { name: "Decision note" });
+  await decision.getByRole("button", { name: "Markdown", exact: true }).click();
+  const rationale =
+    "Reviewed synthetic evidence and deterministic model impact.";
+  await decision.getByLabel("Review rationale Markdown").fill(rationale);
+  await decision.getByRole("button", { name: "Review draft" }).click();
+  await decision.getByRole("button", { name: "Apply to form" }).click();
+  await expect(page.getByLabel("Review decision note")).toHaveValue(rationale);
+  expect(acceptRequests).toBe(0);
   await expect(accept).toBeEnabled();
   await accept.click();
   await expect(

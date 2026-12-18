@@ -126,7 +126,8 @@ coverage visible during historical review.
 
 The Company Explorer presents the current thesis, keyed claims, confidence,
 uncertainty, supporting/contradicting/contextual evidence and source facts. Prior
-snapshots are expandable. Company-wide thesis revisions use the external research workflow. For a condition
+snapshots appear in **Thesis record** with a comparison to the current text.
+Use the editor or the external research workflow for company-wide revisions. For a condition
 bound to a specific accepted model input, use the [model Narrative tab](model-narrative.md)
 or submit a sourced proposal through the same review inbox.
 
@@ -136,6 +137,43 @@ through the trusted application boundary. This contract is separate from
 `ResearchRevisionContractV1`: thesis opinions do not become forecasts, analyst
 consensus, model inputs or score assessments automatically. No real thesis data is
 seeded or fabricated by this milestone.
+
+## Editing research documents
+
+In **Thesis & risks**, start a thesis for a company with no accepted case or
+choose **Edit & discuss** on an existing one. **Edit breakers** opens the
+falsifiers directly. Switch sections to work on individual claims and risks.
+In **Assessment review**, edit the rationale, counterargument, falsifier,
+next check and any applicable strategy explanation before recording an
+unchanged assessment or creating a proposal. Decision notes and model
+conditions return to the original form for separate confirmation.
+
+The document, discussion and versions share the strategy editor. On mobile,
+switch views using the three buttons. Draft history and applied changes
+stay in the current browser tab. Review the diff before publishing. Only
+the reviewed text goes into the company revision or assessment record.
+Publishing or discarding clears the local draft. Closing keeps it for later.
+
+Import a single Markdown section from the editor toolbar, or use a structured
+translation file for an existing revision. Its first line must be
+`<!-- portfolio-thesis COMPANY_UUID STREAM_KEY REVISION_NUMBER -->`.
+Each section starts with a level-two heading, followed on the next line by
+`<!-- section KEY -->` and then the prose. Keys are `thesis`, `reason`,
+`breaker`, `claim/CLAIM_KEY` and `risk/CLAIM_KEY`. Include every nonempty
+section once. Import goes to review and never replaces sources or publishes.
+
+The reviewer endpoint `POST /v1/companies/{company_id}/documents/discuss`
+sends the active Markdown and supporting context to the configured agent on
+request. Replies and suggested edits use English. **Translate to English**
+requests a proposal for the active section. Original evidence and previous
+revisions stay in their source language. Discussion never publishes changes.
+
+`POST /v1/companies/{company_id}/thesis/edit` checks the current base and
+claim keys, restores citations from the database, and appends a complete
+revision under the authenticated reviewer's identity. A stale base returns 409. New standalone breakers are allowed on company theses. Model briefs
+require sourced claims and retain the accepted model binding. Use the
+model condition form for assumption-specific changes. Deploy the API
+before the web app. No database migration or backfill is needed.
 
 ## Google Sheets transport
 

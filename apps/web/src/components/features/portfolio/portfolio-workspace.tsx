@@ -1,5 +1,5 @@
 "use client";
-import { InvestmentStrategy, StrategyContext } from "./investment-strategy";
+import { InvestmentStrategy } from "./investment-strategy";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -254,9 +254,6 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
           </p>
         )}
       </div>
-      {(section === "allocation" || reviewing) && (
-        <StrategyContext portfolio={id} focus="allocation" />
-      )}
       {section === "allocation" && (
         <DecisionsWorkspace overview={view} hash={hash} />
       )}

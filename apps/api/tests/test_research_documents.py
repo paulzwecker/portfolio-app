@@ -1,0 +1,118 @@
+import json
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+from test_earnings_release_drafts import published_booking
+from test_model_narrative import publish, request
+
+from portfolio_api.domain import models as m
+from portfolio_api.main import create_app
+
+
+@pytest.mark.integration
+def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
+    settings, portfolio, assessment, model_id, base, _ = published_booking(
+        postgres_engine, "INSUFFICIENT_EVIDENCE"
+    )
+    settings = settings.model_copy(
+        update={
+            "earnings_agent_model": "test",
+            "earnings_agent_api_key": SecretStr("test"),
+            "model_proposal_reviewer_id": "reviewer",
+            "model_proposal_reviewer_token": SecretStr("test"),
+        }
+    )
+    with Session(postgres_engine) as db, db.begin():
+        model = db.get_one(m.FinancialModel, model_id)
+        company = model.company_id
+        condition = request(db, model)
+        claim = condition.claims[0]
+        brief = condition.model_copy(
+            update={
+                "stream_key": f"model-brief:{model_id}:{base}",
+                "uncertainty": "Review sales.",
+                "claims": [claim.model_copy(update={"evidence": claim.evidence[1:]})],
+            }
+        )
+        row, _ = publish(db, brief)
+        prior = str(row.id)
+    root = f"/v1/companies/{company}"
+    edit = root + "/thesis/edit"
+    discuss = root + "/documents/discuss"
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
+        TestClient(create_app(settings), headers={"X-Model-Proposal-Token": "test"}) as client,
+    ):
+        question = dict(
+            document="Company thesis",
+            section="Thesis breaker",
+            stream_key=brief.stream_key,
+            base_id=prior,
+            base_version=1,
+            draft_version=3,
+            markdown="Review sales.",
+            question="Specify timing.",
+            context="Annual results",
+            limit=500,
+            mode="suggest",
+        )
+        body = dict(
+            stream_key=brief.stream_key,
+            base_id=prior,
+            thesis_statement="## Sales\n\nRecurring growth.",
+            rationale="Renewals",
+            uncertainty="Review sales annually.",
+            claims={
+                claim.claim_key: dict(
+                    statement="Growth depends on retention.", uncertainty=claim.uncertainty
+                )
+            },
+        )
+        headers = {"X-Model-Proposal-Token": "wrong"}
+        assert client.post(edit, json=body, headers=headers).status_code == 401
+        with patch(
+            "portfolio_api.earnings_release_agent.complete",
+            return_value=json.dumps(
+                dict(reply="Add timing.", edits=[dict(before="sales", after="sales annually")])
+            ),
+        ) as call:
+            assert client.post(discuss, json=question, headers=headers).status_code == 401
+            call.assert_not_called()
+            res = client.post(discuss, json=question)
+            assert res.status_code == 200, res.text
+            assert res.json()["base_id"] == prior and res.json()["company_id"] == str(company)
+            assert client.post(discuss, json={**question, "mode": "ask"}).status_code == 503
+            assert client.post(discuss, json={**question, "limit": 14}).status_code == 503
+        assert client.post(edit, json={**body, "author_id": "agent"}).status_code == 422
+        assert client.post(edit, json={**body, "claims": {}}).status_code == 409
+        assert client.post(edit, json={**body, "uncertainty": None}).status_code == 422
+        response = client.post(edit, json=body)
+        assert response.status_code == 201, response.text
+        new = response.json()["revision"]
+        assert new["author_id"] == "reviewer" and new["revision_number"] == 2
+        evidence = new["claims"][0]["evidence"]
+        assert sum(e["source_name"] == "Model narrative review" for e in evidence) == 1
+        assert any(e["source_url"] for e in evidence)
+        assert client.post(edit, json=body).status_code == 409
+        assert client.post(discuss, json=question).status_code == 409
+        created = client.post(
+            edit,
+            json={
+                **body,
+                "stream_key": "company-thesis",
+                "base_id": None,
+                "claims": {},
+                "new_breakers": [{"statement": "Loss of pricing power."}],
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["revision"]["claims"][0]["claim_type"] == "THESIS_BREAKER"
+        view = client.get(
+            f"/v1/portfolios/{portfolio}/earnings-inbox/workspaces/{assessment}"
+        ).json()
+        assert view["context"]["brief"]["id"] == new["id"]
+        assert view["revision_id"] == str(base) and not view["history"]
