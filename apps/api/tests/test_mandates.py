@@ -10,10 +10,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from test_earnings_release_drafts import published_booking
 
-from portfolio_api import mandates
+from portfolio_api import mandates, strategy_agent
 from portfolio_api.company_agent_context import company_agent_context
 from portfolio_api.domain import models as m
-from portfolio_api.domain.schemas import MandateCreate
+from portfolio_api.domain.schemas import MandateCreate, StrategyEdit
 from portfolio_api.main import create_app
 
 document = {
@@ -28,6 +28,9 @@ def test_mandate_document_requires_only_horizon_return_and_prose() -> None:
     data = {k: v for k, v in document.items() if k != "max_position_pct"}
     value = MandateCreate.model_validate(dict(base_version=0, reason="Initial", rules=data))
     assert value.rules.model_dump(exclude_none=True, mode="json") == data
+    indented = {**data, "markdown": "    Preserve indentation\n"}
+    exact = MandateCreate.model_validate(dict(base_version=0, reason="Initial", rules=indented))
+    assert exact.rules.model_dump(exclude_none=True, mode="json") == indented
     for changes in (
         {"horizon_years": 0},
         {"annual_return_pct": "-1"},
@@ -35,6 +38,7 @@ def test_mandate_document_requires_only_horizon_return_and_prose() -> None:
         {"max_position_pct": "101"},
         {"max_position_pct": "1.001"},
         {"markdown": "  "},
+        {"markdown": "a\x00b"},
         {"markdown": "x" * 24001},
         {"risk": "ambiguous legacy field"},
     ):
@@ -44,6 +48,17 @@ def test_mandate_document_requires_only_horizon_return_and_prose() -> None:
             )
 
 
+def test_agent_edits_are_exact_unique_and_non_overlapping() -> None:
+    def edit(text: str) -> StrategyEdit:
+        return StrategyEdit(before=text, after="New")
+
+    strategy_agent.validate_edits("", [edit("")])
+    strategy_agent.validate_edits("  A  B", [edit("  A"), edit("  B")])
+    for parts in ([""], ["A"], ["missing"], ["AB", "BA"], ["BA", "AB"]):
+        with pytest.raises(ValueError):
+            strategy_agent.validate_edits("ABA", [edit(k) for k in parts])
+
+
 @pytest.mark.integration
 def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> None:
     settings, portfolio, assessment, model, base, passage = published_booking(
@@ -51,6 +66,8 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
     )
     settings = settings.model_copy(
         update={
+            "earnings_agent_model": "test-editor",
+            "earnings_agent_api_key": SecretStr("test"),
             "model_proposal_reviewer_id": "investor",
             "model_proposal_reviewer_token": SecretStr("test"),
         }
@@ -122,16 +139,49 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
             prior = mandates.current(db, portfolio)
             assert prior is not None
             assert mandates.current(db, portfolio, prior.recorded_at - timedelta(seconds=1)) is None
+        discussion = path + "/discuss"
+        message = dict(
+            base_version=1,
+            draft_version=3,
+            markdown="  Review FX",
+            question="Clarify",
+            mode="suggest",
+        )
+        changes = [dict(before="  Review FX", after="Stress FX")]
+        with patch(
+            "portfolio_api.earnings_release_agent.complete",
+            return_value=json.dumps(dict(reply="Clarified", edits=changes)),
+        ) as provider:
+            assert (
+                client.post(
+                    discussion, json=message, headers={"X-Model-Proposal-Token": "wrong"}
+                ).status_code
+                == 401
+            )
+            assert client.post(discussion, json={**message, "base_version": 0}).status_code == 409
+            provider.assert_not_called()
+            result = client.post(discussion, json=message)
+            assert result.status_code == 200 and result.json()["edits"] == changes
+            assert result.json()["draft_version"] == 3
+            assert "reviewer_id" not in provider.call_args.args[2]
+            assert client.post(discussion, json={**message, "mode": "ask"}).status_code == 503
+            assert client.post(discussion, json={**message, "markdown": "other"}).status_code == 503
+            provider.return_value = json.dumps(dict(reply="Discussion", edits=[]))
+            assert client.post(discussion, json={**message, "mode": "ask"}).status_code == 200
+            assert client.get(path).json()["revisions"] == [first]
         updated = client.post(
             path,
             json=dict(
                 base_version=1,
                 rules=document,
+                agent_edits=changes,
                 reason="Additional currency exposure",
             ),
         )
         assert [r["version"] for r in updated.json()["revisions"]] == [2, 1]
         assert updated.json()["revisions"][1] == first
+        assert client.get(path).json()["agent_edits"] == {"2": changes}
+        assert client.get(path).json()["agent_available"]
         active = client.get(workspace).json()["mandate"]
         assert active["version"] == 2 and active["rules"] == document
         assert client.post(path, json={**payload, "base_version": 1}).status_code == 409
@@ -196,6 +246,26 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
             )
             assert company_agent_context(db, company_id, data_universe_only=True).mandate is None
             assert db.get_one(m.FinancialModel, model).current_revision_id == base
+            with patch(
+                "portfolio_api.earnings_release_agent.complete",
+                side_effect=lambda *_: publish_next(),
+            ):
+
+                def publish_next() -> str:
+                    with Session(postgres_engine) as other, other.begin():
+                        mandates.publish(
+                            other,
+                            portfolio,
+                            MandateCreate.model_validate(
+                                dict(base_version=3, rules=document, reason="Later")
+                            ),
+                            "reviewer",
+                        )
+                    return json.dumps(dict(reply="No longer current", edits=[]))
+
+                assert (
+                    client.post(discussion, json={**message, "base_version": 3}).status_code == 409
+                )
             db.delete(db.get_one(m.InvestmentMandate, (portfolio, 1)))
             with pytest.raises(ValueError, match="append-only|immutable"):
                 db.flush()

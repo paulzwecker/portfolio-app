@@ -1,5 +1,9 @@
 "use client";
 
+import { StrategyCollaboration, AgentEdits } from "./strategy-collaboration";
+import { checkpoint, type StrategyDraft } from "./strategy-draft";
+import { DocumentChanges } from "@/components/editor/document-changes";
+
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -199,14 +203,10 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
   const requested = Number(useSearchParams().get("strategyVersion"));
   const [version, setVersion] = useState(requested);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = usePortfolioSession<{
-    base: number;
-    horizon: string;
-    requiredReturn: string;
-    cap: string;
-    markdown: string;
-    reason: string;
-  } | null>("portfolio:strategy:draft:" + initial.portfolio_id, null);
+  const [draft, setDraft] = usePortfolioSession<StrategyDraft | null>(
+    "portfolio:strategy:draft:" + initial.portfolio_id,
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -215,21 +215,26 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
     ? history.revisions.find((r) => r.version === version)
     : current;
   const base = current?.version ?? 0;
+  const previous =
+    viewed && history.revisions.find((r) => r.version === viewed.version - 1);
   const stale = draft !== null && draft.base !== base;
   function start(sample = false) {
     const defaults = current?.rules ?? (sample ? example : undefined);
     if (!draft)
-      setDraft({
-        base,
-        horizon: defaults ? String(defaults.horizon_years) : "",
-        requiredReturn: defaults?.annual_return_pct ?? "",
-        cap:
-          defaults && "max_position_pct" in defaults
-            ? (defaults.max_position_pct ?? "")
-            : "",
-        markdown: defaults ? strategyMarkdown(defaults) : "",
-        reason: "",
-      });
+      setDraft(
+        checkpoint({
+          base,
+          horizon: defaults ? String(defaults.horizon_years) : "",
+          requiredReturn: defaults?.annual_return_pct ?? "",
+          cap:
+            defaults && "max_position_pct" in defaults
+              ? (defaults.max_position_pct ?? "")
+              : "",
+          markdown: defaults ? strategyMarkdown(defaults) : "",
+          reason: "",
+        }),
+      );
+    else if (!draft.versions?.length) setDraft(checkpoint(draft));
     setEditing(true);
     setSaved(false);
     setError("");
@@ -265,6 +270,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
           body: JSON.stringify({
             base_version: base,
             reason: draft.reason,
+            ...(draft.accepted?.length ? { agent_edits: draft.accepted } : {}),
             rules,
           }),
         },
@@ -305,7 +311,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
   return (
     <section
       aria-label="Investment strategy"
-      className="mx-auto max-w-4xl space-y-4"
+      className={editing ? "min-w-0 space-y-4" : "mx-auto max-w-4xl space-y-4"}
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -352,129 +358,152 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
         </div>
       )}
       {editing && draft ? (
-        <form onSubmit={publish} className={card}>
-          <fieldset
-            disabled={busy}
-            className="min-w-0 space-y-4 text-sm font-medium"
-          >
-            <legend className="mb-3 text-primary">
-              Draft · v{draft.base + 1}
-            </legend>
-            <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3">
-              <label>
-                Horizon (years)
-                <input
-                  className={input}
-                  type="number"
-                  min={1}
-                  max={100}
-                  required
-                  value={draft.horizon}
-                  onChange={(e) =>
-                    setDraft({ ...draft, horizon: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Required return
-                <span className="relative block">
+        <StrategyCollaboration
+          draft={draft}
+          setDraft={setDraft}
+          portfolio={initial.portfolio_id}
+          available={history.agent_available === true}
+          busy={busy}
+          stale={stale}
+        >
+          <form onSubmit={publish} className={card}>
+            <fieldset
+              disabled={busy}
+              className="min-w-0 space-y-4 text-sm font-medium"
+            >
+              <legend className="mb-3 text-primary">
+                Draft · v{draft.base + 1}
+              </legend>
+              <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3">
+                <label>
+                  Horizon (years)
                   <input
-                    className={input + " pr-16"}
+                    className={input}
                     type="number"
-                    min={0}
+                    min={1}
                     max={100}
-                    step="0.01"
                     required
-                    aria-label="Required return (% p.a.)"
-                    value={draft.requiredReturn}
+                    value={draft.horizon}
                     onChange={(e) =>
-                      setDraft({ ...draft, requiredReturn: e.target.value })
+                      setDraft({ ...draft, horizon: e.target.value })
                     }
                   />
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-normal text-muted-foreground"
-                  >
-                    % p.a.
+                </label>
+                <label>
+                  Required return
+                  <span className="relative block">
+                    <input
+                      className={input + " pr-16"}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      required
+                      aria-label="Required return (% p.a.)"
+                      value={draft.requiredReturn}
+                      onChange={(e) =>
+                        setDraft({ ...draft, requiredReturn: e.target.value })
+                      }
+                    />
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-normal text-muted-foreground"
+                    >
+                      % p.a.
+                    </span>
                   </span>
-                </span>
-              </label>
-              <label className="col-span-2 md:col-span-1">
-                Max position (%){" "}
-                <span className="font-normal text-muted-foreground">
-                  Optional
-                </span>
+                </label>
+                <label className="col-span-2 md:col-span-1">
+                  Max position (%){" "}
+                  <span className="font-normal text-muted-foreground">
+                    Optional
+                  </span>
+                  <input
+                    className={input}
+                    type="number"
+                    min="0.01"
+                    max={100}
+                    step="0.01"
+                    placeholder="No limit specified"
+                    value={draft.cap}
+                    onChange={(e) =>
+                      setDraft({ ...draft, cap: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+              <MarkdownEditor
+                label="Strategy document"
+                value={draft.markdown}
+                onChange={(markdown) =>
+                  setDraft((prev) => (prev ? { ...prev, markdown } : prev))
+                }
+                disabled={busy}
+                maxLength={maxStrategyLength}
+              />
+              <label className="block">
+                Reason for this version
                 <input
                   className={input}
-                  type="number"
-                  min="0.01"
-                  max={100}
-                  step="0.01"
-                  placeholder="No limit specified"
-                  value={draft.cap}
-                  onChange={(e) => setDraft({ ...draft, cap: e.target.value })}
+                  required
+                  maxLength={400}
+                  value={draft.reason}
+                  onChange={(e) =>
+                    setDraft({ ...draft, reason: e.target.value })
+                  }
                 />
               </label>
-            </div>
-            <MarkdownEditor
-              label="Strategy document"
-              value={draft.markdown}
-              onChange={(markdown) =>
-                setDraft((prev) => (prev ? { ...prev, markdown } : prev))
-              }
-              disabled={busy}
-              maxLength={maxStrategyLength}
-            />
-            <label className="block">
-              Reason for this version
-              <input
-                className={input}
-                required
-                maxLength={400}
-                value={draft.reason}
-                onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
-              />
-            </label>
-            <p className="text-xs font-normal leading-5 text-muted-foreground">
-              Draft saved in this tab. Research and reviews use only published
-              versions.
-            </p>
-            {(error || stale) && (
-              <p role="alert" className="text-destructive">
-                {stale
-                  ? "A newer strategy was published. Copy your changes before discarding this draft and editing the current version."
-                  : error}
+              <p className="text-xs font-normal leading-5 text-muted-foreground">
+                Draft saved in this tab. Research and reviews use only published
+                versions.
               </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="submit"
-                disabled={stale || draft.markdown.length > maxStrategyLength}
-              >
-                {busy ? "Publishing…" : "Publish strategy v" + (base + 1)}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditing(false)}
-              >
-                Close draft
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  if (window.confirm("Discard your unpublished draft?")) {
-                    setDraft(null);
-                    setEditing(false);
-                  }
-                }}
-              >
-                Discard draft
-              </Button>
-            </div>
-          </fieldset>
-        </form>
+              {!!draft.accepted?.length && (
+                <div className="space-y-2 font-normal">
+                  <AgentEdits edits={draft.accepted} />
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Publishing includes the original and revised excerpts of
+                    every accepted edit, even if later undone. The conversation
+                    stays out of the published version.
+                  </p>
+                </div>
+              )}
+              {(error || stale) && (
+                <p role="alert" className="text-destructive">
+                  {stale
+                    ? "A newer strategy was published. Copy your changes before discarding this draft and editing the current version."
+                    : error}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  disabled={stale || draft.markdown.length > maxStrategyLength}
+                >
+                  {busy ? "Publishing…" : "Publish strategy v" + (base + 1)}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditing(false)}
+                >
+                  Close draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    if (window.confirm("Discard your unpublished draft?")) {
+                      setDraft(null);
+                      setEditing(false);
+                    }
+                  }}
+                >
+                  Discard draft
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+        </StrategyCollaboration>
       ) : (
         viewed && (
           <div className={card}>
@@ -530,6 +559,20 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
             <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere]">
               {viewed.reason}
             </p>
+            <AgentEdits edits={history.agent_edits?.[viewed.version] ?? []} />
+            {previous &&
+              strategyMarkdown(previous.rules) !==
+                strategyMarkdown(viewed.rules) && (
+                <details className="rounded-lg border p-3 text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Document changes since v{previous.version}
+                  </summary>
+                  <DocumentChanges
+                    before={strategyMarkdown(previous.rules)}
+                    after={strategyMarkdown(viewed.rules)}
+                  />
+                </details>
+              )}
             <Rules revision={viewed} />
           </div>
         )

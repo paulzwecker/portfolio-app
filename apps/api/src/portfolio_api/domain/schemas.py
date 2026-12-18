@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -4101,14 +4102,39 @@ ModelRevisionProposalStatus = Literal[
 RuleText = Annotated[str, Field(min_length=1, max_length=1200)]
 
 
+ReturnGoal = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+PositionLimit = Annotated[Decimal, Field(gt=0, le=100, decimal_places=2)]
+StrategyText = Annotated[str, StringConstraints(strip_whitespace=False, max_length=24000)]
+
+
+class StrategyEdit(Contract):
+    # Matching Markdown excerpts requires exact indentation and line breaks.
+    model_config = ConfigDict(str_strip_whitespace=False)
+    before: StrategyText
+    after: StrategyText
+
+    @model_validator(mode="after")
+    def changed(self) -> Self:
+        if self.before == self.after or "\x00" in self.before + self.after:
+            raise ValueError("Expected a text change")
+        return self
+
+
 class MandateParameters(Contract):
     horizon_years: int = Field(strict=True, ge=1, le=100)
-    annual_return_pct: Decimal = Field(ge=0, le=100, decimal_places=2)
+    annual_return_pct: ReturnGoal
 
 
 class MandateDocument(MandateParameters):
-    markdown: str = Field(min_length=1, max_length=24000)
-    max_position_pct: Decimal | None = Field(default=None, gt=0, le=100, decimal_places=2)
+    markdown: StrategyText = Field(min_length=1)
+    max_position_pct: PositionLimit | None = None
+
+    @field_validator("markdown")
+    @classmethod
+    def valid_document(cls, text: str) -> str:
+        if not text.strip() or "\x00" in text:
+            raise ValueError("Expected a non-empty Markdown document")
+        return text
 
 
 class MandateRules(MandateParameters):
@@ -4124,6 +4150,17 @@ class MandateRules(MandateParameters):
 
 
 class MandateCreate(Contract):
+    agent_edits: list[StrategyEdit] = Field(default_factory=list, max_length=128)
+
+    @model_validator(mode="after")
+    def bounded_edit_history(self) -> Self:
+        if self.agent_edits and (
+            not isinstance(self.rules, MandateDocument)
+            or sum(len(e.before) + len(e.after) for e in self.agent_edits) > 96000
+        ):
+            raise ValueError("Invalid strategy document edit history")
+        return self
+
     base_version: int = Field(strict=True, ge=0)
     rules: MandateRules | MandateDocument
     reason: str = Field(min_length=1, max_length=400)
@@ -4136,8 +4173,18 @@ class MandateRevision(Contract):
     rules: MandateRules | MandateDocument
     reason: str
 
+    @field_validator("rules", mode="before")
+    @classmethod
+    def investor_rules_only(cls, value: object) -> object:
+        # Reviewer annotations must never reach model proposals or agent context.
+        if isinstance(value, dict) and "_agent_edits" in value:
+            return {k: v for k, v in value.items() if k != "_agent_edits"}
+        return value
+
 
 class MandateHistory(Contract):
+    agent_available: bool = False
+    agent_edits: dict[int, list[StrategyEdit]] = Field(default_factory=dict)
     portfolio_id: UUID
     revisions: list[MandateRevision]
 

@@ -38,6 +38,7 @@ from portfolio_api import (
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
+    strategy_agent,
 )
 from portfolio_api import candidate_pipeline as candidate_research
 from portfolio_api import company_agent_context as agent_context_ops
@@ -3330,21 +3331,46 @@ def mandate_session(
 
 @router.get("/portfolios/{portfolio_id}/strategy")
 def read_strategy(
+    request: Request,
     portfolio_id: UUID,
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
     db: LedgerDb,
 ) -> s.MandateHistory:
-    return mandates.history(db, portfolio_id)
+    return mandates.history(
+        db, portfolio_id, agent_available=strategy_agent.available(request.app.state.settings)
+    )
 
 
 @router.post("/portfolios/{portfolio_id}/strategy", status_code=201)
 def publish_strategy(
+    request: Request,
     portfolio_id: UUID,
     value: s.MandateCreate,
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
     db: Annotated[Session, Depends(mandate_session, scope="function")],
 ) -> s.MandateHistory:
-    return mandates.publish(db, portfolio_id, value, reviewer_id)
+    result = mandates.publish(db, portfolio_id, value, reviewer_id)
+    result.agent_available = strategy_agent.available(request.app.state.settings)
+    return result
+
+
+@router.post("/portfolios/{portfolio_id}/strategy/discuss")
+def discuss_strategy(
+    portfolio_id: UUID,
+    request: Request,
+    value: strategy_agent.StrategyQuestion,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> strategy_agent.StrategyResponse:
+    # Release the read-only transaction during provider I/O. Use a fresh snapshot after it.
+    with contextmanager(ledger_session_for)(request) as reader:
+        strategy_agent.check_version(reader, portfolio_id, value.base_version)
+    try:
+        result = strategy_agent.answer(request.app.state.settings, portfolio_id, value)
+    except operations.DomainError as exc:
+        raise HTTPException(exc.status, exc.detail) from None
+    with contextmanager(ledger_session_for)(request) as reader:
+        strategy_agent.check_version(reader, portfolio_id, value.base_version)
+    return result
 
 
 @router.get("/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}")

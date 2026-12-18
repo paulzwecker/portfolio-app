@@ -11503,6 +11503,29 @@
         "title": "EstimateMomentumWindowRead",
         "type": "object"
       },
+      "Exchange": {
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "reply": {
+            "maxLength": 3000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "reply"
+        ],
+        "title": "Exchange",
+        "type": "object"
+      },
       "ExecutionAgentChoice": {
         "additionalProperties": false,
         "properties": {
@@ -29651,6 +29674,14 @@
       "MandateCreate": {
         "additionalProperties": false,
         "properties": {
+          "agent_edits": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 128,
+            "title": "Agent Edits",
+            "type": "array"
+          },
           "base_version": {
             "minimum": 0.0,
             "title": "Base Version",
@@ -29781,6 +29812,21 @@
       "MandateHistory": {
         "additionalProperties": false,
         "properties": {
+          "agent_available": {
+            "default": false,
+            "title": "Agent Available",
+            "type": "boolean"
+          },
+          "agent_edits": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/StrategyEdit"
+              },
+              "type": "array"
+            },
+            "title": "Agent Edits",
+            "type": "object"
+          },
           "portfolio_id": {
             "format": "uuid",
             "title": "Portfolio Id",
@@ -47820,6 +47866,174 @@
         "title": "SourceScenarioInput",
         "type": "object"
       },
+      "StrategyEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "maxLength": 24000,
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "maxLength": 24000,
+            "title": "Before",
+            "type": "string"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "StrategyEdit",
+        "type": "object"
+      },
+      "StrategyQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Return Pct"
+          },
+          "base_version": {
+            "minimum": 0.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "conversation": {
+            "items": {
+              "$ref": "#/components/schemas/Exchange"
+            },
+            "maxItems": 8,
+            "title": "Conversation",
+            "type": "array"
+          },
+          "draft_version": {
+            "minimum": 1.0,
+            "title": "Draft Version",
+            "type": "integer"
+          },
+          "horizon_years": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizon Years"
+          },
+          "markdown": {
+            "maxLength": 24000,
+            "title": "Markdown",
+            "type": "string"
+          },
+          "max_position_pct": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Position Pct"
+          },
+          "mode": {
+            "enum": [
+              "ask",
+              "suggest"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 8,
+            "title": "Pending",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_version",
+          "draft_version",
+          "mode",
+          "question",
+          "markdown"
+        ],
+        "title": "StrategyQuestion",
+        "type": "object"
+      },
+      "StrategyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "draft_version": {
+            "title": "Draft Version",
+            "type": "integer"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 8,
+            "title": "Edits",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "format": "uuid",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "reply": {
+            "maxLength": 3000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "edits",
+          "portfolio_id",
+          "base_version",
+          "draft_version"
+        ],
+        "title": "StrategyResponse",
+        "type": "object"
+      },
       "TargetCreate": {
         "additionalProperties": false,
         "properties": {
@@ -61023,6 +61237,69 @@
           }
         },
         "summary": "Publish Strategy",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/strategy/discuss": {
+      "post": {
+        "operationId": "discuss_strategy_v1_portfolios__portfolio_id__strategy_discuss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discuss Strategy",
         "tags": [
           "Portfolio research"
         ]

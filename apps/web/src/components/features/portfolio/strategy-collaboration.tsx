@@ -1,0 +1,579 @@
+"use client";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
+import {
+  ArrowUp,
+  History,
+  MessagesSquare,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DiscussionDivider } from "@/components/editor/discussion-divider";
+import { DocumentChanges } from "@/components/editor/document-changes";
+import { dateTime } from "@/lib/display";
+import {
+  applyEdits,
+  maxStrategyLength,
+  validStrategyReply,
+  type StrategyQuestion,
+  type StrategyEdit,
+} from "@/lib/strategy";
+import {
+  checkpoint,
+  restore,
+  sameFields,
+  fitsHistory,
+  type Snapshot,
+  type StrategyDraft,
+} from "./strategy-draft";
+
+export function AgentEdits({ edits }: { edits: StrategyEdit[] }) {
+  if (!edits.length) return null;
+  return (
+    <details className="rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">
+        Accepted agent edits ({edits.length})
+      </summary>
+      <p className="my-2 text-xs text-muted-foreground">
+        Shown as accepted, before any subsequent revisions.
+      </p>
+      {edits.map((edit, i) => (
+        <div key={i} className="border-t py-2">
+          <DocumentChanges {...edit} />
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function Versions({
+  versions,
+  restoreVersion,
+}: {
+  versions: Snapshot[];
+  restoreVersion: (s: Snapshot) => void;
+}) {
+  return (
+    <div className="min-h-0 space-y-3 overflow-y-auto p-3">
+      <p className="text-xs text-muted-foreground">
+        Last 20 draft versions in this tab. Restoring adds a new version.
+      </p>
+      {versions
+        .map((v, i) => {
+          const prev = versions[i - 1];
+          return (
+            <section key={v.number} className="space-y-2 rounded-lg border p-3">
+              <h4 className="font-semibold">
+                D{v.number} ·{" "}
+                {v.restoredFrom ? "Restored D" + v.restoredFrom : v.author}
+                {i === versions.length - 1 && " · Latest"}
+              </h4>
+              <p className="text-xs text-muted-foreground">{dateTime(v.at)}</p>
+              {prev && prev.markdown !== v.markdown && (
+                <details open={i === versions.length - 1}>
+                  <summary className="mb-1 cursor-pointer text-primary">
+                    Changes from D{prev.number}
+                  </summary>
+                  <DocumentChanges before={prev.markdown} after={v.markdown} />
+                </details>
+              )}
+              {(["horizon", "requiredReturn", "cap"] as const).map(
+                (k) =>
+                  prev &&
+                  prev[k] !== v[k] && (
+                    <div key={k}>
+                      {
+                        {
+                          horizon: "Years",
+                          requiredReturn: "Required return (%)",
+                          cap: "Max position (%)",
+                        }[k]
+                      }{" "}
+                      {prev[k] || "—"} → {v[k] || "—"}
+                    </div>
+                  ),
+              )}
+              <details>
+                <summary className="cursor-pointer">Full text</summary>
+                <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {v.markdown || "Empty document"}
+                </p>
+              </details>
+              {i !== versions.length - 1 && (
+                <Button
+                  variant="outline"
+                  type="button"
+                  size="sm"
+                  onClick={() => restoreVersion(v)}
+                >
+                  <RotateCcw />
+                  Restore D{v.number}
+                </Button>
+              )}
+            </section>
+          );
+        })
+        .reverse()}
+    </div>
+  );
+}
+
+export function StrategyCollaboration({
+  draft,
+  setDraft,
+  portfolio,
+  available,
+  stale,
+  busy,
+  children,
+}: {
+  draft: StrategyDraft;
+  setDraft: (next: SetStateAction<StrategyDraft | null>) => void;
+  portfolio: string;
+  available: boolean;
+  stale: boolean;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const [view, setView] = useState<"Document" | "Discussion" | "Versions">(
+    "Document",
+  );
+  const [split, setSplit] = useState(35);
+  const [mode, setMode] = useState<"ask" | "suggest">("ask");
+  const [message, setMessage] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState("");
+  const skip = draft.pending?.skip ?? [];
+  function setSkip(skip: number[]) {
+    if (draft.pending)
+      setDraft({ ...draft, pending: { ...draft.pending, skip } });
+  }
+  const [epoch, setEpoch] = useState(0);
+  const suggestions = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const versions = draft.versions ?? [];
+  const latest = versions.at(-1);
+  const dirty = !latest || !sameFields(latest, draft);
+  const pending =
+    !dirty && draft.pending?.version === latest.number
+      ? draft.pending.edits
+      : [];
+  const chosen = pending.filter((_, i) => !skip.includes(i));
+  const accepted = [...(draft.accepted ?? []), ...chosen];
+  const next = applyEdits(draft.markdown, chosen);
+  const turns = draft.turns ?? [];
+  const documentVersion = (latest?.number ?? 0) + (dirty ? 1 : 0);
+  const currentVersion = useRef(documentVersion);
+  useEffect(() => {
+    currentVersion.current = documentVersion;
+  }, [documentVersion]);
+  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (!dirty || draft.markdown.length > maxStrategyLength) return;
+    const timer = setTimeout(
+      () => setDraft((d) => (d ? checkpoint(d) : null)),
+      1500,
+    );
+    return () => clearTimeout(timer);
+  }, [dirty, draft, setDraft]);
+  useEffect(() => {
+    const list = thread.current;
+    if (!list || view === "Versions") return;
+    const start = suggestions.current;
+    list.scrollTop =
+      start && !waiting && !error
+        ? Math.min(list.scrollHeight - list.clientHeight, start.offsetTop - 12)
+        : list.scrollHeight;
+  }, [turns.length, waiting, view, error, pending.length]);
+  function show(tab: typeof view) {
+    if (tab === "Versions" && dirty) setDraft(checkpoint(draft));
+    setView(tab);
+  }
+  function replace(value: StrategyDraft) {
+    setDraft(value);
+    setError("");
+    setEpoch((x) => x + 1);
+    setView("Document");
+  }
+  function apply() {
+    if (
+      !chosen.length ||
+      next === null ||
+      !fitsHistory(accepted) ||
+      stale ||
+      waiting
+    )
+      return;
+    replace(
+      checkpoint(
+        { ...draft, markdown: next, accepted, pending: undefined },
+        "Agent",
+      ),
+    );
+  }
+  const canSend =
+    available &&
+    !busy &&
+    !waiting &&
+    !stale &&
+    !!message.trim() &&
+    draft.markdown.length <= maxStrategyLength;
+  async function send() {
+    if (!canSend) return;
+    const saved = checkpoint(draft);
+    const number = saved.versions!.at(-1)!.number;
+    setDraft(saved);
+    const question = message.trim();
+    const body: StrategyQuestion = {
+      mode,
+      question,
+      base_version: draft.base,
+      draft_version: number,
+      markdown: draft.markdown,
+      horizon_years: draft.horizon ? Number(draft.horizon) : null,
+      annual_return_pct: draft.requiredReturn || null,
+      max_position_pct: draft.cap || null,
+      pending,
+      conversation: turns
+        .slice(-8)
+        .map(({ question, reply }) => ({ question, reply })),
+    };
+    const request = new AbortController();
+    controller.current = request;
+    setError("");
+    setWaiting(true);
+    try {
+      const response = await fetch(
+        "/api/research/portfolios/" + portfolio + "/strategy/discuss",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: request.signal,
+        },
+      );
+      if (response.status === 409) {
+        setError(
+          "A newer strategy was published. Reload and review your draft.",
+        );
+        return;
+      }
+      if (response.status === 422) {
+        setError("Check your parameters and question before trying again.");
+        return;
+      }
+      const data: unknown = await response.json();
+      if (request.signal.aborted) return;
+      if (!response.ok || !validStrategyReply(data, portfolio, body))
+        throw Error();
+      if (currentVersion.current !== number) {
+        setError("Your draft changed. Ask again using the latest version.");
+        return;
+      }
+      const edits = data.edits;
+      setDraft((d) =>
+        d && sameFields(d, saved) && d.versions?.at(-1)?.number === number
+          ? {
+              ...d,
+              turns: [
+                ...(d.turns ?? []).slice(-19),
+                { question, reply: data.reply, version: number },
+              ],
+              outdated: false,
+              pending: edits.length ? { version: number, edits } : d.pending,
+            }
+          : d,
+      );
+      setMessage("");
+    } catch {
+      if (!request.signal.aborted)
+        setError("No verified reply. Your draft is unchanged. Try again.");
+    } finally {
+      if (!request.signal.aborted) setWaiting(false);
+    }
+  }
+  return (
+    <div
+      style={{ "--chat-width": split + "%" } as CSSProperties}
+      className="grid min-w-0 grid-cols-1 gap-y-3 lg:grid-cols-[var(--chat-width)_1rem_minmax(0,1fr)] lg:h-[max(580px,calc(100dvh-245px))]"
+    >
+      <nav aria-label="Strategy views" className="flex gap-1 lg:hidden">
+        {(["Document", "Discussion", "Versions"] as const).map((tab) => (
+          <Button
+            type="button"
+            size="sm"
+            key={tab}
+            variant={view === tab ? "default" : "outline"}
+            className="min-h-10 flex-1 px-2"
+            onClick={() => show(tab)}
+          >
+            {tab}
+            {tab === "Discussion" && pending.length > 0
+              ? " (" + pending.length + ")"
+              : ""}
+          </Button>
+        ))}
+      </nav>
+      <aside
+        aria-label="Strategy assistant"
+        className={
+          "min-h-0 min-w-0 flex-col rounded-xl border bg-card text-sm lg:flex " +
+          (view === "Document"
+            ? "hidden"
+            : "flex h-[max(460px,calc(100dvh-216px))] lg:h-auto")
+        }
+      >
+        <div className="hidden gap-1 border-b p-2 lg:flex lg:flex-wrap">
+          <Button
+            type="button"
+            size="sm"
+            variant={view !== "Versions" ? "secondary" : "ghost"}
+            onClick={() => show("Discussion")}
+          >
+            <MessagesSquare />
+            Discussion
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={view === "Versions" ? "secondary" : "ghost"}
+            onClick={() => show("Versions")}
+          >
+            <History />
+            Versions
+          </Button>
+        </div>
+        {view === "Versions" ? (
+          <Versions
+            versions={versions}
+            restoreVersion={(v) => {
+              if (!busy) replace(restore(draft, v));
+            }}
+          />
+        ) : (
+          <>
+            <div
+              ref={thread}
+              className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [overflow-wrap:anywhere]"
+            >
+              {!turns.length && (
+                <div className="space-y-3">
+                  <Sparkles className="text-primary" size={20} />
+                  <h3 className="text-base font-semibold">Strategy agent</h3>
+                  <p className="text-muted-foreground">
+                    Ask about your strategy or request edits. You decide which
+                    changes to keep.
+                  </p>
+                  {available && (
+                    <div className="space-y-2">
+                      {(
+                        [
+                          "Where do my rules conflict?",
+                          "Make the risk section more specific.",
+                        ] as const
+                      ).map((q, i) => (
+                        <button
+                          type="button"
+                          key={q}
+                          className="block rounded-lg border p-2.5 text-left text-sm hover:bg-muted"
+                          disabled={waiting}
+                          onClick={() => {
+                            setMessage(q);
+                            setMode(i ? "suggest" : "ask");
+                          }}
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {turns.map((t, i) => (
+                <div
+                  key={i}
+                  className="space-y-2 whitespace-pre-wrap leading-6"
+                >
+                  <p className="ml-4 rounded-lg bg-muted p-3">{t.question}</p>
+                  <p className="text-xs font-medium text-primary">
+                    Agent · D{t.version}
+                  </p>
+                  <p>{t.reply}</p>
+                </div>
+              ))}
+              {pending.length > 0 && (
+                <div ref={suggestions} className="space-y-2 border-t pt-3">
+                  <h4 className="font-semibold">
+                    Suggested changes · D{documentVersion}
+                  </h4>
+                  {pending.map((edit, i) => (
+                    <label
+                      key={i}
+                      className="flex items-start gap-2 rounded-lg border bg-card p-2"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-1 size-4 shrink-0 accent-primary"
+                        aria-label={"Change " + (i + 1)}
+                        checked={!skip.includes(i)}
+                        onChange={() =>
+                          setSkip(
+                            skip.includes(i)
+                              ? skip.filter((j) => j !== i)
+                              : [...skip, i],
+                          )
+                        }
+                      />
+                      <DocumentChanges {...edit} />
+                    </label>
+                  ))}
+                  {(!fitsHistory(accepted) || next === null) && (
+                    <p role="alert">
+                      This selection exceeds the document or edit history limit.
+                      Select fewer changes.
+                    </p>
+                  )}
+                </div>
+              )}
+              {waiting && <p role="status">Reviewing your draft…</p>}
+              {error && (
+                <p role="alert" className="text-destructive">
+                  {error}
+                </p>
+              )}
+              {draft.outdated && (
+                <p className="text-muted-foreground">
+                  The draft changed. Request new suggestions for this version.
+                </p>
+              )}
+            </div>
+            {pending.length > 0 && (
+              <div className="flex flex-wrap gap-2 border-t bg-muted/30 p-2.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    waiting ||
+                    busy ||
+                    stale ||
+                    !chosen.length ||
+                    !fitsHistory(accepted) ||
+                    next === null
+                  }
+                  onClick={apply}
+                >
+                  Apply selected ({chosen.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={waiting}
+                  onClick={() => {
+                    setDraft({ ...draft, pending: undefined });
+                  }}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            )}
+            {available ? (
+              <div className="space-y-2 border-t p-3">
+                <div className="flex gap-1">
+                  {(["ask", "suggest"] as const).map((m) => (
+                    <Button
+                      type="button"
+                      key={m}
+                      size="sm"
+                      disabled={waiting}
+                      aria-pressed={mode === m}
+                      variant={mode === m ? "secondary" : "ghost"}
+                      onClick={() => setMode(m)}
+                    >
+                      {m === "ask" ? "Ask" : "Suggest edits"}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 rounded-xl border bg-background p-1.5 focus-within:border-primary">
+                  <textarea
+                    className="min-w-0 flex-1 resize-none bg-transparent p-1 text-base outline-none sm:text-sm"
+                    aria-label="Message strategy agent"
+                    rows={pending.length ? 1 : 2}
+                    placeholder={
+                      mode === "ask"
+                        ? "Ask about this draft…"
+                        : "What should change?"
+                    }
+                    value={message}
+                    maxLength={2000}
+                    disabled={waiting}
+                    onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    aria-label="Send to strategy agent"
+                    className="rounded-full"
+                    disabled={!canSend}
+                    onClick={() => void send()}
+                  >
+                    <ArrowUp />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Shares this draft, parameters and recent chat with the agent.
+                </p>
+              </div>
+            ) : (
+              <p className="border-t p-3 text-muted-foreground">
+                Agent unavailable. You can still edit and restore versions.
+              </p>
+            )}
+          </>
+        )}
+      </aside>
+      <DiscussionDivider split={split} setSplit={setSplit} />
+      <div
+        className={
+          "min-w-0 min-h-0 space-y-3 lg:block lg:overflow-y-auto " +
+          (view === "Document" ? "" : "hidden")
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+          <span>
+            Draft D{documentVersion} ·{" "}
+            {dirty
+              ? "Editing"
+              : latest.author === "Agent"
+                ? "Agent edits applied"
+                : latest.author === "Restore"
+                  ? "Restored D" + latest.restoredFrom
+                  : "Saved in this tab"}
+          </span>
+          <button
+            type="button"
+            className="text-primary underline"
+            onClick={() => show(pending.length ? "Discussion" : "Versions")}
+          >
+            {pending.length ? "Review suggestions" : "View changes"}
+          </button>
+        </div>
+        <div key={epoch}>{children}</div>
+      </div>
+    </div>
+  );
+}

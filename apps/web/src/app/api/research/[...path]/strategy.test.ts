@@ -73,3 +73,44 @@ it("keeps stale edit conflicts without passing upstream details to the browser",
   expect(response.status).toBe(409);
   expect(await response.text()).not.toContain("private");
 });
+it("limits discussion to reviewer POSTs and validates the portfolio, draft and edit anchors", async () => {
+  const context = { params: Promise.resolve({ path: [...path, "discuss"] }) };
+  const endpoint = url + "/discuss";
+  const submit = () =>
+    POST(
+      new Request(endpoint, {
+        method: "POST",
+        body: JSON.stringify({
+          base_version: 1,
+          draft_version: 7,
+          mode: "suggest",
+          markdown: "Review risk.",
+        }),
+      }),
+      context,
+    );
+  const reply = {
+    portfolio_id,
+    base_version: 1,
+    draft_version: 7,
+    reply: "Clarify the trigger.",
+    edits: [{ before: "risk", after: "risk every quarter" }],
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(reply));
+  vi.stubGlobal("fetch", fetch);
+  expect((await GET(new Request(endpoint), context)).ok).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await submit()).ok).toBe(true);
+  expect(fetch.mock.calls[0][1].headers["X-Model-Proposal-Token"]).toBe("test");
+  for (const bad of [
+    { draft_version: 6 },
+    { base_version: 0 },
+    { portfolio_id: "other" },
+    { edits: [{ before: "wrong", after: "new" }] },
+  ]) {
+    fetch.mockResolvedValueOnce(Response.json({ ...reply, ...bad }));
+    expect((await submit()).ok).toBe(false);
+  }
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
+  expect((await submit()).status).toBe(503);
+});
