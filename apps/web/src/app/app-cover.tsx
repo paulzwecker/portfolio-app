@@ -1,12 +1,12 @@
 import Image from "next/image";
 import coupe from "./lf-detail/images/coupe.webp";
 import { ChartNoAxesCombined, AppWindow } from "lucide-react";
-import { Workshop } from "./lean-or-leaf/workshop";
+import { Workshop } from "./lean-or-leave/workshop";
 
 export function AppCover({
   app,
 }: {
-  app: "portfolio" | "stud-finder" | "lf-detail" | "lean-or-leaf";
+  app: "portfolio" | "stud-finder" | "lf-detail" | "lean-or-leave";
 }) {
   if (app === "lf-detail") {
     return (
@@ -21,13 +21,14 @@ export function AppCover({
       </div>
     );
   }
-  if (app === "lean-or-leaf") {
+  if (app === "lean-or-leave") {
     return (
       <div
         aria-hidden="true"
-        className="flex h-36 items-center justify-center overflow-hidden bg-[#d2e3d6] sm:h-56 [&_svg]:w-full [&_svg]:shrink-0 sm:[&_svg]:w-[128%]"
+        className="flex h-36 flex-col items-center justify-center overflow-hidden bg-[#0d2634] sm:h-56 [&_svg]:w-full [&_svg]:shrink-0 sm:[&_svg]:w-[124%]"
       >
-        <Workshop />
+        <Workshop id="cover" />
+        <Workshop id="cover-b" index={1} />
       </div>
     );
   }

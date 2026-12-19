@@ -37,6 +37,11 @@ export function proxy(request: NextRequest) {
     searchParams.has("portfolio");
 
   if (read && !oldSelection) {
+    if (pathname === "/lean-or-leaf") {
+      const target = request.nextUrl.clone();
+      target.pathname = "/lean-or-leave";
+      return NextResponse.redirect(target, 308);
+    }
     if (pathname === "/portfolio") {
       return NextResponse.rewrite(new URL("/landing/index.html", request.url));
     }
@@ -44,7 +49,7 @@ export function proxy(request: NextRequest) {
       pathname === "/" ||
       pathname === "/stud-finder" ||
       pathname === "/lf-detail" ||
-      pathname === "/lean-or-leaf" ||
+      pathname === "/lean-or-leave" ||
       landingAssets.has(pathname)
     ) {
       return NextResponse.next();
@@ -55,7 +60,9 @@ export function proxy(request: NextRequest) {
   if (rejection) return rejection;
   if (read) {
     const target = request.nextUrl.clone();
-    if (oldSelection) {
+    if (pathname === "/lean-or-leaf/spiel") {
+      target.pathname = "/lean-or-leave/spiel";
+    } else if (oldSelection) {
       target.pathname = "/portfolio/overview";
     } else if (pathname === "/portfolio/feature") {
       target.pathname = "/portfolio/research";
