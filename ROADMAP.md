@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**App-Navigation** · [Routen](docs/architecture/personal-universe.md#web-routing) für die Übersicht, Portfolio Research und StudFinder-Platzhalter vorbereitet. Bestehende Portfolio-Links und der Zugriffsschutz sind durch Routing-Tests abgedeckt. Vor Freigabe beide Einstiege in der Vorschau prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
+**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt zusätzlich LF Detail unter `/lf-detail`. Die öffentliche Seite präsentiert vier Leistungen und bereitet Anfragen lokal vor. Routing-Tests decken den Lesezugriff ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

@@ -13,6 +13,11 @@ const apps = [
     category: "Investing",
   },
   {
+    id: "lf-detail",
+    name: "LF Detail",
+    category: "Car detailing",
+  },
+  {
     id: "stud-finder",
     name: "StudFinder",
     category: "Coming soon",
@@ -30,7 +35,7 @@ function AppCover({ app }: { app: (typeof apps)[number]["id"] }) {
 
 export default function AppHub() {
   return (
-    <div className="mx-auto max-w-5xl px-5 pb-10 sm:px-10">
+    <div className="mx-auto max-w-6xl px-5 pb-10 sm:px-10">
       <LandingBookmark />
       <header className="flex items-center justify-between border-b py-5 sm:py-7">
         <div className="flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -43,7 +48,7 @@ export default function AppHub() {
         <h1 className="mt-8 mb-6 text-4xl font-semibold tracking-[-.05em] sm:mt-16 sm:mb-9 sm:text-5xl">
           Your apps
         </h1>
-        <div className="grid gap-5 sm:grid-cols-2 sm:gap-7">
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
           {apps.map((app) => (
             // The Portfolio landing page is a static document served through the proxy.
             <a
@@ -53,7 +58,7 @@ export default function AppHub() {
               className="group overflow-hidden rounded-3xl border bg-card shadow-sm motion-safe:transition motion-safe:hover:-translate-y-1 hover:shadow-lg"
             >
               <AppCover app={app.id} />
-              <div className="p-5 sm:p-7">
+              <div className="p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
@@ -61,7 +66,7 @@ export default function AppHub() {
                     </span>
                     <h2
                       id={app.id}
-                      className="mt-1 text-2xl font-semibold tracking-tight"
+                      className="mt-1 text-xl xl:text-2xl font-semibold tracking-tight"
                     >
                       {app.name}
                     </h2>

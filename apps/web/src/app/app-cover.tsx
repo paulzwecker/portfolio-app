@@ -1,6 +1,25 @@
+import Image from "next/image";
+import coupe from "./lf-detail/images/coupe.webp";
 import { ChartNoAxesCombined, AppWindow } from "lucide-react";
 
-export function AppCover({ app }: { app: "portfolio" | "stud-finder" }) {
+export function AppCover({
+  app,
+}: {
+  app: "portfolio" | "stud-finder" | "lf-detail";
+}) {
+  if (app === "lf-detail") {
+    return (
+      <div className="relative h-36 overflow-hidden bg-black sm:h-56">
+        <Image
+          src={coupe}
+          alt=""
+          fill
+          unoptimized
+          className="object-cover motion-safe:transition-transform motion-safe:duration-700 group-hover:scale-105"
+        />
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden="true"

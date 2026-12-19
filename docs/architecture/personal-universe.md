@@ -164,11 +164,12 @@ personal-universe/
 | `/portfolio/overview`                                                                            | Protected holdings and performance dashboard                             |
 | `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
+| `/lf-detail`                                                                                     | Public German LF Detail site with a local inquiry composer               |
 | `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub and both app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. No StudFinder API or new credentials are needed for this preview.
+The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail loads its own static images, keeps inquiry drafts in the browser and has no access to Portfolio data. No new API or credentials are needed.
 
 ### Backend routing
 
