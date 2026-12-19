@@ -35,6 +35,20 @@ Auto uses explicit workflow actions and deterministic English and German wording
 
 Examples include Light with Medium effort for KPI extraction, Medium with High effort for strategy fit, and Hard with High effort for model proposals and full rewrites. The provider has no tools to approve or publish changes.
 
+## Waiting for a reply
+
+The API sets a provider socket timeout after it resolves the profile. A Hard model, high or stronger effort, or any of the three parallel comparison calls gets 240 seconds. Medium models or medium effort get at least 180 seconds. Otherwise the task budget applies. Legacy deployments and the separate plant photo workflow keep their original budgets. Completion token limits stay unchanged.
+
+The web proxy allows 270 seconds for document discussions, assessment questions and suggestions, and individual earnings release checks. Its function budget is 300 seconds. A timeout never triggers a second paid request. Check the latest assessment before retrying a write that lost its connection.
+
+Paper and strategy discussions can request `Accept: application/x-ndjson`. Access, request checks and the initial version check run first. A regular JSON response remains valid during a rolling deployment. Each progress line contains only an `event` name.
+
+- `generating` follows the initial context read. `waiting` is a heartbeat after ten seconds without another event.
+- `finished_one` counts a settled comparison call, including a failed call. The final cards keep their original order.
+- `checking` starts the fresh version check. Only the terminal `result` includes `status` and `data`. The proxy validates it against the original request. A broken stream supplies no edits.
+
+The timer measures time since submission. A reminder after 45 seconds and another after three minutes do not imply a particular model step. Assessment chat keeps its transactional JSON response. Its elapsed time is local. Release checks report the active issuer and how many checks have finished.
+
 ## Compare a company paper
 
 Open **Thesis & risks → Edit & discuss → Suggest edits**. Resolve pending suggestions, enter a prompt, select **Compare models**, then confirm three billable requests. All three receive the same evidence snapshot, source draft, conversation and instructions. They run in parallel. The comparison uses `REASON_MEDIUM` even for Quick and Deep. A provider error leaves the other results available. The API checks the base revision before and after generation. No new paper or model revision is published.
