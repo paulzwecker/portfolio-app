@@ -2,51 +2,82 @@ import type { components } from "@portfolio/contracts";
 import type { Section } from "./research-editor";
 export type PaperData = components["schemas"]["PaperData"];
 export type PaperModel = components["schemas"]["PaperModel"];
-export type Figure =
-  | {
-      kind: "chart";
-      keys: string[];
-      title: string;
-      limit?: number;
-      bars?: boolean;
-    }
-  | { kind: "flow"; steps: string[]; title: string };
+export const chartKinds = ["line", "area", "bar"] as const;
+export type ChartKind = (typeof chartKinds)[number];
+export type Figure = {
+  kind: "chart";
+  keys: string[];
+  title: string;
+  type?: ChartKind;
+  from?: string;
+  to?: string;
+  limit?: number;
+  bars?: boolean;
+};
+export function frequency(key: string) {
+  const [group, period] = key.split(":");
+  return group === "price" || group === "fair"
+    ? "price"
+    : group === "segment"
+      ? "segment"
+      : group === "annual" || group === "quarterly"
+        ? group
+        : period;
+}
+function date(value: unknown) {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d\d-\d\d$/.test(value) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
+}
 export function parseFigure(raw: string): Figure | null {
   try {
     const f = JSON.parse(raw);
     if (
-      !f ||
-      typeof f.title !== "string" ||
-      !f.title.trim() ||
-      f.title.length > 160
-    )
-      return null;
-    const valid = (v: unknown) =>
-      typeof v === "string" && v.length > 0 && v.length <= 200;
-    if (
-      f.kind === "chart" &&
+      f?.kind === "chart" &&
+      typeof f.title === "string" &&
+      f.title.trim() &&
+      f.title.length <= 160 &&
       Array.isArray(f.keys) &&
-      [1, 2].includes(f.keys.length) &&
-      f.keys.every(valid) &&
+      f.keys.length > 0 &&
+      f.keys.length <= 10 &&
       new Set(f.keys).size === f.keys.length &&
+      f.keys.every(
+        (key: unknown) =>
+          typeof key === "string" &&
+          key.length &&
+          key.length <= 200 &&
+          frequency(key) === frequency(f.keys[0]),
+      ) &&
+      (!("type" in f) || chartKinds.includes(f.type)) &&
+      (!("from" in f) || date(f.from)) &&
+      (!("to" in f) || date(f.to)) &&
+      !(f.from && f.to && f.from > f.to) &&
       (!("limit" in f) ||
         (Number.isInteger(f.limit) && f.limit > 0 && f.limit <= 1300)) &&
       (!("bars" in f) || typeof f.bars === "boolean") &&
       Object.keys(f).every((k) =>
-        ["kind", "title", "keys", "limit", "bars"].includes(k),
+        [
+          "kind",
+          "title",
+          "keys",
+          "limit",
+          "bars",
+          "type",
+          "from",
+          "to",
+        ].includes(k),
       )
     )
       return f;
-    if (
-      f.kind === "flow" &&
-      Array.isArray(f.steps) &&
-      f.steps.length === 4 &&
-      f.steps.every(valid) &&
-      Object.keys(f).every((k) => ["kind", "title", "steps"].includes(k))
-    )
-      return f;
-  } catch {}
+  } catch {
+    return null;
+  }
   return null;
+}
+export function inRange(day: string, f: Pick<Figure, "from" | "to">) {
+  return (!f.from || day >= f.from) && (!f.to || day <= f.to);
 }
 export function figureCode(f: Figure) {
   return JSON.stringify(f)

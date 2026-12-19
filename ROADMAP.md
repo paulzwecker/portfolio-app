@@ -6,6 +6,8 @@
 
 **[Strategie aus 4.1](docs/portfolio-dashboard.md#investment-strategy)** · [PR #145](https://github.com/paulzwecker/portfolio-app/pull/145) und [PR #146](https://github.com/paulzwecker/portfolio-app/pull/146) sind gemergt. Unternehmensthesen und Thesis Breakers teilen sich ein [Investment Paper](docs/investment-thesis.md#investment-papers). Der Modellreview liefert einen Textvorschlag. Die Veröffentlichung einer neuen Paper-Version bleibt eine eigene Entscheidung. Die Portfoliostrategie bleibt im eigenen Tab und als Kontext für den Review erhalten. Die gemeinsame Abnahme für 2.8 bleibt offen.
 
+**Investment Paper nach #148** · Gliederung in der Leseansicht, Chart-Auswahl nach Periode und Quelle sowie Überarbeitung mit abschnittsweisen Vorschlägen sind implementiert. Die lokalen Desktop- und Mobiltests decken auch Timeout und erneutes Senden mit simulierten Antworten ab. Offen bleibt die Abnahme des vollständigen Microsoft-Rewrites mit dem Live-Agenten und der Abgleich der Diagramme mit den Quellen.
+
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
 **App-Navigation** · [Routen](docs/architecture/personal-universe.md#web-routing) für die Übersicht, Portfolio Research und StudFinder-Platzhalter vorbereitet. Bestehende Portfolio-Links und der Zugriffsschutz sind durch Routing-Tests abgedeckt. Vor Freigabe beide Einstiege in der Vorschau prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.

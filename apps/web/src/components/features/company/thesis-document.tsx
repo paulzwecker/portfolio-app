@@ -61,17 +61,28 @@ export function ThesisDocument({
       hint: "What observable change would invalidate this thesis?",
     },
   ];
-  for (const [index, c] of claims.entries()) {
+  const claimLabels = new Map<string, string>();
+  const riskCount = claims.filter((c) => c.uncertainty).length;
+  for (const c of claims) {
+    const type = c.claim_type.toLowerCase().replaceAll("_", " ");
+    const plain = type[0].toUpperCase() + type.slice(1);
+    const qualifier = c.claim_key.replace(/[-_]+/g, " ").trim();
     const title =
-      (c.claim_type === "THESIS_BREAKER"
-        ? "Thesis breaker"
-        : c.claim_type.toLowerCase().replaceAll("_", " ")) +
-      " · " +
-      (index + 1);
+      claims.filter((row) => row.claim_type === c.claim_type).length > 1
+        ? plain +
+          " — " +
+          (qualifier.length <= 50 && !/[0-9a-f]{8}/i.test(qualifier)
+            ? qualifier
+            : c.statement.slice(0, 55).split("\n")[0].trim())
+        : plain;
+    const unique = sections.some((f) => f.label === title)
+      ? title + " — " + c.claim_key
+      : title;
+    claimLabels.set(c.claim_key, unique);
     sections.push(
       {
         key: "claim/" + c.claim_key,
-        label: title[0].toUpperCase() + title.slice(1),
+        label: unique,
         value: c.statement,
         limit: 8000,
         min: 1,
@@ -81,7 +92,10 @@ export function ThesisDocument({
       },
       {
         key: "risk/" + c.claim_key,
-        label: "Uncertainty · " + (index + 1),
+        label:
+          riskCount === 1 && c.uncertainty
+            ? "Uncertainty"
+            : "Uncertainty — " + unique,
         value: c.uncertainty ?? "",
         limit: 2000,
         hint: "What would challenge this claim?",
@@ -182,7 +196,7 @@ export function ThesisDocument({
         paper={{ name, fields: sections, model, rollover }}
         context={[
           name,
-          ...claims.flatMap((c, i) =>
+          ...claims.flatMap((c) =>
             c.evidence
               .filter(
                 (e) =>
@@ -190,7 +204,7 @@ export function ThesisDocument({
               )
               .map((e) =>
                 [
-                  i + 1,
+                  claimLabels.get(c.claim_key),
                   e.relationship,
                   e.source_name,
                   e.published_at,
@@ -214,9 +228,9 @@ export function ThesisDocument({
         {claims.some((c) => c.evidence.length) && (
           <details>
             <summary className="cursor-pointer">Check sources</summary>
-            {claims.map((c, i) => (
+            {claims.map((c) => (
               <div className="mt-2 space-y-1" key={c.id}>
-                <strong>Claim {i + 1}</strong>
+                <strong>{claimLabels.get(c.claim_key)}</strong>
                 {c.evidence
                   .filter(
                     (e) =>

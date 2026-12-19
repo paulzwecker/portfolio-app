@@ -3606,6 +3606,20 @@ test("Company Explorer composes canonical company context at desktop and mobile 
                   },
                 ],
               },
+              ...[
+                ["annual:INCOME:USD", "Income"],
+                ["quarterly:REVENUE:USD", "Quarterly revenue"],
+                ["estimate:annual:REVENUE:USD", "Street"],
+                ["guidance:annual:REVENUE:USD", "Range high"],
+                ["model:annual:REVENUE:BASE", "Base case"],
+              ].map(([key, label]) => ({
+                key,
+                label,
+                unit: "USD",
+                points: [
+                  { day: "2026-03-31", value: "82.21", source: "Fixture" },
+                ],
+              })),
             ],
           },
         }),
@@ -3890,6 +3904,19 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       ),
     ).toBeVisible();
     await thesisRecord.getByRole("button", { name: "Close details" }).click();
+    const outline = thesis.getByRole("navigation", { name: "Paper contents" });
+    await outline
+      .getByRole("button", { name: "Rationale", exact: true })
+      .click();
+    await expect(
+      thesis.locator("summary[data-chapter]").first(),
+    ).toBeInViewport();
+    if (width === 1440) await expect(outline).toHaveCSS("position", "sticky");
+    let attempts = 0;
+    let resume!: () => void;
+    const pause = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
     let publication: unknown;
     await page.route(
       "**/api/research/companies/" + id + "/documents/discuss",
@@ -3897,6 +3924,13 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         const cmd = route.request().postDataJSON();
         expect(cmd.section).toBe("Investment paper");
         expect(cmd.base_id).toBe(currentThesisRevision.id);
+        expect(cmd.mode).toBe("suggest");
+        expect(cmd.markdown).not.toContain("Principal risk ·");
+        if (attempts++ === 0) {
+          await pause;
+          await route.fulfill({ status: 504, json: {} });
+          return;
+        }
         expect(cmd.question).toContain("English");
         await route.fulfill({
           json: {
@@ -3931,7 +3965,18 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     const writer = page.getByRole("region", { name: "Company thesis editor" });
     if (width === 390)
       await writer.getByRole("button", { name: "Discussion" }).click();
-    await writer.getByRole("button", { name: "Translate to English" }).click();
+    const composer = writer.getByLabel("Message document agent");
+    const prompt = "Rewrite the paper in professional English.";
+    await composer.fill(prompt);
+    await writer
+      .getByRole("button", { name: "Send to document agent" })
+      .click();
+    await expect(composer).toHaveValue("");
+    await expect(writer.getByText(prompt, { exact: true })).toBeVisible();
+    await expect(writer.getByRole("status")).toContainText("Reviewing");
+    resume();
+    await expect(writer.getByRole("alert")).toContainText("timed out");
+    await writer.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(
       writer.getByText("Clarify the concentration risk."),
     ).toBeVisible();
@@ -3983,6 +4028,42 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await writer
       .getByRole("button", { name: "Component", exact: true })
       .click();
+    const builder = page.getByRole("dialog", { name: "Chart builder" });
+    await expect(builder.getByText(/Decision flow/)).toHaveCount(0);
+    await builder.getByRole("button", { name: /^quarterly$/i }).click();
+    await expect(
+      builder.getByRole("button", { name: /Remove Quarterly revenue/ }),
+    ).toBeVisible();
+    await builder.getByRole("button", { name: /^annual$/i }).click();
+    await builder.getByRole("button", { name: /^Income/ }).click();
+    for (const [name, row] of [
+      ["Estimates", "Street"],
+      ["Guidance", "Range high"],
+      ["Modeled", "Base case"],
+    ]) {
+      await builder
+        .getByRole("button", { name: new RegExp("^" + name) })
+        .click();
+      await builder
+        .getByRole("button", { name: new RegExp("^" + row) })
+        .click();
+    }
+    await builder.getByRole("button", { name: /^area$/i }).click();
+    await builder.getByLabel("From", { exact: true }).fill("2025-01-01");
+    await builder.getByLabel("To", { exact: true }).fill("2024-12-31");
+    await expect(
+      builder.getByRole("button", { name: "Insert", exact: true }),
+    ).toBeDisabled();
+    await builder.getByLabel("To", { exact: true }).fill("2026-12-31");
+    await builder.getByLabel("Figure title").fill("Revenue");
+    await expect(builder.getByText("Selected series · 5")).toBeVisible();
+    expect(
+      await builder.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath("charts.png"),
+      scale: "css",
+    });
     await writer.getByRole("button", { name: "Insert", exact: true }).click();
     await expect(rich.getByRole("img", { name: "Revenue" })).toBeVisible();
     await writer.getByRole("button", { name: "Markdown", exact: true }).click();

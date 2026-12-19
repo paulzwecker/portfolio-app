@@ -109,7 +109,7 @@ def assess(
     return result
 
 
-def complete(settings: Settings, system: str, context: object) -> str:
+def complete(settings: Settings, system: str, context: object, *, timeout: int = 35) -> str:
     if not settings.earnings_agent_api_key or not settings.earnings_agent_model:
         raise ValueError("Configure the earnings agent model and server-side credential")
     data = {
@@ -128,7 +128,7 @@ def complete(settings: Settings, system: str, context: object) -> str:
             "Authorization": "Bearer " + settings.earnings_agent_api_key.get_secret_value(),
         },
     )
-    with build_opener(_NoSecRedirects()).open(request, timeout=35) as response:
+    with build_opener(_NoSecRedirects()).open(request, timeout=timeout) as response:
         payload = json.loads(response.read(250_000))
     choice = payload["choices"][0]
     if choice["finish_reason"] != "stop":

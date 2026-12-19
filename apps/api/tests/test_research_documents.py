@@ -197,3 +197,80 @@ def test_preserve_paper_structure_and_citations(after: str) -> None:
     )
     with pytest.raises(ValueError):
         agent.check_paper_edits(question, reply)
+
+
+def test_full_paper_suggestions_use_server_anchors_and_keep_review_controls() -> None:
+    from portfolio_api import strategy_agent as agent
+    from portfolio_api.domain.services import DomainError
+    from portfolio_api.settings import Settings
+
+    settings = Settings.model_construct(
+        earnings_agent_model="test", earnings_agent_api_key=SecretStr("local")
+    )
+    text = "# Issuer\n\nOriginal opening.\n\n" + "\n\n".join(
+        f"## {heading}\n\nOriginal [source](https://example.test/{i})."
+        for i, heading in enumerate(
+            (
+                "Rationale",
+                "Thesis breakers",
+                "Growth",
+                "Risks",
+                "Competition",
+                "Sales",
+                "Returns",
+                "Margins",
+                "Monitoring",
+            )
+        )
+    )
+    request_body = agent.ResearchQuestion(
+        base_version=1,
+        draft_version=1,
+        mode="suggest",
+        question="Rewrite the paper in professional English.",
+        markdown=text,
+        document="Company thesis",
+        section="Investment paper",
+        context="",
+        limit=24000,
+    )
+    parts = agent.paper_parts(text)
+    edits = [
+        dict(section=i, after=body.replace("Original", "Revised").strip())
+        for i, (_, body) in enumerate(parts)
+    ]
+    with patch("portfolio_api.earnings_release_agent.complete") as call:
+        call.return_value = json.dumps(dict(reply="Revised the case.", edits=edits[::-1]))
+        answer = agent.write(settings, request_body)
+        assert call.call_args.kwargs["timeout"] == 140
+        assert len(call.call_args.args[2]["sections"]) == 10
+        assert len(answer.edits) == 8
+        revised = text
+        for change in answer.edits:
+            revised = revised.replace(change.before, change.after)
+        assert revised == text.replace("Original", "Revised")
+        for bad in [
+            [dict(section=0, after="## Added top-level chapter")],
+            [dict(section=1, after="Lost the original citation.")],
+            [dict(section=-1, after="Unknown")],
+            [edits[0], edits[0]],
+        ]:
+            call.return_value = json.dumps(dict(reply="Change", edits=bad))
+            with pytest.raises(DomainError) as invalid:
+                agent.write(settings, request_body)
+            assert invalid.value.status == 503
+        call.side_effect = TimeoutError()
+        with pytest.raises(DomainError) as timeout:
+            agent.write(settings, request_body)
+        assert timeout.value.status == 504
+        assert request_body.markdown == text
+
+
+def test_chart_amount_units_are_not_interchangeable() -> None:
+    from decimal import Decimal
+
+    from portfolio_api.paper_data import scaled
+
+    assert scaled("USD million", Decimal("3")) == ("USD", Decimal("3000000"))
+    assert scaled("USD billion", Decimal("0.003")) == ("USD", Decimal("3000000"))
+    assert scaled("USD per share", Decimal("3")) == ("USD per share", Decimal("3"))
