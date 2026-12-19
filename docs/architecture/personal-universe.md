@@ -163,11 +163,15 @@ personal-universe/
 | `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
 | `/lf-detail`                                                                                     | Public German LF Detail site with a local inquiry composer               |
+| `/lean-or-leaf`                                                                                  | Public introduction to the five-shift production game                    |
+| `/lean-or-leaf/spiel`                                                                            | Protected game using synthetic data and browser-local saves              |
 | `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
 The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses static photos and a local, silent 3D render. Only `GET` and `HEAD` for `/lf-detail/studio-v1.mp4` are public in addition to the page. The tour maps scrolling to a 24 fps camera move from paintwork to the opening hood and driver’s door. Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play it explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
+
+Lean or Leaf simulates five shifts in the browser. The key `lean-or-leaf.v1` stores completed shift decisions and the best winning score on this origin. Reloading replays these decisions deterministically. Starting over keeps the record. When browser storage is unavailable, the current game still works in memory. No game data flows to the Portfolio API.
 
 ### Backend routing
 
