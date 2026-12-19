@@ -1,3 +1,4 @@
+import { progressMedia, readAgentReply } from "@/lib/agent-progress";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
 const portfolio_id = "10000000-0000-4000-8000-000000000001";
@@ -76,10 +77,11 @@ it("keeps stale edit conflicts without passing upstream details to the browser",
 it("limits discussion to reviewer POSTs and validates the portfolio, draft and edit anchors", async () => {
   const context = { params: Promise.resolve({ path: [...path, "discuss"] }) };
   const endpoint = url + "/discuss";
-  const submit = () =>
+  const submit = (stream = false) =>
     POST(
       new Request(endpoint, {
         method: "POST",
+        headers: stream ? { Accept: progressMedia } : {},
         body: JSON.stringify({
           base_version: 1,
           draft_version: 7,
@@ -110,6 +112,32 @@ it("limits discussion to reviewer POSTs and validates the portfolio, draft and e
   ]) {
     fetch.mockResolvedValueOnce(Response.json({ ...reply, ...bad }));
     expect((await submit()).ok).toBe(false);
+  }
+  const framed = (data: unknown, status = 200) =>
+    new Response(
+      JSON.stringify({ event: "generating", debug: "private" }) +
+        "\n" +
+        JSON.stringify({ event: "result", status, data }) +
+        "\n",
+      { headers: { "Content-Type": progressMedia } },
+    );
+  fetch.mockResolvedValueOnce(framed(reply));
+  const events: string[] = [];
+  const stream = await submit(true);
+  expect(fetch.mock.calls.at(-1)?.[1].headers.Accept).toBe(progressMedia);
+  expect(await stream.clone().text()).not.toContain("private");
+  const result = await readAgentReply(stream, (e) => events.push(e));
+  expect(await result.json()).toEqual(reply);
+  expect(events).toEqual(["generating"]);
+  for (const [data, status, expected] of [
+    [{ ...reply, portfolio_id: "private" }, 200, 503],
+    [{ detail: "private" }, 409, 409],
+    [{ detail: "private" }, 504, 504],
+  ] as const) {
+    fetch.mockResolvedValueOnce(framed(data, status));
+    const failure = await readAgentReply(await submit(true), () => {});
+    expect(failure.status).toBe(expected);
+    expect(await failure.text()).not.toContain("private");
   }
   vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
   expect((await submit()).status).toBe(503);

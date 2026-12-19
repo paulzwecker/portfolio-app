@@ -110,6 +110,9 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
             assert res.json()["base_id"] == prior and res.json()["company_id"] == str(company)
             assert client.post(discuss, json={**question, "mode": "ask"}).status_code == 503
             assert client.post(discuss, json={**question, "limit": 14}).status_code == 503
+            stream = {"Accept": "application/x-ndjson"}
+            failed = client.post(discuss, json={**question, "mode": "ask"}, headers=stream)
+            assert json.loads(failed.text.splitlines()[-1])["status"] == 503
         comparison = {
             **question,
             "compare_models": True,
@@ -143,6 +146,18 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
             assert {c["model"] for c in calls} == {"small", "middle", "large"}
             assert all(c["messages"] == calls[0]["messages"] for c in calls)
             assert str(base) in calls[0]["messages"][1]["content"]
+            provider.return_value.open.reset_mock()
+            res = client.post(discuss, json=comparison, headers=stream)
+            frames = [json.loads(line) for line in res.text.splitlines()]
+            assert frames[:-1] == [
+                {"event": "generating"},
+                *[{"event": "finished_one"}] * 3,
+                {"event": "checking"},
+            ]
+            assert frames[-1]["status"] == 200 and frames[-1]["event"] == "result"
+            assert len(frames[-1]["data"]["comparisons"]) == 3
+            assert provider.return_value.open.call_count == 3
+
         assert client.post(edit, json={**body, "author_id": "agent"}).status_code == 422
         assert client.post(edit, json={**body, "claims": {}}).status_code == 409
         assert client.post(edit, json={**body, "uncertainty": None}).status_code == 422
