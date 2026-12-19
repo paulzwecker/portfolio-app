@@ -51,6 +51,8 @@ test("production access rejects absent and incorrect credentials on pages and pr
     "/?portfolio=selected",
     "/landing/unlisted.json",
     "/api/health",
+    "/plants",
+    "/api/plants/analyze",
     `/api/research/financial-models/${modelId}/sensitivity?base_revision_id=${revisionId}`,
   ]) {
     const response = await fetch(new URL(pathname, baseURL));

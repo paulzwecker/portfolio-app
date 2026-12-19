@@ -18,6 +18,7 @@ from portfolio_api.earnings_decision_routes import router as earnings_decision_r
 from portfolio_api.health import HealthResponse, LivenessResponse, check_readiness
 from portfolio_api.investor_agent_worker import investor_agent_worker
 from portfolio_api.migrations import expected_heads
+from portfolio_api.plants import router as plants_router
 from portfolio_api.settings import Settings
 
 
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(router)
     application.include_router(earnings_decision_router)
     application.include_router(earnings_comparison_router)
+    application.include_router(plants_router)
 
     @application.middleware("http")
     async def require_server_proxy_token(

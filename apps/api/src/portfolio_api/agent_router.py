@@ -10,7 +10,7 @@ from typing import Literal
 from urllib.request import Request, build_opener
 from uuid import UUID, uuid4
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from portfolio_api.domain.schemas import Contract
 from portfolio_api.settings import Effort, Settings
@@ -62,6 +62,7 @@ class Task(StrEnum):
     ALLOCATION = "allocation"
     EXECUTION = "execution"
     EXECUTION_CHALLENGE = "execution_challenge"
+    PLANT_PHOTO = "plant_photo"
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,7 @@ MATRIX = {
     Task.ALLOCATION: Policy("hard", "hard", 140, 16000),
     Task.EXECUTION: Policy("medium", "medium", 55, 6000),
     Task.EXECUTION_CHALLENGE: Policy("hard", "hard", 140, 16000),
+    Task.PLANT_PHOTO: Policy("medium", "medium", 45, 2500),
 }
 
 MANUAL: dict[str, Tier] = {"quick": "light", "standard": "medium", "deep": "hard"}
@@ -288,6 +290,16 @@ def _count(value: object) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
+@dataclass(frozen=True, repr=False)
+class PhotoContext:
+    """Domain-validated images and server-owned schema, never included in the usage receipt."""
+
+    metadata: dict[str, object]
+    current: str
+    previous: str | None
+    schema: type[BaseModel]
+
+
 def complete(settings: Settings, system: str, context: object, call: Call) -> str:
     """One bounded JSON request. Never retry a paid call or switch profiles on failure."""
     model, effort = call.resolve(settings)
@@ -296,15 +308,39 @@ def complete(settings: Settings, system: str, context: object, call: Call) -> st
         raise ValueError("Agent credential not configured")
     policy = MATRIX[call.task]
     timeout = 140 if call.profile == "deep" or call.comparison else policy.timeout
+    user_content: str | list[dict[str, object]]
+    response_format: dict[str, object] = {"type": "json_object"}
+    if isinstance(context, PhotoContext):
+        if call.task != Task.PLANT_PHOTO or call.profile != "auto" or call.comparison:
+            raise ValueError("Invalid photo review policy")
+        user_content = [{"type": "text", "text": json.dumps(context.metadata)}]
+        for label, image in (("Vorher", context.previous), ("Aktuell", context.current)):
+            if image:
+                user_content.append({"type": "text", "text": label})
+                user_content.append(
+                    {"type": "image_url", "image_url": {"url": image, "detail": "high"}}
+                )
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "plant_assessment",
+                "strict": True,
+                "schema": context.schema.model_json_schema(),
+            },
+        }
+    else:
+        if call.task == Task.PLANT_PHOTO:
+            raise ValueError("Photo review requires a photo")
+        user_content = json.dumps(context, default=str)
     data = {
         "model": model,
         "store": False,
         "max_completion_tokens": policy.tokens,
         **({"reasoning_effort": effort} if effort else {}),
-        "response_format": {"type": "json_object"},
+        "response_format": response_format,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(context, default=str)},
+            {"role": "user", "content": user_content},
         ],
     }
     request = Request(

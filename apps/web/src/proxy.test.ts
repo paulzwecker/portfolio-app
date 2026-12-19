@@ -40,6 +40,8 @@ describe("deployment access boundary", () => {
     "/portfolio/feature",
     "/portfolio?portfolio=id",
     "/?portfolio=id",
+    "/plants",
+    "/api/plants/analyze",
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
@@ -81,7 +83,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("location")).toBe(origin + target);
   });
 
-  it.each(["/portfolio/overview", "/stud-finder/feature"])(
+  it.each(["/portfolio/overview", "/stud-finder/feature", "/plants"])(
     "allows authenticated requests to %s",
     (path) => {
       const response = proxy(

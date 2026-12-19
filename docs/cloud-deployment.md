@@ -117,7 +117,7 @@ Browser -- Basic Auth --> Vercel Next.js
 Optional hourly Render Cron -- one bounded cycle --> same Neon database
 ```
 
-The web app calls only its same-origin `/api/research/*` and `/api/health` handlers. Those handlers call FastAPI from the server using `API_BASE_URL` and the server-only `API_ACCESS_TOKEN`. The API rejects all non-health requests without that token. The web app also requires HTTP Basic credentials in production and preview, including on its API route handlers. Same-origin writes must include an `Origin` header. Keep Vercel Deployment Protection enabled as an additional gate, but it does not replace the Render API token.
+The web app calls only its same-origin `/api/research/*`, [`/api/plants/analyze`](plants.md) and `/api/health` handlers. Those handlers call FastAPI from the server using `API_BASE_URL` and the server-only `API_ACCESS_TOKEN`. The API rejects all non-health requests without that token. The web app also requires HTTP Basic credentials in production and preview, including on its API route handlers. Same-origin writes must include an `Origin` header. Keep Vercel Deployment Protection enabled as an additional gate, but it does not replace the Render API token.
 
 This is a single shared developer login, suitable for a private preview. It does not identify individual users or provide roles. Do not invite other people to a shared writable deployment; multi-user access needs account authentication, authorization and auditable user identities.
 

@@ -2241,6 +2241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/plants/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyze Plant */
+        post: operations["analyze_plant_v1_plants_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/portfolios": {
         parameters: {
             query?: never;
@@ -14587,6 +14604,55 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PlantAnalysis */
+        PlantAnalysis: {
+            /** Action */
+            action: string;
+            /**
+             * Concern
+             * @enum {string}
+             */
+            concern: "none" | "watch" | "urgent" | "unclear";
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Feed Days */
+            feed_days: number | null;
+            /** Observation */
+            observation: string;
+            /** Reason */
+            reason: string;
+            /** Species */
+            species: string;
+            /** Water Days */
+            water_days: number | null;
+        };
+        /** PlantAnalysisRequest */
+        PlantAnalysisRequest: {
+            /** Feed Days */
+            feed_days: number;
+            /** Image */
+            image: string;
+            /** Last Feed */
+            last_feed: string | null;
+            /** Last Water */
+            last_water: string | null;
+            /** Previous */
+            previous: string | null;
+            /** Previous Date */
+            previous_date: string | null;
+            /** Species */
+            species: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Water Days */
+            water_days: number;
+        };
         /** Point */
         Point: {
             /**
@@ -18758,7 +18824,7 @@ export interface components {
          * Task
          * @enum {string}
          */
-        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge";
+        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo";
         /** TemporalAlignedValueRead */
         TemporalAlignedValueRead: {
             /** Analyst Count */
@@ -23988,6 +24054,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperationalJobRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_plant_v1_plants_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlantAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlantAnalysis"];
                 };
             };
             /** @description Validation Error */
