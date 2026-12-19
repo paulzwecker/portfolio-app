@@ -1,0 +1,849 @@
+.leafgame {
+  --ink: #163c34;
+  --forest: #115641;
+  --paper: #fffcf4;
+  --rule: #d8dac9;
+  --olive: #c9f581;
+  --muted: #52665e;
+  min-height: 100dvh;
+  color: var(--ink);
+  color-scheme: light;
+  font:
+    16px/1.45 "Inter",
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  background-color: #f5f4e9;
+  background-image:
+    linear-gradient(#74876a0b 1px, transparent 1px),
+    linear-gradient(90deg, #74876a0b 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.leafgame :is(a, button):focus-visible {
+  outline: 3px solid #ca5a23;
+  outline-offset: 3px;
+}
+.leafgame button {
+  font: inherit;
+  color: inherit;
+}
+.leafgame main,
+.leafhead {
+  width: min(1160px, 93%);
+  margin: auto;
+}
+.leafhead,
+.leafhead a,
+.leafgame .tools,
+.leafgame .kicker,
+.leafgame .go,
+.leafgame .outline,
+.leafgame .shiftline,
+.leafgame .status,
+.leafgame .status span,
+.leafgame .buffers,
+.leafgame h3,
+.leafgame .days,
+.leafgame .running-actions,
+.leafgame .order,
+.leafgame dl div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.leafhead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  border-bottom: 1px solid #c9cdbb;
+  min-height: 78px;
+}
+.leafhead .back {
+  font-size: 14px;
+  font-weight: 650;
+  width: fit-content;
+  min-height: 44px;
+}
+.leafhead .mark {
+  font-size: 22px;
+  letter-spacing: -0.05em;
+  font-weight: 850;
+}
+.leafhead .mark span,
+.leafgame .days span,
+.leafgame .tools button,
+.leafgame .close,
+.leafgame .radio {
+  display: grid;
+  place-items: center;
+}
+.leafhead .mark span {
+  background: var(--ink);
+  color: var(--olive);
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+.leafgame .tools {
+  justify-self: end;
+  gap: 6px;
+}
+.leafgame .tools button,
+.leafgame .close {
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.leafgame .tools button:hover,
+.leafgame .outline:hover,
+.leafgame .close:hover {
+  background: #e2ebd6;
+}
+.leafgame .tools svg,
+.leafgame .close svg {
+  width: 18px;
+}
+.leafgame .serial,
+.leafgame .kicker,
+.leafgame .status,
+.leafgame .order,
+.leafgame .buffers,
+.leafgame .foot {
+  font:
+    700 12px/1.4 ui-monospace,
+    "Courier New",
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+}
+.leafgame .intro {
+  padding-block: clamp(50px, 9vw, 135px) 48px;
+  display: grid;
+  grid-template-columns: 1fr 1.22fr;
+  gap: 56px 32px;
+  align-items: center;
+}
+.leafgame .intro h1,
+.leafgame .shiftline h1,
+.leafgame h2 {
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.leafgame .intro h1 {
+  font-size: clamp(48px, 6.35vw, 84px);
+  margin: 18px 0;
+}
+.leafgame .intro h1 em {
+  color: #267448;
+  font-family: Georgia, serif;
+  letter-spacing: -0.06em;
+}
+.leafgame .intro article p {
+  max-width: 435px;
+  font-size: clamp(17px, 1.52vw, 21px);
+  line-height: 1.55;
+  color: var(--muted);
+}
+.leafgame .kicker {
+  color: #4b6c56;
+}
+.leafgame .go,
+.leafgame .outline {
+  padding: 14px 22px;
+  min-height: 52px;
+  font-weight: 750;
+  border-radius: 14px;
+  justify-content: center;
+  line-height: 1.25;
+}
+.leafgame .go {
+  color: white;
+  background: var(--forest);
+  box-shadow: 0 3px 0 #092e23;
+  transition: background 0.16s;
+}
+.leafgame .go:hover {
+  background: #216c50;
+}
+.leafgame .go:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.leafgame .go:disabled {
+  opacity: 0.6;
+}
+.leafgame .intro .go {
+  margin-top: 30px;
+  width: 210px;
+  justify-content: space-between;
+}
+.leafgame .go svg,
+.leafgame .outline svg {
+  width: 19px;
+  height: 19px;
+}
+.leafgame .outline {
+  border: 1px solid #aeb8a9;
+}
+.leafgame .postcard {
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--ink);
+  transform: rotate(1deg);
+}
+.leafgame .order,
+.leafgame .status,
+.leafgame .buffers,
+.leafgame .shiftline,
+.leafgame dl div {
+  justify-content: space-between;
+}
+.leafgame .order {
+  padding: 18px 22px;
+  background: var(--olive);
+}
+.leafgame .goals {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-block: 30px;
+  border-block: 1px solid #c9cdbb;
+  gap: 18px;
+}
+.leafgame .goals > div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.leafgame .goals svg {
+  background: #e1ead5;
+  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  padding: 13px;
+}
+.leafgame .goals strong,
+.leafgame .goals span {
+  display: block;
+}
+.leafgame .goals strong {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.leafgame .goals span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.leafgame .workshop {
+  width: 100%;
+  display: block;
+}
+@keyframes leafTrack {
+  to {
+    stroke-dashoffset: -42;
+  }
+}
+@keyframes leafCrate {
+  0% {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(135px);
+  }
+}
+@keyframes leafPress {
+  0%,
+  32%,
+  100% {
+    transform: translateY(0);
+  }
+  48%,
+  65% {
+    transform: translateY(22px);
+  }
+}
+@keyframes leafArm {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  46%,
+  60% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes leafScan {
+  from {
+    transform: translateY(-21px);
+  }
+  to {
+    transform: translateY(23px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .leafgame .belt {
+    animation: leafTrack 0.8s linear infinite;
+  }
+  .leafgame .load {
+    animation: leafCrate 3.1s linear infinite;
+    animation-delay: -1.6s;
+  }
+  .leafgame .press {
+    animation: leafPress 3.1s ease-in-out infinite;
+    animation-delay: -1.6s;
+  }
+  .leafgame .arm {
+    animation: leafArm 3.1s ease-in-out infinite;
+    animation-delay: -1.6s;
+    transform-origin: 383px 159px;
+  }
+  .leafgame .scan {
+    animation: leafScan 0.8s ease-in-out infinite alternate;
+  }
+}
+.leafgame .game {
+  padding: 25px 0 32px;
+}
+.leafgame .shiftline h1 {
+  font-size: clamp(32px, 3vw, 48px);
+}
+.leafgame .days {
+  gap: 7px;
+}
+.leafgame .days span {
+  height: 34px;
+  width: 37px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #e4e6d9;
+  border-radius: 12px;
+  color: var(--muted);
+}
+.leafgame .days [data-complete="true"] {
+  background: var(--olive);
+  color: var(--ink);
+}
+.leafgame .days [aria-current] {
+  background: var(--ink);
+  color: white;
+}
+.leafgame .metrics {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1fr;
+  background: var(--ink);
+  color: #fffdf6;
+  margin: 22px 0 20px;
+  border-radius: 19px;
+  padding: 19px 0;
+}
+.leafgame .metrics > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 14px;
+  padding-inline: clamp(16px, 2.4vw, 36px);
+  position: relative;
+}
+.leafgame .metrics > div + div {
+  border-left: 1px solid #ffffff36;
+}
+.leafgame .metrics svg {
+  align-self: center;
+  grid-row: span 2;
+  color: var(--olive);
+}
+.leafgame .metrics span {
+  font-size: 13px;
+  color: #caddd3;
+  font-weight: 500;
+}
+.leafgame .metrics strong {
+  font-size: clamp(21px, 2vw, 30px);
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.leafgame .metrics small {
+  font-size: 14px;
+  color: #caddd3;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.leafgame .metrics .danger strong,
+.leafgame .metrics .danger svg {
+  color: #ffa879;
+}
+.leafgame progress {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #d6e1d7;
+}
+.leafgame progress::-webkit-progress-bar {
+  background: transparent;
+}
+.leafgame progress::-webkit-progress-value {
+  background: var(--forest);
+}
+.leafgame progress::-moz-progress-bar {
+  background: var(--forest);
+}
+.leafgame .metrics progress {
+  position: absolute;
+  height: 4px;
+  bottom: -9px;
+  left: 12%;
+  width: 76%;
+  background: #ffffff33;
+}
+.leafgame .metrics progress::-webkit-progress-value {
+  background: var(--olive);
+}
+.leafgame .metrics progress::-moz-progress-bar {
+  background: var(--olive);
+}
+.leafgame .desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(355px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.leafgame .card,
+.leafgame dialog {
+  border: 1px solid #ccd3bf;
+  background: var(--paper);
+  border-radius: 22px;
+  box-shadow: 0 3px 0 #2a543410;
+  overflow: hidden;
+}
+.leafgame .status,
+.leafgame .buffers {
+  padding: 13px 22px;
+}
+.leafgame i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ee8744;
+  flex: none;
+}
+.leafgame .status i {
+  background: #adbaa8;
+}
+.leafgame .status .live {
+  background: #2fad61;
+  box-shadow: 0 0 0 4px #dfeecf;
+}
+.leafgame .buffers {
+  justify-content: space-around;
+  letter-spacing: 0;
+  background: #e8ebde;
+  border-block: 1px solid #c7d2bd;
+  padding: 9px 5px;
+}
+.leafgame .buffers b {
+  margin-left: 4px;
+  color: #226343;
+}
+.leafgame .controls {
+  padding: 18px 22px;
+}
+.leafgame h3 {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+}
+.leafgame .stations,
+.leafgame .tempo {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.leafgame .stations button,
+.leafgame .choices button,
+.leafgame .tempo button {
+  font-size: 14px;
+  border: 1px solid #c7cebd;
+  border-radius: 12px;
+  padding: 10px 5px;
+  line-height: 1.3;
+}
+.leafgame .stations strong,
+.leafgame .stations span {
+  display: block;
+}
+.leafgame .stations strong i {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.leafgame .stations span,
+.leafgame .choices small,
+.leafgame .hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.leafgame .stations span {
+  margin-top: 3px;
+}
+.leafgame button[aria-pressed="true"] {
+  background: #e1f4ca;
+  border-color: var(--forest);
+  box-shadow: inset 0 0 0 1px var(--forest);
+}
+.leafgame button[aria-pressed="false"]:enabled:hover {
+  border-color: var(--forest);
+}
+.leafgame .hint {
+  margin-top: 8px;
+}
+.leafgame .hint i {
+  margin-right: 3px;
+}
+.leafgame .controls h3:not(:first-child) {
+  margin-top: 18px;
+}
+.leafgame .tempo button {
+  font-weight: 650;
+  min-height: 42px;
+}
+.leafgame .decision {
+  padding: clamp(22px, 2.4vw, 32px);
+  outline: none;
+}
+.leafgame .decision .kicker {
+  color: #994818;
+}
+.leafgame h2 {
+  font-size: clamp(28px, 2.6vw, 36px);
+  margin: 14px 0;
+}
+.leafgame .decision p,
+.leafgame dialog p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.leafgame .friday {
+  padding: 12px;
+  background: #ffecd0;
+  border-radius: 10px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.leafgame .choices {
+  margin: 22px 0;
+  display: grid;
+  gap: 10px;
+}
+.leafgame .choices button {
+  display: flex;
+  align-items: start;
+  text-align: left;
+  gap: 10px;
+  padding: 16px;
+}
+.leafgame .choices strong {
+  font-size: 16px;
+}
+.leafgame .choices small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.leafgame .radio {
+  border: 1px solid #bcc8b5;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.leafgame [aria-pressed="true"] .radio {
+  color: white;
+  background: var(--forest);
+  border-color: transparent;
+}
+.leafgame .decision > .go,
+.leafgame dialog button:not(.close) {
+  width: 100%;
+  margin-top: 15px;
+}
+.leafgame .track progress {
+  margin: 24px 0 12px;
+}
+.leafgame .running-actions {
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+.leafgame .running-actions button {
+  flex: auto;
+}
+.leafgame dl {
+  margin: 20px 0 0;
+  font-size: 14px;
+}
+.leafgame dl div,
+.leafgame .entry {
+  border-top: 1px solid var(--rule);
+  padding: 11px 0;
+}
+.leafgame dd {
+  font-weight: 700;
+  text-align: right;
+}
+.leafgame .foot {
+  text-align: center;
+  margin-top: 23px;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.leafgame dialog {
+  position: fixed;
+  inset: 0;
+  width: min(460px, 92%);
+  margin: auto;
+  padding: 26px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  color: var(--ink);
+}
+.leafgame dialog::backdrop {
+  background: #102e2ac2;
+}
+.leafgame dialog h2 {
+  margin: 8px 34px 18px 0;
+  font-size: 28px;
+}
+.leafgame dialog h3 {
+  margin: 16px 0 3px;
+}
+.leafgame dialog p {
+  font-size: 14px;
+}
+.leafgame .close {
+  position: absolute;
+  top: 17px;
+  right: 17px;
+}
+
+@media (max-width: 850px) {
+  .leafgame .desk {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .leafgame .game,
+  .leafgame .intro,
+  .leafhead {
+    max-width: 650px;
+  }
+  .leafgame .intro {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding-top: 40px;
+  }
+  .leafgame .intro h1 {
+    font-size: clamp(48px, 12vw, 76px);
+  }
+  .leafgame .goals {
+    gap: 16px;
+    grid-template-columns: 1fr;
+    padding-block: 20px;
+  }
+  .leafgame .goals svg {
+    width: 42px;
+    height: 42px;
+    padding: 10px;
+  }
+  .leafgame .metrics > div {
+    display: block;
+    padding-inline: 12px;
+  }
+  .leafgame .metrics strong {
+    display: block;
+    font-size: 20px;
+  }
+  .leafgame .metrics svg {
+    display: none;
+  }
+  .leafgame .metrics small {
+    font-size: 12px;
+  }
+  .leafgame .controls {
+    padding: 14px;
+  }
+  .leafgame .controls h3:not(:first-child) {
+    margin-top: 12px;
+  }
+  .leafgame .decision {
+    padding: 20px;
+  }
+  .leafgame .decision h2 {
+    margin: 8px 0;
+    font-size: 26px;
+  }
+  .leafgame .decision p {
+    font-size: 15px;
+  }
+  .leafgame .choices {
+    margin: 15px 0;
+  }
+  .leafgame .choices button {
+    padding: 12px;
+  }
+  .leafgame .line:has(+ .decision .track) .controls,
+  .leafgame .line:has(+ .decision .results) .controls {
+    display: none;
+  }
+  .leafgame .leafhead {
+    display: flex;
+    justify-content: space-between;
+    min-height: 62px;
+    gap: 5px;
+  }
+  .leafhead .back {
+    width: 34px;
+    justify-content: center;
+  }
+  .leafhead .back span {
+    display: none;
+  }
+  .leafgame .tools {
+    gap: 4px;
+  }
+  .leafgame .mark {
+    font-size: 19px;
+    gap: 6px;
+    margin-right: auto;
+  }
+  .leafgame .mark span {
+    width: 30px;
+    height: 30px;
+  }
+  .leafgame .mark svg {
+    width: 17px;
+  }
+  .leafgame .tools button {
+    width: 36px;
+    height: 36px;
+  }
+  .leafgame .game {
+    padding: 15px 0;
+  }
+  .leafgame .metrics {
+    margin: 14px 0;
+    padding: 12px 0 16px;
+    border-radius: 15px;
+  }
+  .leafgame .days {
+    gap: 4px;
+  }
+  .leafgame .days span {
+    width: 29px;
+    height: 29px;
+    border-radius: 9px;
+  }
+  .leafgame .shiftline h1 {
+    font-size: 27px;
+  }
+  .leafgame .shiftline {
+    flex-wrap: wrap;
+  }
+  .leafgame .status {
+    padding: 10px 15px;
+  }
+  .leafgame .stations,
+  .leafgame .tempo {
+    gap: 5px;
+  }
+  .leafgame .stations button,
+  .leafgame .tempo button {
+    font-size: 13px;
+    padding: 9px 1px;
+  }
+  .leafgame .stations span,
+  .leafgame .hint {
+    font-size: 12px;
+  }
+  .leafgame .order {
+    padding: 12px;
+  }
+  .leafgame .order,
+  .leafgame .buffers,
+  .leafgame .status {
+    font-size: 11px;
+  }
+  .leafgame .postcard {
+    box-shadow: 4px 4px 0 var(--ink);
+  }
+  .leafgame .intro .go {
+    margin-top: 20px;
+    width: 100%;
+  }
+}
+@media (max-width: 470px) {
+  .leafgame .serial {
+    font-size: 10px;
+  }
+  .leafgame .metrics > div {
+    padding-inline: 7px;
+  }
+  .leafgame .metrics span {
+    font-size: 11px;
+  }
+  .leafgame .metrics strong {
+    font-size: clamp(14px, 4vw, 18px);
+  }
+  .leafgame .metrics small {
+    font-size: 10px;
+  }
+  .leafgame .metrics small:last-child {
+    white-space: nowrap;
+  }
+  .leafgame .metrics > div:last-child small {
+    display: none;
+  }
+  .leafgame .order,
+  .leafgame .buffers {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .leafgame .shiftline h1 {
+    font-size: clamp(22px, 6.4vw, 28px);
+  }
+}
+@media (max-width: 360px) {
+  .leafgame .mark span {
+    display: none;
+  }
+  .leafgame .days span {
+    width: 25px;
+    height: 25px;
+  }
+  .leafgame .metrics small {
+    font-size: 9px;
+  }
+  .leafgame .metrics > div {
+    padding-inline: 5px;
+  }
+  .leafgame .goals strong {
+    font-size: 16px;
+  }
+  .leafgame .intro h1 {
+    font-size: 44px;
+  }
+}

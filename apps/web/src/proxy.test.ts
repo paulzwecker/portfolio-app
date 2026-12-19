@@ -26,6 +26,7 @@ describe("deployment access boundary", () => {
       );
       for (const path of [
         "/",
+        "/lean-or-leaf",
         "/stud-finder",
         "/lf-detail",
         "/landing/landing.css",
@@ -50,7 +51,9 @@ describe("deployment access boundary", () => {
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
+    "/lean-or-leaf/spiel",
     "/lf-detail/unknown",
+    "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
   ])("challenges %s without credentials", (path) => {
@@ -59,7 +62,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
 
-  it.each(["/", "/portfolio", "/stud-finder", "/lf-detail"])(
+  it.each(["/", "/portfolio", "/lean-or-leaf", "/stud-finder", "/lf-detail"])(
     "keeps writes to %s behind the gate",
     (path) => {
       expect(
@@ -89,15 +92,16 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("location")).toBe(origin + target);
   });
 
-  it.each(["/portfolio/overview", "/stud-finder/feature"])(
-    "allows authenticated requests to %s",
-    (path) => {
-      const response = proxy(
-        new NextRequest(origin + path, { headers: { authorization } }),
-      );
-      expect(response.headers.get("x-middleware-next")).toBe("1");
-    },
-  );
+  it.each([
+    "/portfolio/overview",
+    "/lean-or-leaf/spiel",
+    "/stud-finder/feature",
+  ])("allows authenticated requests to %s", (path) => {
+    const response = proxy(
+      new NextRequest(origin + path, { headers: { authorization } }),
+    );
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
 
   it("keeps plant photos behind the gate and opens the authenticated calendar", () => {
     const access = proxy(
