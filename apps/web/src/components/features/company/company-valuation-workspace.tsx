@@ -468,12 +468,14 @@ function AcceptedRevisionHistory({
 }
 
 export function CompanyValuationWorkspace({
+  companyName,
   companyId,
   listings,
   portfolioId,
   beforeLeave: beforeLeaveRef,
 }: {
   companyId: string;
+  companyName: string;
   listings: Listing[];
   portfolioId?: string;
   beforeLeave?: RefObject<(() => boolean) | null>;
@@ -1013,34 +1015,8 @@ export function CompanyValuationWorkspace({
             active.listingId &&
             active.revisionId ? (
               <div key={active.key + active.revisionId} className="space-y-5">
-                {reasoningRevision && (
-                  <ModelRevisionReasoning
-                    revision={reasoningRevision}
-                    listing={
-                      active.venue && active.ticker
-                        ? `${active.venue}:${active.ticker}`
-                        : "Selected listing"
-                    }
-                    openMarketExpectations={
-                      active.method === "UFCF_DCF_10Y_FADE" ||
-                      active.method === "OWNER_CASH_FLOW_10Y"
-                        ? () => updateDesk("market-expectations")
-                        : undefined
-                    }
-                    openReviews={() => updateDesk("reviews")}
-                    openWhatIf={
-                      dcfModel ? () => updateDesk("what-if") : undefined
-                    }
-                  >
-                    {dcfModel && detailedReasoningModel === dcfModel && (
-                      <DcfModelReasoning
-                        model={dcfModel}
-                        assumptionHref={assumptionHref}
-                      />
-                    )}
-                  </ModelRevisionReasoning>
-                )}
                 <ModelNarrativeWorkspace
+                  companyName={companyName}
                   scope={{
                     companyId,
                     modelId: active.modelId,
@@ -1050,7 +1026,35 @@ export function CompanyValuationWorkspace({
                   openAssumptions={() => updateDesk("assumptions")}
                   openValuation={() => updateDesk("overview")}
                   assumptionHref={assumptionHref}
-                />
+                >
+                  {reasoningRevision && (
+                    <ModelRevisionReasoning
+                      revision={reasoningRevision}
+                      listing={
+                        active.venue && active.ticker
+                          ? `${active.venue}:${active.ticker}`
+                          : "Selected listing"
+                      }
+                      openMarketExpectations={
+                        active.method === "UFCF_DCF_10Y_FADE" ||
+                        active.method === "OWNER_CASH_FLOW_10Y"
+                          ? () => updateDesk("market-expectations")
+                          : undefined
+                      }
+                      openReviews={() => updateDesk("reviews")}
+                      openWhatIf={
+                        dcfModel ? () => updateDesk("what-if") : undefined
+                      }
+                    >
+                      {dcfModel && detailedReasoningModel === dcfModel && (
+                        <DcfModelReasoning
+                          model={dcfModel}
+                          assumptionHref={assumptionHref}
+                        />
+                      )}
+                    </ModelRevisionReasoning>
+                  )}
+                </ModelNarrativeWorkspace>
               </div>
             ) : (
               <EmptyState

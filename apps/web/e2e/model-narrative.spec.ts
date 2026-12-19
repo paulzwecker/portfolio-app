@@ -197,6 +197,88 @@ async function openNarrative(page: Page, view = "valuation") {
   return { data, scope, revision, assumption, condition };
 }
 
+test("Narrative and Thesis share one paper, draft history and chapter rail", async ({
+  page,
+}, info) => {
+  const { scope, data } = await openNarrative(page);
+  const target = page.getByRole("region", {
+    name: "Investment case",
+    exact: true,
+  });
+  await target.getByRole("button", { name: "Edit & discuss" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Investment paper workspace",
+  });
+  const outline = dialog.getByRole("navigation", { name: "Paper outline" });
+  await expect(dialog.locator(".paper-prose")).toContainText(
+    "Long contracts support pricing power.",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Component", exact: true }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Markdown", exact: true }).click();
+  const source = dialog.getByLabel("Investment paper Markdown");
+  const original = await source.inputValue();
+  const edited =
+    original +
+    "\n\n## Distribution\n\n" +
+    "Higher renewal costs reduce operating leverage. ".repeat(110) +
+    "\n\n### Renewal rates\n\nCheck next quarter.";
+  await source.fill(edited);
+  await dialog.getByRole("button", { name: "Write", exact: true }).click();
+  const toggle = outline.getByRole("button", { name: "Toggle contents" });
+  await toggle.click();
+  const last = outline.getByRole("button", { name: "Renewal rates" });
+  await expect(last).toHaveAttribute("data-visible", "false");
+  await last.click();
+  await expect(last).toHaveAttribute("data-visible", "true");
+  await expect(
+    dialog.locator("h3").filter({ hasText: "Renewal rates" }),
+  ).toBeInViewport();
+  if (info.project.name === "desktop") {
+    const first = outline.getByRole("button", {
+      name: "Rationale",
+      exact: true,
+    });
+    await expect(first).toHaveAttribute("data-visible", "false");
+    expect(
+      await last.locator("span").evaluate((el) => el.clientWidth),
+    ).toBeGreaterThan(
+      await first.locator("span").evaluate((el) => el.clientWidth),
+    );
+    const agent = dialog.getByRole("button", { name: "Toggle agent" });
+    await agent.click();
+    await expect(agent).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog.getByLabel("Message document agent")).toBeHidden();
+    await expect(
+      dialog.getByRole("button", { name: "Open research agent" }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("paper-rails.png"),
+      scale: "css",
+    });
+    await dialog.getByRole("button", { name: "Open research agent" }).click();
+    await expect(dialog.getByLabel("Message document agent")).toBeVisible();
+    await first.click();
+    await expect(first).toHaveAttribute("data-visible", "true");
+  }
+  await toggle.click();
+  await dialog.getByRole("button", { name: "Close draft" }).click();
+  await page.goto(
+    `/company/${scope.company_id}?view=thesis&listing=${scope.listing_id}&model=${scope.model_id}`,
+  );
+  await page
+    .getByRole("button", { name: "Edit & discuss", exact: true })
+    .first()
+    .click();
+  await expect(
+    outline.getByRole("button", { name: "Renewal rates" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Markdown", exact: true }).click();
+  await expect(source).toHaveValue(edited);
+  expect(data.writes).toEqual([]);
+});
+
 test("the selected model shows what changed since a condition was reviewed and the investor can inspect its source", async ({
   page,
 }) => {

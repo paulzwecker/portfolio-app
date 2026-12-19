@@ -22,6 +22,7 @@ import {
   type Profile,
   type Variant,
 } from "@/components/editor/agent-controls";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DiscussionDivider } from "@/components/editor/discussion-divider";
 import { DocumentChanges } from "@/components/editor/document-changes";
@@ -447,6 +448,20 @@ export function DocumentCollaboration({
       if (!request.signal.aborted) setWaiting(false);
     }
   }
+  const lastReply = turns.at(-1)?.reply;
+  const [seenReply, setSeenReply] = useState<string>();
+  const unread = collapsed && !!lastReply && seenReply !== lastReply;
+  const agentStatus = waiting
+    ? "Agent working"
+    : error
+      ? "Review agent error"
+      : pending.length
+        ? "Review agent suggestions"
+        : currentComparison
+          ? "Review model comparison"
+          : unread
+            ? "New agent reply"
+            : "Open research agent";
   return (
     <div
       data-paper={paper ? (collapsed ? "closed" : "open") : undefined}
@@ -480,17 +495,6 @@ export function DocumentCollaboration({
         }
       >
         <div className="hidden gap-1 border-b p-2 lg:flex lg:flex-wrap">
-          {paper && (
-            <button
-              type="button"
-              className="p-2"
-              aria-label="Toggle agent"
-              aria-expanded={!collapsed}
-              onClick={() => collapse(!collapsed)}
-            >
-              {collapsed ? "◀" : "▶"}
-            </button>
-          )}
           <Button
             type="button"
             size="sm"
@@ -509,6 +513,52 @@ export function DocumentCollaboration({
             <History />
             Versions
           </Button>
+          {paper && (
+            <>
+              <button
+                type="button"
+                aria-label="Toggle agent"
+                aria-expanded={!collapsed}
+                title={collapsed ? "Expand agent" : "Collapse agent"}
+                className="paper-toggle ml-auto"
+                onClick={() => {
+                  setSeenReply(lastReply);
+                  collapse(!collapsed);
+                }}
+              >
+                {collapsed ? (
+                  <PanelRightOpen size={17} />
+                ) : (
+                  <PanelRightClose size={17} />
+                )}
+              </button>
+              {collapsed && (
+                <button
+                  type="button"
+                  className="paper-agent-launcher"
+                  title={agentStatus}
+                  aria-label={agentStatus}
+                  onClick={() => {
+                    collapse(false);
+                    show("Discussion");
+                  }}
+                >
+                  <Sparkles
+                    aria-hidden
+                    size={19}
+                    className={waiting ? "motion-safe:animate-pulse" : ""}
+                  />
+                  {(waiting ||
+                    unread ||
+                    error ||
+                    pending.length > 0 ||
+                    currentComparison) && (
+                    <span className={error ? "bg-destructive" : "bg-primary"} />
+                  )}
+                </button>
+              )}
+            </>
+          )}
         </div>
         {view === "Versions" ? (
           <Versions
@@ -856,6 +906,7 @@ export function DocumentCollaboration({
       </aside>
       <DiscussionDivider right={paper} split={split} setSplit={setSplit} />
       <div
+        data-paper-scroll={paper ? "" : undefined}
         className={
           "min-w-0 min-h-0 space-y-3 lg:block lg:overflow-y-auto " +
           (view === "Document" ? "" : "hidden")

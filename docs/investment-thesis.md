@@ -191,7 +191,11 @@ history. The copy-ready workbook instructions are in
 
 ## Investment papers
 
-Open **Thesis & risks**. Use **Contents** to jump to a chapter, including inside a folded section. Choose **Edit & discuss** to start a draft. The first Markdown heading is the title. Choose an optional industry template when starting a paper. Replace the questions with your analysis. Use ordinary headings for chapters. Keep the linked Rationale, Thesis breakers and unnumbered claim headings intact. They map back to the original evidence records. Review the diff before publishing.
+Open **Thesis & risks**, **Valuation → Narrative** or **Reasoning** in an assumptions review (**Thesis** on mobile). Choose **Edit & discuss** to open the full-screen editor. For the same company, paper and base revision, you can resume your draft from any of these views in the same browser tab. A review uses its accepted model paper when available. Check the revision label before carrying an earlier paper forward. Proposed assumptions provide context for the paper agent. Publishing the paper leaves the model decision open.
+
+In **Write**, collapse **Contents** to see a short line for each chapter. Longer lines mark headings in view. Select a line to reveal its chapter. Collapse the discussion from its right edge. The agent icon reopens the conversation and indicates work in progress, replies and suggestions.
+
+Use **Contents** to jump to a chapter, including inside a folded section. The first Markdown heading is the title. Choose an optional industry template when starting a paper. Replace the questions with your analysis. Use ordinary headings for chapters. Keep the linked Rationale, Thesis breakers and unnumbered claim headings intact. They map back to the original evidence records. Review the diff before publishing.
 
 A useful paper explains why the business earns its returns, compares the thesis with disconfirming evidence and ties a dated observation to cash generation and the model. Include a falsifiable condition and the next check. Editorial prompts are heuristics. The reviewer verifies the facts and sources. Agent changes are suggestions.
 

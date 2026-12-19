@@ -244,6 +244,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         )}
         {view === "valuation" && (
           <CompanyValuationWorkspace
+            companyName={detail.company.name}
             beforeLeave={beforeLeave}
             companyId={detail.company.id}
             listings={detail.listings}
