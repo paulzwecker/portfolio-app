@@ -162,11 +162,15 @@ personal-universe/
 | `/portfolio/overview`                                                                            | Protected holdings and performance dashboard                             |
 | `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
+| `/lean-or-leaf`                                                                                  | Public introduction to the five-shift production game                    |
+| `/lean-or-leaf/spiel`                                                                            | Protected game using synthetic data and browser-local saves              |
 | `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub and both app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. No StudFinder API or new credentials are needed for this preview.
+The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. No StudFinder API or new credentials are needed for this preview.
+
+Lean or Leaf simulates five shifts in the browser. The key `lean-or-leaf.v1` stores completed shift decisions and the best winning score on this origin. Reloading replays these decisions deterministically. Starting over keeps the record. When browser storage is unavailable, the current game still works in memory. No game data flows to the Portfolio API.
 
 ### Backend routing
 

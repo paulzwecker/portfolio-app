@@ -24,7 +24,12 @@ describe("deployment access boundary", () => {
       expect(landing.headers.get("x-middleware-rewrite")).toBe(
         origin + "/landing/index.html",
       );
-      for (const path of ["/", "/stud-finder", "/landing/landing.css"]) {
+      for (const path of [
+        "/",
+        "/lean-or-leaf",
+        "/stud-finder",
+        "/landing/landing.css",
+      ]) {
         expect(
           proxy(new NextRequest(origin + path, { method })).headers.get(
             "x-middleware-next",
@@ -43,6 +48,8 @@ describe("deployment access boundary", () => {
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
+    "/lean-or-leaf/spiel",
+    "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
   ])("challenges %s without credentials", (path) => {
@@ -51,7 +58,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
 
-  it.each(["/", "/portfolio", "/stud-finder"])(
+  it.each(["/", "/portfolio", "/lean-or-leaf", "/stud-finder"])(
     "keeps writes to %s behind the gate",
     (path) => {
       expect(
@@ -81,15 +88,16 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("location")).toBe(origin + target);
   });
 
-  it.each(["/portfolio/overview", "/stud-finder/feature"])(
-    "allows authenticated requests to %s",
-    (path) => {
-      const response = proxy(
-        new NextRequest(origin + path, { headers: { authorization } }),
-      );
-      expect(response.headers.get("x-middleware-next")).toBe("1");
-    },
-  );
+  it.each([
+    "/portfolio/overview",
+    "/lean-or-leaf/spiel",
+    "/stud-finder/feature",
+  ])("allows authenticated requests to %s", (path) => {
+    const response = proxy(
+      new NextRequest(origin + path, { headers: { authorization } }),
+    );
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
 
   it("fails closed when deployment credentials are missing", () => {
     vi.stubEnv("WEB_ACCESS_PASSWORD", "");

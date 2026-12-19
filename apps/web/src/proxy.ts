@@ -42,6 +42,7 @@ export function proxy(request: NextRequest) {
     if (
       pathname === "/" ||
       pathname === "/stud-finder" ||
+      pathname === "/lean-or-leaf" ||
       landingAssets.has(pathname)
     ) {
       return NextResponse.next();

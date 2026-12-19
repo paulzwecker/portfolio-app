@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**App-Navigation** · [Routen](docs/architecture/personal-universe.md#web-routing) für die Übersicht, Portfolio Research und StudFinder-Platzhalter vorbereitet. Bestehende Portfolio-Links und der Zugriffsschutz sind durch Routing-Tests abgedeckt. Vor Freigabe beide Einstiege in der Vorschau prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
+**App-Navigation** · [Lean or Leaf](docs/architecture/personal-universe.md#web-routing) ergänzt die Übersicht um ein Produktionsspiel mit fünf Schichten. Einstieg öffentlich, Spiel mit bestehendem Login. Vorschau auf dem Handy abnehmen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 ## Wie wir den nächsten Schritt wählen
 
@@ -112,6 +112,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 18.12.2026 | [Strategie als Dokument](docs/portfolio-dashboard.md#investment-strategy) · 4.1. Lokaler Test mit PostgreSQL für Versionshistorie und Agentenkontext. Editor, Import, Entwurf und Konflikt auf Desktop und Mobilgeräten mit Testdaten geprüft.                                | API vor Web ausliefern. Bei 2.8 die richtige Fassung im aktuellen Review und im früheren Vorschlag abgleichen.                                                               |
 | 18.12.2026 | [Strategie mit Agent bearbeiten](docs/portfolio-dashboard.md#working-with-the-strategy-agent) · 4.1. Auswahl, Wiederherstellung und Veröffentlichung auf Desktop und Mobilgeräten mit Testantworten geprüft. PostgreSQL-Test für parallele Veröffentlichung.                  | Auf PR #145 aufgebaut. Nach dessen Merge auf main abgleichen und CI prüfen. Agent mit freigegebenem Beispiel live abnehmen.                                                  |
 | 18.12.2026 | [Research-Dokumente](docs/investment-thesis.md#editing-research-documents) · 4.1 und 2.8. Entwürfe, englische Vorschläge und Versionsvergleich. Lokaler PostgreSQL-Test für Quellen und Modellbindung.                                                                        | Nach Freigabe API und Web ausliefern. Übersetzung, Konflikt und vollständigen Assessment-Ablauf gemeinsam prüfen.                                                            |
+| 19.12.2026 | App Hub · [Lean or Leaf](apps/web/e2e/lean-or-leaf.spec.ts). Simulation mit fiktiven Daten, Zugriffsschutz, Wochenbilanz und lokaler Spielstand auf Desktop und Mobilgeräten lokal getestet.                                                                                  | In der Vorschau vom Hub ins Werk wechseln und eine Woche auf dem Handy spielen. Produktionsfreigabe offen.                                                                   |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

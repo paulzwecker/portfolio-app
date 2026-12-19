@@ -1,6 +1,22 @@
 import { ChartNoAxesCombined, AppWindow } from "lucide-react";
 
-export function AppCover({ app }: { app: "portfolio" | "stud-finder" }) {
+import { Workshop } from "./lean-or-leaf/workshop";
+
+export function AppCover({
+  app,
+}: {
+  app: "portfolio" | "stud-finder" | "lean-or-leaf";
+}) {
+  if (app === "lean-or-leaf") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-36 items-center justify-center overflow-hidden bg-[#d2e3d6] sm:h-56 [&_svg]:w-full [&_svg]:shrink-0 sm:[&_svg]:w-[128%]"
+      >
+        <Workshop />
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden="true"
