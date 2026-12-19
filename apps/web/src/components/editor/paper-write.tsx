@@ -15,9 +15,10 @@ import { TableKit } from "@tiptap/extension-table";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { PanelLeft, ChartNoAxesCombined, Undo, Redo } from "lucide-react";
+import { ChartNoAxesCombined, Undo, Redo } from "lucide-react";
 import { PaperFigure, FigurePicker } from "./paper-figures";
-import { parseFigure, headings } from "./paper";
+import { PaperOutline } from "./paper-outline";
+import { parseFigure } from "./paper";
 import "./paper.css";
 
 function CodeView({ node, editor, deleteNode, getPos }: NodeViewProps) {
@@ -75,7 +76,16 @@ const chapters = Extension.create({
           init: () => [],
           apply(tr, prior) {
             const toggle = tr.getMeta(fold);
-            if (toggle === "expand") return [];
+            if (toggle?.reveal !== undefined) {
+              // Open only the selected chapter and its parents. Keep unrelated folds.
+              const parents: number[] = [];
+              tr.doc.forEach((node, pos) => {
+                if (pos > toggle.reveal || node.type.name !== "heading") return;
+                parents.length = node.attrs.level;
+                parents[node.attrs.level] = pos;
+              });
+              return prior.filter((pos) => !parents.includes(pos));
+            }
             if (typeof toggle === "number")
               return prior.includes(toggle)
                 ? prior.filter((v) => v !== toggle)
@@ -166,8 +176,7 @@ export default function PaperWrite({
   onChange: (value: string) => void;
   disabled: boolean;
 }) {
-  const [picker, show] = useState(false),
-    [toc, toggle] = useState(true);
+  const [picker, show] = useState(false);
   const last = useRef(value);
   const editor = useEditor({
     extensions,
@@ -200,43 +209,18 @@ export default function PaperWrite({
     }
   }, [editor, value]);
   if (!editor) return <p className="p-6">Opening paper…</p>;
-  const rows = headings(value);
   return (
     <div className="paper-frame">
-      <aside className="paper-contents" data-open={toc}>
-        <button
-          type="button"
-          aria-expanded={toc}
-          title="Toggle contents"
-          aria-label="Toggle contents"
-          className="flex items-center gap-2 font-semibold"
-          onClick={() => toggle(!toc)}
-        >
-          <PanelLeft size={16} />
-          {toc && "Contents"}
-        </button>
-        {toc &&
-          rows.map(
-            (h, i) =>
-              h.level > 1 && (
-                <button
-                  key={i}
-                  type="button"
-                  className="mt-1 block w-full rounded-md px-2 py-1.5 text-left hover:bg-muted hover:text-primary"
-                  style={{ paddingLeft: 8 + 10 * (h.level - 2) }}
-                  onClick={() => {
-                    const view = editor.view;
-                    view.dispatch(view.state.tr.setMeta(fold, "expand"));
-                    view.dom
-                      .querySelectorAll("h1,h2,h3,h4,h5,h6")
-                      [i]?.scrollIntoView({ block: "center" });
-                  }}
-                >
-                  {h.name}
-                </button>
-              ),
-          )}
-      </aside>
+      <PaperOutline
+        editor={editor}
+        reveal={(position) => {
+          const view = editor.view;
+          view.dispatch(view.state.tr.setMeta(fold, { reveal: position }));
+          const target = view.nodeDOM(position);
+          if (target instanceof HTMLElement)
+            target.scrollIntoView({ block: "center" });
+        }}
+      />
       <div className="min-w-0 flex-1">
         <div className="paper-tools">
           <button

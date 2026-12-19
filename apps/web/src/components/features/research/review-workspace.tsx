@@ -798,14 +798,34 @@ function WorkspaceEditor({
                   Back to metrics
                 </Button>
               </header>
-              <InvestmentCase
-                brief={data.context.brief}
-                discuss={
-                  data.agent_available && !message && !locked && !editing
-                    ? discussCase
-                    : undefined
-                }
-              />
+              {(reasoning || tab === "Thesis") &&
+                row.company_id &&
+                row.model_id && (
+                  <InvestmentCase
+                    key={data.revision_id}
+                    company={row.company_id}
+                    name={row.company}
+                    listing={row.listing_id}
+                    modelId={row.model_id}
+                    revisionId={data.revision_id}
+                    brief={data.context.brief}
+                    saved={reload}
+                    disabled={locked || editing || !!message}
+                    compact
+                    reviewContext={JSON.stringify({
+                      period: row.period,
+                      passage: row.passage,
+                      rationale: row.rationale,
+                      unacceptedDraft: draft,
+                      proposedUpdate: lastAnswer,
+                    })}
+                    discuss={
+                      data.agent_available && !message && !locked && !editing
+                        ? discussCase
+                        : undefined
+                    }
+                  />
+                )}
               <h4 className="font-semibold">Revision rationale</h4>
               <p className="whitespace-pre-wrap">{data.context.rationale}</p>
               {data.context.evidence?.map((e) => {

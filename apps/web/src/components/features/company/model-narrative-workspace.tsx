@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -267,12 +267,16 @@ function NarrativeSignals({
 }
 
 export function ModelNarrativeWorkspace({
+  children,
+  companyName,
   scope,
   openAssumptions,
   openValuation,
   assumptionHref,
 }: {
   scope: ModelScope;
+  children?: ReactNode;
+  companyName: string;
   openAssumptions: () => void;
   openValuation: () => void;
   assumptionHref?: AssumptionHref;
@@ -293,7 +297,10 @@ export function ModelNarrativeWorkspace({
   };
   if (!binding.data || !thesis.data)
     return (
-      <PendingOrError error={binding.error || thesis.error} retry={refresh} />
+      <>
+        {children}
+        <PendingOrError error={binding.error || thesis.error} retry={refresh} />
+      </>
     );
   const model = binding.data;
   if (
@@ -304,10 +311,13 @@ export function ModelNarrativeWorkspace({
     thesis.data.company_id !== scope.companyId
   )
     return (
-      <div role="status" className="rounded-lg border p-4 text-sm">
-        The selected model or revision changed. Reopen this model to review its
-        current conditions.
-      </div>
+      <>
+        {children}
+        <div role="status" className="rounded-lg border p-4 text-sm">
+          The selected model or revision changed. Reopen this model to review
+          its current conditions.
+        </div>
+      </>
     );
   const streams = new Map(thesis.data.streams.map((s) => [s.stream_key, s]));
   const brief = streams.get(
@@ -327,14 +337,17 @@ export function ModelNarrativeWorkspace({
   );
   if (!synced)
     return (
-      <div role="status" className="space-y-2 rounded-lg border p-4">
-        <p>
-          The model and its condition history were updated at different times.
-        </p>
-        <Button variant="outline" onClick={refresh}>
-          Refresh narrative
-        </Button>
-      </div>
+      <>
+        {children}
+        <div role="status" className="space-y-2 rounded-lg border p-4">
+          <p>
+            The model and its condition history were updated at different times.
+          </p>
+          <Button variant="outline" onClick={refresh}>
+            Refresh narrative
+          </Button>
+        </div>
+      </>
     );
   const current = rows.find(({ row }) => row.stream_key === edit);
   const saved = () => {
@@ -345,16 +358,19 @@ export function ModelNarrativeWorkspace({
   return (
     <section aria-label="Model narrative" className="space-y-4">
       <InvestmentCase
-        brief={
-          brief?.status === "PUBLISHED" &&
-          brief.company_id === scope.companyId &&
-          brief.stream_key ===
-            `model-brief:${model.model_id}:${model.revision_id}` &&
-          brief.security_id === model.security_id
-            ? brief
-            : null
-        }
+        key={model.revision_id}
+        company={scope.companyId}
+        name={companyName}
+        listing={scope.listingId}
+        modelId={scope.modelId}
+        revisionId={scope.revisionId}
+        security={model.security_id}
+        streams={thesis.data.streams}
+        brief={brief}
+        disabled={!!edit}
+        saved={refresh}
       />
+      {children}
       <header
         id="model-review-conditions"
         tabIndex={-1}

@@ -1,6 +1,6 @@
 "use client";
 import { createPortal } from "react-dom";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import {
   combine,
   splitPaper,
@@ -24,6 +24,8 @@ export function ThesisDocument({
   close,
   saved,
   model,
+  modelRevision,
+  reviewContext,
 }: {
   company: string;
   name: string;
@@ -31,6 +33,8 @@ export function ThesisDocument({
   close: () => void;
   saved: () => void;
   model?: PaperModel;
+  modelRevision?: string;
+  reviewContext?: string;
 }) {
   const brief = revision?.stream_key.startsWith("model-brief:") ?? false;
   const stream = revision?.stream_key ?? "company-thesis";
@@ -113,7 +117,7 @@ export function ThesisDocument({
   const next = target === stream ? (revision?.revision_number ?? 0) + 1 : 1;
   const paper = combine(name, sections);
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = dialog.current!;
     d.showModal();
     return () => d.close();
@@ -122,7 +126,9 @@ export function ThesisDocument({
     const values = splitPaper(input.paper, sections);
     const body: components["schemas"]["ThesisEdit"] = {
       stream_key: stream,
-      target_model_revision_id: brief ? model?.revision : undefined,
+      target_model_revision_id: brief
+        ? (modelRevision ?? model?.revision)
+        : undefined,
       base_id: revision?.id ?? null,
       thesis_statement: values.thesis,
       rationale: values.reason,
@@ -196,6 +202,7 @@ export function ThesisDocument({
         paper={{ name, fields: sections, model, rollover }}
         context={[
           name,
+          reviewContext,
           ...claims.flatMap((c) =>
             c.evidence
               .filter(
