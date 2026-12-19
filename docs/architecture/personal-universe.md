@@ -159,6 +159,8 @@ personal-universe/
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | `/`                                                                                              | Public app cards without account data                                    |
 | `/portfolio`                                                                                     | Existing public Portfolio Research landing page                          |
+| `/plants`                                                                                        | Protected [Blattwerk care calendar and photo journal](../plants.md)      |
+| `/api/plants/analyze`                                                                            | Authenticated photo comparison through the server proxy                  |
 | `/portfolio/overview`                                                                            | Protected holdings and performance dashboard                             |
 | `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |

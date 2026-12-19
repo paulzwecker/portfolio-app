@@ -26,6 +26,7 @@ For database operations use [write targets](database-write-targets.md) and
 ## Product and architecture
 
 - [Portfolio North Star](../NORTHSTAR.md) and [current roadmap](../ROADMAP.md)
+- [Blattwerk and the houseplant calendar](plants.md)
 - [Platform vision](PRODUCT_VISION.md)
 - [Portfolio architecture](architecture/portfolio-application.md)
 - [Shared design system and frontend conventions](design/design-system-and-frontend-architecture-11b.md)

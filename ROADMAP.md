@@ -12,6 +12,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leaf. Bei LF Detail verbindet eine 3D-Kamerafahrt die vier Leistungen. Desktop- und Mobiltests decken die Fahrt in beide Richtungen, die Fototour bei Filmfehlern und die lokale Anfrage ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Einführung ins Produktionsspiel ist öffentlich, für die fünf Schichten gilt der bestehende Login. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
+**[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
+
 ## Wie wir den nächsten Schritt wählen
 
 1. Fehler, die Bestände, Bewertungen oder Freigaben verfälschen können, zuerst beheben.
@@ -115,5 +117,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 19.12.2026 | App Hub · [Lean or Leaf](apps/web/e2e/lean-or-leaf.spec.ts). Simulation mit fiktiven Daten, Zugriffsschutz, Wochenbilanz und lokaler Spielstand auf Desktop und Mobilgeräten lokal getestet.                                                                                  | In der Vorschau vom Hub ins Werk wechseln und eine Woche auf dem Handy spielen. Produktionsfreigabe offen.                                                                   |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
+
+**19.12.2026 · [Blattwerk](docs/plants.md)** · Zwölf Browserprüfungen einschließlich App Hub und Zugriffsschutz bestanden. Die Fotoanalyse muss noch mit echten Aufnahmen geprüft werden.
 
 Für operative Änderungen gelten die [bestehenden Freigabegrenzen](AGENTS.md). Die Roadmap erteilt keine Freigabe für Deployments, produktive Datenänderungen oder Anlageentscheidungen.

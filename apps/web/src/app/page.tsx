@@ -1,7 +1,8 @@
 import { ArrowUpRight, Orbit } from "lucide-react";
 import { ThemeSelector } from "@/components/app/theme-selector";
-import { AppCover } from "./app-cover";
+import { AppCover as DefaultCover } from "./app-cover";
 import { LandingBookmark } from "./landing-bookmark";
+import { PlantCover } from "./plants/cover";
 
 export const metadata = { title: "Personal Universe · Apps" };
 
@@ -26,7 +27,16 @@ const apps = [
     name: "StudFinder",
     category: "Coming soon",
   },
+  {
+    id: "plants",
+    name: "Blattwerk",
+    category: "Plant care",
+  },
 ] as const;
+
+function AppCover({ app }: { app: (typeof apps)[number]["id"] }) {
+  return app === "plants" ? <PlantCover /> : <DefaultCover app={app} />;
+}
 
 export default function AppHub() {
   return (
