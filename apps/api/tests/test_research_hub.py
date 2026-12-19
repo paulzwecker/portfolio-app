@@ -161,6 +161,10 @@ def test_chat_view_and_undo_across_reloads(postgres_engine: Engine) -> None:
         changes={},
         view=view,
     )
+    with patch("portfolio_api.earnings_release_agent.complete", side_effect=TimeoutError()):
+        with pytest.raises(DomainError, match="timed out") as failed:
+            send(1, "ask", message="Show bear margins")
+        assert failed.value.status == 504
     with patch(
         "portfolio_api.earnings_release_agent.complete", return_value=json.dumps(reply)
     ) as chat:

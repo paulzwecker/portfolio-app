@@ -1,4 +1,10 @@
 "use client";
+import { AgentProgress } from "@/components/editor/agent-progress";
+import {
+  progressMedia,
+  readAgentReply,
+  type AgentStage,
+} from "@/lib/agent-progress";
 import {
   useEffect,
   useRef,
@@ -9,7 +15,6 @@ import {
 } from "react";
 import {
   ArrowUp,
-  LoaderCircle,
   History,
   MessagesSquare,
   RotateCcw,
@@ -22,6 +27,7 @@ import {
   type Profile,
   type Variant,
 } from "@/components/editor/agent-controls";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DiscussionDivider } from "@/components/editor/discussion-divider";
 import { DocumentChanges } from "@/components/editor/document-changes";
@@ -180,6 +186,8 @@ export function DocumentCollaboration({
     compare: boolean;
   }>();
   const [message, setMessage] = useState("");
+  const [stage, setStage] = useState<AgentStage>();
+  const [finished, setFinished] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
   const skip = draft.pending?.skip ?? [];
@@ -229,7 +237,7 @@ export function DocumentCollaboration({
       start && !waiting && !error
         ? Math.min(list.scrollHeight - list.clientHeight, start.offsetTop - 12)
         : list.scrollHeight;
-  }, [turns.length, waiting, view, error, pending.length]);
+  }, [turns.length, waiting, view, error, pending.length, stage]);
   function show(tab: typeof view) {
     if (tab === "Versions" && dirty) setDraft(checkpoint(draft));
     setView(tab);
@@ -349,9 +357,11 @@ export function DocumentCollaboration({
       compare,
     });
     if (!translate && !retry) setMessage("");
+    setStage(undefined);
+    setFinished(0);
     setWaiting(true);
     try {
-      const response = await fetch(
+      const upstream = await fetch(
         research
           ? "/api/research/companies/" +
               research.companyId +
@@ -359,11 +369,20 @@ export function DocumentCollaboration({
           : "/api/research/portfolios/" + portfolio + "/strategy/discuss",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Accept: progressMedia,
+          },
           body: JSON.stringify(body),
           signal: request.signal,
         },
       );
+      const response = await readAgentReply(upstream, (event) => {
+        if (request.signal.aborted || event === "waiting") return;
+        setStage(event);
+        if (event === "finished_one") setFinished((n) => Math.min(n + 1, 3));
+      });
+      if (request.signal.aborted) return;
       if (response.status === 409) {
         setError(
           "A newer revision was published. Reload and review your draft.",
@@ -447,6 +466,20 @@ export function DocumentCollaboration({
       if (!request.signal.aborted) setWaiting(false);
     }
   }
+  const lastReply = turns.at(-1)?.reply;
+  const [seenReply, setSeenReply] = useState<string>();
+  const unread = collapsed && !!lastReply && seenReply !== lastReply;
+  const agentStatus = waiting
+    ? "Agent working"
+    : error
+      ? "Review agent error"
+      : pending.length
+        ? "Review agent suggestions"
+        : currentComparison
+          ? "Review model comparison"
+          : unread
+            ? "New agent reply"
+            : "Open research agent";
   return (
     <div
       data-paper={paper ? (collapsed ? "closed" : "open") : undefined}
@@ -480,17 +513,6 @@ export function DocumentCollaboration({
         }
       >
         <div className="hidden gap-1 border-b p-2 lg:flex lg:flex-wrap">
-          {paper && (
-            <button
-              type="button"
-              className="p-2"
-              aria-label="Toggle agent"
-              aria-expanded={!collapsed}
-              onClick={() => collapse(!collapsed)}
-            >
-              {collapsed ? "◀" : "▶"}
-            </button>
-          )}
           <Button
             type="button"
             size="sm"
@@ -509,6 +531,52 @@ export function DocumentCollaboration({
             <History />
             Versions
           </Button>
+          {paper && (
+            <>
+              <button
+                type="button"
+                aria-label="Toggle agent"
+                aria-expanded={!collapsed}
+                title={collapsed ? "Expand agent" : "Collapse agent"}
+                className="paper-toggle ml-auto"
+                onClick={() => {
+                  setSeenReply(lastReply);
+                  collapse(!collapsed);
+                }}
+              >
+                {collapsed ? (
+                  <PanelRightOpen size={17} />
+                ) : (
+                  <PanelRightClose size={17} />
+                )}
+              </button>
+              {collapsed && (
+                <button
+                  type="button"
+                  className="paper-agent-launcher"
+                  title={agentStatus}
+                  aria-label={agentStatus}
+                  onClick={() => {
+                    collapse(false);
+                    show("Discussion");
+                  }}
+                >
+                  <Sparkles
+                    aria-hidden
+                    size={19}
+                    className={waiting ? "motion-safe:animate-pulse" : ""}
+                  />
+                  {(waiting ||
+                    unread ||
+                    error ||
+                    pending.length > 0 ||
+                    currentComparison) && (
+                    <span className={error ? "bg-destructive" : "bg-primary"} />
+                  )}
+                </button>
+              )}
+            </>
+          )}
         </div>
         {view === "Versions" ? (
           <Versions
@@ -681,18 +749,12 @@ export function DocumentCollaboration({
                 />
               )}
               {waiting && (
-                <p
-                  role="status"
-                  className="flex items-center gap-2 text-muted-foreground"
-                >
-                  <LoaderCircle
-                    size={16}
-                    className="motion-safe:animate-spin"
-                  />
-                  {outgoing?.compare
-                    ? "Comparing three models…"
-                    : "Reviewing your draft…"}
-                </p>
+                <AgentProgress
+                  compare={outgoing?.compare}
+                  deep={outgoing?.profile === "deep"}
+                  stage={stage}
+                  finished={finished}
+                />
               )}
               {error && (
                 <p role="alert" className="text-destructive">
@@ -856,6 +918,7 @@ export function DocumentCollaboration({
       </aside>
       <DiscussionDivider right={paper} split={split} setSplit={setSplit} />
       <div
+        data-paper-scroll={paper ? "" : undefined}
         className={
           "min-w-0 min-h-0 space-y-3 lg:block lg:overflow-y-auto " +
           (view === "Document" ? "" : "hidden")

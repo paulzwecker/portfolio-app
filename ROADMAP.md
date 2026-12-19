@@ -6,13 +6,15 @@
 
 **[Strategie aus 4.1](docs/portfolio-dashboard.md#investment-strategy)** · [PR #145](https://github.com/paulzwecker/portfolio-app/pull/145) und [PR #146](https://github.com/paulzwecker/portfolio-app/pull/146) sind gemergt. Unternehmensthesen und Thesis Breakers teilen sich ein [Investment Paper](docs/investment-thesis.md#investment-papers). Der Modellreview liefert einen Textvorschlag. Die Veröffentlichung einer neuen Paper-Version bleibt eine eigene Entscheidung. Die Portfoliostrategie bleibt im eigenen Tab und als Kontext für den Review erhalten. Die gemeinsame Abnahme für 2.8 bleibt offen.
 
-**Investment Paper und Agents** · #149 ist produktiv. Der vollständige Rewrite funktioniert laut Rückmeldung. Für die [Modellauswahl und den Vergleich](docs/agent-routing.md) sind die sechs Render-Variablen für das nächste API-Deployment gespeichert. Router, Nutzungsdaten und Vergleich sind mit simulierten Antworten auf Desktop und Mobilgeräten getestet. Nach Freigabe und Deployment folgt der Microsoft-Vergleich mit gleicher Datenbasis und konstantem Reasoning. Die Abnahme von 2.8 bleibt offen.
+**Investment Paper und Agents** · [Modellauswahl und Vergleich](docs/agent-routing.md) aus #150 sind auf Render aktiv. Die neue Warteanzeige und längere Zeitlimits sind für die Abnahme vorbereitet. Beim Microsoft-Vergleich bleiben Entwurf, Datenbasis und Reasoning gleich. Neben der inhaltlichen Qualität prüfen wir Antwortzeit, Kosten, Teilfehler und die unveränderte Ausgangsversion. Die Abnahme von 2.8 bleibt offen.
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
 **App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leave. Bei LF Detail verbindet eine 3D-Kamerafahrt die vier Leistungen. Desktop- und Mobiltests decken die Fahrt in beide Richtungen, die Fototour bei Filmfehlern und die lokale Anfrage ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Das Produktionsspiel umfasst zwei Slit-Tape-Linien, Loswechsel und Entscheidungen während der Schicht. Die Einführung bleibt öffentlich und das Spiel geschützt. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
+
+**[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
 
 ## Wie wir den nächsten Schritt wählen
 

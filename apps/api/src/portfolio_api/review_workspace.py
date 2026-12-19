@@ -244,6 +244,8 @@ def discuss(
         answer = ReviewAnswer.model_validate_json(agent.complete(settings, system, context, call))
         answer._receipt = call.receipt
     except (ValueError, TypeError, KeyError, IndexError, TimeoutError, URLError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            raise DomainError("The agent timed out. Draft unchanged.", 504) from exc
         raise DomainError("Agent unavailable or invalid response. Draft unchanged.", 503) from exc
     if answer.quote not in (row.passage or "") or not answer.changes.keys() <= set(
         cmd.focus if cmd.action == "suggest" else []

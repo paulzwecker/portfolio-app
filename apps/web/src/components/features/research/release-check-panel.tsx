@@ -21,7 +21,8 @@ export function ReleaseCheckPanel({
 }) {
   const endpoint = `portfolios/${portfolio}/earnings-inbox`;
   const drafts = useResearch(endpoint + "/drafts", isReleaseDrafts);
-  const [busy, setBusy] = useState(false);
+  const [issuer, setIssuer] = useState<string>();
+  const busy = issuer !== undefined;
   const [status, setStatus] = useState<string[]>([]);
   const scope = new Map(
     rows
@@ -37,10 +38,10 @@ export function ReleaseCheckPanel({
       )
     : undefined;
   async function check() {
-    setBusy(true);
     setStatus([]);
     try {
       for (const [id, name] of scope) {
+        setIssuer(name);
         try {
           const res = await fetch(`/api/research/${endpoint}/check/${id}`, {
             method: "POST",
@@ -58,7 +59,7 @@ export function ReleaseCheckPanel({
         }
       }
     } finally {
-      setBusy(false);
+      setIssuer(undefined);
       drafts.retry();
     }
   }
@@ -67,6 +68,12 @@ export function ReleaseCheckPanel({
       <Button disabled={busy || !scope.size} onClick={() => void check()}>
         {busy ? "Checking issuers…" : "Check for new releases"}
       </Button>
+      {busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Checking {issuer} · {status.length} of {scope.size} finished.
+          Reviewing a new filing can take several minutes.
+        </p>
+      )}
       <div aria-live="polite">
         {status.map((line) => (
           <p key={line}>{line}</p>

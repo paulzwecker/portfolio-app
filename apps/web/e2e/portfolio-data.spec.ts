@@ -2025,6 +2025,34 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   await expect(
     page.getByRole("link", { name: "Distribution report" }),
   ).toHaveAttribute("href", "https://example.org/distribution");
+  const investmentCase = page.getByRole("region", {
+    name: "Investment case",
+    exact: true,
+  });
+  await investmentCase.getByRole("button", { name: "Edit & discuss" }).click();
+  const paper = page.getByRole("dialog", {
+    name: "Investment paper workspace",
+  });
+  await expect(paper.locator(".paper-prose")).toContainText(
+    "Direct demand reduces distribution costs.",
+  );
+  await expect(
+    paper
+      .getByRole("navigation", { name: "Paper outline" })
+      .getByRole("button", { name: "Growth driver", exact: true }),
+  ).toBeVisible();
+  if (mobile)
+    await paper
+      .getByRole("button", { name: "Discussion", exact: true })
+      .click();
+  await expect(paper.getByLabel("Message document agent")).toBeVisible();
+  await expect(
+    paper.getByRole("button", { name: "Compare models" }),
+  ).toBeVisible();
+  await paper.getByRole("button", { name: "Close draft" }).click();
+  await expect(
+    investmentCase.getByRole("button", { name: "Edit & discuss" }),
+  ).toBeFocused();
   await click("Discuss ↗");
   await expect(page.getByLabel("Question")).toHaveValue(
     /Distribution economics/,
