@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkdownDocument } from "@/components/editor/markdown-document";
 import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import Link from "next/link";
@@ -573,9 +574,13 @@ export function ModelRevisionProposalReview({
         )}
 
         <div className="space-y-1">
-          <h3 className="text-sm font-semibold">Rationale</h3>
-          <p className="whitespace-pre-wrap text-sm leading-6">
-            {selected.proposal.rationale}
+          <h3 className="text-sm font-semibold">
+            Rationale · Proposed paper update
+          </h3>
+          <MarkdownDocument value={selected.proposal.rationale} />
+          <p className="text-xs text-muted-foreground">
+            Accepting the model leaves the published paper unchanged. Review
+            this passage in Thesis &amp; risks.
           </p>
         </div>
         <SourceReference

@@ -726,6 +726,20 @@ function WorkspaceEditor({
           <div
             className={`space-y-3 ${tab === "Thesis" ? "" : "hidden"} ${reasoning ? "lg:block" : "lg:hidden"}`}
           >
+            {lastAnswer && (
+              <section
+                aria-label="Proposed paper update"
+                className={panel + " space-y-3"}
+              >
+                <h3 className="font-semibold">Proposed paper update</h3>
+                {fields.map((k) => (
+                  <div key={k}>
+                    <strong>{labels[k]}</strong>
+                    <MarkdownDocument value={lastAnswer[k]} />
+                  </div>
+                ))}
+              </section>
+            )}
             <section
               aria-label="Model reasoning"
               className={panel + " wrap-anywhere"}

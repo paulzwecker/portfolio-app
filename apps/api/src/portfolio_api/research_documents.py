@@ -21,6 +21,7 @@ class ClaimText(s.Contract):
 class ThesisEdit(s.Contract):
     stream_key: str = Field(min_length=1, max_length=240)
     base_id: UUID | None
+    target_model_revision_id: UUID | None = None
     thesis_statement: str = Field(min_length=1, max_length=12000)
     rationale: str = Field(min_length=1, max_length=8000)
     uncertainty: str | None = Field(default=None, max_length=4000)
@@ -56,6 +57,36 @@ def publication(
         raise DomainError("Choose an active thesis or start a company thesis.", 422)
     if brief and (not edit.uncertainty or edit.new_breakers):
         raise DomainError("Model briefs require a breaker and evidence for each claim.", 422)
+    target = edit.stream_key
+    base = edit.base_id
+    if edit.target_model_revision_id:
+        if not brief or not prior:
+            raise DomainError("Select an existing model brief.", 422)
+        model_id = UUID(edit.stream_key.split(":")[1])
+        model = db.get(m.FinancialModel, model_id, with_for_update=True)
+        if (
+            not model
+            or model.company_id != company_id
+            or model.current_revision_id != edit.target_model_revision_id
+        ):
+            raise DomainError("Model changed. Reload the company.", 409)
+        target = f"{model_narrative.BRIEF_PREFIX}{model_id}:{model.current_revision_id}"
+        if target != edit.stream_key:
+            newer = db.scalar(
+                select(m.InvestmentThesisRevision.id)
+                .where(
+                    m.InvestmentThesisRevision.company_id == company_id,
+                    m.InvestmentThesisRevision.stream_key.startswith(
+                        f"{model_narrative.BRIEF_PREFIX}{model_id}:"
+                    ),
+                    m.InvestmentThesisRevision.recorded_at > prior.recorded_at,
+                )
+                .limit(1)
+            )
+            if newer:
+                raise DomainError("A newer paper exists. Reload the company.", 409)
+            latest(db, company_id, target, None)
+            base = None
     claims = (
         list(
             db.scalars(
@@ -107,9 +138,9 @@ def publication(
                 contract_version="1.1.0",
                 company_id=company_id,
                 security_id=prior.security_id if prior else None,
-                stream_key=edit.stream_key,
+                stream_key=target,
                 external_revision_id=str(uuid4()),
-                supersedes_revision_id=edit.base_id,
+                supersedes_revision_id=base,
                 author_id=reviewer,
                 source_id="portfolio-editor",
                 source_reference=f"thesis-revision:{prior.id}" if prior else "portfolio-editor",

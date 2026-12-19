@@ -188,3 +188,13 @@ behavior. At least one claim must carry source evidence for a Sheets publication
 Captured contracts and reviewer decisions remain separate from consensus and model
 history. The copy-ready workbook instructions are in
 [`ResearchThesisAgentInstructions.md`](../tools/google-sheets/ResearchThesisAgentInstructions.md).
+
+## Investment papers
+
+Open **Thesis & risks** and choose **Edit & discuss**. The first Markdown heading is the title. Choose an optional industry template when starting a paper. Replace the questions with your analysis. Use ordinary headings for chapters. Keep the linked Rationale, Thesis breakers and numbered claim headings intact. They map back to the original evidence records. Review the diff before publishing.
+
+A useful paper explains why the business earns its returns, compares the thesis with disconfirming evidence and ties a dated observation to cash generation and the model. Include a falsifiable condition and the next check. Editorial prompts are heuristics. The reviewer verifies the facts and sources. Agent changes are suggestions.
+
+Components use fenced portfolio JSON with series keys or a four-part decision flow. Keys resolve against the company's listing. Components never execute code or supply financial values. The current view refreshes on load. Archived model papers request data known when recorded. Fair value points represent recorded model revisions in the listing currency. A gap does not imply zero.
+
+The review note accompanies the proposed model as rationale. When the accepted revision changes, open the older paper and inspect the proposed passage. Edit it or ask the assistant to reconcile the whole paper. Publishing a reviewed model brief starts revision one for that model revision, retains the previous paper and copies the evidence relationships after validation. A company-wide paper remains independent and uses a date comparison when one model is available. Model acceptance never publishes prose. No database migration or backfill is required.

@@ -1,4 +1,12 @@
 "use client";
+import { createPortal } from "react-dom";
+import { useEffect, useRef } from "react";
+import {
+  combine,
+  splitPaper,
+  type PaperModel,
+} from "@/components/editor/paper";
+import "@/components/editor/paper.css";
 import type { components } from "@portfolio/contracts";
 import {
   ResearchEditor,
@@ -15,14 +23,14 @@ export function ThesisDocument({
   revision,
   close,
   saved,
-  initialSection,
+  model,
 }: {
   company: string;
   name: string;
   revision?: InvestmentThesisRevision;
   close: () => void;
   saved: () => void;
-  initialSection?: string;
+  model?: PaperModel;
 }) {
   const brief = revision?.stream_key.startsWith("model-brief:") ?? false;
   const stream = revision?.stream_key ?? "company-thesis";
@@ -80,9 +88,27 @@ export function ThesisDocument({
       },
     );
   }
-  async function publish(values: Record<string, string>, breakers: string[]) {
+  const rollover =
+    !!model &&
+    !!revision &&
+    (brief
+      ? stream.split(":")[2] !== model.revision
+      : Date.parse(model.recorded) > Date.parse(revision.recorded_at));
+  const target =
+    brief && model ? "model-brief:" + model.id + ":" + model.revision : stream;
+  const next = target === stream ? (revision?.revision_number ?? 0) + 1 : 1;
+  const paper = combine(name, sections);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialog.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  async function publish(input: Record<string, string>, breakers: string[]) {
+    const values = splitPaper(input.paper, sections);
     const body: components["schemas"]["ThesisEdit"] = {
       stream_key: stream,
+      target_model_revision_id: brief ? model?.revision : undefined,
       base_id: revision?.id ?? null,
       thesis_statement: values.thesis,
       rationale: values.reason,
@@ -119,9 +145,10 @@ export function ThesisDocument({
       !response.ok ||
       !isInvestmentThesisPublicationResult(data) ||
       data.revision.company_id !== company ||
-      data.revision.stream_key !== stream ||
-      data.revision.supersedes_revision_id !== body.base_id ||
-      data.revision.revision_number !== (revision?.revision_number ?? 0) + 1
+      data.revision.stream_key !== target ||
+      data.revision.supersedes_revision_id !==
+        (target === stream ? body.base_id : null) ||
+      data.revision.revision_number !== next
     )
       throw Error(
         "Publication could not be verified. Check the thesis record before retrying.",
@@ -129,67 +156,85 @@ export function ThesisDocument({
     saved();
     return true;
   }
-  return (
-    <ResearchEditor
-      company={company}
-      document="Company thesis"
-      scope={stream}
-      stream={stream}
-      baseId={revision?.id}
-      base={revision?.revision_number}
-      sections={sections}
-      initialSection={initialSection}
-      context={[
-        name,
-        ...claims.flatMap((c, i) =>
-          c.evidence
-            .filter(
-              (e) =>
-                !e.external_identifier?.startsWith("model-narrative-review:"),
-            )
-            .map((e) =>
-              [
-                i + 1,
-                e.relationship,
-                e.source_name,
-                e.published_at,
-                e.excerpt,
-              ].join(" · "),
-            ),
-        ),
-      ].join("\n")}
-      onClose={close}
-      submit={"Publish revision " + ((revision?.revision_number ?? 0) + 1)}
-      onSave={publish}
-      allowBreakers={!brief}
+  return createPortal(
+    <dialog
+      className="paper-dialog"
+      ref={dialog}
+      onCancel={close}
+      aria-label="Investment paper workspace"
     >
-      <p className="text-muted-foreground">
-        {name} · {brief ? "Model investment case" : "Company thesis"}.
-        Publishing preserves existing citations and creates a new revision.
-        Model inputs stay unchanged.
-      </p>
-      {claims.some((c) => c.evidence.length) && (
-        <details>
-          <summary className="cursor-pointer">Check sources</summary>
-          {claims.map((c, i) => (
-            <div className="mt-2 space-y-1" key={c.id}>
-              <strong>Claim {i + 1}</strong>
-              {c.evidence
-                .filter(
-                  (e) =>
-                    !e.external_identifier?.startsWith(
-                      "model-narrative-review:",
-                    ),
-                )
-                .map((e) => (
-                  <p key={e.id} className="[overflow-wrap:anywhere]">
-                    {e.source_name} · {e.relationship} {e.excerpt}
-                  </p>
-                ))}
-            </div>
-          ))}
-        </details>
-      )}
-    </ResearchEditor>
+      <ResearchEditor
+        company={company}
+        document="Company thesis"
+        scope={target + "-paper"}
+        stream={stream}
+        baseId={revision?.id}
+        base={revision?.revision_number}
+        sections={[
+          {
+            key: "paper",
+            label: "Investment paper",
+            value: paper,
+            limit: 24000,
+            min: 1,
+          },
+        ]}
+        paper={{ name, fields: sections, model, rollover }}
+        context={[
+          name,
+          ...claims.flatMap((c, i) =>
+            c.evidence
+              .filter(
+                (e) =>
+                  !e.external_identifier?.startsWith("model-narrative-review:"),
+              )
+              .map((e) =>
+                [
+                  i + 1,
+                  e.relationship,
+                  e.source_name,
+                  e.published_at,
+                  e.excerpt,
+                ].join(" · "),
+              ),
+          ),
+        ].join("\n")}
+        onClose={close}
+        submit={"Publish revision " + next}
+        onSave={publish}
+      >
+        <p className="text-muted-foreground">
+          {name} · {brief ? "Model investment case" : "Company thesis"}
+          {model && brief && " · r" + model.number}.{" "}
+          {rollover &&
+            "Check the revised assumptions and every carried citation. "}
+          Publishing preserves existing citations and creates a new revision.
+          Model inputs stay unchanged.
+        </p>
+        {claims.some((c) => c.evidence.length) && (
+          <details>
+            <summary className="cursor-pointer">Check sources</summary>
+            {claims.map((c, i) => (
+              <div className="mt-2 space-y-1" key={c.id}>
+                <strong>Claim {i + 1}</strong>
+                {c.evidence
+                  .filter(
+                    (e) =>
+                      !e.external_identifier?.startsWith(
+                        "model-narrative-review:",
+                      ),
+                  )
+                  .map((e) => (
+                    <p key={e.id} className="[overflow-wrap:anywhere]">
+                      {e.source_name} · {e.relationship} {e.excerpt}
+                    </p>
+                  ))}
+              </div>
+            ))}
+          </details>
+        )}
+      </ResearchEditor>
+    </dialog>,
+    document.body,
   );
 }

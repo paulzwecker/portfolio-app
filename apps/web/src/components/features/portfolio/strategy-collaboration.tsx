@@ -150,7 +150,9 @@ export function DocumentCollaboration({
   const [view, setView] = useState<"Document" | "Discussion" | "Versions">(
     "Document",
   );
-  const [split, setSplit] = useState(35);
+  const paper = research?.section === "Investment paper";
+  const [collapsed, collapse] = useState(false);
+  const [split, setSplit] = useState(paper ? 26 : 35);
   const [mode, setMode] = useState<"ask" | "suggest">("ask");
   const [message, setMessage] = useState("");
   const [waiting, setWaiting] = useState(false);
@@ -348,6 +350,7 @@ export function DocumentCollaboration({
   }
   return (
     <div
+      data-paper={paper ? (collapsed ? "closed" : "open") : undefined}
       style={{ "--chat-width": split + "%" } as CSSProperties}
       className="grid min-w-0 grid-cols-1 gap-y-3 lg:grid-cols-[var(--chat-width)_1rem_minmax(0,1fr)] lg:h-[max(580px,calc(100dvh-245px))]"
     >
@@ -378,6 +381,17 @@ export function DocumentCollaboration({
         }
       >
         <div className="hidden gap-1 border-b p-2 lg:flex lg:flex-wrap">
+          {paper && (
+            <button
+              type="button"
+              className="p-2"
+              aria-label="Toggle agent"
+              aria-expanded={!collapsed}
+              onClick={() => collapse(!collapsed)}
+            >
+              {collapsed ? "◀" : "▶"}
+            </button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -422,15 +436,21 @@ export function DocumentCollaboration({
                   </p>
                   {available && (
                     <div className="space-y-2">
-                      {(research
+                      {(paper
                         ? [
-                            "What would challenge this argument?",
-                            "Make this more specific using the evidence.",
+                            "Audit the case against dated evidence. What could disprove it?",
+                            "Update the paper for the latest accepted model. Explain the change and cite dated evidence.",
+                            "Insert a chart from the supplied data that tests the main assumption. Explain what would change your conclusion.",
                           ]
-                        : [
-                            "Where do my rules conflict?",
-                            "Make the risk section more specific.",
-                          ]
+                        : research
+                          ? [
+                              "What would challenge this argument?",
+                              "Make this more specific using the evidence.",
+                            ]
+                          : [
+                              "Where do my rules conflict?",
+                              "Make the risk section more specific.",
+                            ]
                       ).map((q, i) => (
                         <button
                           type="button"
@@ -618,7 +638,7 @@ export function DocumentCollaboration({
           </>
         )}
       </aside>
-      <DiscussionDivider split={split} setSplit={setSplit} />
+      <DiscussionDivider right={paper} split={split} setSplit={setSplit} />
       <div
         className={
           "min-w-0 min-h-0 space-y-3 lg:block lg:overflow-y-auto " +
@@ -639,7 +659,10 @@ export function DocumentCollaboration({
           <button
             type="button"
             className="text-primary underline"
-            onClick={() => show(pending.length ? "Discussion" : "Versions")}
+            onClick={() => {
+              collapse(false);
+              show(pending.length ? "Discussion" : "Versions");
+            }}
           >
             {pending.length ? "Review suggestions" : "View changes"}
           </button>

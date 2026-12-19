@@ -166,3 +166,43 @@ it("binds document suggestions to the reviewer, company, section and revision", 
   vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
   expect((await submit()).status).toBe(503);
 });
+
+it("binds figure reads to the selected company, listing and archive cutoff", async () => {
+  const listing_id = "10000000-0000-4000-8000-000000000002";
+  const revision_id = "10000000-0000-4000-8000-000000000003";
+  const segments = ["companies", portfolio_id, "paper-data", listing_id];
+  const endpoint = "http://localhost/api/research/" + segments.join("/");
+  const ctx = { params: Promise.resolve({ path: segments }) };
+  const get = (query = "") => GET(new Request(endpoint + query), ctx);
+  const packet = {
+    company_id: portfolio_id,
+    listing_id,
+    revision_id: null,
+    series: [],
+    models: [],
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(packet));
+  vi.stubGlobal("fetch", fetch);
+  expect((await get()).ok).toBe(true);
+  expect((await get("?revision_id=invalid")).ok).toBe(false);
+  expect(
+    (await get("?revision_id=" + revision_id + "&revision_id=" + revision_id))
+      .ok,
+  ).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  for (const change of [
+    { company_id: listing_id },
+    { listing_id: portfolio_id },
+    { revision_id: null },
+  ]) {
+    fetch.mockResolvedValueOnce(
+      Response.json({ ...packet, revision_id, ...change }),
+    );
+    expect((await get("?revision_id=" + revision_id)).ok).toBe(false);
+  }
+  fetch.mockResolvedValueOnce(Response.json({ ...packet, revision_id }));
+  expect((await get("?revision_id=" + revision_id)).ok).toBe(true);
+  expect(String(fetch.mock.calls.at(-1)?.[0])).toContain(
+    "revision_id=" + revision_id,
+  );
+});

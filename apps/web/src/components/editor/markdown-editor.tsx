@@ -6,6 +6,7 @@ import { Code, Eye, PenLine, Upload } from "lucide-react";
 import { MarkdownDocument } from "./markdown-document";
 import { Button } from "@/components/ui/button";
 
+const PaperWrite = dynamic(() => import("./paper-write"), { ssr: false });
 const BlockEditor = dynamic(() => import("./block-editor"), {
   ssr: false,
   loading: () => (
@@ -119,7 +120,11 @@ export function MarkdownEditor({
         </p>
       )}
       {mode === "Write" ? (
-        <BlockEditor {...{ value, label, disabled, onChange }} />
+        label === "Investment paper" ? (
+          <PaperWrite {...{ value, disabled, onChange }} />
+        ) : (
+          <BlockEditor {...{ value, label, disabled, onChange }} />
+        )
       ) : mode === "Markdown" ? (
         <textarea
           className="block field-sizing-content min-h-72 w-full resize-y bg-transparent p-4 font-mono text-base leading-6 outline-none sm:text-sm"
@@ -141,7 +146,9 @@ export function MarkdownEditor({
       <div className="flex flex-wrap justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <span>
           {mode === "Write"
-            ? "Type / for headings, lists and tables."
+            ? label === "Investment paper"
+              ? "Edit your title directly. Type / on a blank line for components."
+              : "Type / for headings, lists and tables."
             : mode === "Markdown"
               ? "Paste a document or edit the source."
               : "Published view"}

@@ -1,3 +1,5 @@
+import { isValidElement } from "react";
+import { PaperFigure } from "./paper-figures";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -8,6 +10,14 @@ export function MarkdownDocument({ value }: { value: string }) {
         skipHtml
         remarkPlugins={[remarkGfm]}
         components={{
+          pre: ({ children }) =>
+            isValidElement<{ className?: string; children?: string }>(
+              children,
+            ) && children.props.className === "language-portfolio" ? (
+              <PaperFigure raw={String(children.props.children)} />
+            ) : (
+              <pre>{children}</pre>
+            ),
           img: ({ alt }) => alt || null,
           a: ({ href, children }) =>
             href && /^https?:\/\//i.test(href) ? (

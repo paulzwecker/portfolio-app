@@ -3577,6 +3577,39 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       "href",
       /\/attention/,
     );
+    await page.route(
+      "**/api/research/companies/" + id + "/paper-data/*",
+      (route) =>
+        route.fulfill({
+          json: {
+            company_id: id,
+            listing_id: listingId,
+            revision_id: null,
+            ticker: "TEST",
+            known_at: observedAt,
+            models: [],
+            series: [
+              {
+                key: "annual:REVENUE:USD",
+                label: "Revenue",
+                unit: "USD",
+                points: [
+                  {
+                    day: "2025-01-01",
+                    value: "101.55",
+                    source: "Annual report",
+                  },
+                  {
+                    day: "2026-01-01",
+                    value: "111.55",
+                    source: "Annual report",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+    );
     await page.getByRole("tab", { name: "Thesis & risks" }).click();
     await expect(
       page.getByRole("heading", { name: "Investment quality" }),
@@ -3862,7 +3895,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       "**/api/research/companies/" + id + "/documents/discuss",
       async (route) => {
         const cmd = route.request().postDataJSON();
-        expect(cmd.section).toBe("Thesis breakers");
+        expect(cmd.section).toBe("Investment paper");
         expect(cmd.base_id).toBe(currentThesisRevision.id);
         expect(cmd.question).toContain("English");
         await route.fulfill({
@@ -3876,7 +3909,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
             reply: "Clarify the concentration risk.",
             edits: [
               {
-                before: cmd.markdown,
+                before: currentThesisRevision.uncertainty,
                 after: "Watch for **customer concentration**.",
               },
             ],
@@ -3891,7 +3924,10 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         await route.fulfill({ status: 409, json: {} });
       },
     );
-    await thesis.getByRole("button", { name: "Edit breakers" }).first().click();
+    await thesis
+      .getByRole("button", { name: "Edit & discuss" })
+      .first()
+      .click();
     const writer = page.getByRole("region", { name: "Company thesis editor" });
     if (width === 390)
       await writer.getByRole("button", { name: "Discussion" }).click();
@@ -3928,6 +3964,33 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await thesis
       .getByRole("button", { name: "Edit & discuss", exact: true })
       .click();
+    const rich = writer.locator(".paper-prose");
+    await expect(rich.locator("h1")).toBeVisible();
+    await rich.locator("h1").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" revised");
+    await writer
+      .getByRole("button", { name: "Collapse Rationale", exact: true })
+      .click();
+    await expect(
+      rich.getByText("Strengthened the thesis", { exact: false }),
+    ).toBeHidden();
+    await writer
+      .getByRole("button", { name: "Expand Rationale", exact: true })
+      .click();
+    await rich.locator("p").first().click();
+    await page.keyboard.press("End");
+    await writer
+      .getByRole("button", { name: "Component", exact: true })
+      .click();
+    await writer.getByRole("button", { name: "Insert", exact: true }).click();
+    await expect(rich.getByRole("img", { name: "Revenue" })).toBeVisible();
+    await writer.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(writer.getByLabel("Investment paper Markdown")).toHaveValue(
+      /revised[\s\S]*```portfolio[\s\S]*annual:REVENUE:USD/,
+    );
+    await writer.getByRole("button", { name: "Write", exact: true }).click();
+    await expect(rich.getByRole("img", { name: "Revenue" })).toBeVisible();
     const file = [
       `<!-- portfolio-thesis ${id} ${currentThesisRevision.stream_key} 2 -->`,
       "# Test company",

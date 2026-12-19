@@ -801,6 +801,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/paper-data/{listing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Data */
+        get: operations["get_paper_data_v1_companies__company_id__paper_data__listing_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/rankings": {
         parameters: {
             query?: never;
@@ -14433,6 +14450,58 @@ export interface components {
             /** Revenue Growth */
             revenue_growth: string;
         };
+        /** PaperData */
+        PaperData: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /**
+             * Known At
+             * Format: date-time
+             */
+            known_at: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Models */
+            models: components["schemas"]["PaperModel"][];
+            /** Revision Id */
+            revision_id: string | null;
+            /** Series */
+            series: components["schemas"]["Series"][];
+            /** Ticker */
+            ticker: string;
+        };
+        /** PaperModel */
+        PaperModel: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Recorded
+             * Format: date-time
+             */
+            recorded: string;
+            /**
+             * Revision
+             * Format: uuid
+             */
+            revision: string;
+            /** Source */
+            source: string | null;
+        };
         /** PeriodMetrics */
         PeriodMetrics: {
             /** Annualized Irr */
@@ -14466,6 +14535,18 @@ export interface components {
             started_at: string;
             /** Status */
             status: string;
+        };
+        /** Point */
+        Point: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Source */
+            source: string;
+            /** Value */
+            value: string;
         };
         /** PortfolioCreate */
         PortfolioCreate: {
@@ -18210,6 +18291,17 @@ export interface components {
              */
             snapshot_id: string;
         };
+        /** Series */
+        Series: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Points */
+            points: components["schemas"]["Point"][];
+            /** Unit */
+            unit: string;
+        };
         /** ShadowBenchmark */
         ShadowBenchmark: {
             /** Issues */
@@ -18752,6 +18844,8 @@ export interface components {
             rationale: string;
             /** Stream Key */
             stream_key: string;
+            /** Target Model Revision Id */
+            target_model_revision_id?: string | null;
             /** Thesis Statement */
             thesis_statement: string;
             /** Uncertainty */
@@ -20892,6 +20986,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelOutputSnapshotRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paper_data_v1_companies__company_id__paper_data__listing_id__get: {
+        parameters: {
+            query?: {
+                revision_id?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperData"];
                 };
             };
             /** @description Validation Error */
