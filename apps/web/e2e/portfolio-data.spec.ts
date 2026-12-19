@@ -1477,7 +1477,12 @@ test("Booking retention survives reopening and keeps the original release", asyn
     page.getByText("Compare adjacent quarters", { exact: false }).first(),
   ).toBeVisible();
   await click("Review assumptions");
-  await page.getByLabel("Next check").fill("Reconcile full-year revenue");
+  await page.getByLabel("Document section").selectOption("next_check");
+  await click("Markdown");
+  await page
+    .getByLabel("Next check Markdown")
+    .fill("Reconcile full-year revenue");
+  await click("Review draft");
   await click("Record unchanged");
   await expect(
     page.getByText("Unchanged assumptions recorded · v2"),
@@ -1539,6 +1544,7 @@ async function prepareWorkspaceProposal(page: Page) {
   await expect(page.getByText(/v1 · r2/)).toBeVisible();
   await click("Review 1 change");
   expect(actions).toEqual(["suggest", "edit"]);
+  await click("Review draft");
   await click("Create proposal");
   await expect(
     page.getByRole("button", { name: "Open decision" }),

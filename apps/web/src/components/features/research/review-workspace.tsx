@@ -1,6 +1,10 @@
 "use client";
+import {
+  ResearchEditor,
+  type Section,
+} from "@/components/editor/research-editor";
+import { MarkdownDocument } from "@/components/editor/markdown-document";
 import { DiscussionDivider } from "@/components/editor/discussion-divider";
-import { StrategySummary } from "../portfolio/investment-strategy";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowUp,
@@ -57,7 +61,6 @@ const labels = {
 const fields = Object.keys(labels) as (keyof Note)[];
 const years = [1, 2, 3, 4, 5];
 const panel = "min-w-0 rounded-xl border bg-card p-3 sm:p-4 space-y-3";
-const input = "w-full rounded-md border bg-background p-2 text-sm";
 function label(key: string) {
   const [scenario, driver, year] = key.split(".");
   return [scenario, drivers[driver], "Y" + year].join(" · ");
@@ -187,7 +190,7 @@ function WorkspaceEditor({
   const [focus, setFocus] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ key: string; value: string }>();
   const [message, setMessage] = useState("");
-  const [strategyReason, setStrategyReason] = useState("");
+
   const [note, setNote] = useState<Note>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -303,7 +306,7 @@ function WorkspaceEditor({
         next.portfolio_id !== data.portfolio_id
       )
         throw Error();
-      setStrategyReason("");
+
       setData(next);
       const view = next.history.at(-1)?.view;
       if (view && Object.hasOwn(drivers, view.driver)) {
@@ -318,11 +321,101 @@ function WorkspaceEditor({
       setHistory(false);
       if (action === "ask" || action === "suggest") setMessage("");
       if (action === "propose" || action === "retain") setTab("Discussion");
+      return true;
     } catch {
       setError("Could not verify the saved version. Reload before retrying.");
     } finally {
       setBusy("");
     }
+  }
+  if (note && row.company_id) {
+    const sections: Section[] = fields.map((k) => ({
+      key: k,
+      label: labels[k],
+      value: note[k],
+      min: k === "reasoning" ? 5 : 3,
+      limit: k === "reasoning" ? 1200 : 600,
+    }));
+    if (data.mandate)
+      sections.push({
+        key: "strategy",
+        label: "Which rule matters, and why?",
+        min: 1,
+        value: "",
+        limit: 500,
+      });
+    return (
+      <section
+        id="earnings-inbox"
+        aria-label="Model workspace"
+        className="space-y-3"
+      >
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 className="text-lg font-semibold">
+            {row.company} · Assessment review
+          </h2>
+          <span className="text-sm text-muted-foreground">
+            Accepted model r{data.revision_number} · Draft v
+            {latest?.version ?? 0}
+          </span>
+        </div>
+        {(busy || error) && (
+          <p role={error ? "alert" : "status"} className="text-sm">
+            {error || busy}
+          </p>
+        )}
+        <ResearchEditor
+          company={row.company_id}
+          document="Assessment review"
+          available={data.agent_available}
+          base={latest?.version ?? 0}
+          scope={JSON.stringify([
+            path,
+            revision_id,
+            data.context.brief?.id,
+            data.mandate?.version,
+            impact.price_id,
+          ])}
+          sections={sections}
+          onClose={() => {
+            setNote(undefined);
+            setError("");
+          }}
+          context={JSON.stringify({
+            company: row.company,
+            period: row.period,
+            passage: row.passage,
+            rationale: row.rationale,
+            draft,
+            impact,
+            thesis: data.context.brief?.thesis_statement,
+            breaker: data.context.brief?.uncertainty,
+            conditions: data.context.conditions,
+            investment_strategy: data.mandate?.rules,
+          })}
+          submit={count ? "Create proposal" : "Record unchanged"}
+          onSave={async (values) =>
+            !!(await save(count ? "propose" : "retain", {
+              note: {
+                reasoning: values.reasoning,
+                counterargument: values.counterargument,
+                falsifier: values.falsifier,
+                next_check: values.next_check,
+              },
+              ...(data.mandate && { strategy_reason: values.strategy }),
+              price_id: impact.price_id,
+            }))
+          }
+        >
+          <p>Accepted model stays unchanged.</p>
+          {Object.entries(draft).map(([k, v]) => (
+            <p key={k}>
+              {label(k)} · {pct(accepted[k])} → {pct(v)}
+            </p>
+          ))}
+        </ResearchEditor>
+      </section>
+    );
   }
   return (
     <section
@@ -630,68 +723,6 @@ function WorkspaceEditor({
           ref={content}
           className="min-w-0 min-h-0 space-y-3 lg:overflow-y-auto"
         >
-          {note && (
-            <form
-              className={panel + (tab === "Impact" ? "" : " hidden lg:block")}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save(count ? "propose" : "retain", {
-                  note,
-                  ...(data.mandate && { strategy_reason: strategyReason }),
-                  price_id: impact.price_id,
-                });
-              }}
-            >
-              <h3 className="font-semibold">
-                Review draft v{latest?.version ?? 0} · Accepted model stays
-                unchanged
-              </h3>
-              {Object.entries(draft).map(([k, v]) => (
-                <p key={k}>
-                  {label(k)} · {pct(accepted[k])} → {pct(v)}
-                </p>
-              ))}
-              {data.mandate && (
-                <>
-                  <StrategySummary revision={data.mandate} />
-                  <label className="block text-xs">
-                    Which rule matters, and why?
-                    <textarea
-                      className={input}
-                      value={strategyReason}
-                      onChange={(e) => setStrategyReason(e.target.value)}
-                      required
-                      maxLength={500}
-                    />
-                  </label>
-                </>
-              )}
-              {fields.map((k) => (
-                <label key={k} className="block text-xs">
-                  {labels[k]}
-                  <textarea
-                    required
-                    minLength={k === "reasoning" ? 5 : 3}
-                    maxLength={k === "reasoning" ? 1200 : 600}
-                    className={input}
-                    value={note[k]}
-                    onChange={(e) => setNote({ ...note, [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <Button size="sm" type="submit" disabled={locked}>
-                {count ? "Create proposal" : "Record unchanged"}
-              </Button>{" "}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setNote(undefined)}
-              >
-                Back
-              </Button>
-            </form>
-          )}
           <div
             className={`space-y-3 ${tab === "Thesis" ? "" : "hidden"} ${reasoning ? "lg:block" : "lg:hidden"}`}
           >
@@ -712,23 +743,6 @@ function WorkspaceEditor({
                   Back to metrics
                 </Button>
               </header>
-              {data.mandate ? (
-                <StrategySummary revision={data.mandate} />
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  No investment strategy in this review.{" "}
-                  <a
-                    className="underline"
-                    href={
-                      "/portfolio/overview?portfolio=" +
-                      data.portfolio_id +
-                      "#portfolio-strategy"
-                    }
-                  >
-                    Open strategy
-                  </a>
-                </p>
-              )}
               <InvestmentCase
                 brief={data.context.brief}
                 discuss={
@@ -1263,10 +1277,12 @@ function TurnList({
             {new Date(t.created_at).toLocaleString()}
           </div>
           {t.mandate_version && (
-            <p className="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               Strategy v{t.mandate_version}
-              {t.strategy_reason && " · " + t.strategy_reason}
-            </p>
+              {t.strategy_reason && (
+                <MarkdownDocument value={t.strategy_reason} />
+              )}
+            </div>
           )}
           {t.message && (
             <p className="ml-auto w-fit max-w-[95%] rounded-xl bg-muted p-3">
@@ -1278,20 +1294,20 @@ function TurnList({
           )}
           {t.note && (
             <>
-              <p>
+              <div>
                 <strong>
                   {t.action === "ask" || t.action === "suggest"
                     ? "Agent"
                     : "Investor"}{" "}
                   ·{" "}
                 </strong>
-                {t.note.reasoning}
-              </p>
+                <MarkdownDocument value={t.note.reasoning} />
+              </div>
               {fields.slice(1).map((k) => (
-                <p className="text-xs" key={k}>
-                  <strong>{labels[k]} · </strong>
-                  {t.note![k]}
-                </p>
+                <div className="text-xs" key={k}>
+                  <strong>{labels[k]}</strong>
+                  <MarkdownDocument value={t.note![k]} />
+                </div>
               ))}
             </>
           )}

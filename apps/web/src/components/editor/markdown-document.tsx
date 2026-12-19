@@ -34,3 +34,17 @@ export function MarkdownDocument({ value }: { value: string }) {
     </article>
   );
 }
+
+// Compact, non-interactive text for headings and controls that already act as buttons.
+export function MarkdownInline({ value }: { value: string }) {
+  return (
+    <Markdown
+      skipHtml
+      remarkPlugins={[remarkGfm]}
+      allowedElements={["strong", "em", "code", "del", "br"]}
+      unwrapDisallowed
+    >
+      {value.replaceAll("\n", " ")}
+    </Markdown>
+  );
+}

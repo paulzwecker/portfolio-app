@@ -1,5 +1,6 @@
 "use client";
 
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -317,6 +318,16 @@ export function ObservationProposalReview({
                         }}
                       />
                     </label>
+                    <DecisionEditor
+                      company={companyId}
+                      scope={"observation:" + selected.id}
+                      note={decisionNote}
+                      disabled={busy}
+                      apply={(value) => {
+                        setConfirm(null);
+                        setDecisionNote(value);
+                      }}
+                    />
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"

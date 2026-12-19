@@ -23,6 +23,9 @@ import {
   maxStrategyLength,
   validStrategyReply,
   type StrategyQuestion,
+  type ResearchQuestion,
+  type ResearchTarget,
+  validResearchReply,
   type StrategyEdit,
 } from "@/lib/strategy";
 import {
@@ -125,10 +128,11 @@ function Versions({
   );
 }
 
-export function StrategyCollaboration({
+export function DocumentCollaboration({
   draft,
   setDraft,
   portfolio,
+  research,
   available,
   stale,
   busy,
@@ -136,7 +140,8 @@ export function StrategyCollaboration({
 }: {
   draft: StrategyDraft;
   setDraft: (next: SetStateAction<StrategyDraft | null>) => void;
-  portfolio: string;
+  portfolio?: string;
+  research?: ResearchTarget;
   available: boolean;
   stale: boolean;
   busy: boolean;
@@ -168,7 +173,12 @@ export function StrategyCollaboration({
       : [];
   const chosen = pending.filter((_, i) => !skip.includes(i));
   const accepted = [...(draft.accepted ?? []), ...chosen];
-  const next = applyEdits(draft.markdown, chosen);
+  const candidate = applyEdits(draft.markdown, chosen);
+  const next =
+    candidate !== null &&
+    candidate.length <= (research?.limit ?? maxStrategyLength)
+      ? candidate
+      : null;
   const turns = draft.turns ?? [];
   const documentVersion = (latest?.number ?? 0) + (dirty ? 1 : 0);
   const currentVersion = useRef(documentVersion);
@@ -219,40 +229,59 @@ export function StrategyCollaboration({
       ),
     );
   }
-  const canSend =
+  const canRequest =
     available &&
     !busy &&
     !waiting &&
     !stale &&
-    !!message.trim() &&
     draft.markdown.length <= maxStrategyLength;
-  async function send() {
-    if (!canSend) return;
+  const canSend = canRequest && !!message.trim();
+  async function send(translate = false) {
+    if (!canRequest || (!translate && !message.trim())) return;
     const saved = checkpoint(draft);
     const number = saved.versions!.at(-1)!.number;
     setDraft(saved);
-    const question = message.trim();
-    const body: StrategyQuestion = {
-      mode,
+    const question = translate
+      ? "Translate the entire active text into clear English. Preserve the Markdown, all numbers, meaning and qualifications. Suggest only changes needed for translation."
+      : message.trim();
+    const common = {
+      mode: translate ? ("suggest" as const) : mode,
       question,
       base_version: draft.base,
       draft_version: number,
       markdown: draft.markdown,
-      horizon_years: draft.horizon ? Number(draft.horizon) : null,
-      annual_return_pct: draft.requiredReturn || null,
-      max_position_pct: draft.cap || null,
       pending,
       conversation: turns
         .slice(-8)
         .map(({ question, reply }) => ({ question, reply })),
     };
+    const body: StrategyQuestion | ResearchQuestion = research
+      ? {
+          ...common,
+          document: research.document,
+          section: research.section,
+          context: research.context,
+          limit: research.limit,
+          stream_key: research.stream_key,
+          base_id: research.base_id,
+        }
+      : {
+          ...common,
+          horizon_years: draft.horizon ? Number(draft.horizon) : null,
+          annual_return_pct: draft.requiredReturn || null,
+          max_position_pct: draft.cap || null,
+        };
     const request = new AbortController();
     controller.current = request;
     setError("");
     setWaiting(true);
     try {
       const response = await fetch(
-        "/api/research/portfolios/" + portfolio + "/strategy/discuss",
+        research
+          ? "/api/research/companies/" +
+              research.companyId +
+              "/documents/discuss"
+          : "/api/research/portfolios/" + portfolio + "/strategy/discuss",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -262,37 +291,54 @@ export function StrategyCollaboration({
       );
       if (response.status === 409) {
         setError(
-          "A newer strategy was published. Reload and review your draft.",
+          "A newer revision was published. Reload and review your draft.",
+        );
+        return;
+      }
+      if (response.status === 503) {
+        setError(
+          "The agent could not respond. Keep editing or try again later.",
         );
         return;
       }
       if (response.status === 422) {
-        setError("Check your parameters and question before trying again.");
+        setError("Check the text and question before trying again.");
         return;
       }
       const data: unknown = await response.json();
       if (request.signal.aborted) return;
-      if (!response.ok || !validStrategyReply(data, portfolio, body))
-        throw Error();
+      if (!response.ok) throw Error();
+      const verified = research
+        ? validResearchReply(data, research.companyId, body)
+          ? data
+          : null
+        : validStrategyReply(data, portfolio ?? "", body)
+          ? data
+          : null;
+      if (!verified) throw Error();
       if (currentVersion.current !== number) {
         setError("Your draft changed. Ask again using the latest version.");
         return;
       }
-      const edits = data.edits;
+      const edits = verified.edits;
       setDraft((d) =>
         d && sameFields(d, saved) && d.versions?.at(-1)?.number === number
           ? {
               ...d,
               turns: [
                 ...(d.turns ?? []).slice(-19),
-                { question, reply: data.reply, version: number },
+                {
+                  question: translate ? "Translate to English" : question,
+                  reply: verified.reply,
+                  version: number,
+                },
               ],
               outdated: false,
               pending: edits.length ? { version: number, edits } : d.pending,
             }
           : d,
       );
-      setMessage("");
+      if (!translate) setMessage("");
     } catch {
       if (!request.signal.aborted)
         setError("No verified reply. Your draft is unchanged. Try again.");
@@ -305,7 +351,7 @@ export function StrategyCollaboration({
       style={{ "--chat-width": split + "%" } as CSSProperties}
       className="grid min-w-0 grid-cols-1 gap-y-3 lg:grid-cols-[var(--chat-width)_1rem_minmax(0,1fr)] lg:h-[max(580px,calc(100dvh-245px))]"
     >
-      <nav aria-label="Strategy views" className="flex gap-1 lg:hidden">
+      <nav aria-label="Document views" className="flex gap-1 lg:hidden">
         {(["Document", "Discussion", "Versions"] as const).map((tab) => (
           <Button
             type="button"
@@ -323,7 +369,7 @@ export function StrategyCollaboration({
         ))}
       </nav>
       <aside
-        aria-label="Strategy assistant"
+        aria-label={research ? "Document assistant" : "Strategy assistant"}
         className={
           "min-h-0 min-w-0 flex-col rounded-xl border bg-card text-sm lg:flex " +
           (view === "Document"
@@ -367,18 +413,24 @@ export function StrategyCollaboration({
               {!turns.length && (
                 <div className="space-y-3">
                   <Sparkles className="text-primary" size={20} />
-                  <h3 className="text-base font-semibold">Strategy agent</h3>
+                  <h3 className="text-base font-semibold">
+                    {research ? research.section : "Strategy agent"}
+                  </h3>
                   <p className="text-muted-foreground">
-                    Ask about your strategy or request edits. You decide which
-                    changes to keep.
+                    Ask a question or suggest edits. You decide which changes to
+                    keep.
                   </p>
                   {available && (
                     <div className="space-y-2">
-                      {(
-                        [
-                          "Where do my rules conflict?",
-                          "Make the risk section more specific.",
-                        ] as const
+                      {(research
+                        ? [
+                            "What would challenge this argument?",
+                            "Make this more specific using the evidence.",
+                          ]
+                        : [
+                            "Where do my rules conflict?",
+                            "Make the risk section more specific.",
+                          ]
                       ).map((q, i) => (
                         <button
                           type="button"
@@ -502,10 +554,24 @@ export function StrategyCollaboration({
                     </Button>
                   ))}
                 </div>
+                {draft.markdown.trim() && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                    disabled={!canRequest}
+                    onClick={() => void send(true)}
+                  >
+                    Translate to English
+                  </button>
+                )}
                 <div className="flex items-center gap-1 rounded-xl border bg-background p-1.5 focus-within:border-primary">
                   <textarea
                     className="min-w-0 flex-1 resize-none bg-transparent p-1 text-base outline-none sm:text-sm"
-                    aria-label="Message strategy agent"
+                    aria-label={
+                      research
+                        ? "Message document agent"
+                        : "Message strategy agent"
+                    }
                     rows={pending.length ? 1 : 2}
                     placeholder={
                       mode === "ask"
@@ -526,7 +592,11 @@ export function StrategyCollaboration({
                   <Button
                     type="button"
                     size="icon"
-                    aria-label="Send to strategy agent"
+                    aria-label={
+                      research
+                        ? "Send to document agent"
+                        : "Send to strategy agent"
+                    }
                     className="rounded-full"
                     disabled={!canSend}
                     onClick={() => void send()}
@@ -535,7 +605,9 @@ export function StrategyCollaboration({
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Shares this draft, parameters and recent chat with the agent.
+                  {research
+                    ? "Shares this section, document context and recent chat with the agent."
+                    : "Shares this draft, parameters and recent chat with the agent."}
                 </p>
               </div>
             ) : (

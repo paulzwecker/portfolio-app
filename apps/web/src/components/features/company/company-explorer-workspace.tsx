@@ -1,5 +1,4 @@
 "use client";
-import { StrategyContext } from "../portfolio/investment-strategy";
 import { ReviewWidget } from "../research/review-hub";
 
 import { useEffect, useRef, useState } from "react";
@@ -196,9 +195,6 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         tabIndex={0}
         className="min-w-0 space-y-8 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {view === "overview" && detail.portfolio?.id && (
-          <StrategyContext portfolio={detail.portfolio.id} focus="analysis" />
-        )}
         {(view === "overview" || view === "valuation") &&
           detail.portfolio?.id &&
           detail.positions.some((p) => Number(p.quantity) > 0) && (

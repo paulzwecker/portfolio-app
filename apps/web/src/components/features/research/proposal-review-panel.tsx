@@ -1,5 +1,6 @@
 "use client";
 
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -764,6 +765,20 @@ function ProposalDetail({
                 placeholder="Explain the acceptance or rejection decision."
               />
             </label>
+            {proposal.companyId && (
+              <DecisionEditor
+                company={proposal.companyId}
+                scope={"proposal:" + proposal.key}
+                context={proposal.title}
+                note={note}
+                limit={4000}
+                disabled={pending}
+                apply={(value) => {
+                  setConfirm(null);
+                  setNote(value);
+                }}
+              />
+            )}
             {isStaleRisk && (
               <label className="flex items-start gap-2 text-xs sm:col-span-2">
                 <input

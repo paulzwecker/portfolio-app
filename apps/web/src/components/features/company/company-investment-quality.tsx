@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkdownDocument } from "@/components/editor/markdown-document";
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
@@ -36,7 +38,7 @@ function AssessmentDetails({
 }) {
   return (
     <div className="space-y-1.5">
-      <p className="break-words text-sm leading-6">{assessment.rationale}</p>
+      <MarkdownDocument value={assessment.rationale} />
       <p className="text-xs text-muted-foreground">
         Effective {date(assessment.effective_at)} · Recorded{" "}
         {date(assessment.recorded_at)} · {statusLabel(assessment.actor)}
@@ -379,6 +381,27 @@ function ScoreEditor({
           className="mt-2 block w-full rounded-md border bg-card p-3 text-sm"
         />
       </label>
+      <DecisionEditor
+        company={companyId}
+        scope={JSON.stringify([
+          "assessment",
+          dimension,
+          selected?.assessment?.id,
+          status,
+          score,
+        ])}
+        context={JSON.stringify({
+          dimension,
+          status,
+          score,
+          prior: selected?.assessment?.rationale,
+        })}
+        note={rationale}
+        limit={4000}
+        disabled={busy}
+        apply={setRationale}
+      />
+
       <label className="block text-xs font-medium sm:col-span-2">
         Source URL or identifier (optional)
         <input

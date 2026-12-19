@@ -38,6 +38,7 @@ from portfolio_api import (
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
+    research_documents,
     strategy_agent,
 )
 from portfolio_api import candidate_pipeline as candidate_research
@@ -2807,6 +2808,55 @@ def narrative_review_session(
     finally:
         if engine is not None:
             engine.dispose()
+
+
+@router.post("/companies/{company_id}/thesis/edit", status_code=201)
+def revise_thesis_document(
+    company_id: UUID,
+    value: research_documents.ThesisEdit,
+    response: Response,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+    db: Annotated[Session, Depends(narrative_review_session, scope="function")],
+) -> s.InvestmentThesisPublicationResult:
+    contract = research_documents.publication(db, company_id, reviewer_id, value)
+    brief = contract.stream_key.startswith(model_narrative.BRIEF_PREFIX)
+    return _publish_thesis_result(
+        db, contract, response, narrative_reviewer=reviewer_id if brief else None
+    )
+
+
+@router.post("/companies/{company_id}/documents/discuss")
+def discuss_research_document(
+    company_id: UUID,
+    request: Request,
+    value: strategy_agent.ResearchQuestion,
+    reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
+) -> strategy_agent.ResearchResponse:
+    def check() -> str:
+        with contextmanager(ledger_session_for)(request) as reader:
+            issuer = operations.company(reader, company_id)
+            if value.stream_key:
+                row = research_documents.latest(reader, company_id, value.stream_key, value.base_id)
+                if (row.revision_number if row else 0) != value.base_version:
+                    raise operations.DomainError("The document changed.", 409)
+            return issuer.name
+
+    name = check()
+    try:
+        answer = strategy_agent.write(request.app.state.settings, value, name)
+    except operations.DomainError as exc:
+        raise HTTPException(exc.status, exc.detail) from None
+    check()
+    return strategy_agent.ResearchResponse(
+        company_id=company_id,
+        document=value.document,
+        section=value.section,
+        base_id=value.base_id,
+        base_version=value.base_version,
+        draft_version=value.draft_version,
+        reply=answer.reply,
+        edits=answer.edits,
+    )
 
 
 @router.post(

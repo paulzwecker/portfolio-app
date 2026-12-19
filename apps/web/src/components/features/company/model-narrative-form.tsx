@@ -1,5 +1,6 @@
 "use client";
 
+import { WritingDialog } from "@/components/editor/writing-dialog";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -368,6 +369,49 @@ export function ModelNarrativeForm({
             onChange={(e) => setBreaker(e.target.value)}
           />
         </label>
+        <WritingDialog
+          company={model.company_id}
+          scope={JSON.stringify([
+            model.model_id,
+            model.revision_id,
+            condition?.claim_key,
+            previous?.id,
+            scenario,
+            year,
+            field,
+          ])}
+          context={[scenario, year, field, original?.excerpt].join(" · ")}
+          disabled={busy}
+          document="Model condition"
+          sections={[
+            {
+              key: "statement",
+              label: "What has to hold true?",
+              limit: 8000,
+              min: 1,
+              value: statement,
+            },
+            {
+              key: "reason",
+              label: "Rationale",
+              limit: 8000,
+              min: 1,
+              value: reason,
+            },
+            {
+              key: "breaker",
+              label: "Thesis breaker",
+              limit: 2000,
+              min: 1,
+              value: breaker,
+            },
+          ]}
+          onApply={(v) => {
+            setStatement(v.statement);
+            setReason(v.reason);
+            setBreaker(v.breaker);
+          }}
+        />
         {original && (
           <div className="space-y-2 sm:col-span-2">
             <p className="font-medium">Sources retained in this review</p>

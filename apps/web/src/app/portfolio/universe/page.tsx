@@ -1,4 +1,3 @@
-import { ScreeningStrategy } from "@/components/features/portfolio/investment-strategy";
 import Link from "next/link";
 import UniversePage from "@/components/features/company/universe-page";
 import { PageHeader } from "@/components/app/page-header";
@@ -33,7 +32,6 @@ export default async function UniverseRoute({
           </Link>
         ))}
       </nav>
-      {!calendar && <ScreeningStrategy />}
       {calendar ? <EarningsCalendar /> : <UniversePage />}
     </>
   );

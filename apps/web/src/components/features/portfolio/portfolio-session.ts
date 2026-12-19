@@ -12,7 +12,7 @@ const fallback = new Map<string, string>();
 
 export function readPortfolioSession(key: string) {
   try {
-    return sessionStorage.getItem(key);
+    return fallback.get(key) ?? sessionStorage.getItem(key);
   } catch {
     return fallback.get(key) ?? null;
   }
@@ -26,6 +26,7 @@ export function writePortfolioSession(
   try {
     if (value === null) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, value);
+    fallback.delete(key);
   } catch {
     if (value === null) fallback.delete(key);
     else fallback.set(key, value);

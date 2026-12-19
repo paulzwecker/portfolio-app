@@ -1,4 +1,5 @@
 "use client";
+import { MarkdownDocument } from "@/components/editor/markdown-document";
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -611,15 +612,17 @@ function ChangeFeed({
                   </span>
                 </div>
                 {s.mandate_version && (
-                  <p className="text-sm">
+                  <div className="text-sm">
                     <Link
                       className="text-primary underline"
                       href={`/portfolio/overview?portfolio=${portfolio}&strategyVersion=${s.mandate_version}#portfolio-strategy`}
                     >
                       Strategy v{s.mandate_version}
                     </Link>
-                    {s.strategy_reason && " · " + s.strategy_reason}
-                  </p>
+                    {s.strategy_reason && (
+                      <MarkdownDocument value={s.strategy_reason} />
+                    )}
+                  </div>
                 )}
                 {s.message && (
                   <p className="whitespace-pre-line">{s.message}</p>
@@ -649,9 +652,10 @@ function ChangeFeed({
                 })}
                 {s.note &&
                   Object.entries(s.note).map(([k, v]) => (
-                    <p key={k}>
-                      <strong>{driverLabel(k)}</strong> · {v}
-                    </p>
+                    <div key={k}>
+                      <strong>{driverLabel(k)}</strong>
+                      <MarkdownDocument value={v} />
+                    </div>
                   ))}
                 {s.proposal_id && (
                   <Link
@@ -662,9 +666,12 @@ function ChangeFeed({
                   </Link>
                 )}
                 {s.decided_at && (
-                  <p>
-                    {dateTime(s.decided_at)} · {s.decision_note}
-                  </p>
+                  <div>
+                    {dateTime(s.decided_at)}
+                    {s.decision_note && (
+                      <MarkdownDocument value={s.decision_note} />
+                    )}
+                  </div>
                 )}
               </li>
             ))}

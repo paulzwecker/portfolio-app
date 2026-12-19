@@ -1,12 +1,12 @@
 "use client";
 
-import { StrategyCollaboration, AgentEdits } from "./strategy-collaboration";
+import { DocumentCollaboration, AgentEdits } from "./strategy-collaboration";
 import { checkpoint, type StrategyDraft } from "./strategy-draft";
 import { DocumentChanges } from "@/components/editor/document-changes";
 
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
+
 import { Compass, Pencil } from "lucide-react";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
 import { MarkdownDocument } from "@/components/editor/markdown-document";
@@ -14,7 +14,7 @@ import { usePortfolioSession } from "./portfolio-session";
 import { Button } from "@/components/ui/button";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
-import { isPortfolios } from "@/lib/domain-contracts";
+
 import { dateTime } from "@/lib/display";
 import {
   isStrategyHistory,
@@ -23,7 +23,6 @@ import {
   ruleLabels,
   ruleNames,
   type Mandate,
-  type Rule,
   type StrategyHistory,
 } from "@/lib/strategy";
 
@@ -47,16 +46,7 @@ const example: Mandate["rules"] = {
 const input =
   "mt-1 block w-full min-w-0 rounded-lg border bg-background p-2.5 text-base font-normal leading-6 focus-visible:outline-2 focus-visible:outline-ring sm:text-sm";
 const card = "rounded-xl border bg-card p-4 sm:p-5 space-y-4";
-const strategyLink = (id: string) =>
-  "/portfolio/overview?portfolio=" + id + "#portfolio-strategy";
-
-function Rules({
-  revision: r,
-  focus = ruleNames,
-}: {
-  revision: Mandate;
-  focus?: Rule[];
-}) {
+function Rules({ revision: r }: { revision: Mandate }) {
   const rules = r.rules;
   if ("markdown" in rules)
     return (
@@ -66,7 +56,7 @@ function Rules({
     );
   return (
     <dl className="divide-y text-sm [overflow-wrap:anywhere]">
-      {focus.map((k) => (
+      {ruleNames.map((k) => (
         <div
           key={k}
           className="grid gap-1 py-3 last:pb-0 sm:grid-cols-[minmax(7rem,24%)_1fr] sm:gap-4"
@@ -78,111 +68,6 @@ function Rules({
         </div>
       ))}
     </dl>
-  );
-}
-
-export function StrategySummary({
-  revision: r,
-  focus,
-  caption = "Investment strategy",
-}: {
-  revision: Mandate;
-  focus?: Rule[];
-  caption?: string;
-}) {
-  return (
-    <details className="rounded-lg border bg-card px-3 py-2 text-sm">
-      <summary className="cursor-pointer py-1 font-medium">
-        {caption} · v{r.version}{" "}
-        <span className="ml-1 inline-block text-xs font-normal text-muted-foreground">
-          {r.rules.horizon_years} years · {r.rules.annual_return_pct}% p.a.
-          {"markdown" in r.rules &&
-            r.rules.max_position_pct &&
-            " · Max position " + r.rules.max_position_pct + "%"}
-        </span>
-      </summary>
-      <Rules revision={r} focus={focus} />
-      <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-        <span>{dateTime(r.recorded_at)}</span>
-        <Link
-          className="text-primary underline"
-          href={strategyLink(r.portfolio_id)}
-        >
-          Strategy & history
-        </Link>
-      </div>
-    </details>
-  );
-}
-
-const focusRules: Record<string, Rule[]> = {
-  selection: ["screening", "quality", "durability", "pipeline"],
-  analysis: ["quality", "durability", "valuation", "risk"],
-  allocation: ["sizing", "risk", "valuation"],
-};
-export function StrategyContext({
-  portfolio,
-  focus,
-}: {
-  portfolio: string;
-  focus: "selection" | "analysis" | "allocation";
-}) {
-  const state = useResearch(
-    "portfolios/" + portfolio + "/strategy",
-    isStrategyHistory,
-  );
-  if (!state.data)
-    return state.error ? (
-      <p className="text-xs text-muted-foreground">
-        Strategy unavailable.{" "}
-        <button className="underline" onClick={state.retry}>
-          Retry
-        </button>
-      </p>
-    ) : null;
-  const r = state.data.revisions[0];
-  if (state.data.portfolio_id !== portfolio) return null;
-  return r ? (
-    <StrategySummary revision={r} focus={focusRules[focus]} />
-  ) : (
-    <Link
-      className="inline-flex min-h-9 items-center gap-2 text-sm text-primary hover:underline"
-      href={strategyLink(portfolio)}
-    >
-      <Compass size={16} />
-      Define investment strategy
-    </Link>
-  );
-}
-
-export function ScreeningStrategy({ portfolio }: { portfolio?: string }) {
-  const { data } = useResearch("portfolios", isPortfolios);
-  const [selected, setSelected] = useState(portfolio ?? "");
-  if (!data?.length) return null;
-  const id = selected
-    ? data.find((p) => p.id === selected)?.id
-    : data.length === 1
-      ? data[0].id
-      : undefined;
-  return (
-    <div className="mb-3 space-y-2">
-      {(data.length > 1 || !id) && (
-        <select
-          aria-label="Strategy portfolio"
-          className="max-w-full rounded-lg border bg-card p-2 text-sm"
-          value={id ?? ""}
-          onChange={(e) => setSelected(e.target.value)}
-        >
-          <option value="">Choose portfolio strategy</option>
-          {data.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      )}
-      {id && <StrategyContext key={id} portfolio={id} focus="selection" />}
-    </div>
   );
 }
 
@@ -358,7 +243,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
         </div>
       )}
       {editing && draft ? (
-        <StrategyCollaboration
+        <DocumentCollaboration
           draft={draft}
           setDraft={setDraft}
           portfolio={initial.portfolio_id}
@@ -503,7 +388,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
               </div>
             </fieldset>
           </form>
-        </StrategyCollaboration>
+        </DocumentCollaboration>
       ) : (
         viewed && (
           <div className={card}>

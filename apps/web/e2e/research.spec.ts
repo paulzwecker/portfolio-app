@@ -1306,6 +1306,7 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(
     details.getByText("No holding observed; data may be incomplete."),
   ).toBeVisible();
+  await expect(details.getByText("Unassigned", { exact: true })).toBeVisible();
   await details.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await expect(
@@ -1318,7 +1319,6 @@ test("model outputs keep missing values visible across responsive universe and c
   await expect(
     page.getByText("No legacy model tab is mapped to this company."),
   ).toBeVisible();
-  await expect(page.getByText("Lifecycle unassigned")).toBeVisible();
   await page.getByRole("tab", { name: "Prices & history" }).click();
   await page
     .getByRole("navigation", { name: "Historical analysis" })
@@ -1343,6 +1343,19 @@ test("model outputs keep missing values visible across responsive universe and c
     name: "Record a new assessment",
   });
   await expect(scoreEditor.getByLabel("Score dimension")).toBeVisible();
+  await scoreEditor.getByRole("button", { name: "Edit & discuss" }).click();
+  const assessmentText = page.getByRole("dialog", { name: "Decision note" });
+  await assessmentText
+    .getByRole("button", { name: "Markdown", exact: true })
+    .click();
+  await assessmentText
+    .getByLabel("Review rationale Markdown")
+    .fill("Assess **pricing power**.");
+  await assessmentText.getByRole("button", { name: "Review draft" }).click();
+  await assessmentText.getByRole("button", { name: "Apply to form" }).click();
+  await expect(scoreEditor.getByLabel("Rationale")).toHaveValue(
+    "Assess **pricing power**.",
+  );
   await scoreEditor.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Valuation" }).click();
   await openModelSection(page, "Assumptions");
@@ -3844,6 +3857,111 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       ),
     ).toBeVisible();
     await thesisRecord.getByRole("button", { name: "Close details" }).click();
+    let publication: unknown;
+    await page.route(
+      "**/api/research/companies/" + id + "/documents/discuss",
+      async (route) => {
+        const cmd = route.request().postDataJSON();
+        expect(cmd.section).toBe("Thesis breakers");
+        expect(cmd.base_id).toBe(currentThesisRevision.id);
+        expect(cmd.question).toContain("English");
+        await route.fulfill({
+          json: {
+            company_id: id,
+            base_id: cmd.base_id,
+            document: cmd.document,
+            section: cmd.section,
+            base_version: cmd.base_version,
+            draft_version: cmd.draft_version,
+            reply: "Clarify the concentration risk.",
+            edits: [
+              {
+                before: cmd.markdown,
+                after: "Watch for **customer concentration**.",
+              },
+            ],
+          },
+        });
+      },
+    );
+    await page.route(
+      "**/api/research/companies/" + id + "/thesis/edit",
+      async (route) => {
+        publication = route.request().postDataJSON();
+        await route.fulfill({ status: 409, json: {} });
+      },
+    );
+    await thesis.getByRole("button", { name: "Edit breakers" }).first().click();
+    const writer = page.getByRole("region", { name: "Company thesis editor" });
+    if (width === 390)
+      await writer.getByRole("button", { name: "Discussion" }).click();
+    await writer.getByRole("button", { name: "Translate to English" }).click();
+    await expect(
+      writer.getByText("Clarify the concentration risk."),
+    ).toBeVisible();
+    await writer.evaluate((el) => el.scrollIntoView());
+    await page.screenshot({
+      path: testInfo.outputPath("writer.png"),
+      scale: "css",
+    });
+    await writer.getByRole("button", { name: "Apply selected (1)" }).click();
+    await writer.getByRole("button", { name: "Review draft" }).click();
+    await expect(
+      writer
+        .locator("strong")
+        .filter({ hasText: "customer concentration" })
+        .first(),
+    ).toBeVisible();
+    expect(publication).toBeUndefined();
+    await writer.getByRole("button", { name: "Publish revision 3" }).click();
+    await expect(writer.getByRole("alert")).toContainText(
+      "thesis or model changed",
+    );
+    expect(publication).toMatchObject({
+      base_id: currentThesisRevision.id,
+      uncertainty: "Watch for **customer concentration**.",
+    });
+    expect(JSON.stringify(publication)).not.toContain('"evidence"');
+    page.once("dialog", (dialog) => dialog.accept());
+    await writer.getByRole("button", { name: "Discard draft" }).click();
+    await expect(writer).toBeHidden();
+    await thesis
+      .getByRole("button", { name: "Edit & discuss", exact: true })
+      .click();
+    const file = [
+      `<!-- portfolio-thesis ${id} ${currentThesisRevision.stream_key} 2 -->`,
+      "# Test company",
+      ...[
+        "thesis",
+        "reason",
+        "breaker",
+        "claim/renewal-economics",
+        "claim/revenue-trend",
+        "risk/revenue-trend",
+      ].map(
+        (key) => `## Section
+<!-- section ${key} -->
+Imported **${key}** text.`,
+      ),
+    ].join("\n");
+    page.once("dialog", (dialog) => dialog.accept());
+    await writer.getByLabel("Markdown file").setInputFiles({
+      name: "translation.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(file),
+    });
+    await expect(
+      writer.getByRole("button", { name: "Publish revision 3" }),
+    ).toBeVisible();
+    await expect(
+      writer.getByText("risk/revenue-trend", { exact: true }).first(),
+    ).toBeVisible();
+    expect(publication).toMatchObject({
+      uncertainty: "Watch for **customer concentration**.",
+    });
+    page.once("dialog", (dialog) => dialog.accept());
+    await writer.getByRole("button", { name: "Discard draft" }).click();
+    await expect(writer).toBeHidden();
     await page.getByRole("tab", { name: "Prices & history" }).click();
     await expect(
       page.getByRole("heading", { name: "Prices & history" }),

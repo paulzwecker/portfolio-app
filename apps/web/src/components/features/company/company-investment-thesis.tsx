@@ -1,6 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { ThesisDocument } from "./thesis-document";
+import {
+  MarkdownDocument,
+  MarkdownInline,
+} from "@/components/editor/markdown-document";
+import { DocumentChanges } from "@/components/editor/document-changes";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { ArrowRight, ChevronRight, FileQuestion, History } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
@@ -422,11 +428,12 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                           <StatusIndicator status={claim.status} />
                         </span>
                         <span className="block break-words text-sm font-medium leading-5">
-                          {claim.statement}
+                          <MarkdownInline value={claim.statement} />
                         </span>
                         {group === risks && claim.uncertainty && (
                           <span className="block break-words text-xs leading-5 text-muted-foreground">
-                            <strong>Uncertainty</strong> · {claim.uncertainty}
+                            <strong>Uncertainty</strong> ·{" "}
+                            <MarkdownInline value={claim.uncertainty} />
                           </span>
                         )}
                         <span className="block text-xs text-muted-foreground">
@@ -484,13 +491,18 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                   label={`${statusLabel(selected.confidence)} confidence`}
                 />
               </div>
-              <h3 className="break-words text-lg font-semibold">
-                {selected.statement}
-              </h3>
+              {selected.statement.includes("\n") ? (
+                <MarkdownDocument value={selected.statement} />
+              ) : (
+                <h3 className="font-semibold">
+                  <MarkdownInline value={selected.statement} />
+                </h3>
+              )}
               {selected.uncertainty && (
-                <p className="break-words text-sm text-muted-foreground">
-                  <strong>Uncertainty</strong> · {selected.uncertainty}
-                </p>
+                <div className="text-sm text-muted-foreground">
+                  <strong>Uncertainty</strong>
+                  <MarkdownDocument value={selected.uncertainty} />
+                </div>
               )}
               {selected.evidence.length ? (
                 <ul className="space-y-2" aria-label="Linked evidence">
@@ -519,6 +531,7 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
 }
 
 function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
+  const [comparison, setComparison] = useState<string>();
   const prior = stream.history.filter(
     (revision) => revision.id !== stream.current_revision.id,
   );
@@ -544,7 +557,66 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               {revision.thesis_statement && (
-                <p className="leading-6">{revision.thesis_statement}</p>
+                <MarkdownDocument value={revision.thesis_statement} />
+              )}
+              <button
+                type="button"
+                className="text-primary underline"
+                aria-expanded={comparison === revision.id}
+                onClick={() =>
+                  setComparison((id) =>
+                    id === revision.id ? undefined : revision.id,
+                  )
+                }
+              >
+                Compare text with current revision
+              </button>
+              {comparison === revision.id && (
+                <div>
+                  {(
+                    ["thesis_statement", "rationale", "uncertainty"] as const
+                  ).map(
+                    (k) =>
+                      revision[k] !== stream.current_revision[k] && (
+                        <div key={k} className="py-2">
+                          <strong>
+                            {
+                              {
+                                thesis_statement: "Thesis",
+                                rationale: "Rationale",
+                                uncertainty: "Thesis breakers",
+                              }[k]
+                            }
+                          </strong>
+                          <DocumentChanges
+                            before={revision[k] ?? ""}
+                            after={stream.current_revision[k] ?? ""}
+                          />
+                        </div>
+                      ),
+                  )}
+                  {revision.claims.map((c) => {
+                    const current = stream.current_revision.claims.find(
+                      (a) => a.claim_key === c.claim_key,
+                    );
+                    return (
+                      current &&
+                      (c.statement !== current.statement ||
+                        c.uncertainty !== current.uncertainty) && (
+                        <div key={c.id} className="py-2">
+                          <strong>{thesisClaimTypeLabel(c.claim_type)}</strong>
+                          <DocumentChanges
+                            before={[c.statement, c.uncertainty].join("\n")}
+                            after={[
+                              current.statement,
+                              current.uncertainty,
+                            ].join("\n")}
+                          />
+                        </div>
+                      )
+                    );
+                  })}
+                </div>
               )}
               <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                 <span>{delta.added.length} added</span>
@@ -566,7 +638,7 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
                         label="Added"
                         className="mr-2"
                       />
-                      {claim.statement}
+                      <MarkdownInline value={claim.statement} />
                     </li>
                   ))}
                   {delta.changed.map((claim) => (
@@ -576,7 +648,7 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
                         label="Changed"
                         className="mr-2"
                       />
-                      {claim.statement}
+                      <MarkdownInline value={claim.statement} />
                     </li>
                   ))}
                   {delta.evidenceChanged.map((claim) => (
@@ -586,7 +658,7 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
                         label="Evidence updated"
                         className="mr-2"
                       />
-                      {claim.statement}
+                      <MarkdownInline value={claim.statement} />
                     </li>
                   ))}
                   {delta.removed.map((claim) => (
@@ -596,7 +668,7 @@ function RevisionHistory({ stream }: { stream: InvestmentThesisStream }) {
                         label="Removed"
                         className="mr-2"
                       />
-                      {claim.statement}
+                      <MarkdownInline value={claim.statement} />
                     </li>
                   ))}
                 </ul>
@@ -691,7 +763,13 @@ function ResearchFollowUp({
   );
 }
 
-function ThesisStream({ stream }: { stream: InvestmentThesisStream }) {
+function ThesisStream({
+  stream,
+  edit,
+}: {
+  stream: InvestmentThesisStream;
+  edit: (key: string) => void;
+}) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const revision = stream.current_revision;
   const withdrawn = revision.status === "WITHDRAWN";
@@ -721,33 +799,50 @@ function ThesisStream({ stream }: { stream: InvestmentThesisStream }) {
           </p>
         ) : (
           <>
-            <h3 className="break-words text-base font-semibold leading-6">
-              {revision.thesis_statement}
-            </h3>
+            <div className="font-semibold">
+              <MarkdownDocument value={revision.thesis_statement ?? ""} />
+            </div>
             {revision.rationale && (
-              <p className="break-words text-sm leading-6 text-muted-foreground">
-                {revision.rationale}
-              </p>
+              <div className="text-muted-foreground">
+                <MarkdownDocument value={revision.rationale} />
+              </div>
             )}
             {revision.uncertainty && (
-              <p className="break-words border-l-2 border-warning/40 pl-3 text-sm leading-5 text-muted-foreground">
-                <strong>What could change the view</strong> ·{" "}
-                {revision.uncertainty}
-              </p>
+              <div className="border-l-2 border-warning/40 pl-3 text-sm text-muted-foreground">
+                <strong>Thesis breakers</strong>
+                <MarkdownDocument value={revision.uncertainty} />
+              </div>
             )}
           </>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-haspopup="dialog"
-          className="-ml-2"
-          onClick={() => setHistoryOpen(true)}
-        >
-          <History aria-hidden="true" className="size-4" />
-          Thesis record{priorCount > 0 && ` · ${priorCount} prior`}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {!withdrawn && (
+            <Button size="sm" type="button" onClick={() => edit("thesis")}>
+              Edit & discuss
+            </Button>
+          )}
+          {!withdrawn && (
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              onClick={() => edit("breaker")}
+            >
+              Edit breakers
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-haspopup="dialog"
+            className="ml-0"
+            onClick={() => setHistoryOpen(true)}
+          >
+            <History aria-hidden="true" className="size-4" />
+            Thesis record{priorCount > 0 && ` · ${priorCount} prior`}
+          </Button>
+        </div>
       </article>
       {!withdrawn && (
         <ClaimExplorer key={revision.id} claims={revision.claims} />
@@ -776,7 +871,7 @@ function ThesisStream({ stream }: { stream: InvestmentThesisStream }) {
               reference={revision.source_reference}
             />
           </div>
-          <RevisionHistory stream={stream} />
+          {historyOpen && <RevisionHistory stream={stream} />}
         </div>
       </DetailDrawer>
     </div>
@@ -799,6 +894,30 @@ export function CompanyInvestmentThesis({
   riskHref: string;
 }) {
   const state = useCompanyThesis(companyId);
+  const [editing, setEditing] = useState<{
+    company: string;
+    revision?: InvestmentThesisRevision;
+    section?: string;
+  }>();
+  const [published, setPublished] = useState(false);
+  if (editing?.company === companyId)
+    return (
+      <PageSection title="Investment thesis" id="investment-thesis">
+        <ThesisDocument
+          key={companyId + editing.revision?.id}
+          company={companyId}
+          name={companyName}
+          revision={editing.revision}
+          initialSection={editing.section}
+          close={() => setEditing(undefined)}
+          saved={() => {
+            setEditing(undefined);
+            setPublished(true);
+            state.retry();
+          }}
+        />
+      </PageSection>
+    );
   return (
     <PageSection
       title="Investment thesis"
@@ -817,6 +936,24 @@ export function CompanyInvestmentThesis({
           <PendingOrError {...state} />
         ) : (
           <>
+            {published && (
+              <p role="status" className="text-sm text-positive">
+                Thesis revision published.
+              </p>
+            )}
+            {state.data.company_id === companyId &&
+              !state.data.streams.some(
+                (s) => !s.stream_key.startsWith("model-brief:"),
+              ) && (
+                <Button
+                  type="button"
+                  variant={state.data.streams.length ? "outline" : "default"}
+                  size="sm"
+                  onClick={() => setEditing({ company: companyId })}
+                >
+                  Write company thesis
+                </Button>
+              )}
             {!state.data.streams.length &&
               (state.modelStreams.length ? (
                 <p className="text-sm text-muted-foreground">
@@ -830,7 +967,17 @@ export function CompanyInvestmentThesis({
                 />
               ))}
             {state.data.streams.map((stream) => (
-              <ThesisStream key={stream.stream_key} stream={stream} />
+              <ThesisStream
+                key={stream.stream_key}
+                stream={stream}
+                edit={(section) =>
+                  setEditing({
+                    company: companyId,
+                    revision: stream.current_revision,
+                    section,
+                  })
+                }
+              />
             ))}
             {state.modelStreams.length > 0 && (
               <CompanyModelConditions

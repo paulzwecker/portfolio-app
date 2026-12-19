@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkdownDocument } from "@/components/editor/markdown-document";
+import { DecisionEditor } from "@/components/editor/writing-dialog";
 import { ListPagination, useListPage } from "@/components/app/list-pagination";
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -533,6 +535,21 @@ function ReviewCompletionForm({
           placeholder="What was reviewed, and what remains unresolved?"
         />
       </label>
+      <DecisionEditor
+        company={task.company.id}
+        scope={JSON.stringify([
+          "queue",
+          task.task_id,
+          task.condition_fingerprint,
+          classification,
+        ])}
+        context={task.title + "\n" + task.reason}
+        note={note}
+        limit={5000}
+        disabled={pending}
+        apply={setNote}
+      />
+
       <div className="md:col-span-2">
         <Button
           type="submit"
@@ -603,7 +620,7 @@ function CompletedReviewHistory({
                 {date(entry.completed_at)}
               </p>
               {entry.completion_note && (
-                <p className="mt-2 text-sm">{entry.completion_note}</p>
+                <MarkdownDocument value={entry.completion_note} />
               )}
             </li>
           ))}

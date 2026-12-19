@@ -114,3 +114,55 @@ it("limits discussion to reviewer POSTs and validates the portfolio, draft and e
   vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
   expect((await submit()).status).toBe(503);
 });
+it("binds document suggestions to the reviewer, company, section and revision", async () => {
+  const company_id = portfolio_id;
+  const route = ["companies", company_id, "documents", "discuss"];
+  const ctx = { params: Promise.resolve({ path: route }) };
+  const endpoint = "http://localhost/api/research/" + route.join("/");
+  const fields = {
+    base_id: "10000000-0000-4000-8000-000000000003",
+    base_version: 3,
+    draft_version: 5,
+    section: "Thesis breakers",
+    document: "Company thesis",
+  };
+  const submit = () =>
+    POST(
+      new Request(endpoint, {
+        method: "POST",
+        body: JSON.stringify({
+          ...fields,
+          markdown: "Risk",
+          mode: "suggest",
+          context: "",
+          question: "Explain",
+          limit: 4000,
+        }),
+      }),
+      ctx,
+    );
+  const reply = {
+    company_id,
+    ...fields,
+    reply: "Consider retention.",
+    edits: [{ before: "Risk", after: "Retention risk" }],
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(reply));
+  vi.stubGlobal("fetch", fetch);
+  expect((await GET(new Request(endpoint), ctx)).ok).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await submit()).ok).toBe(true);
+  expect(fetch.mock.calls[0][1].headers["X-Model-Proposal-Token"]).toBe("test");
+  for (const bad of [
+    { company_id: "other" },
+    { section: "Other" },
+    { document: "Other" },
+    { base_id: null },
+    { draft_version: 2 },
+  ]) {
+    fetch.mockResolvedValueOnce(Response.json({ ...reply, ...bad }));
+    expect((await submit()).ok).toBe(false);
+  }
+  vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "");
+  expect((await submit()).status).toBe(503);
+});

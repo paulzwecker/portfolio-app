@@ -196,11 +196,15 @@ API reader for rollback. No database migration or historical backfill is require
 
 New revisions store `rules.markdown`, `horizon_years`, `annual_return_pct`
 and optional `max_position_pct` in the existing rules JSON. Older versions
-retain their seven fields and the original contextual views. Editing one
-prefills an editable document from those fields. No historical row changes.
-Universe, Candidate Pipeline, Company, Allocation and Review can display the
-full document through the strategy summary. Select the portfolio when
-several exist. Deploy the compatible API before the web editor and keep
+retain their seven fields. Editing one prefills an editable document from
+those fields. Historical rows stay intact. The strategy document lives in
+**Portfolio → Strategy**. Universe, Pipeline, Company, Allocation and Review
+omit the repeated summary. Review history still links to the applicable version.
+Use **Discussion → Translate to English** to propose a translation of the
+active draft. Review each change before applying it. The same tools are
+available for [company and assessment documents](investment-thesis.md#editing-research-documents).
+
+Deploy the compatible API before the web editor and keep
 both readers compatible with both formats once a document is published.
 To correct a published document, publish a new revision.
 

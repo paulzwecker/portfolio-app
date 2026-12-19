@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  MarkdownDocument,
+  MarkdownInline,
+} from "@/components/editor/markdown-document";
+import { WritingDialog } from "@/components/editor/writing-dialog";
+import {
   PortfolioTable,
   usePortfolioTable,
   type TableColumn,
@@ -433,9 +438,7 @@ function CandidateDetail({
                             <StatusIndicator status={gate.outcome} />
                           </div>
                           {gate.rationale && (
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              {gate.rationale}
-                            </p>
+                            <MarkdownDocument value={gate.rationale} />
                           )}
                           {(gate.evidence ?? []).length > 0 && (
                             <p className="mt-2 text-xs">
@@ -467,9 +470,13 @@ function CandidateDetail({
                         Unresolved questions
                       </span>
                       <br />
-                      {latest.unresolved_questions.length
-                        ? latest.unresolved_questions.join(" · ")
-                        : "None recorded"}
+                      {latest.unresolved_questions.length ? (
+                        <MarkdownInline
+                          value={latest.unresolved_questions.join(" · ")}
+                        />
+                      ) : (
+                        "None recorded"
+                      )}
                     </p>
                   </div>
                   <section className="rounded-md border p-3 text-sm">
@@ -487,7 +494,7 @@ function CandidateDetail({
                             Effective {date(revision.effective_at)} · recorded{" "}
                             {date(revision.recorded_at)} · {revision.author_id}
                           </p>
-                          <p className="mt-1 text-xs">{revision.rationale}</p>
+                          <MarkdownDocument value={revision.rationale} />
                         </li>
                       ))}
                     </ol>
@@ -807,6 +814,69 @@ function CandidateRevisionForm({
               className="min-h-16 rounded-md border bg-background px-3 py-2 text-sm"
             />
           </label>
+          <WritingDialog
+            company={detail.company.id}
+            scope={JSON.stringify([
+              "pipeline",
+              latest?.id,
+              stage,
+              outcomeByGate,
+            ])}
+            disabled={pending}
+            document="Decision note"
+            context={JSON.stringify({
+              stage,
+              outcomeByGate,
+              nextAction,
+              questions,
+            })}
+            sections={[
+              {
+                key: "revision",
+                label: "Revision rationale",
+                limit: 8000,
+                min: 1,
+                value: rationale,
+              },
+              ...gates
+                .filter(([gate]) => outcomeByGate[gate] !== "NOT_ASSESSED")
+                .map(([gate, label]) => ({
+                  key: gate,
+                  label: label + " rationale",
+                  limit: 8000,
+                  min: 1,
+                  value: rationaleByGate[gate],
+                })),
+              {
+                key: "questions",
+                label: "Unresolved questions",
+                hint: "Use one line per question, up to 1,000 characters each.",
+                limit: 24000,
+                value: questions,
+              },
+            ]}
+            onApply={(values) => {
+              const lines = values.questions
+                .split("\n")
+                .map((line) => line.trim())
+                .filter(Boolean);
+              if (lines.length > 50 || lines.some((line) => line.length > 1000))
+                throw Error(
+                  "Keep up to 50 questions with at most 1,000 characters per line.",
+                );
+              setRationale(values.revision);
+              setQuestions(values.questions);
+              setRationaleByGate((current) => ({
+                ...current,
+                ...Object.fromEntries(
+                  gates
+                    .filter(([key]) => key in values)
+                    .map(([key]) => [key, values[key]]),
+                ),
+              }));
+            }}
+          />
+
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"

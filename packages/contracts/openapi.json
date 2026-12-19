@@ -3552,6 +3552,34 @@
         "title": "CheckResult",
         "type": "object"
       },
+      "ClaimText": {
+        "additionalProperties": false,
+        "properties": {
+          "statement": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Statement",
+            "type": "string"
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "title": "ClaimText",
+        "type": "object"
+      },
       "CompanyAgentContextV1": {
         "additionalProperties": false,
         "properties": {
@@ -40887,6 +40915,121 @@
         "title": "ResearchPublicationResult",
         "type": "object"
       },
+      "ResearchQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Id"
+          },
+          "base_version": {
+            "minimum": 0.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "context": {
+            "maxLength": 24000,
+            "title": "Context",
+            "type": "string"
+          },
+          "conversation": {
+            "items": {
+              "$ref": "#/components/schemas/Exchange"
+            },
+            "maxItems": 8,
+            "title": "Conversation",
+            "type": "array"
+          },
+          "document": {
+            "enum": [
+              "Company thesis",
+              "Assessment review",
+              "Decision note",
+              "Model condition"
+            ],
+            "title": "Document",
+            "type": "string"
+          },
+          "draft_version": {
+            "minimum": 1.0,
+            "title": "Draft Version",
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 24000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "markdown": {
+            "maxLength": 24000,
+            "title": "Markdown",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "ask",
+              "suggest"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 8,
+            "title": "Pending",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "section": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Section",
+            "type": "string"
+          },
+          "stream_key": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream Key"
+          }
+        },
+        "required": [
+          "base_version",
+          "draft_version",
+          "mode",
+          "question",
+          "markdown",
+          "document",
+          "section",
+          "context",
+          "limit"
+        ],
+        "title": "ResearchQuestion",
+        "type": "object"
+      },
       "ResearchQueueCompletionCreate": {
         "additionalProperties": false,
         "properties": {
@@ -41468,6 +41611,70 @@
           "context_note"
         ],
         "title": "ResearchRankInputSnapshot",
+        "type": "object"
+      },
+      "ResearchResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Id"
+          },
+          "base_version": {
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "draft_version": {
+            "title": "Draft Version",
+            "type": "integer"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 8,
+            "title": "Edits",
+            "type": "array"
+          },
+          "reply": {
+            "maxLength": 3000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "edits",
+          "company_id",
+          "document",
+          "section",
+          "base_id",
+          "base_version",
+          "draft_version"
+        ],
+        "title": "ResearchResponse",
         "type": "object"
       },
       "ResearchRevisionPublishContract": {
@@ -48843,6 +49050,78 @@
         "title": "ThesisClaimType",
         "type": "string"
       },
+      "ThesisEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Id"
+          },
+          "claims": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClaimText"
+            },
+            "maxProperties": 200,
+            "title": "Claims",
+            "type": "object"
+          },
+          "new_breakers": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimText"
+            },
+            "maxItems": 20,
+            "title": "New Breakers",
+            "type": "array"
+          },
+          "rationale": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "stream_key": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Stream Key",
+            "type": "string"
+          },
+          "thesis_statement": {
+            "maxLength": 12000,
+            "minLength": 1,
+            "title": "Thesis Statement",
+            "type": "string"
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty"
+          }
+        },
+        "required": [
+          "stream_key",
+          "base_id",
+          "thesis_statement",
+          "rationale",
+          "claims"
+        ],
+        "title": "ThesisEdit",
+        "type": "object"
+      },
       "ThesisEvidenceRelationship": {
         "enum": [
           "SUPPORTS",
@@ -51893,6 +52172,69 @@
         ]
       }
     },
+    "/v1/companies/{company_id}/documents/discuss": {
+      "post": {
+        "operationId": "discuss_research_document_v1_companies__company_id__documents_discuss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discuss Research Document",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
     "/v1/companies/{company_id}/earnings-expectations": {
       "get": {
         "operationId": "get_earnings_expectations_v1_companies__company_id__earnings_expectations_get",
@@ -54527,6 +54869,69 @@
           }
         },
         "summary": "Get Company Investment Thesis",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/companies/{company_id}/thesis/edit": {
+      "post": {
+        "operationId": "revise_thesis_document_v1_companies__company_id__thesis_edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThesisEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestmentThesisPublicationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revise Thesis Document",
         "tags": [
           "Portfolio research"
         ]

@@ -1,3 +1,4 @@
+import { MarkdownDocument } from "@/components/editor/markdown-document";
 import type {
   InvestmentThesisRevision,
   InvestmentThesisEvidence,
@@ -85,7 +86,8 @@ export function InvestmentCase({
   const sections =
     brief?.claims.map((claim) => {
       const [first, ...rest] = claim.statement.split("\n");
-      const hasTitle = rest.length > 0 && first.length <= 140;
+      const hasTitle =
+        rest.length > 0 && first.length <= 140 && !/^[#>*|_-]/.test(first);
       return {
         claim,
         title: hasTitle ? first : conditionTypes[claim.claim_type],
@@ -113,16 +115,16 @@ export function InvestmentCase({
         </p>
       ) : (
         <>
-          <p className="whitespace-pre-wrap font-medium text-primary">
-            {brief.thesis_statement}
-          </p>
-          <p className="whitespace-pre-wrap">{brief.rationale}</p>
+          <div className="font-medium text-primary">
+            <MarkdownDocument value={brief.thesis_statement ?? ""} />
+          </div>
+          <MarkdownDocument value={brief.rationale} />
           {brief.uncertainty && (
             <div className="border-l-2 border-warning pl-3">
               <h4 className="text-xs font-semibold text-warning">
                 What would break the thesis?
               </h4>
-              <p className="whitespace-pre-wrap">{brief.uncertainty}</p>
+              <MarkdownDocument value={brief.uncertainty} />
             </div>
           )}
           {brief.source_id === "workbook-review" && (
@@ -174,11 +176,11 @@ export function InvestmentCase({
                   {claimStatuses[claim.status]}
                 </p>
               )}
-              <p className="whitespace-pre-wrap">{body}</p>
+              <MarkdownDocument value={body} />
               {claim.uncertainty && (
-                <p className="whitespace-pre-wrap text-warning">
-                  {claim.uncertainty}
-                </p>
+                <div className="text-warning">
+                  <MarkdownDocument value={claim.uncertainty} />
+                </div>
               )}
               <ConditionSources
                 evidence={claim.evidence}

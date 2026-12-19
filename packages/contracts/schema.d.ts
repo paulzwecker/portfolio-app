@@ -424,6 +424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company_id}/documents/discuss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discuss Research Document */
+        post: operations["discuss_research_document_v1_companies__company_id__documents_discuss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company_id}/earnings-expectations": {
         parameters: {
             query?: never;
@@ -1000,6 +1017,23 @@ export interface paths {
         get: operations["get_company_investment_thesis_v1_companies__company_id__thesis_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/companies/{company_id}/thesis/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise Thesis Document */
+        post: operations["revise_thesis_document_v1_companies__company_id__thesis_edit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4605,6 +4639,13 @@ export interface components {
             listing: string;
             /** Message */
             message: string;
+        };
+        /** ClaimText */
+        ClaimText: {
+            /** Statement */
+            statement: string;
+            /** Uncertainty */
+            uncertainty?: string | null;
         };
         /** CompanyAgentContextV1 */
         CompanyAgentContextV1: {
@@ -16205,6 +16246,41 @@ export interface components {
             result: "PUBLISHED" | "ALREADY_PUBLISHED";
             revision: components["schemas"]["ResearchRevisionRead"];
         };
+        /** ResearchQuestion */
+        ResearchQuestion: {
+            /** Base Id */
+            base_id?: string | null;
+            /** Base Version */
+            base_version: number;
+            /** Context */
+            context: string;
+            /** Conversation */
+            conversation?: components["schemas"]["Exchange"][];
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "Company thesis" | "Assessment review" | "Decision note" | "Model condition";
+            /** Draft Version */
+            draft_version: number;
+            /** Limit */
+            limit: number;
+            /** Markdown */
+            markdown: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ask" | "suggest";
+            /** Pending */
+            pending?: components["schemas"]["StrategyEdit"][];
+            /** Question */
+            question: string;
+            /** Section */
+            section: string;
+            /** Stream Key */
+            stream_key?: string | null;
+        };
         /** ResearchQueueCompletionCreate */
         ResearchQueueCompletionCreate: {
             /** Completed By */
@@ -16369,6 +16445,28 @@ export interface components {
             source_digest: string | null;
             /** Used Legacy Default */
             used_legacy_default: boolean;
+        };
+        /** ResearchResponse */
+        ResearchResponse: {
+            /** Base Id */
+            base_id: string | null;
+            /** Base Version */
+            base_version: number;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Document */
+            document: string;
+            /** Draft Version */
+            draft_version: number;
+            /** Edits */
+            edits: components["schemas"]["StrategyEdit"][];
+            /** Reply */
+            reply: string;
+            /** Section */
+            section: string;
         };
         /**
          * ResearchRevisionPublishContract
@@ -18640,6 +18738,25 @@ export interface components {
          * @enum {string}
          */
         ThesisClaimType: "COMPETITIVE_ADVANTAGE" | "DURABILITY" | "GROWTH_DRIVER" | "PRINCIPAL_RISK" | "THESIS_BREAKER" | "CATALYST" | "IMPORTANT_DEVELOPMENT" | "UNRESOLVED_QUESTION";
+        /** ThesisEdit */
+        ThesisEdit: {
+            /** Base Id */
+            base_id: string | null;
+            /** Claims */
+            claims: {
+                [key: string]: components["schemas"]["ClaimText"];
+            };
+            /** New Breakers */
+            new_breakers?: components["schemas"]["ClaimText"][];
+            /** Rationale */
+            rationale: string;
+            /** Stream Key */
+            stream_key: string;
+            /** Thesis Statement */
+            thesis_statement: string;
+            /** Uncertainty */
+            uncertainty?: string | null;
+        };
         /**
          * ThesisEvidenceRelationship
          * @enum {string}
@@ -19916,6 +20033,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyDecisionEvaluationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discuss_research_document_v1_companies__company_id__documents_discuss_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchResponse"];
                 };
             };
             /** @description Validation Error */
@@ -21209,6 +21363,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyInvestmentThesisRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revise_thesis_document_v1_companies__company_id__thesis_edit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThesisEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
                 };
             };
             /** @description Validation Error */
