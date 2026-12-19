@@ -1,5 +1,19 @@
 "use client";
-import { useState, type ReactNode, type SetStateAction } from "react";
+import {
+  combine,
+  paperChecks,
+  figureIssues,
+  type PaperModel,
+  updatePassage,
+} from "./paper";
+import { PaperContext } from "./paper-figures";
+import { templates } from "./paper-templates";
+import {
+  useContext,
+  useState,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type ResearchTarget } from "@/lib/strategy";
@@ -48,6 +62,12 @@ type Props = {
   ) => Promise<boolean>;
   children?: ReactNode;
   initialSection?: string;
+  paper?: {
+    name: string;
+    fields: Section[];
+    model?: PaperModel;
+    rollover: boolean;
+  };
 };
 function initialDraft(field: Section, base: number) {
   return checkpoint({
@@ -77,6 +97,8 @@ export function ResearchEditor(props: Props) {
     onSave,
     children,
   } = props;
+  const { paper } = props;
+  const data = useContext(PaperContext);
   const storage =
     "portfolio:writing:" +
     JSON.stringify([company, document, scope, stream, baseId, base]);
@@ -104,7 +126,26 @@ export function ResearchEditor(props: Props) {
   const invalid = fields.find(
     (f) => text(f).trim().length < (f.min ?? 0) || text(f).length > f.limit,
   );
+  const warnings = paper ? paperChecks(draft.markdown) : [];
+  const issues = paper ? figureIssues(draft.markdown, data) : [];
+  const passage = paper?.model ? updatePassage(paper.model) : "";
   const background = [
+    ...(paper && data
+      ? [
+          JSON.stringify({
+            ticker: data.ticker,
+            models: data.models,
+            series: data.series
+              .slice(0, 40)
+              .map(({ key, label, unit, points }) => ({
+                key,
+                label,
+                unit,
+                recent: points.slice(-2),
+              })),
+          }).slice(0, 10000),
+        ]
+      : []),
     context,
     ...fields
       .filter((f) => f !== field && text(f))
@@ -123,7 +164,14 @@ export function ResearchEditor(props: Props) {
   };
   function importThesis(markdown: string) {
     const values =
-      stream && readThesisMarkdown(markdown, company, stream, base, sections);
+      stream &&
+      readThesisMarkdown(
+        markdown,
+        company,
+        stream,
+        base,
+        paper?.fields ?? sections,
+      );
     if (!values) {
       setError(
         "Check the company, thesis revision, sections and length limits. No changes were made.",
@@ -144,7 +192,15 @@ export function ResearchEditor(props: Props) {
         const prior = checkpoint(drafts[f.key] ?? initialDraft(f, base));
         drafts[f.key] = checkpoint({
           ...prior,
-          markdown: values.get(f.key) ?? prior.markdown,
+          markdown: paper
+            ? combine(
+                paper.name,
+                paper.fields.map((x) => ({
+                  ...x,
+                  value: values.get(x.key) ?? x.value,
+                })),
+              )
+            : (values.get(f.key) ?? prior.markdown),
           pending: undefined,
           outdated: !!prior.pending || prior.outdated,
         });
@@ -256,6 +312,22 @@ export function ResearchEditor(props: Props) {
         <div className="space-y-4 rounded-xl border bg-card p-4">
           <h3 className="font-semibold">Review {document.toLowerCase()}</h3>
           {children}
+          {warnings.length > 0 && (
+            <div className="rounded-lg border p-3">
+              <strong>Editorial checks</strong> · Review these prompts before
+              publishing.
+              <ul className="list-disc pl-5">
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {issues.map((i) => (
+            <p key={i} role="alert">
+              {i}
+            </p>
+          ))}
           {fields.map((f) => (
             <section key={f.key} className="space-y-2 border-t pt-3">
               <button
@@ -298,6 +370,67 @@ export function ResearchEditor(props: Props) {
           <div className="space-y-3">
             {field.hint && (
               <p className="text-xs text-muted-foreground">{field.hint}</p>
+            )}
+            {paper && !base && draft.markdown === field.value && (
+              <select
+                aria-label="Start with a template"
+                className="max-w-full rounded-lg border bg-card p-2"
+                defaultValue=""
+                onChange={(e) => {
+                  const t = templates[+e.target.value];
+                  setDraft(
+                    checkpoint({
+                      ...draft,
+                      markdown:
+                        "# " +
+                        paper.name +
+                        "\n\n## Rationale\n\n" +
+                        t.outline +
+                        "\n\n## Thesis breakers\n\n> " +
+                        t.breaker,
+                    }),
+                  );
+                }}
+              >
+                <option disabled value="">
+                  Start with a template…
+                </option>
+                {templates.map((t, i) => (
+                  <option key={i} value={i}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {paper?.model && paper.rollover && (
+              <details className="rounded-lg border border-warning/40 p-3" open>
+                <summary>
+                  Proposed paper update · model r{paper.model.number}
+                </summary>
+                <MarkdownDocument value={passage} />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    draft.markdown.includes(passage) ||
+                    !draft.markdown.includes("## Rationale")
+                  }
+                  onClick={() =>
+                    setDraft(
+                      checkpoint({
+                        ...draft,
+                        markdown: draft.markdown.replace(
+                          "## Rationale",
+                          () => "## Rationale\n\n" + passage,
+                        ),
+                        pending: undefined,
+                      }),
+                    )
+                  }
+                >
+                  Insert review into rationale
+                </Button>
+              </details>
             )}
             <MarkdownEditor
               onImportDocument={stream && base ? importThesis : undefined}
@@ -353,7 +486,11 @@ export function ResearchEditor(props: Props) {
       <footer className="flex flex-wrap items-center gap-2">
         {review ? (
           <>
-            <Button type="button" disabled={busy || !!invalid} onClick={save}>
+            <Button
+              type="button"
+              disabled={busy || !!invalid || !!issues.length}
+              onClick={save}
+            >
               {busy ? "Saving…" : submit}
             </Button>
             <Button

@@ -38,6 +38,7 @@ from portfolio_api import (
     model_proposal_auth,
     observation_proposal_auth,
     observation_sheet_sync,
+    paper_data,
     research_documents,
     strategy_agent,
 )
@@ -1681,6 +1682,13 @@ def post_research_revision(
     )
 
 
+@router.get("/companies/{company_id}/paper-data/{listing_id}")
+def get_paper_data(
+    company_id: UUID, listing_id: UUID, db: Db, revision_id: UUID | None = None
+) -> paper_data.PaperData:
+    return paper_data.collect(db, company_id, listing_id, revision_id)
+
+
 @router.get("/companies/{company_id}/thesis", response_model=s.CompanyInvestmentThesisRead)
 def get_company_investment_thesis(
     company_id: UUID,
@@ -2832,16 +2840,20 @@ def discuss_research_document(
     value: strategy_agent.ResearchQuestion,
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
 ) -> strategy_agent.ResearchResponse:
-    def check() -> str:
+    def check(ground: bool = False) -> str:
         with contextmanager(ledger_session_for)(request) as reader:
             issuer = operations.company(reader, company_id)
             if value.stream_key:
                 row = research_documents.latest(reader, company_id, value.stream_key, value.base_id)
                 if (row.revision_number if row else 0) != value.base_version:
                     raise operations.DomainError("The document changed.", 409)
+                if ground and value.document == "Company thesis":
+                    facts = paper_data.evidence(reader, company_id, value.stream_key)
+                    if facts:
+                        value.context = (facts + "\n" + value.context)[:24000]
             return issuer.name
 
-    name = check()
+    name = check(True)
     try:
         answer = strategy_agent.write(request.app.state.settings, value, name)
     except operations.DomainError as exc:

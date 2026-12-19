@@ -1,5 +1,7 @@
 "use client";
 
+import { PaperContext, usePaperData } from "@/components/editor/paper-figures";
+import { headings, type PaperModel } from "@/components/editor/paper";
 import Link from "next/link";
 import { ThesisDocument } from "./thesis-document";
 import {
@@ -398,10 +400,7 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
       {[...groups]
         .filter(([, rows]) => rows.length)
         .map(([group, rows]) => (
-          <div
-            key={group}
-            className="overflow-hidden rounded-lg border bg-card"
-          >
+          <div key={group} className="border-t pt-4">
             <h3 className="border-b px-3 py-2 text-sm font-semibold sm:px-4">
               {group}
             </h3>
@@ -763,10 +762,70 @@ function ResearchFollowUp({
   );
 }
 
+function PaperContents({ value }: { value: string }) {
+  const rows = headings(value);
+  function section(start: number, end: number, level: number) {
+    const children = rows.filter(
+      (h) => h.start >= start && h.start < end && h.level > level,
+    );
+    const depth = Math.min(...children.map((h) => h.level));
+    const nodes = children.filter((h) => h.level === depth);
+    return (
+      <>
+        <MarkdownDocument value={value.slice(start, nodes[0]?.start ?? end)} />
+        {nodes.map((h, i) => (
+          <details key={h.start} open className="mt-5">
+            <summary className="mb-3 cursor-pointer text-lg font-semibold">
+              {h.name}
+            </summary>
+            {section(h.end, nodes[i + 1]?.start ?? end, h.level)}
+          </details>
+        ))}
+      </>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-[74ch] py-5 text-base">
+      {section(0, value.length, 1)}
+    </div>
+  );
+}
+function Archive({
+  company,
+  listing,
+  revision,
+}: {
+  company: string;
+  listing: string;
+  revision: InvestmentThesisRevision;
+}) {
+  const { data } = usePaperData(company, listing, revision.id);
+  return (
+    <PaperContext.Provider value={data}>
+      <PaperContents
+        value={[
+          revision.thesis_statement,
+          revision.rationale,
+          revision.uncertainty,
+        ]
+          .filter(Boolean)
+          .join("\n\n")}
+      />
+    </PaperContext.Provider>
+  );
+}
 function ThesisStream({
+  name,
+  model,
+  listing,
+  archive = false,
   stream,
   edit,
 }: {
+  name: string;
+  model?: PaperModel;
+  listing: string;
+  archive?: boolean;
   stream: InvestmentThesisStream;
   edit: (key: string) => void;
 }) {
@@ -793,42 +852,23 @@ function ThesisStream({
             <span>{statusLabel(revision.confidence)} confidence</span>
           )}
         </div>
-        {withdrawn ? (
-          <p className="text-sm text-muted-foreground">
-            Withdrawn on {dateTime(revision.recorded_at)}.
+        {model && (
+          <p className="text-xs text-muted-foreground">
+            {model.name} · r{model.number}
+            {(stream.stream_key.startsWith("model-brief:")
+              ? stream.stream_key.split(":")[2] !== model.revision
+              : Date.parse(model.recorded) >
+                Date.parse(revision.recorded_at)) && (
+              <span className="ml-2 text-warning">
+                New model revision · Review paper
+              </span>
+            )}
           </p>
-        ) : (
-          <>
-            <div className="font-semibold">
-              <MarkdownDocument value={revision.thesis_statement ?? ""} />
-            </div>
-            {revision.rationale && (
-              <div className="text-muted-foreground">
-                <MarkdownDocument value={revision.rationale} />
-              </div>
-            )}
-            {revision.uncertainty && (
-              <div className="border-l-2 border-warning/40 pl-3 text-sm text-muted-foreground">
-                <strong>Thesis breakers</strong>
-                <MarkdownDocument value={revision.uncertainty} />
-              </div>
-            )}
-          </>
         )}
         <div className="flex flex-wrap gap-2">
-          {!withdrawn && (
+          {!archive && !withdrawn && (
             <Button size="sm" type="button" onClick={() => edit("thesis")}>
               Edit & discuss
-            </Button>
-          )}
-          {!withdrawn && (
-            <Button
-              size="sm"
-              type="button"
-              variant="outline"
-              onClick={() => edit("breaker")}
-            >
-              Edit breakers
             </Button>
           )}
           <Button
@@ -843,10 +883,34 @@ function ThesisStream({
             Thesis record{priorCount > 0 && ` · ${priorCount} prior`}
           </Button>
         </div>
+        {withdrawn ? (
+          <p>Withdrawn on {dateTime(revision.recorded_at)}.</p>
+        ) : archive ? (
+          <Archive
+            company={revision.company_id}
+            listing={listing}
+            revision={revision}
+          />
+        ) : (
+          <>
+            <PaperContents
+              value={[
+                (revision.thesis_statement?.startsWith("# ")
+                  ? ""
+                  : "# " + name + "\n\n") + (revision.thesis_statement ?? ""),
+                revision.rationale && "## Rationale\n\n" + revision.rationale,
+                revision.uncertainty &&
+                  "## Thesis breakers\n\n" + revision.uncertainty,
+              ]
+                .filter(Boolean)
+                .join("\n\n")}
+            />
+            <div className="mx-auto max-w-[74ch] text-base">
+              <ClaimExplorer key={revision.id} claims={revision.claims} />
+            </div>
+          </>
+        )}
       </article>
-      {!withdrawn && (
-        <ClaimExplorer key={revision.id} claims={revision.claims} />
-      )}
       <DetailDrawer
         title="Thesis record"
         open={historyOpen}
@@ -871,7 +935,11 @@ function ThesisStream({
               reference={revision.source_reference}
             />
           </div>
-          {historyOpen && <RevisionHistory stream={stream} />}
+          {historyOpen && (
+            <PaperContext.Provider value={undefined}>
+              <RevisionHistory stream={stream} />
+            </PaperContext.Provider>
+          )}
         </div>
       </DetailDrawer>
     </div>
@@ -894,21 +962,46 @@ export function CompanyInvestmentThesis({
   riskHref: string;
 }) {
   const state = useCompanyThesis(companyId);
+  const packet = usePaperData(companyId, listingId);
+  const models = packet.data?.models ?? [];
+  const streams = [...(state.data?.streams ?? [])].sort(
+    (a, b) =>
+      Date.parse(b.current_revision.recorded_at) -
+      Date.parse(a.current_revision.recorded_at),
+  );
+  const active =
+    streams.find((s) =>
+      models.some(
+        (m) => s.stream_key === "model-brief:" + m.id + ":" + m.revision,
+      ),
+    ) ??
+    streams.find(
+      (s) =>
+        !s.stream_key.startsWith("model-brief:") ||
+        models.some((m) => m.id === s.stream_key.split(":")[1]),
+    ) ??
+    (!packet.data ? streams[0] : undefined);
+  const model = active?.stream_key.startsWith("model-brief:")
+    ? models.find((m) => m.id === active.stream_key.split(":")[1])
+    : models.length === 1
+      ? models[0]
+      : undefined;
   const [editing, setEditing] = useState<{
     company: string;
     revision?: InvestmentThesisRevision;
-    section?: string;
+    listing: string;
+    model?: PaperModel;
   }>();
   const [published, setPublished] = useState(false);
-  if (editing?.company === companyId)
+  if (editing?.company === companyId && editing.listing === listingId)
     return (
-      <PageSection title="Investment thesis" id="investment-thesis">
+      <PaperContext.Provider value={packet.data}>
         <ThesisDocument
           key={companyId + editing.revision?.id}
           company={companyId}
           name={companyName}
           revision={editing.revision}
-          initialSection={editing.section}
+          model={editing.model}
           close={() => setEditing(undefined)}
           saved={() => {
             setEditing(undefined);
@@ -916,7 +1009,7 @@ export function CompanyInvestmentThesis({
             state.retry();
           }}
         />
-      </PageSection>
+      </PaperContext.Provider>
     );
   return (
     <PageSection
@@ -942,14 +1035,18 @@ export function CompanyInvestmentThesis({
               </p>
             )}
             {state.data.company_id === companyId &&
-              !state.data.streams.some(
-                (s) => !s.stream_key.startsWith("model-brief:"),
-              ) && (
+              !state.data.streams.length && (
                 <Button
                   type="button"
                   variant={state.data.streams.length ? "outline" : "default"}
                   size="sm"
-                  onClick={() => setEditing({ company: companyId })}
+                  onClick={() =>
+                    setEditing({
+                      company: companyId,
+                      listing: listingId,
+                      model,
+                    })
+                  }
                 >
                   Write company thesis
                 </Button>
@@ -966,27 +1063,66 @@ export function CompanyInvestmentThesis({
                   icon={<FileQuestion aria-hidden="true" className="size-4" />}
                 />
               ))}
-            {state.data.streams.map((stream) => (
-              <ThesisStream
-                key={stream.stream_key}
-                stream={stream}
-                edit={(section) =>
-                  setEditing({
-                    company: companyId,
-                    revision: stream.current_revision,
-                    section,
-                  })
-                }
-              />
-            ))}
+            {packet.error && (
+              <button
+                type="button"
+                className="text-warning"
+                onClick={packet.retry}
+              >
+                Model status unavailable · Retry
+              </button>
+            )}
+            {active && (
+              <PaperContext.Provider value={packet.data}>
+                <ThesisStream
+                  key={active.stream_key}
+                  stream={active}
+                  name={companyName}
+                  listing={listingId}
+                  model={model}
+                  edit={() =>
+                    setEditing({
+                      company: companyId,
+                      listing: listingId,
+                      revision: active.current_revision,
+                      model,
+                    })
+                  }
+                />
+              </PaperContext.Provider>
+            )}
+            {streams.some((s) => s !== active) && (
+              <details>
+                <summary className="cursor-pointer">
+                  Other model revisions & listings
+                </summary>
+                {streams
+                  .filter((s) => s !== active)
+                  .map((s) => (
+                    <ThesisStream
+                      archive
+                      key={s.stream_key}
+                      stream={s}
+                      name={companyName}
+                      listing={listingId}
+                      edit={() => {}}
+                    />
+                  ))}
+              </details>
+            )}
             {state.modelStreams.length > 0 && (
-              <CompanyModelConditions
-                companyId={companyId}
-                listingId={listingId}
-                fromPortfolio={fromPortfolio}
-                backToModels={backToModels}
-                streams={state.modelStreams}
-              />
+              <details>
+                <summary className="cursor-pointer">
+                  Linked model conditions
+                </summary>
+                <CompanyModelConditions
+                  companyId={companyId}
+                  listingId={listingId}
+                  fromPortfolio={fromPortfolio}
+                  backToModels={backToModels}
+                  streams={state.modelStreams}
+                />
+              </details>
             )}
           </>
         )}

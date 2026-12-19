@@ -1,5 +1,6 @@
 """Reviewer-only document assistance. A reply is never a mandate publication."""
 
+import re
 from typing import Literal
 from urllib.error import URLError
 from uuid import UUID
@@ -91,6 +92,52 @@ def validate_edits(markdown: str, edits: list[s.StrategyEdit]) -> None:
         raise ValueError("Proposed document exceeds the limit")
 
 
+PAPER_STANDARD = (
+    "Write an investment committee paper in plain professional English. "
+    "Lead with the causal thesis and the strongest reason it might fail. "
+    "Keep paragraphs short, with descriptive headings and no promotional language. "
+    "Explain business-specific unit economics, competitive durability, incremental returns "
+    "and cash conversion. Address the chosen business template. "
+    "Separate observations, assumptions and judgments. Cite dated evidence with its period, "
+    "currency and source close to each material claim. Show which driver and scenario "
+    "the evidence changes and why. Include the strongest contrary evidence, a falsifiable "
+    "breaker and a dated or event-based next check. Identify missing data explicitly. "
+    "For an update revise the affected paragraphs, retaining sound analysis and explaining "
+    "what changed since the prior revision. Never report a proposal as accepted. "
+    "Preserve the title and all numbered or protected section headings. Never change which "
+    "claim a source belongs to. No duplicated chapters, generic checklists or template prose. "
+    "To insert a chart use a standalone fenced portfolio code block with a JSON object "
+    'like {"kind":"chart","keys":["annual:REVENUE:USD"],"title":"Annual revenue"}. '
+    "Choose one or two compatible keys only from the provided series. Never emit values, "
+    "SQL, scripts or URLs inside a block. For a decision flow use "
+    '{"kind":"flow","title":"Review","steps":["Observation","Question","Yes","No"]}. '
+)
+
+
+def check_paper_edits(request: ResearchQuestion, result: StrategyAnswer) -> None:
+    if request.document != "Company thesis" or not result.edits:
+        return
+    original = request.markdown
+    edited = original
+    for change in reversed(result.edits):
+        pos = original.find(change.before)
+        edited = edited[:pos] + change.after + edited[pos + len(change.before) :]
+    if request.section == "Investment paper":
+        headings = re.compile(r"^## (?:Rationale|Thesis breakers|.+ · [0-9]+)$", re.M)
+        if headings.findall(original) != headings.findall(edited):
+            raise ValueError("A linked heading changed")
+        if original.startswith("# ") and not edited.startswith("# "):
+            raise ValueError("Missing title")
+    if len(edited.strip()) == 0:
+        raise ValueError("Empty paper")
+    # Never allow agent edits to silently remove cited links or insert media.
+    for link in re.findall(r"\]\((https?://[^)]+)\)", original):
+        if link not in edited:
+            raise ValueError("Missing citation")
+    if any(re.search(r"!\[|<\s*(script|iframe|img)\b", edit.after, re.I) for edit in result.edits):
+        raise ValueError("Unexpected embedded content")
+
+
 def write(
     settings: Settings, request: WritingQuestion, company: str | None = None
 ) -> StrategyAnswer:
@@ -114,6 +161,14 @@ def write(
         "an empty document. Use empty after to delete. No HTML or embedded media. "
         "If uncertain ask a clarifying question with edits []."
     )
+    if isinstance(request, ResearchQuestion):
+        if request.document == "Company thesis":
+            system += PAPER_STANDARD
+        else:
+            system += (
+                " State the change, source, effect on the model, counterevidence and "
+                "next observable check concisely. Keep opinions distinct from observations."
+            )
     try:
         result = StrategyAnswer.model_validate_json(
             earnings_release_agent.complete(
@@ -123,6 +178,8 @@ def write(
         if request.mode == "ask" and result.edits:
             raise ValueError("Discussion cannot propose changes")
         validate_edits(request.markdown, result.edits)
+        if isinstance(request, ResearchQuestion):
+            check_paper_edits(request, result)
         if (
             isinstance(request, ResearchQuestion)
             and result.edits

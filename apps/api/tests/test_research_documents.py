@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -29,6 +30,7 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
     with Session(postgres_engine) as db, db.begin():
         model = db.get_one(m.FinancialModel, model_id)
         company = model.company_id
+        lid = model.valuation_listing_id
         condition = request(db, model)
         claim = condition.claims[0]
         brief = condition.model_copy(
@@ -47,6 +49,16 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
         patch("portfolio_api.main.create_database_engine", return_value=postgres_engine),
         TestClient(create_app(settings), headers={"X-Model-Proposal-Token": "test"}) as client,
     ):
+        chart = f"{root}/paper-data/{lid}"
+        data = client.get(chart)
+        assert data.status_code == 200, data.text
+        assert data.json()["company_id"] == str(company)
+        assert any(f["revision"] == str(base) for f in data.json()["models"])
+        historic = client.get(chart, params={"revision_id": prior})
+        assert historic.status_code == 200
+        assert historic.json()["revision_id"] == prior
+        assert client.get(chart, params={"revision_id": str(base)}).status_code == 404
+        assert client.get(f"{root}/paper-data/{base}").status_code == 404
         question = dict(
             document="Company thesis",
             section="Thesis breaker",
@@ -116,3 +128,68 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
         ).json()
         assert view["context"]["brief"]["id"] == new["id"]
         assert view["revision_id"] == str(base) and not view["history"]
+
+        with Session(postgres_engine) as db, db.begin():
+            latest_model = db.get_one(m.FinancialModel, model_id)
+            revision = m.FinancialModelRevision(
+                model_id=model_id,
+                model_type=latest_model.model_type,
+                revision_number=2,
+                base_revision_id=base,
+                effective_at=datetime.now(UTC),
+                methodology_version="fixture",
+                actor="LOCAL_USER",
+                rationale="Lower organic growth",
+            )
+            db.add(revision)
+            db.flush()
+            latest_model.current_revision_id = revision.id
+            target = str(revision.id)
+        update = {
+            **body,
+            "base_id": new["id"],
+            "rationale": "Lower organic growth challenges the prior renewal assumption.",
+            "target_model_revision_id": target,
+        }
+        stale = {**update, "target_model_revision_id": str(base)}
+        assert client.post(edit, json=stale).status_code == 409
+        response = client.post(edit, json=update)
+        assert response.status_code == 201, response.text
+        moved = response.json()["revision"]
+        assert moved["stream_key"] == f"model-brief:{model_id}:{target}"
+        assert moved["revision_number"] == 1
+        assert moved["source_reference"] == "thesis-revision:" + new["id"]
+        assert any(e["source_url"] for e in moved["claims"][0]["evidence"])
+        assert client.post(edit, json=update).status_code == 409
+        archive = client.get(f"{root}/paper-data/{lid}?revision_id={prior}").json()
+        assert all(model["revision"] != target for model in archive["models"])
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "# Title\n\n## Rationale\n\nNo link.",
+        "# Title\n\n[source](https://example.test/)",
+        "# Title\n\n## Rationale\n\n[source](https://example.test/)\n![image](url)",
+    ],
+)
+def test_preserve_paper_structure_and_citations(after: str) -> None:
+    from portfolio_api import strategy_agent as agent
+
+    original = "# Title\n\n## Rationale\n\n[source](https://example.test/)"
+    question = agent.ResearchQuestion(
+        base_version=1,
+        draft_version=1,
+        mode="suggest",
+        question="Check this thesis.",
+        markdown=original,
+        document="Company thesis",
+        section="Investment paper",
+        context="",
+        limit=24000,
+    )
+    reply = agent.StrategyAnswer.model_validate(
+        {"reply": "Update", "edits": [{"before": original, "after": after}]}
+    )
+    with pytest.raises(ValueError):
+        agent.check_paper_edits(question, reply)

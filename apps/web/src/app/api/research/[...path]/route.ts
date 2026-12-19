@@ -334,6 +334,9 @@ const researchDiscussion = new RegExp(
   `^companies/${expectationUuid}/documents/discuss$`,
   "i",
 );
+const paperData = new RegExp(
+  `^companies/${expectationUuid}/paper-data/${expectationUuid}$`,
+);
 const thesisEdit = new RegExp(
   `^companies/${expectationUuid}/thesis/edit$`,
   "i",
@@ -658,6 +661,17 @@ function validRead(
   data: unknown,
   search: URLSearchParams,
 ): boolean {
+  if (paperData.test(path)) {
+    if (!data || typeof data !== "object") return false;
+    const d = data as Record<string, unknown>;
+    return (
+      d.company_id === path.split("/")[1] &&
+      d.listing_id === path.split("/")[3] &&
+      d.revision_id === search.get("revision_id") &&
+      Array.isArray(d.series) &&
+      Array.isArray(d.models)
+    );
+  }
   if (assumptionPath.test(path) || calendarPath.test(path))
     return validHubRead(path, data);
   if (strategyPath.test(path))
@@ -995,6 +1009,7 @@ async function proxy(request: Request, path: string[]) {
       request.method === "POST" &&
       (discussionPath.test(joined) || documentRoute(joined))
     ) &&
+    !(request.method === "GET" && paperData.test(joined)) &&
     !strategyPath.test(joined) &&
     !workspacePath.test(joined) &&
     !narrativePath.test(joined) &&
@@ -1154,6 +1169,20 @@ async function proxy(request: Request, path: string[]) {
           );
         url.searchParams.set(key, value);
       }
+    }
+    if (request.method === "GET" && paperData.test(joined)) {
+      const revision = search.get("revision_id");
+      if (
+        search.size &&
+        (search.size !== 1 ||
+          !revision ||
+          !new RegExp(`^${expectationUuid}$`).test(revision))
+      )
+        return Response.json(
+          { detail: "Invalid revision" },
+          { status: 400, headers },
+        );
+      if (revision) url.searchParams.set("revision_id", revision);
     }
     if (request.method === "GET" && capturePath.test(joined)) {
       for (const key of ["model_id", "listing_id"]) {
@@ -2041,8 +2070,20 @@ async function proxy(request: Request, path: string[]) {
             ? isRecord(submitted) &&
               isInvestmentThesisPublicationResult(data) &&
               data.revision.company_id === joined.split("/")[1] &&
-              data.revision.stream_key === submitted.stream_key &&
-              data.revision.supersedes_revision_id === submitted.base_id
+              typeof submitted.stream_key === "string" &&
+              (submitted.target_model_revision_id &&
+              submitted.stream_key.startsWith("model-brief:") &&
+              submitted.stream_key.split(":")[2] !==
+                submitted.target_model_revision_id
+                ? data.revision.stream_key ===
+                    "model-brief:" +
+                      submitted.stream_key.split(":")[1] +
+                      ":" +
+                      submitted.target_model_revision_id &&
+                  data.revision.supersedes_revision_id === null &&
+                  data.revision.revision_number === 1
+                : data.revision.stream_key === submitted.stream_key &&
+                  data.revision.supersedes_revision_id === submitted.base_id)
             : discussionPath.test(joined)
               ? validStrategyReply(data, joined.split("/")[1], submitted)
               : validWrite(joined, data)

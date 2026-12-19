@@ -1,0 +1,202 @@
+.paper-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 0 1rem 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body:has(.paper-dialog[open]) {
+  overflow: hidden;
+}
+.paper-dialog > section > header,
+.paper-dialog > section > footer {
+  position: sticky;
+  z-index: 5;
+  background: var(--background);
+  padding: 0.65rem 0;
+}
+.paper-dialog > section > header {
+  top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.paper-dialog > section > footer {
+  bottom: 0;
+  border-top: 1px solid var(--border);
+}
+.paper-dialog > section > div:not([data-paper]) {
+  max-width: 58rem;
+  margin: auto;
+}
+.paper-frame {
+  display: flex;
+  align-items: flex-start;
+  background: var(--background);
+  border-radius: 0.5rem;
+}
+.paper-contents {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 11rem);
+  overflow: auto;
+  width: clamp(10rem, 16vw, 16rem);
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+  padding: 0.85rem;
+  border-right: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.paper-contents[data-open="false"] {
+  width: auto;
+}
+.paper-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0.8rem;
+}
+.paper-tools button {
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.85rem;
+}
+.paper-tools button:hover {
+  background: var(--muted);
+}
+.paper-prose {
+  margin: auto;
+  max-width: 80ch;
+  min-height: 60dvh;
+  outline: none;
+  padding: 2rem 2rem 6rem 2.4rem;
+  line-height: 1.8;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.paper-prose :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  font-weight: 650;
+  margin: 1.9em 0 0.65em;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.paper-prose h1 {
+  font:
+    600 clamp(2rem, 4vw, 3.3rem)/1.15 Georgia,
+    serif;
+  margin: 1rem 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1.25rem;
+}
+.paper-prose h2 {
+  font-size: 1.45rem;
+}
+.paper-prose h3 {
+  font-size: 1.16rem;
+}
+.paper-prose p {
+  margin: 0 0 0.95rem;
+}
+.paper-prose blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+}
+.paper-prose ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+}
+.paper-prose ol {
+  list-style: decimal;
+  padding-left: 1.4rem;
+}
+.paper-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.paper-prose table {
+  table-layout: fixed;
+  width: 100%;
+}
+.paper-prose :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 0.5rem;
+}
+.paper-prose pre {
+  white-space: pre-wrap;
+}
+.paper-fold {
+  position: absolute;
+  left: -1.85rem;
+  top: 0;
+  font: normal 1rem/1.75rem sans-serif;
+  width: 1.75rem;
+  color: var(--muted-foreground);
+}
+@media (min-width: 1024px) {
+  .paper-dialog [data-paper] {
+    grid-template-columns: minmax(0, 1fr) 1rem var(--chat-width);
+    height: calc(100dvh - 9.5rem);
+  }
+  .paper-dialog [data-paper] > aside {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .paper-dialog [data-paper] > [role="separator"] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .paper-dialog [data-paper] > div:last-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .paper-dialog [data-paper="closed"] {
+    grid-template-columns: minmax(0, 1fr) 0.5rem 2.75rem;
+  }
+  .paper-dialog [data-paper="closed"] > aside > div:first-child {
+    padding: 0.25rem;
+  }
+  .paper-dialog [data-paper="closed"] > aside > :not(:first-child),
+  .paper-dialog
+    [data-paper="closed"]
+    > aside
+    > div:first-child
+    > :not(:first-child),
+  .paper-dialog [data-paper="closed"] > [role="separator"] {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .paper-dialog {
+    padding: 0 0.5rem 0.5rem;
+  }
+  .paper-frame {
+    display: block;
+  }
+  .paper-contents {
+    position: static;
+    width: 100%;
+    max-height: 8.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .paper-tools {
+    top: 3.8rem;
+  }
+  .paper-prose {
+    padding: 1rem 0.7rem 3rem 1.95rem;
+  }
+  .paper-prose h2 {
+    font-size: 1.28rem;
+  }
+}

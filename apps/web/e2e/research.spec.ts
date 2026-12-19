@@ -3862,7 +3862,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       "**/api/research/companies/" + id + "/documents/discuss",
       async (route) => {
         const cmd = route.request().postDataJSON();
-        expect(cmd.section).toBe("Thesis breakers");
+        expect(cmd.section).toBe("Investment paper");
         expect(cmd.base_id).toBe(currentThesisRevision.id);
         expect(cmd.question).toContain("English");
         await route.fulfill({
@@ -3876,7 +3876,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
             reply: "Clarify the concentration risk.",
             edits: [
               {
-                before: cmd.markdown,
+                before: currentThesisRevision.uncertainty,
                 after: "Watch for **customer concentration**.",
               },
             ],
@@ -3891,7 +3891,10 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         await route.fulfill({ status: 409, json: {} });
       },
     );
-    await thesis.getByRole("button", { name: "Edit breakers" }).first().click();
+    await thesis
+      .getByRole("button", { name: "Edit & discuss" })
+      .first()
+      .click();
     const writer = page.getByRole("region", { name: "Company thesis editor" });
     if (width === 390)
       await writer.getByRole("button", { name: "Discussion" }).click();

@@ -1,9 +1,11 @@
 import { GripVertical } from "lucide-react";
 
 export function DiscussionDivider({
+  right = false,
   split,
   setSplit,
 }: {
+  right?: boolean;
   split: number;
   setSplit: (value: number) => void;
 }) {
@@ -22,13 +24,16 @@ export function DiscussionDivider({
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           const rect = e.currentTarget.parentElement!.getBoundingClientRect();
-          resize((100 * (e.clientX - rect.left)) / rect.width);
+          resize(
+            (100 * (right ? rect.right - e.clientX : e.clientX - rect.left)) /
+              rect.width,
+          );
         }
       }}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
-          resize(split + (e.key === "ArrowRight" ? 2 : -2));
+          resize(split + (right ? -1 : 1) * (e.key === "ArrowRight" ? 2 : -2));
         }
       }}
       className="hidden lg:flex items-center justify-center cursor-col-resize touch-none select-none text-muted-foreground hover:text-primary hover:bg-primary/5"
