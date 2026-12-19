@@ -53,8 +53,13 @@ test("LF Detail opens from the hub, selects a service and prepares the request l
 test("direct links keep both directions of the tour accessible with reduced motion", async ({
   page,
 }) => {
+  const media: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(".mp4")) media.push(request.url());
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/lf-detail#trockeneis");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
@@ -70,9 +75,120 @@ test("direct links keep both directions of the tour accessible with reduced moti
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
+  expect(media).toEqual([]);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("the 3D take scrubs in both directions and stays out of the service stops", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  const clip = page.locator('div[aria-hidden="true"] > video');
+  await expect
+    .poll(() => clip.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(2);
+  const move = async (id: string, fraction: number) => {
+    await page.locator("#" + id).evaluate((stop, part) => {
+      const next = stop.nextElementSibling!;
+      const point = stop.getBoundingClientRect().top;
+      window.scrollBy({
+        top: point + (next.getBoundingClientRect().top - point) * part,
+        behavior: "instant",
+      });
+    }, fraction);
+  };
+  const time = () =>
+    clip.evaluate((v: HTMLVideoElement) => (v.seeking ? -1 : v.currentTime));
+  const opacity = () =>
+    clip.evaluate((v) => getComputedStyle(v.parentElement!).opacity);
+
+  // Pausing just after a photograph should leave one distinct car, even
+  // if the motion stops before reaching the middle of the transition.
+  await move("start", 0.15);
+  await expect.poll(opacity).toBe("1");
+
+  // A continuous gesture must show the previously decoded frame while its
+  // successor loads. Stopping at each sample would conceal decoder flicker.
+  const visible = await clip.evaluate(async (video) => {
+    const start =
+      document.getElementById("keramikversiegelung")!.getBoundingClientRect()
+        .top + scrollY;
+    const end =
+      document.getElementById("trockeneis")!.getBoundingClientRect().top +
+      scrollY;
+    let displayed = 0;
+    for (let step = 0; step < 16; step++) {
+      scrollTo({
+        top: start + (end - start) * (0.25 + 0.03 * step),
+        behavior: "instant",
+      });
+      await new Promise(requestAnimationFrame);
+      if (getComputedStyle(video.parentElement!).opacity === "1") displayed++;
+    }
+    return displayed;
+  });
+  expect(visible).toBeGreaterThan(10);
+  await move("keramikversiegelung", 0.35);
+  await expect(
+    page.getByRole("heading", { name: "Trockeneisreinigung" }),
+  ).toBeVisible();
+  await move("keramikversiegelung", 0.5);
+  await expect.poll(time).toBeCloseTo(74 / 24, 1);
+  await expect.poll(opacity).toBe("1");
+  await move("trockeneis", 0.6);
+  await expect.poll(time).toBeGreaterThan(5.5);
+  await move("keramikversiegelung", 0.5);
+  await expect.poll(time).toBeCloseTo(74 / 24, 1);
+  await move("trockeneis", 0);
+  await expect.poll(opacity).toBe("0");
+  await expect(
+    page.getByRole("heading", { name: "Trockeneisreinigung" }),
+  ).toBeVisible();
+});
+
+test("the film can be played explicitly and dismissed with the keyboard", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/lf-detail");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  await page.getByRole("button", { name: "3D-Film ansehen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() =>
+      dialog.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime),
+    )
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "3D-Film ansehen" }),
+  ).toBeFocused();
+});
+
+test("a missing film leaves photos and selection usable", async ({ page }) => {
+  await page.route("**/lf-detail/*.mp4", (route) => route.abort());
+  await page.goto("/lf-detail#innenraum");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Innenraumpflege" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Zur Anfrage hinzufügen" }).click();
+  await expect(page.getByRole("link", { name: "Anfrage (1)" })).toBeVisible();
+  await page
+    .getByRole("link", { name: "LF Detail – zum Anfang" })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "3D-Film ansehen" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Der Film konnte nicht geladen werden",
+  );
+  await page.getByRole("button", { name: "Film schließen" }).click();
 });

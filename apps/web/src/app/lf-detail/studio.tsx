@@ -19,6 +19,7 @@ import {
 import hero from "./images/grand-tourer.webp";
 import coupe from "./images/coupe.webp";
 import { questions, services } from "./services";
+import { StudioFilm, useTour } from "./studio-film";
 import { Inquiry } from "./inquiry";
 import styles from "./studio.module.css";
 
@@ -145,65 +146,7 @@ function Header({ count }: { count: number }) {
 type Selection = { selected: string[]; toggle: (id: string) => void };
 
 function Tour({ selected, toggle }: Selection) {
-  const story = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    const track = story.current!;
-    const frame = stage.current!;
-    const panels = Array.from(frame.querySelectorAll<HTMLElement>("article"));
-    const compact = window.matchMedia("(max-height: 639px)");
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let pending = 0;
-    function update() {
-      pending = 0;
-      if (compact.matches) {
-        // On shallow displays leave all panels in document flow so no actions are clipped.
-        if (track.dataset.enhanced) {
-          delete track.dataset.enhanced;
-          panels.forEach((panel) => panel.removeAttribute("style"));
-        }
-        return;
-      }
-      track.dataset.enhanced = "true";
-      const progress = Math.max(
-        0,
-        -track.getBoundingClientRect().top / frame.offsetHeight,
-      );
-      const current = Math.min(Math.round(progress), panels.length - 1);
-      setIndex(current);
-      panels.forEach((panel, i) => {
-        const offset = Math.min(1, Math.max(-1, progress - i));
-        // Keep a resting interval around each stop, then blend to the next close-up.
-        const alpha = reduced.matches
-          ? Number(current === i)
-          : Math.min(1, Math.max(0, 2 + offset * 3));
-        panel.style.opacity = String(Math.abs(offset) === 1 ? 0 : alpha);
-        panel.style.setProperty(
-          "--travel",
-          String(reduced.matches ? 0 : Math.abs(offset)),
-        );
-      });
-    }
-    function requestUpdate() {
-      if (!pending) pending = requestAnimationFrame(update);
-    }
-    const observer = new ResizeObserver(requestUpdate);
-    observer.observe(frame);
-    requestUpdate();
-    window.addEventListener("scroll", requestUpdate, { passive: true });
-    compact.addEventListener("change", requestUpdate);
-    reduced.addEventListener("change", requestUpdate);
-    return () => {
-      cancelAnimationFrame(pending);
-      observer.disconnect();
-      window.removeEventListener("scroll", requestUpdate);
-      compact.removeEventListener("change", requestUpdate);
-      reduced.removeEventListener("change", requestUpdate);
-    };
-  }, []);
-
+  const { index, filmRef, story, stage } = useTour();
   const previous = scenes.at(index - 1)!;
   const next = scenes[index + 1];
   return (
@@ -256,9 +199,12 @@ function Tour({ selected, toggle }: Selection) {
                 )}
                 <p className={styles.summary}>{description}</p>
                 {i === 0 ? (
-                  <a className={styles.primary} href="#lackpolitur">
-                    Leistungen entdecken <ArrowDown size={18} />
-                  </a>
+                  <div className={styles.heroActions}>
+                    <a className={styles.primary} href="#lackpolitur">
+                      Leistungen entdecken <ArrowDown size={18} />
+                    </a>
+                    <StudioFilm />
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -274,6 +220,9 @@ function Tour({ selected, toggle }: Selection) {
             </article>
           );
         })}
+        <div className={styles.motion} aria-hidden="true">
+          <video ref={filmRef} muted playsInline preload="auto" />
+        </div>
         <div className={styles.controls}>
           <a href={next ? "#" + next.id : "#ablauf"} className={styles.scroll}>
             <span aria-hidden="true" />
