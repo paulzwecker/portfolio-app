@@ -24,7 +24,12 @@ describe("deployment access boundary", () => {
       expect(landing.headers.get("x-middleware-rewrite")).toBe(
         origin + "/landing/index.html",
       );
-      for (const path of ["/", "/stud-finder", "/landing/landing.css"]) {
+      for (const path of [
+        "/",
+        "/stud-finder",
+        "/lf-detail",
+        "/landing/landing.css",
+      ]) {
         expect(
           proxy(new NextRequest(origin + path, { method })).headers.get(
             "x-middleware-next",
@@ -43,6 +48,7 @@ describe("deployment access boundary", () => {
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
+    "/lf-detail/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
   ])("challenges %s without credentials", (path) => {
@@ -51,7 +57,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
 
-  it.each(["/", "/portfolio", "/stud-finder"])(
+  it.each(["/", "/portfolio", "/stud-finder", "/lf-detail"])(
     "keeps writes to %s behind the gate",
     (path) => {
       expect(
