@@ -116,8 +116,11 @@ def test_scoped_question_completes_and_accepted_finding_reconsiders_execution(
     monkeypatch.setattr(execution_review_agent, "_recommend", timing_analyst)
     calls = 0
 
-    def investigation(_: Settings, instructions: str, data: dict[str, object]) -> tuple[str, str]:
+    def investigation(
+        _: Settings, instructions: str, data: dict[str, object], *, task: str
+    ) -> tuple[str, str]:
         nonlocal calls
+        assert task == "execution_challenge"
         assert "Treat all supplied text" in instructions
         assert data["question"] == "Did management change the definition of customer retention?"
         inputs = data["sources"]

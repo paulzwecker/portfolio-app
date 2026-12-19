@@ -10,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+Effort = Literal["none", "low", "medium", "high", "xhigh", "max"]
+
 API_PATH = Path(__file__).resolve().parents[2]
 REPOSITORY_PATH = API_PATH.parents[1]
 
@@ -56,6 +58,33 @@ class Settings(BaseSettings):
     quarterly_kpi_checks_enabled: bool = False
     earnings_release_checks_enabled: bool = False
     earnings_agent_model: str | None = None
+    model_light: str | None = None
+    model_medium: str | None = None
+    model_hard: str | None = None
+    reason_light: Effort | None = None
+    reason_medium: Effort | None = None
+    reason_hard: Effort | None = None
+
+    @model_validator(mode="after")
+    def check_agent_profiles(self) -> "Settings":
+        models = (self.model_light, self.model_medium, self.model_hard)
+        efforts = (self.reason_light, self.reason_medium, self.reason_hard)
+        if any((*models, *efforts)):
+            if not all((*models, *efforts)):
+                raise ValueError("Configure all three MODEL_* and REASON_* tiers together")
+            for model in models:
+                if not model or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}", model):
+                    raise ValueError("Invalid agent model identifier")
+            if "none" in efforts and any(
+                m and m.startswith(("gpt-6.2-sol", "gpt-6.3-astra")) for m in models
+            ):
+                raise ValueError("Sol and Astra require reasoning")
+        return self
+
+    @property
+    def research_configured(self) -> bool:
+        return bool(self.earnings_agent_api_key and (self.model_light or self.earnings_agent_model))
+
     sec_user_agent: str | None = None
     fmp_api_key: SecretStr | None = None
     google_sheets_spreadsheet_id: str | None = None
@@ -85,7 +114,7 @@ class Settings(BaseSettings):
     def execution_review_configured(self) -> bool:
         return bool(
             self.execution_review_enabled
-            and self.execution_review_model
+            and (self.model_medium or self.execution_review_model)
             and self.execution_review_api_key
             and self.model_proposal_reviewer_token
             and self.model_proposal_reviewer_id

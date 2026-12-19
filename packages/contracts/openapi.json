@@ -964,6 +964,143 @@
         "title": "AgentOwnerCashFlowProposalMethod",
         "type": "object"
       },
+      "AgentReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "cached_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Tokens"
+          },
+          "comparison": {
+            "title": "Comparison",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "model": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$",
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "auto",
+              "quick",
+              "standard",
+              "deep"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          }
+        },
+        "required": [
+          "run_id",
+          "task",
+          "profile",
+          "model",
+          "reasoning",
+          "duration_ms",
+          "input_tokens",
+          "cached_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "estimated_usd",
+          "policy_version",
+          "prompt_version",
+          "comparison"
+        ],
+        "title": "AgentReceipt",
+        "type": "object"
+      },
       "AgentResidualIncomeProposalMethod-Input": {
         "additionalProperties": false,
         "properties": {
@@ -35113,6 +35250,58 @@
         "title": "PaperModel",
         "type": "object"
       },
+      "PaperVariant": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEdit"
+            },
+            "maxItems": 8,
+            "title": "Edits",
+            "type": "array"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "profile": {
+            "enum": [
+              "auto",
+              "quick",
+              "standard",
+              "deep"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "reply": {
+            "maxLength": 3000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "edits",
+          "profile",
+          "agent",
+          "failed"
+        ],
+        "title": "PaperVariant",
+        "type": "object"
+      },
       "PeriodMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -41076,6 +41265,17 @@
             "title": "Base Version",
             "type": "integer"
           },
+          "compare_models": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare Models"
+          },
           "context": {
             "maxLength": 24000,
             "title": "Context",
@@ -41130,6 +41330,23 @@
             "maxItems": 8,
             "title": "Pending",
             "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "quick",
+                  "standard",
+                  "deep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
           },
           "question": {
             "maxLength": 2000,
@@ -41757,6 +41974,16 @@
       "ResearchResponse": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "base_id": {
             "anyOf": [
               {
@@ -41777,6 +42004,20 @@
             "format": "uuid",
             "title": "Company Id",
             "type": "string"
+          },
+          "comparisons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PaperVariant"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparisons"
           },
           "document": {
             "title": "Document",
@@ -44540,6 +44781,23 @@
             ],
             "title": "Price Id"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "quick",
+                  "standard",
+                  "deep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
           "restore_version": {
             "anyOf": [
               {
@@ -44962,6 +45220,16 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "changes": {
             "additionalProperties": {
@@ -48356,6 +48624,23 @@
             "title": "Pending",
             "type": "array"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "quick",
+                  "standard",
+                  "deep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
           "question": {
             "maxLength": 2000,
             "minLength": 1,
@@ -48376,6 +48661,16 @@
       "StrategyResponse": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "base_version": {
             "title": "Base Version",
             "type": "integer"
@@ -48559,6 +48854,52 @@
         ],
         "title": "TargetRead",
         "type": "object"
+      },
+      "Task": {
+        "enum": [
+          "translate",
+          "proofread",
+          "format",
+          "rephrase",
+          "summary",
+          "chart",
+          "section",
+          "discuss",
+          "challenge",
+          "breakers",
+          "paper",
+          "reconcile",
+          "extract",
+          "report",
+          "guidance",
+          "business",
+          "moat",
+          "growth",
+          "returns",
+          "scenarios",
+          "model_review",
+          "new_model",
+          "screen_news",
+          "classify",
+          "kpi",
+          "earnings_summary",
+          "earnings",
+          "check_breaker",
+          "propose",
+          "paper_impact",
+          "follow_up",
+          "counterargument",
+          "screen",
+          "fit",
+          "strategy",
+          "compare",
+          "risk",
+          "allocation",
+          "execution",
+          "execution_challenge"
+        ],
+        "title": "Task",
+        "type": "string"
       },
       "TemporalAlignedValueRead": {
         "additionalProperties": false,

@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, cast
-from urllib.request import Request, build_opener
 from uuid import UUID
 from xml.etree import ElementTree
 
@@ -20,10 +19,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from portfolio_api import earnings_release_source as edgar
+from portfolio_api.agent_router import Call, Task, complete
 from portfolio_api.company_agent_context import CompanyAgentContextV1
 from portfolio_api.company_observation_proposals import CompanyObservationProposal
 from portfolio_api.data_universe_proposal_handoff import prepare_handoff, submit_one
-from portfolio_api.data_universe_public_evidence import _NoRedirect, _ReleaseHTML
+from portfolio_api.data_universe_public_evidence import _ReleaseHTML
 from portfolio_api.data_universe_shadow import _fetch_scoped_context
 from portfolio_api.database import create_database_engine
 from portfolio_api.domain import models as m
@@ -203,7 +203,7 @@ def arrivals(db: Session, company: UUID, ticker: str, after: date) -> list[Discl
 
 
 def analyze(event: Disclosure, html: bytes, settings: Settings) -> Registration:
-    if not settings.earnings_agent_model or not settings.earnings_agent_api_key:
+    if not settings.research_configured:
         raise ValueError("Quarterly analyst model and credential required")
     parser = _ReleaseHTML()
     parser.feed(html.decode("utf-8-sig"))
@@ -248,31 +248,12 @@ def analyze(event: Disclosure, html: bytes, settings: Settings) -> Registration:
         "Explain omitted keys. Never guess. Use empty locators if no metric can be verified."
     )
     evidence = json.dumps(body, default=str)
-    data = {
-        "model": settings.earnings_agent_model,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": evidence},
-        ],
-    }
     if len(evidence) > 140000:
         raise ValueError("Issuer evidence exceeds analyst input budget")
-    request = Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(data).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + settings.earnings_agent_api_key.get_secret_value(),
-        },
-    )
-    with build_opener(_NoRedirect()).open(request, timeout=50) as response:
-        choice = json.loads(response.read(250000))["choices"][0]
-    if choice["finish_reason"] != "stop":
-        raise ValueError("Incomplete analyst registration")
+    content = complete(settings, prompt, body, Call(Task.EXTRACT))
     result = Registration.model_validate(
         {
-            **json.loads(choice["message"]["content"]),
+            **json.loads(content),
             "ticker": event.ticker,
             "url": event.url,
             "published": event.published,

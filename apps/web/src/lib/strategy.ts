@@ -145,6 +145,68 @@ export type ResearchTarget = Pick<
   ResearchQuestion,
   "document" | "section" | "context" | "limit" | "base_id" | "stream_key"
 > & { companyId: string };
+export function validAgent(value: unknown) {
+  if (value == null) return true;
+  return (
+    record(value) &&
+    typeof value.run_id === "string" &&
+    typeof value.model === "string" &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(value.model) &&
+    typeof value.task === "string" &&
+    typeof value.profile === "string" &&
+    ["auto", "quick", "standard", "deep"].includes(value.profile) &&
+    (value.reasoning === null || typeof value.reasoning === "string") &&
+    typeof value.comparison === "boolean" &&
+    typeof value.policy_version === "string" &&
+    typeof value.prompt_version === "string" &&
+    typeof value.duration_ms === "number" &&
+    value.duration_ms >= 0 &&
+    [
+      value.input_tokens,
+      value.output_tokens,
+      value.cached_tokens,
+      value.reasoning_tokens,
+      value.estimated_usd,
+    ].every(
+      (v) =>
+        v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0),
+    )
+  );
+}
+function validComparison(
+  data: Record<string, unknown>,
+  request: Record<string, unknown>,
+) {
+  if (!request.compare_models) return data.comparisons == null;
+  const rows = data.comparisons;
+  if (
+    !Array.isArray(rows) ||
+    rows.length !== 3 ||
+    !Array.isArray(data.edits) ||
+    data.edits.length ||
+    data.agent != null ||
+    typeof request.markdown !== "string"
+  )
+    return false;
+  const source = request.markdown;
+  return rows.every(
+    (r, i) =>
+      record(r) &&
+      r.profile === ["quick", "standard", "deep"][i] &&
+      typeof r.reply === "string" &&
+      Array.isArray(r.edits) &&
+      r.edits.length <= 8 &&
+      r.edits.every(validEdit) &&
+      applyEdits(source, r.edits) !== null &&
+      (r.failed === true
+        ? r.edits.length === 0 && r.agent === null
+        : r.failed === false &&
+          record(r.agent) &&
+          validAgent(r.agent) &&
+          r.agent.comparison === true &&
+          r.agent.profile === r.profile),
+  );
+}
 export function validResearchReply(
   data: unknown,
   company: string,
@@ -153,6 +215,7 @@ export function validResearchReply(
   return (
     record(data) &&
     record(request) &&
+    validComparison(data, request) &&
     data.company_id === company &&
     data.document === request.document &&
     data.section === request.section &&
@@ -177,6 +240,7 @@ function validReply(
   request: Record<string, unknown>,
 ) {
   return (
+    validAgent(data.agent) &&
     data.base_version === request.base_version &&
     data.draft_version === request.draft_version &&
     typeof request.markdown === "string" &&

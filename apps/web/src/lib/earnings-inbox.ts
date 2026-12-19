@@ -1,4 +1,4 @@
-import { isMandate } from "./strategy";
+import { isMandate, validAgent } from "./strategy";
 import type { components } from "@portfolio/contracts";
 
 import {
@@ -256,6 +256,7 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     v.history.every(
       (t, i) =>
         record(t) &&
+        validAgent(t.agent) &&
         (t.mandate_version == null ||
           (count(t.mandate_version) && t.mandate_version > 0)) &&
         (t.strategy_reason == null || typeof t.strategy_reason === "string") &&

@@ -2,14 +2,16 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 from urllib.error import URLError
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 from sqlalchemy.orm import Session
 
 from portfolio_api import earnings_release_agent, mandates
+from portfolio_api.agent_router import AgentReceipt, Call, Profile, classify
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError, portfolio
 from portfolio_api.settings import Settings
@@ -21,6 +23,7 @@ class Exchange(s.Contract):
 
 
 class WritingQuestion(s.Contract):
+    profile: Profile | None = None
     base_version: int = Field(strict=True, ge=0)
     draft_version: int = Field(strict=True, ge=1)
     mode: Literal["ask", "suggest"]
@@ -37,6 +40,7 @@ class StrategyQuestion(WritingQuestion):
 
 
 class ResearchQuestion(WritingQuestion):
+    compare_models: bool | None = Field(default=None, strict=True)
     document: Literal["Company thesis", "Assessment review", "Decision note", "Model condition"]
     section: str = Field(min_length=1, max_length=150)
     context: str = Field(max_length=24000)
@@ -46,17 +50,27 @@ class ResearchQuestion(WritingQuestion):
 
 
 class StrategyAnswer(s.Contract):
+    _receipt: AgentReceipt | None = PrivateAttr(default=None)
     reply: str = Field(min_length=1, max_length=3000)
     edits: list[s.StrategyEdit] = Field(max_length=8)
 
 
 class StrategyResponse(StrategyAnswer):
+    agent: AgentReceipt | None = None
     portfolio_id: UUID
     base_version: int
     draft_version: int
 
 
+class PaperVariant(StrategyAnswer):
+    profile: Profile
+    agent: AgentReceipt | None
+    failed: bool
+
+
 class ResearchResponse(StrategyAnswer):
+    comparisons: list[PaperVariant] | None = None
+    agent: AgentReceipt | None = None
     company_id: UUID
     document: str
     section: str
@@ -73,7 +87,7 @@ def check_version(db: Session, portfolio_id: UUID, base_version: int) -> None:
 
 
 def available(settings: Settings) -> bool:
-    return bool(settings.earnings_agent_model and settings.earnings_agent_api_key)
+    return settings.research_configured
 
 
 def validate_edits(markdown: str, edits: list[s.StrategyEdit]) -> None:
@@ -145,7 +159,7 @@ def paper_parts(text: str) -> list[tuple[str, str]]:
 
 
 def paper_suggestions(
-    settings: Settings, system: str, payload: dict[str, object], text: str
+    settings: Settings, system: str, payload: dict[str, object], text: str, call: Call
 ) -> StrategyAnswer:
     """Ask for new bodies only, then derive exact before/after edits from the submitted draft."""
     parts = paper_parts(text)
@@ -165,7 +179,7 @@ def paper_suggestions(
         "Keep reply between 1 and 3000 characters. For a requested rewrite, mark gaps in the "
         "paper and proceed with the available evidence. No need to ask to switch modes."
     )
-    response = json.loads(earnings_release_agent.complete(settings, system, payload, timeout=140))
+    response = json.loads(earnings_release_agent.complete(settings, system, payload, call))
     if not isinstance(response, dict) or not isinstance(response.get("edits"), list):
         raise ValueError("Invalid paper response")
     edits: dict[int, str] = {}
@@ -269,7 +283,21 @@ def write(
                 "next observable check concisely. Keep opinions distinct from observations."
             )
     try:
-        payload = {**request.model_dump(mode="json"), "company": company}
+        task = classify(
+            request.question,
+            suggest=request.mode == "suggest",
+            paper=isinstance(request, ResearchQuestion) and request.section == "Investment paper",
+            strategy=isinstance(request, StrategyQuestion),
+        )
+        call = Call(
+            task,
+            request.profile or "auto",
+            comparison=isinstance(request, ResearchQuestion) and bool(request.compare_models),
+        )
+        payload = {
+            **request.model_dump(mode="json", exclude={"profile", "compare_models"}),
+            "company": company,
+        }
         if (
             isinstance(request, ResearchQuestion)
             and request.document == "Company thesis"
@@ -277,11 +305,12 @@ def write(
             and request.mode == "suggest"
         ):
             instructions = base_instructions + PAPER_STANDARD
-            result = paper_suggestions(settings, instructions, payload, request.markdown)
+            result = paper_suggestions(settings, instructions, payload, request.markdown, call)
         else:
             result = StrategyAnswer.model_validate_json(
-                earnings_release_agent.complete(settings, system, payload)
+                earnings_release_agent.complete(settings, system, payload, call)
             )
+        result._receipt = call.receipt
         if request.mode == "ask" and result.edits:
             raise ValueError("Discussion cannot propose changes")
         validate_edits(request.markdown, result.edits)
@@ -306,9 +335,48 @@ def write(
 def answer(settings: Settings, portfolio_id: UUID, request: StrategyQuestion) -> StrategyResponse:
     result = write(settings, request)
     return StrategyResponse(
+        agent=result._receipt,
         portfolio_id=portfolio_id,
         base_version=request.base_version,
         draft_version=request.draft_version,
         reply=result.reply,
         edits=result.edits,
     )
+
+
+def compare_paper(
+    settings: Settings, request: ResearchQuestion, company: str
+) -> list[PaperVariant]:
+    """One explicit, read-only comparison. Freeze evidence before starting the three calls."""
+    if (
+        request.document != "Company thesis"
+        or request.section != "Investment paper"
+        or not request.stream_key
+        or not request.compare_models
+        or request.mode != "suggest"
+        or request.profile not in (None, "auto")
+        or request.pending
+        or not request.markdown.strip()
+        or not settings.model_light
+        or not settings.research_configured
+    ):
+        raise DomainError("Select an investment paper with no pending edits.", 422)
+
+    def evaluate(profile: Profile) -> PaperVariant:
+        try:
+            result = write(settings, request.model_copy(update={"profile": profile}), company)
+        except DomainError as exc:
+            return PaperVariant(
+                profile=profile, failed=True, agent=None, edits=[], reply=exc.detail
+            )
+        return PaperVariant(
+            profile=profile,
+            failed=False,
+            agent=result._receipt,
+            edits=result.edits,
+            reply=result.reply,
+        )
+
+    profiles: tuple[Profile, ...] = ("quick", "standard", "deep")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return list(pool.map(evaluate, profiles))
