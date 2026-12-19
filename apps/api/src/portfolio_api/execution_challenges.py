@@ -13,6 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from portfolio_api.agent_router import Task
 from portfolio_api.domain.models import ExecutionChallenge, ExecutionPace, ExecutionReviewRun
 from portfolio_api.domain.schemas import Contract
 from portfolio_api.domain.services import DomainError
@@ -378,6 +379,7 @@ def investigate_challenge(
                 for item in context.thesis.evidence
             ],
         },
+        task=Task.EXECUTION_CHALLENGE,
     )
     return ChallengeFinding.model_validate_json(content), model
 

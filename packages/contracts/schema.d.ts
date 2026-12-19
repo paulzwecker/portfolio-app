@@ -3852,6 +3852,42 @@ export interface components {
              */
             methodology: "OWNER_CASH_FLOW_10Y";
         };
+        /** AgentReceipt */
+        AgentReceipt: {
+            /** Cached Tokens */
+            cached_tokens: number | null;
+            /** Comparison */
+            comparison: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Estimated Usd */
+            estimated_usd: number | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Policy Version */
+            policy_version: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "auto" | "quick" | "standard" | "deep";
+            /** Prompt Version */
+            prompt_version: string;
+            /** Reasoning */
+            reasoning: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            task: components["schemas"]["Task"];
+        };
         /** AgentResidualIncomeProposalMethod */
         "AgentResidualIncomeProposalMethod-Input": {
             inputs: components["schemas"]["ResidualIncomeInput-Input"];
@@ -14502,6 +14538,21 @@ export interface components {
             /** Source */
             source: string | null;
         };
+        /** PaperVariant */
+        PaperVariant: {
+            agent: components["schemas"]["AgentReceipt"] | null;
+            /** Edits */
+            edits: components["schemas"]["StrategyEdit"][];
+            /** Failed */
+            failed: boolean;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "auto" | "quick" | "standard" | "deep";
+            /** Reply */
+            reply: string;
+        };
         /** PeriodMetrics */
         PeriodMetrics: {
             /** Annualized Irr */
@@ -16333,6 +16384,8 @@ export interface components {
             base_id?: string | null;
             /** Base Version */
             base_version: number;
+            /** Compare Models */
+            compare_models?: boolean | null;
             /** Context */
             context: string;
             /** Conversation */
@@ -16355,6 +16408,8 @@ export interface components {
             mode: "ask" | "suggest";
             /** Pending */
             pending?: components["schemas"]["StrategyEdit"][];
+            /** Profile */
+            profile?: ("auto" | "quick" | "standard" | "deep") | null;
             /** Question */
             question: string;
             /** Section */
@@ -16529,6 +16584,7 @@ export interface components {
         };
         /** ResearchResponse */
         ResearchResponse: {
+            agent?: components["schemas"]["AgentReceipt"] | null;
             /** Base Id */
             base_id: string | null;
             /** Base Version */
@@ -16538,6 +16594,8 @@ export interface components {
              * Format: uuid
              */
             company_id: string;
+            /** Comparisons */
+            comparisons?: components["schemas"]["PaperVariant"][] | null;
             /** Document */
             document: string;
             /** Draft Version */
@@ -17416,6 +17474,8 @@ export interface components {
             note?: components["schemas"]["ReviewNote"] | null;
             /** Price Id */
             price_id?: string | null;
+            /** Profile */
+            profile?: ("auto" | "quick" | "standard" | "deep") | null;
             /** Restore Version */
             restore_version?: number | null;
             /**
@@ -17555,6 +17615,7 @@ export interface components {
              * @enum {string}
              */
             action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
+            agent?: components["schemas"]["AgentReceipt"] | null;
             /** Changes */
             changes: {
                 [key: string]: string;
@@ -18615,11 +18676,14 @@ export interface components {
             mode: "ask" | "suggest";
             /** Pending */
             pending?: components["schemas"]["StrategyEdit"][];
+            /** Profile */
+            profile?: ("auto" | "quick" | "standard" | "deep") | null;
             /** Question */
             question: string;
         };
         /** StrategyResponse */
         StrategyResponse: {
+            agent?: components["schemas"]["AgentReceipt"] | null;
             /** Base Version */
             base_version: number;
             /** Draft Version */
@@ -18690,6 +18754,11 @@ export interface components {
             /** Strategic Cash Weight */
             strategic_cash_weight: string;
         };
+        /**
+         * Task
+         * @enum {string}
+         */
+        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge";
         /** TemporalAlignedValueRead */
         TemporalAlignedValueRead: {
             /** Analyst Count */

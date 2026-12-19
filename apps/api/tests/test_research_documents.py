@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from io import BytesIO
 from unittest.mock import patch
 
 import pytest
@@ -22,6 +23,12 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
     settings = settings.model_copy(
         update={
             "earnings_agent_model": "test",
+            "model_light": "small",
+            "model_medium": "middle",
+            "model_hard": "large",
+            "reason_light": "low",
+            "reason_medium": "medium",
+            "reason_hard": "high",
             "earnings_agent_api_key": SecretStr("test"),
             "model_proposal_reviewer_id": "reviewer",
             "model_proposal_reviewer_token": SecretStr("test"),
@@ -103,6 +110,39 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
             assert res.json()["base_id"] == prior and res.json()["company_id"] == str(company)
             assert client.post(discuss, json={**question, "mode": "ask"}).status_code == 503
             assert client.post(discuss, json={**question, "limit": 14}).status_code == 503
+        comparison = {
+            **question,
+            "compare_models": True,
+            "section": "Investment paper",
+            "markdown": "# Issuer\n\nReview sales.",
+            "question": "Rewrite the entire paper",
+        }
+        content = json.dumps(
+            dict(reply="Review sales", edits=[dict(section=0, after="New evidence.")])
+        )
+        envelope = {
+            "model": "fixture",
+            "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+        }
+        with patch("portfolio_api.agent_router.build_opener") as provider:
+            provider.return_value.open.side_effect = lambda *a, **kw: BytesIO(
+                json.dumps(envelope).encode()
+            )
+            assert client.post(discuss, json=comparison, headers=headers).status_code == 401
+            assert client.post(discuss, json={**comparison, "base_version": 2}).status_code == 409
+            provider.assert_not_called()
+            res = client.post(discuss, json=comparison)
+            assert res.status_code == 200, res.text
+            assert not res.json()["edits"] and res.json()["agent"] is None
+            variants = res.json()["comparisons"]
+            assert len(variants) == 3
+            assert all(
+                v["agent"]["reasoning"] == "medium" and v["agent"]["comparison"] for v in variants
+            )
+            calls = [json.loads(c.args[0].data) for c in provider.return_value.open.call_args_list]
+            assert {c["model"] for c in calls} == {"small", "middle", "large"}
+            assert all(c["messages"] == calls[0]["messages"] for c in calls)
+            assert str(base) in calls[0]["messages"][1]["content"]
         assert client.post(edit, json={**body, "author_id": "agent"}).status_code == 422
         assert client.post(edit, json={**body, "claims": {}}).status_code == 409
         assert client.post(edit, json={**body, "uncertainty": None}).status_code == 422
@@ -242,7 +282,7 @@ def test_full_paper_suggestions_use_server_anchors_and_keep_review_controls() ->
     with patch("portfolio_api.earnings_release_agent.complete") as call:
         call.return_value = json.dumps(dict(reply="Revised the case.", edits=edits[::-1]))
         answer = agent.write(settings, request_body)
-        assert call.call_args.kwargs["timeout"] == 140
+        assert call.call_args.args[3].task == "paper"
         assert len(call.call_args.args[2]["sections"]) == 10
         assert len(answer.edits) == 8
         revised = text

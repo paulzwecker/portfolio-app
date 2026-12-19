@@ -1,5 +1,10 @@
 "use client";
 import {
+  AgentDetails,
+  AgentSelector,
+  type Profile,
+} from "@/components/editor/agent-controls";
+import {
   ResearchEditor,
   type Section,
 } from "@/components/editor/research-editor";
@@ -190,6 +195,7 @@ function WorkspaceEditor({
   const [focus, setFocus] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ key: string; value: string }>();
   const [message, setMessage] = useState("");
+  const [profile, setProfile] = useState<Profile>("auto");
 
   const [note, setNote] = useState<Note>();
   const [error, setError] = useState("");
@@ -286,6 +292,7 @@ function WorkspaceEditor({
           action,
           message: "",
           ...((action === "ask" || action === "suggest") && {
+            ...(profile === "auto" ? {} : { profile }),
             view: { driver: driver as View["driver"], scenario },
           }),
           ...args,
@@ -667,6 +674,13 @@ function WorkspaceEditor({
                       </button>
                     )}
                   </div>
+                )}
+                {data.agent_available && (
+                  <AgentSelector
+                    value={profile}
+                    onChange={setProfile}
+                    disabled={locked || editing}
+                  />
                 )}
                 <textarea
                   ref={question}
@@ -1315,6 +1329,7 @@ function TurnList({
                     : "Investor"}{" "}
                   ·{" "}
                 </strong>
+                <AgentDetails agent={t.agent} />
                 <MarkdownDocument value={t.note.reasoning} />
               </div>
               {fields.slice(1).map((k) => (

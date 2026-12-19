@@ -6,12 +6,13 @@ from typing import Annotated, Literal
 from urllib.error import URLError
 from uuid import UUID
 
-from pydantic import Field, ValidationError
+from pydantic import Field, PrivateAttr, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from portfolio_api import earnings_release_agent as agent
 from portfolio_api import mandates
+from portfolio_api.agent_router import AgentReceipt, Call, Profile, classify
 from portfolio_api.domain import models as m
 from portfolio_api.domain import queries
 from portfolio_api.domain import schemas as s
@@ -59,12 +60,14 @@ class ReviewView(s.Contract):
 
 
 class ReviewAnswer(ReviewNote):
+    _receipt: AgentReceipt | None = PrivateAttr(default=None)
     view: ReviewView | None = None
     quote: str = Field(min_length=8, max_length=1500)
     changes: dict[Cell, s.ModelNumber] = Field(max_length=15)
 
 
 class ReviewCommand(s.Contract):
+    profile: Profile | None = None
     mandate_version: int | None = Field(default=None, ge=1, strict=True)
     strategy_reason: str | None = Field(default=None, min_length=1, max_length=500)
     brief_id: UUID | None = None
@@ -81,6 +84,7 @@ class ReviewCommand(s.Contract):
 
 
 class ReviewTurn(s.Contract):
+    agent: AgentReceipt | None = None
     mandate_version: int | None = None
     strategy_reason: str | None = None
     view: ReviewView | None = None
@@ -233,7 +237,12 @@ def discuss(
         question=cmd.message,
     )
     try:
-        answer = ReviewAnswer.model_validate_json(agent.complete(settings, system, context))
+        call = Call(
+            classify(cmd.message, suggest=cmd.action == "suggest", review=True),
+            cmd.profile or "auto",
+        )
+        answer = ReviewAnswer.model_validate_json(agent.complete(settings, system, context, call))
+        answer._receipt = call.receipt
     except (ValueError, TypeError, KeyError, IndexError, TimeoutError, URLError) as exc:
         raise DomainError("Agent unavailable or invalid response. Draft unchanged.", 503) from exc
     if answer.quote not in (row.passage or "") or not answer.changes.keys() <= set(
@@ -443,6 +452,7 @@ def workspace(
         current = accepted | old
         changes = {k: v for k, v in (accepted | draft).items() if v != current[k]}
         turn = ReviewTurn(
+            agent=answer._receipt if answer else None,
             mandate_version=mandate_version,
             strategy_reason=cmd.strategy_reason,
             version=version + 1,
@@ -512,5 +522,5 @@ def workspace(
         impact=impact,
         history=history,
         blocked=blocked,
-        agent_available=bool(settings.earnings_agent_model and settings.earnings_agent_api_key),
+        agent_available=settings.research_configured,
     )

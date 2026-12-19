@@ -1742,12 +1742,13 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        researchDiscussion.test(joined)
+        researchDiscussion.test(joined) ||
+          discussionPath.test(joined) ||
+          (workspacePath.test(joined) && request.method === "POST")
           ? 160000
           : paperData.test(joined)
             ? 25000
-            : discussionPath.test(joined) ||
-                documentRoute(joined) ||
+            : documentRoute(joined) ||
                 workspacePath.test(joined) ||
                 releaseCheck.test(joined) ||
                 (investorAgentPath.test(joined) && request.method === "POST")

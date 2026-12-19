@@ -92,7 +92,9 @@ def test_trigger_through_review_and_replay(
     analyst = Mock(side_effect=lambda *args, **kwargs: BytesIO(json.dumps(completion).encode()))
     monkeypatch.setattr(edgar, "fetch", Mock(return_value=index))
     monkeypatch.setattr(worker, "_fetch_issuer_html", Mock(return_value=raw))
-    monkeypatch.setattr(worker, "build_opener", Mock(return_value=Mock(open=analyst)))
+    monkeypatch.setattr(
+        "portfolio_api.agent_router.build_opener", Mock(return_value=Mock(open=analyst))
+    )
 
     def read_context(*args: object) -> dict[str, object]:
         with Session(postgres_engine) as db:
