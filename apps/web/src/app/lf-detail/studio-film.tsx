@@ -86,9 +86,9 @@ export function useTour() {
       // Seeking can drop readyState to HAVE_METADATA even though the last
       // image is still displayed. Keep it visible during continuous scrolling.
       if (video.readyState >= 2) hasImage = true;
-      layer.style.opacity = String(
-        hasImage && !video.error ? clamp((edge - 0.1) / 0.2) : 0,
-      );
+      // Finish the dissolve in CSS even when a wheel or finger stops halfway
+      // between the photograph and the animated model.
+      layer.style.opacity = hasImage && !video.error && edge > 0.16 ? "1" : "0";
       seek();
     }
     function seek() {

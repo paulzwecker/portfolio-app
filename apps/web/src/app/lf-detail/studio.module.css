@@ -308,6 +308,7 @@
 .motion {
   display: none;
   opacity: 0;
+  transition: opacity 160ms ease-in-out;
   position: absolute;
   pointer-events: none;
   inset: 0;

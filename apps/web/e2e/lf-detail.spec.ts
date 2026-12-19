@@ -108,6 +108,11 @@ test("the 3D take scrubs in both directions and stays out of the service stops",
   const opacity = () =>
     clip.evaluate((v) => getComputedStyle(v.parentElement!).opacity);
 
+  // Pausing just after a photograph should leave one distinct car, even
+  // if the motion stops before reaching the middle of the transition.
+  await move("start", 0.15);
+  await expect.poll(opacity).toBe("1");
+
   // A continuous gesture must show the previously decoded frame while its
   // successor loads. Stopping at each sample would conceal decoder flicker.
   const visible = await clip.evaluate(async (video) => {
