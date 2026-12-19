@@ -27,7 +27,8 @@ export function useResearch<T>(
           error: "Loading took longer than expected. Please retry.",
         });
       },
-      path.endsWith("/decisions") ||
+      path.includes("/paper-data/") ||
+        path.endsWith("/decisions") ||
         path.includes("/assumption-") ||
         path.includes("/earnings-calendar/") ||
         /\/(?:gain-history|risk|allocation)$/.test(path.split("?")[0])

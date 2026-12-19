@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ArrowUp,
+  LoaderCircle,
   History,
   MessagesSquare,
   RotateCcw,
@@ -153,7 +154,14 @@ export function DocumentCollaboration({
   const paper = research?.section === "Investment paper";
   const [collapsed, collapse] = useState(false);
   const [split, setSplit] = useState(paper ? 26 : 35);
-  const [mode, setMode] = useState<"ask" | "suggest">("ask");
+  const [mode, setMode] = useState<"ask" | "suggest">(
+    paper ? "suggest" : "ask",
+  );
+  const [outgoing, setOutgoing] = useState<{
+    question: string;
+    mode: "ask" | "suggest";
+    translate: boolean;
+  }>();
   const [message, setMessage] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
@@ -238,16 +246,21 @@ export function DocumentCollaboration({
     !stale &&
     draft.markdown.length <= maxStrategyLength;
   const canSend = canRequest && !!message.trim();
-  async function send(translate = false) {
-    if (!canRequest || (!translate && !message.trim())) return;
+  async function send(translate = false, retry?: typeof outgoing) {
+    if (
+      !canRequest ||
+      controller.current ||
+      (!translate && !message.trim() && !retry)
+    )
+      return;
     const saved = checkpoint(draft);
     const number = saved.versions!.at(-1)!.number;
     setDraft(saved);
     const question = translate
       ? "Translate the entire active text into clear English. Preserve the Markdown, all numbers, meaning and qualifications. Suggest only changes needed for translation."
-      : message.trim();
+      : (retry?.question ?? message.trim());
     const common = {
-      mode: translate ? ("suggest" as const) : mode,
+      mode: retry?.mode ?? (translate ? ("suggest" as const) : mode),
       question,
       base_version: draft.base,
       draft_version: number,
@@ -276,6 +289,8 @@ export function DocumentCollaboration({
     const request = new AbortController();
     controller.current = request;
     setError("");
+    setOutgoing({ question, mode: common.mode, translate });
+    if (!translate && !retry) setMessage("");
     setWaiting(true);
     try {
       const response = await fetch(
@@ -297,9 +312,18 @@ export function DocumentCollaboration({
         );
         return;
       }
-      if (response.status === 503) {
+      if (response.status === 504) {
         setError(
-          "The agent could not respond. Keep editing or try again later.",
+          "The agent timed out. Your draft is unchanged. Retry or request one chapter at a time.",
+        );
+        return;
+      }
+      if (response.status === 503) {
+        const failure = await response.json().catch(() => null);
+        setError(
+          failure?.detail === "Invalid suggestion"
+            ? "The suggested changes could not be verified. Your draft is unchanged. Try a more focused request."
+            : "The agent could not respond. Keep editing or try again later.",
         );
         return;
       }
@@ -340,11 +364,12 @@ export function DocumentCollaboration({
             }
           : d,
       );
-      if (!translate) setMessage("");
+      setOutgoing(undefined);
     } catch {
       if (!request.signal.aborted)
         setError("No verified reply. Your draft is unchanged. Try again.");
     } finally {
+      if (controller.current === request) controller.current = null;
       if (!request.signal.aborted) setWaiting(false);
     }
   }
@@ -424,7 +449,7 @@ export function DocumentCollaboration({
               ref={thread}
               className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [overflow-wrap:anywhere]"
             >
-              {!turns.length && (
+              {!turns.length && !outgoing && (
                 <div className="space-y-3">
                   <Sparkles className="text-primary" size={20} />
                   <h3 className="text-base font-semibold">
@@ -474,7 +499,7 @@ export function DocumentCollaboration({
                   key={i}
                   className="space-y-2 whitespace-pre-wrap leading-6"
                 >
-                  <p className="ml-4 rounded-lg bg-muted p-3">{t.question}</p>
+                  <UserMessage text={t.question} />
                   <p className="text-xs font-medium text-primary">
                     Agent · D{t.version}
                   </p>
@@ -515,11 +540,42 @@ export function DocumentCollaboration({
                   )}
                 </div>
               )}
-              {waiting && <p role="status">Reviewing your draft…</p>}
+              {outgoing && (
+                <UserMessage
+                  text={
+                    outgoing.translate
+                      ? "Translate to English"
+                      : outgoing.question
+                  }
+                />
+              )}
+              {waiting && (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 text-muted-foreground"
+                >
+                  <LoaderCircle
+                    size={16}
+                    className="motion-safe:animate-spin"
+                  />
+                  Reviewing your draft…
+                </p>
+              )}
               {error && (
                 <p role="alert" className="text-destructive">
                   {error}
                 </p>
+              )}
+              {error && outgoing && !waiting && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 text-primary"
+                  disabled={!canRequest}
+                  onClick={() => void send(outgoing.translate, outgoing)}
+                >
+                  <RotateCcw size={14} />
+                  Retry
+                </button>
               )}
               {draft.outdated && (
                 <p className="text-muted-foreground">
@@ -600,10 +656,16 @@ export function DocumentCollaboration({
                     }
                     value={message}
                     maxLength={2000}
-                    disabled={waiting}
                     onChange={(e) => setMessage(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing &&
+                        (e.ctrlKey ||
+                          e.metaKey ||
+                          window.matchMedia("(pointer:fine)").matches)
+                      ) {
                         e.preventDefault();
                         void send();
                       }
@@ -669,6 +731,17 @@ export function DocumentCollaboration({
         </div>
         <div key={epoch}>{children}</div>
       </div>
+    </div>
+  );
+}
+
+function UserMessage({ text }: { text: string }) {
+  return (
+    <div
+      className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-sm border border-primary/15 bg-primary/10 px-4 py-2.5 leading-6 [overflow-wrap:anywhere]"
+      aria-label="You"
+    >
+      {text}
     </div>
   );
 }

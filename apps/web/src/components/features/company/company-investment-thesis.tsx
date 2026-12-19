@@ -9,7 +9,7 @@ import {
   MarkdownInline,
 } from "@/components/editor/markdown-document";
 import { DocumentChanges } from "@/components/editor/document-changes";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowRight, ChevronRight, FileQuestion, History } from "lucide-react";
 import { DetailDrawer } from "@/components/app/detail-drawer";
 import { EmptyState, PendingOrError } from "@/components/app/empty-state";
@@ -414,8 +414,19 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                   null,
                 );
                 return (
-                  <li key={claim.id}>
+                  <li key={claim.id} className="space-y-2 py-4">
+                    <h4 className="font-semibold">
+                      {thesisClaimTypeLabel(claim.claim_type)}
+                    </h4>
+                    <MarkdownDocument value={claim.statement} />
+                    {claim.uncertainty && (
+                      <div className="border-l-2 border-warning/40 pl-3">
+                        <strong className="text-sm">Uncertainty</strong>
+                        <MarkdownDocument value={claim.uncertainty} />
+                      </div>
+                    )}
                     <button
+                      aria-label={"Inspect evidence · " + claim.statement}
                       type="button"
                       aria-haspopup="dialog"
                       onClick={() => setSelected(claim)}
@@ -423,18 +434,9 @@ function ClaimExplorer({ claims }: { claims: InvestmentThesisClaim[] }) {
                     >
                       <span className="min-w-0 flex-1 space-y-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          {thesisClaimTypeLabel(claim.claim_type)}
+                          Inspect evidence
                           <StatusIndicator status={claim.status} />
                         </span>
-                        <span className="block break-words text-sm font-medium leading-5">
-                          <MarkdownInline value={claim.statement} />
-                        </span>
-                        {group === risks && claim.uncertainty && (
-                          <span className="block break-words text-xs leading-5 text-muted-foreground">
-                            <strong>Uncertainty</strong> ·{" "}
-                            <MarkdownInline value={claim.uncertainty} />
-                          </span>
-                        )}
                         <span className="block text-xs text-muted-foreground">
                           {claimSummary(claim)}
                           {published && (
@@ -762,6 +764,89 @@ function ResearchFollowUp({
   );
 }
 
+function PaperReader({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [items, setItems] = useState<
+    { target: HTMLElement; text: string; depth: number }[]
+  >([]);
+  const [active, select] = useState(0);
+  useEffect(() => {
+    const root = ref.current!;
+    const rows = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        "summary[data-chapter],h1,h2,h3,h4,h5,h6",
+      ),
+    ).map((target) => ({
+      target,
+      text: target.textContent ?? "",
+      depth: Number(target.dataset.chapter ?? target.tagName.slice(1)),
+    }));
+    setItems(rows);
+    let frame = 0;
+    function update() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const index = rows.findLastIndex(
+          ({ target }) =>
+            target.getClientRects().length &&
+            target.getBoundingClientRect().top <=
+              Math.max(180, window.innerHeight * 0.26),
+        );
+        select(Math.max(index, 0));
+      });
+    }
+    update();
+    window.addEventListener("scroll", update, true);
+    root.addEventListener("toggle", update, true);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      root.removeEventListener("toggle", update, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [children]);
+  function jump(target: HTMLElement) {
+    let node = target.closest("details");
+    while (node) {
+      node.open = true;
+      node = node.parentElement?.closest("details") ?? null;
+    }
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
+  return (
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(11rem,1fr)_minmax(0,74ch)_minmax(0,0.5fr)]">
+      <nav
+        aria-label="Paper contents"
+        className="min-w-0 text-sm lg:sticky lg:top-32 lg:max-h-[calc(100dvh-10rem)] lg:overflow-auto"
+      >
+        <strong className="mb-2 block text-xs uppercase tracking-widest text-muted-foreground">
+          Contents
+        </strong>
+        <div className="flex gap-1 overflow-x-auto lg:block">
+          {items.map(({ text, target, depth }, i) => (
+            <button
+              type="button"
+              key={i}
+              aria-current={active === i ? "location" : undefined}
+              className="block shrink-0 rounded-md py-2 pr-2 text-left text-muted-foreground hover:bg-muted aria-current:bg-primary/10 aria-current:text-primary lg:w-full lg:[overflow-wrap:anywhere]"
+              style={{ paddingLeft: 10 + Math.max(depth - 2, 0) * 12 }}
+              onClick={() => jump(target)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <div
+        ref={ref}
+        className="min-w-0 [&_:is(summary,h1,h2,h3,h4,h5,h6)]:scroll-mt-40"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 function PaperContents({ value }: { value: string }) {
   const rows = headings(value);
   function section(start: number, end: number, level: number) {
@@ -775,7 +860,10 @@ function PaperContents({ value }: { value: string }) {
         <MarkdownDocument value={value.slice(start, nodes[0]?.start ?? end)} />
         {nodes.map((h, i) => (
           <details key={h.start} open className="mt-5">
-            <summary className="mb-3 cursor-pointer text-lg font-semibold">
+            <summary
+              data-chapter={h.level}
+              className="mb-3 cursor-pointer text-lg font-semibold"
+            >
               {h.name}
             </summary>
             {section(h.end, nodes[i + 1]?.start ?? end, h.level)}
@@ -893,7 +981,7 @@ function ThesisStream({
             revision={revision}
           />
         ) : (
-          <>
+          <PaperReader>
             <PaperContents
               value={[
                 (revision.thesis_statement?.startsWith("# ")
@@ -909,7 +997,7 @@ function ThesisStream({
             <div className="mx-auto max-w-[74ch] text-base">
               <ClaimExplorer key={revision.id} claims={revision.claims} />
             </div>
-          </>
+          </PaperReader>
         )}
       </article>
       <DetailDrawer

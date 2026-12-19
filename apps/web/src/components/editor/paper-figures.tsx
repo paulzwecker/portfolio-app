@@ -1,7 +1,24 @@
 "use client";
 import { createContext, useContext, useState, useRef, useEffect } from "react";
 import { useResearch } from "@/hooks/use-research";
-import { parseFigure, figureCode, type Figure, type PaperData } from "./paper";
+import {
+  parseFigure,
+  figureCode,
+  frequency,
+  inRange,
+  chartKinds,
+  type ChartKind,
+  type Figure,
+  type PaperData,
+} from "./paper";
+import {
+  X,
+  Search,
+  Check,
+  ChartNoAxesCombined,
+  ChartArea,
+  ChartColumn,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 export const PaperContext = createContext<PaperData | undefined>(undefined);
 export function isPaperData(value: unknown): value is PaperData {
@@ -70,41 +87,47 @@ const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 2,
 });
-const colors = ["var(--primary)", "var(--warning)"];
+
+type Series = PaperData["series"][number];
+const colors = [
+  "var(--primary)",
+  "#e49b45",
+  "#8285ee",
+  "#d46496",
+  "#49a2d9",
+  "#88af42",
+  "#cf6661",
+  "#9e78ca",
+  "#739db5",
+  "#c6a431",
+];
+const names = {
+  actual: "Reported",
+  estimate: "Estimates",
+  guidance: "Guidance",
+  model: "Modeled",
+};
+type Source = keyof typeof names;
+function source(key: string): Source {
+  const label = key.split(":")[0];
+  return label === "estimate" || label === "guidance" || label === "model"
+    ? label
+    : "actual";
+}
+function label(s: Series) {
+  const kind = source(s.key);
+  return kind === "actual" ? s.label : names[kind] + " · " + s.label;
+}
 export function PaperFigure({ raw }: { raw: string }) {
   const data = useContext(PaperContext),
     f = parseFigure(raw);
   const [open, setOpen] = useState(false);
+  const [cursor, point] = useState<string>();
   if (!f)
     return (
       <span role="alert">
-        Invalid component. Edit the Markdown configuration.
+        Unsupported component. Edit the Markdown configuration.
       </span>
-    );
-  if (f.kind === "flow")
-    return (
-      <figure className="my-5 rounded-xl border p-4 text-center text-sm">
-        <figcaption className="mb-3 font-semibold">{f.title}</figcaption>
-        {f.steps.slice(0, 2).map((s, i) => (
-          <div key={i}>
-            <div className="mx-auto max-w-sm rounded-lg border bg-muted p-3">
-              {s}
-            </div>
-            ↓
-          </div>
-        ))}
-        <div className="grid grid-cols-2 gap-3">
-          {f.steps.slice(2).map((s, i) => (
-            <div key={i} className="rounded-lg border p-3">
-              <strong className={i ? "text-warning" : "text-primary"}>
-                {i ? "No" : "Yes"}
-              </strong>
-              <br />
-              {s}
-            </div>
-          ))}
-        </div>
-      </figure>
     );
   const series = f.keys.flatMap(
     (key) => data?.series.filter((s) => s.key === key) ?? [],
@@ -120,28 +143,56 @@ export function PaperFigure({ raw }: { raw: string }) {
       </p>
     );
   const days = [...new Set(series.flatMap((s) => s.points.map((p) => p.day)))]
+    .filter((day) => inRange(day, f))
     .sort()
     .slice(-(f.limit ?? 1300));
-  const visible = series.map((s) => s.points.filter((p) => p.day >= days[0]));
+  if (!days.length)
+    return (
+      <p className="my-4 text-muted-foreground">
+        No observations in this range.
+      </p>
+    );
+  const visible = series.map((s) =>
+    s.points.filter((p) => p.day >= days[0] && p.day <= days.at(-1)!),
+  );
   const values = visible.flat().map((p) => +p.value);
-  const lo = Math.min(...values, f.bars ? 0 : Infinity),
-    hi = Math.max(...values, f.bars ? 0 : -Infinity);
+  const type = f.type ?? (f.bars ? "bar" : "line");
+  const lo = Math.min(...values, type === "line" ? Infinity : 0),
+    hi = Math.max(...values, type === "line" ? -Infinity : 0);
   const t = (d: string) => Date.parse(d),
     span = t(days.at(-1)!) - t(days[0]);
   const x = (day: string) =>
-    span ? 88 + (480 * (t(day) - t(days[0]))) / span : 328;
+    span ? 92 + (468 * (t(day) - t(days[0]))) / span : 326;
   const y = (v: number) =>
-    hi === lo ? 102 : 182 - (156 * (v - lo)) / (hi - lo);
-  const width = Math.min(22, 340 / days.length / series.length);
+    hi === lo ? 115 : 195 - (164 * (v - lo)) / (hi - lo);
+  const width = Math.min(24, 350 / days.length / series.length);
+  const active = cursor && days.includes(cursor) ? cursor : null;
+  const ticks = Array.from(
+    new Set([
+      lo,
+      lo + (hi - lo) * 0.25,
+      (lo + hi) / 2,
+      hi - (hi - lo) * 0.25,
+      hi,
+    ]),
+  );
+  const dates =
+    days.length > 4
+      ? [days[0], days[Math.floor(days.length / 2)], days.at(-1)!]
+      : [...new Set([days[0], days.at(-1)!])];
   return (
-    <figure className="my-6 rounded-xl border bg-card/60 p-3 text-xs sm:p-5">
+    <figure className="my-4 min-w-0 rounded-xl border bg-card/60 p-3 text-xs [overflow-wrap:anywhere] sm:p-4">
       <figcaption className="mb-2 text-base font-semibold">
-        {f.title}
+        {f.title}{" "}
+        <span className="ml-1 text-xs font-normal text-muted-foreground">
+          {series[0].unit}
+        </span>
       </figcaption>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
         {series.map((s, i) => (
-          <span key={s.key} style={{ color: colors[i] }}>
-            ● {s.label} · {s.unit}
+          <span key={s.key}>
+            <span style={{ color: colors[i] }}>● </span>
+            {label(s)}
             {!visible[i].length ? " · No points in range" : ""}
           </span>
         ))}
@@ -149,10 +200,20 @@ export function PaperFigure({ raw }: { raw: string }) {
       <svg
         role="img"
         aria-label={f.title}
-        viewBox="0 0 620 228"
+        viewBox="0 0 620 236"
         className="w-full text-[15px]"
+        onPointerLeave={() => point(undefined)}
+        onPointerMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const cx = ((e.clientX - rect.left) * 620) / rect.width;
+          point(
+            days.reduce((p, d) =>
+              Math.abs(x(p) - cx) < Math.abs(x(d) - cx) ? p : d,
+            ),
+          );
+        }}
       >
-        {Array.from(new Set([lo, (lo + hi) / 2, hi])).map((v) => (
+        {ticks.map((v) => (
           <g key={v}>
             <path
               d={"M72 " + y(v) + "H596"}
@@ -165,16 +226,41 @@ export function PaperFigure({ raw }: { raw: string }) {
           </g>
         ))}
         {visible.map((points, i) => {
-          const dots = series[i].key.startsWith("fair:");
+          const dots = series[i].key.startsWith("fair:"),
+            kind = source(series[i].key);
+          const path = points
+            .map((p) => x(p.day) + "," + y(+p.value))
+            .join(" ");
           return (
             <g key={i} fill={colors[i]}>
-              {!dots && !f.bars && (
+              {!dots && type === "area" && points.length > 1 && (
+                <polygon
+                  points={
+                    x(points[0].day) +
+                    "," +
+                    y(0) +
+                    " " +
+                    path +
+                    " " +
+                    x(points.at(-1)!.day) +
+                    "," +
+                    y(0)
+                  }
+                  opacity=".14"
+                />
+              )}
+              {!dots && type !== "bar" && (
                 <polyline
-                  points={points
-                    .map((p) => x(p.day) + "," + y(+p.value))
-                    .join(" ")}
+                  points={path}
                   fill="none"
                   stroke={colors[i]}
+                  strokeDasharray={
+                    kind === "actual"
+                      ? undefined
+                      : kind === "model"
+                        ? "7 4"
+                        : "3 4"
+                  }
                   strokeWidth="2.5"
                 />
               )}
@@ -184,7 +270,7 @@ export function PaperFigure({ raw }: { raw: string }) {
                     {p.day + " · " + p.value + " " + series[i].unit}
                   </title>
                 );
-                return f.bars && !dots ? (
+                return type === "bar" && !dots ? (
                   <rect
                     key={j}
                     x={x(p.day) + width * (i - series.length / 2)}
@@ -199,7 +285,13 @@ export function PaperFigure({ raw }: { raw: string }) {
                     key={j}
                     cx={x(p.day)}
                     cy={y(+p.value)}
-                    r={dots ? 6 : points.length > 40 ? 1.4 : 3.5}
+                    r={
+                      dots || p.day === active
+                        ? 6
+                        : points.length > 40
+                          ? 1.4
+                          : 3.5
+                    }
                   >
                     {caption}
                   </circle>
@@ -208,28 +300,55 @@ export function PaperFigure({ raw }: { raw: string }) {
             </g>
           );
         })}
-        {[...new Set([days[0], days.at(-1)!])].map((day, i) => (
+        {active && (
+          <path
+            d={"M" + x(active) + " 24V200"}
+            stroke="currentColor"
+            strokeDasharray="3 4"
+            opacity=".45"
+          />
+        )}
+        {dates.map((day, i) => (
           <text
             key={day}
-            x={i ? 594 : 72}
-            y="216"
-            textAnchor={i ? "end" : "start"}
+            x={i === 0 ? 78 : i === dates.length - 1 ? 590 : 324}
+            y="222"
+            textAnchor={
+              i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle"
+            }
             fill="currentColor"
           >
             {day}
           </text>
         ))}
       </svg>
+      {active && (
+        <div className="mb-2 rounded-lg bg-muted p-2 tabular-nums">
+          {active}
+          {visible.map((ps, i) =>
+            ps
+              .filter((p) => p.day === active)
+              .map((p, j) => (
+                <div key={j}>
+                  {label(series[i])} ·{" "}
+                  {Number(p.value).toLocaleString("en-US", {
+                    maximumSignificantDigits: 10,
+                  })}
+                </div>
+              )),
+          )}
+        </div>
+      )}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer text-muted-foreground">
-          {data.ticker} · {data.revision_id ? "Archive" : "Data through"}{" "}
+          {data.ticker} · {data.revision_id ? "Archive" : "Known on"}{" "}
           {data.known_at.slice(0, 10)} · Values & sources
         </summary>
         {open && (
           <div className="max-h-56 overflow-auto">
             {visible.map((ps, i) => (
               <div key={i}>
-                <strong>{series[i].label}</strong>
+                <strong>{label(series[i])}</strong>
                 {ps.toReversed().map((p, j) => (
                   <div key={j} className="border-t py-1">
                     {p.day} · {p.value} {series[i].unit} · {p.source}
@@ -242,6 +361,24 @@ export function PaperFigure({ raw }: { raw: string }) {
       </details>
     </figure>
   );
+}
+
+type Tab = "Financials" | "Business units" | "Price & value";
+const tabs: Tab[] = ["Financials", "Business units", "Price & value"];
+const sources = Object.keys(names) as Source[];
+const icons = { line: ChartNoAxesCombined, bar: ChartColumn, area: ChartArea };
+const style =
+  "flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted aria-pressed:bg-primary/15 aria-pressed:text-primary disabled:opacity-45";
+function initialKeys(rows: Series[], group: string) {
+  if (group === "price")
+    return rows
+      .filter((s) => s.key.startsWith("price:") || s.key.startsWith("fair:"))
+      .slice(0, 2)
+      .map((s) => s.key);
+  const row =
+    rows.find((s) => s.key.startsWith(group + ":REVENUE:")) ??
+    rows.find((s) => frequency(s.key) === group);
+  return row ? [row.key] : [];
 }
 export function FigurePicker({
   insert,
@@ -260,163 +397,313 @@ export function FigurePicker({
   }, []);
   const data = useContext(PaperContext);
   const all = data?.series ?? [];
-  const chart = initial?.kind === "chart" ? initial : null;
-  const [kind, pick] = useState(
-    initial?.kind === "flow"
-      ? "flow"
-      : (chart?.keys[0].split(":")[0] ?? "annual"),
+  const first = initial ? frequency(initial.keys[0]) : "annual";
+  const [group, pick] = useState(first),
+    [keys, choose] = useState(initial?.keys ?? initialKeys(all, first));
+  const [kind, panel] = useState<Source>(
+    initial ? source(initial.keys[0]) : "actual",
   );
-  const [key, choose] = useState(chart?.keys[0] ?? ""),
-    [other, compare] = useState(chart?.keys[1] ?? "");
   const [title, rename] = useState(initial?.title ?? ""),
-    [bars, toggle] = useState(!!chart?.bars),
-    [limit, range] = useState(chart?.limit ?? 1300);
-  const [steps, edit] = useState(
-    initial?.kind === "flow" ? initial.steps : ["", "", "", ""],
-  );
-  const options = all.filter((s) => s.key.startsWith(kind + ":"));
-  const first = options.find((s) => s.key === key) ?? options[0];
-  const alternatives = all.filter(
+    [type, chart] = useState<ChartKind>(
+      initial?.type ?? (initial?.bars ? "bar" : "line"),
+    );
+  const [query, filter] = useState("");
+  const [from, start] = useState(initial?.from ?? ""),
+    [to, end] = useState(initial?.to ?? "");
+  const [limit, cap] = useState(initial?.limit);
+  const tab: Tab =
+    group === "price" ? tabs[2] : group === "segment" ? tabs[1] : tabs[0];
+  const selected = keys.flatMap((key) => all.filter((s) => s.key === key));
+  const unit = selected[0]?.unit;
+  const options = all.filter((s) => frequency(s.key) === group);
+  const shown = options.filter(
     (s) =>
-      s.key !== first?.key &&
-      s.unit === first?.unit &&
-      s.key.startsWith((kind === "price" ? "fair" : kind) + ":"),
+      source(s.key) === kind &&
+      (s.label + " " + s.unit)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   );
-  const second =
-    alternatives.find((s) => s.key === other) ??
-    (!other && kind === "price" ? alternatives[0] : undefined);
   const heading =
     title.trim() ||
-    (kind === "flow"
-      ? "Decision path"
-      : second
-        ? first.label + " vs. " + second.label
-        : (first?.label ?? ""));
-  const raw = figureCode(
-    kind === "flow"
-      ? { kind, title: heading, steps }
-      : {
-          kind: "chart",
-          title: heading,
-          keys: [first?.key, second?.key].filter((k) => k !== undefined),
-          bars,
-          limit,
-        },
-  );
+    selected
+      .map((s) => s.label.split(" · ")[0])
+      .filter((s, i, rows) => rows.indexOf(s) === i)
+      .join(" & ")
+      .slice(0, 160);
+  const f: Figure = {
+    kind: "chart",
+    keys,
+    type,
+    from: from || undefined,
+    to: to || undefined,
+    title: heading,
+    limit,
+  };
+  const raw = figureCode(f);
+  const warning =
+    from && to && from > to
+      ? "Choose an end date on or after the start date."
+      : !keys.length
+        ? "Choose at least one series."
+        : keys.length !== selected.length
+          ? "Remove unavailable series before updating."
+          : selected.some((s) => s.unit !== unit)
+            ? "Choose series with matching units."
+            : selected.some((s) => !s.points.some((p) => inRange(p.day, f)))
+              ? "A selected series has no data in this range. Adjust the dates or remove it."
+              : "";
+  function switchTo(next: string) {
+    if (next === group) return;
+    const defaults = initialKeys(all, next);
+    pick(next);
+    choose(defaults);
+    panel(defaults.length ? source(defaults[0]) : "actual");
+    filter("");
+    rename("");
+    start("");
+    end("");
+    cap(undefined);
+  }
+  function toggle(key: string) {
+    choose(keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]);
+  }
   return (
     <dialog
       ref={ref}
+      aria-label="Chart builder"
       onCancel={close}
-      className="m-auto max-h-[90dvh] w-[94vw] max-w-xl space-y-3 overflow-auto rounded-xl border bg-background p-5 text-sm text-foreground backdrop:bg-black/50 [&_select]:w-full [&_select]:rounded-lg [&_select]:border [&_select]:bg-card [&_select]:p-2 [&_input]:rounded-lg [&_input]:border [&_input]:bg-card [&_input]:p-2"
+      className="m-auto max-h-[94dvh] w-[96vw] max-w-5xl overflow-y-auto rounded-2xl border bg-background text-sm text-foreground shadow-xl backdrop:bg-black/55"
     >
-      <h3 className="text-lg font-semibold">
-        {initial ? "Edit" : "Insert"} component
-      </h3>
-      <select
-        aria-label="Component"
-        value={kind}
-        onChange={(e) => {
-          pick(e.target.value);
-          choose("");
-          compare("");
-          rename("");
-          range(1300);
-          toggle(false);
-        }}
-      >
-        <option value="annual">Annual financials</option>
-        <option value="segment">Operating KPIs & business units</option>
-        <option value="price">Price & fair value</option>
-        <option value="flow">Decision flow</option>
-      </select>
-      <input
-        aria-label="Figure title"
-        className="w-full"
-        maxLength={160}
-        placeholder={heading || "Figure title"}
-        value={title}
-        onChange={(e) => rename(e.target.value)}
-      />
-      {kind === "flow" ? (
-        steps.map((s, i) => (
-          <input
-            key={i}
-            className="w-full"
-            placeholder={
-              ["Observation", "Decision question", "If yes", "If no"][i]
-            }
-            value={s}
-            maxLength={200}
-            onChange={(e) =>
-              edit(steps.map((v, j) => (i === j ? e.target.value : v)))
-            }
-          />
-        ))
-      ) : !first ? (
-        <p>No verified series available for this selection.</p>
-      ) : (
-        <>
-          <select
-            aria-label="Data series"
-            value={first.key}
-            onChange={(e) => {
-              choose(e.target.value);
-              compare("");
+      <header className="flex items-center justify-between border-b px-5 py-3">
+        <h2 className="text-lg font-semibold">
+          {initial ? "Edit chart" : "Insert chart"}
+        </h2>
+        <button type="button" aria-label="Close chart builder" onClick={close}>
+          <X size={19} />
+        </button>
+      </header>
+      <div className="flex gap-1 overflow-x-auto border-b p-2">
+        {tabs.map((t, i) => (
+          <button
+            type="button"
+            className={style}
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              if (tab !== t) switchTo(["annual", "segment", "price"][i]);
             }}
           >
-            {options.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label} · {s.unit}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Compare with"
-            value={second?.key ?? "none"}
-            onChange={(e) => compare(e.target.value)}
-          >
-            <option value="none">No comparison</option>
-            {alternatives.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <label>
-            Last{" "}
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-5 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:p-5">
+        <section className="min-w-0 space-y-3">
+          {tab === tabs[0] && (
+            <>
+              <div className="flex rounded-xl border bg-card p-1">
+                {["annual", "quarterly"].map((c) => (
+                  <button
+                    type="button"
+                    key={c}
+                    className={style + " flex-1 capitalize"}
+                    aria-pressed={group === c}
+                    onClick={() => switchTo(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {sources.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={style + " border"}
+                    aria-pressed={kind === k}
+                    onClick={() => {
+                      panel(k);
+                      filter("");
+                    }}
+                  >
+                    {names[k]}{" "}
+                    <span className="text-xs">
+                      {options.filter((s) => source(s.key) === k).length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <label className="flex items-center gap-2 rounded-lg border bg-card px-3">
+            <Search size={16} />
             <input
-              className="w-24"
-              type="number"
-              min={1}
-              max={1300}
-              value={limit}
-              onChange={(e) => range(+e.target.value)}
-            />{" "}
-            dates
-          </label>{" "}
-          <label>
-            <input
-              type="checkbox"
-              checked={bars}
-              onChange={(e) => toggle(e.target.checked)}
-            />{" "}
-            Bars
+              aria-label="Find a metric"
+              placeholder="Find a metric or source"
+              className="min-w-0 flex-1 bg-transparent py-2.5"
+              value={query}
+              onChange={(e) => filter(e.target.value)}
+            />
           </label>
-        </>
-      )}
-      {parseFigure(raw) && <PaperFigure raw={raw} />}
-      <div className="flex gap-2">
+          <div className="max-h-48 divide-y overflow-auto rounded-xl border md:max-h-72">
+            {shown.map((s) => {
+              const on = keys.includes(s.key),
+                foreign = unit && unit !== s.unit;
+              return (
+                <button
+                  type="button"
+                  key={s.key}
+                  aria-pressed={on}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-muted aria-pressed:bg-primary/5 disabled:opacity-50"
+                  disabled={!on && (!!foreign || keys.length >= 10)}
+                  onClick={() => toggle(s.key)}
+                >
+                  <span className="flex size-4 shrink-0 items-center justify-center rounded border">
+                    {on && <Check size={14} className="text-primary" />}
+                  </span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {s.label}
+                    <span className="block text-xs text-muted-foreground">
+                      {s.unit} · {s.points.length}{" "}
+                      {s.points.length === 1 ? "point" : "points"}
+                      {foreign ? " · Different unit" : ""}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+            {!shown.length && (
+              <p className="p-4 text-muted-foreground">
+                {query
+                  ? "No matching metrics."
+                  : tab === tabs[0]
+                    ? "No " +
+                      group +
+                      " " +
+                      names[kind].toLowerCase() +
+                      " data for this listing."
+                    : "No verified data for this listing."}
+              </p>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Compare up to 10 series in the same unit. Clear your selection to
+            change units.
+          </p>
+        </section>
+        <section className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <strong>Selected series · {keys.length}</strong>
+            <button
+              type="button"
+              className="text-xs text-primary"
+              onClick={() => choose([])}
+            >
+              Clear all
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {keys.map((key, i) => {
+              const row = all.find((s) => s.key === key);
+              const name = row ? label(row) : "Unavailable";
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  aria-label={"Remove " + name}
+                  title={name}
+                  onClick={() => toggle(key)}
+                  className="flex max-w-full items-center gap-1.5 rounded-full border bg-card px-2.5 py-1.5 text-xs"
+                >
+                  <span style={{ color: colors[i] }}>●</span>
+                  <span className="truncate">{name}</span>
+                  <X size={13} className="shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+          <input
+            aria-label="Figure title"
+            className="w-full rounded-lg border bg-card p-2.5"
+            placeholder={heading || "Chart title"}
+            value={title}
+            maxLength={160}
+            onChange={(e) => rename(e.target.value)}
+          />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex rounded-lg border p-0.5">
+              {chartKinds.map((k) => {
+                const Icon = icons[k];
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={style + " capitalize"}
+                    aria-pressed={type === k}
+                    onClick={() => chart(k)}
+                  >
+                    <Icon size={15} />
+                    {k}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="py-2 text-xs text-primary"
+              onClick={() => {
+                start("");
+                end("");
+                cap(undefined);
+              }}
+            >
+              All dates
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["From", "To"] as const).map((name, i) => (
+              <label
+                className="min-w-0 text-xs text-muted-foreground"
+                key={name}
+              >
+                {name}
+                <input
+                  type="date"
+                  className="mt-1 block w-full min-w-0 rounded-lg border bg-card p-2 text-sm text-foreground"
+                  value={i ? to : from}
+                  onChange={(e) => {
+                    (i ? end : start)(e.target.value);
+                    cap(undefined);
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          {limit && (
+            <p className="text-xs">
+              Last {limit} dates · Choose dates to replace this legacy range.
+            </p>
+          )}
+          {warning && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {warning}
+            </p>
+          )}
+          {parseFigure(raw) && <PaperFigure raw={raw} />}
+        </section>
+      </div>
+      <footer className="sticky bottom-0 flex justify-end gap-2 border-t bg-background px-5 py-3">
+        <Button type="button" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
         <Button
           type="button"
-          disabled={!parseFigure(raw)}
+          disabled={!!warning || !parseFigure(raw)}
           onClick={() => insert(raw)}
         >
           {initial ? "Update" : "Insert"}
         </Button>
-        <Button type="button" variant="ghost" onClick={close}>
-          Cancel
-        </Button>
-      </div>
+      </footer>
     </dialog>
   );
 }

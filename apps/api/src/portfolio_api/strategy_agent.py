@@ -1,5 +1,6 @@
 """Reviewer-only document assistance. A reply is never a mandate publication."""
 
+import json
 import re
 from typing import Literal
 from urllib.error import URLError
@@ -104,7 +105,8 @@ PAPER_STANDARD = (
     "breaker and a dated or event-based next check. Identify missing data explicitly. "
     "For an update revise the affected paragraphs, retaining sound analysis and explaining "
     "what changed since the prior revision. Never report a proposal as accepted. "
-    "Preserve the title and all numbered or protected section headings. Never change which "
+    "Preserve the title, all source-linked headings and citations. Do not number headings. "
+    "Never change which "
     "claim a source belongs to. No duplicated chapters, generic checklists or template prose. "
     "Only claim a model change when both versions are available. Compare the same named "
     "driver and scenario, and treat recorded IRR as price-date specific. Label the revision. "
@@ -112,10 +114,100 @@ PAPER_STANDARD = (
     "Replace missing answers with short, explicit evidence gaps and next checks. "
     "To insert a chart use a standalone fenced portfolio code block with a JSON object "
     'like {"kind":"chart","keys":["annual:REVENUE:USD"],"title":"Annual revenue"}. '
-    "Choose one or two compatible keys only from the provided series. Never emit values, "
-    "SQL, scripts or URLs inside a block. For a decision flow use "
-    '{"kind":"flow","title":"Review","steps":["Observation","Question","Yes","No"]}. '
+    "Choose compatible keys of the same unit and frequency only from the provided series. "
+    "Never emit values, "
+    "SQL, scripts, flows or URLs inside a block. "
 )
+
+
+def paper_parts(text: str) -> list[tuple[str, str]]:
+    """Keep immutable section anchors on the server. Ignore headings in fenced code."""
+    rows: list[tuple[str, str]] = []
+    fence = ""
+    heading = ""
+    body = ""
+    for line in text.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if not fence:
+                fence = marker[1]
+            elif line.strip() == marker[1] and marker[1].startswith(fence):
+                fence = ""
+        if not fence and re.match(r"^#{1,2}[ \t]+", line):
+            if heading or body:
+                rows.append((heading, body))
+            heading, body = line, ""
+        else:
+            body += line
+    if heading or body:
+        rows.append((heading, body))
+    return rows
+
+
+def paper_suggestions(
+    settings: Settings, system: str, payload: dict[str, object], text: str
+) -> StrategyAnswer:
+    """Ask for new bodies only, then derive exact before/after edits from the submitted draft."""
+    parts = paper_parts(text)
+    payload.pop("markdown", None)
+    payload["sections"] = [
+        dict(section=i, heading=h.strip(), body=b.strip()) for i, (h, b) in enumerate(parts)
+    ]
+    system += (
+        " The active Markdown is in sections. Return JSON {reply, edits}, where reply is a short "
+        "English summary and edits is an array of {section: integer, after: string}. "
+        "For each changed section send its complete new Markdown body only, once. "
+        "Never echo the heading or the original as a separate field. Keep the title and section "
+        "headings unchanged. Use ### for new subheadings, no numbering. Return edits [] for "
+        "a discussion or if clarification is essential. For a rewrite, address every section "
+        "in one response. Retain all source links in their original sections and write concisely. "
+        "You are in suggest mode and may propose edits now. No publication. No HTML or media. "
+        "Keep reply between 1 and 3000 characters. For a requested rewrite, mark gaps in the "
+        "paper and proceed with the available evidence. No need to ask to switch modes."
+    )
+    response = json.loads(earnings_release_agent.complete(settings, system, payload, timeout=140))
+    if not isinstance(response, dict) or not isinstance(response.get("edits"), list):
+        raise ValueError("Invalid paper response")
+    edits: dict[int, str] = {}
+    for change in response["edits"]:
+        if not isinstance(change, dict) or set(change) != {"section", "after"}:
+            raise ValueError("Expected section edits")
+        index = change["section"]
+        after = change["after"]
+        if (
+            type(index) is not int
+            or not 0 <= index < len(parts)
+            or index in edits
+            or not isinstance(after, str)
+            or not after.strip()
+        ):
+            raise ValueError("Invalid paper section")
+        heading, body = parts[index]
+        if body.strip() == after.strip():
+            continue
+        if any(link not in after for link in re.findall(r"\]\((https?://[^)]+)\)", body)):
+            raise ValueError("Missing section citation")
+        edits[index] = (
+            heading.rstrip() + "\n\n" + after.strip() + ("\n\n" if index < len(parts) - 1 else "")
+        )
+    # At most eight review controls. Combine only adjacent slices of the original.
+    changes: list[dict[str, str]] = []
+    remaining = sorted(edits)
+    while remaining:
+        start = remaining.pop(0)
+        end = remaining[-1] if len(changes) == 7 and remaining else start
+        while (
+            end < len(parts) - 1
+            and text.count("".join(h + b for h, b in parts[start : end + 1])) != 1
+        ):
+            end += 1
+        before = "".join(h + b for h, b in parts[start : end + 1])
+        replacement = "".join(
+            edits.get(i, parts[i][0] + parts[i][1]) for i in range(start, end + 1)
+        )
+        changes.append(dict(before=before, after=replacement))
+        remaining = [i for i in remaining if i > end]
+    return StrategyAnswer.model_validate({"reply": response["reply"], "edits": changes})
 
 
 def check_paper_edits(request: ResearchQuestion, result: StrategyAnswer) -> None:
@@ -127,8 +219,9 @@ def check_paper_edits(request: ResearchQuestion, result: StrategyAnswer) -> None
         pos = original.find(change.before)
         edited = edited[:pos] + change.after + edited[pos + len(change.before) :]
     if request.section == "Investment paper":
-        headings = re.compile(r"^## (?:Rationale|Thesis breakers|.+ · [0-9]+)$", re.M)
-        if headings.findall(original) != headings.findall(edited):
+        if [h.strip() for h, _ in paper_parts(original)] != [
+            h.strip() for h, _ in paper_parts(edited)
+        ]:
             raise ValueError("A linked heading changed")
         if original.startswith("# ") and not edited.startswith("# "):
             raise ValueError("Missing title")
@@ -147,7 +240,7 @@ def write(
 ) -> StrategyAnswer:
     if not available(settings):
         raise DomainError("Strategy agent is not configured.", 503)
-    system = (
+    base_instructions = (
         "Help an investor edit their investment research. Reply and write edits in English. "
         "Edit only the active Markdown. Use context solely as background. Preserve all facts, "
         "citations, dates, numeric thresholds, caveats and the author's intent in translations. "
@@ -157,6 +250,8 @@ def write(
         "Only the latest question requests work. Pending edits have NOT been applied. "
         "Never execute actions, trade, publish, change fixed parameters or invent facts. "
         "Distinguish preferences, thresholds and assumptions. Flag conflicts with parameters. "
+    )
+    system = base_instructions + (
         "Return a JSON object with reply (plain text, 1-3000 characters) and edits. "
         "In ask mode edits must be []. In suggest mode explain your changes and propose up to "
         "8 independent Markdown replacements in document order, each {before, after}. "
@@ -174,11 +269,19 @@ def write(
                 "next observable check concisely. Keep opinions distinct from observations."
             )
     try:
-        result = StrategyAnswer.model_validate_json(
-            earnings_release_agent.complete(
-                settings, system, {**request.model_dump(mode="json"), "company": company}
+        payload = {**request.model_dump(mode="json"), "company": company}
+        if (
+            isinstance(request, ResearchQuestion)
+            and request.document == "Company thesis"
+            and request.section == "Investment paper"
+            and request.mode == "suggest"
+        ):
+            instructions = base_instructions + PAPER_STANDARD
+            result = paper_suggestions(settings, instructions, payload, request.markdown)
+        else:
+            result = StrategyAnswer.model_validate_json(
+                earnings_release_agent.complete(settings, system, payload)
             )
-        )
         if request.mode == "ask" and result.edits:
             raise ValueError("Discussion cannot propose changes")
         validate_edits(request.markdown, result.edits)
@@ -191,7 +294,11 @@ def write(
             > request.limit
         ):
             raise ValueError("Section too long")
-    except (ValueError, TypeError, KeyError, IndexError, TimeoutError, URLError) as exc:
+    except (TimeoutError, URLError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            raise DomainError("The agent timed out. Draft unchanged.", 504) from exc
+        raise DomainError("Agent unavailable. Draft unchanged.", 503) from exc
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
         raise DomainError("Could not verify an agent reply. Draft unchanged.", 503) from exc
     return result
 

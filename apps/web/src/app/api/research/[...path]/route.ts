@@ -194,6 +194,7 @@ import {
 } from "@/lib/transaction-history";
 import { webAccessRejection } from "@/lib/server-access";
 
+export const maxDuration = 180;
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
@@ -1741,25 +1742,29 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        discussionPath.test(joined) ||
-          documentRoute(joined) ||
-          workspacePath.test(joined) ||
-          releaseCheck.test(joined) ||
-          (investorAgentPath.test(joined) && request.method === "POST")
-          ? 90000
-          : ownerPortfolioWrite ||
-              portfolioMarketRefreshPath.test(joined) ||
-              releasePreview.test(joined) ||
-              sensitivity.test(joined) ||
-              earningsBatchPath.test(joined) ||
-              joined.endsWith("/gain-history") ||
-              portfolioRiskPath.test(joined) ||
-              calendarPath.test(joined) ||
-              assumptionPath.test(joined) ||
-              proposalAllocationPath.test(joined) ||
-              joined.endsWith("/decisions")
-            ? 30000
-            : 6000,
+        researchDiscussion.test(joined)
+          ? 160000
+          : paperData.test(joined)
+            ? 25000
+            : discussionPath.test(joined) ||
+                documentRoute(joined) ||
+                workspacePath.test(joined) ||
+                releaseCheck.test(joined) ||
+                (investorAgentPath.test(joined) && request.method === "POST")
+              ? 90000
+              : ownerPortfolioWrite ||
+                  portfolioMarketRefreshPath.test(joined) ||
+                  releasePreview.test(joined) ||
+                  sensitivity.test(joined) ||
+                  earningsBatchPath.test(joined) ||
+                  joined.endsWith("/gain-history") ||
+                  portfolioRiskPath.test(joined) ||
+                  calendarPath.test(joined) ||
+                  assumptionPath.test(joined) ||
+                  proposalAllocationPath.test(joined) ||
+                  joined.endsWith("/decisions")
+                ? 30000
+                : 6000,
       ),
     };
     let response = await fetch(url, fetchOptions);
@@ -1791,18 +1796,24 @@ async function proxy(request: Request, path: string[]) {
         discussionPath.test(joined) ||
         documentRoute(joined)
       ) {
-        const status = [401, 403, 404, 409, 422].includes(response.status)
+        const status = [401, 403, 404, 409, 422, 504].includes(response.status)
           ? response.status
           : 503;
         return Response.json(
           {
-            detail: documentRoute(joined)
-              ? "Research document unavailable."
-              : status === 409
-                ? "Strategy changed. Reload before editing."
-                : status === 422
-                  ? "Check the values and change at least one rule."
-                  : "Strategy unavailable.",
+            detail:
+              researchDiscussion.test(joined) &&
+              isRecord(data) &&
+              data.detail ===
+                "Could not verify an agent reply. Draft unchanged."
+                ? "Invalid suggestion"
+                : documentRoute(joined)
+                  ? "Research document unavailable."
+                  : status === 409
+                    ? "Strategy changed. Reload before editing."
+                    : status === 422
+                      ? "Check the values and change at least one rule."
+                      : "Strategy unavailable.",
           },
           { status, headers },
         );
@@ -2203,7 +2214,16 @@ async function proxy(request: Request, path: string[]) {
     )
       throw new Error("Invalid domain response");
     return Response.json(data, { status: response.status, headers });
-  } catch {
+  } catch (error) {
+    if (
+      researchDiscussion.test(joined) &&
+      error instanceof Error &&
+      error.name === "TimeoutError"
+    )
+      return Response.json(
+        { detail: "Agent timeout." },
+        { status: 504, headers },
+      );
     return Response.json(
       {
         detail:

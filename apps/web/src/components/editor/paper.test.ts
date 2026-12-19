@@ -55,11 +55,31 @@ it("does not interpret headings or made-up numbers inside a chart as research", 
   ).toBeNull();
   expect(
     parseFigure(
-      figureCode({
+      JSON.stringify({
         kind: "flow",
         title: "Renewals",
         steps: ["Check", "Risk?", "Review", "Monitor"],
       }),
-    )?.kind,
-  ).toBe("flow");
+    ),
+  ).toBeNull();
+});
+it("validates frequency, type, dates and legacy charts", () => {
+  const spec = {
+    kind: "chart",
+    keys: ["annual:A", "annual:B", "model:annual:C"],
+    title: "Growth",
+  };
+  const read = (fields: object) =>
+    parseFigure(JSON.stringify({ ...spec, ...fields }));
+  expect(
+    read({ type: "area", from: "2026-01-01", to: "2026-12-31" }),
+  ).toBeTruthy();
+  expect(read({ bars: true, limit: 12 })).toBeTruthy();
+  for (const fields of [
+    { from: "2026-02-29" },
+    { to: "2024-01-01", from: "2025-01-01" },
+    { type: "unknown" },
+    { keys: ["quarterly:A", "annual:B"] },
+  ])
+    expect(read(fields)).toBeNull();
 });
