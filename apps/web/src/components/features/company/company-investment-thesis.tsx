@@ -805,8 +805,9 @@ function Archive({
       <PaperContents
         value={[
           revision.thesis_statement,
-          revision.rationale,
-          revision.uncertainty,
+          revision.rationale && "## Rationale\n\n" + revision.rationale,
+          revision.uncertainty &&
+            "## Thesis breakers\n\n" + revision.uncertainty,
         ]
           .filter(Boolean)
           .join("\n\n")}
@@ -854,7 +855,7 @@ function ThesisStream({
         </div>
         {model && (
           <p className="text-xs text-muted-foreground">
-            {model.name} · r{model.number}
+            Latest model · {model.name} · r{model.number}
             {(stream.stream_key.startsWith("model-brief:")
               ? stream.stream_key.split(":")[2] !== model.revision
               : Date.parse(model.recorded) >
@@ -963,6 +964,7 @@ export function CompanyInvestmentThesis({
 }) {
   const state = useCompanyThesis(companyId);
   const packet = usePaperData(companyId, listingId);
+  const [archivesOpen, setArchivesOpen] = useState(false);
   const models = packet.data?.models ?? [];
   const streams = [...(state.data?.streams ?? [])].sort(
     (a, b) =>
@@ -1001,7 +1003,12 @@ export function CompanyInvestmentThesis({
           company={companyId}
           name={companyName}
           revision={editing.revision}
-          model={editing.model}
+          model={
+            editing.model ??
+            (active?.current_revision.id === editing.revision?.id
+              ? model
+              : undefined)
+          }
           close={() => setEditing(undefined)}
           saved={() => {
             setEditing(undefined);
@@ -1092,22 +1099,25 @@ export function CompanyInvestmentThesis({
               </PaperContext.Provider>
             )}
             {streams.some((s) => s !== active) && (
-              <details>
+              <details
+                onToggle={(event) => setArchivesOpen(event.currentTarget.open)}
+              >
                 <summary className="cursor-pointer">
                   Other model revisions & listings
                 </summary>
-                {streams
-                  .filter((s) => s !== active)
-                  .map((s) => (
-                    <ThesisStream
-                      archive
-                      key={s.stream_key}
-                      stream={s}
-                      name={companyName}
-                      listing={listingId}
-                      edit={() => {}}
-                    />
-                  ))}
+                {archivesOpen &&
+                  streams
+                    .filter((s) => s !== active)
+                    .map((s) => (
+                      <ThesisStream
+                        archive
+                        key={s.stream_key}
+                        stream={s}
+                        name={companyName}
+                        listing={listingId}
+                        edit={() => {}}
+                      />
+                    ))}
               </details>
             )}
             {state.modelStreams.length > 0 && (

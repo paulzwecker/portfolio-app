@@ -331,6 +331,7 @@ test("the thesis links the reviewed input and the current value to the exact mod
   page,
 }) => {
   const { data, scope } = await openNarrative(page, "thesis");
+  await page.getByText("Linked model conditions", { exact: true }).click();
   const conditions = page.getByRole("region", {
     name: "Model-linked conditions",
   });
