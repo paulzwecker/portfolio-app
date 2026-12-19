@@ -46,6 +46,8 @@ describe("deployment access boundary", () => {
     "/portfolio/feature",
     "/portfolio?portfolio=id",
     "/?portfolio=id",
+    "/plants",
+    "/api/plants/analyze",
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
@@ -99,6 +101,17 @@ describe("deployment access boundary", () => {
       new NextRequest(origin + path, { headers: { authorization } }),
     );
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("keeps plant photos behind the gate and opens the authenticated calendar", () => {
+    const access = proxy(
+      new NextRequest(origin + "/plants", { headers: { authorization } }),
+    );
+    expect(access.headers.get("x-middleware-next")).toBe("1");
+    const upload = proxy(
+      new NextRequest(origin + "/api/plants/analyze", { method: "POST" }),
+    );
+    expect(upload.status).toBe(401);
   });
 
   it("fails closed when deployment credentials are missing", () => {

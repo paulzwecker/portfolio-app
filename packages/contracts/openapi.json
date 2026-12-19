@@ -35448,6 +35448,184 @@
         "title": "PipelineRunRead",
         "type": "object"
       },
+      "PlantAnalysis": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "concern": {
+            "enum": [
+              "none",
+              "watch",
+              "urgent",
+              "unclear"
+            ],
+            "title": "Concern",
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "feed_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 7.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Days"
+          },
+          "observation": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Observation",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "species": {
+            "maxLength": 100,
+            "title": "Species",
+            "type": "string"
+          },
+          "water_days": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Days"
+          }
+        },
+        "required": [
+          "species",
+          "confidence",
+          "observation",
+          "concern",
+          "action",
+          "water_days",
+          "feed_days",
+          "reason"
+        ],
+        "title": "PlantAnalysis",
+        "type": "object"
+      },
+      "PlantAnalysisRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "feed_days": {
+            "maximum": 365.0,
+            "minimum": 7.0,
+            "title": "Feed Days",
+            "type": "integer"
+          },
+          "image": {
+            "maxLength": 1000000,
+            "title": "Image",
+            "type": "string"
+          },
+          "last_feed": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Feed"
+          },
+          "last_water": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Water"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "maxLength": 1000000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "previous_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Date"
+          },
+          "species": {
+            "maxLength": 100,
+            "title": "Species",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "water_days": {
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Water Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "previous",
+          "previous_date",
+          "today",
+          "species",
+          "water_days",
+          "feed_days",
+          "last_water",
+          "last_feed"
+        ],
+        "title": "PlantAnalysisRequest",
+        "type": "object"
+      },
       "Point": {
         "additionalProperties": false,
         "properties": {
@@ -48896,7 +49074,8 @@
           "risk",
           "allocation",
           "execution",
-          "execution_challenge"
+          "execution_challenge",
+          "plant_photo"
         ],
         "title": "Task",
         "type": "string"
@@ -59418,6 +59597,47 @@
         "summary": "Post Operational Job Request Retry",
         "tags": [
           "Portfolio research"
+        ]
+      }
+    },
+    "/v1/plants/analyze": {
+      "post": {
+        "operationId": "analyze_plant_v1_plants_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlantAnalysisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze Plant",
+        "tags": [
+          "Plants"
         ]
       }
     },
