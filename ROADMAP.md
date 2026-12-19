@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**App-Navigation** · [Lean or Leaf](docs/architecture/personal-universe.md#web-routing) ergänzt die Übersicht um ein Produktionsspiel mit fünf Schichten. Einstieg öffentlich, Spiel mit bestehendem Login. Vorschau auf dem Handy abnehmen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
+**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leaf. LF Detail präsentiert vier Leistungen und bereitet Anfragen lokal vor. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Einführung ins Produktionsspiel ist öffentlich, für die fünf Schichten gilt der bestehende Login. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 ## Wie wir den nächsten Schritt wählen
 

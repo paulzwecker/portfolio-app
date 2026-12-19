@@ -28,6 +28,7 @@ describe("deployment access boundary", () => {
         "/",
         "/lean-or-leaf",
         "/stud-finder",
+        "/lf-detail",
         "/landing/landing.css",
       ]) {
         expect(
@@ -49,6 +50,7 @@ describe("deployment access boundary", () => {
     "/stud-finder/feature",
     "/stud-finder/unknown",
     "/lean-or-leaf/spiel",
+    "/lf-detail/unknown",
     "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
@@ -58,7 +60,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
 
-  it.each(["/", "/portfolio", "/lean-or-leaf", "/stud-finder"])(
+  it.each(["/", "/portfolio", "/lean-or-leaf", "/stud-finder", "/lf-detail"])(
     "keeps writes to %s behind the gate",
     (path) => {
       expect(

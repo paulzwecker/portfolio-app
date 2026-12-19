@@ -1,12 +1,26 @@
+import Image from "next/image";
+import coupe from "./lf-detail/images/coupe.webp";
 import { ChartNoAxesCombined, AppWindow } from "lucide-react";
-
 import { Workshop } from "./lean-or-leaf/workshop";
 
 export function AppCover({
   app,
 }: {
-  app: "portfolio" | "stud-finder" | "lean-or-leaf";
+  app: "portfolio" | "stud-finder" | "lf-detail" | "lean-or-leaf";
 }) {
+  if (app === "lf-detail") {
+    return (
+      <div className="relative h-36 overflow-hidden bg-black sm:h-56">
+        <Image
+          src={coupe}
+          alt=""
+          fill
+          unoptimized
+          className="object-cover motion-safe:transition-transform motion-safe:duration-700 group-hover:scale-105"
+        />
+      </div>
+    );
+  }
   if (app === "lean-or-leaf") {
     return (
       <div
