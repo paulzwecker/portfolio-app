@@ -87,6 +87,7 @@ For database operations use [write targets](database-write-targets.md) and
 - [Forecast accuracy and consensus benchmarking](forecast-accuracy.md)
 - [Held issuer research coverage](company-research-coverage.md)
 - [Canonical investment thesis and evidence](investment-thesis.md)
+- [Agent routing, usage and paper comparison](agent-routing.md)
 - [Model narratives and linked assumptions](model-narrative.md)
 - [Market expectations and shared portfolio exposures](investor-agents.md)
 - [Portfolio experience](portfolio-dashboard.md)

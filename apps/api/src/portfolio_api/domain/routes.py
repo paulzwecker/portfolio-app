@@ -2855,11 +2855,20 @@ def discuss_research_document(
 
     name = check(True)
     try:
-        answer = strategy_agent.write(request.app.state.settings, value, name)
+        comparisons = None
+        if value.compare_models:
+            comparisons = strategy_agent.compare_paper(request.app.state.settings, value, name)
+            answer = strategy_agent.StrategyAnswer(
+                reply="Comparison finished. Your draft is unchanged.", edits=[]
+            )
+        else:
+            answer = strategy_agent.write(request.app.state.settings, value, name)
     except operations.DomainError as exc:
         raise HTTPException(exc.status, exc.detail) from None
     check()
     return strategy_agent.ResearchResponse(
+        agent=answer._receipt,
+        comparisons=comparisons,
         company_id=company_id,
         document=value.document,
         section=value.section,

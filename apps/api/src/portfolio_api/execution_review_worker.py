@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from portfolio_api.agent_router import execution_basis
 from portfolio_api.domain.models import ExecutionReviewRun, Portfolio
 from portfolio_api.domain.services import DomainError
 from portfolio_api.execution_review import (
@@ -158,7 +159,7 @@ def execution_review_read(
                 ExecutionReviewRunRead.model_validate(row) for row in _scope(db, portfolio_id)
             ],
         )
-    basis = current_review_basis(db, portfolio_id, at, settings.execution_review_model)
+    basis = current_review_basis(db, portfolio_id, at, execution_basis(settings))
     if request_run:
         _enqueue(db, portfolio_id, "MANUAL", basis, at)
     history = _scope(db, portfolio_id)
@@ -217,7 +218,7 @@ def _claim(db: Session, settings: Settings, at: datetime) -> tuple[UUID, UUID, s
             .order_by(run.portfolio_id)
         ).all()
         for portfolio_id in enrolled:
-            basis = current_review_basis(db, portfolio_id, at, settings.execution_review_model)
+            basis = current_review_basis(db, portfolio_id, at, execution_basis(settings))
             _enqueue(db, portfolio_id, "INPUT_CHANGE", basis, at)
         pending = db.scalar(
             select(run)
@@ -247,7 +248,7 @@ def process_execution_review(engine: Engine, settings: Settings) -> None:
     try:
         snapshot_engine = engine.execution_options(isolation_level="REPEATABLE READ")
         with Session(snapshot_engine) as db, db.begin():
-            basis = current_review_basis(db, portfolio_id, at, settings.execution_review_model)
+            basis = current_review_basis(db, portfolio_id, at, execution_basis(settings))
             if basis.fingerprint == reviewed_basis:
                 result = prepare_execution_review(db, portfolio_id, basis, at)
         if result is not None:
@@ -272,7 +273,7 @@ def process_execution_review(engine: Engine, settings: Settings) -> None:
         if run is None or run.status != "RUNNING" or run.started_at != at:
             return
         run.completed_at = finished_at
-        basis = current_review_basis(db, portfolio_id, finished_at, settings.execution_review_model)
+        basis = current_review_basis(db, portfolio_id, finished_at, execution_basis(settings))
         if basis.fingerprint != reviewed_basis:
             run.status = "SUPERSEDED"
         elif failure:

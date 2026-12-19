@@ -3926,6 +3926,52 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         expect(cmd.base_id).toBe(currentThesisRevision.id);
         expect(cmd.mode).toBe("suggest");
         expect(cmd.markdown).not.toContain("Principal risk ·");
+        const receipt = (profile: string, comparison: boolean) => ({
+          profile,
+          comparison,
+          model: "fixture-" + profile,
+          task: "paper",
+          reasoning: comparison ? "medium" : "high",
+          duration_ms: 1234,
+          run_id: "9196c539-4738-430a-9a05-3125ba007007",
+          input_tokens: 1234,
+          output_tokens: 456,
+          cached_tokens: 0,
+          reasoning_tokens: 123,
+          estimated_usd: 0.014,
+          policy_version: "test",
+          prompt_version: "1",
+        });
+        if (cmd.compare_models) {
+          expect(cmd.profile).toBeUndefined();
+          expect(cmd.pending).toEqual([]);
+          await route.fulfill({
+            json: {
+              company_id: id,
+              base_id: cmd.base_id,
+              document: cmd.document,
+              section: cmd.section,
+              base_version: cmd.base_version,
+              draft_version: cmd.draft_version,
+              edits: [],
+              reply: "Comparison finished.",
+              comparisons: ["quick", "standard", "deep"].map((profile) => ({
+                profile,
+                failed: false,
+                agent: receipt(profile, true),
+                reply: "Compare " + profile,
+                edits: [
+                  {
+                    before: currentThesisRevision.uncertainty,
+                    after: "Test alternative " + profile,
+                  },
+                ],
+              })),
+            },
+          });
+          return;
+        }
+        expect(cmd.profile).toBe("deep");
         if (attempts++ === 0) {
           await pause;
           await route.fulfill({ status: 504, json: {} });
@@ -3941,6 +3987,7 @@ test("Company Explorer composes canonical company context at desktop and mobile 
             base_version: cmd.base_version,
             draft_version: cmd.draft_version,
             reply: "Clarify the concentration risk.",
+            agent: receipt("deep", false),
             edits: [
               {
                 before: currentThesisRevision.uncertainty,
@@ -3967,16 +4014,56 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       await writer.getByRole("button", { name: "Discussion" }).click();
     const composer = writer.getByLabel("Message document agent");
     const prompt = "Rewrite the paper in professional English.";
+    await expect(writer.getByLabel("Agent profile")).toHaveValue("auto");
+    await composer.fill(prompt);
+    page.once("dialog", (dialog) => dialog.accept());
+    await writer.getByRole("button", { name: "Compare models" }).click();
+    const comparisonDialog = page.getByRole("dialog", {
+      name: "Compare models",
+    });
+    await expect(comparisonDialog.getByText("Compare quick")).toBeVisible();
+    if (width === 390)
+      await comparisonDialog
+        .getByRole("button", { name: "Deep", exact: true })
+        .click();
+    await expect(comparisonDialog.getByText("Compare deep")).toBeVisible();
+    await comparisonDialog
+      .getByRole("button", { name: "Show changes" })
+      .click();
+    await expect(
+      comparisonDialog.locator("ins").filter({ hasText: "deep" }),
+    ).toBeVisible();
+    expect(
+      await comparisonDialog.evaluate((d) => d.scrollWidth <= d.clientWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath("comparison.png"),
+      scale: "css",
+    });
+    await comparisonDialog
+      .getByRole("button", { name: "Review this version" })
+      .last()
+      .click();
+    await expect(writer.getByText("Compare deep")).toBeVisible();
+    expect(publication).toBeUndefined();
+    await writer.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await writer.getByLabel("Agent profile").selectOption("deep");
     await composer.fill(prompt);
     await writer
       .getByRole("button", { name: "Send to document agent" })
       .click();
     await expect(composer).toHaveValue("");
-    await expect(writer.getByText(prompt, { exact: true })).toBeVisible();
+    await expect(
+      writer.getByText(prompt, { exact: true }).last(),
+    ).toBeVisible();
     await expect(writer.getByRole("status")).toContainText("Reviewing");
     resume();
     await expect(writer.getByRole("alert")).toContainText("timed out");
+    await writer.getByLabel("Agent profile").selectOption("quick");
     await writer.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(
+      writer.getByText(/fixture-deep · high reasoning/),
+    ).toBeVisible();
     await expect(
       writer.getByText("Clarify the concentration risk."),
     ).toBeVisible();

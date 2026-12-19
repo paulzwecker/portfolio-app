@@ -15,6 +15,13 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
+import {
+  AgentSelector,
+  AgentDetails,
+  ModelComparison,
+  type Profile,
+  type Variant,
+} from "@/components/editor/agent-controls";
 import { Button } from "@/components/ui/button";
 import { DiscussionDivider } from "@/components/editor/discussion-divider";
 import { DocumentChanges } from "@/components/editor/document-changes";
@@ -157,10 +164,20 @@ export function DocumentCollaboration({
   const [mode, setMode] = useState<"ask" | "suggest">(
     paper ? "suggest" : "ask",
   );
+  const [profile, setProfile] = useState<Profile>("auto");
+  const [comparison, setComparison] = useState<{
+    rows: Variant[];
+    version: number;
+    question: string;
+    source: string;
+  }>();
+  const [viewResults, showResults] = useState(false);
   const [outgoing, setOutgoing] = useState<{
     question: string;
     mode: "ask" | "suggest";
     translate: boolean;
+    profile: Profile;
+    compare: boolean;
   }>();
   const [message, setMessage] = useState("");
   const [waiting, setWaiting] = useState(false);
@@ -223,6 +240,14 @@ export function DocumentCollaboration({
     setEpoch((x) => x + 1);
     setView("Document");
   }
+  function decision(status: "Applied" | "Partially applied" | "Dismissed") {
+    const run = draft.pending?.runId;
+    return run
+      ? turns.map((t) =>
+          t.agent?.run_id === run ? { ...t, decision: status } : t,
+        )
+      : turns;
+  }
   function apply() {
     if (
       !chosen.length ||
@@ -234,7 +259,13 @@ export function DocumentCollaboration({
       return;
     replace(
       checkpoint(
-        { ...draft, markdown: next, accepted, pending: undefined },
+        {
+          ...draft,
+          markdown: next,
+          accepted,
+          turns: decision(skip.length ? "Partially applied" : "Applied"),
+          pending: undefined,
+        },
         "Agent",
       ),
     );
@@ -246,13 +277,32 @@ export function DocumentCollaboration({
     !stale &&
     draft.markdown.length <= maxStrategyLength;
   const canSend = canRequest && !!message.trim();
-  async function send(translate = false, retry?: typeof outgoing) {
+  const currentComparison =
+    comparison?.version === documentVersion &&
+    comparison.source === draft.markdown
+      ? comparison
+      : undefined;
+  async function send(
+    translate = false,
+    retry?: typeof outgoing,
+    compare = retry?.compare ?? false,
+  ) {
     if (
       !canRequest ||
       controller.current ||
       (!translate && !message.trim() && !retry)
     )
       return;
+    if (
+      compare &&
+      (!paper ||
+        pending.length ||
+        !window.confirm(
+          "Send this draft and the same evidence to three models at the same reasoning effort? This uses three paid API calls. Nothing will be published.",
+        ))
+    )
+      return;
+    const selected = compare ? "auto" : (retry?.profile ?? profile);
     const saved = checkpoint(draft);
     const number = saved.versions!.at(-1)!.number;
     setDraft(saved);
@@ -260,6 +310,7 @@ export function DocumentCollaboration({
       ? "Translate the entire active text into clear English. Preserve the Markdown, all numbers, meaning and qualifications. Suggest only changes needed for translation."
       : (retry?.question ?? message.trim());
     const common = {
+      ...(selected === "auto" ? {} : { profile: selected }),
       mode: retry?.mode ?? (translate ? ("suggest" as const) : mode),
       question,
       base_version: draft.base,
@@ -273,6 +324,7 @@ export function DocumentCollaboration({
     const body: StrategyQuestion | ResearchQuestion = research
       ? {
           ...common,
+          ...(compare ? { compare_models: true } : {}),
           document: research.document,
           section: research.section,
           context: research.context,
@@ -289,7 +341,13 @@ export function DocumentCollaboration({
     const request = new AbortController();
     controller.current = request;
     setError("");
-    setOutgoing({ question, mode: common.mode, translate });
+    setOutgoing({
+      question,
+      mode: common.mode,
+      translate,
+      profile: selected,
+      compare,
+    });
     if (!translate && !retry) setMessage("");
     setWaiting(true);
     try {
@@ -346,6 +404,19 @@ export function DocumentCollaboration({
         setError("Your draft changed. Ask again using the latest version.");
         return;
       }
+      if (compare) {
+        if (!("comparisons" in verified) || !verified.comparisons)
+          throw Error();
+        setComparison({
+          rows: verified.comparisons,
+          version: number,
+          source: saved.markdown,
+          question,
+        });
+        showResults(true);
+        setOutgoing(undefined);
+        return;
+      }
       const edits = verified.edits;
       setDraft((d) =>
         d && sameFields(d, saved) && d.versions?.at(-1)?.number === number
@@ -356,11 +427,14 @@ export function DocumentCollaboration({
                 {
                   question: translate ? "Translate to English" : question,
                   reply: verified.reply,
+                  agent: verified.agent,
                   version: number,
                 },
               ],
               outdated: false,
-              pending: edits.length ? { version: number, edits } : d.pending,
+              pending: edits.length
+                ? { version: number, edits, runId: verified.agent?.run_id }
+                : d.pending,
             }
           : d,
       );
@@ -449,7 +523,7 @@ export function DocumentCollaboration({
               ref={thread}
               className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [overflow-wrap:anywhere]"
             >
-              {!turns.length && !outgoing && (
+              {!turns.length && !outgoing && !currentComparison && (
                 <div className="space-y-3">
                   <Sparkles className="text-primary" size={20} />
                   <h3 className="text-base font-semibold">
@@ -503,9 +577,66 @@ export function DocumentCollaboration({
                   <p className="text-xs font-medium text-primary">
                     Agent · D{t.version}
                   </p>
+                  <AgentDetails agent={t.agent} />
                   <p>{t.reply}</p>
+                  {t.decision && (
+                    <span className="text-xs text-muted-foreground">
+                      {t.decision}
+                    </span>
+                  )}
                 </div>
               ))}
+              {currentComparison && !pending.length && (
+                <>
+                  {!turns.some(
+                    (t) =>
+                      t.agent?.comparison &&
+                      t.question === currentComparison.question,
+                  ) && <UserMessage text={currentComparison.question} />}
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={waiting}
+                    size="sm"
+                    onClick={() => showResults(true)}
+                  >
+                    View comparison
+                  </Button>
+                  {viewResults && (
+                    <ModelComparison
+                      rows={currentComparison.rows}
+                      source={currentComparison.source}
+                      close={() => showResults(false)}
+                      choose={(row) => {
+                        if (
+                          !row.edits.length ||
+                          !canRequest ||
+                          currentVersion.current !== currentComparison.version
+                        )
+                          return;
+                        setDraft({
+                          ...draft,
+                          turns: [
+                            ...turns.slice(-19),
+                            {
+                              question: currentComparison.question,
+                              reply: row.reply,
+                              version: documentVersion,
+                              agent: row.agent,
+                            },
+                          ],
+                          pending: {
+                            version: documentVersion,
+                            edits: row.edits,
+                            runId: row.agent?.run_id,
+                          },
+                        });
+                        showResults(false);
+                      }}
+                    />
+                  )}
+                </>
+              )}
               {pending.length > 0 && (
                 <div ref={suggestions} className="space-y-2 border-t pt-3">
                   <h4 className="font-semibold">
@@ -558,7 +689,9 @@ export function DocumentCollaboration({
                     size={16}
                     className="motion-safe:animate-spin"
                   />
-                  Reviewing your draft…
+                  {outgoing?.compare
+                    ? "Comparing three models…"
+                    : "Reviewing your draft…"}
                 </p>
               )}
               {error && (
@@ -606,7 +739,11 @@ export function DocumentCollaboration({
                   variant="outline"
                   disabled={waiting}
                   onClick={() => {
-                    setDraft({ ...draft, pending: undefined });
+                    setDraft({
+                      ...draft,
+                      turns: decision("Dismissed"),
+                      pending: undefined,
+                    });
                   }}
                 >
                   Dismiss
@@ -615,7 +752,12 @@ export function DocumentCollaboration({
             )}
             {available ? (
               <div className="space-y-2 border-t p-3">
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
+                  <AgentSelector
+                    value={profile}
+                    onChange={setProfile}
+                    disabled={waiting}
+                  />
                   {(["ask", "suggest"] as const).map((m) => (
                     <Button
                       type="button"
@@ -630,16 +772,28 @@ export function DocumentCollaboration({
                     </Button>
                   ))}
                 </div>
-                {draft.markdown.trim() && (
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-                    disabled={!canRequest}
-                    onClick={() => void send(true)}
-                  >
-                    Translate to English
-                  </button>
-                )}
+                <div className="flex flex-wrap justify-between gap-2">
+                  {draft.markdown.trim() && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                      disabled={!canRequest}
+                      onClick={() => void send(true)}
+                    >
+                      Translate to English
+                    </button>
+                  )}
+                  {paper && mode === "suggest" && !pending.length && (
+                    <button
+                      type="button"
+                      disabled={!canSend}
+                      className="text-xs font-medium text-primary disabled:text-muted-foreground hover:underline"
+                      onClick={() => void send(false, undefined, true)}
+                    >
+                      Compare models
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-1 rounded-xl border bg-background p-1.5 focus-within:border-primary">
                   <textarea
                     className="min-w-0 flex-1 resize-none bg-transparent p-1 text-base outline-none sm:text-sm"

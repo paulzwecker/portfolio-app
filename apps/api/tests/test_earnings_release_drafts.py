@@ -539,7 +539,7 @@ def test_agent_validates_quoted_evidence_and_period(bad_quote: bool, future_peri
         uncertainty="Annual timing may differ.",
     )
     envelope = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(content)}}]}
-    with patch.object(release_agent, "build_opener") as opener:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
         opener.return_value.open.return_value = BytesIO(json.dumps(envelope).encode())
         settings = Settings(earnings_agent_model="fixture", earnings_agent_api_key="fixture")
         args = (
@@ -624,7 +624,7 @@ def test_booking_volume_cannot_be_applied_as_annual_revenue(passage: str, conclu
         replacement="0.12",
     )
     envelope = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(content)}}]}
-    with patch.object(release_agent, "build_opener") as opener:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
         opener.return_value.open.return_value = BytesIO(json.dumps(envelope).encode())
         result = release_agent.assess(
             Settings(earnings_agent_model="fixture", earnings_agent_api_key="fixture"),

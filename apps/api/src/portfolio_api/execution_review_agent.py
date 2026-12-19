@@ -1,10 +1,9 @@
 """The timing analyst receives a bounded case and returns advisory choices only."""
 
-import json
 from itertools import batched
-from urllib.request import Request, build_opener
 from uuid import UUID
 
+from portfolio_api.agent_router import Call, Task, complete
 from portfolio_api.execution_review import (
     ExecutionAgentBatch,
     ExecutionAgentChoice,
@@ -14,7 +13,6 @@ from portfolio_api.execution_review import (
     urgency_for,
 )
 from portfolio_api.settings import Settings
-from portfolio_api.source_documents import _NoSecRedirects
 
 _CASES_PER_CALL = 12
 _INSTRUCTIONS = (
@@ -56,48 +54,13 @@ def _case(row: ExecutionReviewRow) -> dict[str, object]:
 
 
 def request_execution_agent(
-    settings: Settings, instructions: str, data: dict[str, object]
+    settings: Settings, instructions: str, data: dict[str, object], *, task: Task = Task.EXECUTION
 ) -> tuple[str, str]:
-    if settings.execution_review_api_key is None or settings.execution_review_model is None:
-        raise ValueError("Execution review provider is unavailable")
-    request = Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(
-            {
-                "model": settings.execution_review_model,
-                "store": False,
-                "max_completion_tokens": 4000,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": instructions},
-                    {
-                        "role": "user",
-                        "content": json.dumps(data, default=str),
-                    },
-                ],
-            }
-        ).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + settings.execution_review_api_key.get_secret_value(),
-        },
-    )
-    with build_opener(_NoSecRedirects()).open(request, timeout=25) as response:
-        payload = json.loads(response.read(120_000))
-    choice = payload["choices"][0]
-    model = payload["model"]
-    if (
-        choice["finish_reason"] != "stop"
-        or choice["message"].get("refusal")
-        or not isinstance(model, str)
-        or not model.strip()
-        or len(model) > 160
-    ):
-        raise ValueError("Incomplete execution review response")
-    content = choice["message"]["content"]
-    if not isinstance(content, str):
-        raise ValueError("Incomplete execution review response")
-    return model, content
+    call = Call(task)
+    content = complete(settings, instructions, data, call)
+    if not call.receipt:
+        raise ValueError("Missing execution review metadata")
+    return call.receipt.model, content
 
 
 def _recommend(

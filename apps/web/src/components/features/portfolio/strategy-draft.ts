@@ -1,4 +1,4 @@
-import type { StrategyEdit } from "@/lib/strategy";
+import type { StrategyResponse, StrategyEdit } from "@/lib/strategy";
 
 export type Fields = {
   markdown: string;
@@ -16,9 +16,20 @@ export type StrategyDraft = Fields & {
   base: number;
   reason: string;
   versions?: Snapshot[];
-  turns?: { question: string; reply: string; version: number }[];
+  turns?: {
+    question: string;
+    reply: string;
+    version: number;
+    agent?: StrategyResponse["agent"];
+    decision?: "Applied" | "Partially applied" | "Dismissed";
+  }[];
   outdated?: boolean;
-  pending?: { skip?: number[]; version: number; edits: StrategyEdit[] };
+  pending?: {
+    runId?: string;
+    skip?: number[];
+    version: number;
+    edits: StrategyEdit[];
+  };
   accepted?: StrategyEdit[];
 };
 

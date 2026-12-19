@@ -1,17 +1,16 @@
 """Generate a constrained draft from a primary exhibit. The model has no write tools."""
 
-import json
 import re
 from datetime import date
 from decimal import Decimal
 from typing import Literal, Self
-from urllib.request import Request, build_opener
 
 from pydantic import Field, model_validator
 
+from portfolio_api.agent_router import Call, Task
+from portfolio_api.agent_router import complete as complete
 from portfolio_api.domain.schemas import Contract
 from portfolio_api.settings import Settings
-from portfolio_api.source_documents import _NoSecRedirects
 
 
 class Analysis(Contract):
@@ -46,7 +45,7 @@ def assess(
     prior: str,
     filed: date,
 ) -> Analysis:
-    if not settings.earnings_agent_api_key or not settings.earnings_agent_model:
+    if not settings.research_configured:
         raise ValueError("Configure the earnings agent model and server-side credential")
     # Keep both management commentary and financial statements when an exhibit is long.
     sections = [body] if len(body) <= 100_000 else [body[:65_000], body[-35_000:]]
@@ -79,7 +78,7 @@ def assess(
         "exhibit_sections": sections,
         "schema": Analysis.model_json_schema(),
     }
-    result = Analysis.model_validate_json(complete(settings, system, context))
+    result = Analysis.model_validate_json(complete(settings, system, context, Call(Task.EARNINGS)))
     if not any(result.passage in section for section in sections) or result.period_end > filed:
         raise ValueError("Draft quote or reporting period could not be verified")
     if (
@@ -107,30 +106,3 @@ def assess(
     if result.replacement == Decimal(assumptions[result.driver]):
         raise ValueError("Proposed change matches the accepted input")
     return result
-
-
-def complete(settings: Settings, system: str, context: object, *, timeout: int = 35) -> str:
-    if not settings.earnings_agent_api_key or not settings.earnings_agent_model:
-        raise ValueError("Configure the earnings agent model and server-side credential")
-    data = {
-        "model": settings.earnings_agent_model,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(context)},
-        ],
-    }
-    request = Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(data).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + settings.earnings_agent_api_key.get_secret_value(),
-        },
-    )
-    with build_opener(_NoSecRedirects()).open(request, timeout=timeout) as response:
-        payload = json.loads(response.read(250_000))
-    choice = payload["choices"][0]
-    if choice["finish_reason"] != "stop":
-        raise ValueError("Incomplete earnings agent result")
-    return str(choice["message"]["content"])
