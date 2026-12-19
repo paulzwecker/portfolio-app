@@ -3945,29 +3945,43 @@ test("Company Explorer composes canonical company context at desktop and mobile 
         if (cmd.compare_models) {
           expect(cmd.profile).toBeUndefined();
           expect(cmd.pending).toEqual([]);
+          expect(route.request().headers().accept).toBe("application/x-ndjson");
+          const data = {
+            company_id: id,
+            base_id: cmd.base_id,
+            document: cmd.document,
+            section: cmd.section,
+            base_version: cmd.base_version,
+            draft_version: cmd.draft_version,
+            edits: [],
+            reply: "Comparison finished.",
+            comparisons: ["quick", "standard", "deep"].map((profile) => ({
+              profile,
+              failed: false,
+              agent: receipt(profile, true),
+              reply: "Compare " + profile,
+              edits: [
+                {
+                  before: currentThesisRevision.uncertainty,
+                  after: "Test alternative " + profile,
+                },
+              ],
+            })),
+          };
           await route.fulfill({
-            json: {
-              company_id: id,
-              base_id: cmd.base_id,
-              document: cmd.document,
-              section: cmd.section,
-              base_version: cmd.base_version,
-              draft_version: cmd.draft_version,
-              edits: [],
-              reply: "Comparison finished.",
-              comparisons: ["quick", "standard", "deep"].map((profile) => ({
-                profile,
-                failed: false,
-                agent: receipt(profile, true),
-                reply: "Compare " + profile,
-                edits: [
-                  {
-                    before: currentThesisRevision.uncertainty,
-                    after: "Test alternative " + profile,
-                  },
-                ],
-              })),
-            },
+            contentType: "application/x-ndjson",
+            body:
+              [
+                "generating",
+                "finished_one",
+                "finished_one",
+                "finished_one",
+                "checking",
+              ]
+                .map((event) => JSON.stringify({ event }) + "\n")
+                .join("") +
+              JSON.stringify({ event: "result", status: 200, data }) +
+              "\n",
           });
           return;
         }
@@ -4057,6 +4071,12 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       writer.getByText(prompt, { exact: true }).last(),
     ).toBeVisible();
     await expect(writer.getByRole("status")).toContainText("Reviewing");
+    await expect(writer.getByRole("status")).toContainText("four minutes");
+    await expect(writer.getByText(/^0:0[1-9]$/)).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("waiting.png"),
+      scale: "css",
+    });
     resume();
     await expect(writer.getByRole("alert")).toContainText("timed out");
     await writer.getByLabel("Agent profile").selectOption("quick");

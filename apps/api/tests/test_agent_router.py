@@ -110,12 +110,30 @@ def answer(model: str) -> BytesIO:
     )
 
 
+def test_time_for_selected_tier_and_effort(settings: Settings) -> None:
+    for call, expected in [
+        (Call(Task.EXECUTION), 180),
+        (Call(Task.COMPARE), 240),
+        (Call(Task.FIT), 240),
+        (Call(Task.PAPER), 240),
+        (Call(Task.TRANSLATE), 140),
+        (Call(Task.SUMMARY, "deep"), 240),
+        (Call(Task.SUMMARY, "quick"), 70),
+        (Call(Task.PAPER, "standard"), 180),
+        (Call(Task.EXTRACT), 180),
+    ]:
+        _, effort = call.resolve(settings)
+        assert call.timeout(effort) == expected
+    assert Call(Task.EXECUTION).timeout(None) == 55
+    assert Call(Task.SCREEN).timeout("xhigh") == 240
+
+
 def test_three_way_comparison(settings: Settings, caplog: pytest.LogCaptureFixture) -> None:
     cmd = request()
     requests: list[dict[str, object]] = []
 
     def provider(req: Request, timeout: int) -> BytesIO:
-        assert isinstance(req.data, bytes) and timeout == 140
+        assert isinstance(req.data, bytes) and timeout == 240
         data = json.loads(req.data)
         assert req.get_header("Authorization") == "Bearer research-fixture"
         requests.append(data)

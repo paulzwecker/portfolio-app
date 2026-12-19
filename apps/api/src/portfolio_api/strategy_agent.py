@@ -2,7 +2,8 @@
 
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Literal
 from urllib.error import URLError
 from uuid import UUID
@@ -345,7 +346,10 @@ def answer(settings: Settings, portfolio_id: UUID, request: StrategyQuestion) ->
 
 
 def compare_paper(
-    settings: Settings, request: ResearchQuestion, company: str
+    settings: Settings,
+    request: ResearchQuestion,
+    company: str,
+    finished: Callable[[], None] | None = None,
 ) -> list[PaperVariant]:
     """One explicit, read-only comparison. Freeze evidence before starting the three calls."""
     if (
@@ -379,4 +383,8 @@ def compare_paper(
 
     profiles: tuple[Profile, ...] = ("quick", "standard", "deep")
     with ThreadPoolExecutor(max_workers=3) as pool:
-        return list(pool.map(evaluate, profiles))
+        futures = [pool.submit(evaluate, profile) for profile in profiles]
+        if finished:
+            for _ in as_completed(futures):
+                finished()
+        return [future.result() for future in futures]
