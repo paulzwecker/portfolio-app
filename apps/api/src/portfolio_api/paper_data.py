@@ -199,31 +199,136 @@ def collect(
     return data
 
 
-def evidence(db: Session, company: UUID, stream: str) -> str:
-    """Supply a bounded set of facts from the exact model's listing."""
-    if not stream.startswith("model-brief:"):
-        return ""
-    try:
-        model = db.get(m.FinancialModel, UUID(stream.split(":")[1]))
-    except ValueError:
-        return ""
-    if not model or model.company_id != company:
-        return ""
-    packet = collect(db, company, model.valuation_listing_id)
-    return json.dumps(
-        {
-            "ticker": packet.ticker,
-            "accepted_model": [
-                m1.model_dump(mode="json") for m1 in packet.models if m1.id == model.id
-            ],
-            "series": [
-                {
-                    "key": series.key,
-                    "label": series.label,
-                    "unit": series.unit,
-                    "recent": [point.model_dump(mode="json") for point in series.points[-3:]],
-                }
-                for series in packet.series[:18]
-            ],
+def valuation(db: Session, revision: UUID) -> dict[str, object]:
+    """Use accepted outputs and assumptions only. Never recalculate from the paper."""
+    out = db.scalar(
+        select(m.FinancialModelOutput).where(m.FinancialModelOutput.revision_id == revision)
+    )
+    result: dict[str, object] = {}
+    if out:
+        result["recorded_outputs"] = {
+            field: getattr(out, field)
+            for field in (
+                "status",
+                "model_currency",
+                "bear_fv",
+                "base_fv",
+                "bull_fv",
+                "weighted_fv",
+                "bear_probability",
+                "base_probability",
+                "bull_probability",
+                "expected_cash_flow_irr",
+                "price_effective_at",
+                "price_status",
+            )
         }
-    )[:10000]
+    drivers: list[dict[str, object]] = []
+    dcf, year = m.DcfScenarioAssumptions, m.DcfYearAssumption
+    for scenario, y in db.execute(
+        select(dcf, year)
+        .join(year, year.scenario_id == dcf.id)
+        .where(dcf.revision_id == revision, year.forecast_year.in_([1, 5]))
+        .order_by(dcf.scenario, year.forecast_year)
+    ):
+        drivers.append(
+            dict(
+                case=scenario.scenario,
+                year=y.forecast_year,
+                revenue_growth=y.revenue_growth,
+                ebit_margin=y.ebit_margin,
+                capex_to_revenue=y.capex_to_revenue,
+                discount_rate=y.discount_rate,
+                terminal_growth=scenario.terminal_growth,
+            )
+        )
+    owner, cash = m.OwnerCashFlowScenarioAssumptions, m.OwnerCashFlowYearAssumption
+    for case, c in db.execute(
+        select(owner, cash)
+        .join(cash, cash.scenario_id == owner.id)
+        .where(
+            owner.revision_id == revision,
+            cash.revision_id == revision,
+            cash.forecast_year.in_([1, 5]),
+        )
+        .order_by(owner.scenario, cash.forecast_year)
+    ):
+        drivers.append(
+            dict(
+                case=case.scenario,
+                year=c.forecast_year,
+                revenue_growth=c.revenue_growth,
+                owner_cash_flow_margin=c.owner_cash_flow_margin,
+                required_return=case.required_return,
+                terminal_growth=case.terminal_growth,
+            )
+        )
+    ri = m.ResidualIncomeScenarioAssumptions
+    for r in db.scalars(select(ri).where(ri.revision_id == revision).order_by(ri.scenario)):
+        drivers.append(
+            dict(
+                case=r.scenario,
+                starting_roe=r.starting_roe,
+                mature_roe=r.mature_roe,
+                cost_of_equity=r.cost_of_equity,
+                terminal_growth=r.terminal_growth,
+            )
+        )
+    result["selected_assumptions"] = drivers
+    return result
+
+
+def evidence(db: Session, company: UUID, stream: str, context: str) -> str:
+    """Resolve the listing on the server and keep the original and current model separate."""
+    model: m.FinancialModel | None = None
+    prior: m.FinancialModelRevision | None = None
+    if stream.startswith("model-brief:"):
+        try:
+            _, mid, rid = stream.split(":")
+            model = db.get(m.FinancialModel, UUID(mid))
+            prior = db.get(m.FinancialModelRevision, UUID(rid))
+        except ValueError:
+            return ""
+        if not model or model.company_id != company or not prior or prior.model_id != model.id:
+            return ""
+        listing = model.valuation_listing_id
+    elif context.startswith("Listing: "):
+        try:
+            listing = UUID(context.splitlines()[0].removeprefix("Listing: "))
+        except ValueError:
+            return ""
+    else:
+        return ""
+    packet = collect(db, company, listing)
+    current = next((entry for entry in packet.models if model and entry.id == model.id), None)
+    if not model and len(packet.models) == 1:
+        current = packet.models[0]
+    facts: dict[str, object] = {"ticker": packet.ticker, "known_at": packet.known_at}
+    if current:
+        facts["accepted_model"] = {
+            **current.model_dump(mode="json"),
+            "rationale": current.rationale[:2400],
+            **valuation(db, current.revision),
+        }
+        if prior and prior.id != current.revision:
+            facts["previous_paper_model"] = {
+                "number": prior.revision_number,
+                **valuation(db, prior.id),
+            }
+    rows: list[dict[str, object]] = []
+    facts["series"] = rows
+    for series in sorted(
+        packet.series, key=lambda entry: not entry.key.startswith(("price:", "fair:"))
+    ):
+        rows.append(
+            {
+                "key": series.key,
+                "label": series.label,
+                "unit": series.unit,
+                "recent": [point.model_dump(mode="json") for point in series.points[-3:]],
+            }
+        )
+        if len(json.dumps(facts, default=str)) > 15000:
+            rows.pop()
+            break
+    return json.dumps(facts, default=str)

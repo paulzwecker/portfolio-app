@@ -96,6 +96,10 @@ def test_thesis_document_and_review_discussion(postgres_engine: Engine) -> None:
             call.assert_not_called()
             res = client.post(discuss, json=question)
             assert res.status_code == 200, res.text
+            facts = json.loads(call.call_args.args[2]["context"].splitlines()[0])
+            assert facts["accepted_model"]["revision"] == str(base)
+            assert facts["accepted_model"]["recorded_outputs"]["weighted_fv"]
+            assert facts["accepted_model"]["selected_assumptions"]
             assert res.json()["base_id"] == prior and res.json()["company_id"] == str(company)
             assert client.post(discuss, json={**question, "mode": "ask"}).status_code == 503
             assert client.post(discuss, json={**question, "limit": 14}).status_code == 503

@@ -106,6 +106,10 @@ PAPER_STANDARD = (
     "what changed since the prior revision. Never report a proposal as accepted. "
     "Preserve the title and all numbered or protected section headings. Never change which "
     "claim a source belongs to. No duplicated chapters, generic checklists or template prose. "
+    "Only claim a model change when both versions are available. Compare the same named "
+    "driver and scenario, and treat recorded IRR as price-date specific. Label the revision. "
+    "If the paper is new, answer the template questions with analysis and remove the prompts. "
+    "Replace missing answers with short, explicit evidence gaps and next checks. "
     "To insert a chart use a standalone fenced portfolio code block with a JSON object "
     'like {"kind":"chart","keys":["annual:REVENUE:USD"],"title":"Annual revenue"}. '
     "Choose one or two compatible keys only from the provided series. Never emit values, "

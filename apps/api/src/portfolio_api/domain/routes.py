@@ -2848,7 +2848,7 @@ def discuss_research_document(
                 if (row.revision_number if row else 0) != value.base_version:
                     raise operations.DomainError("The document changed.", 409)
                 if ground and value.document == "Company thesis":
-                    facts = paper_data.evidence(reader, company_id, value.stream_key)
+                    facts = paper_data.evidence(reader, company_id, value.stream_key, value.context)
                     if facts:
                         value.context = (facts + "\n" + value.context)[:24000]
             return issuer.name

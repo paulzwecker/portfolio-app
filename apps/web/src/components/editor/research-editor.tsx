@@ -128,24 +128,24 @@ export function ResearchEditor(props: Props) {
   );
   const warnings = paper ? paperChecks(draft.markdown) : [];
   const issues = paper ? figureIssues(draft.markdown, data) : [];
+  if (
+    paper &&
+    templates.some((t) =>
+      [
+        ...t.outline
+          .split("\n")
+          .filter((line) => line.startsWith("> "))
+          .map((line) => line.slice(2)),
+        t.breaker,
+      ].some((prompt) => draft.markdown.includes(prompt)),
+    )
+  )
+    issues.push(
+      "Replace the remaining template questions with analysis or an explicit evidence gap.",
+    );
   const passage = paper?.model ? updatePassage(paper.model) : "";
   const background = [
-    ...(paper && data
-      ? [
-          JSON.stringify({
-            ticker: data.ticker,
-            models: data.models,
-            series: data.series
-              .slice(0, 40)
-              .map(({ key, label, unit, points }) => ({
-                key,
-                label,
-                unit,
-                recent: points.slice(-2),
-              })),
-          }).slice(0, 10000),
-        ]
-      : []),
+    paper && data ? "Listing: " + data.listing_id : "",
     context,
     ...fields
       .filter((f) => f !== field && text(f))

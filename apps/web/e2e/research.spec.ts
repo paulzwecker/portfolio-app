@@ -3577,6 +3577,39 @@ test("Company Explorer composes canonical company context at desktop and mobile 
       "href",
       /\/attention/,
     );
+    await page.route(
+      "**/api/research/companies/" + id + "/paper-data/*",
+      (route) =>
+        route.fulfill({
+          json: {
+            company_id: id,
+            listing_id: listingId,
+            revision_id: null,
+            ticker: "TEST",
+            known_at: observedAt,
+            models: [],
+            series: [
+              {
+                key: "annual:REVENUE:USD",
+                label: "Revenue",
+                unit: "USD",
+                points: [
+                  {
+                    day: "2025-01-01",
+                    value: "101.55",
+                    source: "Annual report",
+                  },
+                  {
+                    day: "2026-01-01",
+                    value: "111.55",
+                    source: "Annual report",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+    );
     await page.getByRole("tab", { name: "Thesis & risks" }).click();
     await expect(
       page.getByRole("heading", { name: "Investment quality" }),
@@ -3931,6 +3964,33 @@ test("Company Explorer composes canonical company context at desktop and mobile 
     await thesis
       .getByRole("button", { name: "Edit & discuss", exact: true })
       .click();
+    const rich = writer.locator(".paper-prose");
+    await expect(rich.locator("h1")).toBeVisible();
+    await rich.locator("h1").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" revised");
+    await writer
+      .getByRole("button", { name: "Collapse Rationale", exact: true })
+      .click();
+    await expect(
+      rich.getByText("Strengthened the thesis", { exact: false }),
+    ).toBeHidden();
+    await writer
+      .getByRole("button", { name: "Expand Rationale", exact: true })
+      .click();
+    await rich.locator("p").first().click();
+    await page.keyboard.press("End");
+    await writer
+      .getByRole("button", { name: "Component", exact: true })
+      .click();
+    await writer.getByRole("button", { name: "Insert", exact: true }).click();
+    await expect(rich.getByRole("img", { name: "Revenue" })).toBeVisible();
+    await writer.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(writer.getByLabel("Investment paper Markdown")).toHaveValue(
+      /revised[\s\S]*```portfolio[\s\S]*annual:REVENUE:USD/,
+    );
+    await writer.getByRole("button", { name: "Write", exact: true }).click();
+    await expect(rich.getByRole("img", { name: "Revenue" })).toBeVisible();
     const file = [
       `<!-- portfolio-thesis ${id} ${currentThesisRevision.stream_key} 2 -->`,
       "# Test company",
