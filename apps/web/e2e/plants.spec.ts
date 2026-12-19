@@ -19,13 +19,11 @@ async function photo(page: Page, color: string) {
     ctx.fillRect(0, 0, 300, 150);
     return canvas.toDataURL().split(",")[1];
   }, color);
-  await page
-    .getByLabel("Galeriefoto")
-    .setInputFiles({
-      name: "sample.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(data, "base64"),
-    });
+  await page.getByLabel("Galeriefoto").setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
 }
 
 test("Gießen, feuchte Erde, Trockendünger und Korrekturen bleiben getrennt", async ({

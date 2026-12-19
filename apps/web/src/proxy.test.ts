@@ -83,7 +83,7 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("location")).toBe(origin + target);
   });
 
-  it.each(["/portfolio/overview", "/stud-finder/feature", "/plants"])(
+  it.each(["/portfolio/overview", "/stud-finder/feature"])(
     "allows authenticated requests to %s",
     (path) => {
       const response = proxy(
@@ -92,6 +92,17 @@ describe("deployment access boundary", () => {
       expect(response.headers.get("x-middleware-next")).toBe("1");
     },
   );
+
+  it("keeps plant photos behind the gate and opens the authenticated calendar", () => {
+    const access = proxy(
+      new NextRequest(origin + "/plants", { headers: { authorization } }),
+    );
+    expect(access.headers.get("x-middleware-next")).toBe("1");
+    const upload = proxy(
+      new NextRequest(origin + "/api/plants/analyze", { method: "POST" }),
+    );
+    expect(upload.status).toBe(401);
+  });
 
   it("fails closed when deployment credentials are missing", () => {
     vi.stubEnv("WEB_ACCESS_PASSWORD", "");
