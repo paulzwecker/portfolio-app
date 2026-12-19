@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt zusätzlich LF Detail unter `/lf-detail`. Die öffentliche Seite präsentiert vier Leistungen und bereitet Anfragen lokal vor. Routing-Tests decken den Lesezugriff ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
+**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt zusätzlich LF Detail unter `/lf-detail`. Die 3D-Kamerafahrt verbindet die vier Leistungen beim Scrollen. Desktop- und Mobiltests decken die Fahrt in beide Richtungen, die Fototour bei Filmfehlern und die lokale Anfrage ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 ## Wie wir den nächsten Schritt wählen
 

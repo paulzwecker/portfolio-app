@@ -28,6 +28,7 @@ describe("deployment access boundary", () => {
         "/",
         "/stud-finder",
         "/lf-detail",
+        "/lf-detail/studio-v1.mp4",
         "/landing/landing.css",
       ]) {
         expect(
@@ -49,6 +50,7 @@ describe("deployment access boundary", () => {
     "/stud-finder/feature",
     "/stud-finder/unknown",
     "/lf-detail/unknown",
+    "/lf-detail/unlisted.mp4",
     "/api/research/portfolios",
     "/landing/unlisted.json",
   ])("challenges %s without credentials", (path) => {
@@ -57,14 +59,17 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
 
-  it.each(["/", "/portfolio", "/stud-finder", "/lf-detail"])(
-    "keeps writes to %s behind the gate",
-    (path) => {
-      expect(
-        proxy(new NextRequest(origin + path, { method: "POST" })).status,
-      ).toBe(401);
-    },
-  );
+  it.each([
+    "/",
+    "/portfolio",
+    "/stud-finder",
+    "/lf-detail",
+    "/lf-detail/studio-v1.mp4",
+  ])("keeps writes to %s behind the gate", (path) => {
+    expect(
+      proxy(new NextRequest(origin + path, { method: "POST" })).status,
+    ).toBe(401);
+  });
 
   it.each([
     [

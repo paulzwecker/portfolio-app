@@ -167,7 +167,7 @@ personal-universe/
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail loads its own static images, keeps inquiry drafts in the browser and has no access to Portfolio data. No new API or credentials are needed.
+The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses static photos and a local, silent 3D render. Only `GET` and `HEAD` for `/lf-detail/studio-v1.mp4` are public in addition to the page. The tour maps scrolling to a 24 fps camera move from paintwork to the opening hood and driver’s door. Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play it explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
 
 ### Backend routing
 
