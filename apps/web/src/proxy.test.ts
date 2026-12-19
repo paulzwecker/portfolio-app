@@ -17,6 +17,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("deployment access boundary", () => {
+  it("keeps the previous public game link working", () => {
+    const response = proxy(new NextRequest(origin + "/lean-or-leaf?start=1"));
+    expect(response.status).toBe(308);
+    expect(response.headers.get("location")).toBe(
+      origin + "/lean-or-leave?start=1",
+    );
+  });
+
   it.each(["GET", "HEAD"])(
     "serves only public app entries and listed tour assets for %s",
     (method) => {
@@ -26,7 +34,7 @@ describe("deployment access boundary", () => {
       );
       for (const path of [
         "/",
-        "/lean-or-leaf",
+        "/lean-or-leave",
         "/stud-finder",
         "/lf-detail",
         "/lf-detail/studio-v1.mp4",
@@ -52,9 +60,11 @@ describe("deployment access boundary", () => {
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
-    "/lean-or-leaf/spiel",
+    "/lean-or-leave/spiel",
     "/lf-detail/unknown",
     "/lf-detail/unlisted.mp4",
+    "/lean-or-leave/unknown",
+    "/lean-or-leaf/spiel",
     "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
@@ -67,7 +77,7 @@ describe("deployment access boundary", () => {
   it.each([
     "/",
     "/portfolio",
-    "/lean-or-leaf",
+    "/lean-or-leave",
     "/stud-finder",
     "/lf-detail",
     "/lf-detail/studio-v1.mp4",
@@ -90,6 +100,7 @@ describe("deployment access boundary", () => {
     ["/research?view=reviews", "/portfolio/research?view=reviews"],
     ["/company/id?view=history", "/portfolio/company/id?view=history"],
     ["/operations", "/portfolio/operations"],
+    ["/lean-or-leaf/spiel?week=1", "/lean-or-leave/spiel?week=1"],
     ["/universe?view=calendar", "/portfolio/universe?view=calendar"],
   ])("preserves the destination of %s after authentication", (path, target) => {
     const response = proxy(
@@ -100,7 +111,7 @@ describe("deployment access boundary", () => {
 
   it.each([
     "/portfolio/overview",
-    "/lean-or-leaf/spiel",
+    "/lean-or-leave/spiel",
     "/stud-finder/feature",
   ])("allows authenticated requests to %s", (path) => {
     const response = proxy(

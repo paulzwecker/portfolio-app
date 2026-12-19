@@ -23,7 +23,7 @@ test("the public landing page and its assets open without credentials", async ({
   for (const route of [
     "/portfolio",
     "/lf-detail",
-    "/lean-or-leaf",
+    "/lean-or-leave",
     "/stud-finder",
   ]) {
     expect(hub).toContain('href="' + route + '"');
@@ -33,9 +33,9 @@ test("the public landing page and its assets open without credentials", async ({
   expect(await portfolio.text()).toContain('href="/portfolio/overview"');
   const detailing = await fetch(new URL("/lf-detail", baseURL));
   expect(detailing.status).toBe(200);
-  const factory = await fetch(new URL("/lean-or-leaf", baseURL));
+  const factory = await fetch(new URL("/lean-or-leave", baseURL));
   expect(factory.status).toBe(200);
-  expect(await factory.text()).toContain('href="/lean-or-leaf/spiel"');
+  expect(await factory.text()).toContain('href="/lean-or-leave/spiel"');
   const stud = await fetch(new URL("/stud-finder", baseURL));
   expect(stud.status).toBe(200);
   expect(await stud.text()).toContain("StudFinder");
@@ -61,7 +61,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
     "/portfolio/research",
     "/portfolio?portfolio=selected",
     "/stud-finder/feature",
-    "/lean-or-leaf/spiel",
+    "/lean-or-leave/spiel",
     "/?portfolio=selected",
     "/landing/unlisted.json",
     "/api/health",

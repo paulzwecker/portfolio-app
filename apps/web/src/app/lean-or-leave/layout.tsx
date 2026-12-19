@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import "./factory.css";
 export const metadata: Metadata = {
-  title: "Lean or Leaf · Werk 01",
+  title: "Lean or Leave · Werk 07",
   description:
-    "Fünf Schichten, eine Fabrik und ein sehr optimistischer Vertrieb. Ein Produktionsspiel für zwischendurch.",
+    "Zwei Linien, fünf Schichten. Liefere die Slit Tapes, bevor der Chef aus Werk 07 eine Padelhalle macht.",
 };
 export default function GameLayout({
   children,
@@ -11,7 +11,7 @@ export default function GameLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div lang="de" className="leafgame">
+    <div lang="de" className="ll-game">
       {children}
     </div>
   );

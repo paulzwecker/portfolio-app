@@ -18,8 +18,8 @@ const apps = [
     category: "Car detailing",
   },
   {
-    id: "lean-or-leaf",
-    name: "Lean or Leaf",
+    id: "lean-or-leave",
+    name: "Lean or Leave",
     category: "Simulation",
   },
   {

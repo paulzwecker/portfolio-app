@@ -1,0 +1,1079 @@
+.ll-game {
+  --ink: #f3f5ef;
+  --muted: #a9bfcc;
+  --gold: #ffca53;
+  --teal: #51dfc7;
+  --panel: #112332;
+  --edge: #2a4152;
+  --dark: #07131f;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  background:
+    radial-gradient(ellipse at 70% 8%, #17354b88, transparent 58%),
+    linear-gradient(90deg, #7895aa07 1px, transparent 1px),
+    linear-gradient(#7895aa07 1px, transparent 1px), var(--dark);
+  background-size:
+    auto,
+    32px 32px,
+    32px 32px,
+    auto;
+  min-height: 100dvh;
+  color: var(--ink);
+  color-scheme: dark;
+  font:
+    16px/1.45 "Inter",
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ll-game button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ll-game button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ll-game :is(a, button):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.ll-game :is(a, button) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.ll-game :is(a, button):active {
+  transform: translateY(1px);
+}
+.ll-game :is(.ll-header, main) {
+  width: min(1150px, 93%);
+  margin: auto;
+}
+.ll-game
+  :is(
+    .ll-header,
+    .tools,
+    .back,
+    .brand,
+    .code,
+    .poster-top,
+    .speech,
+    .selling > div,
+    .go,
+    .daybar,
+    .days,
+    .line-title,
+    .change,
+    .change-detail,
+    .stations,
+    .playback,
+    .dispatch,
+    .option,
+    .selector > div,
+    dl div,
+    h3
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ll-header {
+  height: 74px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--edge);
+}
+.ll-header .brand {
+  font-weight: 950;
+  letter-spacing: -0.7px;
+  font-size: 21px;
+  font-style: italic;
+}
+.ll-header .brand svg,
+.ll-game .code,
+.ll-game h3 svg {
+  color: var(--gold);
+}
+.ll-header .back,
+.ll-header .tools {
+  flex: 1;
+}
+.ll-header .back {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 44px;
+}
+.ll-header .tools {
+  justify-content: flex-end;
+}
+.ll-header .tools button,
+.ll-game .close {
+  background: #152736;
+  border: 1px solid var(--edge);
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+}
+.ll-game :is(.tools, .close) svg {
+  width: 19px;
+}
+.ll-game .code,
+.ll-game .foot,
+.ll-game .lot,
+.ll-game .output,
+.ll-game .change,
+.ll-game .change-detail {
+  font: 700 12px/1.4 var(--mono);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.ll-game .lamp {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ll-accent, var(--teal));
+  box-shadow: 0 0 11px var(--ll-accent, var(--teal));
+  flex-shrink: 0;
+}
+.ll-game .go {
+  min-height: 52px;
+  color: #101e28;
+  font-size: 16px;
+  justify-content: space-between;
+  padding: 12px 19px;
+  font-weight: 850;
+  background: var(--gold);
+  width: 100%;
+  border-radius: 11px;
+  box-shadow: 0 3px 0 #c68925;
+  margin-top: 18px;
+}
+.ll-game .go:hover {
+  background: #ffda7c;
+}
+.ll-game .intro {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  align-items: center;
+  gap: clamp(34px, 6vw, 84px);
+  padding: clamp(60px, 10vh, 120px) 0;
+}
+.ll-game .intro h1 {
+  font-size: clamp(76px, 8.5vw, 124px);
+  letter-spacing: -0.082em;
+  line-height: 0.86;
+  margin: 24px 0;
+  font-weight: 1000;
+  font-style: italic;
+  text-transform: uppercase;
+}
+.ll-game .intro h1 em {
+  font-size: 0.44em;
+  letter-spacing: -0.06em;
+  vertical-align: middle;
+  -webkit-text-stroke: 1.6px var(--gold);
+  color: transparent;
+}
+.ll-game .intro h1 span {
+  color: var(--gold);
+}
+.ll-game .intro article p {
+  color: #c3d5df;
+  max-width: 435px;
+  line-height: 1.55;
+  font-size: 19px;
+}
+.ll-game .intro strong {
+  color: var(--ink);
+}
+.ll-game .intro .go {
+  max-width: 310px;
+  min-height: 58px;
+  margin-top: 28px;
+}
+.ll-game .poster,
+.ll-game .panel,
+.ll-game .machine,
+.ll-game dialog {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 12px 28px #03111d30;
+}
+.ll-game .poster {
+  overflow: hidden;
+  transform: rotate(1.5deg);
+  box-shadow: 0 24px 65px #030e178c;
+}
+.ll-game .poster-top {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--edge);
+  justify-content: space-between;
+}
+.ll-game .poster-top span + span {
+  color: var(--muted);
+}
+.ll-game .speech {
+  padding: 24px;
+  gap: 17px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.ll-game .speech small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-top: 6px;
+}
+.ll-portrait,
+.ll-game .avatar {
+  width: 68px;
+  flex-shrink: 0;
+}
+.ll-game .stripes {
+  height: 15px;
+  background: repeating-linear-gradient(
+    -50deg,
+    var(--gold) 0 12px,
+    var(--panel) 12px 24px
+  );
+}
+.ll-game .selling {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-column: 1/-1;
+  border-block: 1px solid var(--edge);
+  padding: 25px 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+.ll-game .selling strong {
+  display: block;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.ll-game .selling > div {
+  gap: 16px;
+}
+.ll-game .selling svg {
+  width: 28px;
+  height: 28px;
+  color: var(--gold);
+}
+.ll-game .console {
+  padding: 22px 0;
+}
+.ll-game .daybar,
+.ll-game .line-title,
+.ll-game dl div {
+  justify-content: space-between;
+}
+.ll-game .daybar h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+}
+.ll-game .daybar h1 span {
+  font: 600 0.76em var(--mono);
+  color: var(--gold);
+  margin-left: 7px;
+  letter-spacing: -0.055em;
+}
+.ll-game .days {
+  gap: 5px;
+}
+.ll-game .days span {
+  width: 36px;
+  height: 34px;
+  background: #1a303f;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.ll-game .days span[data-past="true"] {
+  color: var(--teal);
+}
+.ll-game .days span[aria-current] {
+  background: var(--gold);
+  color: var(--dark);
+}
+.ll-game .metrics {
+  display: grid;
+  grid-template-columns: 1.4fr 1.18fr 1fr 1fr;
+  gap: 0;
+  margin: 18px 0;
+  padding: 16px 0 20px;
+  background: #132a3a;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+.ll-game .metrics div {
+  padding: 0 22px;
+  position: relative;
+}
+.ll-game .metrics div + div {
+  border-left: 1px solid #335164;
+}
+.ll-game .metrics span {
+  color: var(--muted);
+  font-size: 14px;
+  display: block;
+}
+.ll-game .metrics strong {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  display: block;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.ll-game .metrics small {
+  font-size: 0.64em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.ll-game .metrics [data-low="true"] strong {
+  color: #ff956d;
+}
+.ll-game progress {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: 4px;
+  background: #33495a;
+  color: var(--ll-accent, var(--teal));
+  border-radius: 5px;
+  overflow: hidden;
+}
+.ll-game progress::-webkit-progress-bar {
+  background: #33495a;
+}
+.ll-game progress::-webkit-progress-value {
+  background: var(--ll-accent, var(--teal));
+  border-radius: 4px;
+}
+.ll-game progress::-moz-progress-bar {
+  background: var(--ll-accent, var(--teal));
+}
+.ll-game .metrics progress {
+  position: absolute;
+  bottom: -9px;
+  left: 22px;
+  width: calc(100% - 44px);
+}
+.ll-game .desk {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.ll-game .machines {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ll-game .machine {
+  width: 100%;
+  overflow: hidden;
+  --ll-accent: var(--teal);
+  display: block;
+  text-align: left;
+  min-width: 0;
+}
+.ll-game .machine[data-wide="true"] {
+  --ll-accent: #ff9761;
+}
+.ll-game .machine:hover {
+  border-color: var(--ll-accent);
+}
+.ll-game .line-title {
+  padding: 12px 18px;
+  font-size: 15px;
+}
+.ll-game .line-title strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ll-game .lot {
+  color: var(--ll-accent);
+  margin-right: auto;
+  letter-spacing: 0.015em;
+}
+.ll-game .line-title svg,
+.ll-game .output {
+  color: var(--muted);
+}
+.ll-game .floor {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.ll-workshop {
+  display: block;
+  width: 100%;
+}
+.ll-game .change {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--dark);
+  padding: 6px 12px;
+  background: var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 3px 12px #112c37aa;
+}
+.ll-game .fault {
+  background: #ff966b;
+}
+.ll-game .stations,
+.ll-game .change-detail {
+  padding: 11px 17px 13px;
+  gap: 4%;
+  min-height: 78px;
+}
+.ll-game .stations > span {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.ll-game .stations b {
+  font-size: 14px;
+  display: block;
+}
+.ll-game .stations small {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+  white-space: nowrap;
+}
+.ll-game .stations progress {
+  margin: 5px 0;
+}
+.ll-game .stations [data-wait="true"] {
+  --ll-accent: #8299ac;
+}
+.ll-game .change-detail {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  --ll-accent: var(--gold);
+  color: var(--gold);
+  row-gap: 5px;
+}
+.ll-game .panel,
+.ll-game dialog {
+  padding: clamp(19px, 2.1vw, 30px);
+}
+.ll-game h2 {
+  margin: 13px 0 10px;
+  font-weight: 840;
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+.ll-game h3 {
+  margin: 16px 0 7px;
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+.ll-game :is(.panel, dialog, .console) > p,
+.ll-game :is(.dispatch, .entry, .radio-log) p {
+  color: #c0d0da;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ll-game .selector > div {
+  gap: 6px;
+}
+.ll-game .selector button,
+.ll-game .playback button,
+.ll-game .cancel {
+  font-size: 14px;
+  font-weight: 670;
+  background: #213747;
+  color: #dae6ed;
+  min-height: 44px;
+  flex: 1;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.ll-game .selector button[aria-pressed="true"] {
+  color: #ffe093;
+  background: #423b2a;
+  border-color: var(--gold);
+}
+.ll-game .panel .small,
+.ll-game dialog .small {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ll-game .console .foot {
+  text-align: center;
+  margin: 20px 0 6px;
+  font: 600 12px/1.6 var(--mono);
+  color: var(--muted);
+}
+.ll-game .live .line-title {
+  padding: 0;
+}
+.ll-game .live > progress {
+  margin-top: 14px;
+  height: 7px;
+}
+.ll-game .live h2 {
+  margin: 24px 0;
+}
+.ll-game .radio-log {
+  background: #0b1c2a;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 16px;
+}
+.ll-game .radio-log p {
+  margin-top: 9px;
+}
+.ll-game .playback {
+  gap: 7px;
+  margin-top: 20px;
+}
+.ll-game .playback button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.ll-game .playback button:nth-child(2) {
+  flex: 0.58;
+}
+.ll-game .playback button:last-child {
+  flex: 1.4;
+  background: var(--gold);
+  color: var(--dark);
+}
+.ll-game dl {
+  margin: 15px 0;
+  font-size: 14px;
+}
+.ll-game dl div {
+  border-top: 1px solid var(--edge);
+  padding: 10px 0;
+}
+.ll-game dt {
+  color: #c0d0da;
+}
+.ll-game dd {
+  font-weight: 700;
+  text-align: right;
+}
+.ll-game dialog {
+  margin: auto;
+  position: fixed;
+  inset: 0;
+  width: min(490px, 94%);
+  max-width: 100%;
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  border-color: #42617a;
+  box-shadow: 0 18px 90px #020913aa;
+}
+.ll-game dialog[open] {
+  animation: ll-enter 0.23s ease-out;
+}
+.ll-game dialog::backdrop {
+  background: #020a13bb;
+  backdrop-filter: blur(4px);
+}
+.ll-game .close {
+  position: absolute;
+  right: 13px;
+  top: 12px;
+}
+.ll-game .cancel {
+  width: 100%;
+  margin-top: 14px;
+}
+.ll-game .entry {
+  border-top: 1px solid var(--edge);
+  padding: 6px 0 14px;
+}
+.ll-game .entry > div {
+  font-size: 14px;
+  margin-top: 12px;
+}
+.ll-game .dispatch {
+  align-items: flex-start;
+  margin: 16px 0;
+  gap: 13px;
+}
+.ll-game .dispatch .ll-portrait,
+.ll-game .avatar {
+  width: 49px;
+}
+.ll-game .avatar {
+  display: grid;
+  place-items: center;
+  background: var(--teal);
+  color: #082638;
+  font-size: 23px;
+  font-weight: 850;
+  height: 49px;
+  border-radius: 15px;
+}
+.ll-game .dispatch h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+}
+.ll-game .option {
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  padding: 14px 15px;
+  border: 1px solid #456574;
+  border-radius: 13px;
+  margin-top: 12px;
+  background: #1b3345;
+  line-height: 1.3;
+}
+.ll-game .option svg {
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.ll-game .option small {
+  display: block;
+  color: #b9d1df;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.ll-game :is(.option, .tools button, .playback button, .selector button):hover {
+  border-color: var(--gold);
+}
+.ll-game :is(dialog, .panel) .notice {
+  font-size: 14px;
+  padding: 10px 13px;
+  color: #ffdd93;
+  background: #423b2a;
+  border-radius: 9px;
+  margin: 12px 0;
+}
+@keyframes ll-enter {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+@keyframes ll-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ll-flow {
+  to {
+    stroke-dashoffset: -108;
+  }
+}
+@keyframes ll-agitate {
+  to {
+    transform: scaleX(-1);
+  }
+}
+@keyframes ll-truck {
+  0% {
+    transform: translateX(-150px);
+  }
+  45%,
+  58% {
+    transform: translateX(300px);
+  }
+  100% {
+    transform: translateX(890px);
+  }
+}
+@keyframes ll-flash {
+  to {
+    opacity: 0.28;
+  }
+}
+@keyframes ll-hand {
+  to {
+    transform: rotate(28deg);
+  }
+}
+@keyframes ll-nod {
+  to {
+    transform: rotate(-12deg);
+  }
+}
+.ll-workshop .ll-spin {
+  transform-origin: 0 0;
+  animation: ll-spin 1.3s linear infinite;
+}
+.ll-workshop .ll-flow {
+  animation: ll-flow 1.6s linear infinite;
+}
+.ll-workshop .ll-agitate {
+  transform-origin: 98px 88px;
+  animation: ll-agitate 0.42s ease-in-out infinite alternate;
+}
+.ll-workshop .ll-truck {
+  animation: ll-truck 2.4s ease-in-out infinite;
+}
+.ll-workshop .ll-flash {
+  animation: ll-flash 0.42s infinite alternate;
+}
+.ll-workshop .ll-hand {
+  transform-origin: 26px 36px;
+  animation: ll-hand 0.42s infinite alternate;
+}
+.ll-workshop .ll-nod {
+  transform-origin: 18px 34px;
+  animation: ll-nod 0.8s infinite alternate;
+}
+.ll-workshop:not(.ll-running) *,
+.ll-workshop .ll-off * {
+  animation-play-state: paused;
+}
+@media (max-width: 960px) {
+  .ll-game .desk {
+    grid-template-columns: 1.35fr 1fr;
+    gap: 12px;
+  }
+  .ll-game .intro {
+    gap: 24px;
+  }
+  .ll-game .speech {
+    font-size: 16px;
+    padding: 16px;
+  }
+  .ll-game .selling {
+    gap: 15px;
+  }
+  .ll-game .selling > div {
+    gap: 9px;
+    font-size: 13px;
+  }
+  .ll-game .selling strong {
+    font-size: 16px;
+  }
+  .ll-game .selector button,
+  .ll-game .playback button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 800px) {
+  .ll-game .intro {
+    grid-template-columns: 1fr;
+    max-width: 560px;
+    padding: 34px 0;
+    gap: 32px;
+  }
+  .ll-game .intro h1 {
+    font-size: clamp(52px, 13vw, 78px);
+    margin: 15px 0;
+    line-height: 0.98;
+  }
+  .ll-game .intro h1 br {
+    display: none;
+  }
+  .ll-game .intro h1 em {
+    margin-right: 0.45em;
+  }
+  .ll-game .intro article p {
+    font-size: 17px;
+  }
+  .ll-game .intro .go {
+    max-width: 100%;
+    margin-top: 18px;
+    min-height: 52px;
+  }
+  .ll-game .selling {
+    grid-template-columns: 1fr;
+    padding: 18px 0;
+    gap: 15px;
+  }
+  .ll-game .selling > div {
+    gap: 15px;
+    font-size: 14px;
+  }
+  .ll-game .poster-top {
+    padding: 12px 16px;
+  }
+  .ll-game .poster {
+    transform: rotate(0.7deg);
+  }
+  .ll-game .speech {
+    padding: 15px;
+    gap: 12px;
+  }
+  .ll-game .speech .ll-portrait {
+    width: 52px;
+  }
+  .ll-game .speech small {
+    font-size: 12px;
+  }
+  .ll-game .ll-header {
+    height: 60px;
+  }
+  .ll-game .back span {
+    display: none;
+  }
+  .ll-game .back {
+    flex: none;
+    padding-inline: 4px;
+  }
+  .ll-game .tools {
+    gap: 5px;
+  }
+  .ll-game .tools button {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .ll-game .brand {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .ll-game .daybar h1 {
+    font-size: clamp(20px, 5.7vw, 32px);
+  }
+  .ll-game .daybar h1 span {
+    margin-left: 2px;
+  }
+  .ll-game .console {
+    padding: 13px 0 20px;
+    max-width: 580px;
+  }
+  .ll-game .days {
+    gap: 4px;
+  }
+  .ll-game .days span {
+    font-size: 12px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+  }
+  .ll-game .desk {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ll-game .machines {
+    gap: 10px;
+  }
+  .ll-game .metrics {
+    margin: 12px 0;
+    padding: 10px 0 15px;
+    border-radius: 13px;
+  }
+  .ll-game .metrics div {
+    padding-inline: 9px;
+  }
+  .ll-game .metrics span {
+    font-size: 12px;
+  }
+  .ll-game .metrics strong {
+    font-size: clamp(15px, 4.4vw, 20px);
+  }
+  .ll-game .metrics progress {
+    width: calc(100% - 18px);
+    left: 9px;
+    bottom: -8px;
+    height: 3px;
+  }
+  .ll-game .machine,
+  .ll-game .panel {
+    border-radius: 15px;
+  }
+  .ll-game .line-title {
+    padding: 8px 12px;
+    font-size: 14px;
+    gap: 8px;
+  }
+  .ll-game .line-title strong {
+    gap: 6px;
+  }
+  .ll-game .code,
+  .ll-game .lot,
+  .ll-game .output,
+  .ll-game .change,
+  .ll-game .change-detail {
+    font-size: 11px;
+    letter-spacing: 0.015em;
+  }
+  .ll-game .stations,
+  .ll-game .change-detail {
+    padding: 7px 12px 9px;
+    gap: 3.5%;
+    min-height: 57px;
+  }
+  .ll-game .stations b {
+    font-size: 12px;
+  }
+  .ll-game .stations progress {
+    height: 3px;
+    margin: 3px 0;
+  }
+  .ll-game .stations small {
+    font-size: 11px;
+  }
+  .ll-game .change {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .ll-game .panel.live {
+    padding: 13px 16px;
+  }
+  .ll-game .live > progress {
+    margin-top: 7px;
+    height: 4px;
+  }
+  .ll-game .live h2 {
+    display: none;
+  }
+  .ll-game .radio-log {
+    background: none;
+    padding: 0;
+    border: none;
+  }
+  .ll-game .radio-log .code {
+    display: none;
+  }
+  .ll-game .radio-log p {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .ll-game .playback {
+    margin-top: 11px;
+  }
+  .ll-game .console .foot {
+    font-size: 10px;
+    margin: 12px 0;
+  }
+  .ll-game .panel h2,
+  .ll-game dialog h2 {
+    font-size: 25px;
+  }
+  .ll-game .dispatch {
+    gap: 10px;
+  }
+  .ll-game .dispatch .ll-portrait,
+  .ll-game .avatar {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .ll-game .brand svg {
+    display: none;
+  }
+  .ll-game .brand {
+    font-size: 16px;
+  }
+  .ll-game .intro h1 {
+    font-size: 12.5vw;
+  }
+  .ll-game .metrics div {
+    padding-inline: 5px;
+  }
+  .ll-game .metrics span,
+  .ll-game .stations small {
+    font-size: 10px;
+  }
+  .ll-game .days span {
+    width: 21px;
+    font-size: 10px;
+  }
+  .ll-game .daybar h1 {
+    font-size: 19px;
+  }
+  .ll-game .lot,
+  .ll-game .output {
+    font-size: 10px;
+  }
+  .ll-game .panel.live {
+    padding: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ll-game *,
+  .ll-workshop * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.ll-game .ll-finale {
+  margin: 16px 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+@keyframes ll-road {
+  to {
+    stroke-dashoffset: 111;
+  }
+}
+.ll-road {
+  animation: ll-road 0.85s infinite linear;
+}
+@keyframes ll-deliver {
+  0% {
+    transform: translateX(-315px);
+  }
+  30%,
+  67% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(340px);
+  }
+}
+.ll-delivery {
+  animation: ll-deliver 5s infinite cubic-bezier(0.44, 0.07, 0.61, 0.97);
+}
+@keyframes ll-rally {
+  to {
+    transform: translateX(326px);
+  }
+}
+.ll-rally {
+  animation: ll-rally 1.5s linear infinite alternate;
+}
+@keyframes ll-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+    animation-timing-function: ease-out;
+  }
+  11%,
+  89% {
+    transform: translateY(-13px);
+    animation-timing-function: ease-in;
+  }
+  24%,
+  76% {
+    transform: translateY(52px);
+    animation-timing-function: ease-out;
+  }
+  50% {
+    transform: translateY(-32px);
+    animation-timing-function: ease-in;
+  }
+}
+.ll-ball {
+  animation: ll-bounce 1.5s infinite alternate;
+}
