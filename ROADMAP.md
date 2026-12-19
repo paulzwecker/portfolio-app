@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leaf. LF Detail präsentiert vier Leistungen und bereitet Anfragen lokal vor. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Einführung ins Produktionsspiel ist öffentlich, für die fünf Schichten gilt der bestehende Login. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
+**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leaf. Bei LF Detail verbindet eine 3D-Kamerafahrt die vier Leistungen. Desktop- und Mobiltests decken die Fahrt in beide Richtungen, die Fototour bei Filmfehlern und die lokale Anfrage ab. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. Die Einführung ins Produktionsspiel ist öffentlich, für die fünf Schichten gilt der bestehende Login. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
