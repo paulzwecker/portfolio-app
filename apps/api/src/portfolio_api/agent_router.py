@@ -255,6 +255,18 @@ class Call:
             raise ValueError("Model not configured")
         return legacy, None
 
+    def timeout(self, effort: Effort | None) -> int:
+        """Reserve time for the selected tier and actual effort, independent of task size."""
+        policy = MATRIX[self.task]
+        if effort is None or self.task == Task.PLANT_PHOTO:
+            return policy.timeout
+        tier = MANUAL.get(self.profile, policy.model)
+        if self.comparison or tier == "hard" or effort in ("high", "xhigh", "max"):
+            return 240
+        if tier == "medium" or effort == "medium":
+            return max(180, policy.timeout)
+        return policy.timeout
+
     @property
     def execution(self) -> bool:
         return self.task in (Task.EXECUTION, Task.EXECUTION_CHALLENGE)
@@ -307,7 +319,7 @@ def complete(settings: Settings, system: str, context: object, call: Call) -> st
     if not key:
         raise ValueError("Agent credential not configured")
     policy = MATRIX[call.task]
-    timeout = 140 if call.profile == "deep" or call.comparison else policy.timeout
+    timeout = call.timeout(effort)
     user_content: str | list[dict[str, object]]
     response_format: dict[str, object] = {"type": "json_object"}
     if isinstance(context, PhotoContext):

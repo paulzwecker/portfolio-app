@@ -163,6 +163,18 @@ def test_portfolio_strategy_and_review_provenance(postgres_engine: Engine) -> No
             result = client.post(discussion, json=message)
             assert result.status_code == 200 and result.json()["edits"] == changes
             assert result.json()["draft_version"] == 3
+            stream = {"Accept": "application/x-ndjson"}
+            streamed = client.post(discussion, json=message, headers=stream)
+            frames = [json.loads(line) for line in streamed.text.splitlines()]
+            assert frames == [
+                {"event": "generating"},
+                {"event": "checking"},
+                {"event": "result", "status": 200, "data": result.json()},
+            ]
+            provider.side_effect = TimeoutError()
+            timeout = client.post(discussion, json=message, headers=stream)
+            assert json.loads(timeout.text.splitlines()[-1])["status"] == 504
+            provider.side_effect = None
             assert "reviewer_id" not in provider.call_args.args[2]
             assert client.post(discussion, json={**message, "mode": "ask"}).status_code == 503
             assert client.post(discussion, json={**message, "markdown": "other"}).status_code == 503

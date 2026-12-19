@@ -1,4 +1,5 @@
 "use client";
+import { AgentProgress } from "@/components/editor/agent-progress";
 import {
   AgentDetails,
   AgentSelector,
@@ -199,7 +200,14 @@ function WorkspaceEditor({
 
   const [note, setNote] = useState<Note>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
+  const [pendingAction, setPendingAction] = useState<Command["action"]>();
+  const [sentAt, setSentAt] = useState(0);
+  const asking = pendingAction === "ask" || pendingAction === "suggest";
+  const busy = asking
+    ? "Checking evidence…"
+    : pendingAction
+      ? "Saving and recalculating…"
+      : "";
   const [filter, setFilter] = useState("");
   const [history, setHistory] = useState(false);
   const { accepted, draft, impact, revision_id } = data;
@@ -222,8 +230,9 @@ function WorkspaceEditor({
     scenario + "." + driver + ".1";
   useEffect(() => {
     const el = transcript.current;
-    if (el) el.scrollTop = history || !latest ? 0 : el.scrollHeight;
-  }, [history, latest, tab, filter]);
+    if (el)
+      el.scrollTop = history || (!latest && !asking) ? 0 : el.scrollHeight;
+  }, [history, latest, tab, filter, asking]);
   const values = { ...accepted, ...draft };
   const columns: TableColumn<string>[] = [
     {
@@ -268,13 +277,14 @@ function WorkspaceEditor({
     setReasoning(false);
     setTab("Impact");
   }
+  function askAgent(action: "ask" | "suggest", timestamp: number) {
+    if (!canSend) return;
+    setSentAt(timestamp);
+    return save(action, { focus, message });
+  }
   async function save(action: Command["action"], args: Partial<Command> = {}) {
     if (locked) return;
-    setBusy(
-      action === "ask" || action === "suggest"
-        ? "Checking evidence…"
-        : "Saving and recalculating…",
-    );
+    setPendingAction(action);
     setError("");
     try {
       const response = await fetch("/api/research/" + path, {
@@ -332,7 +342,7 @@ function WorkspaceEditor({
     } catch {
       setError("Could not verify the saved version. Reload before retrying.");
     } finally {
-      setBusy("");
+      setPendingAction(undefined);
     }
   }
   if (note && row.company_id) {
@@ -504,7 +514,10 @@ function WorkspaceEditor({
       {data.blocked && (
         <p role="alert">Evidence needs review. History is read-only.</p>
       )}
-      {busy && (
+      {asking && (history || tab !== "Discussion") && (
+        <AgentProgress started={sentAt} review deep={profile === "deep"} />
+      )}
+      {busy && !asking && (
         <p role="status" className="text-primary">
           {busy}
         </p>
@@ -620,6 +633,20 @@ function WorkspaceEditor({
                 })
               }
             />
+            {asking && !history && (
+              <div className="space-y-2">
+                <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-xl bg-primary/10 px-3 py-2">
+                  {message}
+                </p>
+                {tab === "Discussion" && (
+                  <AgentProgress
+                    started={sentAt}
+                    review
+                    deep={profile === "deep"}
+                  />
+                )}
+              </div>
+            )}
           </div>
           {!history && (
             <>
@@ -687,7 +714,7 @@ function WorkspaceEditor({
                   aria-label="Question"
                   maxLength={2000}
                   className="w-full resize-none bg-transparent px-1 py-2 outline-none"
-                  value={message}
+                  value={asking ? "" : message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Ask about this model…"
                   disabled={locked || !data.agent_available}
@@ -698,7 +725,7 @@ function WorkspaceEditor({
                       !e.nativeEvent.isComposing
                     ) {
                       e.preventDefault();
-                      if (canSend) void save("ask", { focus, message });
+                      void askAgent("ask", e.timeStamp);
                     }
                   }}
                 />
@@ -708,7 +735,7 @@ function WorkspaceEditor({
                       size="sm"
                       variant="outline"
                       disabled={!canSend}
-                      onClick={() => save("suggest", { focus, message })}
+                      onClick={(event) => askAgent("suggest", event.timeStamp)}
                     >
                       Adjust selected ({focus.length})
                     </Button>
@@ -723,7 +750,7 @@ function WorkspaceEditor({
                     className="ml-auto rounded-full size-8"
                     size="sm"
                     disabled={!canSend}
-                    onClick={() => save("ask", { focus, message })}
+                    onClick={(event) => askAgent("ask", event.timeStamp)}
                   >
                     <ArrowUp size={16} />
                   </Button>

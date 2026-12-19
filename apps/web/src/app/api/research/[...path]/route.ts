@@ -1,4 +1,9 @@
 import {
+  progressMedia,
+  isAgentStream,
+  relayAgentReply,
+} from "@/lib/agent-progress";
+import {
   isStrategyHistory,
   validStrategyReply,
   validResearchReply,
@@ -194,7 +199,7 @@ import {
 } from "@/lib/transaction-history";
 import { webAccessRejection } from "@/lib/server-access";
 
-export const maxDuration = 180;
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
@@ -989,6 +994,29 @@ function validRead(
   return isDetail(data);
 }
 
+function documentError(joined: string, response: Response, data: unknown) {
+  const status = [401, 403, 404, 409, 422, 504].includes(response.status)
+    ? response.status
+    : 503;
+  return Response.json(
+    {
+      detail:
+        researchDiscussion.test(joined) &&
+        isRecord(data) &&
+        data.detail === "Could not verify an agent reply. Draft unchanged."
+          ? "Invalid suggestion"
+          : documentRoute(joined)
+            ? "Research document unavailable."
+            : status === 409
+              ? "Strategy changed. Reload before editing."
+              : status === 422
+                ? "Check the values and change at least one rule."
+                : "Strategy unavailable.",
+    },
+    { status, headers },
+  );
+}
+
 async function proxy(request: Request, path: string[]) {
   const accessRejection = webAccessRejection(request);
   if (accessRejection) return accessRejection;
@@ -1725,11 +1753,25 @@ async function proxy(request: Request, path: string[]) {
         { status: 503, headers },
       );
     }
+    const discussion =
+      request.method === "POST" &&
+      (researchDiscussion.test(joined) || discussionPath.test(joined));
+    const stream =
+      discussion && request.headers.get("accept") === progressMedia;
+    const workspaceWrite =
+      workspacePath.test(joined) && request.method === "POST";
+    const agentCall =
+      discussion ||
+      releaseCheck.test(joined) ||
+      (workspaceWrite &&
+        isRecord(submitted) &&
+        (submitted.action === "ask" || submitted.action === "suggest"));
     const fetchOptions: RequestInit = {
       method: request.method,
       body,
       headers: {
         "Content-Type": "application/json",
+        ...(stream ? { Accept: progressMedia } : {}),
         ...(apiAccessToken ? { "X-API-Access-Token": apiAccessToken } : {}),
         ...((modelProposalReview || ownerPortfolioWrite) &&
         modelProposalReviewerToken
@@ -1742,33 +1784,46 @@ async function proxy(request: Request, path: string[]) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        researchDiscussion.test(joined) ||
-          discussionPath.test(joined) ||
-          (workspacePath.test(joined) && request.method === "POST")
-          ? 160000
+        agentCall
+          ? 270_000
           : paperData.test(joined)
             ? 25000
-            : documentRoute(joined) ||
-                workspacePath.test(joined) ||
-                releaseCheck.test(joined) ||
-                (investorAgentPath.test(joined) && request.method === "POST")
-              ? 90000
-              : ownerPortfolioWrite ||
-                  portfolioMarketRefreshPath.test(joined) ||
-                  releasePreview.test(joined) ||
-                  sensitivity.test(joined) ||
-                  earningsBatchPath.test(joined) ||
-                  joined.endsWith("/gain-history") ||
-                  portfolioRiskPath.test(joined) ||
-                  calendarPath.test(joined) ||
-                  assumptionPath.test(joined) ||
-                  proposalAllocationPath.test(joined) ||
-                  joined.endsWith("/decisions")
-                ? 30000
-                : 6000,
+            : workspaceWrite
+              ? 160_000
+              : documentRoute(joined) ||
+                  workspacePath.test(joined) ||
+                  (investorAgentPath.test(joined) && request.method === "POST")
+                ? 90000
+                : ownerPortfolioWrite ||
+                    portfolioMarketRefreshPath.test(joined) ||
+                    releasePreview.test(joined) ||
+                    sensitivity.test(joined) ||
+                    earningsBatchPath.test(joined) ||
+                    joined.endsWith("/gain-history") ||
+                    portfolioRiskPath.test(joined) ||
+                    calendarPath.test(joined) ||
+                    assumptionPath.test(joined) ||
+                    proposalAllocationPath.test(joined) ||
+                    joined.endsWith("/decisions")
+                  ? 30000
+                  : 6000,
       ),
     };
     let response = await fetch(url, fetchOptions);
+    if (discussion) {
+      const verify = (reply: Response, data: unknown) => {
+        if (!reply.ok) return documentError(joined, reply, data);
+        const valid = researchDiscussion.test(joined)
+          ? validResearchReply
+          : validStrategyReply;
+        if (!valid(data, path[1], submitted))
+          throw Error("Invalid discussion reply");
+        return Response.json(data, { status: reply.status, headers });
+      };
+      if (stream && isAgentStream(response))
+        return relayAgentReply(response, verify);
+      return verify(response, await response.json());
+    }
     let data: unknown = await response.json();
     // Older APIs reject "now" before entering the write handler. Only this
     // precise pre-write rejection may be resubmitted using the API's own clock.
@@ -1797,33 +1852,14 @@ async function proxy(request: Request, path: string[]) {
         discussionPath.test(joined) ||
         documentRoute(joined)
       ) {
-        const status = [401, 403, 404, 409, 422, 504].includes(response.status)
-          ? response.status
-          : 503;
-        return Response.json(
-          {
-            detail:
-              researchDiscussion.test(joined) &&
-              isRecord(data) &&
-              data.detail ===
-                "Could not verify an agent reply. Draft unchanged."
-                ? "Invalid suggestion"
-                : documentRoute(joined)
-                  ? "Research document unavailable."
-                  : status === 409
-                    ? "Strategy changed. Reload before editing."
-                    : status === 422
-                      ? "Check the values and change at least one rule."
-                      : "Strategy unavailable.",
-          },
-          { status, headers },
-        );
+        return documentError(joined, response, data);
       }
       if (workspacePath.test(joined)) {
         const reasons: Record<number, string> = {
           404: "This assessment is no longer available.",
           409: "Review changed or proposal already saved. Reload the latest version.",
           422: "Check the values, evidence and selection. No changes were saved.",
+          504: "The agent timed out. Check the latest review before retrying.",
         };
         return Response.json(
           {
@@ -2076,29 +2112,25 @@ async function proxy(request: Request, path: string[]) {
               typeof submitted.question === "string" &&
               data.question === submitted.question.trim())
       : request.method === "POST"
-        ? researchDiscussion.test(joined)
-          ? validResearchReply(data, joined.split("/")[1], submitted)
-          : thesisEdit.test(joined)
-            ? isRecord(submitted) &&
-              isInvestmentThesisPublicationResult(data) &&
-              data.revision.company_id === joined.split("/")[1] &&
-              typeof submitted.stream_key === "string" &&
-              (submitted.target_model_revision_id &&
-              submitted.stream_key.startsWith("model-brief:") &&
-              submitted.stream_key.split(":")[2] !==
-                submitted.target_model_revision_id
-                ? data.revision.stream_key ===
-                    "model-brief:" +
-                      submitted.stream_key.split(":")[1] +
-                      ":" +
-                      submitted.target_model_revision_id &&
-                  data.revision.supersedes_revision_id === null &&
-                  data.revision.revision_number === 1
-                : data.revision.stream_key === submitted.stream_key &&
-                  data.revision.supersedes_revision_id === submitted.base_id)
-            : discussionPath.test(joined)
-              ? validStrategyReply(data, joined.split("/")[1], submitted)
-              : validWrite(joined, data)
+        ? thesisEdit.test(joined)
+          ? isRecord(submitted) &&
+            isInvestmentThesisPublicationResult(data) &&
+            data.revision.company_id === joined.split("/")[1] &&
+            typeof submitted.stream_key === "string" &&
+            (submitted.target_model_revision_id &&
+            submitted.stream_key.startsWith("model-brief:") &&
+            submitted.stream_key.split(":")[2] !==
+              submitted.target_model_revision_id
+              ? data.revision.stream_key ===
+                  "model-brief:" +
+                    submitted.stream_key.split(":")[1] +
+                    ":" +
+                    submitted.target_model_revision_id &&
+                data.revision.supersedes_revision_id === null &&
+                data.revision.revision_number === 1
+              : data.revision.stream_key === submitted.stream_key &&
+                data.revision.supersedes_revision_id === submitted.base_id)
+          : validWrite(joined, data)
         : validRead(joined, data, url.searchParams);
     if (
       !valid ||
@@ -2217,7 +2249,7 @@ async function proxy(request: Request, path: string[]) {
     return Response.json(data, { status: response.status, headers });
   } catch (error) {
     if (
-      researchDiscussion.test(joined) &&
+      (researchDiscussion.test(joined) || discussionPath.test(joined)) &&
       error instanceof Error &&
       error.name === "TimeoutError"
     )

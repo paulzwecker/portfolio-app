@@ -18,7 +18,7 @@ from fastapi import (
     Request,
     Response,
 )
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg import Connection as PsycopgConnection
 from psycopg import Error as PsycopgError
 from sqlalchemy import func, select
@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from portfolio_api import activity_captures as captures
 from portfolio_api import (
+    agent_progress,
     assumption_reviews,
     earnings_calendar,
     execution_challenges,
@@ -2833,13 +2834,15 @@ def revise_thesis_document(
     )
 
 
-@router.post("/companies/{company_id}/documents/discuss")
+@router.post(
+    "/companies/{company_id}/documents/discuss", response_model=strategy_agent.ResearchResponse
+)
 def discuss_research_document(
     company_id: UUID,
     request: Request,
     value: strategy_agent.ResearchQuestion,
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
-) -> strategy_agent.ResearchResponse:
+) -> strategy_agent.ResearchResponse | StreamingResponse:
     def check(ground: bool = False) -> str:
         with contextmanager(ledger_session_for)(request) as reader:
             issuer = operations.company(reader, company_id)
@@ -2854,30 +2857,38 @@ def discuss_research_document(
             return issuer.name
 
     name = check(True)
-    try:
-        comparisons = None
-        if value.compare_models:
-            comparisons = strategy_agent.compare_paper(request.app.state.settings, value, name)
-            answer = strategy_agent.StrategyAnswer(
-                reply="Comparison finished. Your draft is unchanged.", edits=[]
-            )
-        else:
-            answer = strategy_agent.write(request.app.state.settings, value, name)
-    except operations.DomainError as exc:
-        raise HTTPException(exc.status, exc.detail) from None
-    check()
-    return strategy_agent.ResearchResponse(
-        agent=answer._receipt,
-        comparisons=comparisons,
-        company_id=company_id,
-        document=value.document,
-        section=value.section,
-        base_id=value.base_id,
-        base_version=value.base_version,
-        draft_version=value.draft_version,
-        reply=answer.reply,
-        edits=answer.edits,
-    )
+
+    def run(notify: agent_progress.Notify) -> strategy_agent.ResearchResponse:
+        notify("generating")
+        try:
+            comparisons = None
+            if value.compare_models:
+                comparisons = strategy_agent.compare_paper(
+                    request.app.state.settings, value, name, lambda: notify("finished_one")
+                )
+                answer = strategy_agent.StrategyAnswer(
+                    reply="Comparison finished. Your draft is unchanged.", edits=[]
+                )
+            else:
+                answer = strategy_agent.write(request.app.state.settings, value, name)
+        except operations.DomainError as exc:
+            raise HTTPException(exc.status, exc.detail) from None
+        notify("checking")
+        check()
+        return strategy_agent.ResearchResponse(
+            agent=answer._receipt,
+            comparisons=comparisons,
+            company_id=company_id,
+            document=value.document,
+            section=value.section,
+            base_id=value.base_id,
+            base_version=value.base_version,
+            draft_version=value.draft_version,
+            reply=answer.reply,
+            edits=answer.edits,
+        )
+
+    return agent_progress.discussion(request, run)
 
 
 @router.post(
@@ -3425,23 +3436,31 @@ def publish_strategy(
     return result
 
 
-@router.post("/portfolios/{portfolio_id}/strategy/discuss")
+@router.post(
+    "/portfolios/{portfolio_id}/strategy/discuss", response_model=strategy_agent.StrategyResponse
+)
 def discuss_strategy(
     portfolio_id: UUID,
     request: Request,
     value: strategy_agent.StrategyQuestion,
     reviewer_id: Annotated[str, Depends(model_proposal_reviewer_identity)],
-) -> strategy_agent.StrategyResponse:
+) -> strategy_agent.StrategyResponse | StreamingResponse:
     # Release the read-only transaction during provider I/O. Use a fresh snapshot after it.
     with contextmanager(ledger_session_for)(request) as reader:
         strategy_agent.check_version(reader, portfolio_id, value.base_version)
-    try:
-        result = strategy_agent.answer(request.app.state.settings, portfolio_id, value)
-    except operations.DomainError as exc:
-        raise HTTPException(exc.status, exc.detail) from None
-    with contextmanager(ledger_session_for)(request) as reader:
-        strategy_agent.check_version(reader, portfolio_id, value.base_version)
-    return result
+
+    def run(notify: agent_progress.Notify) -> strategy_agent.StrategyResponse:
+        notify("generating")
+        try:
+            result = strategy_agent.answer(request.app.state.settings, portfolio_id, value)
+        except operations.DomainError as exc:
+            raise HTTPException(exc.status, exc.detail) from None
+        notify("checking")
+        with contextmanager(ledger_session_for)(request) as reader:
+            strategy_agent.check_version(reader, portfolio_id, value.base_version)
+        return result
+
+    return agent_progress.discussion(request, run)
 
 
 @router.get("/portfolios/{portfolio_id}/earnings-inbox/workspaces/{assessment_id}")
