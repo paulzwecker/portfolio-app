@@ -9,7 +9,7 @@ export const services = [
     name: "Lackpolitur",
     area: "Lackkorrektur",
     image: polish,
-    alt: "Poliermaschine auf dem graphitfarbenen Kotflügel",
+    alt: "Lichtreflexe auf der polierten, graphitfarbenen Motorhaube",
     description:
       "Feine Waschspuren streuen das Licht. Wir stimmen die Politur auf den Lack ab, damit sich die Konturen wieder klar darin spiegeln.",
   },
