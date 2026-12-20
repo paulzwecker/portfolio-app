@@ -5,7 +5,7 @@ import { webAccessRejection } from "@/lib/server-access";
 // Only these static files accompany the public landing page. Workspace and
 // API requests continue through the existing access gate.
 const landingAssets = new Set([
-  "/lf-detail/studio-v1.mp4",
+  "/lf-detail/gt-vi.mp4",
   "/landing/index.html",
   "/landing/landing.css",
   "/landing/landing.js",

@@ -108,6 +108,11 @@ test("the 3D take scrubs in both directions and stays out of the service stops",
   const opacity = () =>
     clip.evaluate((v) => getComputedStyle(v.parentElement!).opacity);
 
+  await expect(clip).toHaveAttribute("src", "/lf-detail/gt-vi.mp4");
+  await expect
+    .poll(() => clip.evaluate((v: HTMLVideoElement) => v.duration))
+    .toBeCloseTo(322 / 24, 2);
+
   // Pausing just after a photograph should leave one distinct car, even
   // if the motion stops before reaching the middle of the transition.
   await move("start", 0.15);
@@ -134,22 +139,163 @@ test("the 3D take scrubs in both directions and stays out of the service stops",
     return displayed;
   });
   expect(visible).toBeGreaterThan(10);
-  await move("keramikversiegelung", 0.35);
+  await move("keramikversiegelung", 0.44);
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
   await move("keramikversiegelung", 0.5);
-  await expect.poll(time).toBeCloseTo(74 / 24, 1);
+  await expect.poll(time).toBeCloseTo(130 / 24, 1);
   await expect.poll(opacity).toBe("1");
   await move("trockeneis", 0.6);
-  await expect.poll(time).toBeGreaterThan(5.5);
+  await expect.poll(time).toBeGreaterThan(8);
+  await expect(
+    page.getByRole("heading", { name: "Innenraumpflege" }),
+  ).toBeVisible();
+
+  // The door closes and the coupé rolls out before the next section.
+  const exit = async (fraction: number) => {
+    await page.locator("#innenraum").evaluate((last, part) => {
+      const first = last.getBoundingClientRect().top;
+      const end =
+        last.parentElement!.getBoundingClientRect().bottom -
+        last.nextElementSibling!.getBoundingClientRect().height;
+      window.scrollBy({
+        top: first + (end - first) * part,
+        behavior: "instant",
+      });
+    }, fraction);
+  };
+  await exit(0.55);
+  await expect.poll(time).toBeGreaterThan(11.5);
+  await expect.poll(opacity).toBe("1");
+  await exit(1);
+  await expect.poll(time).toBeCloseTo(321.25 / 24, 2);
+  await exit(0);
+  await expect.poll(time).toBeCloseTo(236.25 / 24, 2);
+  await expect.poll(opacity).toBe("0");
   await move("keramikversiegelung", 0.5);
-  await expect.poll(time).toBeCloseTo(74 / 24, 1);
+  await expect.poll(time).toBeCloseTo(130 / 24, 1);
   await move("trockeneis", 0);
   await expect.poll(opacity).toBe("0");
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
+});
+
+test("the GT VI movie supports small range requests for scrubbing", async ({
+  request,
+}) => {
+  const response = await request.get("/lf-detail/gt-vi.mp4", {
+    headers: { Range: "bytes=0-63" },
+  });
+  expect(response.status()).toBe(206);
+  expect(response.headers()["content-type"]).toContain("video/mp4");
+  expect(response.headers()["content-range"]).toMatch(/^bytes 0-63\/\d+$/);
+  const bytes = await response.body();
+  expect(bytes.byteLength).toBe(64);
+  expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+  expect(bytes.toString("ascii")).toContain("moov");
+});
+
+test("a fresh visit plays the entry once and parks on the hero photograph", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "playing",
+      (event) => {
+        if (event.target instanceof HTMLVideoElement)
+          event.target.dataset.started = "true";
+      },
+      true,
+    );
+  });
+  await page.goto("/lf-detail");
+  const clip = page.locator('div[aria-hidden="true"] > video');
+  await expect(clip).toHaveAttribute("data-started", "true");
+  await expect
+    .poll(() =>
+      clip.evaluate((v: HTMLVideoElement) =>
+        v.paused && !v.seeking ? v.currentTime : -1,
+      ),
+    )
+    .toBeCloseTo(44.25 / 24, 2);
+  await expect
+    .poll(() =>
+      clip.evaluate((v) => getComputedStyle(v.parentElement!).opacity),
+    )
+    .toBe("0");
+});
+
+test("a direct service link skips the arrival and cues the open door", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail#innenraum");
+  await expect(
+    page.getByRole("heading", { name: "Innenraumpflege" }),
+  ).toBeInViewport();
+  const clip = page.locator('div[aria-hidden="true"] > video');
+  await expect
+    .poll(() =>
+      clip.evaluate((v: HTMLVideoElement) =>
+        v.paused && !v.seeking ? v.currentTime : -1,
+      ),
+    )
+    .toBeCloseTo(236.25 / 24, 2);
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.played.length)).toBe(0);
+});
+
+test("blocked autoplay leaves the hero visible and scrolling available", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException("Gesture required", "NotAllowedError"));
+  });
+  await page.goto("/lf-detail");
+  const clip = page.locator('div[aria-hidden="true"] > video');
+  await expect
+    .poll(() =>
+      clip.evaluate((v: HTMLVideoElement) =>
+        v.paused && !v.seeking ? v.currentTime : -1,
+      ),
+    )
+    .toBeCloseTo(44.25 / 24, 2);
+  await expect
+    .poll(() =>
+      clip.evaluate((v) => getComputedStyle(v.parentElement!).opacity),
+    )
+    .toBe("0");
+  await page.getByRole("link", { name: "Leistungen entdecken" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Lackpolitur" }),
+  ).toBeInViewport();
+});
+
+test("data saving keeps the tour photo-only until the film is explicitly requested", async ({
+  page,
+}) => {
+  const movies: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith(".mp4")) movies.push(r.url());
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  expect(movies).toEqual([]);
+  await page.getByRole("button", { name: "3D-Film ansehen" }).click();
+  await expect.poll(() => movies.length).toBeGreaterThan(0);
+  expect(movies.every((url) => url.endsWith("/lf-detail/gt-vi.mp4"))).toBe(
+    true,
+  );
 });
 
 test("the film can be played explicitly and dismissed with the keyboard", async ({

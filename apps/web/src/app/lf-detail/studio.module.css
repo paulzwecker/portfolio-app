@@ -197,6 +197,9 @@
 .story[data-enhanced] article[data-current="true"] {
   pointer-events: auto;
 }
+.story[data-enhanced] article[data-current="false"] .image {
+  opacity: var(--alpha, 0);
+}
 .story[data-enhanced] article[data-current="false"] .copy {
   visibility: hidden;
   opacity: 0;
@@ -319,8 +322,22 @@
   align-items: center;
   justify-content: flex-end;
 }
+.motion::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #030303 0%,
+    #030303ed 23%,
+    #03030394 38%,
+    transparent 57%
+  );
+}
 .motion video {
-  width: min(69%, 170svh);
+  width: min(81%, 177svh);
+  transform-origin: 65% 50%;
+  transform: scale(calc(1 + 0.43 * var(--detail, 0)));
   max-width: none;
   flex: none;
   mask-image:
@@ -746,8 +763,21 @@
     justify-content: center;
     top: 44%;
   }
+  .motion::after {
+    background: linear-gradient(
+      0deg,
+      #030303,
+      transparent 23%,
+      transparent 78%,
+      #030303
+    );
+  }
   .motion video {
-    width: min(115%, 88svh);
+    width: min(112%, 69svh);
+    transform-origin: center;
+    transform: scale(
+      calc(1.43 + 0.1 * var(--detail, 0) - 0.43 * var(--wide, 0))
+    );
     mask-image: linear-gradient(transparent, black 16%, black 82%, transparent);
   }
   .play {

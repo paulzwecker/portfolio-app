@@ -2,21 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import styles from "./studio.module.css";
 
-const film = "/lf-detail/studio-v1.mp4";
+const film = "/lf-detail/gt-vi.mp4";
 const fps = 24;
 
-// Frame numbers in the continuous camera take. Longer moves (especially the
-// trip from the engine around to the driver's seat) get more scroll distance.
+// GT VI uses zero-based video frames. The camera already eases into each
+// photograph in Blender. Switch the copy when each hinge starts to move.
 const shots = [
-  { position: 0, frame: 0 },
-  { position: 1.3, frame: 32 },
-  { position: 2.4, frame: 55 },
-  // Introduce each service as its panel begins to open.
-  { position: 4, frame: 92, captionAt: 0.22 },
-  { position: 6.7, frame: 168, captionAt: 0.43 },
+  { position: 0, frame: 44, detail: 0 },
+  { position: 1.3, frame: 80, detail: 1 },
+  { position: 2.4, frame: 101, detail: 0.5 },
+  { position: 4.3, frame: 158, detail: 0.6, captionFrame: 122 },
+  { position: 6.8, frame: 236, detail: 0.7, captionFrame: 194 },
 ];
+const departure = { distance: 2.5, frame: 321, detail: 0 };
+const profileFrame = 282;
+const hold = 0.14;
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
+
+function ease(value: number) {
+  const x = clamp(value);
+  return x * x * (3 - 2 * x);
+}
 
 export function useTour() {
   const story = useRef<HTMLDivElement>(null);
@@ -45,6 +52,21 @@ export function useTour() {
     let lastFrame = -1;
     let target = 0;
     let hasImage = false;
+    let entering = false;
+    let entryTimer = 0;
+
+    function pauseEntry() {
+      if (!entering) return;
+      entering = false;
+      window.clearTimeout(entryTimer);
+      video.pause();
+    }
+
+    function skipEntry() {
+      if (!entering) return;
+      pauseEntry();
+      requestUpdate();
+    }
 
     function update() {
       pending = 0;
@@ -53,15 +75,59 @@ export function useTour() {
         0,
         -track.getBoundingClientRect().top / container.offsetHeight,
       );
+      // Only a fresh visit at the top plays the arrival. Scrolling takes
+      // priority immediately, even while the first frame is still loading.
+      if (entering) {
+        if (
+          !video.error &&
+          position < 0.002 &&
+          video.currentTime < shots[0].frame / fps
+        ) {
+          if (!video.paused && video.readyState >= 2) {
+            layer.style.opacity = "1";
+            requestUpdate();
+          }
+          return;
+        }
+        pauseEntry();
+      }
       let start = 0;
       while (start < panels.length - 2 && position >= point(start + 1)) start++;
       const distance = point(start + 1) - point(start);
       const fraction = clamp((position - point(start)) / distance);
-      const changeAt =
-        cinematic && hasImage && !video.error
-          ? (shots[start + 1].captionAt ?? 0.5)
-          : 0.5;
-      const current = fraction < changeAt ? start : start + 1;
+      const remaining = position - point(panels.length - 1);
+      const leaving = remaining > 0;
+      let showNext = fraction >= 0.5;
+      if (cinematic) {
+        const from = leaving ? shots[shots.length - 1] : shots[start];
+        const to = leaving ? departure : shots[start + 1];
+        const travel = leaving ? departure.distance : distance;
+        const progress = clamp(
+          (position - from.position - hold) /
+            (travel - (leaving ? hold : 2 * hold)),
+        );
+        const frame = from.frame + (to.frame - from.frame) * progress;
+        target = Math.round(frame);
+        const caption = shots[start + 1].captionFrame;
+        // Match each close-up photo. Pull back as the hood or door opens
+        // and stay wide once the whole car is in profile on the way out.
+        const wideFrame = leaving ? profileFrame : caption;
+        let wide = 0;
+        if (wideFrame !== undefined) {
+          wide = ease(
+            leaving || frame <= wideFrame
+              ? (frame - from.frame) / (wideFrame - from.frame)
+              : (to.frame - frame) / (to.frame - wideFrame),
+          );
+        }
+        const detail = from.detail + (to.detail - from.detail) * ease(progress);
+        layer.style.setProperty("--detail", String(detail * (1 - wide)));
+        layer.style.setProperty("--wide", String(wide));
+        if (!leaving && hasImage && !video.error && caption !== undefined) {
+          showNext = target >= caption;
+        }
+      }
+      const current = showNext ? start + 1 : start;
       setIndex(current);
       panels.forEach((panel, i) => {
         const offset = start + fraction - i;
@@ -76,13 +142,9 @@ export function useTour() {
       });
 
       if (!cinematic) return;
-      const edge = Math.min(fraction, 1 - fraction) * distance;
-      const from = shots[start].frame;
-      const to = shots[start + 1].frame;
-      target = Math.round(
-        from +
-          (to - from) * clamp((fraction * distance - 0.14) / (distance - 0.28)),
-      );
+      const edge = leaving
+        ? remaining
+        : Math.min(fraction, 1 - fraction) * distance;
       // Seeking can drop readyState to HAVE_METADATA even though the last
       // image is still displayed. Keep it visible during continuous scrolling.
       if (video.readyState >= 2) hasImage = true;
@@ -118,7 +180,11 @@ export function useTour() {
         !savingData &&
         shots.length === panels.length &&
         !!video.canPlayType("video/mp4");
-      const length = point(panels.length - 1) + 1;
+      pauseEntry();
+      const length =
+        point(panels.length - 1) +
+        1 +
+        (cinematic && !video.error ? departure.distance : 0);
       if (compact.matches) {
         delete track.dataset.enhanced;
         panels.forEach((panel) => panel.removeAttribute("style"));
@@ -151,21 +217,30 @@ export function useTour() {
     if (link && track.closest("main")?.contains(link)) {
       link.scrollIntoView({ behavior: "instant" });
     }
+    if (cinematic && !location.hash && window.scrollY < 1) {
+      entering = true;
+      // A stalled connection or blocked autoplay must not hide the hero.
+      entryTimer = window.setTimeout(skipEntry, 3500);
+      void video.play().then(() => {
+        if (entering) requestUpdate();
+      }, skipEntry);
+    }
     window.addEventListener("scroll", requestUpdate, { passive: true });
     video.addEventListener("loadedmetadata", requestUpdate);
     video.addEventListener("loadeddata", requestUpdate);
     video.addEventListener("seeked", seek);
-    video.addEventListener("error", requestUpdate);
+    video.addEventListener("error", configure);
     compact.addEventListener("change", configure);
     reduced.addEventListener("change", configure);
     return () => {
+      pauseEntry();
       cancelAnimationFrame(pending);
       observer.disconnect();
       window.removeEventListener("scroll", requestUpdate);
       video.removeEventListener("loadedmetadata", requestUpdate);
       video.removeEventListener("loadeddata", requestUpdate);
       video.removeEventListener("seeked", seek);
-      video.removeEventListener("error", requestUpdate);
+      video.removeEventListener("error", configure);
       compact.removeEventListener("change", configure);
       reduced.removeEventListener("change", configure);
     };
@@ -227,7 +302,7 @@ export function StudioFilm() {
           playsInline
           controls
           preload="none"
-          aria-label="Kamerafahrt um das Coupé mit Blick unter die Motorhaube und durch die geöffnete Fahrertür"
+          aria-label="GT VI von der Einfahrt über Lackpflege, Motorraum und Innenraum bis zur Ausfahrt"
           onError={() => setFailed(true)}
         />
         {failed && (
