@@ -5,6 +5,7 @@ import { GET as portfolios } from "@/app/api/research/[...path]/route";
 import { POST as analyze } from "@/app/api/plants/analyze/route";
 import { GET as health } from "@/app/api/health/route";
 import { identity } from "./identity";
+import { workspaceAccess } from "./server-access";
 import { signInReturn } from "./sign-in-return";
 
 const auth = vi.hoisted(() => vi.fn());
@@ -47,8 +48,10 @@ beforeEach(() => {
   vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
   vi.stubEnv("WEB_ACCESS_USERNAME", "user");
   vi.stubEnv("WEB_ACCESS_PASSWORD", "old-password");
-  vi.stubEnv("API_BASE_URL", "https://api.example.test/");
-  vi.stubEnv("API_ACCESS_TOKEN", "service-token");
+  vi.stubEnv("API_BASE_URL", "https://live.example.test/");
+  vi.stubEnv("API_ACCESS_TOKEN", "live-token");
+  vi.stubEnv("CLERK_PREVIEW_API_BASE_URL", "https://api.example.test/");
+  vi.stubEnv("CLERK_PREVIEW_API_ACCESS_TOKEN", "service-token");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([])));
   auth
     .mockReset()
@@ -134,6 +137,41 @@ describe("Clerk activation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each(["CLERK_PREVIEW_API_BASE_URL", "CLERK_PREVIEW_API_ACCESS_TOKEN"])(
+    "keeps the owner's session away from the shared API when %s is missing",
+    async (key) => {
+      vi.stubEnv(key, undefined);
+      auth.mockResolvedValue(owner);
+      expect((await visit("/portfolio/overview")).status).toBe(200);
+      expect(
+        (await portfolios(request("/api/research/portfolios"), context)).status,
+      ).toBe(503);
+      expect((await health(request("/api/health"))).status).toBe(503);
+      expect(
+        (await analyze(request("/api/plants/analyze", "POST"))).status,
+      ).toBe(503);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps live credentials exclusive to the live service", async () => {
+    vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "live-review");
+    auth.mockResolvedValue(owner);
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://api.example.test/",
+      apiToken: "service-token",
+      modelReviewer: undefined,
+    });
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://live.example.test/",
+      apiToken: "live-token",
+      modelReviewer: "live-review",
+    });
+  });
+
   it("checks the owner again inside handlers before sending either credential", async () => {
     auth.mockResolvedValue(owner);
     for (const path of [
@@ -147,6 +185,9 @@ describe("Clerk activation", () => {
       context,
     );
     expect(result.status).toBe(200);
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+      "https://api.example.test/v1/portfolios",
+    );
     const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers);
     expect(headers.get("authorization")).toBe("Bearer verified-session");
     expect(headers.get("x-api-access-token")).toBe("service-token");

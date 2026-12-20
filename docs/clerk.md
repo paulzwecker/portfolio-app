@@ -18,8 +18,8 @@ This release creates no database rows and publishes no private content. Blattwer
 
 1. Create or select a dedicated **Personal Universe** application in the [Clerk dashboard](https://dashboard.clerk.com/). Use its **Development** instance. Enable email verification and optionally Google.
 2. In Vercel, scope the two development keys below to **Preview** and the reviewed feature branch only. Keep the existing login settings for builds without Clerk. Leave the owner ID unset for the first login. Use a fresh preview build. No API credentials or data changes are needed for this check.
-3. Open the preview as a guest. Check the public hub, the sign-in link and the return from a private bookmark. Register, verify the account, check the profile menu and sign out. A newly registered user should see the private workspace notice. Confirm the account in Clerk under **Users**.
-4. For a full rehearsal use an isolated API and test data. Set the owner ID and allowed origins on both services and configure the API verifier. Never connect a Clerk development instance to production data. Test a second account and a signed-out browser before proceeding.
+3. Open the preview as a guest. Check the public hub, the sign-in link and the return from a private bookmark. Register, verify the account, check the profile menu and sign out. A newly registered user should see the private workspace notice. On the protected app's private notice, an unassigned preview displays only the signed-in user's own ID after Clerk has verified their primary email. Match the profile with the owner's registration. The operator sets that exact development ID as `CLERK_OWNER_USER_ID` on this branch and rebuilds. The ID is hidden after assignment. Opening the portfolio then confirms owner access without fetching live data.
+4. For a full rehearsal use an isolated API and test data. Only the two optional preview API variables below can connect a Clerk preview to a backend. Without them the portfolio confirms the owner's role, local plant care and gameplay work, and API requests including image analysis are unavailable. The shared API and reviewer credentials are never forwarded by the Clerk preview. Set the owner ID and allowed origins on both services and configure the API verifier. Never connect a Clerk development instance to production data. Test a second account and a signed-out browser before proceeding.
 
 Use the ignored root `.env` and `npm run dev:web` for local work. Clerk mode binds to `http://localhost:3000`. Use the same hostname when setting the allowed origin and opening the browser.
 
@@ -29,6 +29,8 @@ Use the ignored root `.env` and `npm run dev:web` for local work. Clerk mode bin
 | ----------------------------------- | ------------------ | ------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Vercel             | Publishable key for this instance, available at build time                                  |
 | `CLERK_SECRET_KEY`                  | Vercel server only | Matching secret key, stored in the environment settings                                     |
+| `CLERK_PREVIEW_API_BASE_URL`        | Vercel Preview     | Optional separate test API over HTTPS                                                       |
+| `CLERK_PREVIEW_API_ACCESS_TOKEN`    | Vercel Preview     | Service token for that test API only                                                        |
 | `CLERK_OWNER_USER_ID`               | Vercel and FastAPI | Exact `user_…` ID from the verified account in this instance                                |
 | `CLERK_ALLOWED_ORIGINS`             | Vercel and FastAPI | Comma-separated exact browser origins without paths or trailing slashes. Use HTTPS remotely |
 | `CLERK_ISSUER`                      | FastAPI            | Exact HTTPS issuer of this instance, without a trailing slash                               |

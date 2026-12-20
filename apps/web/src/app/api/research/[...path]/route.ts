@@ -1072,7 +1072,7 @@ async function proxy(request: Request, path: string[]) {
     );
   }
   try {
-    const base = process.env.API_BASE_URL;
+    const base = access.baseUrl;
     if (!base) throw new Error("Missing API configuration");
     const url = new URL(`v1/${joined}`, `${base.replace(/\/$/, "")}/`);
     if (
@@ -1685,7 +1685,7 @@ async function proxy(request: Request, path: string[]) {
         }
       }
     }
-    const apiAccessToken = process.env.API_ACCESS_TOKEN;
+    const apiAccessToken = access.apiToken;
     const ownerPortfolioWrite =
       request.method === "POST" &&
       (holdingConfirmationPath.test(joined) ||
@@ -1717,14 +1717,12 @@ async function proxy(request: Request, path: string[]) {
       /^model-revision-proposals\/[0-9a-fA-F-]{36}(?:\/(?:preview|accept|reject))?$/.test(
         joined,
       );
-    const modelProposalReviewerToken =
-      process.env.MODEL_PROPOSAL_REVIEWER_TOKEN;
+    const modelProposalReviewerToken = access.modelReviewer;
     const observationProposalReview =
       joined === "company-observation-proposals" ||
       observationProposalItemPath.test(joined) ||
       observationProposalDecisionPath.test(joined);
-    const observationReviewerToken =
-      process.env.OBSERVATION_PROPOSAL_REVIEWER_TOKEN;
+    const observationReviewerToken = access.observationReviewer;
     if (process.env.NODE_ENV === "production" && !apiAccessToken) {
       throw new Error("API_ACCESS_TOKEN is missing.");
     }

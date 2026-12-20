@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   if (access instanceof Response) return access;
 
   try {
-    const baseUrl = process.env.API_BASE_URL;
+    const { baseUrl } = access;
     if (!baseUrl) throw new Error("API_BASE_URL is missing.");
     const endpoint = new URL("health/ready", `${baseUrl.replace(/\/$/, "")}/`);
     if (

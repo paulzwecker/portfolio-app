@@ -1,6 +1,7 @@
 :global(html):has(.site) {
   /* This route has no Portfolio mobile dock. */
   scroll-padding: 0;
+  scroll-behavior: auto;
 }
 .site {
   --gold: #ebc49b;
@@ -197,21 +198,22 @@
 .story[data-enhanced] article[data-current="true"] {
   pointer-events: auto;
 }
-.story[data-enhanced] article[data-current="false"] .image {
-  opacity: var(--alpha, 0);
+.story[data-enhanced] article[data-current="false"] .image,
+.story[data-film] .image {
+  opacity: 0;
+}
+.story[data-film] .motion {
+  opacity: 1;
 }
 .story[data-enhanced] article[data-current="false"] .copy {
   visibility: hidden;
   opacity: 0;
-  transform: translateY(12px);
 }
 .image {
-  opacity: var(--alpha, 1);
+  transition: opacity 160ms ease-in-out;
   position: absolute;
   inset: 0;
   z-index: -1;
-  transform: scale(calc(1 + 0.18 * var(--travel, 0)));
-  transform-origin: 70% 50%;
 }
 .image img {
   object-fit: cover;
@@ -244,7 +246,6 @@
   height: min(100%, 55vw);
   translate: 0 -50%;
   mask-image: linear-gradient(transparent, black 14%, black 85%, transparent);
-  transform-origin: 40% 50%;
 }
 .hero .image img {
   object-position: 19% 50%;
@@ -263,9 +264,10 @@
   position: relative;
   z-index: 1;
   padding: 0 var(--gutter);
-  transition:
-    opacity 0.32s ease,
-    transform 0.45s ease;
+  transition: opacity 0.32s ease;
+}
+.copy :where(a, button) {
+  scroll-margin-top: var(--bar);
 }
 .label {
   font-size: 11px;
@@ -310,6 +312,9 @@
 }
 .motion {
   display: none;
+  isolation: isolate;
+  align-items: center;
+  justify-content: flex-end;
   opacity: 0;
   transition: opacity 160ms ease-in-out;
   position: absolute;
@@ -319,31 +324,70 @@
 }
 .story[data-enhanced] .motion {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+}
+/* Use the empty studio from the first rendered frame even before hydration.
+   Keep the photographs for compact screens, reduced motion and scriptless visits. */
+@media (min-height: 640px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .story:not([data-enhanced]) .hero {
+    isolation: auto;
+  }
+  .story:not([data-enhanced]) .motion {
+    display: flex;
+    opacity: 1;
+    height: var(--frame);
+  }
+  .story:not([data-enhanced]) .image {
+    opacity: 0;
+  }
+  .story:not([data-enhanced]) .motion > video,
+  .story[data-film="loading"] .motion > video {
+    background: url("./images/arrival.webp") center / cover;
+  }
+}
+.motion > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: inherit;
+  justify-content: inherit;
+}
+.motion:not([data-reverse]) > span,
+.motion[data-reverse] > video {
+  opacity: 0;
 }
 .motion::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    #030303 0%,
-    #030303ed 23%,
-    #03030394 38%,
-    transparent 57%
-  );
+  background:
+    linear-gradient(
+      90deg,
+      #030303,
+      #030303ed 23%,
+      #030303b8 41%,
+      transparent 58%
+    ),
+    linear-gradient(0deg, #030303aa, transparent 17%);
 }
-.motion video {
+.motion video,
+.motion::before {
   width: min(81%, 177svh);
+  aspect-ratio: 16/9;
+  will-change: transform;
   transform-origin: 65% 50%;
   transform: scale(calc(1 + 0.43 * var(--detail, 0)));
   max-width: none;
   flex: none;
-  mask-image:
-    linear-gradient(to right, transparent, #0003 13%, black 31%),
-    linear-gradient(transparent, black 15%, black 84%, transparent);
-  mask-composite: intersect;
+}
+/* Move one translucent edge with the footage. Masking both video surfaces
+   makes the browser repaint the entire crop during the camera move. */
+.motion::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  background:
+    linear-gradient(to right, #030303, #030303cc 13%, transparent 31%),
+    linear-gradient(#030303, transparent 15%, transparent 84%, #030303);
 }
 .heroActions {
   display: flex;
@@ -661,10 +705,6 @@
   margin-right: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Resolve initial fragment links before animating in-page navigation. */
-  :global(html):has(.story[data-enhanced]) {
-    scroll-behavior: smooth;
-  }
   .scroll span::before {
     animation: scrollhint 2.4s ease infinite;
   }
@@ -759,9 +799,12 @@
     --bar: 76px;
     --gutter: 6vw;
   }
-  .story[data-enhanced] .motion {
+  .story .motion {
     justify-content: center;
-    top: 44%;
+    top: 44svh;
+  }
+  .story:not([data-enhanced]) .motion {
+    height: 56svh;
   }
   .motion::after {
     background: linear-gradient(
@@ -772,13 +815,21 @@
       #030303
     );
   }
-  .motion video {
+  .motion video,
+  .motion::before {
     width: min(112%, 69svh);
     transform-origin: center;
     transform: scale(
       calc(1.43 + 0.1 * var(--detail, 0) - 0.43 * var(--wide, 0))
     );
-    mask-image: linear-gradient(transparent, black 16%, black 82%, transparent);
+  }
+  .motion::before {
+    background: linear-gradient(
+      #030303,
+      transparent 16%,
+      transparent 82%,
+      #030303
+    );
   }
   .play {
     font-size: 13px;
@@ -964,6 +1015,16 @@
   }
   .story[data-enhanced] .controls {
     bottom: 10px;
+  }
+  .story .motion {
+    top: 49svh;
+  }
+  .story:not([data-enhanced]) .motion {
+    height: 51svh;
+  }
+  .motion video,
+  .motion::before {
+    width: min(112%, 52svh);
   }
 }
 @media (max-height: 639px) {

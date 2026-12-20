@@ -57,8 +57,7 @@ export async function POST(request: Request) {
     return failure(error instanceof RangeError ? 413 : 400);
   }
 
-  const base = process.env.API_BASE_URL;
-  const token = process.env.API_ACCESS_TOKEN;
+  const { baseUrl: base, apiToken: token } = access;
   if (!base) return failure(503);
   try {
     const url = new URL("v1/plants/analyze", `${base.replace(/\/$/, "")}/`);

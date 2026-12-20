@@ -52,22 +52,59 @@ export function accessError(status: 401 | 403 | 503) {
   );
 }
 
+// Vercel can share the normal API configuration between Preview and Production.
+// Never send a development session to that API or reuse its service credentials.
+function backend(preview: boolean) {
+  if (preview) {
+    return {
+      baseUrl: process.env.CLERK_PREVIEW_API_BASE_URL,
+      apiToken: process.env.CLERK_PREVIEW_API_ACCESS_TOKEN,
+      modelReviewer: undefined,
+      observationReviewer: undefined,
+    };
+  }
+  return {
+    baseUrl: process.env.API_BASE_URL,
+    apiToken: process.env.API_ACCESS_TOKEN,
+    modelReviewer: process.env.MODEL_PROPOSAL_REVIEWER_TOKEN,
+    observationReviewer: process.env.OBSERVATION_PROPOSAL_REVIEWER_TOKEN,
+  };
+}
+
+export function previewWithoutBackend() {
+  if (process.env.VERCEL_ENV !== "preview" || identity().mode !== "clerk")
+    return false;
+  const { baseUrl, apiToken } = backend(true);
+  return !baseUrl || !apiToken;
+}
+
 // Recheck in every handler before reading sensitive input or attaching service
 // credentials. Forward only Clerk's verified session token, never browser headers.
 export async function workspaceAccess(
   request: Request,
-): Promise<Response | { authorization?: string }> {
+): Promise<
+  Response | (ReturnType<typeof backend> & { authorization?: string })
+> {
   const config = identity();
-  if (config.mode === "legacy") return legacyAccessRejection(request) ?? {};
+  if (config.mode === "legacy")
+    return legacyAccessRejection(request) ?? backend(false);
   if (config.mode !== "clerk") return accessError(503);
   try {
     const { auth } = await import("@clerk/nextjs/server");
     const session = await auth({ acceptsToken: "session_token" });
     const role = workspaceRole(config, session);
     if (role !== "owner") return accessError(role === "guest" ? 401 : 403);
+    if (previewWithoutBackend())
+      return Response.json(
+        { detail: "No test API is connected to this preview." },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
     const token = await session.getToken();
     if (!token) return accessError(401);
-    return { authorization: "Bearer " + token };
+    return {
+      ...backend(process.env.VERCEL_ENV === "preview"),
+      authorization: "Bearer " + token,
+    };
   } catch {
     return accessError(503);
   }
