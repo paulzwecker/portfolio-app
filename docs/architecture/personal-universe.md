@@ -166,7 +166,7 @@ personal-universe/
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
 | `/lf-detail`                                                                                     | Public German LF Detail site with a local inquiry composer               |
 | `/lean-or-leaf`, `/lean-or-leaf/spiel`                                                           | Redirect to the corresponding new route with the same access boundary    |
-| `/lean-or-leave`                                                                                 | Public introduction to the five-shift production game                    |
+| `/lean-or-leave`                                                                                 | Public introduction to the 21-shift prepreg game                         |
 | `/lean-or-leave/spiel`                                                                           | Protected game using synthetic data and browser-local saves              |
 | `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
@@ -174,9 +174,17 @@ personal-universe/
 
 The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses static photos and a local, silent 3D render. Only `GET` and `HEAD` for `/lf-detail/studio-v1.mp4` are public in addition to the page. The tour maps scrolling to a 24 fps camera move from paintwork to the opening hood and driver’s door. Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play it explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
 
-Lean or Leave simulates five shifts in the browser. Each of the two lines drains a 30- or 40-roll lot before changing tape widths. The first changeover decision sets the method for new changes that day. Unfinished runs carry over between shifts. The clock stops at radio calls and changeover decisions, even during fast-forward. Times and capacities are fictional game parameters.
+#### Lean or Leave
 
-The browser key `lean-or-leave.v2` stores choices, shift progress and the best successful score on this origin. Deterministic replay reconstructs the lines on reload. New weeks keep the record. The original plant-kit save is left untouched because its choices and scores are incompatible. Storage failures fall back to in-memory play. There are no Portfolio API calls.
+This standalone game runs a deterministic week from Monday 06:00 through the following Monday 06:00. A minute clock tracks eight machines over 21 shifts. The dispatcher checks for work every five simulated minutes. Fourteen radio decisions interrupt the campaign and the fixed challenge, even during fast-forward. Sandbox runs without calls. The challenge uses the default scenario for its local record. Editing a campaign or sandbox scenario validates the values and starts a new week after confirmation if play has begun.
+
+The [scenario definitions](../../apps/web/src/app/lean-or-leave/parameters.ts) supply the Werksetup fields and their limits. The three fictional products each have one order, a deadline, resin, dimensions, speeds and machine qualifications. Each mixer can supply either eligible coater. A resin lot binds to its first Film Line. The Tape Line consumes matching lengths of upper and lower film with fibre. Slitters turn mother rolls into narrow reels after edge trim. Product changes across resin systems require longer cleaning. External preparation is probabilistic. Qualified relief personnel cover breaks and can accelerate cleaning. Maintenance is shared.
+
+The opening inventory is editable by product. Resin lots enter cold, film pairs and mother rolls enter ready. All opening stock is paid and released. Newly mixed resin must go through the freezer. Intermediate rolls can bypass cold storage. The default 100-hour outlife starts at batch completion, pauses only while frozen and includes thawing and transit. Downstream lots inherit the shortest remaining input life. An expired lot becomes scrap. Parallel lab tests allow provisional production unless the player selects strict release. Suspicions and late findings hold dependent material until clearance or timed rework. Shipping requires a full set of approvals.
+
+The model uses one cold slot per lot or roll, an adjustable minimum cold dwell (zero by default), timed transports without a vehicle limit, available paper and fibre, and simulated costs. The OEE estimate uses the entire elapsed week across all machines and first-pass results from completed tests. These are illustrative game assumptions. Real factory validation remains open.
+
+The key `lean-or-leave.prepreg.v1` stores the scenario, mode, elapsed minutes and a replay log in browser storage. Its `.config` and `.best` keys retain custom values across challenge runs and the challenge record respectively. Older saves including `lean-or-leave.v2` remain untouched. Storage failures fall back to in-memory play. No Portfolio API, database or credentials are added.
 
 ### Backend routing
 

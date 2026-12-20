@@ -1,7 +1,6 @@
 import { ArrowRight, Radio, ScanLine, Layers, Timer } from "lucide-react";
 import { Workshop, Holger } from "./workshop";
 import { Header } from "./header";
-import { target } from "./engine";
 
 export default function Entry() {
   return (
@@ -12,7 +11,7 @@ export default function Entry() {
       <main className="intro">
         <article>
           <div className="code">
-            <i className="lamp" /> Produktionsspiel · 5 Schichten
+            <i className="lamp" /> Prepreg · 21 Schichten
           </div>
           <h1>
             Lean <em>or</em>
@@ -20,12 +19,12 @@ export default function Entry() {
             Leave<span>.</span>
           </h1>
           <p>
-            Der Chef will aus Werk 07 eine Padelhalle machen. Liefere bis
-            Freitag <strong>{target} Rollen Slit Tapes</strong> und rette die
+            Der Chef will aus Werk 07 eine Padelhalle machen. Liefere in sieben
+            Tagen <strong>drei Aufträge Slit Tapes</strong> und rette die
             Fabrik.
           </p>
           <a className="go" href="/lean-or-leave/spiel">
-            Schicht übernehmen <ArrowRight />
+            Werk übernehmen <ArrowRight />
           </a>
         </article>
         <div className="poster">
@@ -49,19 +48,19 @@ export default function Entry() {
           <div>
             <ScanLine />
             <span>
-              <strong>2 Fertigungslinien</strong>Vom Mischer bis zum Slitter
+              <strong>8 Maschinen</strong>Vom Mischer bis zum Slitter
             </span>
           </div>
           <div>
             <Layers />
             <span>
-              <strong>12 und 24 mm</strong>Neue Lose, neue Rüstzeiten
+              <strong>Kühlkette & Labor</strong>Behalte die Outlife im Blick
             </span>
           </div>
           <div>
             <Timer />
             <span>
-              <strong>Mitten in der Schicht</strong>Der Funk ruft. Du
+              <strong>Drei Schichten pro Tag</strong>Der Funk ruft. Du
               entscheidest.
             </span>
           </div>

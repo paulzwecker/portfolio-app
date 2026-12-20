@@ -3,74 +3,113 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
+  CalendarRange,
+  ChartNoAxesColumn,
   CircleHelp,
+  Factory,
   FastForward,
+  FlaskConical,
+  HardHat,
   Pause,
   Play,
   Radio,
-  RotateCcw,
+  Settings2,
+  Snowflake,
   X,
 } from "lucide-react";
 import { Header } from "../header";
-import { days, type Choice } from "../story";
 import {
+  base,
+  dayNames,
+  modes,
+  num,
+  shifts,
+  slot,
+  startOf,
+  totalUnits,
+  validate,
+  week,
+  when,
+  type Config,
+} from "../parameters";
+import {
+  action,
   advance,
-  begin,
-  clock,
-  decide,
-  euros,
-  eventAt,
-  initialPlan,
-  minutes,
-  next,
+  capacity,
+  cold,
+  current,
+  onTime,
+  openCall,
   restore,
   saveKey,
   score,
   serialize,
   start,
   success,
-  target,
-  totals,
-  type Plan,
+  yieldCount,
   type State,
 } from "../engine";
 import {
-  Machine,
-  Inspector,
-  PlanPanel,
-  Incoming,
-  Report,
+  Crew,
   Diary,
+  Incoming,
+  Inspector,
+  Lab,
+  Lines,
+  Orders,
+  Results,
   Rules,
+  Warehouse,
+  type Send,
 } from "./panels";
+import { Settings } from "./settings";
+import "./desk.css";
 
-type Tool = "rules" | "history" | "reset" | Choice;
-const titles = {
+const tabs = ["Werk", "Aufträge", "WIP", "Team", "Labor", "Bilanz"];
+const icons = [
+  Factory,
+  CalendarRange,
+  Snowflake,
+  HardHat,
+  FlaskConical,
+  ChartNoAxesColumn,
+];
+const tools = {
   rules: "Spielregeln",
-  history: "Schichtbuch",
-  reset: "Neustart",
-  0: "Linie 1",
-  1: "Linie 2",
+  log: "Schichtbuch",
+  setup: "Werksetup",
+  reset: "Neue Woche",
 };
+type Tool = keyof typeof tools | number;
+const configKey = saveKey + ".config";
+const bestKey = saveKey + ".best";
 function Metrics({ s }: { s: State }) {
-  const t = totals(s);
+  const wip = current(s),
+    delivered = s.shipping.reduce((a, _, i) => a + yieldCount(s, i), 0);
   return (
     <section className="metrics" aria-label="Wochenwerte">
       <div>
         <span>Slit Tapes</span>
-        <strong>
-          {t.good}
-          <small> / {target}</small>
-        </strong>
+        <strong>{num(delivered)}</strong>
         <progress
-          value={Math.min(target, t.good)}
-          max={target}
+          value={delivered}
+          max={totalUnits(s.cfg)}
           aria-label="Lieferziel"
         />
       </div>
-      <div data-low={s.cash < 0}>
-        <span>Budget</span>
-        <strong>{euros(s.cash)}</strong>
+      <div>
+        <span>Freezer</span>
+        <strong>
+          {wip.filter(cold).length}
+          <small> / {capacity(s)}</small>
+        </strong>
+      </div>
+      <div>
+        <span>OTIF</span>
+        <strong>
+          {onTime(s)}
+          <small> / 3</small>
+        </strong>
       </div>
       <div data-low={s.mood < 40}>
         <span>Laune</span>
@@ -79,42 +118,50 @@ function Metrics({ s }: { s: State }) {
           <small> / 100</small>
         </strong>
       </div>
-      <div>
-        <span>Ausschuss</span>
-        <strong>{t.rejects}</strong>
-      </div>
     </section>
   );
 }
 
 export function Game() {
-  const [s, set] = useState(start);
+  const [s, set] = useState(() => start());
+  const [custom, remember] = useState(base);
   const [best, record] = useState<number | null>(null);
-  const [plan, update] = useState<Plan>(initialPlan);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState(false);
   const [tool, show] = useState<Tool | null>(null);
-  const [paused, pause] = useState(false);
-  const [fast, speed] = useState(false);
+  const [paused, pause] = useState(true);
+  const [rate, speed] = useState(0);
+  const [tab, go] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
-  const incoming = s.pending.length > 0;
-  const live = s.phase === "running";
-  const running = live && !paused && !incoming && tool === null;
-  const shift = s.shifts[s.day];
-  const latest = shift?.choices.at(-1);
-  const reply = latest
-    ? eventAt(s.day, latest.event).options[latest.answer].reply
-    : null;
-  const won = success(s);
-  const high = won ? Math.max(best ?? 0, score(s)) : best;
+  const incoming = openCall(s),
+    done = s.time === week,
+    beginning = !s.time && !s.history.length;
+  const running = !paused && !done && !incoming && tool === null;
+  const high =
+    done && success(s) && s.mode === 2 ? Math.max(best ?? 0, score(s)) : best;
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       try {
         const saved = restore(localStorage.getItem(saveKey));
-        set(saved.state);
-        record(saved.best);
-        pause(saved.state.phase === "running" && !saved.state.pending.length);
+        if (saved) set(saved);
+        if (saved && saved.mode !== 2) remember(saved.cfg);
+        else {
+          const raw = localStorage.getItem(configKey);
+          if (raw) {
+            try {
+              const cfg = JSON.parse(raw);
+              if (!validate(cfg)) {
+                remember(cfg);
+                if (!saved) set(start(cfg));
+              }
+            } catch {
+              localStorage.removeItem(configKey);
+            }
+          }
+        }
+        const value = Number(localStorage.getItem(bestKey));
+        if (value > 0 && Number.isSafeInteger(value)) record(value);
       } catch {
         setOffline(true);
       }
@@ -125,7 +172,9 @@ export function Game() {
   useEffect(() => {
     if (!ready || offline) return;
     try {
-      localStorage.setItem(saveKey, serialize(s, high));
+      localStorage.setItem(saveKey, serialize(s));
+      if (s.mode !== 2) localStorage.setItem(configKey, JSON.stringify(s.cfg));
+      if (high !== null) localStorage.setItem(bestKey, String(high));
     } catch {
       const id = requestAnimationFrame(() => setOffline(true));
       return () => cancelAnimationFrame(id);
@@ -134,8 +183,8 @@ export function Game() {
   useEffect(() => {
     if (!running) return;
     const id = window.setInterval(
-      () => set((old) => advance(old, fast ? 12 : 3)),
-      130,
+      () => set((old) => advance(old, [6, 24, 96][rate])),
+      160,
     );
     const hidden = () => {
       if (document.hidden) pause(true);
@@ -145,34 +194,41 @@ export function Game() {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [running, fast]);
+  }, [running, rate]);
   useEffect(() => {
     if (incoming || tool !== null) dialog.current?.showModal();
     else dialog.current?.close();
   }, [incoming, tool]);
   useEffect(() => {
-    if (s.phase === "running") return;
-    const showReport =
-      s.phase !== "plan" && window.matchMedia("(max-width: 800px)").matches;
-    window.scrollTo({
-      top: showReport ? document.documentElement.scrollHeight : 0,
-      behavior: "instant",
+    if (!done) return;
+    const id = requestAnimationFrame(() => {
+      go(5);
+      pause(true);
+      window.scrollTo({ top: 0, behavior: "instant" });
     });
-  }, [s.phase]);
-
-  function restart() {
+    return () => cancelAnimationFrame(id);
+  }, [done]);
+  const send: Send = (type, id, value = 0) =>
+    set((old) => action(old, type, id, value));
+  function restart(config: Config, mode = s.mode) {
     record(high);
-    set(start());
-    update(initialPlan);
-    pause(false);
+    if (mode !== 2) remember(config);
+    set(start(mode === 2 ? base : config, mode));
+    pause(true);
     show(null);
-    speed(false);
-  }
-  function resume() {
-    set(begin(s, plan));
-    pause(false);
+    speed(0);
+    go(0);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  function changeTab(i: number) {
+    go(i);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  const props = { s, send };
+  const shift = Math.min(s.time, week - 1);
+  const available = current(s);
+  const risk = available.filter((l) => l.life < 12 * 60 && !cold(l)).length;
+  const issues = s.machines.filter((m) => m.fault > 0).length;
   return (
     <>
       <Header>
@@ -186,136 +242,212 @@ export function Game() {
         <button
           aria-label="Schichtbuch"
           title="Schichtbuch"
-          onClick={() => show("history")}
+          onClick={() => show("log")}
         >
           <BookOpen />
         </button>
         <button
-          aria-label="Neustart"
-          title="Neustart"
-          onClick={() => show("reset")}
+          aria-label="Werksetup"
+          title="Werksetup"
+          onClick={() => show("setup")}
         >
-          <RotateCcw />
+          <Settings2 />
         </button>
       </Header>
-      <main className="console">
+      <main className="console prepreg">
         <div className="daybar">
           <h1>
-            {days[s.day].day} <span>{clock(s.minute)}</span>
+            {done ? "Wochenende" : when(s.time)}{" "}
+            <span>{done ? "07/07" : shifts[startOf(shift)]}</span>
           </h1>
           <div className="days">
-            {days.map(({ day }, i) => (
+            {dayNames.slice(0, 7).map((day, i) => (
               <span
                 key={day}
-                aria-current={i === s.day ? "step" : undefined}
-                data-past={i < s.day}
+                aria-current={
+                  Math.floor(shift / 1440) === i ? "step" : undefined
+                }
+                data-past={i * 1440 + 1440 <= s.time}
               >
-                {day.slice(0, 2)}
+                {day}
               </span>
             ))}
           </div>
         </div>
         <Metrics s={s} />
-        <div className="desk">
-          <section className="machines" aria-label="Fertigungslinien">
-            {s.lines.map((l, i) => (
-              <Machine
+        <nav className="tabbar" aria-label="Werkbereiche">
+          {tabs.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
                 key={i}
-                i={i}
-                line={l}
-                running={running}
-                open={() => show(i as Choice)}
-              />
-            ))}
-          </section>
-          <section
-            className={"panel " + (live ? "live" : "")}
-            aria-label="Schichtleitung"
-          >
-            {s.phase === "plan" ? (
-              <PlanPanel
-                s={s}
-                plan={plan}
-                update={update}
-                begin={resume}
-                ready={ready}
-              />
-            ) : live ? (
-              <>
-                <div className="line-title">
-                  <span className="code">
-                    <i className="lamp" />
-                    {incoming
-                      ? "Entscheidung"
-                      : paused
-                        ? "Pause"
-                        : "Produktion"}
-                  </span>
-                  <b>{clock(s.minute)} / 14:00</b>
-                </div>
-                <progress
-                  value={s.minute}
-                  max={minutes}
-                  aria-label="Schichtfortschritt"
-                />
-                <h2>{totals(s).good - shift.before.good} gute Rollen</h2>
-                <div className="radio-log" aria-live="polite">
-                  <div className="code">
-                    <Radio size={16} />{" "}
-                    {latest
-                      ? `Werksfunk · ${clock(latest.time)}`
-                      : "Funk bereit"}
-                  </div>
+                aria-pressed={tab === i}
+                onClick={() => changeTab(i)}
+              >
+                <Icon size={17} />
+                {name}
+                {((i === 4 && s.lab.some((n) => s.lots[n].qa !== "open")) ||
+                  (i === 3 && issues > 0) ||
+                  (i === 2 && risk > 0)) && <i />}
+              </button>
+            );
+          })}
+        </nav>
+        <div className={"desk " + (tab ? "single" : "")}>
+          {tab === 0 && <Lines s={s} running={running} open={show} />}
+          {tab === 0 ? (
+            <section className="panel dispatchPanel">
+              <div className="code">
+                <Radio size={16} /> {modes[s.mode]} · Schicht{" "}
+                {Math.floor(shift / slot) + 1}/21
+              </div>
+              {beginning ? (
+                <>
+                  <h2>Rettet Werk 07</h2>
                   <p>
-                    {reply ??
-                      "Die Uhr stoppt bei jedem Funkspruch und beim ersten Loswechsel. Auch im Schnellvorlauf."}
+                    Ralf hat den Kunstrasen bestellt. Liefere{" "}
+                    {num(totalUnits(s.cfg))} Slit Tapes in drei Aufträgen
+                    pünktlich. Halte den Saldo bei mindestens 0 € und die Laune
+                    bei 40 oder mehr.
                   </p>
-                </div>
-                <div className="playback">
-                  <button
-                    onClick={() => pause(!paused)}
-                    aria-label={paused ? "Weiter" : "Pause"}
-                  >
-                    {paused ? <Play size={18} /> : <Pause size={18} />}
-                    {paused ? "Weiter" : "Pause"}
+                  <div className="row mode">
+                    {modes.map((n, i) => (
+                      <button
+                        key={n}
+                        aria-pressed={i === s.mode}
+                        onClick={() => restart(custom, i)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="fine">
+                    {
+                      [
+                        "Die Automatik plant nach Termin. Du übernimmst bei Funksprüchen und kannst jederzeit eingreifen.",
+                        "Freies Experiment ohne Funkpausen. Ändere die Werte im Werksetup.",
+                        "Feste Startwerte und dieselbe Ausgangslage für alle. Dein Rekord gilt nur für die Challenge.",
+                      ][s.mode]
+                    }
+                  </p>
+                  <button className="minor" onClick={() => show("setup")}>
+                    <Settings2 size={16} />{" "}
+                    {s.mode === 2 ? "Startwerte ansehen" : "Werksetup anpassen"}
                   </button>
-                  <button
-                    aria-label="Abspieltempo"
-                    title="Abspieltempo"
-                    onClick={() => speed(!fast)}
-                  >
-                    {fast ? "4×" : "1×"}
+                </>
+              ) : (
+                <>
+                  <h2>
+                    {done
+                      ? "Schichtende"
+                      : running
+                        ? "Produktion läuft"
+                        : "Zeit angehalten"}
+                  </h2>
+                  <progress
+                    aria-label="Schichtfortschritt"
+                    max={slot}
+                    value={done ? slot : s.time % slot}
+                  />
+                  <div className="radio-log" aria-live="polite">
+                    <div className="code">Übergabe · {when(s.log[0].time)}</div>
+                    <p>{s.log[0].text}</p>
+                  </div>
+                  <button className="peek" onClick={() => changeTab(2)}>
+                    WIP · {available.length} Posten <b>{risk} kritisch</b>
                   </button>
-                  <button onClick={() => set((old) => advance(old, minutes))}>
-                    Vorspulen <FastForward size={17} />
+                  <button className="peek" onClick={() => changeTab(4)}>
+                    Labor <b>{s.lab.length} offen</b>
                   </button>
-                </div>
-              </>
-            ) : (
-              <Report
-                s={s}
-                best={high}
-                proceed={() => {
-                  if (s.phase === "final") restart();
-                  else {
-                    set(next(s));
-                    update(initialPlan);
-                    pause(false);
-                  }
-                }}
-              />
-            )}
-          </section>
+                  <button className="peek" onClick={() => changeTab(3)}>
+                    Instandhaltung <b>{issues} Störungen</b>
+                  </button>
+                  <p className="fine">
+                    Tippe auf eine Station für Material, Rüsten und
+                    Auftragsfreigaben. Beide Mischer versorgen beide Linien.
+                  </p>
+                </>
+              )}
+            </section>
+          ) : tab === 1 ? (
+            <Orders {...props} />
+          ) : tab === 2 ? (
+            <Warehouse {...props} />
+          ) : tab === 3 ? (
+            <Crew {...props} />
+          ) : tab === 4 ? (
+            <Lab {...props} />
+          ) : (
+            <Results s={s} />
+          )}
         </div>
+        {s.mode === 2 && (
+          <p className="foot">
+            Challenge-Rekord · {high === null ? "Noch kein Sieg" : num(high)}
+          </p>
+        )}
         {offline && (
           <p role="status">
             Speichern ist deaktiviert. Die Woche bleibt bis zum Neuladen
             spielbar.
           </p>
         )}
-        <p className="foot">
-          Wochenziel · {target} Rollen · Budget ≥ 0 € · Laune ≥ 40
-        </p>
+        <div className="dock">
+          {!done && (s.time > 0 || !paused) ? (
+            <div className="playback">
+              <button
+                aria-label={paused ? "Weiter" : "Pause"}
+                onClick={() => pause(!paused)}
+              >
+                {paused ? <Play size={16} /> : <Pause size={16} />}
+                {paused ? "Weiter" : "Pause"}
+              </button>
+              <button
+                aria-label="Abspieltempo"
+                title="Abspieltempo"
+                onClick={() => speed((rate + 1) % 3)}
+              >
+                {[1, 4, 16][rate]}×
+              </button>
+              <button
+                onClick={() => {
+                  pause(true);
+                  set((old) => advance(old, slot - (old.time % slot)));
+                }}
+              >
+                Vorspulen <FastForward size={15} />
+              </button>
+            </div>
+          ) : (
+            <button
+              className="go"
+              disabled={!ready}
+              onClick={() => {
+                if (done) show("reset");
+                else {
+                  set((old) => advance(old, 1));
+                  pause(false);
+                  changeTab(0);
+                }
+              }}
+            >
+              {done ? "Neue Woche" : "Woche starten"}
+              <ArrowRight size={18} />
+            </button>
+          )}
+          <div className="docknote">
+            <span>
+              {done
+                ? "Sieben Tage abgeschlossen"
+                : s.time
+                  ? when(s.time) + " · bis Funk oder Schichtende"
+                  : "Mo 06 Uhr · 7 Tage · 24/7"}
+            </span>
+            <button onClick={() => show("reset")}>
+              {done ? "Modus wählen" : "Neustart"}
+            </button>
+          </div>
+        </div>
       </main>
       <dialog
         ref={dialog}
@@ -327,19 +459,14 @@ export function Game() {
           incoming
             ? "Entscheidung erforderlich"
             : tool !== null
-              ? titles[tool]
+              ? typeof tool === "number"
+                ? "Anlagendetails"
+                : tools[tool]
               : undefined
         }
       >
         {incoming ? (
-          <Incoming
-            key={s.pending[0]}
-            s={s}
-            answer={(n) => {
-              set(decide(s, n));
-              pause(false);
-            }}
-          />
+          <Incoming {...props} />
         ) : (
           tool !== null && (
             <>
@@ -352,24 +479,40 @@ export function Game() {
               </button>
               {tool === "rules" ? (
                 <Rules />
-              ) : tool === "history" ? (
+              ) : tool === "log" ? (
                 <Diary s={s} />
+              ) : tool === "setup" ? (
+                <Settings
+                  initial={s.cfg}
+                  apply={(c) => restart(c)}
+                  started={!beginning}
+                  locked={s.mode === 2}
+                />
               ) : tool === "reset" ? (
                 <>
-                  <h2>Neu starten?</h2>
+                  <h2>Neue Woche?</h2>
                   <p>
-                    Die aktuelle Woche geht verloren. Dein Rekord bleibt
-                    erhalten.
+                    {done
+                      ? "Deine Woche ist abgeschlossen."
+                      : "Die aktuelle Woche wird ersetzt."}{" "}
+                    Wähle den Modus. Die Challenge verwendet immer die
+                    Standardwerte.
                   </p>
-                  <button className="go" onClick={restart}>
-                    Woche neu starten <ArrowRight />
-                  </button>
+                  {modes.map((mode, i) => (
+                    <button
+                      className="option"
+                      key={mode}
+                      onClick={() => restart(custom, i)}
+                    >
+                      {mode} <ArrowRight size={17} />
+                    </button>
+                  ))}
                   <button className="cancel" onClick={() => show(null)}>
                     Abbrechen
                   </button>
                 </>
               ) : (
-                <Inspector s={s} i={tool} />
+                <Inspector {...props} i={tool} />
               )}
             </>
           )

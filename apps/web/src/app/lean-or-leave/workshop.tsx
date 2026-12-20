@@ -1,4 +1,4 @@
-import { cycles, reason, width, type Line } from "./engine";
+import type { State } from "./engine";
 
 function Roller({
   x,
@@ -78,23 +78,32 @@ function Operator() {
 
 export function Workshop({
   id,
-  line,
+  machines,
   index = 0,
   running = false,
 }: {
   id: string;
-  line?: Line;
+  machines?: State["machines"];
   index?: number;
   running?: boolean;
 }) {
   const ref = (key: string) => `url(#${id}-${key})`;
-  const color = width(line?.lot ?? 0, index) === 12 ? "#43e4ce" : "#ff8b56";
-  const duration = cycles(index, line?.lot ?? 0);
-  const state = (k: number) => (line ? reason(line, index, k) : "Aktiv");
+  const color = index === 0 ? "#43e4ce" : "#ff8b56";
+  const state = (k: number) => machines?.[k].status ?? "Aktiv";
   const activity = (k: number) => (state(k) === "Aktiv" ? "ll-on" : "ll-off");
-  const change = !!line?.change;
-  const value = line ? line.work[0] / duration[0] : 0.72;
-  const stops = line?.stop ?? [0, 0, 0, 0];
+  const changes =
+    machines?.map(
+      (m) => m.status === "Reinigung" || m.status === "Harzwechsel",
+    ) ?? [];
+  const change = changes.some(Boolean);
+  const mixing = machines?.[0].job;
+  const value = mixing
+    ? 0.25 + (0.7 * mixing.work) / mixing.total
+    : machines
+      ? 0.04
+      : 0.72;
+  const stops =
+    machines?.map((m) => m.stop || m.fault || m.status === "Laborsperre") ?? [];
   return (
     <svg
       viewBox="0 0 860 224"
@@ -262,14 +271,14 @@ export function Workshop({
           <path d="M182 86V53" stroke="#0b1c2b" strokeWidth="7" />
           <rect x="175" y="39" width="14" height="19" rx="4" fill="#061723" />
           <rect
-            className={change || stops[i] ? "ll-flash" : ""}
+            className={changes[i] || stops[i] ? "ll-flash" : ""}
             x="178"
             y="42"
             width="8"
             height="12"
             rx="2"
             fill={
-              change
+              changes[i]
                 ? "#ffc04c"
                 : stops[i]
                   ? "#ff6a50"
@@ -323,7 +332,7 @@ export function Workshop({
           y={120 - 43 * value}
           width="97"
           height={43 * value}
-          fill={ref("grain")}
+          fill={ref("foil")}
         />
         <path d="M98 54v60" stroke="#e4ece2" strokeWidth="6" />
         <g
@@ -345,10 +354,10 @@ export function Workshop({
           strokeWidth="3"
         />
         <path d="M84 38v14m8-14v14m8-14v14" stroke="#bb6b26" strokeWidth="3" />
-        <path d="M97 146H245" stroke="#0b2232" strokeWidth="22" />
+        <path d="M97 146H163" stroke="#0b2232" strokeWidth="22" />
         <path
           className="ll-flow"
-          d="M97 146H245"
+          d="M97 146H163"
           stroke={color}
           strokeWidth="8"
           strokeDasharray="8 6"
@@ -367,53 +376,77 @@ export function Workshop({
           strokeWidth="5"
         />
         <rect x="235" y="81" width="166" height="64" rx="6" fill="#0a2133" />
+        {/* Heated head coats release paper. Top and bottom films are distinct rolls. */}
         <path d="M226 81v-8h100v8" fill={ref("hazard")} />
         <path
-          d="M238 134 286 94l72 35 46-31h57"
-          stroke={ref("foil")}
-          strokeWidth="22"
-          fill="none"
-          strokeLinejoin="round"
-        />
-        <path
-          className="ll-flow"
-          d="M238 134 286 94l72 35 46-31h57"
-          stroke="#fff9"
-          strokeWidth="7"
-          strokeDasharray="3 24"
-          fill="none"
-        />
-        <Roller x={275} y={114} r={25} />
-        <Roller x={349} y={110} r={23} />
-        <Roller x={400} y={112} r={14} />
-      </g>
-      <g className={activity(2)}>
-        <path
-          d="M445 150V70h164v81"
-          stroke="#102333"
-          fill={ref("shell")}
+          d="M283 48h58l-13 30v28h-25V78Z"
+          fill={ref("steel")}
+          stroke="#0c2536"
           strokeWidth="4"
         />
-        <path d="M446 76h159" stroke="#fdaf44" strokeWidth="8" />
+        <path d="M293 55h38l-8 18h-22Z" fill={color} />
+        <path d="M307 88h17m-17 8h17" stroke="#ff985a" strokeWidth="4" />
+        <path d="M315 105v12" stroke={color} strokeWidth="11" />
+        <path d="M259 126H379" stroke="#fff4d8" strokeWidth="12" />
+        <path d="M307 118H378" stroke={color} strokeWidth="9" />
         <path
-          d="M418 98h52l35 34 28-35 33 34 28-33h85"
-          fill="none"
-          stroke={ref("foil")}
-          strokeWidth="15"
-          strokeLinejoin="round"
-        />
-        <path
-          className="ll-flow"
-          d="M418 98h52l35 34 28-35 33 34 28-33h85"
-          fill="none"
+          d="M259 123h120"
           stroke="#fff"
           strokeWidth="3"
-          strokeDasharray="13 14"
+          strokeDasharray="4 11"
+          className="ll-flow"
         />
-        {[469, 500, 531, 562, 593].map((x, i) => (
-          <Roller key={x} x={x} y={i % 2 ? 122 : 102} r={15} />
+        <Roller x={262} y={109} r={23} />
+        <Roller x={377} y={110} r={27} />
+      </g>
+      <g className={activity(2)}>
+        <rect
+          x="443"
+          y="58"
+          width="173"
+          height="97"
+          rx="7"
+          stroke="#102333"
+          strokeWidth="4"
+          fill={ref("shell")}
+        />
+        <path
+          d="M466 75H503L544 103H600 M466 139H503L544 110H600"
+          fill="none"
+          stroke="#fff1ce"
+          strokeWidth="9"
+        />
+        <path
+          d="M466 79H503L544 103H600 M466 135H503L544 110H600"
+          fill="none"
+          stroke={color}
+          strokeWidth="6"
+        />
+        {[102, 107, 112].map((y) => (
+          <g key={y}>
+            <path d={`M433 ${y}h155`} stroke="#071018" strokeWidth="4" />
+            <path
+              className="ll-flow"
+              d={`M433 ${y}h155`}
+              stroke="#92afbd"
+              strokeDasharray="14 14"
+              strokeWidth="2"
+            />
+          </g>
         ))}
-        <Roller x={630} y={121} r={26} />
+        <Roller x={469} y={80} r={19} />
+        <Roller x={469} y={135} r={19} />
+        <Roller x={555} y={83} r={17} />
+        <Roller x={555} y={132} r={17} />
+        <circle
+          cx="605"
+          cy="107"
+          r="31"
+          fill="#121e2c"
+          stroke={color}
+          strokeWidth="4"
+        />
+        <Roller x={605} y={107} r={17} />
       </g>
       <g className={activity(3)}>
         <rect
@@ -462,15 +495,29 @@ export function Workshop({
           strokeWidth="2"
         />
       </g>
+      {machines && (
+        <g>
+          <rect x="167" y="140" width="51" height="9" fill="#17344c" />
+          <path
+            d="M174 143h35"
+            stroke="#9cdfff"
+            strokeDasharray="4 4"
+            strokeWidth="3"
+          />
+        </g>
+      )}
       {change && (
         <>
           <path d="M0 152h860v50H0z" fill="#061422" opacity=".67" />
           <path d="M0 188h860v12H0Z" fill={ref("hazard")} />
-          {[138, 564].map((x) => (
-            <g key={x} transform={`translate(${x} 112)`}>
-              <Operator />
-            </g>
-          ))}
+          {changes.map(
+            (changing, i) =>
+              changing && (
+                <g key={i} transform={`translate(${i * 215 + 38} 112)`}>
+                  <Operator />
+                </g>
+              ),
+          )}
           <g className="ll-truck">
             <path
               d="M0 152v-41h42l14 41h23v27H0Z"
