@@ -2,7 +2,18 @@
 
 [Northstar](NORTHSTAR.md) · [Lieferfolge und Tests](ROADMAP.md) · [Beispielwerk](BEISPIELWERK.md)
 
-**Vorschlag für die kommenden Iterationen.** Das [heutige Spiel](../architecture/personal-universe.md#lean-or-leave) rechnet in Minuten mit acht festen Maschinen. Die neue Werksbeschreibung soll unabhängig von deren Reihenfolge, Anzahl und Bildschirmposition funktionieren. Der erste kleine Kartentest braucht nur platzierbare Objekte und die zugehörigen Felder.
+## Implementiert in Vorschau 1
+
+Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) hat drei Sichten auf ein gemeinsames [Werksmodell](../../apps/web/src/app/lean-or-leave/site-builder/model.ts). Jede Anlage hat eine stabile Kennung. Das [Spiel](../architecture/personal-universe.md#lean-or-leave) rechnet weiter mit acht festen Maschinen. Es liest keine Builder-Daten.
+
+- Die Karte arbeitet in Metern. Die Bildschirmkoordinaten folgen aus dem Kameramittelpunkt und der Vergrößerung. Übergabeplätze liegen mit einem prozentualen Versatz auf einer Anlagenseite. Hallen nehmen beim Versetzen vollständig eingeschlossene Objekte mit. Straßen und Wände sind rechteckige Zeichnungselemente. Überschneidungen sind erlaubt. Das Lineal misst die Luftlinie.
+- Bauteile tragen jeweils ein Wartungsintervall in Betriebsstunden. Die Produktionsfolge liegt beim Arbeitsgang des Produkts. Jede Verknüpfung speichert die erlaubten Paare aus Lieferant und Empfänger. Entfernen einer Anlage bereinigt Zuordnungen, Nacharbeit, Lieferpaare und Qualifikationen gemeinsam. Nacharbeit ist eine Freigabeliste. Ein Mischer kann weder Ausgang noch Ziel sein.
+- Die [Schichtmatrix](../../apps/web/src/app/lean-or-leave/site-builder/staffing.ts) ordnet Personen anhand individueller Qualifikationen auf freie Maschinenplätze zu. Wenn alle passenden Plätze belegt sind, prüft sie Umverteilungen. Der Vergleich ist eine Momentaufnahme bei gleichzeitiger Vollbesetzung, einschließlich Umspulern. Eine Zeitachse fehlt noch.
+- [Lokale Speicherung](../../apps/web/src/app/lean-or-leave/site-builder/storage.ts) nutzt den eigenen Schlüssel `lean-or-leave.builder.v1`. Ein aktiver Entwurf, 50 rückgängig machbare Schritte in der Sitzung und separate JSON-Kopien. Import prüft Referenzen, Geometrie, Zyklen im Hauptfluss und Nacharbeitsregeln. Das Beispiel nutzt Kürzel. Keine Übertragung an einen Server und keine Kontentrennung im lokalen Speicher. Beim Test ausschließlich freigegebene Beispieldaten verwenden.
+
+## Zielbild für die nächsten Iterationen
+
+Die folgenden Regeln beschreiben die weitere Planung. Der nächste ausführbare Weg soll einen Batch vom Mischer bis zur Film Line nachvollziehbar machen.
 
 ## Zwei Sichten und ein gemeinsamer Bezug
 

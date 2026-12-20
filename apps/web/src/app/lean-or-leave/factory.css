@@ -1077,3 +1077,27 @@
 .ll-ball {
   animation: ll-bounce 1.5s infinite alternate;
 }
+.ll-header .ll-build {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: 750;
+  border-radius: 10px;
+  color: #112d2b;
+  background: #ff6542;
+  white-space: nowrap;
+}
+.ll-header .ll-build:hover {
+  background: #ff947a;
+}
+@media (max-width: 560px) {
+  .ll-header .ll-build {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .ll-header .ll-build svg {
+    display: none;
+  }
+}

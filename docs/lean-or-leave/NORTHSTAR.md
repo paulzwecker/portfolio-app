@@ -44,11 +44,11 @@ flowchart TD
 
 ## Entwicklungsstand am 20. Dezember 2026
 
-| Fähigkeit                      | Nachweis                                                                                                                                          | Offene Lücke                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Prepreg-Spiel                  | [Spiel und Szenariowerte](../architecture/personal-universe.md#lean-or-leave), [Modelltests](../../apps/web/src/app/lean-or-leave/engine.test.ts) | Acht feste Maschinen. Nacharbeit bindet bisher Prüfzeit. Die freie Werksstruktur fehlt. |
-| Werkskarte und Prozessmodell   | [Entwurf und Beispielaufgaben](ROADMAP.md)                                                                                                        | Rückmeldung zur Bedienung steht aus. Die Editoren sind noch nicht umgesetzt.            |
-| Vergleich und Werksvalidierung | [Versuchsplan A, B und C](BEISPIELWERK.md)                                                                                                        | Noch keine Vergleichsläufe mit dem neuen Modell und kein Abgleich mit realen Schichten. |
+| Fähigkeit                      | Nachweis                                                                                                                                          | Offene Lücke                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Prepreg-Spiel                  | [Spiel und Szenariowerte](../architecture/personal-universe.md#lean-or-leave), [Modelltests](../../apps/web/src/app/lean-or-leave/engine.test.ts) | Acht feste Maschinen. Nacharbeit bindet bisher Prüfzeit. Die freie Werksstruktur fehlt.         |
+| Werkskarte und Prozessmodell   | [Site Builder](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) · [Testaufgaben](ROADMAP.md)                                        | Erste Version mit Stücklisten, Phasen, Übergabeplätzen und Schichtmatrix. Praxistest steht aus. |
+| Vergleich und Werksvalidierung | [Versuchsplan A, B und C](BEISPIELWERK.md)                                                                                                        | Noch keine Vergleichsläufe mit dem neuen Modell und kein Abgleich mit realen Schichten.         |
 
 Das Prepreg-Werk ist das erste Beispiel. Kampagne, Sandbox und Challenge bleiben als Spiel nutzbar. Neue Anlagentypen folgen konkreten Anwendungsfällen. Die Anbindung von MES oder ERP, automatische Optimierung und ein laufend synchronisierter digitaler Zwilling sind spätere Entscheidungen. Bis zum fachlichen Abgleich sind Ergebnisse Modellversuche.
 

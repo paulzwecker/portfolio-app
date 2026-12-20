@@ -14,7 +14,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **LF Detail** · Der [GT VII](docs/architecture/personal-universe.md#web-routing) zeigt bei der Lackpolitur die Spiegelungen auf der freien Motorhaube. Vorwärtsfilm, Rückwärtsfilm und Ersatzbild zeigen dasselbe Motiv. Eine Scroll- oder Wischgeste spielt jeweils eine vollständige Szene ab. Alle 34 Browsertests mit Desktop- und Mobilansicht bestehen lokal. Als Nächstes die Übergänge auf einem echten Smartphone prüfen.
 
-**Lean or Leave** · Für den geplanten Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). Im ersten Test geht es um M3 und seine Zuordnung zum Arbeitsgang.
+**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). In der ersten Vorschau prüfen wir Werkskarte, produktabhängige Lieferungen und die Besetzung der Frühschicht.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

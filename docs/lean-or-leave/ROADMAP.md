@@ -2,20 +2,22 @@
 
 [Produktziel](NORTHSTAR.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
-**Stand 20. Dezember 2026. Aktuell ist Runde 0.** Wir prüfen zuerst die Bedienidee. Die nächste Umsetzung ist ausschließlich 1.1, sobald die Rückmeldung zum Entwurf eingearbeitet und die Richtung bestätigt ist. Das bestehende Spiel bleibt unverändert.
+**Stand 20. Dezember 2026 · Erste testbare Fassung.** Die Rückmeldung zum Entwurf ist eingearbeitet. Vor dem ersten simulierten Batch prüfen wir die Bedienung am Beispielwerk 07. Das bestehende Spiel bleibt eigenständig.
 
-## Runde 0 gemeinsam prüfen
+## Erste Testfahrt
 
-- [x] **0.1 Ziel und Beispieldaten festhalten.** Der [Northstar](NORTHSTAR.md) benennt die Entscheidung. Die Beispielwerte lassen sich mit der [Werksbeschreibung](BEISPIELWERK.md) prüfen.
-- [ ] **0.2 Bedienung beurteilen.** Im PDF-Entwurf oder anhand der folgenden Aufgaben die Trennung von Werkskarte, Prozessmodell und Eigenschaften prüfen. Rückmeldung und Konsequenz im Protokoll festhalten.
+Über „Site Builder“ auf der Einführung oder direkt über `/lean-or-leave/site-builder` öffnen. Das Beispiel ist fiktiv. Änderungen werden im aktuellen Browser gespeichert. Im Menü „Projekt“ vor einem Versuch die eigene Fassung exportieren. Dort lässt sich das Beispiel wiederherstellen, ein Werk neu anlegen oder eine Kopie importieren.
 
-| Testaufgabe                                                                             | Erwartung an den Entwurf                                                                                                             |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| M3 soll statt 500 kg künftig 600 kg fassen. Wo würdest du den Wert ändern?              | Die Auswahl des Mischers öffnet seine Eigenschaften. Abmessungen und Kapazität sind als verschiedene Angaben erkennbar.              |
-| Für H1 soll die Mischzeit geändert werden. Wo würdest du suchen?                        | „Harz mischen“ zeigt die produktabhängige Zeit und verweist auf die zugelassenen Mischer. Die Kapazität von M3 bleibt an der Anlage. |
-| Eine Rolle muss umgespult werden. Wo geht sie hin und woher kommt die nächste Freigabe? | Im Prozess ist der Nacharbeitsweg sichtbar. Über U1 lässt sich der Standort im Werk wiederfinden.                                    |
+| Bereich    | Test                                                                                                                                                            | Erwartung                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Gelände    | „Gesamtwerk“ öffnen. Zum Produktionsbereich wechseln, die Halle versetzen und die Trennwand drehen.                                                             | 800 × 500 m. Eine reine Verschiebung der Halle nimmt eingeschlossene Anlagen, Wände und Wege mit. Die Außenstraßen bleiben liegen. |
+| M3         | Nutzmenge von 500 auf 600 kg erhöhen. Anschließend die Breite von 11 auf 14 m ändern. Einen Abholplatz versetzen und das Wartungsintervall des Antriebs ändern. | Nur die Breite ändert die Stellfläche. Übergabeplätze folgen der Anlage. Rückgängig und Wiederholen arbeiten pro Änderung.         |
+| Produkte   | „Harz H1 mischen“ in Comet öffnen. Stückliste und Phasen ansehen. Bei den Lieferwegen M3 → F2 mit Boreal vergleichen.                                           | Die Freigabe fehlt bei Comet und besteht bei Boreal. Eine Änderung betrifft nur die gewählte Verbindung dieses Produkts.           |
+| Nacharbeit | Für den Oberfilm U2 ergänzen. Danach beim Mischer nach derselben Einstellung suchen.                                                                            | Nacharbeit ist nach Film, Tape, Schneiden und Umspulen frei konfigurierbar. Beim Mischen ist sie ausgeschlossen.                   |
+| Schicht    | In „Personal“ F06 suchen und für M3 freigeben. Dann die Person der Nachtschicht zuordnen.                                                                       | Erst 23, dann 24 besetzte Plätze in der Frühschicht. Bei der Versetzung fehlt wieder eine Person. Niemand zählt zweimal.           |
+| Kopie      | Exportieren, leeres Werk anlegen und die Datei wieder importieren.                                                                                              | Stücklisten, Positionen, Zuordnungen und persönliche Änderungen bleiben erhalten. Der Spielstand ist unverändert.                  |
 
-Die PDF-Seiten zeigen mögliche Auswahlzustände. Ziehen, Eingeben und Speichern werden erst in den folgenden Vorschauen getestet. Wenn sich eine Eigenschaft am falschen Ort anfühlt, zuerst die Zuordnung im Entwurf korrigieren.
+**Rückmeldung für diese Runde** · Lässt sich eine echte Fertigung mit Maschinen, Übergabeplätzen und erlaubten Lieferpaaren verständlich beschreiben? Welche Regel wäre als Erstes für einen echten Harzbatch nötig?
 
 ## So arbeiten wir
 
@@ -26,13 +28,13 @@ Die PDF-Seiten zeigen mögliche Auswahlzustände. Ziehen, Eingeben und Speichern
 
 ## 1. Karte und Eigenschaften
 
-- [ ] **1.1 Einen Mischer platzieren.** In einer kleinen Halle stehen M1 und M2. M3 aus der linken Palette auf das Raster ziehen, auswählen, Breite von 6 auf 7 m und Nutzmenge von 500 auf 600 kg ändern. Nur die Breite verändert den Grundriss. Ungültige Eingaben erklären, letzte Änderung zurücknehmen und die Vorlage zurücksetzen. Am Handy antippen und platzieren. **Feedback:** Sind Auswahl, Raster und Feldgruppen verständlich? Noch keine dauerhafte Speicherung oder Simulation.
-- [ ] **1.2 Eine eigene Kopie behalten.** Eine bearbeitete Karte lokal speichern, neu laden und duplizieren. M3 in der Kopie verschieben. Das Original und der Spielstand müssen gleich bleiben. **Feedback:** Ist erkennbar, welche Fassung du gerade bearbeitest?
-- [ ] **1.3 Lager und Wege testen.** Freezer, Auftaufläche, Regal und Übergabepunkte platzieren. Den Weg um ein Hindernis führen. Längen und Platzgrenzen prüfen. **Feedback:** Lässt sich die tatsächliche Abholstelle darstellen?
+- [ ] **1.1 Einen Mischer platzieren.** Im Beispielwerk M3 auswählen, Breite von 11 auf 14 m und Nutzmenge von 500 auf 600 kg ändern. Einen vierten Mischer aus der Palette hinzufügen. Nur die Breite verändert den Grundriss. Ungültige Eingaben erklären, letzte Änderung zurücknehmen und die Vorlage zurücksetzen. Am Handy antippen und platzieren. **Feedback:** Sind Auswahl, Raster und Feldgruppen verständlich? Die Vorschau enthält bereits lokale Speicherung. Die Anbindung der Engine folgt nach der Rückmeldung.
+- [ ] **1.2 Eine eigene Kopie behalten.** Eine bearbeitete Karte lokal speichern, neu laden und als JSON für einen zweiten Versuch sichern. M3 in der Kopie verschieben. Das Original und der Spielstand müssen gleich bleiben. **Feedback:** Ist erkennbar, welche Fassung du gerade bearbeitest?
+- [ ] **1.3 Lager und Wege testen.** Freezer, Auftaufläche, Regal und Übergabepunkte platzieren. Luftlinien messen und die Anschlüsse prüfen. Befahrbare Wege um Hindernisse und belegte Stellplätze sind noch offen. **Feedback:** Lässt sich die tatsächliche Abholstelle darstellen?
 
 ## 2. Prozess und erster Materialdurchlauf
 
-- [ ] **2.1 Prozess zeichnen.** „Harz mischen“ mit M3 verbinden, den Freezer einfügen und zwischen Prozess und Standort wechseln. Eine unzulässige Zuordnung gezielt auslösen und am markierten Element korrigieren. **Feedback:** Ist klar, ob eine Änderung für die Anlage oder für Produkt A gilt?
+- [ ] **2.1 Prozess zeichnen.** „Harz mischen“ mit M3 verbinden, den Freezer einfügen und zwischen Prozess und Standort wechseln. Anlagenqualifikation und Lieferpaare prüfen. Lager als ausführbare Prozessschritte und die Verfügbarkeitsprüfung sind noch offen. **Feedback:** Ist klar, ob eine Änderung für die Anlage oder für Produkt A gilt?
 - [ ] **2.2 Einen Batch verfolgen.** Die erste ausführbare Kette umfasst M3, Transport, Freezer, Auftauen und F1. Die Zeiten aus der [Rechenprobe](BEISPIELWERK.md) nachstellen. Dieselbe Eingabe erzeugt dasselbe Protokoll. **Feedback:** Ist die Wartezeit bis zur ersten Entnahme nachvollziehbar?
 - [ ] **2.3 Eine Gutrolle herstellen.** Oberfilm, Unterfilm und Fasern zusammenführen, Mutterrolle teilen und Freigabe prüfen. Unterfilm entfernen und wieder zuführen. Die Tape Line muss warten und anschließend genau eine reservierte Menge verbrauchen. **Feedback:** Kannst du den fehlenden Eingang direkt finden?
 
@@ -52,8 +54,12 @@ Die PDF-Seiten zeigen mögliche Auswahlzustände. Ziehen, Eingeben und Speichern
 
 ## Protokoll
 
-| Datum und Schritt | Stand und Nachweis                                                                                                                                                           | Rückmeldung und Folge                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 20.12.2026, 0.1   | [Bestand aus PR #158](https://github.com/paulzwecker/portfolio-app/pull/158) und Werksaufnahme in Ziel, Beispiel und [Modellgrenzen](ARCHITEKTUR.md) überführt. Nur Planung. | Vorgegeben sind eine modulare Karte, Fließdiagramme und anklickbare Eigenschaften. Zuerst 0.2 gemeinsam prüfen. |
+| Datum und Schritt      | Stand und Nachweis                                                                                                                                                                                                        | Rückmeldung und Folge                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 20.12.2026, 0.1        | [Bestand aus PR #158](https://github.com/paulzwecker/portfolio-app/pull/158) und Werksaufnahme in Ziel, Beispiel und [Modellgrenzen](ARCHITEKTUR.md) überführt. Nur Planung.                                              | Vorgegeben sind eine modulare Karte, Fließdiagramme und anklickbare Eigenschaften. Zuerst 0.2 gemeinsam prüfen.                      |
+| 20.12.2026, 0.2        | Entwurf als Ausgangspunkt bestätigt. Gewünscht sind ein größeres Gelände, Hallen, Wände, Übergaben, Wartung, Phasen, Lieferpaare, Stücklisten, Schichtmatrix und Nacharbeit nach allen Fertigungsschritten außer Mischen. | Diese Regeln gemeinsam in der ersten editierbaren Fassung prüfen. Orange, Teal und Sand ersetzen die Entwurfsfarben.                 |
+| 20.12.2026, Vorschau 1 | [Karte und Speicherung](../../apps/web/e2e/site-builder.spec.ts) sowie [Produkt- und Personaltest](../../apps/web/e2e/site-builder-workflows.spec.ts) decken die erste Testfahrt in Teilen ab.                            | Persönliche Abnahme offen. Die Schichtmatrix prüft gleichzeitige Besetzung. Zeitverlauf, Routensuche und Mengenbilanz bleiben offen. |
+
+**Lokale Prüfung der Vorschau** · Produktionsbuild, Typprüfung und 76 gezielte Tests für Builder, Spiel und Zugriff bestanden. 13 Browsertests am lokalen Produktionsbuild auf Desktop und Mobilgeräten bestanden. Der zusätzliche Test für das Ziehen direkt aus einer offenen Texteingabe gilt nur auf dem Desktop. Ohne Anmeldung antwortete die geschützte Route lokal mit HTTP 401. Die separate Testdatei lief auch bei 320 und 390 Pixel Breite.
 
 Für den nächsten Eintrag genügen Schritt, Version oder Vorschau, getestete Aufgabe, Beobachtung, Entscheidung und offener Punkt. Änderungen an der Reihenfolge begründen wir hier.

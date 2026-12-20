@@ -1,4 +1,8 @@
 import { Game } from "./game";
 export default function Simulation() {
-  return <Game />;
+  return (
+    <div className="ll-game">
+      <Game />
+    </div>
+  );
 }
