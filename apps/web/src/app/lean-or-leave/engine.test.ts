@@ -1,149 +1,231 @@
 import { describe, it, expect } from "vitest";
 import {
+  action,
   advance,
-  begin,
-  decide,
-  initialPlan,
-  limits,
-  minutes,
-  next,
+  capacity,
+  cold,
+  current,
+  deliveredAt,
+  held,
+  onTime,
+  openCall,
+  reserve,
   restore,
   serialize,
-  size,
   start,
   success,
-  totals,
-  width,
   type State,
-  type Tempo,
 } from "./engine";
+import {
+  area,
+  base,
+  kg,
+  lanes,
+  qualifies,
+  slot,
+  validate,
+  week,
+} from "./parameters";
+import { calls } from "./story";
 
-function completeDay(s: State, mode: Tempo = 1) {
-  let current = begin(s, { helper: 0, speed: [mode, mode] });
-  while (current.phase === "running") {
-    current = advance(current, minutes);
-    if (current.pending.length)
-      current = decide(current, current.pending[0] === 2 ? 1 : 0);
+function finish(before: State) {
+  let s = before;
+  while (s.time < week) {
+    s = advance(s, week);
+    if (openCall(s)) s = action(s, "answer", 0);
   }
-  return current;
+  return s;
 }
-describe("Lean or Leave", () => {
-  it("waits for a complete batch and conserves material across a week", () => {
-    let s = begin(start(), initialPlan);
-    expect(advance(s, 28).lines[0].mixed).toBe(0);
-    expect(advance(s, 29).lines[0].buffers).toEqual([10, 0, 0]);
-    for (let d = 0; d < 5; d++) {
-      if (d) s = begin(next(s), initialPlan);
-      while (s.phase === "running") {
-        s = advance(s, 3);
-        for (const [i, l] of s.lines.entries()) {
-          expect(l.buffers.every((n, k) => n >= 0 && n <= limits[k])).toBe(
-            true,
-          );
-          expect(l.mixed).toBe(l.buffers.reduce((a, b) => a + b, 0) + l.made);
-          expect(l.mixed % 10).toBe(0);
-          if (l.change) expect(l.made).toBe(size(l.lot, i));
-        }
-        if (s.pending.length) s = decide(s, 1);
-      }
-      expect(s.shifts[d].choices).toHaveLength(3);
+describe("Prepreg factory", () => {
+  it("validates the editable scenario and computes the correct coating mass and tape count", () => {
+    expect(validate(base)).toBe("");
+    expect(validate({ ...base, thaw: 40, life: 30 })).toBeTruthy();
+    expect(validate({ ...base, deep: base.clean })).toBeTruthy();
+    expect(validate({ ...base, transportMin: 92 })).toBeTruthy();
+    expect(kg(base.products[0], 0)).toBe(40);
+    expect(area(base.products[0])).toBe(500);
+    expect(lanes(base.products[0])).toBe(155);
+    expect(qualifies(base.products[1], 2)).toBe(false);
+    expect(action(start(), "pin", 2, 1)).toEqual(start());
+  });
+  it("keeps running through three shifts with full lot traceability, no double allocation and a single coater per resin lot", () => {
+    let s = start(base, 1);
+    for (let i = 0; i < 21; i++) {
+      s = advance(s, slot);
+      expect(current(s).filter(cold).length + reserve(s)).toBeLessThanOrEqual(
+        capacity(s),
+      );
+      const busy = s.machines.flatMap((m) => m.job?.input ?? []);
+      expect(new Set(busy).size).toBe(busy.length);
+      for (const m of s.machines)
+        if (m.job)
+          expect(qualifies(s.cfg.products[m.job.product], m.id)).toBe(true);
     }
-    expect(s.lines.every((l) => l.lot > 5)).toBe(true);
+    expect(s.time).toBe(week);
+    expect(s.chart.every((a) => a.length === 336)).toBe(true);
+    expect(s.machines.some((m) => m.cleaning > 0)).toBe(true);
+    expect(s.machines.every((m) => m.done > 0)).toBe(true);
+    for (const l of s.lots.filter((a) => a.created > 0)) {
+      const parents = l.parents.map((id) => s.lots[id]);
+      expect(parents.every((p) => p.product === l.product)).toBe(true);
+      if (l.stage === 1) expect([2, 3]).toContain(parents[0].line);
+      if (l.stage === 2) expect(parents.map((p) => p.side)).toEqual([0, 1]);
+      if (l.stage === 3) {
+        expect(l.qty).toBe(lanes(base.products[l.product]));
+        if (l.place === "shipped") expect(held(s, l, true)).toBe(false);
+      }
+    }
+    for (const [i, n] of s.shipping.entries())
+      expect(n).toBeLessThanOrEqual(s.cfg.products[i].count);
   });
-  it("stops fast forward for radio, then only stops the affected machine", () => {
-    const s = advance(begin(start(), initialPlan), minutes);
-    expect(s.minute).toBe(84);
-    expect(advance(s, minutes)).toEqual(s);
-    const t = advance(decide(s, 0), 25);
-    expect(t.lines[0].made).toBe(s.lines[0].made);
-    expect(t.lines[1].made).toBeGreaterThan(s.lines[1].made);
-    expect(t.lines[0].stop[3]).toBe(1);
+  it("charges thaw and transit to outlife but pauses in the freezer, even across a shift", () => {
+    let s = action(
+      start({ ...base, transportMin: 60, transportMax: 60 }, 1),
+      "storage",
+      2,
+    );
+    s = advance(s, 480);
+    expect(s.lots[0].life).toBe(6000);
+    s = action(s, "stock", 0, 0);
+    s = advance(s, 1080);
+    expect(s.lots[0]).toMatchObject({ place: "transport", life: 4920 });
+    s = advance(s, 60);
+    expect(s.lots[0]).toMatchObject({ place: "ready", life: 4860 });
   });
-  it("drains the lot and locks its width until the selected changeover ends", () => {
-    let s = advance(begin(start(), initialPlan), minutes);
-    s = advance(decide(s, 0), minutes);
-    expect(s.pending).toEqual([2]);
-    const i = s.lines.findIndex((l, k) => l.made === size(l.lot, k));
-    expect(s.lines[i].buffers).toEqual([0, 0, 0]);
-    const slow = decide(s, 0),
-      fast = decide(s, 1);
-    expect(fast.cash).toBe(slow.cash - 180);
-    expect(advance(slow, 22).lines[i].change).toBe(26);
-    expect(advance(fast, 21).lines[i].lot).toBe(0);
-    const after = advance(fast, 22);
-    expect(after.lines[i].lot).toBe(1);
-    expect(width(after.lines[i].lot, i)).not.toBe(width(0, i));
-    expect(after.lines[i].made).toBe(0);
-    expect(after.lines[i].changeMinutes).toBe(22);
-  });
-  it("handles two coincident lot changes and a call without charging twice", () => {
-    const s = begin(start(), initialPlan);
-    s.minute = 83;
-    s.lines.forEach((l, i) => {
-      l.mixed = size(l.lot, i);
-      l.made = l.mixed - 1;
-      l.buffers = [0, 0, 1];
-      l.work[3] = 399;
+  it("supports an empty factory and enforces the minimum cold dwell before manual thaw", () => {
+    const cfg = {
+      ...base,
+      opening: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      coldWait: 2,
+      transportMin: 60,
+      transportMax: 60,
+      failure: 0,
+      suspect: 0,
+      defect: 0,
+    };
+    expect(
+      validate({
+        ...cfg,
+        freezer: 2,
+        opening: [
+          [3, 0, 0],
+          [0, 0, 0],
+          [0, 0, 0],
+        ],
+      }),
+    ).toBeTruthy();
+    let s = action(start(cfg, 1), "storage", 2);
+    expect(s.lots).toHaveLength(0);
+    s = advance(s, 420);
+    expect(s.lots[0]).toMatchObject({
+      place: "freezing",
+      life: 6000,
+      created: 420,
     });
-    const waiting = advance(s, 60);
-    expect(waiting.pending).toEqual([2, 0]);
-    const changes = decide(waiting, 1);
-    expect(changes.cash).toBe(s.cash - 180);
-    expect(changes.lines.map((l) => l.change)).toEqual([22, 22]);
-    expect(advance(changes, 60).minute).toBe(84);
-    expect(advance(decide(changes, 1), 22).lines.map((l) => l.lot)).toEqual([
-      1, 1,
-    ]);
+    s = advance(s, 60);
+    expect(s.lots[0]).toMatchObject({ place: "cold", life: 5940, until: 600 });
+    expect(action(s, "stock", 0, 0)).toBe(s);
+    s = action(advance(s, 120), "stock", 0, 0);
+    expect(s.lots[0]).toMatchObject({ place: "thaw", life: 5940, until: 1680 });
   });
-  it("applies the Monday maintenance decision to Friday", () => {
-    const firstCall = advance(begin(start(), initialPlan), minutes);
-    for (const choice of [0, 1] as const) {
-      let s = decide(firstCall, choice);
-      while (s.phase === "running") {
-        s = advance(s, minutes);
-        if (s.pending.length) s = decide(s, 0);
-      }
-      for (let day = 1; day < 4; day++) s = completeDay(next(s));
-      const fri = begin(next(s), initialPlan);
-      expect(fri.lines[0].stop[3]).toBe(choice === 1 ? 90 : 0);
-      expect(fri.lines[1].stop[3]).toBe(0);
+  it("uses the shortest parent outlife and quarantines derivatives on a late lab finding", () => {
+    let s = start({ ...base, failure: 0, defect: 0, suspect: 0 }, 1);
+    s.lots[1].life = 800;
+    s.lots[2].life = 1100;
+    s.lots[1].qa = "open";
+    s.lots[1].test = 200;
+    s.lab.push(1);
+    s = advance(s, 80);
+    const tape = s.lots.find((l) => l.parents.includes(1))!;
+    expect(tape.life).toBe(720);
+    expect(held(s, tape)).toBe(false);
+    expect(held(s, tape, true)).toBe(true);
+    s.cfg.defect = 100;
+    s.lots[1].test = 1;
+    s = advance(s, 1);
+    expect(s.lots[1].qa).toBe("rework");
+    expect(held(s, s.lots[tape.id])).toBe(true);
+    expect(s.lots[tape.id].place).not.toBe("shipped");
+  });
+  it("releases a stalled machine on expiry and never ships expired material", () => {
+    const s = start(base, 1);
+    s.lots[1].life = 5;
+    const after = advance(s, 60);
+    expect(after.lots[1].place).toBe("scrap");
+    expect(after.lots.some((l) => l.parents.includes(1))).toBe(false);
+    expect(after.machines.every((m) => !m.job?.input.includes(1))).toBe(true);
+  });
+  it("keeps the fixed week reproducible, restores interrupts and gives a winnable baseline", () => {
+    const s = advance(start(base, 2), week);
+    expect(s.time).toBe(calls[0].time);
+    expect(advance(s, week)).toEqual(s);
+    expect(restore(serialize(s))).toEqual(s);
+    const end = finish(s);
+    expect(end.decisions).toHaveLength(calls.length);
+    expect(onTime(end)).toBe(3);
+    expect(deliveredAt(end, 0)).toBeLessThanOrEqual(60 * base.products[0].due);
+    expect(success(end)).toBe(true);
+    expect(restore(serialize(end))).toEqual(end);
+  }, 20000);
+  it("prioritizes waiting samples without interrupting active lab tests", () => {
+    const s = advance(
+      start(
+        { ...base, labStaff: 1, labTime: [600, 600, 600, 600], failure: 0 },
+        1,
+      ),
+      110,
+    );
+    const [active, next, other] = s.lab;
+    expect(other).toBeDefined();
+    const priority = action(s, "lab", other);
+    expect(priority.lab.slice(0, 3)).toEqual([active, other, next]);
+    expect(action(priority, "lab", active)).toBe(priority);
+    expect(restore(serialize(priority))).toEqual(priority);
+  });
+  it("cleans before the next roll and models preparation, resin change and qualified help", () => {
+    const s = start({ ...base, discipline: 100 }, 1);
+    const slitter = 6;
+    s.machines[slitter].last = 0;
+    const short = advance(s, 1).machines[slitter];
+    expect(short.job?.required).toBe(base.clean[3]);
+    s.machines[slitter].last = 1;
+    const deep = advance(s, 1).machines[slitter];
+    expect(deep.job?.required).toBe(base.deep[3]);
+    s.discipline = 0;
+    const extra = advance(s, 1).machines[slitter];
+    expect(extra.job?.required).toBe(base.deep[3] + base.external[3]);
+    const alone = advance(action(s, "assist", slitter, 0), 1).machines[slitter];
+    expect(extra.staff).toBeGreaterThan(alone.staff);
+    expect(extra.job!.clean).toBeLessThan(alone.job!.clean);
+  });
+  it("lets a different set of radio choices change the deadline outcome", () => {
+    let s = start(base, 2);
+    for (const call of calls) {
+      s = advance(s, week);
+      expect(s.time).toBe(call.time);
+      s = action(s, "answer", 1);
     }
+    const late = advance(s, week);
+    expect(success(late)).toBe(false);
+    expect(onTime(late)).toBeLessThan(3);
   });
-  it("resumes mid-decision, during changeover, at shift end and in the final", () => {
-    const check = (s: State) =>
-      expect(restore(serialize(s, 1234))).toEqual({ state: s, best: 1234 });
-    let s = advance(begin(start(), initialPlan), minutes);
-    check(s);
-    s = advance(decide(s, 0), minutes);
-    check(s);
-    check(advance(decide(s, 1), 10));
-    let week = start();
-    for (let i = 0; i < 5; i++) {
-      const last = completeDay(week);
-      check(last);
-      week = next(last);
-      check(week);
-      expect(week.lines).toEqual(last.lines);
-    }
-    expect(success(week)).toBe(true);
-    expect(totals(week).good).toBeGreaterThanOrEqual(620);
-    let rush = start();
-    for (let d = 0; d < 5; d++) rush = next(completeDay(rush, 2));
-    expect(success(rush)).toBe(false);
-    expect(rush.mood).toBeLessThan(40);
-  });
-  it("ignores corrupted saves", () => {
+  it("rejects malformed or forged decisions", () => {
     for (const raw of [
       null,
       "{",
       "null",
+      JSON.stringify({ cfg: base, mode: 0, time: 500, history: [] }),
       JSON.stringify({
-        phase: "running",
-        minute: 1,
-        shifts: [{ plan: initialPlan, answers: [0] }],
+        cfg: base,
+        mode: 0,
+        time: 0,
+        history: [{ time: 0, type: "answer", id: 0, value: 0 }],
       }),
-      JSON.stringify({ phase: "plan", minute: 0, shifts: Array(7).fill(null) }),
     ])
-      expect(restore(raw)).toEqual({ state: start(), best: null });
+      expect(restore(raw)).toBeNull();
   });
 });

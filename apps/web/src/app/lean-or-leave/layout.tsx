@@ -3,7 +3,7 @@ import "./factory.css";
 export const metadata: Metadata = {
   title: "Lean or Leave · Werk 07",
   description:
-    "Zwei Linien, fünf Schichten. Liefere die Slit Tapes, bevor der Chef aus Werk 07 eine Padelhalle macht.",
+    "Zwei Linien, 21 Schichten. Liefere die Slit Tapes, bevor der Chef aus Werk 07 eine Padelhalle macht.",
 };
 export default function GameLayout({
   children,

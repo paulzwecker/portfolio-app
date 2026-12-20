@@ -1,0 +1,475 @@
+.ll-game .prepreg {
+  padding: 18px 0 0;
+}
+.ll-game .prepreg .daybar h1 {
+  font-size: clamp(22px, 3vw, 32px);
+}
+.ll-game .prepreg .daybar h1 span {
+  font-size: 0.6em;
+  letter-spacing: -0.03em;
+}
+.ll-game .prepreg .metrics {
+  margin: 14px 0;
+}
+.ll-game .tabbar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 0 0 14px;
+  padding: 4px;
+  gap: 4px;
+  background: #081621;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+}
+.ll-game .tabbar button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 680;
+  color: var(--muted);
+}
+.ll-game .tabbar button[aria-pressed="true"] {
+  color: var(--ink);
+  background: #294556;
+}
+.ll-game .tabbar button[aria-pressed="true"] svg {
+  color: var(--gold);
+}
+.ll-game .tabbar i {
+  position: absolute;
+  background: var(--gold);
+  width: 7px;
+  height: 7px;
+  top: 6px;
+  right: 9px;
+  border-radius: 50%;
+}
+.ll-game .prepreg .single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 780px;
+  margin: auto;
+}
+.ll-game .prepreg .machine {
+  cursor: auto;
+}
+.ll-game .cells {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ll-game .cells button {
+  min-width: 0;
+  padding: 9px 14px 11px;
+  text-align: left;
+  background: #102433;
+}
+.ll-game .cells button + button {
+  border-left: 1px solid var(--edge);
+}
+.ll-game .cells b,
+.ll-game .cells span {
+  display: block;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ll-game .cells span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ll-game .cells progress {
+  margin: 6px 0;
+}
+.ll-game .cells :is([data-status="Reinigung"], [data-status="Harzwechsel"]) {
+  --ll-accent: var(--gold);
+  background: #352f25;
+}
+.ll-game
+  .cells
+  :is([data-status="Reinigung"], [data-status="Harzwechsel"])
+  span {
+  color: var(--gold);
+}
+.ll-game
+  .cells
+  :is(
+    [data-status="Laborsperre"],
+    [data-status="Reparatur"],
+    [data-status="Stopp"]
+  )
+  span,
+.ll-game .warn {
+  color: #ff9e7a;
+}
+.ll-game .cells button:hover {
+  background: #20394b;
+}
+.ll-game .row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 15px 0 0;
+}
+.ll-game .row button,
+.ll-game .minor {
+  font-weight: 680;
+  font-size: 14px;
+  line-height: 1.28;
+  color: #e5edf1;
+  border: 1px solid #374f60;
+  background: #1f3645;
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 43px;
+}
+.ll-game .row button {
+  flex: 1;
+}
+.ll-game .minor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 12px 0 0;
+}
+.ll-game button.minor:hover,
+.ll-game .row button:hover {
+  border-color: var(--gold);
+}
+.ll-game :is(.minor, .row button)[aria-pressed="true"] {
+  background: #423b2a;
+  color: #ffe4a0;
+  border-color: var(--gold);
+}
+.ll-game .peek {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+  gap: 10px;
+}
+.ll-game .peek b {
+  color: var(--teal);
+}
+.ll-game .dispatchPanel .radio-log {
+  margin-top: 16px;
+}
+.ll-game .dispatchPanel .minor {
+  width: 100%;
+}
+.ll-game :is(.dispatchPanel, .wide, dialog) .fine,
+.ll-game .order :is(p, small),
+.ll-game .material p {
+  display: block;
+  color: #abc5d4;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 12px 0 0;
+}
+.ll-game .prepreg .dock {
+  max-width: 780px;
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin: 16px auto 0;
+  background: #0b1c2af7;
+  padding: 12px 15px max(6px, env(safe-area-inset-bottom));
+  border: 1px solid var(--edge);
+  box-shadow: 0 -8px 26px #06141e40;
+  border-radius: 18px 18px 0 0;
+}
+.ll-game .dock .go,
+.ll-game .dock .playback {
+  margin-top: 0;
+}
+.ll-game .docknote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 8px;
+  margin-top: 6px;
+}
+.ll-game .docknote button {
+  font-weight: 700;
+  color: var(--gold);
+  min-height: 26px;
+}
+.ll-game .order {
+  margin: 15px 0;
+  padding: 15px 16px;
+  border: 1px solid var(--edge);
+  background: #0b1e2c;
+  border-radius: 14px;
+}
+.ll-game .order > div,
+.ll-game .material summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.ll-game .order strong {
+  font: 650 13px var(--mono);
+  color: var(--teal);
+}
+.ll-game .order strong.warn {
+  color: #ff9e7a;
+}
+.ll-game .order progress {
+  margin-top: 9px;
+  height: 6px;
+}
+.ll-game .order :is(p, small) {
+  margin-top: 6px;
+}
+.ll-game .timeline {
+  margin-top: 14px;
+}
+.ll-game .keys,
+.ll-game .chart-row {
+  display: grid;
+  grid-template-columns: 28px repeat(7, 1fr);
+  margin: 5px 0;
+  color: var(--muted);
+  font: 600 12px var(--mono);
+}
+.ll-game .chart-row svg {
+  grid-column: 2/-1;
+  width: 100%;
+  background: #213b4d;
+  height: 15px;
+}
+.ll-game .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: #c1d6e0;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 4px;
+  min-width: 0;
+}
+.ll-game .field.pick {
+  margin: 16px 0 8px;
+}
+.ll-game .field :is(select, input) {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid #436073;
+  border-radius: 9px;
+  padding: 9px;
+  color: var(--ink);
+  background: #0b1926;
+}
+.ll-game .fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0;
+}
+.ll-game .toggle {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+.ll-game .toggle input {
+  height: 20px;
+  width: 20px;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.ll-game .material {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.ll-game .material summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+}
+.ll-game .material summary > span:last-child {
+  text-align: right;
+}
+.ll-game .material summary > span:first-child b:before {
+  content: "＋ ";
+  color: var(--gold);
+}
+.ll-game .material[open] summary > span:first-child b:before {
+  content: "− ";
+}
+.ll-game .material small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.ll-game .material progress {
+  margin-top: 8px;
+}
+.ll-game .material p {
+  overflow-wrap: anywhere;
+}
+.ll-game .material[open] {
+  border-color: #6f99ac;
+}
+.ll-game dialog h2 {
+  padding-right: 26px;
+}
+.ll-game dialog .notice {
+  font-size: 14px;
+}
+.ll-game .row button:disabled,
+.ll-game .minor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (min-width: 801px) {
+  .ll-game .prepreg .desk:not(.single) {
+    grid-template-columns: 1.48fr 1fr;
+  }
+  .ll-game .prepreg .desk:not(.single) + .dock {
+    width: calc((100% - 20px) / 2.48);
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .ll-game .dispatchPanel {
+    padding: 22px;
+  }
+  .ll-game .row.mode button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 800px) {
+  .ll-game .prepreg {
+    padding-top: 10px;
+  }
+  .ll-game .prepreg .daybar h1 {
+    font-size: 21px;
+  }
+  .ll-game .prepreg .days span {
+    width: 22px;
+    font-size: 11px;
+    height: 24px;
+  }
+  .ll-game .prepreg .days {
+    gap: 3px;
+  }
+  .ll-game .prepreg .metrics {
+    margin: 9px 0;
+  }
+  .ll-game .prepreg .metrics strong {
+    font-size: 16px;
+  }
+  .ll-game .tabbar {
+    gap: 0;
+    padding: 3px;
+    margin: 0 0 9px;
+    border-radius: 12px;
+  }
+  .ll-game .tabbar button {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .ll-game .tabbar i {
+    right: 7px;
+  }
+  .ll-game .cells button {
+    padding: 6px 7px 8px;
+  }
+  .ll-game .cells b {
+    font-size: 12px;
+  }
+  .ll-game .cells span {
+    font-size: 11px;
+  }
+  .ll-game .cells progress {
+    margin: 4px 0;
+    height: 3px;
+  }
+  .ll-game .prepreg .desk {
+    gap: 9px;
+  }
+  .ll-game .prepreg .dock {
+    margin-top: 10px;
+    padding: 9px 10px max(4px, env(safe-area-inset-bottom));
+  }
+  .ll-game .dock .go {
+    min-height: 44px;
+  }
+  .ll-game .prepreg .line-title {
+    padding: 6px 10px;
+  }
+  .ll-game .dispatchPanel {
+    padding: 14px;
+  }
+  .ll-game .dispatchPanel h2 {
+    margin: 7px 0;
+  }
+  .ll-game .row button {
+    font-size: 13px;
+    padding: 8px 7px;
+  }
+  .ll-game .order {
+    font-size: 14px;
+    padding: 12px;
+  }
+  .ll-game .order :is(p, small) {
+    font-size: 13px;
+  }
+  .ll-game .prepreg .wide {
+    padding: 16px;
+  }
+  .ll-game .material summary,
+  .ll-game .material small {
+    font-size: 12px;
+  }
+  .ll-game .prepreg .dispatchPanel .radio-log {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 366px) {
+  .ll-game .prepreg .daybar h1 {
+    font-size: 18px;
+  }
+  .ll-game .prepreg .days span {
+    width: 18px;
+  }
+  .ll-game .prepreg .metrics strong {
+    font-size: 14px;
+  }
+  .ll-game .tabbar button {
+    font-size: 10px;
+  }
+  .ll-game .prepreg .line-title {
+    font-size: 12px;
+  }
+  .ll-game .row button {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .ll-game .cells b {
+    font-size: 11px;
+  }
+  .ll-game .cells span {
+    font-size: 10px;
+  }
+  .ll-game .order strong {
+    font-size: 11px;
+  }
+}
