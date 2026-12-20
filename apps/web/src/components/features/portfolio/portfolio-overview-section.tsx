@@ -22,6 +22,7 @@ import { dateTime, marketDate, statusLabel } from "@/lib/display";
 import {
   countNote,
   currency,
+  nullableNumber,
   percent,
   portfolioCoverageTone,
   type PortfolioHoldingRow,
@@ -38,11 +39,19 @@ export function PortfolioOverviewSection({
   const detailsId = useId();
   const portfolio = overview.portfolio.id;
   const queue = useReviewQueue(portfolio);
-  const missingTargets = overview.companies.filter(
-    (company) =>
-      company.company.lifecycle === "PORTFOLIO" &&
-      company.target_weight === null,
+  // Use the effective positions, including bookings since the last snapshot.
+  const held = new Set(
+    rows
+      .filter((row) => (nullableNumber(row.quantity) ?? 0) > 0)
+      .map((row) => row.companyId),
   );
+  const missingTargets = overview.companies.filter(
+    ({ company, target_weight }) =>
+      held.has(company.id) && target_weight === null,
+  );
+  const targetWarning = missingTargets.length
+    ? `${missingTargets.length} ${missingTargets.length === 1 ? "company needs" : "companies need"} a target`
+    : null;
   const staleHolding =
     overview.snapshot?.completeness === "COMPLETE" &&
     overview.holdings_freshness === "STALE";
@@ -52,7 +61,7 @@ export function PortfolioOverviewSection({
     <section aria-labelledby="portfolio-overview" className="min-w-0 space-y-3">
       <ReviewLinks portfolio={portfolio} queue={queue} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <h2
             id="portfolio-overview"
             className="scroll-mt-20 text-xl font-semibold tracking-tight"
@@ -62,15 +71,21 @@ export function PortfolioOverviewSection({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size={targetWarning ? "sm" : "icon"}
             aria-label="Valuation details"
+            aria-description={targetWarning ?? undefined}
             aria-expanded={detailsOpen}
             aria-controls={detailsId}
             title="Valuation details"
             onClick={() => setDetailsOpen(!detailsOpen)}
-            className="size-10 rounded-full text-muted-foreground"
+            className={
+              targetWarning
+                ? "min-h-10 text-warning"
+                : "size-10 rounded-full text-muted-foreground"
+            }
           >
             <Info aria-hidden="true" />
+            {targetWarning}
           </Button>
         </div>
         {!overview.portfolio.is_demo && (
@@ -91,8 +106,6 @@ export function PortfolioOverviewSection({
                 countNote(unresolvedCount, "missing valuation input"),
               overview.snapshot?.completeness === "PARTIAL" &&
                 "Incomplete holdings",
-              missingTargets.length > 0 &&
-                `${missingTargets.length} ${missingTargets.length === 1 ? "company needs" : "companies need"} a target`,
             ]
               .filter(Boolean)
               .join(" · ") ||

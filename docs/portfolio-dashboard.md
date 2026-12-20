@@ -553,7 +553,10 @@ for thresholds and coverage limits.
   until superseded, with eligible transactions applied at the cutoff. Age alone
   never requires reconfirmation. Missing or partial holdings still block decisions.
   Partial valuations keep aggregate totals, weights and gaps null.
-- Missing targets for held Portfolio companies are surfaced as investor decisions.
+- The overview flags one missing strategic target per company with a positive
+  current position, regardless of research lifecycle. Use projected positions
+  after bookings. An explicit zero is a decision. Standalone funds, cash and
+  companies without a current holding do not require a company target here.
   The dashboard assigns no default weight. Query the current canonical target
   revision to identify gaps. Historical gap lists describe their dated population.
   Analytical runs remain append-only and are enabled only
