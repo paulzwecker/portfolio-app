@@ -292,7 +292,8 @@ def _workspace_conflict(session: Session, candidate: AgentModelRevisionProposal)
     row = next((r for r in inbox.rows if r.assessment_id == turn.assessment_id), None)
     if (
         not row
-        or not row.release_check_available
+        or not row.assumption_review_available
+        or row.reviewed_revision_id != candidate.base_revision_id
         or row.model_id != candidate.model_id
         or row.listing_id != candidate.valuation_listing_id
         or row.url != candidate.source_reference

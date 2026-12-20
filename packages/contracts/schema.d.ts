@@ -14570,6 +14570,18 @@ export interface components {
             /** Reply */
             reply: string;
         };
+        /** PeriodEvidence */
+        PeriodEvidence: {
+            /** Observations */
+            observations: components["schemas"]["CapturedObservation"][];
+            /** Omitted Metrics */
+            omitted_metrics: number;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+        };
         /** PeriodMetrics */
         PeriodMetrics: {
             /** Annualized Irr */
@@ -17438,6 +17450,11 @@ export interface components {
         Review: {
             /** Assessment Id */
             assessment_id?: string | null;
+            /**
+             * Assumption Review Available
+             * @default false
+             */
+            assumption_review_available: boolean;
             /** Company */
             company: string;
             /** Company Id */
@@ -17570,6 +17587,7 @@ export interface components {
             driver: string;
             /** Evidence */
             evidence?: components["schemas"]["FinancialModelEvidenceRead"][];
+            period_evidence?: components["schemas"]["PeriodEvidence"] | null;
             /** Rationale */
             rationale: string;
             /** Scenarios */

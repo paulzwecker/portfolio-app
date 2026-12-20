@@ -8,7 +8,7 @@
 
 **Investment Paper und Agents** · [Modellauswahl und Vergleich](docs/agent-routing.md) aus #150 sind auf Render aktiv. Die neue Warteanzeige und längere Zeitlimits sind für die Abnahme vorbereitet. Beim Microsoft-Vergleich bleiben Entwurf, Datenbasis und Reasoning gleich. Neben der inhaltlichen Qualität prüfen wir Antwortzeit, Kosten, Teilfehler und die unveränderte Ausgangsversion.
 
-Als Nächstes sollen ASML und Adyen denselben Weg von einer belegten Meldung zur prüfbaren Modellannahme nehmen. Entscheidend sind die richtige Berichtsperiode, die Definition der Kennzahl und die Verfügbarkeit der Erwartung vor der Meldung.
+**[ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Die Quellen sind abgeglichen. Der gemeinsame Review ist lokal geprüft. Nach Freigabe auf Desktop und Mobilgeräten die veröffentlichten Fälle in Agent Proposals öffnen und die Quellen im Workspace mit der jährlichen Modellannahme abgleichen.
 
 **App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leave. Bei LF Detail verbindet die [Kamerafahrt des GT VI](docs/architecture/personal-universe.md#web-routing) die vier Leistungen von der Einfahrt bis zur Ausfahrt. Desktop- und Mobiltests prüfen die Einfahrt, beide Scrollrichtungen, die Fototour bei Filmfehlern und die lokale Anfrage. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Die gemeinsame Vorschau auf dem Handy prüfen.
 
@@ -35,6 +35,7 @@ Als Nächstes sollen ASML und Adyen denselben Weg von einer belegten Meldung zur
 - [x] **1.2 Abdeckung sichtbar machen.** Die Bestandsaufnahme in der App pro Unternehmen anzeigen. Je Datenart Quelle, Solltermin, letzten Erfolg, fehlende Zuordnung und nächste Aktion nennen. Einen ausgefallenen Abruf und eine erfolgreiche Prüfung ohne neue Daten unterscheidbar testen.
 - [x] **1.3 Betrieb prüfen.** Für Kurse, FX, SEC, europäische Berichte und Agentenaufträge den tatsächlichen Auslöser, Umfang und letzten Lauf ermitteln. Eine Lücke gezielt nachstellen, erneut prüfen und die Wiederherstellung ohne Duplikate belegen.
 - [x] **Zielwarnung im Überblick.** Maßgeblich sind positive aktuelle Positionen je Unternehmen. Lifecycle, Nullziel, ETF und ein Verkauf nach der Bestandsbestätigung sind im [Browser-Test](apps/web/e2e/portfolio-experience.spec.ts) auf Desktop und Mobilgeräten abgedeckt. Die Entscheidung über einzelne Ziele folgt in 4.2.
+- [ ] **Betriebsabgleich für #155.** Am 20.12.2026 lief das Web auf `2e0f02e` und die API auf `c1d1c69`. [CI](https://github.com/paulzwecker/portfolio-app/actions/runs/50658037701) und Schema für den Web-Stand sind geprüft. Nach separater Freigabe die Render-API aktualisieren und Bereitschaft, Agentenfortschritt und Fehlerfall kontrollieren.
 
 [Nachweis für 1.1–1.3](docs/operations-booking-check.md) mit lesendem Produktionsabgleich und lokalem Wiederanlauf. Die Freigabe und die Kontrolle im laufenden Betrieb stehen aus.
 
@@ -71,7 +72,7 @@ Als Nächstes sollen ASML und Adyen denselben Weg von einer belegten Meldung zur
 
 **Voraussetzung:** Der Booking-Ablauf aus Phase 2 funktioniert. Jede Erweiterung wird am selben Ablauf gemessen.
 
-- [ ] **3.1 Übertragbarkeit prüfen.** Mit ASML und Adyen abweichende Berichtsperioden, Quellen und KPI-Definitionen testen. Dieselbe Oberfläche und denselben Prüfprozess verwenden.
+- [x] **3.1 Übertragbarkeit prüfen.** [ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle) im selben Review wie Booking lokal geprüft. Quartal, Halbjahr und kumulierte Werte sind getrennt. Bei Adyen fehlt der Nachweis eines vorab erfassten Konsenses. Die Abnahme mit der veröffentlichten Oberfläche steht aus.
 - [ ] **3.2 Modelllücken schließen.** Für die vier Aktien mit ausschließlich quellenbasierten Szenariomodellen über einen geeigneten Revisionsweg entscheiden. Je Methode Vorschau und Rechenübereinstimmung prüfen. Methodenwechsel separat begründen und freigeben.
 - [ ] **3.3 Research vervollständigen.** Pro Aktie These, Gegenargument, widerlegbare Bedingung, Modellbezug und nächsten Prüftermin erfassen. In kleinen Gruppen arbeiten und die Abdeckung nach jeder Gruppe aktualisieren.
 - [ ] **3.4 Regelbetrieb nachweisen.** Aufträge, Wiederholungen, Fehler und begründete Abschlüsse im Activity Center sichtbar machen. An zwei aufeinanderfolgenden planmäßigen Läufen und einem Ausfalltest prüfen, dass kein Auftrag unbemerkt verloren geht.
@@ -122,6 +123,8 @@ Als Nächstes sollen ASML und Adyen denselben Weg von einer belegten Meldung zur
 | 19.12.2026 | App Hub · [Lean or Leaf](https://github.com/paulzwecker/portfolio-app/pull/152). Simulation mit fiktiven Daten, Zugriffsschutz, Wochenbilanz und lokaler Spielstand auf Desktop und Mobilgeräten lokal getestet.                                                              | In der Vorschau vom Hub ins Werk wechseln und eine Woche auf dem Handy spielen. Produktionsfreigabe offen.                                                                   |
 | 19.12.2026 | App Hub · [Lean or Leave](apps/web/e2e/lean-or-leave.spec.ts). Zwei Linien mit Batch-Betrieb, Changeover, Funkentscheidungen und neuem Spielstand. Lokale Tests für Mobile und Desktop.                                                                                       | Vorschau für alte und neue Spieladresse abnehmen. Produktionsfreigabe offen.                                                                                                 |
 | 20.12.2026 | App Hub · [Lean or Leave](apps/web/e2e/lean-or-leave.spec.ts). Editierbare Prepreg-Woche mit 21 Schichten, Kühlkette und Losverfolgung. [Modelltests](apps/web/src/app/lean-or-leave/engine.test.ts) für Freigaben, Rüstzeiten, Nacharbeit und Wiederherstellung.             | Auf dem Handy die Sandbox mit geänderter Freezer-Kapazität spielen. Werkswerte abgleichen und Vorschau abnehmen.                                                             |
+
+**20.12.2026 · [P0 und 3.1](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Booking 2.8 abgenommen, Zielwarnung mit aktuellem Bestand geprüft. Lokale Modellvorschau für ASML und Wiedervorlage für Adyen belegt. Nach Freigabe beide Fälle im Betrieb prüfen. Anschließend die Revisionswege für 3.2 vergleichen.
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

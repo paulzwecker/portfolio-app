@@ -172,9 +172,13 @@ def discuss(
         "Separate the reviewed brief, revision notes, scenario assumptions and draft. Treat "
         "workbook commentary as dated interpretation, never verified results. When the brief "
         "is missing, acknowledge the gap. Import metadata is not an investment thesis. "
-        "For travel seasonality test holiday shifts, cancellations, ADR, FX and take rate. "
-        "Room nights alone never establish annual revenue growth. Identify missing "
-        "calendar-normalized evidence. No external facts, invented numbers or quotes. "
+        "Use issuer-specific KPI definitions and fiscal periods. Period evidence is dated "
+        "context, not a frozen pre-release forecast. Separate as-of and retrieval dates. "
+        "Do not compute surprises from it or promote quarterly operating metrics to an "
+        "annual driver. For travel, test seasonality, cancellations, ADR, FX and take rate. "
+        "For payments, distinguish processed volume, net revenue and constant-currency "
+        "growth. For equipment, distinguish system and installed-base sales from total "
+        "sales and multi-period amounts. No external facts, invented numbers or quotes. "
         "Cite a contiguous verbatim quote from passage. Return JSON matching schema. "
         "Historical replay is dated evidence. Do not treat it as a new release. "
         "Use decimal strings for changes (0.08 means 8%). Only change editable keys when "
@@ -216,6 +220,7 @@ def discuss(
         ),
         listing=row.listing,
         period=row.period,
+        published_at=row.published_at.isoformat() if row.published_at else None,
         source=row.url,
         passage=row.passage,
         assessment=row.rationale,
@@ -363,7 +368,8 @@ def workspace(
 ) -> ReviewWorkspace:
     inbox = earnings_inbox(db, portfolio, include_model_decisions=False, assessment_only=True)
     row = next(
-        (r for r in inbox.rows if r.assessment_id == assessment and r.release_check_available), None
+        (r for r in inbox.rows if r.assessment_id == assessment and r.assumption_review_available),
+        None,
     )
     if not row or not row.model_id or not row.passage or not row.url:
         raise DomainError("Published assessment unavailable.", 404)
@@ -385,7 +391,11 @@ def workspace(
     old = active[-1].draft if active else {}
     version = history[-1].version if history else 0
     replay = inbox.booking_replay if row.historical_booking_review else None
-    blocked = bool(replay and replay.state in {"MISSING", "CORRECTION"})
+    # Keep the conversation readable after acceptance without attaching the
+    # historical evidence to a new decision on a different revision.
+    blocked = row.reviewed_revision_id != revision or bool(
+        replay and replay.state in {"MISSING", "CORRECTION"}
+    )
     draft = old
     answer = None
     if cmd:
@@ -439,9 +449,9 @@ def workspace(
             fresh = earnings_inbox(
                 db, portfolio, include_model_decisions=False, assessment_only=True
             )
-            if not any(r.assessment_id == assessment for r in fresh.rows) or (
-                replay and fresh.booking_replay != replay
-            ):
+            if not any(
+                r.assessment_id == assessment and r.assumption_review_available for r in fresh.rows
+            ) or (replay and fresh.booking_replay != replay):
                 raise DomainError("Evidence changed while the agent was working.", 409)
         latest_brief = current_brief(db, model)
         if (latest_brief.id if latest_brief else None) != brief_id:

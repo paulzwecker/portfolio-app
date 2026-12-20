@@ -409,6 +409,7 @@ def test_booking_workspace_decision(postgres_engine: Engine, case: str) -> None:
         assert current.history[1].proposal_id == proposal
         if accepted:
             assert not current.draft
+            assert current.blocked and current.context.period_evidence is None
             assert current.accepted[key] == Decimal("0.18" if case == "accept" else "0.21")
         with Session(postgres_engine) as db:
             assert db.scalar(

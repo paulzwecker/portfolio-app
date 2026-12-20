@@ -35302,6 +35302,34 @@
         "title": "PaperVariant",
         "type": "object"
       },
+      "PeriodEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/CapturedObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "omitted_metrics": {
+            "title": "Omitted Metrics",
+            "type": "integer"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_end",
+          "observations",
+          "omitted_metrics"
+        ],
+        "title": "PeriodEvidence",
+        "type": "object"
+      },
       "PeriodMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -44545,6 +44573,11 @@
             ],
             "title": "Assessment Id"
           },
+          "assumption_review_available": {
+            "default": false,
+            "title": "Assumption Review Available",
+            "type": "boolean"
+          },
           "company": {
             "title": "Company",
             "type": "string"
@@ -45073,6 +45106,16 @@
             },
             "title": "Evidence",
             "type": "array"
+          },
+          "period_evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rationale": {
             "title": "Rationale",

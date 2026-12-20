@@ -466,7 +466,7 @@ function Preview({ item: i, portfolio }: { item: Item; portfolio: string }) {
           <span className="text-xs text-muted-foreground">Base · Year 1</span>
         </div>
         <div>
-          <h3 className={title}>Reported · {r.period}</h3>
+          <h3 className={title}>Issuer evidence · {r.period}</h3>
           <blockquote>“{r.passage}”</blockquote>
           <a
             href={r.url ?? undefined}
@@ -475,8 +475,11 @@ function Preview({ item: i, portfolio }: { item: Item; portfolio: string }) {
             className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
             <FileText size={13} />
-            {r.title} · {r.published_at} ↗
+            {r.title} · {r.published_at ?? "Release date unavailable"} ↗
           </a>
+          {r.comparison && (
+            <p className="mt-2 text-xs text-muted-foreground">{r.comparison}</p>
+          )}
         </div>
         <div>
           <h3 className={title}>Agent proposal</h3>
