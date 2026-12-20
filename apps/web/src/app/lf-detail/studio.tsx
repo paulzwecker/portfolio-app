@@ -146,7 +146,7 @@ function Header({ count }: { count: number }) {
 type Selection = { selected: string[]; toggle: (id: string) => void };
 
 function Tour({ selected, toggle }: Selection) {
-  const { index, filmRef, story, stage } = useTour();
+  const { index, filmRef, reverseRef, story, stage } = useTour();
   const previous = scenes.at(index - 1)!;
   const next = scenes[index + 1];
   return (
@@ -222,6 +222,9 @@ function Tour({ selected, toggle }: Selection) {
         })}
         <div className={styles.motion} aria-hidden="true">
           <video ref={filmRef} muted playsInline preload="auto" />
+          <span>
+            <video ref={reverseRef} muted playsInline preload="none" />
+          </span>
         </div>
         <div className={styles.controls}>
           <a href={next ? "#" + next.id : "#ablauf"} className={styles.scroll}>

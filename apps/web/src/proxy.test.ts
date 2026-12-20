@@ -37,7 +37,8 @@ describe("deployment access boundary", () => {
         "/lean-or-leave",
         "/stud-finder",
         "/lf-detail",
-        "/lf-detail/gt-vi.mp4",
+        "/lf-detail/gt-vii.mp4",
+        "/lf-detail/gt-vii-back.mp4",
         "/landing/landing.css",
       ]) {
         expect(
@@ -64,7 +65,8 @@ describe("deployment access boundary", () => {
     "/lf-detail/unknown",
     "/lf-detail/unlisted.mp4",
     "/lf-detail/studio-v1.mp4",
-    "/lf-detail/gt-vi.blend",
+    "/lf-detail/gt-vi.mp4",
+    "/lf-detail/gt-vii.blend",
     "/lean-or-leave/unknown",
     "/lean-or-leaf/spiel",
     "/lean-or-leaf/unknown",
@@ -82,6 +84,8 @@ describe("deployment access boundary", () => {
     "/lean-or-leave",
     "/stud-finder",
     "/lf-detail",
+    "/lf-detail/gt-vii.mp4",
+    "/lf-detail/gt-vii-back.mp4",
     "/lf-detail/gt-vi.mp4",
   ])("keeps writes to %s behind the gate", (path) => {
     expect(
