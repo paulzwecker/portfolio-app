@@ -1,0 +1,55 @@
+# NORTHSTAR für Lean or Leave
+
+**Eine Produktionsplanerin kann ihr Werk selbst nachbauen und vor einer Änderung zeigen, welche freigegebene Gutmenge sie gewinnt, welche Ressourcen sie dafür braucht und wo der nächste Engpass entsteht.** Sie kann jede Erklärung bis zu einer konkreten Rolle, einer Warteschlange und den zugrunde liegenden Annahmen verfolgen.
+
+[Roadmap und nächste Rückmeldung](ROADMAP.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architekturentwurf](ARCHITEKTUR.md)
+
+## Die erste Entscheidung
+
+Lohnen sich drei zusätzliche Schichten zwischen Samstag 22 Uhr und Sonntag 22 Uhr? In der Ausgangslage dürfen die Mischer weiterlaufen. Was ändert sich, wenn zuerst die Produktion und anschließend auch Labor, Logistik und Instandhaltung durchgehend besetzt sind?
+
+Ein möglicher Befund wäre, dass die Tape Line auf einen Unterfilm wartet. Der Unterfilm liegt schon im Regal, aber die Prüfung einer Vorcharge steht hinter einer weniger dringenden Probe. Die Planerin soll den Vorgang nachverfolgen, die Priorität in einer Kopie ändern und feststellen können, ob dadurch tatsächlich ein Auftrag früher vollständig geliefert wird. Das ist eine Prüffrage. Der Ausgang bleibt offen.
+
+## Der Weg von der Werkskarte zur Entscheidung
+
+```mermaid
+flowchart TD
+    A["Beispielwerk kopieren"] --> B["Anlagen und Wege platzieren"]
+    B --> C["Arbeitsgänge und Materialflüsse verbinden"]
+    C --> D{"Werk ausführbar?"}
+    D -->|Nein| E["Betroffenes Element öffnen und korrigieren"]
+    E --> D
+    D -->|Ja| F["Ausgangslage speichern und Variante bilden"]
+    F --> G["Gleiche Nachfrage und Startbestände simulieren"]
+    G --> H["Gutmenge und Liefertermine vergleichen"]
+    H --> I["Warteursache bis zum Los prüfen"]
+    I --> J{"Erklärung belastbar?"}
+    J -->|Offen| F
+    J -->|Ja| K["Entscheidung und Grenzen festhalten"]
+```
+
+## Woran wir Erfolg erkennen
+
+| Aufgabe                  | Beobachtbarer Nachweis                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Werk selbst einrichten   | Eine Person ohne Codezugriff platziert einen weiteren Mischer, ändert seine Maße und Kapazität, ordnet ihn einem Arbeitsgang zu und öffnet das Werk erneut.              |
+| Einen Prozess erklären   | Die Planerin findet alle drei Eingänge der Tape Line, die Zulassungen für Produkt A und den Weg einer gesperrten Rolle über einen Umspuler zur Nachprüfung.              |
+| Eine Variante isolieren  | Ein Vergleich zeigt jede geänderte Annahme mit Einheit und Herkunft. Die gespeicherte Ausgangslage bleibt unverändert.                                                   |
+| Einen Engpass belegen    | Aus einer verpassten Lieferung lassen sich Wartezeit, aktive Sperre und betroffene Ressource öffnen. Eine gezielte Gegenprobe zeigt die Wirkung auf den Gesamtdurchsatz. |
+| Die Simulation einordnen | Der Bericht unterscheidet Beispielwerte, manuelle Eingaben und überprüfte Werksdaten. Er zeigt auch ergebnislose Versuche, abgebrochene Läufe und Unsicherheiten.        |
+
+**Leitkennzahl** ist die freigegebene Gutfläche verkaufsfähiger Slit Tapes in m² je Vergleichszeitraum, aufgeschlüsselt nach Produkt. Jedes freigegebene Teilstück zählt einmal. Eine nachgearbeitete Rolle zählt erst nach endgültiger Freigabe. Gemeinsame Grenzen sind Termintreue, bezahlte Stunden, Ausschuss, Bestände in Arbeit und abgelaufene Outlife. Mehr Maschinenlaufzeit allein belegt keinen Nutzen.
+
+**Produkttest** ist eine vollständig selbst durchgeführte Entscheidung. Wir protokollieren je Rückmeldung, welche Aufgabe ohne Hilfe gelang, wo Unterstützung nötig war und ob die Erklärung der Ursache fachlich überzeugt hat.
+
+## Entwicklungsstand am 20. Dezember 2026
+
+| Fähigkeit                      | Nachweis                                                                                                                                          | Offene Lücke                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Prepreg-Spiel                  | [Spiel und Szenariowerte](../architecture/personal-universe.md#lean-or-leave), [Modelltests](../../apps/web/src/app/lean-or-leave/engine.test.ts) | Acht feste Maschinen. Nacharbeit bindet bisher Prüfzeit. Die freie Werksstruktur fehlt. |
+| Werkskarte und Prozessmodell   | [Entwurf und Beispielaufgaben](ROADMAP.md)                                                                                                        | Rückmeldung zur Bedienung steht aus. Die Editoren sind noch nicht umgesetzt.            |
+| Vergleich und Werksvalidierung | [Versuchsplan A, B und C](BEISPIELWERK.md)                                                                                                        | Noch keine Vergleichsläufe mit dem neuen Modell und kein Abgleich mit realen Schichten. |
+
+Das Prepreg-Werk ist das erste Beispiel. Kampagne, Sandbox und Challenge bleiben als Spiel nutzbar. Neue Anlagentypen folgen konkreten Anwendungsfällen. Die Anbindung von MES oder ERP, automatische Optimierung und ein laufend synchronisierter digitaler Zwilling sind spätere Entscheidungen. Bis zum fachlichen Abgleich sind Ergebnisse Modellversuche.
+
+Nach jedem abgenommenen Abschnitt aktualisieren wir hier nur die betroffenen Nachweise und Lücken. Die [Roadmap](ROADMAP.md) enthält den nächsten Test und die eingegangene Rückmeldung.
