@@ -2,251 +2,457 @@ import { useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import styles from "./studio.module.css";
 
-const film = "/lf-detail/gt-vi.mp4";
+const film = "/lf-detail/gt-vii.mp4";
+const reverseFilm = "/lf-detail/gt-vii-back.mp4";
 const fps = 24;
 
-// GT VI uses zero-based video frames. The camera already eases into each
-// photograph in Blender. Switch the copy when each hinge starts to move.
+// Zero-based cues in the encoded film. Each stop sits in the middle of
+// five identical frames so a late pause stays on the same image.
+// The drive-away hands scrolling back to the process section.
 const shots = [
-  { position: 0, frame: 44, detail: 0 },
-  { position: 1.3, frame: 80, detail: 1 },
-  { position: 2.4, frame: 101, detail: 0.5 },
-  { position: 4.3, frame: 158, detail: 0.6, captionFrame: 122 },
-  { position: 6.8, frame: 236, detail: 0.7, captionFrame: 194 },
+  { frame: 46, detail: 0 },
+  { frame: 86, detail: 1 },
+  { frame: 111, detail: 0.5 },
+  { frame: 172, detail: 0.6, captionFrame: 134 },
+  { frame: 254, detail: 0.7, captionFrame: 210 },
+  { frame: 341, detail: 0, captionFrame: 302 },
 ];
-const departure = { distance: 2.5, frame: 321, detail: 0 };
-const profileFrame = 282;
-const hold = 0.14;
+const exit = shots.length - 1;
+const lastStop = exit - 1;
+const finalFrame = shots[exit].frame;
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
+function seek(video: HTMLVideoElement, frame: number) {
+  // Seek just inside the frame to avoid rounding into its predecessor.
+  const time = (frame + 0.25) / fps;
+  if (Math.abs(video.currentTime - time) > 0.0001) video.currentTime = time;
+}
 
 function ease(value: number) {
-  const x = clamp(value);
+  const x = Math.min(1, Math.max(0, value));
   return x * x * (3 - 2 * x);
+}
+
+// The crop follows the camera in both directions. Pull back as the hood
+// and door open and stay wide once the whole car is in profile.
+function compose(layer: HTMLElement, frame: number) {
+  let i = 1;
+  while (i < exit && shots[i].frame < frame) i++;
+  const from = shots[i - 1];
+  const to = shots[i];
+  const progress = (frame - from.frame) / (to.frame - from.frame);
+  const detail = from.detail + (to.detail - from.detail) * ease(progress);
+  const cue = to.captionFrame;
+  const wide =
+    cue === undefined
+      ? 0
+      : ease(
+          i === exit || frame <= cue
+            ? (frame - from.frame) / (cue - from.frame)
+            : (to.frame - frame) / (to.frame - cue),
+        );
+  layer.style.setProperty("--detail", String(detail * (1 - wide)));
+  layer.style.setProperty("--wide", String(wide));
+  if (i === exit) return i - 1;
+  return (cue === undefined ? progress >= 0.5 : frame >= cue) ? i : i - 1;
 }
 
 export function useTour() {
   const story = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const filmRef = useRef<HTMLVideoElement>(null);
+  const reverseRef = useRef<HTMLVideoElement>(null);
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
     const track = story.current!;
     const container = stage.current!;
     const video = filmRef.current!;
+    const reverse = reverseRef.current!;
     const layer = video.parentElement!;
-    const panels = Array.from(container.querySelectorAll("article"));
+    const dialog = container.querySelector("dialog")!;
     const stops = Array.from(
       track.querySelectorAll<HTMLElement>(":scope > span"),
     );
+    const process = document.getElementById("ablauf")!;
     const compact = window.matchMedia("(max-height: 639px)");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const savingData = (
+    const connection = (
       navigator as Navigator & {
-        connection?: { saveData?: boolean };
+        connection?: EventTarget & { saveData?: boolean };
       }
-    ).connection?.saveData;
+    ).connection;
     let cinematic = false;
-    let pending = 0;
-    let lastFrame = -1;
-    let target = 0;
-    let hasImage = false;
     let entering = false;
-    let entryTimer = 0;
+    let reversing = false;
+    let posterTimeout = 0;
+    let slowStart = false;
+    let goal = 0;
+    let animation = 0;
+    let timeout = 0;
 
-    function pauseEntry() {
-      if (!entering) return;
+    function stop() {
+      cancelAnimationFrame(animation);
+      animation = 0;
       entering = false;
-      window.clearTimeout(entryTimer);
+      reversing = false;
+      window.clearTimeout(timeout);
       video.pause();
+      reverse.pause();
     }
 
-    function skipEntry() {
-      if (!entering) return;
-      pauseEntry();
-      requestUpdate();
-    }
-
-    function update() {
-      pending = 0;
-      if (compact.matches) return;
-      const position = Math.max(
-        0,
-        -track.getBoundingClientRect().top / container.offsetHeight,
-      );
-      // Only a fresh visit at the top plays the arrival. Scrolling takes
-      // priority immediately, even while the first frame is still loading.
-      if (entering) {
-        if (
-          !video.error &&
-          position < 0.002 &&
-          video.currentTime < shots[0].frame / fps
-        ) {
-          if (!video.paused && video.readyState >= 2) {
-            layer.style.opacity = "1";
-            requestUpdate();
-          }
-          return;
-        }
-        pauseEntry();
-      }
-      let start = 0;
-      while (start < panels.length - 2 && position >= point(start + 1)) start++;
-      const distance = point(start + 1) - point(start);
-      const fraction = clamp((position - point(start)) / distance);
-      const remaining = position - point(panels.length - 1);
-      const leaving = remaining > 0;
-      let showNext = fraction >= 0.5;
-      if (cinematic) {
-        const from = leaving ? shots[shots.length - 1] : shots[start];
-        const to = leaving ? departure : shots[start + 1];
-        const travel = leaving ? departure.distance : distance;
-        const progress = clamp(
-          (position - from.position - hold) /
-            (travel - (leaving ? hold : 2 * hold)),
-        );
-        const frame = from.frame + (to.frame - from.frame) * progress;
-        target = Math.round(frame);
-        const caption = shots[start + 1].captionFrame;
-        // Match each close-up photo. Pull back as the hood or door opens
-        // and stay wide once the whole car is in profile on the way out.
-        const wideFrame = leaving ? profileFrame : caption;
-        let wide = 0;
-        if (wideFrame !== undefined) {
-          wide = ease(
-            leaving || frame <= wideFrame
-              ? (frame - from.frame) / (wideFrame - from.frame)
-              : (to.frame - frame) / (to.frame - wideFrame),
-          );
-        }
-        const detail = from.detail + (to.detail - from.detail) * ease(progress);
-        layer.style.setProperty("--detail", String(detail * (1 - wide)));
-        layer.style.setProperty("--wide", String(wide));
-        if (!leaving && hasImage && !video.error && caption !== undefined) {
-          showNext = target >= caption;
+    function reveal() {
+      // A seek may briefly lower readyState. Leave the last painted frame
+      // visible, including when a transition ends or changes direction.
+      if (cinematic && !video.seeking && video.readyState >= 2) {
+        if (!reversing) delete layer.dataset.reverse;
+        if (track.dataset.film !== "true") {
+          window.clearTimeout(posterTimeout);
+          track.dataset.film = "true";
         }
       }
-      const current = showNext ? start + 1 : start;
-      setIndex(current);
-      panels.forEach((panel, i) => {
-        const offset = start + fraction - i;
-        const alpha = reduced.matches
-          ? Number(current === i)
-          : clamp(2 - 3 * Math.abs(offset));
-        panel.style.setProperty("--alpha", String(alpha));
-        panel.style.setProperty(
-          "--travel",
-          String(reduced.matches ? 0 : Math.min(1, Math.abs(offset))),
-        );
-      });
-
-      if (!cinematic) return;
-      const edge = leaving
-        ? remaining
-        : Math.min(fraction, 1 - fraction) * distance;
-      // Seeking can drop readyState to HAVE_METADATA even though the last
-      // image is still displayed. Keep it visible during continuous scrolling.
-      if (video.readyState >= 2) hasImage = true;
-      // Finish the dissolve in CSS even when a wheel or finger stops halfway
-      // between the photograph and the animated model.
-      layer.style.opacity = hasImage && !video.error && edge > 0.16 ? "1" : "0";
-      seek();
     }
-    function seek() {
-      // Only one seek in flight. Its completion picks up the latest scroll
-      // target directly, so a change of direction never builds a queue.
-      if (
-        !cinematic ||
-        video.error ||
-        video.readyState < 1 ||
-        video.seeking ||
-        target === lastFrame
-      )
+
+    function park(to: number) {
+      stop();
+      goal = to;
+      if (!cinematic) {
+        setIndex(to);
         return;
-      lastFrame = target;
-      video.currentTime = (target + 0.25) / fps;
+      }
+      const frame = shots[to].frame;
+      setIndex(compose(layer, frame));
+      // Keep exactly this decoded frame on screen until the next gesture.
+      seek(video, frame);
+      reveal();
     }
-    function point(i: number) {
-      return cinematic ? shots[i].position : i;
+
+    function finish() {
+      park(goal);
+      if (goal === exit) process.scrollIntoView({ behavior: "smooth" });
     }
-    function requestUpdate() {
-      if (!pending) pending = requestAnimationFrame(update);
+
+    function play(to: number, arrival = false) {
+      // A gesture during the arrival extends the take to the first service.
+      const from = arrival
+        ? 0
+        : entering
+          ? video.currentTime * fps
+          : shots[goal].frame;
+      const end = shots[to].frame;
+      // Pause one frame into the hold and settle on its center. That
+      // leaves three frames of tolerance for a busy browser compositor.
+      const pauseAt = to === exit ? end : end + Math.sign(from - end);
+      const duration = Math.abs(end - from) / fps;
+      const seconds = entering
+        ? duration
+        : Math.min(2.4, Math.max(1.2, duration));
+      const backwards = end < from;
+      const player = backwards ? reverse : video;
+      const rate = duration / seconds;
+      stop();
+      entering = arrival;
+      goal = to;
+
+      // If play is denied or the reverse clip stalls, continue with individual
+      // seeks on the primary film, starting at the last frame we displayed.
+      let manual = false;
+      let frame = from;
+      let progressAt = performance.now();
+      function fallback() {
+        if (!animation || goal !== to || manual) return;
+        if (arrival || video.error) return finish();
+        player.pause();
+        reversing = false;
+        manual = true;
+        progressAt = performance.now();
+        seek(video, Math.round(frame));
+        reveal();
+      }
+
+      function tick(now: number) {
+        if (manual) {
+          const distance = (Math.max(0, now - progressAt) * rate * fps) / 1000;
+          if (distance >= Math.abs(end - frame)) return finish();
+          if (video.readyState >= 1 && !video.seeking) {
+            seek(video, Math.round(frame + (backwards ? -distance : distance)));
+          }
+        } else if (backwards) {
+          const current = finalFrame - reverse.currentTime * fps;
+          if (!reverse.seeking && reverse.readyState >= 2 && current < frame) {
+            if (current <= pauseAt) return finish();
+            // The very first reverse frame covers the primary. Decode the
+            // destination behind it, ready for a cut on the identical frame.
+            if (!reversing) {
+              reversing = true;
+              layer.dataset.reverse = "true";
+              reverse.playbackRate = rate;
+              seek(video, end);
+            }
+            frame = current;
+            progressAt = now;
+          } else if (reverse.error || now - progressAt > 1250) {
+            fallback();
+          }
+        } else if (video.currentTime * fps >= pauseAt) {
+          return finish();
+        }
+        const shown = backwards && !manual ? frame : video.currentTime * fps;
+        setIndex(compose(layer, shown));
+        animation = requestAnimationFrame(tick);
+      }
+      animation = requestAnimationFrame(tick);
+      // A slow connection or missing playback event must not trap the user.
+      timeout = window.setTimeout(finish, seconds * 1000 + 2250);
+      if (backwards) {
+        if (reverse.error) return fallback();
+        if (!reverse.hasAttribute("src")) reverse.src = reverseFilm;
+        seek(reverse, finalFrame - from);
+      }
+      // Keep the reverse start near its matching still until the first paint.
+      player.playbackRate = backwards ? 0.25 : rate;
+      void player.play().catch(fallback);
     }
+
+    function position() {
+      return (
+        -track.getBoundingClientRect().top /
+        container.getBoundingClientRect().height
+      );
+    }
+
+    function nearest(y = position()) {
+      // The top of #ablauf leaves only the header's height of the tour visible.
+      // An upward gesture from a direct link should reverse the departure too.
+      if (cinematic && y >= exit - 0.25) return exit;
+      return Math.max(0, Math.min(stops.length - 1, Math.round(y)));
+    }
+
+    function sync() {
+      // Preserve direct links, native scrolling below the tour, browser
+      // history and keyboard/scrollbar jumps without playing intervening clips.
+      if (compact.matches || dialog.open) return;
+      const y = position();
+      if (goal === exit) {
+        if (animation && Math.abs(y - lastStop) < 0.01) return;
+        if (!animation && y > lastStop) return;
+      }
+      const next = nearest(y);
+      if (next !== goal || (goal === exit && animation)) park(next);
+    }
+
+    // A native upward flick can start below the tour and stop partway
+    // through the black departure frame. Finish the reverse entrance once
+    // the page has settled, without touching normal scrolling below it.
+    function resumeTour() {
+      if (goal !== exit || animation) return;
+      const y = position();
+      if (y > lastStop && y < exit - 0.25 && accepts(-1)) advance(-1);
+    }
+
     function configure() {
-      cinematic =
+      const enabled =
         !compact.matches &&
         !reduced.matches &&
-        !savingData &&
-        shots.length === panels.length &&
+        !connection?.saveData &&
+        !slowStart &&
+        !video.error &&
+        stops.length === exit &&
         !!video.canPlayType("video/mp4");
-      pauseEntry();
-      const length =
-        point(panels.length - 1) +
-        1 +
-        (cinematic && !video.error ? departure.distance : 0);
-      if (compact.matches) {
-        delete track.dataset.enhanced;
-        panels.forEach((panel) => panel.removeAttribute("style"));
-      } else {
-        track.dataset.enhanced = "true";
-        track.style.setProperty("--count", String(length));
-      }
-      stops.forEach((stop, i) => {
-        stop.style.top = (100 * point(i)) / length + "%";
-      });
-      if (cinematic && !video.hasAttribute("src")) {
+      if (compact.matches) delete track.dataset.enhanced;
+      else track.dataset.enhanced = "true";
+      if (enabled === cinematic && video.hasAttribute("src")) return;
+      stop();
+      window.clearTimeout(posterTimeout);
+      cinematic = enabled;
+      if (cinematic) {
+        track.dataset.film = "loading";
         video.src = film;
-      } else if (!cinematic) {
-        layer.style.opacity = "0";
-        if (video.hasAttribute("src")) {
-          video.removeAttribute("src");
-          video.load();
-          lastFrame = -1;
-          hasImage = false;
+        // Once the photos are visible, a late network response must not
+        // change the car while the visitor is reading. Explicit playback
+        // in the dialog stays available even on a slow connection.
+        posterTimeout = window.setTimeout(() => {
+          slowStart = true;
+          configure();
+        }, 2800);
+      } else {
+        delete track.dataset.film;
+        delete layer.dataset.reverse;
+        for (const clip of [video, reverse]) {
+          if (clip.hasAttribute("src")) {
+            clip.removeAttribute("src");
+            clip.load();
+          }
         }
       }
-      requestUpdate();
+      if (!compact.matches) park(nearest());
     }
-    const observer = new ResizeObserver(requestUpdate);
+
+    function accepts(direction: number) {
+      if (
+        !track.dataset.film ||
+        (window.visualViewport?.scale ?? 1) > 1.01 ||
+        dialog.open ||
+        document.querySelector("#menue:not([hidden])")
+      )
+        return false;
+      const y = position();
+      if (goal === exit && !animation) return direction < 0 && y < exit;
+      return y >= -0.01 && y <= lastStop + 0.01 && (direction > 0 || goal > 0);
+    }
+
+    function advance(direction: number) {
+      // A second wheel event, key repeat or another flick during a shot must
+      // never skip it. The arrival can continue directly to the first stop.
+      if (animation && !entering) return;
+      const next = goal + direction;
+      if (next < 0 || next > exit) return;
+      stops[next]?.scrollIntoView({ behavior: "instant" });
+      play(next);
+    }
+
+    let lastWheel = -Infinity;
+    let lastDelta = 0;
+    function wheel(event: WheelEvent) {
+      const { deltaX, deltaY } = event;
+      if (
+        !event.cancelable ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        Math.abs(deltaY) <= Math.abs(deltaX) ||
+        !accepts(deltaY)
+      )
+        return;
+      event.preventDefault();
+      const gap = event.timeStamp - lastWheel;
+      const tail =
+        deltaY * lastDelta > 0 && Math.abs(deltaY) < Math.abs(lastDelta);
+      lastWheel = event.timeStamp;
+      lastDelta = deltaY;
+      if (gap > (tail ? 350 : 180)) advance(Math.sign(deltaY));
+    }
+
+    let origin: Touch | undefined;
+    let handled = false;
+    function start(event: TouchEvent) {
+      origin = event.touches.length === 1 ? event.touches[0] : undefined;
+      handled = false;
+    }
+    function swipe(event: TouchEvent) {
+      if (!origin || !event.cancelable || event.touches.length !== 1) return;
+      if (handled) return event.preventDefault();
+      const finger = event.touches[0];
+      const delta = origin.clientY - finger.clientY;
+      if (
+        Math.abs(delta) <= Math.abs(origin.clientX - finger.clientX) ||
+        !accepts(delta)
+      )
+        return;
+      event.preventDefault();
+      if (Math.abs(delta) >= 24) {
+        handled = true;
+        advance(Math.sign(delta));
+      }
+    }
+
+    function key(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.isComposing ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable], dialog, summary",
+          ))
+      )
+        return;
+      if (event.key === "Escape" && animation && accepts(1)) {
+        finish();
+        return;
+      }
+      const space =
+        event.key === " " && !(event.target instanceof HTMLButtonElement);
+      const back =
+        event.key === "ArrowUp" ||
+        event.key === "PageUp" ||
+        (space && event.shiftKey);
+      if (
+        !back &&
+        !space &&
+        event.key !== "ArrowDown" &&
+        event.key !== "PageDown"
+      )
+        return;
+      if (!accepts(back ? -1 : 1)) return;
+      event.preventDefault();
+      if (!event.repeat) advance(back ? -1 : 1);
+    }
+
+    function click(event: MouseEvent) {
+      if (
+        !track.dataset.film ||
+        event.defaultPrevented ||
+        event.button ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return;
+      if (!(event.target instanceof Element)) return;
+      if (entering && event.target.closest("[aria-haspopup='dialog']"))
+        finish();
+      const link = event.target.closest<HTMLAnchorElement>("a[href^='#']");
+      if (!link) return;
+      const next = [...stops, process].findIndex(
+        (stop) => "#" + stop.id === link.hash,
+      );
+      if (next < 0 || Math.abs(next - goal) !== 1) return;
+      event.preventDefault();
+      if (animation && !entering) return;
+      history.pushState(null, "", link.hash);
+      advance(next - goal);
+    }
+
+    const observer = new ResizeObserver(sync);
     observer.observe(container);
     configure();
-    // Native smooth scrolling may already be heading for the pre-hydration
-    // location of a service or a section after the newly extended tour.
     const link = document.getElementById(location.hash.slice(1));
     if (link && track.closest("main")?.contains(link)) {
       link.scrollIntoView({ behavior: "instant" });
+      sync();
     }
     if (cinematic && !location.hash && window.scrollY < 1) {
-      entering = true;
-      // A stalled connection or blocked autoplay must not hide the hero.
-      entryTimer = window.setTimeout(skipEntry, 3500);
-      void video.play().then(() => {
-        if (entering) requestUpdate();
-      }, skipEntry);
+      video.currentTime = 0;
+      play(0, true);
     }
-    window.addEventListener("scroll", requestUpdate, { passive: true });
-    video.addEventListener("loadedmetadata", requestUpdate);
-    video.addEventListener("loadeddata", requestUpdate);
-    video.addEventListener("seeked", seek);
-    video.addEventListener("error", configure);
-    compact.addEventListener("change", configure);
-    reduced.addEventListener("change", configure);
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener("scroll", sync, { signal, passive: true });
+    window.addEventListener("scrollend", resumeTour, { signal });
+    window.addEventListener("wheel", wheel, { signal, passive: false });
+    window.addEventListener("touchstart", start, { signal, passive: true });
+    window.addEventListener("touchmove", swipe, { signal, passive: false });
+    window.addEventListener("keydown", key, { signal });
+    container.addEventListener("click", click, { signal });
+    video.addEventListener("loadeddata", reveal, { signal });
+    video.addEventListener("seeked", reveal, { signal });
+    video.addEventListener("error", configure, { signal });
+    compact.addEventListener("change", configure, { signal });
+    reduced.addEventListener("change", configure, { signal });
+    connection?.addEventListener?.("change", configure, { signal });
     return () => {
-      pauseEntry();
-      cancelAnimationFrame(pending);
+      controller.abort();
+      stop();
+      window.clearTimeout(posterTimeout);
       observer.disconnect();
-      window.removeEventListener("scroll", requestUpdate);
-      video.removeEventListener("loadedmetadata", requestUpdate);
-      video.removeEventListener("loadeddata", requestUpdate);
-      video.removeEventListener("seeked", seek);
-      video.removeEventListener("error", configure);
-      compact.removeEventListener("change", configure);
-      reduced.removeEventListener("change", configure);
     };
   }, []);
 
-  return { index, filmRef, story, stage };
+  return { index, filmRef, reverseRef, story, stage };
 }
 
 export function StudioFilm() {
@@ -302,7 +508,7 @@ export function StudioFilm() {
           playsInline
           controls
           preload="none"
-          aria-label="GT VI von der Einfahrt über Lackpflege, Motorraum und Innenraum bis zur Ausfahrt"
+          aria-label="GT VII von der Einfahrt über Lackpflege, Motorraum und Innenraum bis zur Ausfahrt"
           onError={() => setFailed(true)}
         />
         {failed && (
