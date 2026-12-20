@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
-import { proxy } from "./proxy";
+import { NextRequest, type NextFetchEvent } from "next/server";
+import { proxy as handle } from "./proxy";
+const proxy = (request: NextRequest) => handle(request, {} as NextFetchEvent);
 
 const origin = "https://research.example";
 const authorization =
@@ -17,8 +18,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("deployment access boundary", () => {
-  it("keeps the previous public game link working", () => {
-    const response = proxy(new NextRequest(origin + "/lean-or-leaf?start=1"));
+  it("keeps the previous public game link working", async () => {
+    const response = await proxy(
+      new NextRequest(origin + "/lean-or-leaf?start=1"),
+    );
     expect(response.status).toBe(308);
     expect(response.headers.get("location")).toBe(
       origin + "/lean-or-leave?start=1",
@@ -27,8 +30,10 @@ describe("deployment access boundary", () => {
 
   it.each(["GET", "HEAD"])(
     "serves only public app entries and listed tour assets for %s",
-    (method) => {
-      const landing = proxy(new NextRequest(origin + "/portfolio", { method }));
+    async (method) => {
+      const landing = await proxy(
+        new NextRequest(origin + "/portfolio", { method }),
+      );
       expect(landing.headers.get("x-middleware-rewrite")).toBe(
         origin + "/landing/index.html",
       );
@@ -41,7 +46,7 @@ describe("deployment access boundary", () => {
         "/landing/landing.css",
       ]) {
         expect(
-          proxy(new NextRequest(origin + path, { method })).headers.get(
+          (await proxy(new NextRequest(origin + path, { method }))).headers.get(
             "x-middleware-next",
           ),
         ).toBe("1");
@@ -70,8 +75,8 @@ describe("deployment access boundary", () => {
     "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
-  ])("challenges %s without credentials", (path) => {
-    const response = proxy(new NextRequest(origin + path));
+  ])("challenges %s without credentials", async (path) => {
+    const response = await proxy(new NextRequest(origin + path));
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain("Basic");
   });
@@ -83,9 +88,9 @@ describe("deployment access boundary", () => {
     "/stud-finder",
     "/lf-detail",
     "/lf-detail/gt-vi.mp4",
-  ])("keeps writes to %s behind the gate", (path) => {
+  ])("keeps writes to %s behind the gate", async (path) => {
     expect(
-      proxy(new NextRequest(origin + path, { method: "POST" })).status,
+      (await proxy(new NextRequest(origin + path, { method: "POST" }))).status,
     ).toBe(401);
   });
 
@@ -104,45 +109,48 @@ describe("deployment access boundary", () => {
     ["/operations", "/portfolio/operations"],
     ["/lean-or-leaf/spiel?week=1", "/lean-or-leave/spiel?week=1"],
     ["/universe?view=calendar", "/portfolio/universe?view=calendar"],
-  ])("preserves the destination of %s after authentication", (path, target) => {
-    const response = proxy(
-      new NextRequest(origin + path, { headers: { authorization } }),
-    );
-    expect(response.headers.get("location")).toBe(origin + target);
-  });
+  ])(
+    "preserves the destination of %s after authentication",
+    async (path, target) => {
+      const response = await proxy(
+        new NextRequest(origin + path, { headers: { authorization } }),
+      );
+      expect(response.headers.get("location")).toBe(origin + target);
+    },
+  );
 
   it.each([
     "/portfolio/overview",
     "/lean-or-leave/spiel",
     "/stud-finder/feature",
-  ])("allows authenticated requests to %s", (path) => {
-    const response = proxy(
+  ])("allows authenticated requests to %s", async (path) => {
+    const response = await proxy(
       new NextRequest(origin + path, { headers: { authorization } }),
     );
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("keeps plant photos behind the gate and opens the authenticated calendar", () => {
-    const access = proxy(
+  it("keeps plant photos behind the gate and opens the authenticated calendar", async () => {
+    const access = await proxy(
       new NextRequest(origin + "/plants", { headers: { authorization } }),
     );
     expect(access.headers.get("x-middleware-next")).toBe("1");
-    const upload = proxy(
+    const upload = await proxy(
       new NextRequest(origin + "/api/plants/analyze", { method: "POST" }),
     );
     expect(upload.status).toBe(401);
   });
 
-  it("fails closed when deployment credentials are missing", () => {
+  it("fails closed when deployment credentials are missing", async () => {
     vi.stubEnv("WEB_ACCESS_PASSWORD", "");
-    expect(proxy(new NextRequest(origin + "/portfolio/overview")).status).toBe(
-      503,
-    );
+    expect(
+      (await proxy(new NextRequest(origin + "/portfolio/overview"))).status,
+    ).toBe(503);
   });
 
-  it("leaves local development unchallenged", () => {
+  it("leaves local development unchallenged", async () => {
     vi.stubEnv("NODE_ENV", "development");
-    const response = proxy(
+    const response = await proxy(
       new NextRequest("http://localhost:3000/portfolio/overview"),
     );
     expect(response.headers.get("x-middleware-next")).toBe("1");

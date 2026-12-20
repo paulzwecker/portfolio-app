@@ -197,7 +197,7 @@ import {
   isExportCorrectionPreview,
   transactionKinds,
 } from "@/lib/transaction-history";
-import { webAccessRejection } from "@/lib/server-access";
+import { workspaceAccess } from "@/lib/server-access";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -1018,8 +1018,8 @@ function documentError(joined: string, response: Response, data: unknown) {
 }
 
 async function proxy(request: Request, path: string[]) {
-  const accessRejection = webAccessRejection(request);
-  if (accessRejection) return accessRejection;
+  const access = await workspaceAccess(request);
+  if (access instanceof Response) return access;
 
   const joined = path.join("/");
   const challengeList = executionChallengesPath.test(joined);
@@ -1771,6 +1771,9 @@ async function proxy(request: Request, path: string[]) {
       body,
       headers: {
         "Content-Type": "application/json",
+        ...(access.authorization
+          ? { Authorization: access.authorization }
+          : {}),
         ...(stream ? { Accept: progressMedia } : {}),
         ...(apiAccessToken ? { "X-API-Access-Token": apiAccessToken } : {}),
         ...((modelProposalReview || ownerPortfolioWrite) &&

@@ -1,3 +1,4 @@
+import { Account } from "@/components/app/account";
 import { ArrowUpRight, Orbit } from "lucide-react";
 import { ThemeSelector } from "@/components/app/theme-selector";
 import { AppCover as DefaultCover } from "./app-cover";
@@ -42,12 +43,15 @@ export default function AppHub() {
   return (
     <div className="mx-auto max-w-6xl px-5 pb-10 sm:px-10">
       <LandingBookmark />
-      <header className="flex items-center justify-between border-b py-5 sm:py-7">
-        <div className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <Orbit aria-hidden="true" className="size-7 text-primary" />
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b py-5 sm:py-7">
+        <div className="flex items-center gap-1.5 text-sm sm:gap-2 sm:text-lg font-bold tracking-tight">
+          <Orbit aria-hidden="true" className="size-6 sm:size-7 text-primary" />
           Personal Universe
         </div>
-        <ThemeSelector />
+        <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeSelector />
+          <Account />
+        </div>
       </header>
       <main>
         <h1 className="mt-8 mb-6 text-4xl font-semibold tracking-[-.05em] sm:mt-16 sm:mb-9 sm:text-5xl">

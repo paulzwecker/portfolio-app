@@ -1,5 +1,5 @@
 import { isAnalysis } from "@/components/features/plants/types";
-import { webAccessRejection } from "@/lib/server-access";
+import { workspaceAccess } from "@/lib/server-access";
 
 export const maxDuration = 75;
 const headers = { "Cache-Control": "no-store" };
@@ -33,8 +33,8 @@ async function boundedJSON(
 }
 
 export async function POST(request: Request) {
-  const denied = webAccessRejection(request);
-  if (denied) return denied;
+  const access = await workspaceAccess(request);
+  if (access instanceof Response) return access;
 
   // Next can use an internal hostname in request.url. Host includes the public port.
   const source = new URL(request.url);
@@ -74,6 +74,9 @@ export async function POST(request: Request) {
       body,
       headers: {
         "Content-Type": "application/json",
+        ...(access.authorization
+          ? { Authorization: access.authorization }
+          : {}),
         ...(token ? { "X-API-Access-Token": token } : {}),
       },
       cache: "no-store",

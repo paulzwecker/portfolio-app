@@ -157,7 +157,8 @@ personal-universe/
 
 | Route                                                                                            | Responsibility                                                           |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `/`                                                                                              | Public app cards without account data                                    |
+| `/`                                                                                              | Public app cards and optional account menu                               |
+| `/sign-in`, `/sign-up`, `/private`                                                               | Clerk entry, registration and private workspace notice                   |
 | `/portfolio`                                                                                     | Existing public Portfolio Research landing page                          |
 | `/plants`                                                                                        | Protected [Blattwerk care calendar and photo journal](../plants.md)      |
 | `/api/plants/analyze`                                                                            | Authenticated photo comparison through the server proxy                  |
@@ -240,17 +241,9 @@ Retain domain-specific portfolio tables, valuation charts, score rules and finan
 
 ### 6.2 Authentication and authorization
 
-Design for one personal identity first:
+Personal Universe uses one [Clerk account](../clerk.md) across the hub and its applications. Public introductions remain open. During the first rollout the existing workspaces are reserved for the explicitly bound owner. Guests can sign in and other accounts can manage their own profiles. Private reads and writes stay closed to other accounts until each app implements ownership and publication controls.
 
-- Choose a supported OIDC/OAuth provider and verify identity on a trusted server.
-- Protect the hub and every app page/API as appropriate. An authenticated browser session alone does not authorize backend writes.
-- Ensure Render/FastAPI can verify the trusted identity and relevant app permissions (via a secure gateway and/or validated token), rather than trusting arbitrary browser-provided headers.
-- Use secure session cookies, CSRF protections for cookie-authenticated mutations, appropriate token validation, secret rotation, and per-environment configuration.
-- Begin with an explicit approved-user allowlist and app-scoped permissions; evolve beyond this only when a real additional-user need arises.
-- Avoid introducing a second identity store or custom password system merely to create the portal.
-- Never rely on client-side hidden buttons as the authorization boundary.
-
-**Authentication implementation is a security milestone:** Select a concrete provider after inspecting actual hosting constraints. Do not declare the platform secure merely because an `auth` package exists.
+Next.js validates the session and checks access in the proxy and again before loading private applications or calling the API. FastAPI verifies the signed session independently alongside the existing service and operation-specific credentials. Role-specific automation keeps its own scope. The [rollout guide](../clerk.md#release-and-recovery) covers activation, environment separation and recovery.
 
 ### 6.3 API and domain contracts
 

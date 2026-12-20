@@ -1,3 +1,5 @@
+import { Account } from "@/components/app/account";
+import { OwnerArea } from "@/components/app/owner-area";
 import type { Metadata } from "next";
 import { ChartNoAxesCombined, Palette } from "lucide-react";
 import Link from "next/link";
@@ -41,7 +43,7 @@ export default function PortfolioLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <>
+    <OwnerArea>
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -65,6 +67,7 @@ export default function PortfolioLayout({
             <Brand compact />
             <ContextHeader />
             <ThemeSelector />
+            <Account />
           </header>
           <main
             id="main-content"
@@ -75,6 +78,6 @@ export default function PortfolioLayout({
           </main>
         </div>
       </div>
-    </>
+    </OwnerArea>
   );
 }

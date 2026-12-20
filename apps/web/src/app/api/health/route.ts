@@ -1,5 +1,5 @@
 import { isHealthResponse } from "@/lib/health";
-import { webAccessRejection } from "@/lib/server-access";
+import { workspaceAccess } from "@/lib/server-access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -8,8 +8,8 @@ const headers = { "Cache-Control": "no-store" };
 
 /** Keep the backend address and any connection errors on the server. */
 export async function GET(request: Request) {
-  const accessRejection = webAccessRejection(request);
-  if (accessRejection) return accessRejection;
+  const access = await workspaceAccess(request);
+  if (access instanceof Response) return access;
 
   try {
     const baseUrl = process.env.API_BASE_URL;
