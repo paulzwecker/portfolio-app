@@ -5,12 +5,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 from starlette.middleware.base import RequestResponseEndpoint
 
-from portfolio_api.clerk_session import is_proposal_agent, require_owner
+from portfolio_api.clerk_session import (
+    is_proposal_agent,
+    prepare_owner_binding,
+    require_bound_portfolio,
+    require_owner,
+)
 from portfolio_api.data_universe_read_auth import authorize_data_universe_read
 from portfolio_api.database import create_database_engine
 from portfolio_api.domain.routes import router
@@ -36,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.database_engine = engine
         application.state.migration_heads = expected_heads()
         try:
+            prepare_owner_binding(configured_settings, engine)
             async with investor_agent_worker(configured_settings):
                 yield
         finally:
@@ -53,9 +59,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = configured_settings
-    application.include_router(router)
-    application.include_router(earnings_decision_router)
-    application.include_router(earnings_comparison_router)
+    financial_access = [Depends(require_bound_portfolio)]
+    application.include_router(router, dependencies=financial_access)
+    application.include_router(earnings_decision_router, dependencies=financial_access)
+    application.include_router(earnings_comparison_router, dependencies=financial_access)
     application.include_router(plants_router)
 
     @application.middleware("http")

@@ -17,6 +17,56 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+it.each(["GET", "POST"])(
+  "routes Clerk %s through the configured Vercel host without sending the password",
+  async (method) => {
+    const app = "https://workspace-example.vercel.app";
+    const endpoint = "/__clerk/v1/environment";
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_TARGET_ENV", "production");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", new URL(app).hostname);
+    vi.stubEnv(
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+      "pk_live_" + btoa("clerk.example.test$"),
+    );
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_fixture");
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "true");
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", app);
+    const upstream = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ fixture: true }));
+    vi.stubGlobal("fetch", upstream);
+    const wrongHost = new NextRequest(
+      "https://other-example.vercel.app" + endpoint,
+    );
+    expect((await proxy(wrongHost)).status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+    const response = await proxy(
+      new NextRequest(app + endpoint, {
+        method,
+        body: method === "POST" ? "example=test" : undefined,
+        headers: {
+          authorization,
+          "x-forwarded-host": "unused.example.test",
+          "x-forwarded-proto": "https",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ fixture: true });
+    expect(upstream).toHaveBeenCalledOnce();
+    const [target, init] = upstream.mock.calls[0];
+    expect(new URL(String(target)).pathname).toBe("/v1/environment");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Clerk-Proxy-Url")).toBe(app + "/__clerk");
+    expect(headers.has("authorization")).toBe(false);
+    if (method === "POST")
+      expect(await new Response(init?.body).text()).toBe("example=test");
+    expect(response.headers.has("Clerk-Secret-Key")).toBe(false);
+  },
+);
+
 describe("deployment access boundary", () => {
   it("keeps the previous public game link working", async () => {
     const response = await proxy(

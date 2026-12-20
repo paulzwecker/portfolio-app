@@ -2,6 +2,7 @@
 
 from time import time
 from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
@@ -10,7 +11,12 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import StaticPool
 
+from portfolio_api.clerk_session import prepare_owner_binding
+from portfolio_api.domain.models import Portfolio
 from portfolio_api.main import create_app
 from portfolio_api.settings import Settings
 
@@ -129,6 +135,100 @@ def test_partial_configuration_cannot_open_access() -> None:
     ):
         assert client.get("/v1/portfolios", headers=PROXY | session()).status_code == 503
         assert client.get("/health/live").status_code == 200
+
+
+def production_settings(target: UUID) -> Settings:
+    config = settings()
+    config.app_env = "production"
+    config.database_target_environment = "production"
+    config.clerk_owner_portfolio_id = target
+    config.investor_agent_refresh_enabled = False
+    return config
+
+
+def fixture_engine() -> Engine:
+    engine = create_engine(
+        "sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Portfolio.metadata.tables["portfolios"].create(engine)
+    return engine
+
+
+def add_portfolio(engine: Engine, target: UUID, *, demo: bool = False) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            Portfolio.metadata.tables["portfolios"].insert(),
+            {"id": target, "name": "Private fixture", "base_currency": "EUR", "is_demo": demo},
+        )
+
+
+def test_production_session_is_bound_to_the_existing_portfolio() -> None:
+    target, other = uuid4(), uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        TestClient(create_app(config)) as client,
+    ):
+        path = "/v1/portfolios"
+        owner = PROXY | session()
+        assert client.get(path, headers=PROXY).status_code == 401
+        assert client.get(path, headers=PROXY | session(sub="user_other")).status_code == 403
+        assert client.get(f"{path}/{other}/gain-history", headers=owner).status_code == 403
+        query = f"{path}?portfolio_id={other}&portfolio_id={target}"
+        assert client.get(query, headers=owner).status_code == 403
+        assert client.post(path, headers=owner, json={}).status_code == 403
+        result = client.get(path, headers=owner)
+        assert result.status_code == 200
+        assert [row["id"] for row in result.json()] == [str(target)]
+        add_portfolio(engine, other)
+        blocked = client.get(path, headers=owner)
+        assert blocked.status_code == 503
+        assert str(other) not in blocked.text and "Private fixture" not in blocked.text
+        assert client.get("/health/live").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    ["empty", "wrong", "demo", "multiple", "no_target", "no_owner", "test_issuer", "key", "env"],
+)
+def test_production_startup_rejects_an_invalid_binding(invalid: str) -> None:
+    target = uuid4()
+    config = production_settings(target)
+    engine = fixture_engine()
+    if invalid != "empty":
+        add_portfolio(engine, target, demo=invalid == "demo")
+    if invalid == "wrong":
+        config.clerk_owner_portfolio_id = uuid4()
+    if invalid == "multiple":
+        add_portfolio(engine, uuid4())
+    if invalid == "no_target":
+        config.clerk_owner_portfolio_id = None
+    if invalid == "no_owner":
+        config.clerk_owner_user_id = None
+    if invalid == "test_issuer":
+        config.clerk_issuer = "https://example.clerk.accounts.dev"
+    if invalid == "key":
+        config.clerk_jwt_key = "-----BEGIN PUBLIC KEY-----invalid"
+    if invalid == "env":
+        config.app_env = "preview"
+    with pytest.raises(RuntimeError, match="Production Clerk owner") as error:
+        prepare_owner_binding(config, engine)
+    assert str(target) not in str(error.value)
+    engine.dispose()
+
+
+def test_portfolio_id_alone_does_not_restore_the_legacy_gate() -> None:
+    config = production_settings(uuid4())
+    config.clerk_owner_user_id = config.clerk_issuer = None
+    config.clerk_jwt_key = config.clerk_allowed_origins = None
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=None),
+        pytest.raises(RuntimeError, match="Production Clerk owner"),
+        TestClient(create_app(config)),
+    ):
+        pytest.fail("A partial production configuration must prevent startup.")
 
 
 def test_agent_credential_remains_scoped_and_reviewer_needs_owner_session() -> None:

@@ -4,7 +4,7 @@ import { proxy } from "@/proxy";
 import { GET as portfolios } from "@/app/api/research/[...path]/route";
 import { POST as analyze } from "@/app/api/plants/analyze/route";
 import { GET as health } from "@/app/api/health/route";
-import { identity } from "./identity";
+import { checkProductionAccess, identity } from "./identity";
 import { workspaceAccess } from "./server-access";
 import { signInReturn } from "./sign-in-return";
 
@@ -59,6 +59,93 @@ beforeEach(() => {
 });
 
 describe("Clerk activation", () => {
+  it("allows explicit production enrollment without granting a Clerk account data access", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "true");
+    auth.mockResolvedValue(owner);
+    expect(checkProductionAccess).not.toThrow();
+    const visitWithoutPassword = (path: string) =>
+      proxy(new NextRequest(origin + path), {} as NextFetchEvent);
+    expect((await visitWithoutPassword("/sign-up")).status).toBe(200);
+    expect((await visitWithoutPassword("/sign-in")).status).toBe(200);
+    for (const path of [
+      "/plants",
+      "/lean-or-leave/spiel",
+      "/portfolio/overview",
+      "/api/research/portfolios",
+    ]) {
+      expect((await visitWithoutPassword(path)).status).toBe(401);
+      expect((await visit(path)).status).toBe(200);
+    }
+    const noPassword = new NextRequest(origin + "/api/research/portfolios");
+    expect((await portfolios(noPassword, context)).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://live.example.test/",
+      apiToken: "live-token",
+    });
+    expect(await workspaceAccess(request("/api/health"))).not.toHaveProperty(
+      "authorization",
+    );
+    vi.stubEnv("WEB_ACCESS_PASSWORD", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("WEB_ACCESS_PASSWORD", "old-password");
+    vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", undefined);
+    auth.mockResolvedValue({ ...owner, userId: "user_member" });
+    expect((await visit("/api/research/portfolios")).status).toBe(403);
+  });
+
+  it("rejects enrollment flags on previews and malformed flags on production", () => {
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "true");
+    expect(identity().mode).toBe("unavailable");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "yes");
+    expect(checkProductionAccess).toThrow();
+  });
+
+  it("blocks an incomplete production build before replacing the live gate", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(checkProductionAccess).toThrow("Production access is incomplete");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", "http://localhost:3000");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", origin);
+    expect(checkProductionAccess).not.toThrow();
+  });
+
+  it("keeps a fully configured password-only deployment available", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    for (const key of [
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+      "CLERK_SECRET_KEY",
+      "CLERK_OWNER_USER_ID",
+      "CLERK_OWNER_PORTFOLIO_ID",
+      "CLERK_ALLOWED_ORIGINS",
+      "CLERK_ISSUER",
+      "CLERK_JWT_KEY",
+    ])
+      vi.stubEnv(key, undefined);
+    expect(checkProductionAccess).not.toThrow();
+    vi.stubEnv("WEB_ACCESS_PASSWORD", "");
+    expect(checkProductionAccess).toThrow();
+  });
+
   it.each([
     ["CLERK_SECRET_KEY", ""],
     ["CLERK_SECRET_KEY", "sk_live_wrong"],

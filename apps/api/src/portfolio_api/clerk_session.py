@@ -3,10 +3,17 @@
 import hmac
 import re
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import jwt
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
+from portfolio_api.domain.models import Portfolio
 from portfolio_api.settings import Settings
 
 # Clerk session-token category used by the pinned @clerk/backend SDK. Exclude
@@ -49,8 +56,7 @@ def is_proposal_agent(request: Request, settings: Settings) -> bool:
     )
 
 
-def require_owner(request: Request, settings: Settings) -> str:
-    """Verify against the configured instance's public PEM, never a URL from a token."""
+def _session_config(settings: Settings) -> tuple[str, str, str, tuple[str, ...]]:
     issuer = settings.clerk_issuer
     key = settings.clerk_jwt_key
     owner = settings.clerk_owner_user_id
@@ -61,7 +67,8 @@ def require_owner(request: Request, settings: Settings) -> str:
     if (
         not issuer
         or not _origin(issuer)
-        or (production and (urlsplit(issuer).hostname or "").endswith(".clerk.accounts.dev"))
+        or (production and (urlsplit(issuer).hostname or "").rstrip(".").endswith(".accounts.dev"))
+        or (production and not settings.clerk_owner_portfolio_id)
         or not key
         or not key.startswith("-----BEGIN PUBLIC KEY-----")
         or not owner
@@ -72,6 +79,61 @@ def require_owner(request: Request, settings: Settings) -> str:
         )
     ):
         raise HTTPException(503, "Workspace authentication is not configured.")
+    return issuer, key.replace("\\n", "\n"), owner, origins
+
+
+def _check_portfolio(engine: Engine | None, expected: UUID | None) -> None:
+    """This release supports exactly one existing portfolio. Never claim the first row."""
+    error = "The configured portfolio could not be verified."
+    if engine is None or expected is None:
+        raise HTTPException(503, error)
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(select(Portfolio.id, Portfolio.is_demo).limit(2)).all()
+    except SQLAlchemyError:
+        raise HTTPException(503, error) from None
+    if len(rows) != 1 or rows[0].id != expected or rows[0].is_demo is not False:
+        raise HTTPException(503, error)
+
+
+def prepare_owner_binding(settings: Settings, engine: Engine | None) -> None:
+    """Fail the candidate production service before it can replace the existing one."""
+    if not settings.clerk_enabled or (
+        settings.app_env != "production" and settings.database_target_environment != "production"
+    ):
+        return
+    try:
+        if settings.app_env != "production" or settings.database_target_environment != "production":
+            raise ValueError
+        _, pem, _, _ = _session_config(settings)
+        if not isinstance(load_pem_public_key(pem.encode()), RSAPublicKey):
+            raise ValueError
+        _check_portfolio(engine, settings.clerk_owner_portfolio_id)
+    except (HTTPException, ValueError, TypeError):
+        raise RuntimeError("Production Clerk owner binding is incomplete or invalid.") from None
+
+
+def require_bound_portfolio(request: Request) -> None:
+    """Protect account-wide reads as well as portfolio URLs, including after startup."""
+    if not getattr(request.state, "clerk_user_id", None):
+        return  # Legacy deployments and separately authenticated, scoped integrations.
+    settings: Settings = request.app.state.settings
+    if settings.app_env != "production" and settings.database_target_environment != "production":
+        return
+    expected = settings.clerk_owner_portfolio_id
+    if request.method == "POST" and request.url.path.rstrip("/") == "/v1/portfolios":
+        raise HTTPException(403, "The existing portfolio is already bound.")
+    ids = request.query_params.getlist("portfolio_id")
+    if "portfolio_id" in request.path_params:
+        ids.append(str(request.path_params["portfolio_id"]))
+    if any(value != str(expected) for value in ids):
+        raise HTTPException(403, "This portfolio is private.")
+    _check_portfolio(request.app.state.database_engine, expected)
+
+
+def require_owner(request: Request, settings: Settings) -> str:
+    """Verify against the configured instance's public PEM, never a URL from a token."""
+    issuer, key, owner, origins = _session_config(settings)
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     if (
@@ -83,7 +145,7 @@ def require_owner(request: Request, settings: Settings) -> str:
     try:
         verified = jwt.decode_complete(
             token,
-            key.replace("\\n", "\n"),
+            key,
             algorithms=["RS256"],
             issuer=issuer,
             options={"require": ["iss", "sub", "sid", "azp", "iat", "nbf", "exp"]},

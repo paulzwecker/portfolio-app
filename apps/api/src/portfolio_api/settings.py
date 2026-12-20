@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     clerk_jwt_key: str | None = None
     clerk_allowed_origins: str | None = None
     clerk_owner_user_id: str | None = None
+    clerk_owner_portfolio_id: UUID | None = None
     model_proposal_review_write_id: UUID | None = None
     model_proposal_agent_token: SecretStr | None = None
     model_proposal_agent_id: str | None = None
@@ -93,6 +94,7 @@ class Settings(BaseSettings):
                 self.clerk_jwt_key,
                 self.clerk_allowed_origins,
                 self.clerk_owner_user_id,
+                self.clerk_owner_portfolio_id,
             )
         )
 

@@ -1,8 +1,4 @@
-import {
-  NextResponse,
-  type NextRequest,
-  type NextFetchEvent,
-} from "next/server";
+import { NextResponse, NextRequest, type NextFetchEvent } from "next/server";
 
 import { identity, workspaceRole } from "@/lib/identity";
 import { accessError, legacyAccessRejection } from "@/lib/server-access";
@@ -103,6 +99,21 @@ export async function proxy(
     return route(request, () => accessError(503));
 
   const { pathname } = request.nextUrl;
+  // The SDK handles its own Frontend API on Vercel before the route callback.
+  // Limit it to the approved origin and keep old credentials out of Clerk.
+  if (pathname === "/__clerk" || pathname.startsWith("/__clerk/")) {
+    if (
+      process.env.VERCEL_ENV !== "production" ||
+      !config.origins.includes(request.nextUrl.origin)
+    )
+      return accessError(403);
+    const headers = new Headers(request.headers);
+    if (/^Basic\s/i.test(headers.get("authorization") ?? ""))
+      headers.delete("authorization");
+    headers.set("x-forwarded-host", request.nextUrl.host);
+    headers.set("x-forwarded-proto", "https");
+    request = new NextRequest(request, { headers });
+  }
   // Static media and the public product tour need no session lookup.
   if (
     landingAssets.has(pathname) ||
@@ -121,6 +132,7 @@ export async function proxy(
         const response = route(
           req,
           () => {
+            if (config.enrollmentOnly) return legacyAccessRejection(request);
             if (role === "owner") return null;
             if (
               pathname.startsWith("/api/") ||

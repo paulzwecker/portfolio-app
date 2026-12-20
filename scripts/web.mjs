@@ -9,6 +9,11 @@ const action = process.argv[2];
 const port = process.env.E2E_WEB_PORT ?? "3000";
 if (!["dev", "build", "start"].includes(action))
   throw new Error("Expected dev, build, or start.");
+if (action === "build" && process.env.VERCEL_ENV === "production") {
+  const { checkProductionAccess } =
+    await import("../apps/web/src/lib/identity.ts");
+  checkProductionAccess();
+}
 const args = [require.resolve("next/dist/bin/next"), action];
 // Next normalizes loopback addresses to localhost in Clerk's same-page rewrite.
 // Match that origin so the dev server never tries to proxy back to itself.

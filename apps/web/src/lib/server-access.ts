@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { identity, workspaceRole } from "./identity";
+import { identity, usesPassword, workspaceRole } from "./identity";
 
 const challengeHeaders = {
   "Cache-Control": "no-store",
@@ -86,7 +86,7 @@ export async function workspaceAccess(
   Response | (ReturnType<typeof backend> & { authorization?: string })
 > {
   const config = identity();
-  if (config.mode === "legacy")
+  if (usesPassword(config))
     return legacyAccessRejection(request) ?? backend(false);
   if (config.mode !== "clerk") return accessError(503);
   try {
