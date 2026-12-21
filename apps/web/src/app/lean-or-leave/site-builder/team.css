@@ -1,0 +1,453 @@
+.sbt-team {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(16px, 2.4vw, 36px);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.sbt-team :is(h2, h3) {
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.sbt-row,
+.sbt-legend,
+.sbt-legend span,
+.sbt-controls label,
+.sbt-check,
+.sbt-team button,
+.sbt-shifts button > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sbt-row {
+  justify-content: space-between;
+}
+.sbt-team button {
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 8px;
+  font-size: inherit;
+  font-weight: 600;
+}
+.sbt-team button.sbt-primary {
+  background: var(--teal);
+  color: var(--paper);
+  padding: 0 15px;
+}
+.sbt-primary:hover {
+  filter: brightness(0.93);
+}
+.sbt-team button.sbt-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sbt-team :is(button, input, select):focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+}
+.sbt-shifts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.sbt-shifts button {
+  display: block;
+  text-align: left;
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sbt-shifts button:hover {
+  border-color: var(--teal);
+}
+.sbt-shifts button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.sbt-shifts b {
+  font-size: 14px;
+  color: var(--ink);
+}
+.sbt-shifts small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.sbt-shifts strong {
+  font-size: 22px;
+  color: var(--ink);
+}
+.sbt-shifts svg {
+  color: var(--teal);
+}
+.sbt-meter,
+.sbt-meter span {
+  display: block;
+  border-radius: 5px;
+  height: 4px;
+  background: var(--line);
+}
+.sbt-meter {
+  margin-top: 7px;
+}
+.sbt-meter span {
+  background: var(--teal);
+}
+.sbt-check {
+  align-items: start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.sbt-check p {
+  margin: 1px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sbt-check svg {
+  color: var(--teal);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.sbt-check svg.lucide-circle-alert {
+  color: var(--orange);
+}
+.sbt-controls {
+  flex-wrap: wrap;
+}
+.sbt-controls label,
+.sbt-profile :is(select, input) {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.sbt-controls input {
+  background: none;
+  border: 0;
+  width: 165px;
+}
+.sbt-controls label:focus-within {
+  border-color: var(--teal);
+}
+.sbt-controls svg,
+.sbt-legend,
+.sbt-team th small {
+  color: var(--muted);
+}
+.sbt-legend {
+  font-size: 12px;
+  gap: 14px;
+}
+.sbt-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.sbt-mark svg {
+  color: inherit;
+  width: 80%;
+  height: 80%;
+  stroke-width: 3;
+}
+.sbt-legend .sbt-mark {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+.sbt-skilled {
+  color: var(--teal);
+  background: var(--soft);
+  border-color: var(--teal);
+}
+.sbt-assigned {
+  color: var(--paper);
+  background: var(--teal);
+  border-color: var(--teal);
+}
+.sbt-sheet,
+.sbt-empty {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: auto;
+  min-height: 180px;
+}
+.sbt-sheet {
+  scroll-padding: 56px 0 0 175px;
+}
+.sbt-sheet table {
+  border-spacing: 0;
+  border-collapse: separate;
+  width: 100%;
+  font-size: 13px;
+}
+.sbt-sheet :is(th, td) {
+  padding: 0;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.sbt-sheet th {
+  font-weight: 650;
+}
+.sbt-sheet thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--sand);
+  padding: 8px 3px;
+  overflow-wrap: anywhere;
+  min-width: 54px;
+  max-width: 110px;
+}
+.sbt-sheet tr th:first-child {
+  min-width: 170px;
+  text-align: left;
+  position: sticky;
+  left: 0;
+  padding-inline: 16px;
+  border-right: 1px solid var(--line);
+}
+.sbt-sheet thead th:first-child {
+  z-index: 2;
+}
+.sbt-sheet th:not(:first-child) small {
+  display: block;
+  font-weight: 500;
+  font-size: 11px;
+}
+.sbt-sheet th small[data-gap="true"] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline 2px var(--orange);
+  text-underline-offset: 2px;
+}
+.sbt-sheet tbody th {
+  background: var(--paper);
+}
+.sbt-sheet tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.sbt-sheet button {
+  width: 100%;
+  min-height: 44px;
+}
+.sbt-sheet th button {
+  text-align: left;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.sbt-sheet th svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.sbt-sheet td span {
+  display: none;
+}
+.sbt-empty {
+  padding: 30px;
+  text-align: center;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .sbt-sheet tbody tr:hover :is(th, td) {
+    background: var(--soft);
+  }
+  .sbt-sheet button:hover .sbt-mark {
+    border-color: var(--teal);
+  }
+  .sbt-sheet button:hover svg {
+    stroke-width: 3;
+  }
+}
+.sbt-team .sbt-profile {
+  margin: auto;
+  padding: 20px;
+  width: min(440px, 94%);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.sbt-team .sbt-profile::backdrop {
+  background: color-mix(in srgb, var(--ink) 44%, transparent);
+}
+.sbt-profile h3 {
+  font-size: 18px;
+}
+.sbt-profile form,
+.sbt-profile label {
+  display: grid;
+  gap: 16px;
+}
+.sbt-profile label {
+  gap: 5px;
+}
+.sbt-profile :is(label, legend) {
+  font-size: 13px;
+  font-weight: 650;
+}
+.sbt-profile :is(select, input) {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+}
+.sbt-profile .sbt-primary {
+  margin-left: auto;
+}
+.sbt-profile button.sbt-remove {
+  color: color-mix(in srgb, var(--orange) 55%, var(--ink));
+}
+.sbt-profile .sbt-row > button:has(.lucide-x) {
+  width: 40px;
+}
+.sbt-profile fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sbt-skills {
+  display: grid;
+  margin-top: 6px;
+  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+}
+.sbt-skills button {
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  padding: 4px;
+  gap: 3px;
+}
+.sbt-skills button[aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: var(--soft);
+}
+@media (max-width: 760px) {
+  .sbt-team {
+    display: block;
+    padding: 14px;
+    scroll-padding-top: 106px;
+  }
+  .sbt-team > * + *:not(dialog) {
+    margin-top: 12px;
+  }
+  .sbt-team > .sbt-row .sbt-primary {
+    width: 44px;
+    padding: 0;
+  }
+  .sbt-team > .sbt-row .sbt-primary span,
+  .sbt-shifts b span,
+  .sbt-shifts small {
+    display: none;
+  }
+  .sbt-shifts {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
+    box-shadow:
+      0 -8px 0 8px var(--paper),
+      0 0 0 6px var(--paper);
+    gap: 5px;
+  }
+  .sbt-shifts button {
+    padding: 9px;
+    font-size: 11px;
+  }
+  .sbt-shifts button > span:first-child {
+    gap: 4px;
+  }
+  .sbt-shifts strong {
+    display: block;
+    font-size: 17px;
+  }
+  .sbt-check,
+  .sbt-check p {
+    font-size: 12px;
+  }
+  .sbt-legend {
+    font-size: 11px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .sbt-legend span {
+    gap: 4px;
+  }
+  .sbt-controls label {
+    width: 100%;
+  }
+  .sbt-controls input {
+    flex: 1;
+    font-size: 16px;
+    min-width: 0;
+  }
+  .sbt-sheet {
+    border: 0;
+    overflow: visible;
+  }
+  .sbt-sheet thead {
+    display: none;
+  }
+  .sbt-sheet tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(51px, 1fr));
+    gap: 4px;
+    background: var(--sand);
+    padding: 0 8px 8px;
+    border-radius: 10px;
+  }
+  .sbt-sheet tbody tr th:first-child {
+    grid-column: 1/-1;
+    border: 0;
+    padding: 0 4px;
+    background: transparent;
+    position: static;
+  }
+  .sbt-sheet td {
+    border: 0;
+    background: var(--paper);
+    border-radius: 6px;
+  }
+  .sbt-sheet td button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 2px;
+  }
+  .sbt-sheet td span {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .sbt-sheet table,
+  .sbt-sheet tbody {
+    display: block;
+    width: 100%;
+  }
+  .sbt-sheet tbody tr + tr {
+    margin-top: 10px;
+  }
+  .sbt-sheet .sbt-mark {
+    width: 16px;
+    height: 16px;
+  }
+}

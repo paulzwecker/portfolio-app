@@ -4,9 +4,11 @@ import { Header } from "./header";
 
 export default function Entry() {
   return (
-    <>
+    <div className="ll-game">
       <Header>
-        <span className="code">Werk 07</span>
+        <a className="ll-build" href="/lean-or-leave/site-builder">
+          <Layers size={18} /> Site Builder
+        </a>
       </Header>
       <main className="intro">
         <article>
@@ -66,6 +68,6 @@ export default function Entry() {
           </div>
         </section>
       </main>
-    </>
+    </div>
   );
 }

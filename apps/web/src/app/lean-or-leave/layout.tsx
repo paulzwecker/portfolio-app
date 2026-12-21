@@ -10,9 +10,5 @@ export default function GameLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <div lang="de" className="ll-game">
-      {children}
-    </div>
-  );
+  return <div lang="de">{children}</div>;
 }
