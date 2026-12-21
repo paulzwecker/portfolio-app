@@ -3,7 +3,8 @@ import { InvestmentStrategy } from "./investment-strategy";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Eye, Plus } from "lucide-react";
+import { VisitorLink } from "./visitor/owner-links";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { PendingOrError } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -27,16 +28,8 @@ import { ActivityHistoryPanel } from "./activity-capture-history";
 import { PortfolioRiskSection } from "./portfolio-risk-section";
 import { usePortfolioScroll } from "./use-portfolio-scroll";
 
-const sections = [
-  { key: "overview", label: "Overview" },
-  { key: "holdings", label: "Holdings" },
-  { key: "allocation", label: "Allocation" },
-  { key: "strategy", label: "Strategy" },
-  { key: "calendar", label: "Calendar" },
-  { key: "risk", label: "Risk" },
-  { key: "decision-context", label: "Review" },
-  { key: "transactions", label: "Transaction history" },
-] as const;
+import { PortfolioTabs } from "./portfolio-tabs";
+import { sections, visitorHref } from "./portfolio-sections";
 
 function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -59,39 +52,6 @@ function portfolioSection(hash: string) {
   if (hash === "#transaction-history") return "transactions";
   return (
     sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
-  );
-}
-
-function PortfolioTabs({
-  section,
-}: {
-  section: ReturnType<typeof portfolioSection>;
-}) {
-  const active = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    const link = active.current;
-    const nav = link?.parentElement;
-    if (link && nav)
-      nav.scrollLeft =
-        link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-  }, [section]);
-  return (
-    <nav
-      aria-label="Portfolio sections"
-      className="relative flex min-w-0 gap-x-1 overflow-x-auto border-b text-sm sm:gap-x-3"
-    >
-      {sections.map(({ key, label }) => (
-        <a
-          key={key}
-          ref={section === key ? active : undefined}
-          href={`#portfolio-${key}`}
-          aria-current={section === key ? "page" : undefined}
-          className="flex min-h-11 items-center justify-center rounded-t-md border-b-2 border-transparent shrink-0 whitespace-nowrap px-2.5 text-center text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-muted/40 aria-[current=page]:text-foreground sm:px-3 sm:text-sm"
-        >
-          {label}
-        </a>
-      ))}
-    </nav>
   );
 }
 
@@ -176,6 +136,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <PageHeader
           title="Portfolio"
           demo={portfolio.is_demo}
+          badge={<VisitorLink href={visitorHref(section)} />}
           actions={<AddTransaction id={id} />}
         />
         {portfolio.is_demo && <DemoNotice />}
@@ -203,13 +164,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
                 tone={portfolioCoverageTone(view.valuation_status)}
               />
             )}
-            <Link
-              href="/portfolio/visitor"
-              prefetch={false}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary hover:bg-accent"
-            >
-              <Eye className="size-4" aria-hidden="true" /> Visitor view
-            </Link>
+            <VisitorLink href={visitorHref(section)} />
           </>
         }
         actions={

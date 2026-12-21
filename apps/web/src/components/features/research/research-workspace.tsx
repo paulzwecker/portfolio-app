@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ReviewHub } from "./review-hub";
 import { Button } from "@/components/ui/button";
+import { VisitorLink } from "../portfolio/visitor/owner-links";
 import { PageHeader } from "@/components/app/page-header";
 import { AttentionCenter } from "@/components/attention-center";
 import { CandidatePipelinePanel } from "@/components/features/research/candidate-pipeline-panel";
@@ -118,6 +119,7 @@ export function ResearchWorkspace({
     <div className="space-y-6">
       <PageHeader
         title="Research & Review"
+        badge={<VisitorLink href="/portfolio/visitor?section=research" />}
         actions={
           <Link
             className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"

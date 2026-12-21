@@ -70,7 +70,7 @@ def review_queue(db: Session, portfolio_id: UUID) -> AssumptionQueue:
         r.assessment_id: r
         for r in inbox.rows
         if r.assessment_id
-        and r.release_check_available
+        and r.assumption_review_available
         and r.model_id
         and r.url
         and r.passage

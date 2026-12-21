@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     clerk_owner_portfolio_id: UUID | None = None
     # Separate opt-in. Changing the owner's binding cannot publish another portfolio.
     portfolio_visitor_id: UUID | None = None
+    # The original holdings-only grant never implicitly publishes more data.
+    portfolio_visitor_tabs_id: UUID | None = None
+    portfolio_visitor_research_id: UUID | None = None
+    # CSV of reviewed, immutable financial model and paper revision IDs.
+    portfolio_visitor_text_revisions: str | None = None
     model_proposal_review_write_id: UUID | None = None
     model_proposal_agent_token: SecretStr | None = None
     model_proposal_agent_id: str | None = None

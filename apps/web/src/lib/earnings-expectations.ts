@@ -109,7 +109,7 @@ export function isCaptureRequest(v: unknown): v is CaptureRequest {
     new Set(v.evidence_ids).size === v.evidence_ids.length
   );
 }
-function observation(v: unknown): v is FrozenObservation {
+export function observation(v: unknown): v is FrozenObservation {
   return (
     record(v) &&
     isModelInputEvidenceList([v]) &&

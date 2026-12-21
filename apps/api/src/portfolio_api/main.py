@@ -27,6 +27,8 @@ from portfolio_api.migrations import expected_heads
 from portfolio_api.plants import router as plants_router
 from portfolio_api.settings import Settings
 from portfolio_api.visitor import VISITOR_PATH, visitor_portfolio
+from portfolio_api.visitor_research import is_research_path, research
+from portfolio_api.visitor_tabs import VisitorCache, is_tab_path, tabs
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -66,6 +68,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(earnings_comparison_router, dependencies=financial_access)
     application.include_router(plants_router)
     application.get(VISITOR_PATH, dependencies=financial_access)(visitor_portfolio)
+    application.state.visitor_cache = VisitorCache()
+    application.include_router(tabs, dependencies=financial_access)
+    application.include_router(research, dependencies=financial_access)
 
     @application.middleware("http")
     async def require_server_proxy_token(
@@ -106,7 +111,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return await call_next(request)
         # Only the web server can request this single projection. The service
         # token and bound portfolio checks below still apply. No URL selects a depot.
-        if request.url.path == VISITOR_PATH:
+        publication = is_research_path(request.url.path)
+        tab = publication or is_tab_path(request.url.path)
+        if request.url.path == VISITOR_PATH or tab:
             target = configured_settings.portfolio_visitor_id
             if (
                 request.method != "GET"
@@ -117,6 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 or configured_settings.database_target_environment != "production"
                 or not target
                 or target != configured_settings.clerk_owner_portfolio_id
+                or (tab and target != configured_settings.portfolio_visitor_tabs_id)
+                or (publication and target != configured_settings.portfolio_visitor_research_id)
             ):
                 return JSONResponse(
                     {"detail": "Portfolio not shared."},

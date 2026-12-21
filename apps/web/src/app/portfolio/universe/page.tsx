@@ -1,3 +1,4 @@
+import { VisitorLink } from "@/components/features/portfolio/visitor/owner-links";
 import Link from "next/link";
 import UniversePage from "@/components/features/company/universe-page";
 import { PageHeader } from "@/components/app/page-header";
@@ -12,6 +13,7 @@ export default async function UniverseRoute({
     <>
       <PageHeader
         title="Universe"
+        badge={<VisitorLink href="/portfolio/visitor?section=universe" />}
         description={
           calendar
             ? "Filings and announced results across all companies."

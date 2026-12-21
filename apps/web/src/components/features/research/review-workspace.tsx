@@ -31,7 +31,12 @@ import {
 import type { components } from "@portfolio/contracts";
 import { Button } from "@/components/ui/button";
 import { useResearch } from "@/hooks/use-research";
-import { formatCurrency, formatPercent } from "@/lib/display";
+import {
+  formatCurrency,
+  formatPercent,
+  marketDate,
+  quantity,
+} from "@/lib/display";
 import {
   type EarningsInbox,
   type Workspace,
@@ -48,6 +53,116 @@ type Props = {
   close: () => void;
 };
 type Command = components["schemas"]["ReviewCommand"];
+
+function reviewPrompt(row: Props["row"], context: Workspace["context"]) {
+  const metrics = new Set(
+    context.period_evidence?.observations.map((item) => item.metric),
+  );
+  if (metrics.has("processed_volume") && metrics.has("net_revenue")) {
+    return [
+      "Test the revenue bridge",
+      "Compare processed volume with net revenue. Separate reported growth from constant-currency guidance. Which expectations were verifiable before the release?",
+    ];
+  }
+  if (metrics.has("asml.installed_base_sales")) {
+    return [
+      "Check the sales mix",
+      "Separate installed-base sales from system sales and total sales. Does quarterly demand support the annual outlook? Check the fiscal period and the timing of guidance.",
+    ];
+  }
+  if (row.listing === "NASDAQ:BKNG") {
+    return [
+      "Challenge seasonality",
+      "Could holiday timing explain the surprise? Test it against adjacent quarters. What evidence is missing?",
+    ];
+  }
+  return [
+    "Test the assumption",
+    `Which figures from ${row.period ?? "this report"} support our year-one ${drivers[context.driver]} assumption? What would change your conclusion?`,
+  ];
+}
+
+function PeriodSources({
+  row,
+  evidence,
+}: {
+  row: Props["row"];
+  evidence: NonNullable<Workspace["context"]["period_evidence"]>;
+}) {
+  const { observations, period_end, omitted_metrics } = evidence;
+  const labels = {
+    REPORTED_ACTUAL: "Reported",
+    MANAGEMENT_GUIDANCE: "Guidance",
+    ANALYST_CONSENSUS: "Consensus",
+    ANALYST_ESTIMATE: "Estimate",
+  };
+  const sources = Map.groupBy(observations, (item) => item.metric);
+  return (
+    <div className="space-y-2 rounded-lg border p-3 text-xs leading-relaxed">
+      <p className="text-muted-foreground">
+        {row.listing} · Period ended {marketDate(period_end)} ·{" "}
+        {row.published_at
+          ? `Published ${marketDate(row.published_at)}`
+          : "Release date unavailable"}
+      </p>
+      {row.comparison && <p>{row.comparison}</p>}
+      {sources.size > 0 ? (
+        <details>
+          <summary className="cursor-pointer py-1 font-medium text-primary">
+            Period evidence · {sources.size}{" "}
+            {sources.size === 1 ? "metric" : "metrics"}
+          </summary>
+          <p className="my-2 text-muted-foreground">
+            For context only. These records do not establish a pre-release
+            forecast. Check each definition, unit and date before changing
+            annual assumptions.
+          </p>
+          {Array.from(sources, ([metric, items]) => (
+            <section key={metric} className="space-y-2 border-t py-2">
+              <h4 className="font-semibold first-letter:uppercase">
+                {metric.replaceAll("_", " ").split(".").at(-1)}
+              </h4>
+              {items.map((item) => (
+                <div key={item.id}>
+                  <p className="tabular-nums">
+                    {labels[item.kind]} ·{" "}
+                    <strong>
+                      {quantity(item.value)} {item.unit}
+                    </strong>
+                  </p>
+                  <p className="text-muted-foreground">{item.basis}</p>
+                  <a
+                    className="text-primary underline"
+                    href={item.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.publisher} · {item.fiscal_period} ↗
+                  </a>
+                  <p className="text-muted-foreground">
+                    As of {marketDate(item.as_of)} · Retrieved{" "}
+                    {marketDate(item.retrieved_at)}
+                  </p>
+                </div>
+              ))}
+            </section>
+          ))}
+        </details>
+      ) : (
+        <p className="text-muted-foreground">
+          No paired evidence shown for this period.
+        </p>
+      )}
+      {omitted_metrics > 0 && (
+        <p>
+          {omitted_metrics} additional metric groups omitted. See Financials for
+          more.
+        </p>
+      )}
+    </div>
+  );
+}
+
 type Note = components["schemas"]["ReviewNote"];
 const drivers: Record<string, string> = {
   revenue_growth: "Sales growth",
@@ -211,6 +326,7 @@ function WorkspaceEditor({
   const [filter, setFilter] = useState("");
   const [history, setHistory] = useState(false);
   const { accepted, draft, impact, revision_id } = data;
+  const [promptLabel, promptText] = reviewPrompt(row, data.context);
   const latest = data.history.at(-1);
   const count = Object.keys(draft).length;
   const entries = data.history.filter(
@@ -455,7 +571,10 @@ function WorkspaceEditor({
             className="text-xs underline shrink-0 max-w-[55%] truncate"
           >
             {row.period ?? row.title}
-            <span className="max-sm:sr-only"> · {row.published_at}</span> ↗
+            {row.published_at && (
+              <span className="max-sm:sr-only"> · {row.published_at}</span>
+            )}{" "}
+            ↗
           </a>
         </div>
         <span className="text-xs text-muted-foreground">
@@ -512,7 +631,12 @@ function WorkspaceEditor({
           </p>
         )}
       {data.blocked && (
-        <p role="alert">Evidence needs review. History is read-only.</p>
+        <p role="alert">
+          {row.reviewed_revision_id && row.reviewed_revision_id !== revision_id
+            ? "This assessment belongs to an earlier model revision."
+            : "Evidence needs review."}{" "}
+          History is read-only.
+        </p>
       )}
       {asking && (history || tab !== "Discussion") && (
         <AgentProgress started={sentAt} review deep={profile === "deep"} />
@@ -615,6 +739,12 @@ function WorkspaceEditor({
                 <blockquote className="border-l-2 border-primary/40 pl-3 text-muted-foreground">
                   {row.passage}
                 </blockquote>
+                {data.context.period_evidence && (
+                  <PeriodSources
+                    row={row}
+                    evidence={data.context.period_evidence}
+                  />
+                )}
                 {row.rationale && <p>{row.rationale}</p>}
               </div>
             )}
@@ -668,13 +798,9 @@ function WorkspaceEditor({
                 !entries.length && (
                   <button
                     className="self-start rounded-full border px-3 py-1 text-xs text-primary"
-                    onClick={() =>
-                      setMessage(
-                        "Could holiday timing explain the surprise? Test it against adjacent quarters. What evidence is missing?",
-                      )
-                    }
+                    onClick={() => setMessage(promptText)}
                   >
-                    Challenge seasonality
+                    {promptLabel}
                   </button>
                 )
               )}

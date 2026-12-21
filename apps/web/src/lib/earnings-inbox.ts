@@ -1,4 +1,5 @@
 import { isMandate, validAgent } from "./strategy";
+import { observation } from "./earnings-expectations";
 import type { components } from "@portfolio/contracts";
 
 import {
@@ -57,6 +58,10 @@ function row(v: unknown): v is Row {
     ) &&
     (v.historical_booking_review === undefined ||
       typeof v.historical_booking_review === "boolean") &&
+    (v.release_check_available === undefined ||
+      typeof v.release_check_available === "boolean") &&
+    (v.assumption_review_available === undefined ||
+      typeof v.assumption_review_available === "boolean") &&
     optional(v.company_id) &&
     typeof v.crosses_hurdle === "boolean" &&
     (v.revision_number === null || count(v.revision_number))
@@ -198,6 +203,22 @@ export function isDraftPreview(v: unknown): v is DraftPreview {
 }
 
 export type Workspace = components["schemas"]["ReviewWorkspace"];
+function isPeriodEvidence(value: unknown, revision: string) {
+  if (value == null) return true;
+  return (
+    record(value) &&
+    typeof value.period_end === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value.period_end) &&
+    count(value.omitted_metrics) &&
+    Array.isArray(value.observations) &&
+    value.observations.every(
+      (item) =>
+        observation(item) &&
+        item.revision_id === revision &&
+        item.period_end === value.period_end,
+    )
+  );
+}
 export function isReviewWorkspace(v: unknown): v is Workspace {
   const cells = (a: unknown) =>
     record(a) &&
@@ -218,6 +239,7 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     typeof v.can_undo === "boolean" &&
     typeof v.can_redo === "boolean" &&
     record(v.context) &&
+    isPeriodEvidence(v.context.period_evidence, v.revision_id) &&
     typeof v.context.driver === "string" &&
     (v.context.brief == null ||
       (isInvestmentThesisRevision(v.context.brief) &&

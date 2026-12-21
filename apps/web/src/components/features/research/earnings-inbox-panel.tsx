@@ -208,7 +208,9 @@ export function EarningsInboxPanel({
                       {r.listing}
                     </span>
                     <Badge variant="outline">
-                      {r.outcome.replaceAll("_", " ")}
+                      {r.assessment_id && r.outcome === "RETAIN" && !r.retention
+                        ? "Research recommendation"
+                        : r.outcome.replaceAll("_", " ")}
                     </Badge>
                   </div>
                   <p>
@@ -252,9 +254,13 @@ export function EarningsInboxPanel({
                         ? "No accepted model for this listing"
                         : r.proposal_id
                           ? `Comparable IRR unavailable · ${r.price_status ?? "Preview required"}`
-                          : r.outcome === "RETAIN" || r.outcome === "KEEP"
-                            ? "Accepted assumption retained"
-                            : "No valuation comparison recorded"}
+                          : r.assessment_id &&
+                              r.outcome === "RETAIN" &&
+                              !r.retention
+                            ? "Research suggests keeping the assumption"
+                            : r.outcome === "RETAIN" || r.outcome === "KEEP"
+                              ? "Accepted assumption retained"
+                              : "No valuation comparison recorded"}
                     </p>
                   )}
                   {r.retention ? (
@@ -286,14 +292,16 @@ export function EarningsInboxPanel({
                   {r.decision_note && (
                     <p className="text-sm">Reviewer note · {r.decision_note}</p>
                   )}
-                  {r.assessment_id && r.release_check_available && (
-                    <button
-                      className="mr-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
-                      onClick={() => setReview(r)}
-                    >
-                      Discuss assumptions
-                    </button>
-                  )}
+                  {r.assessment_id &&
+                    (r.assumption_review_available ??
+                      r.release_check_available) && (
+                      <button
+                        className="mr-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                        onClick={() => setReview(r)}
+                      >
+                        Discuss assumptions
+                      </button>
+                    )}
                   <Link
                     className="text-sm underline"
                     href={`/portfolio/company/${r.company_id}?view=valuation&listing=${r.listing_id}${r.model_id ? `&model=${r.model_id}&desk=reviews` : ""}${r.proposal_id ? `&proposal=${r.proposal_id}#model-proposals-title` : ""}`}

@@ -1215,13 +1215,44 @@ test("Booking replay stays separate from live publication", async ({
   expect(writes).toEqual([]);
 });
 
-async function openWorkspace(page: Page) {
+async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
   const { overview, writes } = await installRoutes(page, operationsFixture());
   const listing = overview.companies[0].positions[0].listing_id;
   const assessment = "10000000-0000-4000-8000-000000000033";
   const revision = overview.snapshot!.id;
   let retention: Record<string, unknown> | null = null;
-  const passage = "Booked nights rose during the quarter.";
+  const passage = issuer
+    ? "Operating volumes increased during the quarter."
+    : "Booked nights rose during the quarter.";
+  const periodEnd = issuer === "ASML" ? "2025-09-28" : "2025-09-30";
+  const periodEvidence = issuer && {
+    period_end: periodEnd,
+    omitted_metrics: 0,
+    observations: (issuer === "ASML"
+      ? ["asml.installed_base_sales"]
+      : ["processed_volume", "net_revenue"]
+    ).flatMap((metric, i) =>
+      [
+        "REPORTED_ACTUAL",
+        issuer === "ASML" ? "MANAGEMENT_GUIDANCE" : "ANALYST_CONSENSUS",
+      ].map((kind, j) => ({
+        id: `10000000-0000-4000-8000-0000000000${i}${j}`,
+        revision_id: revision,
+        metric,
+        kind,
+        period_end: periodEnd,
+        fiscal_period: "Q3 2025",
+        as_of: j === 1 ? "2025-07-14" : "2025-10-14",
+        retrieved_at: "2025-11-05T00:00:00Z",
+        value: j === 0 ? "12.5" : "12",
+        unit: metric === "processed_volume" ? "EUR billion" : "EUR million",
+        basis: "Issuer definition",
+        publisher: "Synthetic source",
+        source_url: "https://example.org/evidence",
+        locator: "Results",
+      })),
+    ),
+  };
   await page.route(
     "**/api/research/portfolios/*/earnings-inbox/drafts",
     (route) => route.fulfill({ json: [] }),
@@ -1238,23 +1269,29 @@ async function openWorkspace(page: Page) {
           {
             company_id: overview.companies[0].company.id,
             listing_id: listing,
-            company: "Booking Holdings",
-            listing: "NASDAQ:BKNG",
+            company: issuer ?? "Booking Holdings",
+            listing: issuer ? `AMS:${issuer}` : "NASDAQ:BKNG",
             revision_number: 2,
             current_revision_id: revision,
             model_id: revision,
             assessment_id: assessment,
             retention,
             reopen_trigger: "Original research follow-up",
-            release_check_available: true,
+            release_check_available: !issuer,
+            assumption_review_available: issuer ? true : undefined,
             title: "Q3 release",
-            url: "https://www.sec.gov/Archives/test",
-            outcome: "INSUFFICIENT_EVIDENCE",
-            period: "Q3",
-            published_at: "2026-11-03",
+            url: issuer
+              ? "https://example.org/report"
+              : "https://www.sec.gov/Archives/test",
+            outcome: issuer ? "RETAIN" : "INSUFFICIENT_EVIDENCE",
+            period: issuer ? "Q3 2025" : "Q3",
+            published_at:
+              issuer === "ADYEN" ? null : issuer ? "2025-10-14" : "2026-11-03",
             passage,
             rationale: null,
-            comparison: null,
+            comparison: issuer
+              ? "Annual growth requires a separate bridge."
+              : null,
             proposal_id: null,
             decision_note: null,
             reviewed_at: null,
@@ -1295,7 +1332,7 @@ async function openWorkspace(page: Page) {
     price_date: null,
     price_status: "STALE",
     return_label: "Enterprise IRR",
-    currency: "USD",
+    currency: issuer ? "EUR" : "USD",
     before,
     after: { ...before },
   };
@@ -1378,6 +1415,7 @@ async function openWorkspace(page: Page) {
           draft,
           impact,
           context: {
+            period_evidence: periodEvidence,
             brief: {
               id: assessment,
               company_id: overview.companies[0].company.id,
@@ -1461,10 +1499,60 @@ async function openWorkspace(page: Page) {
     },
   );
   await page.goto("/research?view=earnings&portfolio=" + portfolioId);
+  if (issuer) {
+    await expect(
+      page.getByRole("button", { name: "Check for new releases" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByText("Research suggests keeping the assumption"),
+    ).toBeVisible();
+    await expect(page.getByLabel("Investor decision")).toHaveCount(0);
+  }
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Discuss assumptions");
   return { overview, writes, actions, click, assessment, revision, listing };
+}
+
+for (const ticker of ["ASML", "ADYEN"] as const) {
+  test(`${ticker} reviews published evidence without enabling a US release check`, async ({
+    page,
+  }) => {
+    const { click, actions } = await openWorkspace(page, ticker);
+    const area = page.getByRole("region", { name: "Model workspace" });
+    await expect(area.getByText("Weighted fair value · EUR")).toBeVisible();
+    await expect(
+      area.getByText(/Annual growth requires a separate bridge/),
+    ).toBeVisible();
+    await expect(area.getByRole("link", { name: /Q3 2025/ })).toHaveAttribute(
+      "href",
+      "https://example.org/report",
+    );
+    await area.getByText(/Period evidence ·/).click();
+    await expect(area.getByText(/For context only/)).toBeVisible();
+    await expect(area.getByText(/Retrieved/).first()).toBeVisible();
+    await expect(
+      area.getByRole("link", { name: /Synthetic source/ }).first(),
+    ).toHaveAttribute("href", "https://example.org/evidence");
+    await expect(area.getByText("12.5 EUR million")).toBeVisible();
+    if (ticker === "ADYEN") {
+      await expect(area.getByText("12.5 EUR billion")).toBeVisible();
+      await expect(area.getByText(/Release date unavailable/)).toBeVisible();
+      await click("Test the revenue bridge");
+      await expect(area.getByLabel("Question")).toHaveValue(
+        /constant-currency/,
+      );
+    } else {
+      await click("Check the sales mix");
+      await expect(area.getByLabel("Question")).toHaveValue(/installed-base/);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    expect(actions).toEqual([]);
+  });
 }
 
 test("Booking retention survives reopening and keeps the original release", async ({

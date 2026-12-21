@@ -13,6 +13,8 @@ from portfolio_api.domain import models as m
 from portfolio_api.domain import queries
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
+from portfolio_api.earnings_expectations import CapturedObservation
+from portfolio_api.earnings_measurements import fiscal_period, label_key, measurement_unit
 from portfolio_api.investment_thesis import thesis_revision_read
 from portfolio_api.model_narrative import BRIEF_PREFIX, read_narrative
 
@@ -28,7 +30,49 @@ class CaseInputs(s.Contract):
     year10_ufcf_growth: s.FixedDecimal
 
 
+class PeriodEvidence(s.Contract):
+    period_end: date
+    observations: list[CapturedObservation]
+    omitted_metrics: int
+
+
+def period_evidence(db: Session, assessment: s.EarningsAssessment) -> PeriodEvidence:
+    """Same-period sources for discussion only. Never manufacture a pre-release capture."""
+    fact = m.ModelInputEvidence
+    rows = db.scalars(
+        select(fact)
+        .where(
+            fact.revision_id == assessment.base_revision_id,
+            fact.period_end == assessment.period_end,
+            fact.retrieved_at <= datetime.now(UTC),
+        )
+        .order_by(fact.metric, fact.as_of, fact.kind, fact.id)
+    )
+    period = fiscal_period(assessment.period) or label_key(assessment.period)
+    groups: dict[tuple[str, str], list[m.ModelInputEvidence]] = defaultdict(list)
+    for row in rows:
+        # A quarter, half year and year to date can end on exactly the same day.
+        if (fiscal_period(row.fiscal_period) or label_key(row.fiscal_period)) != period:
+            continue
+        groups[(row.metric, measurement_unit(row.unit)[0])].append(row)
+    observations: list[CapturedObservation] = []
+    omitted = 0
+    for group in groups.values():
+        kinds = {row.kind for row in group}
+        if "REPORTED_ACTUAL" not in kinds or len(kinds) < 2:
+            continue
+        # Keep a complete set (including both ends of guidance) or defer it in full.
+        if len(observations) + len(group) > 24:
+            omitted += 1
+            continue
+        observations.extend(CapturedObservation.model_validate(row) for row in group)
+    return PeriodEvidence(
+        period_end=assessment.period_end, observations=observations, omitted_metrics=omitted
+    )
+
+
 class ReviewContext(s.Contract):
+    period_evidence: PeriodEvidence | None = None
     brief: s.InvestmentThesisRevisionRead | None = None
     evidence: list[s.FinancialModelEvidenceRead] = Field(default_factory=list)
     case_inputs: dict[str, CaseInputs] = Field(default_factory=dict)
@@ -123,7 +167,9 @@ def current_brief(db: Session, model: s.FinancialModelRead) -> m.InvestmentThesi
 def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -> ReviewContext:
     revision = model.current_revision
     packet = db.get_one(m.ResearchRevision, assessment)
-    driver = s.EarningsAssessment.model_validate(packet.earnings_review).driver
+    review = s.EarningsAssessment.model_validate(packet.earnings_review)
+    if review.listing_id != model.valuation_listing.id:
+        raise DomainError("Reopen the current assessment.", 409)
     narrative = read_narrative(db, model.id)
     if narrative.revision_id != revision.id:
         raise DomainError("Reopen the current model.", 409)
@@ -188,6 +234,9 @@ def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -
         db, model.company_id, period_type="ANNUAL", as_of=datetime.now(UTC).date()
     )
     return ReviewContext(
+        period_evidence=period_evidence(db, review)
+        if review.base_revision_id == revision.id
+        else None,
         brief=thesis_revision_read(db, brief) if brief else None,
         evidence=revision.supporting_evidence,
         case_inputs={
@@ -198,7 +247,7 @@ def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -
             )
             for c in revision.scenarios
         },
-        driver=driver,
+        driver=review.driver,
         rationale=revision.rationale,
         scenarios={c.scenario: c.rationale for c in revision.scenarios},
         conditions=reasons,

@@ -3,6 +3,63 @@ import { portfolioFixture, portfolioId, iso } from "./fixtures/portfolio";
 import { portfolioPerformanceFixture } from "./fixtures/performance";
 import path from "node:path";
 
+test("Target warnings follow positive positions regardless of lifecycle", async ({
+  page,
+}) => {
+  const overview = portfolioFixture();
+  const endpoint = `**/api/research/portfolios/${portfolioId}`;
+  overview.holdings_freshness = "FRESH";
+  const revision = overview.target_revision!;
+  revision.allocations = [];
+  for (const [i, row] of overview.companies.entries()) {
+    const weight = i < 15 ? "0.05" : i === 15 ? "0" : null;
+    row.target_weight = weight;
+    row.allocation_gap =
+      weight === null
+        ? null
+        : String(Number(weight) - Number(row.current_weight));
+    if (weight !== null)
+      revision.allocations.push({ company_id: row.company.id, weight });
+  }
+  revision.invested_weight = "0.75";
+  revision.strategic_cash_weight = "0.25";
+  await page.route("**/api/research/**", (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await page.route("**/api/research/portfolios", (route) =>
+    route.fulfill({ json: [overview.portfolio] }),
+  );
+  await page.route(endpoint + "/overview", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.route(endpoint + "/assumption-reviews", (route) =>
+    route.fulfill({ json: { portfolio_id: portfolioId, items: [] } }),
+  );
+  const toggle = page.getByRole("button", { name: "Valuation details" });
+  const warning = page.getByText(/^No target is inferred for/);
+  for (const lifecycle of ["PORTFOLIO", null] as const) {
+    for (const row of overview.companies) row.company.lifecycle = lifecycle;
+    await page.goto("/portfolio/overview");
+    await expect(toggle).toHaveText("5 companies need a target");
+    await toggle.click();
+    await expect(warning).toHaveText(
+      "No target is inferred for Fixture issuer 17, Fixture issuer 18, Fixture issuer 19, Fixture issuer 20, Fixture issuer 21.",
+    );
+    await expect(page.getByText(/No portfolio-specific valuation/)).toHaveCount(
+      0,
+    );
+  }
+  // The snapshot still includes the sold position. The projected holdings do not.
+  overview.applied_transaction_count = 1;
+  const sold = overview.companies[20];
+  sold.company.lifecycle = "PORTFOLIO";
+  sold.positions = [];
+  await page.reload();
+  await expect(toggle).toHaveText("4 companies need a target");
+  await toggle.click();
+  await expect(warning).not.toContainText("Fixture issuer 21");
+});
+
 test("Dashboard refreshes portfolio data after one prices and FX request", async ({
   page,
 }) => {

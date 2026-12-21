@@ -29,7 +29,7 @@ from portfolio_api.domain.models import (
     SourceDocument,
 )
 from portfolio_api.domain.services import DomainError
-from portfolio_api.earnings_release_source import BASELINE_SOURCES, ISSUERS
+from portfolio_api.earnings_release_source import BASELINE_SOURCES, ISSUERS, RESULT_ISSUERS
 
 DOCUMENT_TYPES = ("10-K", "10-Q", "20-F", "ANNUAL_REPORT", "EARNINGS_RELEASE")
 HURDLE = Decimal("0.15")
@@ -54,6 +54,7 @@ class Review(s.Contract):
     listing: str
     company: str
     release_check_available: bool = False
+    assumption_review_available: bool = False
     revision_number: int | None
     title: str
     model_id: UUID | None = None
@@ -392,6 +393,15 @@ def earnings_inbox(
             if assessment:
                 row.assessment_id = packet.id
                 row.reviewed_revision_id = assessment.base_revision_id
+                # The issuer-results path can supply a published assessment without
+                # supporting an on-demand US release scan. Keep those permissions separate.
+                row.assumption_review_available = (
+                    revision is not None
+                    and revision.model_type == "UFCF_DCF_10Y_FADE"
+                    and (row.listing in ISSUERS or row.listing in RESULT_ISSUERS)
+                    and bool(evidence.excerpt and evidence.excerpt.strip())
+                    and url.startswith("https://")
+                )
                 row.reopen_trigger = packet.uncertainty
                 row.historical_booking_review = bool(
                     inbox.booking_replay
