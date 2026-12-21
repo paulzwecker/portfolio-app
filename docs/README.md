@@ -29,6 +29,7 @@ For database operations use [write targets](database-write-targets.md) and
 - Lean or Leave — [Northstar](lean-or-leave/NORTHSTAR.md), [roadmap](lean-or-leave/ROADMAP.md), [example plant](lean-or-leave/BEISPIELWERK.md) and [design proposal](lean-or-leave/ARCHITEKTUR.md)
 - [Blattwerk and the houseplant calendar](plants.md)
 - [Platform vision](PRODUCT_VISION.md)
+- [Personal Universe accounts and Clerk rollout](clerk.md)
 - [Portfolio architecture](architecture/portfolio-application.md)
 - [Shared design system and frontend conventions](design/design-system-and-frontend-architecture-11b.md)
 - [Personal Universe architecture](architecture/personal-universe.md)
