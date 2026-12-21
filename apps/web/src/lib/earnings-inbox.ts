@@ -1,5 +1,5 @@
 import { isMandate, validAgent } from "./strategy";
-import { observation } from "./earnings-expectations";
+import { observation, sourceUrl } from "./earnings-expectations";
 import type { components } from "@portfolio/contracts";
 
 import {
@@ -203,6 +203,49 @@ export function isDraftPreview(v: unknown): v is DraftPreview {
 }
 
 export type Workspace = components["schemas"]["ReviewWorkspace"];
+function isYearLink(v: unknown, suggestion = false) {
+  if (v == null) return true;
+  return (
+    record(v) &&
+    typeof v.period_end === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(v.period_end) &&
+    Number.isFinite(Date.parse(v.period_end)) &&
+    sourceUrl(v.source_url) &&
+    typeof v.locator === "string" &&
+    (suggestion ||
+      (typeof v.recorded_at === "string" &&
+        Number.isFinite(Date.parse(v.recorded_at)))) &&
+    (v.fiscal_year == null ? !suggestion : count(v.fiscal_year)) &&
+    (v.comparable_revenue === undefined ||
+      typeof v.comparable_revenue === "boolean")
+  );
+}
+function isYearContext(context: Record<string, unknown>) {
+  const y = context.year_one;
+  const revenue = context.year_one_revenue;
+  return (
+    (y == null ||
+      (record(y) &&
+        (y.conflict === undefined || typeof y.conflict === "boolean") &&
+        !(y.conflict && y.confirmed) &&
+        isYearLink(y.confirmed) &&
+        isYearLink(y.suggestion, true))) &&
+    (revenue == null ||
+      (record(revenue) &&
+        record(y) &&
+        !!y.confirmed &&
+        typeof revenue.currency === "string" &&
+        /^[A-Z]{3}$/.test(revenue.currency) &&
+        revenue.expected != null &&
+        numeric(revenue.expected) &&
+        [revenue.actual, revenue.actual_minus_expected].every(
+          (v) => v == null || numeric(v),
+        ) &&
+        [revenue.source, revenue.reason, revenue.published_at].every(
+          (v) => v == null || typeof v === "string",
+        )))
+  );
+}
 function isPeriodEvidence(value: unknown, revision: string) {
   if (value == null) return true;
   return (
@@ -239,6 +282,7 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
     typeof v.can_undo === "boolean" &&
     typeof v.can_redo === "boolean" &&
     record(v.context) &&
+    isYearContext(v.context) &&
     isPeriodEvidence(v.context.period_evidence, v.revision_id) &&
     typeof v.context.driver === "string" &&
     (v.context.brief == null ||
@@ -279,6 +323,7 @@ export function isReviewWorkspace(v: unknown): v is Workspace {
       (t, i) =>
         record(t) &&
         validAgent(t.agent) &&
+        isYearLink(t.year_one) &&
         (t.mandate_version == null ||
           (count(t.mandate_version) && t.mandate_version > 0)) &&
         (t.strategy_reason == null || typeof t.strategy_reason === "string") &&

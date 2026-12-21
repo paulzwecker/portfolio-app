@@ -15,8 +15,10 @@ from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
 from portfolio_api.earnings_expectations import CapturedObservation
 from portfolio_api.earnings_measurements import fiscal_period, label_key, measurement_unit
+from portfolio_api.forecast_accuracy import YearOneRevenue, year_one_revenue
 from portfolio_api.investment_thesis import thesis_revision_read
 from portfolio_api.model_narrative import BRIEF_PREFIX, read_narrative
+from portfolio_api.review_year import YearMapping, review_year
 
 
 class ReviewYear(s.Contract):
@@ -72,6 +74,8 @@ def period_evidence(db: Session, assessment: s.EarningsAssessment) -> PeriodEvid
 
 
 class ReviewContext(s.Contract):
+    year_one: YearMapping | None = None
+    year_one_revenue: YearOneRevenue | None = None
     period_evidence: PeriodEvidence | None = None
     brief: s.InvestmentThesisRevisionRead | None = None
     evidence: list[s.FinancialModelEvidenceRead] = Field(default_factory=list)
@@ -230,10 +234,25 @@ def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -
                 )
             )
         reasons = ["\n".join(lines) for lines in grouped.values()]
+    now = datetime.now(UTC)
     facts = queries.company_reported_fundamentals(
-        db, model.company_id, period_type="ANNUAL", as_of=datetime.now(UTC).date()
+        db,
+        model.company_id,
+        period_type="ANNUAL",
+        as_of=now.date(),
+        known_at=now,
+        effective_cutoff=now,
+    )
+    mapping = (
+        review_year(db, revision.id, review.period_end, now)
+        if review.base_revision_id == revision.id
+        else None
     )
     return ReviewContext(
+        year_one=mapping,
+        year_one_revenue=year_one_revenue(model, mapping.confirmed, facts, now)
+        if mapping and mapping.confirmed
+        else None,
         period_evidence=period_evidence(db, review)
         if review.base_revision_id == revision.id
         else None,

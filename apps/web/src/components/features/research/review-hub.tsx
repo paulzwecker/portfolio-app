@@ -534,7 +534,9 @@ function Preview({ item: i, portfolio }: { item: Item; portfolio: string }) {
   );
 }
 function outcome(t: Thread) {
-  const step = t.steps.findLast((s) => s.action !== "ask");
+  const step = t.steps.findLast(
+    (s) => s.action !== "ask" && s.action !== "link_year",
+  );
   return (
     step?.decision?.replaceAll("_", " ") ??
     (step?.action === "retain" ? "Retained" : "In discussion")
@@ -614,6 +616,13 @@ function ChangeFeed({
                     {dateTime(s.recorded_at)} · Model r{s.revision}
                   </span>
                 </div>
+                {s.year_one && (
+                  <p className="text-xs text-muted-foreground">
+                    Y1{" "}
+                    {s.year_one.fiscal_year && "· FY" + s.year_one.fiscal_year}{" "}
+                    · Ends {s.year_one.period_end}
+                  </p>
+                )}
                 {s.mandate_version && (
                   <div className="text-sm">
                     <Link
@@ -654,12 +663,14 @@ function ChangeFeed({
                   );
                 })}
                 {s.note &&
-                  Object.entries(s.note).map(([k, v]) => (
-                    <div key={k}>
-                      <strong>{driverLabel(k)}</strong>
-                      <MarkdownDocument value={v} />
-                    </div>
-                  ))}
+                  Object.entries(s.note)
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k}>
+                        <strong>{driverLabel(k)}</strong>
+                        <MarkdownDocument value={v} />
+                      </div>
+                    ))}
                 {s.proposal_id && (
                   <Link
                     className="inline-block text-primary underline"

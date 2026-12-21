@@ -16,7 +16,6 @@ from portfolio_api.company_observations import (
 )
 from portfolio_api.domain import schemas as s
 from portfolio_api.domain.models import (
-    EarningsExpectationCapture,
     FinancialModel,
     FinancialModelRevision,
     InvestmentThesisClaim,
@@ -33,6 +32,7 @@ from portfolio_api.model_narrative import (
     parse_binding,
     read_narrative,
 )
+from portfolio_api.review_year import year_mappings
 
 
 @dataclass(frozen=True)
@@ -74,23 +74,11 @@ def _period_type(label: str) -> str | None:
 
 
 def _year_one_anchors(session: Session, revisions: set[UUID], cutoff: datetime) -> dict[UUID, date]:
-    # Only an unambiguous, sourced year-one fiscal anchor can date a native Y1 field.
-    candidates: dict[UUID, set[date]] = {}
-    capture = EarningsExpectationCapture
-    for revision_id, anchor in session.execute(
-        select(capture.revision_id, capture.snapshot["year_one_anchor"]).where(
-            capture.revision_id.in_(revisions), capture.captured_at <= cutoff
-        )
-    ):
-        if not isinstance(revision_id, UUID) or not isinstance(anchor, dict):
-            continue
-        if anchor.get("source_url") and anchor.get("locator"):
-            try:
-                period_end = date.fromisoformat(str(anchor.get("period_end")))
-            except ValueError:
-                continue
-            candidates.setdefault(revision_id, set()).add(period_end)
-    return {key: next(iter(dates)) for key, dates in candidates.items() if len(dates) == 1}
+    return {
+        revision: mapping.confirmed.period_end
+        for revision, mapping in year_mappings(session, revisions, cutoff).items()
+        if mapping.confirmed
+    }
 
 
 def _matches_input(

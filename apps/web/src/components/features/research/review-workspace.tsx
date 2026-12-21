@@ -1,6 +1,11 @@
 "use client";
 import { AgentProgress } from "@/components/editor/agent-progress";
 import {
+  ConfirmAssessment,
+  FiscalYearDialog,
+  FiscalYearSummary,
+} from "./assessment-dialog";
+import {
   AgentDetails,
   AgentSelector,
   type Profile,
@@ -314,6 +319,7 @@ function WorkspaceEditor({
   const [profile, setProfile] = useState<Profile>("auto");
 
   const [note, setNote] = useState<Note>();
+  const [dialog, setDialog] = useState<"keep" | "year">();
   const [error, setError] = useState("");
   const [pendingAction, setPendingAction] = useState<Command["action"]>();
   const [sentAt, setSentAt] = useState(0);
@@ -333,6 +339,20 @@ function WorkspaceEditor({
     (t) => !filter || filter in t.changes || t.focus.includes(filter),
   );
   const current = data.history.filter((t) => t.revision_id === revision_id);
+  const decision = current.findLast(
+    (t) => t.action !== "ask" && t.action !== "link_year",
+  );
+  const retained = decision?.action === "retain" && !data.blocked;
+  const year = data.context.year_one?.confirmed;
+  const fy = year?.fiscal_year ? "FY" + year.fiscal_year : undefined;
+  const latestDiscussion = current.findLast((t) => t.action !== "link_year");
+  const keepNote =
+    latestDiscussion?.action === "ask" &&
+    !Object.keys(latestDiscussion.draft).length &&
+    (latestDiscussion.mandate_version ?? null) ===
+      (data.mandate?.version ?? null)
+      ? (latestDiscussion.note ?? undefined)
+      : undefined;
   const locked = !!busy || data.blocked;
   const lastAnswer = current.findLast(
     (t) =>
@@ -360,7 +380,7 @@ function WorkspaceEditor({
     },
     ...years.map((n) => ({
       id: "Y" + n,
-      label: "Y" + n,
+      label: n === 1 && fy ? "Y1 · " + fy : "Y" + n,
       kind: "number" as const,
       unit: "%",
       read: (d: string) => values[scenario + "." + d + "." + n],
@@ -379,10 +399,12 @@ function WorkspaceEditor({
     "&model=" +
     row.model_id +
     "&desk=reviews&proposal=";
-  function prepare() {
+  function prepare(summary?: Note) {
     content.current?.scrollTo(0, 0);
+    setDialog(undefined);
     setNote(
-      note ??
+      summary ??
+        note ??
         lastAnswer ?? {
           reasoning: "",
           counterargument: "",
@@ -414,6 +436,9 @@ function WorkspaceEditor({
           ...("brief" in data.context && {
             brief_id: data.context.brief?.id ?? null,
           }),
+          ...(data.context.year_one && {
+            year_one_recorded_at: year?.recorded_at ?? null,
+          }),
           version: latest?.version ?? 0,
           action,
           message: "",
@@ -441,6 +466,7 @@ function WorkspaceEditor({
         throw Error();
 
       setData(next);
+      setDialog(undefined);
       const view = next.history.at(-1)?.view;
       if (view && Object.hasOwn(drivers, view.driver)) {
         setScenario(view.scenario);
@@ -473,7 +499,7 @@ function WorkspaceEditor({
       sections.push({
         key: "strategy",
         label: "Which rule matters, and why?",
-        min: 1,
+        min: count ? 1 : 0,
         value: "",
         limit: 500,
       });
@@ -525,6 +551,7 @@ function WorkspaceEditor({
             breaker: data.context.brief?.uncertainty,
             conditions: data.context.conditions,
             investment_strategy: data.mandate?.rules,
+            year_one: data.context.year_one?.confirmed,
           })}
           submit={count ? "Create proposal" : "Record unchanged"}
           onSave={async (values) =>
@@ -535,7 +562,8 @@ function WorkspaceEditor({
                 falsifier: values.falsifier,
                 next_check: values.next_check,
               },
-              ...(data.mandate && { strategy_reason: values.strategy }),
+              ...(data.mandate &&
+                values.strategy.trim() && { strategy_reason: values.strategy }),
               price_id: impact.price_id,
             }))
           }
@@ -592,14 +620,60 @@ function WorkspaceEditor({
         >
           <BookOpen /> Reasoning
         </Button>
-        <Button disabled={locked || !!editor} size="sm" onClick={prepare}>
-          Review{" "}
-          {count
-            ? count + (count === 1 ? " change" : " changes")
-            : "assumptions"}
-        </Button>
+        {retained ? (
+          <span className="font-medium text-primary">Review saved</span>
+        ) : (
+          <Button
+            disabled={locked || !!editor}
+            size="sm"
+            onClick={() => {
+              setError("");
+              if (count) prepare();
+              else setDialog("keep");
+            }}
+          >
+            {count
+              ? "Review " + count + (count === 1 ? " change" : " changes")
+              : "Confirm review"}
+          </Button>
+        )}
       </header>
-      <div className="grid grid-cols-2 gap-3 rounded-xl bg-primary/10 px-3 py-2 tabular-nums">
+      {dialog === "keep" && (
+        <ConfirmAssessment
+          data={data}
+          row={row}
+          answer={keepNote}
+          busy={!!busy}
+          error={error}
+          close={() => {
+            setDialog(undefined);
+            setError("");
+          }}
+          edit={prepare}
+          save={(summary) =>
+            void save("retain", { note: summary, price_id: impact.price_id })
+          }
+        />
+      )}
+      {dialog === "year" && data.context.year_one && (
+        <FiscalYearDialog
+          data={data}
+          row={row}
+          busy={!!busy}
+          error={error}
+          close={() => {
+            setDialog(undefined);
+            setError("");
+          }}
+          save={(link) => void save("link_year", { year_one: link })}
+        />
+      )}
+      <div
+        className={
+          "grid grid-cols-2 gap-3 rounded-xl bg-primary/10 px-3 py-2 tabular-nums" +
+          (data.context.year_one ? " sm:grid-cols-3" : "")
+        }
+      >
         <div>
           <p className="text-xs">Weighted fair value · {impact.currency}</p>
           <strong>
@@ -617,19 +691,27 @@ function WorkspaceEditor({
                 formatPercent(impact.after.irr, 2)}
           </strong>
         </div>
+        {data.context.year_one && (
+          <FiscalYearSummary
+            context={data.context}
+            disabled={locked || !!editor}
+            open={() => {
+              setError("");
+              setDialog("year");
+            }}
+          />
+        )}
       </div>
       {row.historical_booking_review && (
         <p className="text-xs text-muted-foreground">
           Historical evidence · Current model scenario
         </p>
       )}
-      {latest?.action === "retain" &&
-        latest.revision_id === revision_id &&
-        !data.blocked && (
-          <p role="status">
-            Unchanged assumptions recorded · v{latest.version}
-          </p>
-        )}
+      {retained && decision && (
+        <p role="status">
+          Unchanged assumptions recorded · v{decision.version}
+        </p>
+      )}
       {data.blocked && (
         <p role="alert">
           {row.reviewed_revision_id && row.reviewed_revision_id !== revision_id
@@ -646,7 +728,7 @@ function WorkspaceEditor({
           {busy}
         </p>
       )}
-      {error && (
+      {error && !dialog && (
         <p role="alert">
           {error}{" "}
           <button className="underline" onClick={reload}>
@@ -654,11 +736,11 @@ function WorkspaceEditor({
           </button>
         </p>
       )}
-      {latest?.proposal_id && (
+      {decision?.proposal_id && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3">
           <span>
-            Proposal v{latest.version} ·{" "}
-            {latest.revision_id === revision_id
+            Proposal v{decision.version} ·{" "}
+            {decision.revision_id === revision_id
               ? "Review and decision"
               : "Previous model revision"}
           </span>
@@ -667,9 +749,9 @@ function WorkspaceEditor({
             disabled={!!busy || editing}
             onClick={() =>
               openDecision({
-                proposalId: latest.proposal_id!,
-                version: latest.version,
-                revisionId: latest.revision_id,
+                proposalId: decision.proposal_id!,
+                version: decision.version,
+                revisionId: decision.revision_id,
               })
             }
           >
@@ -785,7 +867,11 @@ function WorkspaceEditor({
                 /^(das )?(passt|ready|looks good|agree|einverstanden)\b/i.test(
                   latest.message,
                 ) && (
-                  <Button size="sm" variant="outline" onClick={prepare}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => (count ? prepare() : setDialog("keep"))}
+                  >
                     Review outcome
                   </Button>
                 )}
@@ -899,12 +985,14 @@ function WorkspaceEditor({
                 className={panel + " space-y-3"}
               >
                 <h3 className="font-semibold">Proposed paper update</h3>
-                {fields.map((k) => (
-                  <div key={k}>
-                    <strong>{labels[k]}</strong>
-                    <MarkdownDocument value={lastAnswer[k]} />
-                  </div>
-                ))}
+                {fields
+                  .filter((k) => lastAnswer[k])
+                  .map((k) => (
+                    <div key={k}>
+                      <strong>{labels[k]}</strong>
+                      <MarkdownDocument value={lastAnswer[k]} />
+                    </div>
+                  ))}
               </section>
             )}
             <section
@@ -1258,7 +1346,14 @@ function WorkspaceEditor({
               active={active}
               accepted={accepted}
               values={values}
-              annual={data.context.annual}
+              annual={
+                year
+                  ? data.context.annual.filter(
+                      (p) => p.period_end < year.period_end,
+                    )
+                  : data.context.annual
+              }
+              fiscalYear={fy}
             />
           </div>
           <div className={panel + (tab === "Impact" ? "" : " hidden lg:block")}>
@@ -1285,7 +1380,9 @@ function DriverChart({
   accepted,
   values,
   annual,
+  fiscalYear,
 }: {
+  fiscalYear?: string;
   active: string;
   accepted: Workspace["accepted"];
   values: Workspace["accepted"];
@@ -1299,7 +1396,7 @@ function DriverChart({
   const forecast = years.map((n) => scenario + "." + driver + "." + n);
   const ticks = [
     ...history.map((p) => p.period_end.slice(0, 4)),
-    ...years.map((n) => "Y" + n),
+    ...years.map((n) => (n === 1 && fiscalYear ? fiscalYear : "Y" + n)),
   ];
   const height = 185,
     left = 58,
@@ -1347,7 +1444,9 @@ function DriverChart({
     <div ref={containerRef} className="space-y-1 px-1 text-xs">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <strong>
-          {label(active)} · {pct(accepted[active])} → {pct(values[active])}
+          {label(active)}
+          {active.endsWith(".1") && fiscalYear ? " · " + fiscalYear : ""} ·{" "}
+          {pct(accepted[active])} → {pct(values[active])}
         </strong>
         <div className="flex gap-3">
           {series.map((s) => (
@@ -1477,6 +1576,12 @@ function TurnList({
             v{t.version} · r{t.revision_number} · {t.action.replace("_", " ")} ·{" "}
             {new Date(t.created_at).toLocaleString()}
           </div>
+          {t.year_one && (
+            <p className="text-xs text-muted-foreground">
+              Y1 {t.year_one.fiscal_year && "· FY" + t.year_one.fiscal_year} ·
+              Ends {marketDate(t.year_one.period_end)}
+            </p>
+          )}
           {t.mandate_version && (
             <div className="text-xs text-muted-foreground">
               Strategy v{t.mandate_version}
@@ -1505,12 +1610,15 @@ function TurnList({
                 <AgentDetails agent={t.agent} />
                 <MarkdownDocument value={t.note.reasoning} />
               </div>
-              {fields.slice(1).map((k) => (
-                <div className="text-xs" key={k}>
-                  <strong>{labels[k]}</strong>
-                  <MarkdownDocument value={t.note![k]} />
-                </div>
-              ))}
+              {fields
+                .slice(1)
+                .filter((k) => t.note![k])
+                .map((k) => (
+                  <div className="text-xs" key={k}>
+                    <strong>{labels[k]}</strong>
+                    <MarkdownDocument value={t.note![k]} />
+                  </div>
+                ))}
             </>
           )}
           {t.quote && (

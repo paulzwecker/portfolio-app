@@ -9758,6 +9758,25 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ForecastYearLink */
+        ForecastYearLink: {
+            /**
+             * Comparable Revenue
+             * @default false
+             */
+            comparable_revenue: boolean;
+            /** Fiscal Year */
+            fiscal_year: number;
+            /** Locator */
+            locator: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Source Url */
+            source_url: string;
+        };
         /**
          * FundamentalDataQuality
          * @enum {string}
@@ -17710,7 +17729,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
+            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain" | "link_year";
             /** Brief Id */
             brief_id?: string | null;
             /** Changes */
@@ -17743,6 +17762,9 @@ export interface components {
             /** Version */
             version: number;
             view?: components["schemas"]["ReviewView"] | null;
+            year_one?: components["schemas"]["ForecastYearLink"] | null;
+            /** Year One Recorded At */
+            year_one_recorded_at?: string | null;
         };
         /** ReviewContext */
         ReviewContext: {
@@ -17766,6 +17788,8 @@ export interface components {
             scenarios: {
                 [key: string]: string;
             };
+            year_one?: components["schemas"]["YearMapping"] | null;
+            year_one_revenue?: components["schemas"]["YearOneRevenue"] | null;
         };
         /** ReviewHistory */
         ReviewHistory: {
@@ -17830,6 +17854,7 @@ export interface components {
             strategy_reason?: string | null;
             /** Version */
             version: number;
+            year_one?: components["schemas"]["YearOne"] | null;
         };
         /** ReviewThread */
         ReviewThread: {
@@ -17872,7 +17897,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain";
+            action: "ask" | "suggest" | "edit" | "restore" | "undo" | "redo" | "undo_agent" | "reset" | "propose" | "retain" | "link_year";
             agent?: components["schemas"]["AgentReceipt"] | null;
             /** Changes */
             changes: {
@@ -17915,6 +17940,7 @@ export interface components {
             /** Version */
             version: number;
             view?: components["schemas"]["ReviewView"] | null;
+            year_one?: components["schemas"]["YearOne"] | null;
         };
         /** @enum {string} */
         ReviewUrgency: "HIGH" | "STANDARD" | "WATCH";
@@ -20053,6 +20079,57 @@ export interface components {
              * @enum {string}
              */
             status: "ASSESSED" | "MISSING" | "UNAVAILABLE" | "INVALID" | "NOT_ASSESSED";
+        };
+        /** YearMapping */
+        YearMapping: {
+            confirmed?: components["schemas"]["YearOne"] | null;
+            /**
+             * Conflict
+             * @default false
+             */
+            conflict: boolean;
+            suggestion?: components["schemas"]["ForecastYearLink"] | null;
+        };
+        /** YearOne */
+        YearOne: {
+            /**
+             * Comparable Revenue
+             * @default false
+             */
+            comparable_revenue: boolean;
+            /** Fiscal Year */
+            fiscal_year?: number | null;
+            /** Locator */
+            locator: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** YearOneRevenue */
+        YearOneRevenue: {
+            /** Actual */
+            actual?: string | null;
+            /** Actual Minus Expected */
+            actual_minus_expected?: string | null;
+            /** Currency */
+            currency: string;
+            /** Expected */
+            expected: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Source */
+            source?: string | null;
         };
     };
     responses: never;

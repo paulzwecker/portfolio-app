@@ -20530,6 +20530,47 @@
         "title": "ForecastAccuracySummaryRead",
         "type": "object"
       },
+      "ForecastYearLink": {
+        "additionalProperties": false,
+        "properties": {
+          "comparable_revenue": {
+            "default": false,
+            "title": "Comparable Revenue",
+            "type": "boolean"
+          },
+          "fiscal_year": {
+            "maximum": 9999.0,
+            "minimum": 1900.0,
+            "title": "Fiscal Year",
+            "type": "integer"
+          },
+          "locator": {
+            "maxLength": 350,
+            "minLength": 1,
+            "title": "Locator",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_end",
+          "source_url",
+          "locator",
+          "fiscal_year"
+        ],
+        "title": "ForecastYearLink",
+        "type": "object"
+      },
       "FundamentalDataQuality": {
         "enum": [
           "PASS",
@@ -44921,7 +44962,8 @@
               "undo_agent",
               "reset",
               "propose",
-              "retain"
+              "retain",
+              "link_year"
             ],
             "title": "Action",
             "type": "string"
@@ -45068,6 +45110,28 @@
                 "type": "null"
               }
             ]
+          },
+          "year_one": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastYearLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_one_recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year One Recorded At"
           }
         },
         "required": [
@@ -45143,6 +45207,26 @@
             },
             "title": "Scenarios",
             "type": "object"
+          },
+          "year_one": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearMapping"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_one_revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearOneRevenue"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -45183,13 +45267,11 @@
         "properties": {
           "counterargument": {
             "maxLength": 600,
-            "minLength": 3,
             "title": "Counterargument",
             "type": "string"
           },
           "falsifier": {
             "maxLength": 600,
-            "minLength": 3,
             "title": "Falsifier",
             "type": "string"
           },
@@ -45365,6 +45447,16 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "year_one": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearOne"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -45467,7 +45559,8 @@
               "undo_agent",
               "reset",
               "propose",
-              "retain"
+              "retain",
+              "link_year"
             ],
             "title": "Action",
             "type": "string"
@@ -45597,6 +45690,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReviewView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_one": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearOne"
               },
               {
                 "type": "null"
@@ -52954,6 +53057,160 @@
           "source"
         ],
         "title": "WatchlistRankScoreSnapshot",
+        "type": "object"
+      },
+      "YearMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearOne"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastYearLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "YearMapping",
+        "type": "object"
+      },
+      "YearOne": {
+        "additionalProperties": false,
+        "properties": {
+          "comparable_revenue": {
+            "default": false,
+            "title": "Comparable Revenue",
+            "type": "boolean"
+          },
+          "fiscal_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_end",
+          "source_url",
+          "locator",
+          "recorded_at"
+        ],
+        "title": "YearOne",
+        "type": "object"
+      },
+      "YearOneRevenue": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "actual_minus_expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Minus Expected"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "expected",
+          "currency"
+        ],
+        "title": "YearOneRevenue",
         "type": "object"
       }
     }

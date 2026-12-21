@@ -24,8 +24,12 @@ sum to one, the metric/currency/unit match, an explicit fiscal period exists, an
 later quality-passing reported actual was not known at the forecast time. CRPS is in
 the forecast metric's units; lower is closer for that observation.
 
-Model years currently remain ordinal and lack fiscal-period anchors, so their
-reported-outcome scores remain unavailable. The score is not a stock-return measure.
+For Y1 the investor can verify the exact year end and revenue definition in
+the [assessment review](earnings-expectations.md#confirm-a-review-and-identify-y1).
+Both model and confirmation must be on record by year end. A subsequent annual
+report must establish publication after the forecast. Ambiguous periods, later
+years and metrics without a verified mapping stay unscored. CRPS measures the
+scenario distribution in the reporting currency.
 Probability calibration is also explicitly unavailable until an economic rule defines
 what observed outcome counts as Bear, Base or Bull. No such cutoff is inferred from
 the scenario values.

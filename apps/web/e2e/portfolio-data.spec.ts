@@ -1221,6 +1221,14 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
   const assessment = "10000000-0000-4000-8000-000000000033";
   const revision = overview.snapshot!.id;
   let retention: Record<string, unknown> | null = null;
+  let linked: Record<string, unknown> | null = null;
+  const suggestion = {
+    fiscal_year: 2026,
+    period_end: "2026-06-30",
+    source_url: "https://example.org/annual",
+    locator: "Annual outlook",
+    comparable_revenue: false,
+  };
   const passage = issuer
     ? "Operating volumes increased during the quarter."
     : "Booked nights rose during the quarter.";
@@ -1288,7 +1296,9 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
             published_at:
               issuer === "ADYEN" ? null : issuer ? "2025-10-14" : "2026-11-03",
             passage,
-            rationale: null,
+            rationale: issuer
+              ? "Quarterly volumes alone do not change the forecast."
+              : null,
             comparison: issuer
               ? "Annual growth requires a separate bridge."
               : null,
@@ -1348,7 +1358,16 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
         const cmd = req.postDataJSON();
         expect(cmd.version).toBe(history.length);
         actions.push(cmd.action);
+        if (cmd.action === "link_year") {
+          expect(cmd.year_one_recorded_at).toBe(linked?.recorded_at ?? null);
+          expect(cmd.year_one).toEqual({
+            ...suggestion,
+            comparable_revenue: !!linked || issuer === "ADYEN",
+          });
+          linked = { ...cmd.year_one, recorded_at: iso };
+        }
         if (cmd.action === "retain") {
+          if (linked) expect(cmd.year_one_recorded_at).toBe(iso);
           expect(cmd.revision_id).toBe(revision);
           expect(draft).toEqual({});
           retention = {
@@ -1386,10 +1405,11 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
               ? { driver: "ebit_margin", scenario: "BULL" }
               : null,
           action: cmd.action,
+          year_one: linked,
           message: cmd.message,
           focus: cmd.focus ?? [],
           note:
-            cmd.action === "edit"
+            cmd.action === "edit" || cmd.action === "link_year"
               ? null
               : (cmd.note ?? {
                   reasoning: "Compare adjacent quarters",
@@ -1416,6 +1436,23 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
           impact,
           context: {
             period_evidence: periodEvidence,
+            year_one: issuer
+              ? {
+                  confirmed: linked,
+                  suggestion: linked ? null : suggestion,
+                  conflict: false,
+                }
+              : undefined,
+            year_one_revenue: linked?.comparable_revenue
+              ? {
+                  expected: "1000000",
+                  currency: "EUR",
+                  actual: "1100000",
+                  actual_minus_expected: "100000",
+                  published_at: iso,
+                  source: "https://example.org/result",
+                }
+              : undefined,
             brief: {
               id: assessment,
               company_id: overview.companies[0].company.id,
@@ -1555,6 +1592,89 @@ for (const ticker of ["ASML", "ADYEN"] as const) {
   });
 }
 
+test("ASML can verify annual revenue later without moving the fiscal year", async ({
+  page,
+}) => {
+  const { click, actions } = await openWorkspace(page, "ASML");
+  await page.getByRole("button", { name: /Link fiscal year/ }).click();
+  await click("Confirm Y1");
+  const open = page.getByRole("button", { name: /Year 1.*FY2026/ });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: /Year 1 · Model/ });
+  await expect(dialog.getByLabel("Fiscal year end")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Verify revenue" }),
+  ).toBeDisabled();
+  await dialog.getByLabel(/same revenue definition/).check();
+  await click("Verify revenue");
+  await open.click();
+  await expect(dialog).toContainText("Reported minus forecast");
+  await click("Close");
+  expect(actions).toEqual(["link_year", "link_year"]);
+});
+
+test("Adyen can link a separate fiscal year and confirm without a proposal", async ({
+  page,
+}, info) => {
+  const { click, actions } = await openWorkspace(page, "ADYEN");
+  const link = page.getByRole("button", { name: /Link fiscal year/ });
+  await link.click();
+  const modal = page.getByRole("dialog", { name: /Year 1 · Model/ });
+  await expect(modal).toContainText("Q3 2025");
+  await expect(modal.getByLabel("Fiscal year", { exact: true })).toHaveValue(
+    "2026",
+  );
+  await expect(modal.getByLabel("Fiscal year end")).toHaveValue("2026-06-30");
+  await expect(modal.getByLabel(/same revenue definition/)).not.toBeChecked();
+  await page.screenshot({
+    path: info.outputPath("link-fiscal-year.png"),
+    scale: "css",
+    animations: "disabled",
+  });
+  await click("Cancel");
+  expect(actions).toEqual([]);
+  await link.click();
+  await modal.getByLabel(/same revenue definition/).check();
+  await click("Confirm Y1");
+  await page.getByRole("button", { name: /Year 1.*FY2026/ }).click();
+  await expect(modal).toContainText("Reported minus forecast");
+  await expect(
+    modal.getByRole("link", { name: /Reported result/ }),
+  ).toHaveAttribute("href", "https://example.org/result");
+  await expect(modal.getByRole("button", { name: "Confirm Y1" })).toHaveCount(
+    0,
+  );
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await click("Close");
+  if (info.project.name === "mobile") await click("Assumptions");
+  await expect(
+    page.getByText("Y1 · FY2026", { exact: true }).first(),
+  ).toBeVisible();
+  await click("Confirm review");
+  const confirm = page.getByRole("dialog", {
+    name: "Keep current assumptions?",
+  });
+  await expect(
+    confirm.getByLabel("Reason for keeping the assumptions"),
+  ).toHaveValue(/Quarterly volumes/);
+  await expect(confirm.getByRole("textbox")).toHaveCount(2);
+  await page.screenshot({
+    path: info.outputPath("confirm-review.png"),
+    scale: "css",
+    animations: "disabled",
+  });
+  await click("Confirm & save");
+  await expect(page.getByText("Review saved", { exact: true })).toBeVisible();
+  expect(actions).toEqual(["link_year", "retain"]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
 test("Booking retention survives reopening and keeps the original release", async ({
   page,
 }) => {
@@ -1564,14 +1684,15 @@ test("Booking retention survives reopening and keeps the original release", asyn
   await expect(
     page.getByText("Compare adjacent quarters", { exact: false }).first(),
   ).toBeVisible();
-  await click("Review assumptions");
-  await page.getByLabel("Document section").selectOption("next_check");
-  await click("Markdown");
-  await page
-    .getByLabel("Next check Markdown")
-    .fill("Reconcile full-year revenue");
-  await click("Review draft");
-  await click("Record unchanged");
+  await click("Confirm review");
+  const confirm = page.getByRole("dialog", {
+    name: "Keep current assumptions?",
+  });
+  await expect(
+    confirm.getByLabel("Reason for keeping the assumptions"),
+  ).toHaveValue(/Compare adjacent quarters/);
+  await confirm.getByLabel("Next check").fill("Reconcile full-year revenue");
+  await click("Confirm & save");
   await expect(
     page.getByText("Unchanged assumptions recorded · v2"),
   ).toBeVisible();
@@ -2054,7 +2175,12 @@ test("Research hub links to the shared workspace, history and scoped calendars",
   await counter.click();
   await expect(
     page.getByRole("navigation", { name: "Research views" }).getByRole("link"),
-  ).toHaveCount(3);
+  ).toHaveText([
+    "Agent Proposals",
+    "Candidate Pipeline",
+    "Change Feed",
+    "Publications",
+  ]);
   const review = page.getByRole("link", { name: "Review Booking Holdings" });
   await expect(review).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal{display:none}" });
