@@ -8,7 +8,7 @@
 
 **Investment Paper und Agents** · [Modellauswahl und Vergleich](docs/agent-routing.md) aus #150 sind auf Render aktiv. Die neue Warteanzeige und längere Zeitlimits sind für die Abnahme vorbereitet. Beim Microsoft-Vergleich bleiben Entwurf, Datenbasis und Reasoning gleich. Neben der inhaltlichen Qualität prüfen wir Antwortzeit, Kosten, Teilfehler und die unveränderte Ausgangsversion.
 
-**[ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Die Quellen sind abgeglichen. Der gemeinsame Review ist lokal geprüft. Nach dem Release auf Desktop und Mobilgeräten die veröffentlichten Fälle in Agent Proposals öffnen und die Quellen im Workspace mit der jährlichen Modellannahme abgleichen.
+**[ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Der Test mit Adyen hat zwei Lücken gezeigt. [Kurzbestätigung und Prognosejahr](docs/operations-booking-check.md#abschluss-und-prognosejahr) sind umgesetzt. Lokale Tests prüfen den Abschluss ohne Modelländerung und den Vergleich mit später veröffentlichtem Jahresumsatz. Nach Freigabe die Fundstelle für Y1 je Modell prüfen und den Ablauf mit den Originalberichten abnehmen.
 
 **[Gemeinsame Anmeldung](docs/clerk.md)** · Die Korrektur aus [#166](https://github.com/paulzwecker/portfolio-app/pull/166) ist produktiv. Der Eigentümer hat bestätigt, dass die Bestände nach der Anmeldung wieder sichtbar sind. Andere Konten erhalten keinen Zugang zum privaten Depot.
 
