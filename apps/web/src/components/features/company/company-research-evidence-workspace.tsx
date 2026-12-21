@@ -1780,7 +1780,7 @@ export function CompanyResearchEvidenceWorkspace({
   const view = useSyncExternalStore(
     subscribeToLocation,
     evidenceViewFromLocation,
-    () => "documents",
+    () => "documents" as const,
   );
   function selectView(next: (typeof evidenceViews)[number]["id"]) {
     if (view === next) return;
@@ -1877,37 +1877,15 @@ export function CompanyResearchEvidenceWorkspace({
   );
   return (
     <div className="space-y-4">
-      <div
-        role="group"
-        aria-label="Evidence views"
-        className="flex flex-wrap gap-1 rounded-xl border bg-card p-1.5"
-      >
-        {evidenceViews.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={view === item.id}
-            onClick={() => selectView(item.id)}
-            className={`min-h-10 rounded-lg px-3 text-sm font-medium transition-colors ${view === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <EvidencePanel view={view} selectView={selectView} dates={dates}>
+        <SourceDocumentsSection
+          state={sourceState}
+          recency={recency}
+          onInspect={setSelectedActivity}
+        />
+      </EvidencePanel>
       {view === "documents" && (
         <>
-          <PageSection
-            title="Filings & source documents"
-            id="source-documents"
-            actions={dates}
-          >
-            <SourceDocumentsSection
-              state={sourceState}
-              recency={recency}
-              onInspect={setSelectedActivity}
-            />
-          </PageSection>
-
           <CompanyDisclosure
             title="SEC source coverage"
             aliases="company-sec-coverage"
@@ -2154,5 +2132,49 @@ export function CompanyResearchEvidenceWorkspace({
         }}
       />
     </div>
+  );
+}
+
+export function EvidencePanel({
+  view = "documents",
+  selectView,
+  dates,
+  children,
+}: {
+  view?: (typeof evidenceViews)[number]["id"];
+  selectView?: (view: (typeof evidenceViews)[number]["id"]) => void;
+  dates?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <div
+        role="group"
+        aria-label="Evidence views"
+        className="flex flex-wrap gap-1 rounded-xl border bg-card p-1.5"
+      >
+        {evidenceViews.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={view === item.id}
+            disabled={!selectView && item.id !== "documents"}
+            onClick={() => selectView?.(item.id)}
+            className={`min-h-10 rounded-lg px-3 text-sm font-medium transition-colors disabled:opacity-50 ${view === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {view === "documents" && (
+        <PageSection
+          title="Filings & source documents"
+          id="source-documents"
+          actions={dates}
+        >
+          {children}
+        </PageSection>
+      )}
+    </>
   );
 }

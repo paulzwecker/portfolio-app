@@ -5,7 +5,7 @@ import {
   publishedIdentity,
   type CompanyPublication,
 } from "./company-publication";
-import { PageSection } from "@/components/app/page-section";
+
 import { SeriesComparison, SeriesHistory } from "./company-series";
 import { PublishedValuation, PublishedPapers } from "./accepted-research";
 import {
@@ -15,17 +15,21 @@ import {
 import { ReviewWidget } from "../research/review-hub";
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader as PageTitle } from "@/components/app/page-header";
 import { PendingOrError } from "@/components/app/empty-state";
 import { useResearch } from "@/hooks/use-research";
 import { isDetail, isListingMarketDataList } from "@/lib/domain-contracts";
 import { saveSelectedCompany } from "@/lib/selected-company";
 import { CompanyDetailsAction } from "./company-details-action";
-import { CompanyBusinessMix } from "./financial-statements/company-business-mix";
+import {
+  BusinessMixPanel,
+  CompanyBusinessMix,
+} from "./financial-statements/company-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
 import {
+  EvidencePanel,
   FilingList,
   CompanyResearchEvidenceWorkspace,
 } from "@/components/features/company/company-research-evidence-workspace";
@@ -54,6 +58,7 @@ export function CompanyExplorerWorkspace({
 }) {
   const id = companyId;
   const beforeLeave = useRef<(() => boolean) | null>(null);
+  const router = useRouter();
   const search = useSearchParams().toString();
   const [location, setLocation] = useState<{ view: CompanyView; hash: string }>(
     () => ({ view: companyViewFromLocation(search, ""), hash: "" }),
@@ -87,7 +92,9 @@ export function CompanyExplorerWorkspace({
     if (shared) {
       const listing = shared.issuer.listings.find((l) => l.key === next);
       if (listing)
-        window.location.assign(companyHref(shared.issuer, listing, view));
+        router.replace(companyHref(shared.issuer, listing, view), {
+          scroll: false,
+        });
       return;
     }
     const url = new URL(window.location.href);
@@ -282,31 +289,42 @@ export function CompanyExplorerWorkspace({
             modelId={query.get("model")}
           />
         )}
-        {view === "financials" &&
-          (shared ? (
-            <SeriesComparison series={shared.data.series} />
-          ) : (
-            detail && (
-              <FinancialStatementsWorkspace
-                key={detail.company.id}
-                companyId={detail.company.id}
-                reportingCurrency={detail.company.reporting_currency}
-                listingId={listingId}
-                businessMixHref={companyResearchHref(detail.company.id, {
-                  ...navigationContext,
-                  view: "mix",
-                })}
-                operatingReviewRequested={operatingReviewRequested}
-                statementTableRequested={
-                  location.hash === "#reported-fundamentals"
-                }
-                observationId={observationId}
-              />
-            )
-          ))}
+        {view === "financials" && (
+          <FinancialStatementsWorkspace
+            key={identity.company.id}
+            companyId={identity.company.id}
+            reportingCurrency={identity.company.reporting_currency}
+            listingId={listingId}
+            publication={
+              shared
+                ? {
+                    metrics: <SeriesComparison series={shared.data.series} />,
+                    filingsHref: companyHref(
+                      shared.issuer,
+                      shared.listing,
+                      "research",
+                    ),
+                  }
+                : undefined
+            }
+            businessMixHref={
+              shared
+                ? companyHref(shared.issuer, shared.listing, "mix")
+                : companyResearchHref(identity.company.id, {
+                    ...navigationContext,
+                    view: "mix",
+                  })
+            }
+            operatingReviewRequested={operatingReviewRequested}
+            statementTableRequested={location.hash === "#reported-fundamentals"}
+            observationId={observationId}
+          />
+        )}
         {view === "mix" &&
           (shared ? (
-            <SeriesComparison series={shared.data.series} mix />
+            <BusinessMixPanel>
+              <SeriesComparison series={shared.data.series} mix />
+            </BusinessMixPanel>
           ) : (
             detail && (
               <CompanyBusinessMix
@@ -322,7 +340,10 @@ export function CompanyExplorerWorkspace({
           ))}
         {view === "valuation" &&
           (shared ? (
-            <PublishedValuation data={shared.data} />
+            <PublishedValuation
+              key={shared.data.listing}
+              publication={shared}
+            />
           ) : (
             detail && (
               <CompanyValuationWorkspace
@@ -363,20 +384,22 @@ export function CompanyExplorerWorkspace({
           ))}
         {view === "research" &&
           (shared ? (
-            <PageSection title="Filings & evidence">
-              <FilingList
-                all={shared.data.filings.map((item, i) => ({
-                  id: item.kind + "-" + i,
-                  document_type: item.kind,
-                  source_form: item.kind,
-                  title: item.kind.replaceAll("_", " "),
-                  published_at: item.published,
-                  recorded_at: item.published,
-                  period_end: item.period,
-                  canonical_url: item.url,
-                }))}
-              />
-            </PageSection>
+            <div className="space-y-4">
+              <EvidencePanel>
+                <FilingList
+                  all={shared.data.filings.map((item, i) => ({
+                    id: item.kind + "-" + i,
+                    document_type: item.kind,
+                    source_form: item.kind,
+                    title: item.kind.replaceAll("_", " "),
+                    published_at: item.published,
+                    recorded_at: item.published,
+                    period_end: item.period,
+                    canonical_url: item.url,
+                  }))}
+                />
+              </EvidencePanel>
+            </div>
           ) : (
             detail && (
               <CompanyResearchEvidenceWorkspace

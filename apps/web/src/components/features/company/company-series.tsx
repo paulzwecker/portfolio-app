@@ -15,11 +15,16 @@ import type {
   MetricHistoryKind,
 } from "./metric-history-chart";
 import { useState } from "react";
-import { PageSection } from "@/components/app/page-section";
+
 import { frequency } from "@/components/editor/paper";
 import type { VisitorSeries } from "@/lib/visitor-portfolio";
 import { calendarDate } from "../portfolio/visitor/format";
-import { selectStyle } from "../portfolio/visitor/links";
+import { PriceControls } from "./company-price-comparison";
+import { HistoryPanel } from "./company-historical-analysis-workspace";
+import {
+  filterByHistoricalRange,
+  type HistoricalRange,
+} from "./historical-range";
 
 export function Empty({ children }: { children: string }) {
   return (
@@ -39,7 +44,7 @@ export function SeriesHistory({
   compact?: boolean;
 }) {
   const prices = publishedPrice(publication);
-  const [limit, change] = useState(252);
+  const [range, setRange] = useState<HistoricalRange>(compact ? "ALL" : "1Y");
   const [choice, choose] = useState("");
   const { data, listing } = publication;
   if (!prices?.points.length || !listing)
@@ -53,44 +58,29 @@ export function SeriesHistory({
     (forecasts.length === 1 ? forecasts[0] : undefined);
   const fair = series?.points;
   const last = fair?.at(-1);
-  const rows = prices.points.slice(-limit).map(({ day, value }) => ({
-    id: day,
-    market_date: day,
-    currency: prices.unit,
-    native_close: null,
-    split_adjusted_close: value,
-  }));
+  const rows = filterByHistoricalRange(prices.points, range, (p) => p.day).map(
+    ({ day, value }) => ({
+      id: day,
+      market_date: day,
+      currency: prices.unit,
+      native_close: null,
+      split_adjusted_close: value,
+    }),
+  );
   const content = (
-    <>
-      <div className="flex flex-wrap justify-end gap-2 pb-3">
-        {forecasts.length > 1 && (
-          <select
-            aria-label="Fair value model"
-            className={selectStyle}
-            value={choice}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">Select a model</option>
-            {forecasts.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        )}
-        <select
-          aria-label="Price history"
-          className={selectStyle}
-          value={limit}
-          onChange={(e) => change(Number(e.target.value))}
-        >
-          {[63, 126, 252, 756, 1300].map((n) => (
-            <option key={n} value={n}>
-              {n === 1300 ? "All available" : "Last " + n + " dates"}
-            </option>
-          ))}
-        </select>
-      </div>
+    <section
+      aria-label="Market price and model fair value"
+      className="space-y-3"
+    >
+      <PriceControls
+        range={range}
+        setRange={setRange}
+        showRange={compact && prices.points.length > 1}
+        showModelPicker={forecasts.length > 1}
+        modelId={series?.key ?? ""}
+        setChoice={choose}
+        candidates={forecasts.map((s) => ({ modelId: s.key, label: s.label }))}
+      />
       <PriceHistoryChart
         compactOverview={compact}
         market={{ listing }}
@@ -109,12 +99,16 @@ export function SeriesHistory({
             : undefined
         }
       />
-    </>
+    </section>
   );
   return compact ? (
     content
   ) : (
-    <PageSection title="Price & fair value">{content}</PageSection>
+    <HistoryPanel range={range} setRange={setRange}>
+      <section aria-label="Market history" id="market-history">
+        {content}
+      </section>
+    </HistoryPanel>
   );
 }
 
@@ -229,31 +223,26 @@ export function SeriesComparison({
       : Array.from(entry.cadences)[0];
   const data = financialSeries(series, entry.id, cadence);
   return (
-    <PageSection
-      title={mix ? "Business mix" : "Financials"}
-      contentClassName="space-y-4"
+    <section
+      aria-label="Financial performance"
+      className="grid min-w-0 scroll-mt-20 gap-3"
     >
-      <section
-        aria-label="Financial performance"
-        className="grid min-w-0 scroll-mt-20 gap-3"
-      >
-        <MetricControls
-          group={group}
-          groups={groups}
-          entry={entry}
-          metric={entry.id}
-          requestedKey={entry.id}
-          cadence={cadence}
-          select={(key, cadence) => choose({ key, cadence })}
-        />
-        <PeriodComparisons
-          key={entry.id + cadence}
-          title={data.observations[0].metric}
-          cadence={cadence}
-          data={data}
-          reviewHref={() => undefined}
-        />
-      </section>
-    </PageSection>
+      <MetricControls
+        group={group}
+        groups={groups}
+        entry={entry}
+        metric={entry.id}
+        requestedKey={entry.id}
+        cadence={cadence}
+        select={(key, cadence) => choose({ key, cadence })}
+      />
+      <PeriodComparisons
+        key={entry.id + cadence}
+        title={data.observations[0].metric}
+        cadence={cadence}
+        data={data}
+        reviewHref={() => undefined}
+      />
+    </section>
   );
 }

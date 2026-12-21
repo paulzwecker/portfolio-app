@@ -36,6 +36,7 @@ export function PortfolioTabs({
   return (
     <nav
       aria-label="Portfolio sections"
+      data-portfolio-tabs=""
       className={cn(
         "relative flex min-w-0 gap-x-1 overflow-x-auto border-b text-sm sm:gap-x-3",
       )}

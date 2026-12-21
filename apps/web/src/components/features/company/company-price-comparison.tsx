@@ -197,53 +197,15 @@ export function CompanyPriceComparison({
       aria-label="Market price and model fair value"
       className="space-y-3"
     >
-      {((allowRange && observations.length > 1) || showModelPicker) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {allowRange && observations.length > 1 && (
-            <div
-              role="group"
-              aria-label="Closing price window"
-              className="inline-flex rounded-lg border bg-muted/40 p-0.5"
-            >
-              {(
-                [
-                  ["30D", "1M"],
-                  ["90D", "3M"],
-                  ["ALL", "All"],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-pressed={range === id}
-                  onClick={() => setRange(id)}
-                  className={`min-h-8 rounded-md px-2.5 text-xs font-semibold ${range === id ? "bg-card text-primary shadow-sm" : "text-muted-foreground"}`}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          {showModelPicker && (
-            <label className="flex max-w-full min-w-0 items-center gap-2 text-xs font-medium">
-              Valuation model
-              <select
-                aria-label="Price chart valuation model"
-                value={selected?.modelId ?? ""}
-                onChange={(event) => setChoice(event.target.value)}
-                className="min-h-9 min-w-0 max-w-full rounded-md border bg-card px-2"
-              >
-                <option value="">Select a model</option>
-                {candidates.map((model) => (
-                  <option key={model.modelId} value={model.modelId}>
-                    {model.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      )}
+      <PriceControls
+        showRange={observations.length > 1 && allowRange}
+        showModelPicker={showModelPicker}
+        range={range}
+        setRange={setRange}
+        candidates={candidates}
+        modelId={selected?.modelId ?? ""}
+        setChoice={setChoice}
+      />
       <PriceHistoryChart
         market={market}
         observations={prices}
@@ -337,5 +299,75 @@ export function CompanyPriceComparison({
         </details>
       )}
     </section>
+  );
+}
+
+export function PriceControls({
+  showRange,
+  showModelPicker,
+  range,
+  setRange,
+  candidates,
+  modelId,
+  setChoice,
+}: {
+  showRange: boolean;
+  showModelPicker: boolean;
+  range: HistoricalRange;
+  setRange: (range: HistoricalRange) => void;
+  candidates: readonly { modelId: string; label: string }[];
+  modelId: string;
+  setChoice: (key: string) => void;
+}) {
+  return (
+    <>
+      {(showRange || showModelPicker) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {showRange && (
+            <div
+              role="group"
+              aria-label="Closing price window"
+              className="inline-flex rounded-lg border bg-muted/40 p-0.5"
+            >
+              {(
+                [
+                  ["30D", "1M"],
+                  ["90D", "3M"],
+                  ["ALL", "All"],
+                ] as const
+              ).map(([id, name]) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={range === id}
+                  onClick={() => setRange(id)}
+                  className={`min-h-8 rounded-md px-2.5 text-xs font-semibold ${range === id ? "bg-card text-primary shadow-sm" : "text-muted-foreground"}`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {showModelPicker && (
+            <label className="flex max-w-full min-w-0 items-center gap-2 text-xs font-medium">
+              Valuation model
+              <select
+                aria-label="Price chart valuation model"
+                value={modelId}
+                onChange={(event) => setChoice(event.target.value)}
+                className="min-h-9 min-w-0 max-w-full rounded-md border bg-card px-2"
+              >
+                <option value="">Select a model</option>
+                {candidates.map((model) => (
+                  <option key={model.modelId} value={model.modelId}>
+                    {model.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+    </>
   );
 }

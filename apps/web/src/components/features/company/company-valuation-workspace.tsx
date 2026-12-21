@@ -915,86 +915,15 @@ export function CompanyValuationWorkspace({
       : undefined;
 
   return (
-    <section
-      id="valuation-workspace"
-      aria-labelledby="valuation-workspace-title"
-      className="min-w-0 space-y-4"
+    <ValuationDesk
+      active={active}
+      creating={creating}
+      descriptors={descriptors}
+      editorOpen={editorOpen}
+      requestedKey={requestedKey}
+      section={section}
+      updateDesk={updateDesk}
     >
-      <PageSection title="Valuation workspace" id="valuation-workspace-title">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="break-words text-xl font-semibold tracking-tight">
-              {active?.name ??
-                (creating
-                  ? `New ${methodLabels[creating]} model`
-                  : "Company models")}
-            </h3>
-            {active && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {methodDisplay(active.method)} ·{" "}
-                {active.ticker && active.venue
-                  ? `${active.ticker} · ${active.venue}`
-                  : "Listing unavailable"}{" "}
-                · {active.currency ?? "Currency unavailable"}
-              </p>
-            )}
-          </div>
-          {descriptors.length > 0 && (
-            <label
-              htmlFor="valuation-model"
-              className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground sm:max-w-[54%]"
-            >
-              Accepted model / listing
-              <select
-                id="valuation-model"
-                className="min-h-10 w-full min-w-0 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                value={active?.key ?? (creating ? requestedKey : "")}
-                disabled={editorOpen}
-                onChange={(event) => {
-                  const chosen = descriptors.find(
-                    (item) => item.key === event.target.value,
-                  );
-                  if (chosen) updateDesk(section, chosen.key, chosen.listingId);
-                }}
-              >
-                <option value="" disabled>
-                  Select an accepted model
-                </option>
-                {creating && (
-                  <option value={requestedKey}>
-                    New {methodLabels[creating]} model
-                  </option>
-                )}
-                {descriptors.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.name} · {methodDisplay(item.method)} ·{" "}
-                    {item.ticker ?? "Unmapped"} {item.venue ?? ""} ·{" "}
-                    {item.currency ?? "Currency unavailable"}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <nav
-          aria-label="Model workspace sections"
-          className="mt-4 flex flex-wrap gap-1 border-t pt-2"
-        >
-          {deskSections.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={section === item.id ? "page" : undefined}
-              onClick={() => {
-                if (section !== item.id) updateDesk(item.id);
-              }}
-              className={`min-h-10 rounded-md px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring ${section === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </PageSection>
       {acceptedMessage && (
         <p
           role="status"
@@ -1591,7 +1520,7 @@ export function CompanyValuationWorkspace({
           )}
         </>
       )}
-    </section>
+    </ValuationDesk>
   );
 }
 
@@ -1618,4 +1547,122 @@ export function sectionFromLink(hash: string, proposal: string) {
     return "assumptions";
   if (proposal || hash === "model-proposals-title") return "reviews";
   return "overview";
+}
+
+export type ModelSection = (typeof deskSections)[number]["id"];
+type DeskModel = Pick<
+  ModelDescriptor,
+  "key" | "method" | "name" | "listingId" | "ticker" | "venue" | "currency"
+> & { methodLabel?: string };
+export function ValuationDesk({
+  active,
+  creating,
+  descriptors,
+  editorOpen,
+  requestedKey,
+  section,
+  updateDesk,
+  available,
+  children,
+}: {
+  active?: DeskModel | null;
+  creating?: ModelMethod | null;
+  descriptors: DeskModel[];
+  editorOpen?: boolean;
+  requestedKey?: string;
+  section: ModelSection;
+  updateDesk: (
+    section: ModelSection,
+    key?: string,
+    listing?: string | null,
+  ) => void;
+  available?: readonly ModelSection[];
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id="valuation-workspace"
+      aria-labelledby="valuation-workspace-title"
+      className="min-w-0 space-y-4"
+    >
+      <PageSection title="Valuation workspace" id="valuation-workspace-title">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="break-words text-xl font-semibold tracking-tight">
+              {active?.name ??
+                (creating
+                  ? `New ${methodLabels[creating]} model`
+                  : "Company models")}
+            </h3>
+            {active && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {active.methodLabel ?? methodDisplay(active.method)} ·{" "}
+                {active.ticker && active.venue
+                  ? `${active.ticker} · ${active.venue}`
+                  : "Listing unavailable"}{" "}
+                · {active.currency ?? "Currency unavailable"}
+              </p>
+            )}
+          </div>
+          {descriptors.length > 0 && (
+            <label
+              htmlFor="valuation-model"
+              className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground sm:max-w-[54%]"
+            >
+              Accepted model / listing
+              <select
+                id="valuation-model"
+                className="min-h-10 w-full min-w-0 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                value={active?.key ?? (creating ? requestedKey : "")}
+                disabled={editorOpen}
+                onChange={(event) => {
+                  const chosen = descriptors.find(
+                    (item) => item.key === event.target.value,
+                  );
+                  if (chosen) updateDesk(section, chosen.key, chosen.listingId);
+                }}
+              >
+                <option value="" disabled>
+                  Select an accepted model
+                </option>
+                {creating && (
+                  <option value={requestedKey}>
+                    New {methodLabels[creating]} model
+                  </option>
+                )}
+                {descriptors.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.name} ·{" "}
+                    {item.methodLabel ?? methodDisplay(item.method)} ·{" "}
+                    {item.ticker ?? "Unmapped"} {item.venue ?? ""} ·{" "}
+                    {item.currency ?? "Currency unavailable"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <nav
+          aria-label="Model workspace sections"
+          className="mt-4 flex flex-wrap gap-1 border-t pt-2"
+        >
+          {deskSections.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={section === item.id ? "page" : undefined}
+              disabled={available !== undefined && !available.includes(item.id)}
+              onClick={() => {
+                if (section !== item.id) updateDesk(item.id);
+              }}
+              className={`min-h-10 rounded-md px-3 text-sm font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring ${section === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </PageSection>
+      {children}
+    </section>
+  );
 }

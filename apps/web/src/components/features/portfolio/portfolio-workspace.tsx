@@ -95,16 +95,6 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
   );
 
   const view = state.data;
-  const scrollFrame = useRef<HTMLDivElement>(null);
-  usePortfolioScroll(
-    scrollFrame,
-    id,
-    section,
-    hash,
-    !followedChallengeId &&
-      Boolean(view || section === "transactions" || section === "strategy"),
-  );
-
   useEffect(() => {
     if (!view) return;
     if (followedChallengeId) {
@@ -142,18 +132,16 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
   if (!view && section !== "transactions" && section !== "strategy")
     return <PendingOrError error={state.error} retry={state.retry} />;
   return (
-    <div ref={scrollFrame}>
-      <PortfolioScreen
-        account={{
-          portfolio,
-          section,
-          view,
-          hash,
-          followedChallengeId,
-          reload: state.retry,
-        }}
-      />
-    </div>
+    <PortfolioScreen
+      account={{
+        portfolio,
+        section,
+        view,
+        hash,
+        followedChallengeId,
+        reload: state.retry,
+      }}
+    />
   );
 }
 
@@ -188,6 +176,14 @@ export function PortfolioScreen({
   const [confirmationMessage, setConfirmationMessage] = useState("");
   const section = (account ?? shared).section;
   const id = account?.portfolio.id ?? "publication";
+  const scrollFrame = useRef<HTMLDivElement>(null);
+  usePortfolioScroll(
+    scrollFrame,
+    id,
+    section,
+    account?.hash ?? "",
+    !account?.followedChallengeId,
+  );
   const view = account?.view;
   const demo = account?.portfolio.is_demo;
   const rows = view
@@ -205,7 +201,7 @@ export function PortfolioScreen({
       ? { summary: shared.summary }
       : null;
   return (
-    <div className="min-w-0 space-y-5">
+    <div ref={scrollFrame} className="min-w-0 space-y-5">
       <PageHeader
         title="Portfolio"
         demo={demo}

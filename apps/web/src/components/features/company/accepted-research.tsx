@@ -3,11 +3,18 @@ import { useState } from "react";
 import { PageSection } from "@/components/app/page-section";
 import { MarkdownDocument } from "@/components/editor/markdown-document";
 import { PaperContents, PaperReader } from "@/components/editor/paper-reader";
+import type { CompanyPublication } from "./company-publication";
 import type { VisitorCompany, VisitorModel } from "@/lib/visitor-portfolio";
 import { calendarDate } from "../portfolio/visitor/format";
 import { Empty } from "./company-series";
+import { ThesisArticle } from "./company-investment-thesis";
 import { pretty, selectStyle } from "../portfolio/visitor/links";
-import { ScenarioPanel, ValuationCard } from "./company-valuation-workspace";
+import {
+  ScenarioPanel,
+  ValuationCard,
+  ValuationDesk,
+  type ModelSection,
+} from "./company-valuation-workspace";
 import { scenarioNames, type ScenarioName } from "./company-valuation-models";
 
 function value(raw: string | null, unit: string) {
@@ -36,7 +43,7 @@ export function PublishedPapers({
     [p.kind, p.method, calendarDate(p.published)].filter(Boolean).join(" · ");
   return (
     <PageSection
-      title="Investment papers"
+      title="Investment thesis"
       description={title(paper)}
       actions={
         papers.length > 1 && (
@@ -55,11 +62,11 @@ export function PublishedPapers({
         )
       }
     >
-      <div className="min-w-0 rounded-xl border bg-card px-4 sm:px-6">
+      <ThesisArticle>
         <PaperReader key={index}>
           <PaperContents value={paper.markdown} />
         </PaperReader>
-      </div>
+      </ThesisArticle>
     </PageSection>
   );
 }
@@ -153,9 +160,11 @@ function Assumptions({ items }: { items: VisitorModel["assumptions"] }) {
 function Scenarios({
   model,
   data,
+  section,
 }: {
   model: VisitorModel;
   data: VisitorCompany;
+  section: ModelSection;
 }) {
   const latest = data.series
     .find((s) => s.key.startsWith("price:") && s.unit === model.currency)
@@ -169,135 +178,151 @@ function Scenarios({
   );
   return (
     <>
-      <ValuationCard
-        title="Accepted valuation"
-        version={pretty(model.status)}
-        currency={model.currency}
-        fairValue={model.fair_value}
-        effective={calendarDate(model.effective)}
-        priceLabel="Current exact-listing price"
-        price={latest?.value ?? null}
-        priceCurrency={model.currency}
-        priceDate={latest ? calendarDate(latest.day) : "Price date unavailable"}
-        comparisonLabel="Accepted reference"
-        comparison={
-          model.reference_date
-            ? calendarDate(model.reference_date)
-            : "Unavailable"
-        }
-        rateLabel="Recorded expected return"
-        rate={model.irr}
-        rateNote={[
-          model.return_basis ?? "Return basis unavailable",
-          model.reference_status && pretty(model.reference_status),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      >
-        {!!cases.length && (
-          <ScenarioPanel
-            cases={cases.map((scenario) => {
-              const row = model.scenarios.find((s) => s.name === scenario);
-              return {
-                scenario,
-                value: row?.fair_value ?? null,
-                probability: row?.probability ?? null,
-              };
-            })}
-            currency={model.currency}
-            close={null}
-            closeDate={null}
-            selected={scenario}
-            onSelect={change}
-          >
-            {" "}
-            {selected?.reasoning && (
-              <MarkdownDocument value={selected.reasoning} />
-            )}
-          </ScenarioPanel>
-        )}
-      </ValuationCard>
-      {model.reasoning && (
-        <PageSection title="Model reasoning">
-          <div className="rounded-xl border bg-card p-4 sm:p-6">
-            <MarkdownDocument value={model.reasoning} />
-          </div>
-        </PageSection>
-      )}
-      <Assumptions
-        items={model.assumptions.filter(
-          (a) =>
-            a.scenario === scenario ||
-            a.scenario === "BASELINE" ||
-            a.scenario === "POINT",
-        )}
-      />
-      {!!model.conditions.length && (
-        <PageSection
-          title="Review conditions"
-          description="Values at publication and in the current accepted model."
+      {section !== "narrative" && (
+        <ValuationCard
+          title="Accepted valuation"
+          version={pretty(model.status)}
+          currency={model.currency}
+          fairValue={model.fair_value}
+          effective={calendarDate(model.effective)}
+          priceLabel="Current exact-listing price"
+          price={latest?.value ?? null}
+          priceCurrency={model.currency}
+          priceDate={
+            latest ? calendarDate(latest.day) : "Price date unavailable"
+          }
+          comparisonLabel="Accepted reference"
+          comparison={
+            model.reference_date
+              ? calendarDate(model.reference_date)
+              : "Unavailable"
+          }
+          rateLabel="Recorded expected return"
+          rate={model.irr}
+          rateNote={[
+            model.return_basis ?? "Return basis unavailable",
+            model.reference_status && pretty(model.reference_status),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         >
-          <ul className="divide-y rounded-xl border bg-card px-4">
-            {model.conditions.map((c, i) => (
-              <li
-                className="flex flex-wrap justify-between gap-2 py-3 text-sm"
-                key={i}
-              >
-                <span className="min-w-0 wrap-anywhere">
-                  {pretty(c.scenario)}
-                  {c.year ? " · Year " + c.year : ""} · {c.label}
-                </span>
-                <span className="font-medium tabular-nums">
-                  {value(c.original, c.unit)} → {value(c.current, c.unit)} ·{" "}
-                  {pretty(c.status)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </PageSection>
+          {!!cases.length && (
+            <ScenarioPanel
+              cases={cases.map((scenario) => {
+                const row = model.scenarios.find((s) => s.name === scenario);
+                return {
+                  scenario,
+                  value: row?.fair_value ?? null,
+                  probability: row?.probability ?? null,
+                };
+              })}
+              currency={model.currency}
+              close={null}
+              closeDate={null}
+              selected={scenario}
+              onSelect={change}
+            >
+              {selected?.reasoning && (
+                <MarkdownDocument value={selected.reasoning} />
+              )}
+            </ScenarioPanel>
+          )}
+        </ValuationCard>
+      )}
+      {section === "narrative" && (
+        <>
+          {model.reasoning && (
+            <PageSection title="Model reasoning">
+              <div className="rounded-xl border bg-card p-4 sm:p-6">
+                <MarkdownDocument value={model.reasoning} />
+              </div>
+            </PageSection>
+          )}
+          {!model.reasoning &&
+            !data.papers.some((p) => p.method === model.method) && (
+              <Empty>No published narrative for this model.</Empty>
+            )}
+        </>
+      )}
+      {section === "assumptions" && (
+        <>
+          <Assumptions
+            items={model.assumptions.filter(
+              (a) =>
+                a.scenario === scenario ||
+                a.scenario === "BASELINE" ||
+                a.scenario === "POINT",
+            )}
+          />
+          {!!model.conditions.length && (
+            <PageSection
+              title="Review conditions"
+              description="Values at publication and in the current accepted model."
+            >
+              <ul className="divide-y rounded-xl border bg-card px-4">
+                {model.conditions.map((c, i) => (
+                  <li
+                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                    key={i}
+                  >
+                    <span className="min-w-0 wrap-anywhere">
+                      {pretty(c.scenario)}
+                      {c.year ? " · Year " + c.year : ""} · {c.label}
+                    </span>
+                    <span className="font-medium tabular-nums">
+                      {value(c.original, c.unit)} → {value(c.current, c.unit)} ·{" "}
+                      {pretty(c.status)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </PageSection>
+          )}
+        </>
       )}
     </>
   );
 }
 
-export function PublishedValuation({ data }: { data: VisitorCompany }) {
-  const [index, choose] = useState(0);
-  const model = data.models[index];
-  if (!model)
-    return <Empty>No accepted valuation is available for this listing.</Empty>;
-  const related = data.papers.filter((p) => p.method === model.method);
+export function PublishedValuation({
+  publication,
+}: {
+  publication: CompanyPublication;
+}) {
+  const { data, listing } = publication;
+  const [key, choose] = useState("0");
+  const [section, setSection] = useState<ModelSection>("overview");
+  const models = data.models.map((m, i) => ({
+    key: String(i),
+    name: m.method,
+    method: null,
+    methodLabel: "Accepted " + calendarDate(m.as_of),
+    currency: m.currency,
+    listingId: listing?.key ?? null,
+    ticker: listing?.ticker ?? null,
+    venue: listing?.venue ?? null,
+  }));
+  const model = data.models[Number(key)];
+  const related = data.papers.filter((p) => p.method === model?.method);
   return (
-    <>
-      <PageSection
-        title={model.method}
-        description={
-          "Accepted " +
-          calendarDate(model.as_of) +
-          " · " +
-          model.currency +
-          " per share"
-        }
-        actions={
-          data.models.length > 1 && (
-            <select
-              className={selectStyle}
-              value={index}
-              aria-label="Valuation method"
-              onChange={(e) => choose(Number(e.target.value))}
-            >
-              {data.models.map((m, i) => (
-                <option value={i} key={i}>
-                  {m.method} · {calendarDate(m.as_of)}
-                </option>
-              ))}
-            </select>
-          )
-        }
-        contentClassName="space-y-5"
-      >
-        <Scenarios key={index} model={model} data={data} />
-      </PageSection>
-      {!!related.length && <PublishedPapers key={index} papers={related} />}
-    </>
+    <ValuationDesk
+      section={section}
+      descriptors={models}
+      active={models[Number(key)]}
+      available={["overview", "narrative", "assumptions"]}
+      updateDesk={(next, chosen) => {
+        if (chosen !== undefined) choose(chosen);
+        setSection(next);
+      }}
+    >
+      {model ? (
+        <Scenarios key={key} section={section} model={model} data={data} />
+      ) : (
+        <Empty>No accepted valuation is available for this listing.</Empty>
+      )}
+      {section === "narrative" && !!related.length && (
+        <PublishedPapers key={key} papers={related} />
+      )}
+    </ValuationDesk>
   );
 }

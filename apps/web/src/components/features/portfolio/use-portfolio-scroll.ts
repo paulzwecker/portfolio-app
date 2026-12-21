@@ -58,6 +58,10 @@ export function usePortfolioScroll(
     // The target may be below the temporary loading state of a remounted tab.
     if (restoring) observer.observe(root);
     const request = requestAnimationFrame(restore);
+    // A tab click can change the URL before the browser delivers its next scroll event.
+    // Capture the departing position while this section still owns the URL.
+    const tabs = root.querySelector("[data-portfolio-tabs]");
+    tabs?.addEventListener("click", record, true);
     window.addEventListener("scroll", record, { passive: true });
     window.addEventListener("wheel", stopRestoring, { passive: true });
     window.addEventListener("touchstart", stopRestoring, { passive: true });
@@ -65,6 +69,7 @@ export function usePortfolioScroll(
     return () => {
       observer.disconnect();
       cancelAnimationFrame(request);
+      tabs?.removeEventListener("click", record, true);
       window.removeEventListener("scroll", record);
       window.removeEventListener("wheel", stopRestoring);
       window.removeEventListener("touchstart", stopRestoring);

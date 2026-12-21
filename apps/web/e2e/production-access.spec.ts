@@ -386,7 +386,18 @@ test("public company research stays read only across listings, views and direct 
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await active();
   };
+  const priceWindow = panel.getByRole("group", {
+    name: "Closing price window",
+  });
+  await priceWindow.getByRole("button", { name: "1M" }).click();
+  await expect(priceWindow.getByRole("button", { name: "1M" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await open("Financials");
+  await expect(
+    panel.getByRole("button", { name: "Driver review" }),
+  ).toBeDisabled();
   const metric = panel.getByRole("combobox", { name: "Metric", exact: true });
   await expect(metric).toContainText("Operating profit");
   await expect(
@@ -403,13 +414,32 @@ test("public company research stays read only across listings, views and direct 
     panel.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toContainText("Industrial robotics");
   await open("Prices & history");
+  const ranges = panel.getByRole("group", { name: "Historical date range" });
+  await expect(ranges.getByRole("button", { name: "1 year" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await ranges.getByRole("button", { name: "90 days" }).click();
+  await expect(ranges.getByRole("button", { name: "90 days" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(
-    panel.getByLabel("Price history", { exact: true }),
+    panel.getByRole("region", { name: "Market price and model fair value" }),
   ).toBeVisible();
   await open("Valuation");
+  const modelSections = panel.getByRole("navigation", {
+    name: "Model workspace sections",
+  });
+  await expect(
+    modelSections.getByRole("button", { name: "What-if" }),
+  ).toBeDisabled();
+  await modelSections.getByRole("button", { name: "Narrative" }).click();
   await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
+  await modelSections.getByRole("button", { name: "Overview" }).click();
   await panel.getByRole("button", { name: /Bull/i }).click();
   await expect(panel.getByText(/New production lines/)).toBeVisible();
+  await modelSections.getByRole("button", { name: "Assumptions" }).click();
   await expect(
     panel.getByRole("region", { name: "Forecast assumptions" }),
   ).toContainText("15%");
@@ -422,6 +452,11 @@ test("public company research stays read only across listings, views and direct 
   ).toBeVisible();
   await active();
   await open("Filings & evidence");
+  await expect(
+    panel
+      .getByRole("group", { name: "Evidence views" })
+      .getByRole("button", { name: "Documents" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     panel.getByRole("link", { name: "Open source" }),
   ).toHaveAttribute("rel", "noopener noreferrer");
@@ -449,7 +484,15 @@ test("public company research stays read only across listings, views and direct 
   await expect(panel.getByText(/No price history/)).toBeVisible();
   await page.goto("/portfolio/visitor?section=modeling");
   await main.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  const modelNav = panel.getByRole("navigation", {
+    name: "Model workspace sections",
+  });
+  await expect(
+    modelNav.getByRole("button", { name: "What-if" }),
+  ).toBeDisabled();
+  await modelNav.getByRole("button", { name: "Narrative" }).click();
   await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
+  await modelNav.getByRole("button", { name: "Overview" }).click();
   await nav.getByRole("link", { name: "Research" }).click();
   await page.getByLabel("Publication type").selectOption("Investment paper");
   await main.getByRole("link", { name: /Sunrise Manufacturing/ }).click();

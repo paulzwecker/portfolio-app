@@ -63,6 +63,7 @@ export function FinancialStatementsWorkspace({
   listingId,
   reportingCurrency,
   businessMixHref,
+  publication,
   operatingReviewRequested = false,
   statementTableRequested = false,
   observationId,
@@ -71,6 +72,7 @@ export function FinancialStatementsWorkspace({
   listingId?: string;
   reportingCurrency?: string | null;
   businessMixHref?: string;
+  publication?: { metrics: React.ReactNode; filingsHref: string };
   operatingReviewRequested?: boolean;
   statementTableRequested?: boolean;
   observationId?: string;
@@ -84,8 +86,9 @@ export function FinancialStatementsWorkspace({
     : statementTableRequested
       ? "statements"
       : null;
-  const referenceView =
-    reference?.reviewKey === reviewKey
+  const referenceView = publication
+    ? null
+    : reference?.reviewKey === reviewKey
       ? reference.view
       : operatingReviewRequested
         ? "drivers"
@@ -103,32 +106,45 @@ export function FinancialStatementsWorkspace({
       <PageSection title="Financials" contentClassName="space-y-4">
         <div id="research-forecasts" className="scroll-mt-20" />
         <div id="consensus-estimates" className="scroll-mt-20">
-          <CompanyMetricWorkspace
-            companyId={companyId}
-            listingId={listingId}
-            reportingCurrency={reportingCurrency}
-            evidenceState={evidence}
-            context={
-              context.data?.company.id === companyId ? context.data : undefined
-            }
-          />
+          {publication ? (
+            publication.metrics
+          ) : (
+            <CompanyMetricWorkspace
+              companyId={companyId}
+              listingId={listingId}
+              reportingCurrency={reportingCurrency}
+              evidenceState={evidence}
+              context={
+                context.data?.company.id === companyId
+                  ? context.data
+                  : undefined
+              }
+            />
+          )}
         </div>
         <nav
           aria-label="Financial information"
           className="flex flex-wrap gap-2"
         >
-          {referenceViews.map(([id, label]) => (
-            <Button
-              key={id}
-              type="button"
-              variant={referenceView === id ? "secondary" : "outline"}
-              aria-pressed={referenceView === id}
-              onClick={() => setReference({ view: id, reviewKey })}
-              className="min-h-10"
-            >
-              {label}
-            </Button>
-          ))}
+          {referenceViews.map(([id, label]) =>
+            publication && id === "filings" ? (
+              <Button key={id} asChild variant="outline" className="min-h-10">
+                <Link href={publication.filingsHref}>{label}</Link>
+              </Button>
+            ) : (
+              <Button
+                disabled={!!publication}
+                key={id}
+                type="button"
+                variant={referenceView === id ? "secondary" : "outline"}
+                aria-pressed={referenceView === id}
+                onClick={() => setReference({ view: id, reviewKey })}
+                className="min-h-10"
+              >
+                {label}
+              </Button>
+            ),
+          )}
           {businessMixHref && (
             <Button asChild variant="outline" className="min-h-10">
               <Link href={businessMixHref}>Business mix</Link>
