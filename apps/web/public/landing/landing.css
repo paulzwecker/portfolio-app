@@ -115,6 +115,32 @@ figure {
 .header-actions {
   gap: 0.48rem;
 }
+.visitor-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.45rem;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.visitor-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+}
+@media (min-width: 768px) and (max-width: 980px) {
+  .masthead .masthead-inner {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-block: 0.65rem;
+  }
+  .masthead .main-nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    padding-block: 0.4rem;
+  }
+}
 .wordmark {
   width: fit-content;
   font-weight: 720;
@@ -3953,7 +3979,6 @@ main > section {
 }
 
 /* The phone view puts the investor's decision next to the accepted model change. */
-.phone-nav-price,
 .phone-nav-menu,
 .hero-phone-copy,
 .phone-demo-scope,
@@ -3985,7 +4010,7 @@ main > section {
     width: 2.75rem;
     height: 2.75rem;
   }
-  .phone-nav-price,
+  .visitor-link,
   .phone-nav-menu summary {
     display: inline-flex;
     justify-content: center;
@@ -3995,7 +4020,7 @@ main > section {
     font-weight: 600;
     font-size: 0.88rem;
   }
-  .phone-nav-price {
+  .visitor-link {
     color: var(--muted);
   }
   .phone-nav-menu {
@@ -5345,7 +5370,7 @@ main > section {
 }
 
 @media (max-width: 360px) {
-  .phone-nav-price,
+  .visitor-link,
   .phone-nav-menu summary {
     padding-inline: 0.2rem;
   }

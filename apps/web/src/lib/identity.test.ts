@@ -7,6 +7,7 @@ import { GET as health } from "@/app/api/health/route";
 import { checkProductionAccess, identity } from "./identity";
 import { workspaceAccess } from "./server-access";
 import { signInReturn } from "./sign-in-return";
+import { visitorPortfolio } from "./visitor-portfolio";
 
 const auth = vi.hoisted(() => vi.fn());
 vi.mock("@clerk/nextjs/server", () => ({
@@ -198,6 +199,62 @@ describe("Clerk activation", () => {
     expect((await visit("/api/research/portfolios")).status).toBe(401);
     expect((await visit("/api/plants/analyze", "POST")).status).toBe(401);
     expect((await visit("/plants", "POST")).status).toBe(401);
+  });
+
+  it("only opens the exact read-only visitor page, including for members", async () => {
+    for (const userId of [null, "user_member", "user_owner"]) {
+      auth.mockResolvedValue({ ...owner, userId });
+      expect((await visit("/portfolio/visitor")).status).toBe(200);
+      if (userId !== "user_owner") {
+        expect((await visit("/portfolio/visitor/overview")).status).toBe(307);
+        expect((await visit("/portfolio/visitor", "POST")).status).toBe(
+          userId ? 403 : 401,
+        );
+        expect((await visit("/api/research/portfolios")).status).toBe(
+          userId ? 403 : 401,
+        );
+      }
+    }
+  });
+
+  it("loads the same limited projection for the owner and guests without forwarding a session", async () => {
+    auth.mockResolvedValue(owner);
+    const data = {
+      market_date: "2026-12-18",
+      holdings: [{ name: "Example", ticker: "EX", weight_percent: "5.21" }],
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(data));
+    expect(await visitorPortfolio()).toEqual(data);
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toBe("https://api.example.test/v1/visitor/portfolio");
+    expect(options).toMatchObject({
+      method: "GET",
+      headers: { "X-API-Access-Token": "service-token" },
+      redirect: "error",
+      cache: "no-store",
+    });
+    expect([...new Headers(options?.headers).keys()]).toEqual([
+      "x-api-access-token",
+    ]);
+    for (const invalid of [
+      { ...data, id: "private" },
+      { ...data, holdings: [{ ...data.holdings[0], quantity: "1" }] },
+      {
+        ...data,
+        holdings: [{ ...data.holdings[0], weight_percent: "1.234567" }],
+      },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(invalid));
+      expect(await visitorPortfolio()).toBe("unavailable");
+    }
+  });
+
+  it("never fetches a production projection on a preview with no isolated backend", async () => {
+    vi.stubEnv("CLERK_PREVIEW_API_BASE_URL", undefined);
+    expect(await visitorPortfolio()).toBe("private");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await visitorPortfolio()).toBe("private");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("does not grant access on registration or when the owner is unassigned", async () => {

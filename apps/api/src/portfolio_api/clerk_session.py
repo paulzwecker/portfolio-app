@@ -130,7 +130,9 @@ def prepare_owner_binding(settings: Settings, engine: Engine | None) -> None:
 
 def require_bound_portfolio(request: Request) -> None:
     """Protect account-wide reads as well as portfolio URLs, including after startup."""
-    if not getattr(request.state, "clerk_user_id", None):
+    if not getattr(request.state, "clerk_user_id", None) and not getattr(
+        request.state, "visitor_portfolio_id", None
+    ):
         return  # Legacy deployments and separately authenticated, scoped integrations.
     settings: Settings = request.app.state.settings
     if settings.app_env != "production" and settings.database_target_environment != "production":

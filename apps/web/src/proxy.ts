@@ -53,6 +53,7 @@ function route(
     }
     if (
       pathname === "/" ||
+      pathname === "/portfolio/visitor" ||
       (withClerk &&
         (/^\/sign-(?:in|up)(?:\/|$)/.test(pathname) ||
           pathname === "/private")) ||

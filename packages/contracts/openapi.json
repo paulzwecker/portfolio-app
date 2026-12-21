@@ -50845,6 +50845,67 @@
         "title": "ValuationScenarioContextRead",
         "type": "object"
       },
+      "VisitorHolding": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "weight_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Percent"
+          }
+        },
+        "required": [
+          "name",
+          "ticker",
+          "weight_percent"
+        ],
+        "title": "VisitorHolding",
+        "type": "object"
+      },
+      "VisitorPortfolio": {
+        "additionalProperties": false,
+        "properties": {
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorHolding"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "market_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Date"
+          }
+        },
+        "required": [
+          "market_date",
+          "holdings"
+        ],
+        "title": "VisitorPortfolio",
+        "type": "object"
+      },
       "WatchlistRankInputSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -64661,6 +64722,24 @@
         "tags": [
           "Portfolio research"
         ]
+      }
+    },
+    "/v1/visitor/portfolio": {
+      "get": {
+        "operationId": "visitor_portfolio_v1_visitor_portfolio_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorPortfolio"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Portfolio"
       }
     }
   }
