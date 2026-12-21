@@ -1,6 +1,7 @@
 """Clerk session verification for the private, single-owner workspace."""
 
 import hmac
+import logging
 import re
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -19,6 +20,7 @@ from portfolio_api.settings import Settings
 # Clerk session-token category used by the pinned @clerk/backend SDK. Exclude
 # template, machine and OAuth tokens even if they contain user-shaped claims.
 SESSION_CATEGORY = "cl_B7d4PD111AAA"
+logger = logging.getLogger(__name__)
 
 
 def _origin(value: str, *, local: bool = False) -> bool:
@@ -56,8 +58,9 @@ def is_proposal_agent(request: Request, settings: Settings) -> bool:
     )
 
 
-def _session_config(settings: Settings) -> tuple[str, str, str, tuple[str, ...]]:
-    issuer = settings.clerk_issuer
+def _session_config(settings: Settings) -> tuple[tuple[str, ...], str, str, tuple[str, ...]]:
+    issuers = tuple(item.strip() for item in (settings.clerk_issuer or "").split(","))
+    issuer = issuers[0]
     key = settings.clerk_jwt_key
     owner = settings.clerk_owner_user_id
     origins = tuple(item.strip() for item in (settings.clerk_allowed_origins or "").split(","))
@@ -67,6 +70,18 @@ def _session_config(settings: Settings) -> tuple[str, str, str, tuple[str, ...]]
     if (
         not issuer
         or not _origin(issuer)
+        or len(issuers) > 2
+        # A second issuer must be the explicitly configured same-site Clerk proxy.
+        # Derive neither URL from Host, a forwarded header or an incoming token.
+        or (
+            len(issuers) == 2
+            and not any(
+                origin.startswith("https://")
+                and issuer == "https://clerk." + origin.removeprefix("https://")
+                and issuers[1] == origin + "/__clerk"
+                for origin in origins
+            )
+        )
         or (production and (urlsplit(issuer).hostname or "").rstrip(".").endswith(".accounts.dev"))
         or (production and not settings.clerk_owner_portfolio_id)
         or not key
@@ -79,7 +94,7 @@ def _session_config(settings: Settings) -> tuple[str, str, str, tuple[str, ...]]
         )
     ):
         raise HTTPException(503, "Workspace authentication is not configured.")
-    return issuer, key.replace("\\n", "\n"), owner, origins
+    return issuers, key.replace("\\n", "\n"), owner, origins
 
 
 def _check_portfolio(engine: Engine | None, expected: UUID | None) -> None:
@@ -133,7 +148,7 @@ def require_bound_portfolio(request: Request) -> None:
 
 def require_owner(request: Request, settings: Settings) -> str:
     """Verify against the configured instance's public PEM, never a URL from a token."""
-    issuer, key, owner, origins = _session_config(settings)
+    issuers, key, owner, origins = _session_config(settings)
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     if (
@@ -147,23 +162,28 @@ def require_owner(request: Request, settings: Settings) -> str:
             token,
             key,
             algorithms=["RS256"],
-            issuer=issuer,
+            issuer=issuers,
             options={"require": ["iss", "sub", "sid", "azp", "iat", "nbf", "exp"]},
         )
     except jwt.InvalidKeyError:
         raise HTTPException(503, "Workspace authentication is not configured.") from None
-    except (jwt.InvalidTokenError, ValueError, TypeError):
+    except (jwt.InvalidTokenError, ValueError, TypeError) as error:
+        # Log only the failure category. Never log the token, claims or exception message.
+        logger.warning("Clerk session rejected (%s)", type(error).__name__)
         raise HTTPException(401, "Invalid session.") from None
     claims = verified["payload"]
     if (
         verified["header"].get("cat") != SESSION_CATEGORY
-        or verified["header"].get("typ") != "JWT"
+        # Clerk's verifier accepts an omitted typ. The signed session category
+        # remains mandatory and any explicit type must match.
+        or verified["header"].get("typ", "JWT") != "JWT"
         or not isinstance(claims["sid"], str)
         or not claims["sid"].startswith("sess_")
         or claims["azp"] not in origins
         or "act" in claims
         or claims.get("sts", "active") != "active"
     ):
+        logger.warning("Clerk session rejected (session category or claims)")
         raise HTTPException(401, "Invalid session.")
     if claims["sub"] != owner:
         raise HTTPException(403, "This workspace is private.")

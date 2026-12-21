@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**[Gemeinsame Anmeldung](docs/clerk.md)** · Registrierung und Eigentümerzugang sind in der Vorschau ohne Live-Daten bestätigt. [PR #160](https://github.com/paulzwecker/portfolio-app/pull/160) bereitet die Verknüpfung eines verifizierten Produktionskontos mit dem bestehenden Depot vor. Anmeldung per Google und E-Mail auf der bestehenden Vercel-Adresse vorbereiten. Live-Konfiguration und Freischaltung sind noch offen. Getrennte Datenbereiche und öffentliche Leseansichten folgen später.
+**[Gemeinsame Anmeldung](docs/clerk.md)** · Nach #160 gelangen Anmeldung und Kontoverknüpfung. Die Depot-API wies die Abfragen mit 401 ab. Der bisherige Passwortschutz ist wieder aktiv. Die Korrektur für den bestätigten Clerk-Proxy und die Anzeige von Zugriffsfehlern ist lokal getestet. Vor einer erneuten Freischaltung stehen die Prüfung des Produktionszugriffs und die Bestätigung der Bestände durch den Eigentümer aus.
 
 **App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leave. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 

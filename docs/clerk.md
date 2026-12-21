@@ -35,10 +35,28 @@ Use the ignored root `.env` and `npm run dev:web` for local work. Clerk mode bin
 | `CLERK_OWNER_USER_ID`               | Vercel and FastAPI | Exact `user_…` ID from the verified account in this instance                                |
 | `CLERK_OWNER_PORTFOLIO_ID`          | FastAPI Production | UUID of the single existing portfolio, verified on the primary database                     |
 | `CLERK_ALLOWED_ORIGINS`             | Vercel and FastAPI | Comma-separated exact browser origins without paths or trailing slashes. Use HTTPS remotely |
-| `CLERK_ISSUER`                      | FastAPI            | Exact HTTPS issuer of this instance, without a trailing slash                               |
+| `CLERK_ISSUER`                      | FastAPI            | Exact HTTPS issuer, optionally followed by the verified same-site proxy issuer              |
 | `CLERK_JWT_KEY`                     | FastAPI            | Clerk public PEM for session verification. Escaped newlines are supported                   |
 
 Preview defaults to Vercel's deployment and branch URLs when explicit origins are absent. Production requires explicit origins and live keys. Keep development and production owner IDs separate. Preserve the existing proxy and reviewer credentials. Never put a secret in a public variable, commit, test log or chat.
+
+## Clerk behind the Vercel proxy
+
+Use the instance's direct Frontend API issuer from the live publishable key. For
+a verified proxy, compare the public discovery document at
+`/__clerk/.well-known/openid-configuration` with that exact app's origin and check
+the signing key against the same instance. When both forms are in use, configure
+`CLERK_ISSUER=https://clerk.app.example.com,https://app.example.com/__clerk` and
+`CLERK_ALLOWED_ORIGINS=https://app.example.com` on the API. Only that explicit pair
+is supported. A single issuer keeps its original exact match. The signature,
+session category, authorized party, owner, service credential and database binding
+are still required. An absent optional JWT type is supported as in the pinned SDK.
+
+A healthy service and successful web sign-in do not prove access to holdings.
+Require a real owner to open `/portfolio/overview` and verify successful reads of
+both the portfolio list and its overview. Check the browser displays the existing
+holdings. If either call fails, look for the rejection category in server logs.
+Never copy the session token or request headers. Use the recovery order below.
 
 ## Bind the existing portfolio in production
 
