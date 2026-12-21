@@ -201,7 +201,7 @@ def _scenario_evaluations(
                 row.value is None or row.scenario_probability is None for row in complete_rows
             ):
                 reason = "A scenario value or probability is unavailable."
-            elif any(row.error.status != "AVAILABLE" for row in complete_rows):
+            elif any(row.status != "SCENARIO_COMPARABLE" for row in complete_rows):
                 statuses = sorted({row.status for row in complete_rows})
                 reason = (
                     "Scenario outcome cannot be scored: "
@@ -232,7 +232,7 @@ def _scenario_evaluations(
                     reason = str(error)
         if (
             all(row is not None for row in ordered_rows)
-            and first.fiscal_year is None
+            and first.period_end is None
             and score_status == "NOT_EVALUATED"
         ):
             # Model year 1, 2, ... is not an annual fiscal-period identity.

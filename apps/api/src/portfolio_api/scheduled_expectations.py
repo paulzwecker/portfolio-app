@@ -25,6 +25,7 @@ from portfolio_api.earnings_expectations import (
 )
 from portfolio_api.earnings_measurements import fiscal_period, label_key, measurement_unit
 from portfolio_api.earnings_result_discovery import Subject, discover_results, held_subjects
+from portfolio_api.review_year import year_mappings
 from portfolio_api.settings import Settings
 
 
@@ -160,6 +161,9 @@ def capture_upcoming(db: Session, subject: Subject, now: datetime) -> Counter[st
         upcoming = [event for event in events.values() if now.date() < event.release]
         if not upcoming:
             counts["calendar_needed"] += 1
+            continue
+        mapping = year_mappings(db, {revision}, now).get(revision)
+        anchor = mapping.confirmed if mapping else None
         for event in upcoming:
             if known_result(
                 db, subject.company_id, model.id, model.valuation_listing_id, event.period_end, now
@@ -198,7 +202,13 @@ def capture_upcoming(db: Session, subject: Subject, now: datetime) -> Counter[st
                 reporting_period_end=event.period_end,
                 expected_release_date=event.release,
                 release_source_url=event.calendar_url,
-                year_one_anchor=event.year_one_anchor,
+                year_one_anchor=FiscalAnchor(
+                    period_end=anchor.period_end,
+                    source_url=anchor.source_url,
+                    locator=anchor.locator,
+                )
+                if anchor
+                else (None if mapping and mapping.conflict else event.year_one_anchor),
                 evidence_ids=ids,
                 gaps=gaps,
                 context_actual_ids=context_ids,

@@ -16,8 +16,11 @@ forecast store:
 - **Financial models** read accepted native model revision projections and the
   revision's methodology, scenario, probability, author/actor and provenance.
   Bear/Base/Bull projections are displayed as conditional scenarios and are not
-  scored as point forecasts. Current model revisions store ordinal projection years
-  without a fiscal-year anchor, so they cannot yet be joined to reported periods.
+  scored as point forecasts. A sourced, revision-specific fiscal end can identify
+  Y1. Its knowledge time is the later of the model and the link. Historical
+  queries only see links available by their cutoff. Later years stay relative.
+  Only explicitly comparable annual revenue can enter the scenario evaluation.
+  The model stores revenue in billions. Comparison uses currency units.
   UFCF, owner cash flow and net-income-per-share are also kept distinct from exact
   reported metrics; no method bridge is invented here.
 - **Analyst consensus** reads provider-specific estimate observations with the

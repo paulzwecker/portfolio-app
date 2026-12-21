@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any, cast
@@ -33,6 +33,7 @@ from portfolio_api.domain.models import (
     ResidualIncomeScenarioAssumptions,
     now,
 )
+from portfolio_api.review_year import YearOne, year_mappings
 
 MIN_AGGREGATE_SAMPLE_COUNT = 5
 METRIC_ORDER = (
@@ -80,6 +81,7 @@ class ForecastCandidate:
     forecast_known_at: datetime | None
     status: str
     status_reason: str | None
+    comparable_revenue: bool = False
 
 
 def _utc(value: datetime) -> datetime:
@@ -97,6 +99,21 @@ def _candidate_status(candidate: ForecastCandidate) -> tuple[str, str | None]:
     if candidate.status != "AVAILABLE":
         return candidate.status, candidate.status_reason
     if candidate.source_type == ForecastAccuracySourceType.FINANCIAL_MODEL:
+        if candidate.period_end is not None and candidate.metric == ForecastAccuracyMetric.REVENUE:
+            if not candidate.comparable_revenue:
+                return (
+                    "MODEL_BASIS_NOT_COMPARABLE",
+                    "Confirm the model uses consolidated reported revenue.",
+                )
+            if (
+                candidate.forecast_known_at is None
+                or candidate.forecast_known_at.date() > candidate.period_end
+            ):
+                return (
+                    "LATE_YEAR_LINK",
+                    "The model and its fiscal mapping must be known by fiscal year-end.",
+                )
+            return "AVAILABLE", None
         if candidate.forecast_basis in {
             "UNLEVERED_FREE_CASH_FLOW",
             "OWNER_CASH_FLOW",
@@ -109,8 +126,7 @@ def _candidate_status(candidate: ForecastCandidate) -> tuple[str, str | None]:
             )
         return (
             "SCENARIO_NOT_EVALUATED",
-            "Scenario-conditional model projections are not scored as point forecasts; "
-            "the method also lacks a fiscal-year anchor.",
+            "Conditional model scenarios are evaluated separately from point forecasts.",
         )
     if candidate.scenario not in (None, "POINT"):
         return (
@@ -344,8 +360,8 @@ def _consensus_candidates(
 
 def _model_candidate(
     *,
-    model: FinancialModel,
-    revision: FinancialModelRevision,
+    model: FinancialModel | s.FinancialModelRead,
+    revision: FinancialModelRevision | s.FinancialModelRevisionRead,
     metric: ForecastAccuracyMetric,
     value: Decimal | None,
     scenario: str,
@@ -354,15 +370,22 @@ def _model_candidate(
     basis: str,
 ) -> ForecastCandidate:
     known_at = _latest_known_time(revision.effective_at, revision.recorded_at)
+    method = (
+        revision.model_type if isinstance(revision, FinancialModelRevision) else model.model_type
+    )
+    # Native model flows use billions. Normalize every year consistently, even before
+    # a fiscal link exists. Per-share values already use model currency.
+    if value is not None and metric != ForecastAccuracyMetric.EPS:
+        value *= Decimal(1_000_000_000)
     return ForecastCandidate(
         source_type=ForecastAccuracySourceType.FINANCIAL_MODEL,
         source_name=model.model_name,
         source_reference=revision.source,
         author_id=revision.proposal_author_id or revision.actor,
         stream_key=None,
-        methodology=revision.model_type,
+        methodology=method,
         methodology_version=revision.methodology_version,
-        model_type=FinancialModelType(revision.model_type),
+        model_type=FinancialModelType(method),
         scenario=scenario,
         scenario_probability=probability,
         forecast_id=None,
@@ -389,6 +412,24 @@ def _model_candidate(
         forecast_known_at=known_at,
         status="AVAILABLE",
         status_reason=None,
+    )
+
+
+def dated_projection(candidate: ForecastCandidate, link: YearOne) -> ForecastCandidate:
+    """A later link must never turn an earlier undated projection into a timed forecast."""
+    return replace(
+        candidate,
+        period_type="ANNUAL",
+        fiscal_year=link.fiscal_year,
+        fiscal_period="FY",
+        period_end=link.period_end,
+        forecast_period_label=f"FY{link.fiscal_year}"
+        if link.fiscal_year
+        else f"FY ending {link.period_end}",
+        forecast_known_at=max(link.recorded_at, candidate.forecast_known_at)
+        if candidate.forecast_known_at
+        else None,
+        comparable_revenue=link.comparable_revenue,
     )
 
 
@@ -519,6 +560,12 @@ def _model_candidates(
                             basis="NET_INCOME_PER_SHARE",
                         )
                     )
+    mappings = year_mappings(session, {revision.id for _, revision in revisions}, cutoff)
+    for i, candidate in enumerate(result):
+        if candidate.forecast_year == 1 and candidate.revision_id is not None:
+            mapping = mappings.get(candidate.revision_id)
+            if mapping and mapping.confirmed:
+                result[i] = dated_projection(candidate, mapping.confirmed)
     return result
 
 
@@ -849,18 +896,35 @@ def _row_read(
         actual = _actual_read_empty(
             "FISCAL_PERIOD_MAPPING_UNAVAILABLE"
             if candidate.source_type == ForecastAccuracySourceType.FINANCIAL_MODEL
+            and candidate.period_end is None
             else "NOT_EVALUATED",
             reason or "Forecast is not eligible for an accuracy comparison.",
         )
-    if candidate.source_type == ForecastAccuracySourceType.FINANCIAL_MODEL and status in {
-        "FISCAL_PERIOD_MAPPING_UNAVAILABLE",
-        "MODEL_BASIS_NOT_COMPARABLE",
-        "SCENARIO_NOT_EVALUATED",
-    }:
+    if (
+        candidate.source_type == ForecastAccuracySourceType.FINANCIAL_MODEL
+        and candidate.period_end is None
+        and status
+        in {
+            "FISCAL_PERIOD_MAPPING_UNAVAILABLE",
+            "MODEL_BASIS_NOT_COMPARABLE",
+            "SCENARIO_NOT_EVALUATED",
+        }
+    ):
         actual = _actual_read_empty(
             "FISCAL_PERIOD_MAPPING_UNAVAILABLE",
             "The model projection has no explicit fiscal-period anchor.",
         )
+    if (
+        candidate.source_type == ForecastAccuracySourceType.FINANCIAL_MODEL
+        and status == "AVAILABLE"
+    ):
+        if not actual.published_at:
+            status, reason = (
+                "PUBLICATION_ORDER_UNCERTAIN",
+                "The report has no verified publication date.",
+            )
+        else:
+            status, reason = "SCENARIO_COMPARABLE", "Evaluate the three scenarios together."
     horizon_days, horizon_bucket = _horizon(candidate.forecast_known_at, candidate.period_end)
     error = _error_read(candidate, actual, status, reason)
     return s.ForecastAccuracyObservationRead(
@@ -903,6 +967,60 @@ def _row_read(
         actual=actual,
         error=error,
     )
+
+
+class YearOneRevenue(s.Contract):
+    expected: s.FixedDecimal
+    currency: str
+    actual: s.FixedDecimal | None = None
+    actual_minus_expected: s.FixedDecimal | None = None
+    published_at: datetime | None = None
+    source: str | None = None
+    reason: str | None = None
+
+
+def year_one_revenue(
+    model: s.FinancialModelRead,
+    link: YearOne,
+    facts: s.CompanyReportedFundamentalsRead,
+    now: datetime,
+) -> YearOneRevenue | None:
+    """Same eligibility checks for the investor, the agent and the historical comparison."""
+    revision = model.current_revision
+    base = next((c for c in revision.scenarios if c.scenario == "BASE"), None)
+    if not base:
+        return None
+    value = next(
+        (
+            p.revenue
+            for p in revision.projections
+            if p.scenario_id == base.id and p.forecast_year == 1
+        ),
+        None,
+    )
+    if value is None:
+        return None
+    candidate = _model_candidate(
+        model=model,
+        revision=revision,
+        metric=ForecastAccuracyMetric.REVENUE,
+        value=value,
+        scenario=base.scenario,
+        probability=base.probability,
+        forecast_year=1,
+        basis="REVENUE",
+    )
+    read = _row_read(dated_projection(candidate, link), facts, outcome_known_at=now)
+    assert read.value is not None
+    result = YearOneRevenue(expected=read.value, currency=model.model_currency)
+    if read.status == "SCENARIO_COMPARABLE" and read.actual.value is not None:
+        result.actual = read.actual.value
+        result.actual_minus_expected = result.actual - result.expected
+        result.source = read.actual.source_reference
+        result.published_at = read.actual.published_at
+    else:
+        result.reason = read.status_reason
+    return result
 
 
 def _summaries(

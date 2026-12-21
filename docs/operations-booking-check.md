@@ -115,7 +115,7 @@ flowchart TD
 - **Ask agent** lässt alle Zellen unverändert. **Challenge seasonality** stellt die Frage nach Verschiebungen zwischen Quartalen. Der Agent kann auf Anfrage die Kennzahl und das Szenario im Chart wechseln. Er erhält die aktuelle Ansicht, die Modellbegründungen, die verfügbaren Jahresquoten, den gespeicherten Auszug, die Beurteilung, gegebenenfalls den historischen Vergleich, die aktuelle Tabelle, die Auswahl und höchstens zwölf vorherige Schritte derselben Modellrevision. Er hat keinen externen Datenabruf. Bei fehlenden Vergleichsquartalen soll er die Lücke benennen.
 - **Adjust selected** erlaubt dem Agenten Änderungen an bis zu 15 ausgewählten Zellen. Die API prüft das wörtliche Zitat gegen den Auszug und validiert die vollständige DCF-Eingabe. Manuelle Eingaben erfolgen in Prozent. **Save** berechnet den Entwurf auf derselben Kursbasis wie das akzeptierte Modell. Ohne vergleichbaren Kurs bleibt die Rendite offen.
 - **History** zeigt die gespeicherten Stände und ihre damaligen Bewertungen. **Cell history** filtert auf markierte oder veränderte Zellen. **Undo** und **Redo** wechseln jeweils um eine manuelle oder vom Agenten vorgenommene Änderung. Fragen bleiben im Gespräch. Jeder Schritt erzeugt eine neue Version. Nach einer neuen Änderung sind frühere Stände über **History** erreichbar. Nach einem Modellwechsel bleiben alte Stände lesbar. Die Bearbeitung beginnt erneut mit den akzeptierten Werten.
-- **Review** übernimmt die letzte Begründung zur Prüfung. Gegenargument, Widerlegungskriterium und nächster Prüfschritt sind editierbar. **Create proposal** verknüpft den festgeschriebenen Stand mit der Research-Revision und öffnet den Weg in den bestehenden Freigabeprozess. **Record unchanged** dokumentiert die Beibehaltung im Verlauf. Chatnachrichten erteilen keine Freigabe.
+- **Review changes** übernimmt die letzte Begründung zur Prüfung. Gegenargument, Widerlegungskriterium und nächster Prüfschritt sind editierbar. **Create proposal** verknüpft den festgeschriebenen Stand mit der Research-Revision und öffnet den Weg in den bestehenden Freigabeprozess. **Confirm review** führt bei unveränderten Annahmen zur Kurzbestätigung. Chatnachrichten erteilen keine Freigabe.
 
 ### Investment Case
 
@@ -185,9 +185,9 @@ flowchart TD
 
 ### Beibehaltung nachvollziehen
 
-**Discuss assumptions → Review assumptions** öffnet die Entscheidung zum aktuellen Entwurf. Ohne geänderte Zellen speichert **Record unchanged** Begründung, Gegenargument, Widerlegungskriterium und nächsten Prüfanlass. **← Reports** führt zur Meldung zurück. Der Research-Befund bleibt erhalten. Der Bereich **Investor decision** zeigt die gespeicherte Beibehaltung mit Modellrevision, Gesprächsversion, Zeitpunkt, Begründung und **Next check**. Ein ereignisbezogener Anlass braucht kein erfundenes Datum.
+**Discuss assumptions → Confirm review** öffnet bei unveränderten Annahmen die Kurzbestätigung. Begründung und **Next check** prüfen, bei Bedarf ergänzen und mit **Confirm & save** abschließen. **Edit full assessment** öffnet den ausführlichen Editor. Zurück bei der Meldung zeigt **Investor decision** die Modellrevision, Gesprächsversion, den Zeitpunkt, die Begründung und den Prüfanlass. Der ursprüngliche Research-Befund bleibt erhalten.
 
-Die Inbox liest den letzten Gesprächseintrag zum selben Portfolio und derselben Beurteilung. Die Bestätigung gilt für die aktive Revision. Nach einem weiteren Gesprächsschritt, einer anderen Modellrevision oder einem gesperrten historischen Vergleich bleibt die Beibehaltung im Verlauf nachlesbar. Die Inbox stellt sie dann nicht mehr als aktuellen Abschluss dar.
+Rückfragen und die Zuordnung des Geschäftsjahrs lassen den Abschluss bestehen. Ein neuer Änderungsentwurf, eine andere Modellrevision oder ein gesperrter historischer Vergleich beendet seine Gültigkeit. Er bleibt im Verlauf nachlesbar.
 
 ### Prüfprotokoll vom 12. Dezember 2026
 
@@ -200,6 +200,16 @@ Die Inbox liest den letzten Gesprächseintrag zum selben Portfolio und derselben
 **Abnahme am 20.12.2026.** Die reguläre Rückfrage und die begründete Beibehaltung der Booking-Revision 2 vom 13. Dezember sind belegt. Der Investor hat 2.8 nach Nutzung der Editoren für den Übergang in Phase 3 abgenommen. Der Nachweis auf zwei Bildschirmgrößen stammt aus der lokalen Wiederholung. Für diese Abnahme wurde keine weitere Anlageentscheidung gespeichert.
 
 ## 3.1 · Internationale Referenzfälle
+
+### Abschluss und Prognosejahr
+
+1. Bei Adyen den geprüften Bericht öffnen. Ohne Änderung die Kurzbestätigung prüfen. Für einen Änderungsvorschlag bleiben Gegenargument, Widerlegungskriterium und bei aktiver Strategie der Bezug zur Strategie erforderlich.
+2. Unter **Year 1 → Link fiscal year** das Geschäftsjahr der Modellrevision mit Jahresende und Fundstelle belegen. Ein Vorschlag aus dem Ausblick muss geprüft werden. Der Quartalsbericht allein legt Y1 nicht fest. Die Umsatzdefinition nur bei nachgewiesener Übereinstimmung bestätigen.
+3. Nach erneutem Öffnen die Zuordnung im Tabellenkopf und im Verlauf kontrollieren. Die frühere Bestätigung bleibt auch bei späterer Zuordnung sichtbar. Für den [Soll-Ist-Vergleich](earnings-expectations.md#confirm-a-review-and-identify-y1) zählen die zeitlich zulässigen Jahreswerte derselben Umsatzdefinition und Währung. Y2 und spätere Jahre bleiben relativ.
+
+Der [Integrationstest](../apps/api/tests/test_review_year.py) verwendet ein abweichendes Geschäftsjahr und synthetische Ergebnisse. Eine Freigabe am echten Modell bleibt eine Entscheidung des Investors.
+
+### Quellen und Abnahme
 
 **Quellenabgleich am 20.12.2026.** Für beide Amsterdamer Listings ist eine veröffentlichte Q3-Beurteilung zur aktuellen Modellrevision vorhanden. Beide empfehlen, die Annahme beizubehalten. Eine Empfehlung und eine gespeicherte Anlegerentscheidung haben in der Inbox getrennte Kennzeichnungen.
 

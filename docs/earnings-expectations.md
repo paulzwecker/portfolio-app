@@ -11,6 +11,14 @@ Open **Portfolio → Models**, choose the holding and open **Reviews** in its va
 
 PostgreSQL records capture time. A new receipt requires a current accepted revision and must precede the release day in UTC. An already known release or actual for the event also closes the capture window. Exact replay returns the original receipt. A source discrepancy remains visible for investigation.
 
+## Confirm a review and identify Y1
+
+Open **Discuss assumptions** for a published assessment. With no changed assumptions, choose **Confirm review**. Read the suggested reason and next check, edit either if needed and select **Confirm & save**. If there is no suitable reason, enter one. **Edit full assessment** opens the editor for additional detail. The decision retains the accepted revision and strategy version. A model change still requires a proposal, a full argument and a separate decision.
+
+**Year 1 → Link fiscal year** records which full year the accepted model forecasts. Check the issuer's year label, annual period end, HTTPS source and location in that source. The quarter under discussion can end on a different date. Guidance may prefill a suggestion. Only a confirmed link or an existing sourced receipt establishes the annual end. An existing receipt can be completed with its fiscal label. A conflict prevents comparison. The year stays tied to that revision across reviews.
+
+Only check the revenue box if the projection uses the same definition as reported consolidated revenue. You can reopen Year 1 and verify this later. The confirmation time determines eligibility. The panel compares the accepted Base projection with an eligible annual result and displays the difference and source. A link or verification made after year end can document the period but cannot earn a historical score. Earlier receipts and model values stay intact. See [forecast accuracy](forecast-accuracy.md) for coverage.
+
 ## After the release
 
 Open the issuer document in **Reviews**, then compare the published result with the dated expectation. A result may appear ahead of its numerical evidence. The comparison checks the event, listing, fiscal period, source publication, currency or share unit, and accounting basis. A like-for-like source comparison can be useful even when it cannot be mapped to a model assumption.
