@@ -11,6 +11,7 @@ from portfolio_api.domain import schemas as s
 from portfolio_api.domain.services import DomainError
 from portfolio_api.earnings_inbox import Review, earnings_inbox
 from portfolio_api.review_workspace import ReviewNote, ReviewTurn
+from portfolio_api.review_year import YearOne
 
 
 class AssumptionReview(s.Contract):
@@ -30,6 +31,7 @@ class AssumptionQueue(s.Contract):
 
 
 class ReviewStep(s.Contract):
+    year_one: YearOne | None = None
     mandate_version: int | None = None
     strategy_reason: str | None = None
     version: int
@@ -104,7 +106,7 @@ def review_queue(db: Session, portfolio_id: UUID) -> AssumptionQueue:
     ):
         progress[turn.assessment_id] = turn
         # A question alone neither changes the draft nor reopens a decision.
-        if turn.record["action"] != "ask" or turn.assessment_id not in latest:
+        if turn.record["action"] not in {"ask", "link_year"} or turn.assessment_id not in latest:
             latest[turn.assessment_id] = (turn, status)
     for key, raw, recorded, replacement in db.execute(
         select(
@@ -212,6 +214,7 @@ def review_history(db: Session, portfolio_id: UUID) -> ReviewHistory:
                 action=saved.action,
                 message=saved.message,
                 note=saved.note,
+                year_one=saved.year_one,
                 quote=saved.quote,
                 previous=saved.previous,
                 changes=saved.changes,

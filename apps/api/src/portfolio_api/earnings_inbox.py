@@ -152,14 +152,18 @@ def add_impact(row: Review, proposal: AgentModelRevisionProposal) -> None:
 
 
 def _include_retentions(session: Session, inbox: Inbox) -> None:
-    """Only show a decision while it is the latest turn on the active model."""
+    """A subsequent question or calendar link does not revoke the decision."""
     ids = {row.assessment_id for row in inbox.rows if row.assessment_id}
     if not ids:
         return
     turn = ModelReviewTurn
     latest = (
         select(turn.assessment_id, func.max(turn.version))
-        .where(turn.portfolio_id == inbox.portfolio_id, turn.assessment_id.in_(ids))
+        .where(
+            turn.portfolio_id == inbox.portfolio_id,
+            turn.assessment_id.in_(ids),
+            turn.record["action"].as_string().not_in(("ask", "link_year")),
+        )
         .group_by(turn.assessment_id)
     )
     decisions = {

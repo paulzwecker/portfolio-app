@@ -22,6 +22,7 @@ from portfolio_api.earnings_release_review import ModelImpact, compare_inputs
 from portfolio_api.model_narrative import REVIEW_RECEIPT_PREFIX
 from portfolio_api.model_revision_proposals import _inputs_read, submit_model_revision_proposal
 from portfolio_api.review_context import ReviewContext, current_brief, review_context
+from portfolio_api.review_year import ForecastYearLink, YearOne, year_mappings
 from portfolio_api.settings import Settings
 
 DRIVERS = (
@@ -35,14 +36,24 @@ DRIVERS = (
 )
 Cell = Annotated[str, Field(max_length=45)]
 Action = Literal[
-    "ask", "suggest", "edit", "restore", "undo", "redo", "undo_agent", "reset", "propose", "retain"
+    "ask",
+    "suggest",
+    "edit",
+    "restore",
+    "undo",
+    "redo",
+    "undo_agent",
+    "reset",
+    "propose",
+    "retain",
+    "link_year",
 ]
 
 
 class ReviewNote(s.Contract):
     reasoning: str = Field(min_length=5, max_length=1200)
-    counterargument: str = Field(min_length=3, max_length=600)
-    falsifier: str = Field(min_length=3, max_length=600)
+    counterargument: str = Field(max_length=600)
+    falsifier: str = Field(max_length=600)
     next_check: str = Field(min_length=3, max_length=600)
 
 
@@ -60,6 +71,8 @@ class ReviewView(s.Contract):
 
 
 class ReviewAnswer(ReviewNote):
+    counterargument: str = Field(min_length=3, max_length=600)
+    falsifier: str = Field(min_length=3, max_length=600)
     _receipt: AgentReceipt | None = PrivateAttr(default=None)
     view: ReviewView | None = None
     quote: str = Field(min_length=8, max_length=1500)
@@ -67,6 +80,8 @@ class ReviewAnswer(ReviewNote):
 
 
 class ReviewCommand(s.Contract):
+    year_one: ForecastYearLink | None = None
+    year_one_recorded_at: datetime | None = None
     profile: Profile | None = None
     mandate_version: int | None = Field(default=None, ge=1, strict=True)
     strategy_reason: str | None = Field(default=None, min_length=1, max_length=500)
@@ -84,6 +99,7 @@ class ReviewCommand(s.Contract):
 
 
 class ReviewTurn(s.Contract):
+    year_one: YearOne | None = None
     agent: AgentReceipt | None = None
     mandate_version: int | None = None
     strategy_reason: str | None = None
@@ -172,6 +188,9 @@ def discuss(
         "Separate the reviewed brief, revision notes, scenario assumptions and draft. Treat "
         "workbook commentary as dated interpretation, never verified results. When the brief "
         "is missing, acknowledge the gap. Import metadata is not an investment thesis. "
+        "Use year_one.confirmed in model_context for the accepted revision's first forecast "
+        "year. Name its fiscal end separately from the release under review. If absent or "
+        "conflicting, state that Y1 is unlinked. Never infer it from dates or a suggestion. "
         "Use issuer-specific KPI definitions and fiscal periods. Period evidence is dated "
         "context, not a frozen pre-release forecast. Separate as-of and retrieval dates. "
         "Do not compute surprises from it or promote quarterly operating metrics to an "
@@ -401,8 +420,23 @@ def workspace(
     if cmd:
         if cmd.mandate_version != mandate_version:
             raise DomainError("Investment strategy changed. Reload the review.", 409)
-        if bool(cmd.strategy_reason) != bool(mandate and cmd.note):
+        if (cmd.action == "propose" and mandate and not cmd.strategy_reason) or (
+            cmd.strategy_reason and not (mandate and cmd.note)
+        ):
             raise DomainError("Explain how the investment strategy applies to the decision.", 422)
+        if (
+            cmd.action == "propose"
+            and cmd.note
+            and (len(cmd.note.counterargument) < 3 or len(cmd.note.falsifier) < 3)
+        ):
+            raise DomainError("Include the counterargument and what would change your mind.", 422)
+        if (cmd.action == "link_year") != (cmd.year_one is not None):
+            raise DomainError("Confirm the fiscal year separately.", 422)
+        seen = context.year_one.confirmed if context.year_one else None
+        if "year_one_recorded_at" in cmd.model_fields_set and cmd.year_one_recorded_at != (
+            seen.recorded_at if seen else None
+        ):
+            raise DomainError("The forecast year changed. Reload the review.", 409)
         brief_id = context.brief.id if context.brief else None
         if "brief_id" in cmd.model_fields_set and cmd.brief_id != brief_id:
             raise DomainError("Investment case changed. Reload the review.", 409)
@@ -428,7 +462,7 @@ def workspace(
                 mandate,
             )
         draft = revise(cmd, accepted, active, answer)
-        if draft == old and not answer and not cmd.note:
+        if draft == old and not answer and not cmd.note and not cmd.year_one:
             raise DomainError("No changes to save.", 422)
         # Serialize only the short write phase, after any external call.
         db.scalar(
@@ -444,7 +478,7 @@ def workspace(
         latest = db.scalar(
             scope.with_only_columns(table.version).order_by(table.version.desc()).limit(1)
         )
-        if answer:
+        if answer or cmd.note or cmd.year_one:
             # Evidence may have been corrected during the agent request.
             fresh = earnings_inbox(
                 db, portfolio, include_model_decisions=False, assessment_only=True
@@ -458,12 +492,28 @@ def workspace(
             raise DomainError("Investment case changed. Reload the review.", 409)
         if locked != revision or (latest or 0) != version:
             raise DomainError("Another review was saved. Reload.", 409)
+        current_year = year_mappings(db, {revision}, datetime.now(UTC)).get(revision)
+        confirmed = current_year.confirmed if current_year else None
+        if context.year_one and (
+            confirmed != context.year_one.confirmed
+            or bool(current_year and current_year.conflict) != context.year_one.conflict
+        ):
+            raise DomainError("The forecast year changed. Reload the review.", 409)
+        if cmd.year_one and (
+            (current_year and current_year.conflict)
+            or (confirmed and not confirmed.can_complete(cmd.year_one))
+        ):
+            raise DomainError("The revision already has a fiscal year or conflicting sources.", 409)
     proposed = apply(inputs, draft)
     impact = compare_inputs(db, model, proposed)
     if cmd:
         current = accepted | old
         changes = {k: v for k, v in (accepted | draft).items() if v != current[k]}
+        recorded_at = datetime.now(UTC)
         turn = ReviewTurn(
+            year_one=YearOne(**cmd.year_one.model_dump(), recorded_at=recorded_at)
+            if cmd.year_one
+            else (context.year_one.confirmed if context.year_one else None),
             agent=answer._receipt if answer else None,
             mandate_version=mandate_version,
             strategy_reason=cmd.strategy_reason,
@@ -471,7 +521,7 @@ def workspace(
             view=answer.view if answer else None,
             revision_id=revision,
             revision_number=model.current_revision.revision_number,
-            created_at=datetime.now(UTC),
+            created_at=recorded_at,
             action=cmd.action,
             message=cmd.message,
             focus=cmd.focus,
@@ -488,6 +538,12 @@ def workspace(
         if cmd.note:
             if bool(draft) != (cmd.action == "propose") or cmd.price_id != impact.price_id:
                 raise DomainError("Refresh the valuation and decision.", 409)
+            if cmd.action == "retain":
+                previous = next(
+                    (h for h in reversed(active) if h.action not in {"ask", "link_year"}), None
+                )
+                if previous and previous.action == "retain":
+                    raise DomainError("This review is already confirmed.", 409)
             if cmd.action == "propose":
                 # A superseded or rejected scenario may be submitted again as a new version.
                 prior = next(
@@ -517,6 +573,8 @@ def workspace(
             )
         )
         db.flush()
+        if cmd.year_one:
+            context = review_context(db, model, assessment)
         history.append(turn)
         active.append(turn)
     states, cursor = checkpoints(active)
