@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const movie = "/lf-detail/gt-vii.mp4";
-const reverseMovie = "/lf-detail/gt-vii-back.mp4";
+const movie = "/lf-detail/911-v3.mp4";
+const reverseMovie = "/lf-detail/911-v3-back.mp4";
 const fps = 24;
 const tour = (page: Page) => page.locator('div[aria-hidden="true"] > video');
 
@@ -253,20 +253,22 @@ test("keyboard and arrow links advance by one scene without taking space from bu
   await parked(page, 86);
 });
 
-test("the tour supports small range requests when seeking to a frame", async ({
-  request,
-}) => {
-  const response = await request.get(movie, {
-    headers: { Range: "bytes=0-63" },
+for (const clip of [movie, reverseMovie]) {
+  test(`${clip} supports small range requests when seeking`, async ({
+    request,
+  }) => {
+    const response = await request.get(clip, {
+      headers: { Range: "bytes=0-63" },
+    });
+    expect(response.status()).toBe(206);
+    expect(response.headers()["content-type"]).toContain("video/mp4");
+    expect(response.headers()["content-range"]).toMatch(/^bytes 0-63\/\d+$/);
+    const bytes = await response.body();
+    expect(bytes.byteLength).toBe(64);
+    expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+    expect(bytes.toString("ascii")).toContain("moov");
   });
-  expect(response.status()).toBe(206);
-  expect(response.headers()["content-type"]).toContain("video/mp4");
-  expect(response.headers()["content-range"]).toMatch(/^bytes 0-63\/\d+$/);
-  const bytes = await response.body();
-  expect(bytes.byteLength).toBe(64);
-  expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
-  expect(bytes.toString("ascii")).toContain("moov");
-});
+}
 
 test("a fresh visit plays the arrival and holds the last decoded frame", async ({
   page,
@@ -302,6 +304,24 @@ test("a wheel gesture during the arrival continues through the first service", a
   await expect(
     page.getByRole("heading", { name: "Lackpolitur" }),
   ).toBeVisible();
+});
+
+test("a direct link survives a lost seek before the first frame", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const media = HTMLMediaElement.prototype;
+    const time = Object.getOwnPropertyDescriptor(media, "currentTime")!;
+    Object.defineProperty(media, "currentTime", {
+      ...time,
+      set(this: HTMLMediaElement, seconds: number) {
+        if (this.readyState >= 2) time.set!.call(this, seconds);
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail#innenraum");
+  await parked(page, 254);
 });
 
 test("a direct link skips the arrival and one reverse gesture closes the door", async ({

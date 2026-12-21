@@ -6,8 +6,8 @@ import { accessError, legacyAccessRejection } from "@/lib/server-access";
 // Only these static files accompany the public landing page. Workspace and
 // API requests continue through the existing access gate.
 const landingAssets = new Set([
-  "/lf-detail/gt-vii.mp4",
-  "/lf-detail/gt-vii-back.mp4",
+  "/lf-detail/911-v3.mp4",
+  "/lf-detail/911-v3-back.mp4",
   "/landing/index.html",
   "/landing/landing.css",
   "/landing/landing.js",
