@@ -814,3 +814,46 @@
     display: none;
   }
 }
+@media (max-width: 1260px) {
+  .sb-header nav button {
+    padding-inline: 10px;
+  }
+  .sb-header .sb-identity {
+    min-width: 0;
+  }
+}
+@media (min-width: 721px) and (max-width: 1060px) {
+  .sb-header nav button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .sb-header nav button svg {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 910px) {
+  .sb-header .sb-logo,
+  .sb-header .sb-file span {
+    display: none;
+  }
+  .sb-header nav button {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .sb-header nav {
+    gap: 0;
+  }
+  .sb-header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 720px) {
+  .sb-header nav button {
+    flex-direction: column;
+    gap: 2px;
+    height: 43px;
+    padding: 0 2px;
+    font-size: clamp(10px, 2.7vw, 12px);
+  }
+}

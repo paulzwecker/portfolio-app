@@ -9,6 +9,8 @@ export type Kind =
   | "rack"
   | "buffer"
   | "lab"
+  | "inbound"
+  | "outbound"
   | "kanban"
   | "room";
 export type Part = { name: string; hours: number };
@@ -20,6 +22,53 @@ export type Port = {
 };
 export type Point = { x: number; y: number };
 export type Box = Point & { width: number; height: number };
+export type Changeover = {
+  from: string;
+  to: string;
+  people: number;
+  setup: number;
+  cleaning: number;
+};
+export type SamplePlan = {
+  labId?: string;
+  people: number;
+  sampling: number;
+  transport: number;
+  notification: number;
+  recipients: string;
+  feedbackChannel?: "analog" | "digital";
+  channel: "analog" | "digital";
+  scheduling: number;
+  measurement: number;
+  feedback: number;
+};
+export type Material = {
+  id: string;
+  name: string;
+  container: string;
+  quantity: number;
+  unit: string;
+  storage: string;
+  hazards: string[];
+  thaw: number;
+  warm: number;
+  outtime?: number;
+};
+export type Place = {
+  materialId?: string;
+  machineId?: string;
+  material: string;
+  occupied: number;
+  incoming: number;
+  reorderAt?: number;
+};
+export type Recipe = {
+  productId: string;
+  stepId: string;
+  name: string;
+  inputs: Step["inputs"];
+  phases: Step["phases"];
+};
 export type Asset = Box & {
   id: string;
   name: string;
@@ -27,6 +76,9 @@ export type Asset = Box & {
   crew: number;
   capacity: number;
   parts: Part[];
+  place?: Place;
+  changeovers?: Changeover[];
+  recipes?: Recipe[];
   ports: Port[];
 };
 export type Step = {
@@ -34,12 +86,30 @@ export type Step = {
   name: string;
   kind: MachineKind;
   machines: string[];
-  inputs: { name: string; amount: number; unit: string }[];
+  inputs: { materialId?: string; name: string; amount: number; unit: string }[];
   phases: { name: string; minutes: number }[];
   rework: string[];
   position?: Point;
+  sample?: SamplePlan;
 };
+export type Endpoint = { assetId: string } | { role: string };
+export type Flow = {
+  id: string;
+  name: string;
+  from: Endpoint;
+  to: Endpoint;
+  minutes?: number;
+  people?: number;
+} & (
+  | {
+      kind: "material";
+      materialId?: string;
+      method: "direct" | "jit" | "kanban";
+    }
+  | { kind: "information"; channel: "analog" | "digital" }
+);
 export type Product = {
+  flows?: Flow[];
   id: string;
   name: string;
   steps: Step[];
@@ -57,6 +127,7 @@ export type Site = {
   width: number;
   height: number;
   assets: Asset[];
+  materials?: Material[];
   products: Product[];
   people: Person[];
 };
@@ -75,6 +146,8 @@ export const names: Record<Kind, string> = {
   rack: "Regal",
   buffer: "Puffer",
   lab: "Labor",
+  inbound: "Anlieferplatz",
+  outbound: "Abholplatz",
   kanban: "Kanban",
 };
 export const units: Record<Kind, string> = {
@@ -92,6 +165,8 @@ export const units: Record<Kind, string> = {
   rack: "Plätze",
   buffer: "Plätze",
   lab: "Prüfplätze",
+  inbound: "Plätze",
+  outbound: "Plätze",
   kanban: "Plätze",
 };
 export const machineKinds: MachineKind[] = [
@@ -113,11 +188,28 @@ export function uid(): string {
 export function withoutAsset(site: Site, id: string): Site {
   return {
     ...site,
-    assets: site.assets.filter((a) => a.id !== id),
+    assets: site.assets
+      .filter((a) => a.id !== id)
+      .map((a) =>
+        a.place?.machineId === id
+          ? { ...a, place: { ...a.place, machineId: undefined } }
+          : a,
+      ),
     products: site.products.map((p) => ({
       ...p,
+      ...(p.flows
+        ? {
+            flows: p.flows.filter(
+              (f) =>
+                ![f.from, f.to].some((e) => "assetId" in e && e.assetId === id),
+            ),
+          }
+        : {}),
       steps: p.steps.map((s) => ({
         ...s,
+        ...(s.sample?.labId === id
+          ? { sample: { ...s.sample, labId: undefined } }
+          : {}),
         machines: s.machines.filter((m) => m !== id),
         rework: s.rework.filter((m) => m !== id),
       })),
@@ -131,4 +223,18 @@ export function withoutAsset(site: Site, id: string): Site {
       skills: p.skills.filter((m) => m !== id),
     })),
   };
+}
+
+// A recipe override has no meaning once the corresponding machine approval is removed.
+export function setProducts(site: Site, products: Product[]): Site {
+  const assets = site.assets.map((a) => {
+    if (!a.recipes?.length) return a;
+    const recipes = a.recipes.filter((r) =>
+      products
+        .find((p) => p.id === r.productId)
+        ?.steps.some((s) => s.id === r.stepId && s.machines.includes(a.id)),
+    );
+    return recipes.length === a.recipes.length ? a : { ...a, recipes };
+  });
+  return { ...site, products, assets };
 }

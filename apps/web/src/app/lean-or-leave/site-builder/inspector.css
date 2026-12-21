@@ -284,3 +284,52 @@
 .sbi-pane :is(input, select, summary, button) {
   scroll-margin-top: 85px;
 }
+.sbi-balance {
+  display: grid;
+  gap: 6px;
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 12px;
+  color: var(--teal);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sbi-balance strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.sbi-balance > div {
+  display: flex;
+  background: white;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 8px;
+  margin-block: 3px;
+}
+.sbi-balance i {
+  background: var(--teal);
+}
+.sbi-balance i + i {
+  background: #6ac7b4;
+}
+.sbi-balance[data-short="true"] {
+  background: #fff1e4;
+  color: #933715;
+}
+.sbi-balance[data-short="true"] i + i {
+  background: var(--orange);
+}
+.sbi-pane button.sbi-place-link {
+  background: var(--soft);
+  padding: 10px 12px;
+  justify-content: space-between;
+  text-align: left;
+}
+.sbi-place-link small {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+}

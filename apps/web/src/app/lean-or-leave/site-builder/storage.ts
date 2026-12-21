@@ -1,3 +1,9 @@
+import { validFlow } from "./flows";
+import { validMaterials } from "./materials";
+import { validPlace } from "./places";
+import { validChangeovers } from "./changeovers";
+import { validRecipes } from "./recipes";
+import { validSamplePlan } from "./sample-plan";
 import {
   isMachine,
   machineKinds,
@@ -52,6 +58,11 @@ function checkAsset(a: Asset, site: Site) {
     "Grundriss",
   );
   const machine = isMachine(a);
+  check(validPlace(a, site), "Materialplatz");
+  check(
+    a.changeovers === undefined || (machine && validChangeovers(a.changeovers)),
+    "Wechselmatrix",
+  );
   check(
     Number.isInteger(a.crew) && inRange(a.crew, machine ? 1 : 0, 30),
     "Besetzung",
@@ -81,9 +92,17 @@ function checkAsset(a: Asset, site: Site) {
   );
 }
 
-function checkProduct(product: Product, assets: Map<string, Asset>) {
+function checkProduct(
+  product: Product,
+  assets: Map<string, Asset>,
+  site: Site,
+) {
   const steps = index(product.steps, "Arbeitsgänge");
   for (const s of steps.values()) {
+    check(
+      s.sample === undefined || validSamplePlan(s.sample, site),
+      "Probenablauf",
+    );
     check(
       machineKinds.includes(s.kind) &&
         refs(s.machines, (id) => assets.get(id)?.kind === s.kind),
@@ -167,7 +186,20 @@ function validate(site: Site) {
   const assets = index(site.assets, "Bausteine");
   for (const asset of assets.values()) checkAsset(asset, site);
   for (const product of index(site.products, "Produkte").values())
-    checkProduct(product, assets);
+    checkProduct(product, assets, site);
+  for (const a of assets.values())
+    check(
+      a.recipes === undefined ||
+        (isMachine(a) && validRecipes(a.recipes, a, site)),
+      "Anlagenrezept",
+    );
+  check(validMaterials(site), "Materialstamm");
+  for (const p of site.products)
+    if (p.flows !== undefined) {
+      const flows = index(p.flows, "Wertstrom");
+      for (const flow of flows.values())
+        check(validFlow(flow, site), "Material- oder Informationsfluss");
+    }
   for (const person of index(site.people, "Personal").values()) {
     check(["Früh", "Spät", "Nacht"].includes(person.shift), "Schicht");
     check(

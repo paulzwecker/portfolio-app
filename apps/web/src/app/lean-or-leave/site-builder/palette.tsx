@@ -11,8 +11,9 @@ import { icons } from "./symbols";
 
 const groups: [string, Kind[]][] = [
   ["Fertigung", machineKinds],
+  ["Materialplätze", ["inbound", "outbound", "kanban"]],
   ["Gebäude & Wege", ["hall", "wall", "road", "lab"]],
-  ["Lagerung", ["freezer", "cold", "room", "rack", "buffer", "kanban"]],
+  ["Lagerung", ["freezer", "cold", "room", "rack", "buffer"]],
 ];
 
 export function Palette({
@@ -34,7 +35,9 @@ export function Palette({
   const [search, filter] = useState("");
   const match = (s: string) =>
     s.toLowerCase().includes(search.trim().toLowerCase());
-  const list = site.assets.filter((a) => match(a.name + " " + names[a.kind]));
+  const list = site.assets.filter((a) =>
+    match(a.name + " " + names[a.kind] + " " + (a.place?.material ?? "")),
+  );
   return (
     <aside className="sb-palette">
       <div className="sb-tabs">
@@ -87,7 +90,10 @@ export function Palette({
                   <Icon size={17} />
                   <span>
                     {a.name}
-                    <small>{names[a.kind]}</small>
+                    <small>
+                      {names[a.kind]}
+                      {a.place?.material && " · " + a.place.material}
+                    </small>
                   </span>
                   <ArrowUpRight size={14} />
                 </button>

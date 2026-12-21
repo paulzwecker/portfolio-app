@@ -1,0 +1,110 @@
+import { uid, type Material, type Site, type Step } from "./model";
+
+export function blankMaterial(): Material {
+  return {
+    id: uid(),
+    name: "",
+    container: "",
+    quantity: 1,
+    unit: "kg",
+    storage: "",
+    hazards: [],
+    thaw: 0,
+    warm: 0,
+  };
+}
+
+export function materialUses(site: Site, id: string): string[] {
+  const uses: string[] = [];
+  const contains = (s: Pick<Step, "inputs">) =>
+    s.inputs.some((item) => item.materialId === id);
+  for (const p of site.products) {
+    for (const f of p.flows ?? [])
+      if (f.kind === "material" && f.materialId === id)
+        uses.push(p.name + " · Wertstrom · " + f.name);
+    for (const s of p.steps)
+      if (contains(s)) uses.push(p.name + " · " + s.name);
+  }
+  for (const a of site.assets) {
+    if (a.place?.materialId === id) uses.push(a.name + " · Materialplatz");
+    for (const r of a.recipes ?? [])
+      if (contains(r)) uses.push(a.name + " · " + r.name);
+  }
+  return uses;
+}
+
+export function removeMaterial(site: Site, id: string): Site {
+  if (materialUses(site, id).length) return site;
+  return { ...site, materials: site.materials?.filter((m) => m.id !== id) };
+}
+
+// Keep readable names in JSON for compatibility with free-text v1 items.
+// Unit changes describe the container, never rescale the recipe.
+export function saveMaterial(site: Site, m: Material): Site {
+  const catalog = site.materials ?? [];
+  const previous = catalog.find((old) => old.id === m.id);
+  if (!previous) return { ...site, materials: [...catalog, m] };
+  const materials = catalog.map((old) => (old.id === m.id ? m : old));
+  if (previous.name === m.name) return { ...site, materials };
+  const rename = <T extends Pick<Step, "inputs">>(step: T): T => ({
+    ...step,
+    inputs: step.inputs.map((i) =>
+      i.materialId === m.id ? { ...i, name: m.name } : i,
+    ),
+  });
+  return {
+    ...site,
+    materials,
+    products: site.products.map((p) => ({ ...p, steps: p.steps.map(rename) })),
+    assets: site.assets.map((a) => ({
+      ...a,
+      ...(a.place?.materialId === m.id
+        ? { place: { ...a.place, material: m.name } }
+        : {}),
+      ...(a.recipes ? { recipes: a.recipes.map(rename) } : {}),
+    })),
+  };
+}
+
+const label = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+const size = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1_000_000;
+export function validMaterials(site: Site): boolean {
+  const rows = site.materials === undefined ? [] : site.materials;
+  if (!Array.isArray(rows)) return false;
+  const catalog = new Map<string, string>();
+  const names = new Set<string>();
+  for (const m of rows) {
+    if (
+      !label(m?.id) ||
+      !label(m.name) ||
+      catalog.has(m.id) ||
+      names.has(m.name.trim().toLowerCase()) ||
+      !label(m.container) ||
+      !label(m.unit) ||
+      !size(m.quantity) ||
+      !m.quantity ||
+      typeof m.storage !== "string" ||
+      !Array.isArray(m.hazards) ||
+      !m.hazards.every(label) ||
+      new Set(m.hazards).size !== m.hazards.length ||
+      !size(m.thaw) ||
+      !size(m.warm) ||
+      (m.outtime !== undefined && (!size(m.outtime) || !m.outtime))
+    )
+      return false;
+    catalog.set(m.id, m.name);
+    names.add(m.name.trim().toLowerCase());
+  }
+  const matches = (id: string | undefined, name: string) =>
+    id === undefined || catalog.get(id) === name;
+  const validInputs = (s: Pick<Step, "inputs">) =>
+    s.inputs.every((i) => matches(i.materialId, i.name));
+  return (
+    site.products.every((p) => p.steps.every(validInputs)) &&
+    site.assets.every(
+      (a) =>
+        (!a.place || matches(a.place.materialId, a.place.material)) &&
+        (!a.recipes || a.recipes.every(validInputs)),
+    )
+  );
+}

@@ -1,0 +1,75 @@
+.sbs-flow {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sbs-row,
+.sbs-value,
+.sbs-fork b,
+.sbs-join {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sbs-row {
+  justify-content: space-between;
+}
+.sbs-result {
+  background: var(--soft);
+  color: var(--teal);
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.sbs-result strong {
+  font-size: 18px;
+}
+.sbs-row > input {
+  flex: 1;
+}
+.sbs-flow p,
+.sbs-value {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbs-value {
+  min-width: 0;
+  white-space: nowrap;
+  width: 98px;
+  flex-shrink: 1;
+}
+.sbs-flow .sbs-value input {
+  flex: 1;
+  padding-inline: 5px;
+}
+.sbs-fork {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sbs-fork > div {
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  border-top: 2px solid var(--teal);
+  background: color-mix(in srgb, var(--soft), white 50%);
+  font-size: 12px;
+}
+.sbs-fork > div + div {
+  border-top: 2px dashed var(--orange);
+  background: color-mix(in srgb, var(--sand), white 40%);
+}
+.sbs-fork b {
+  color: var(--teal);
+}
+.sbs-fork > div + div b {
+  color: #983b26;
+}
+.sbs-fork .sbs-value {
+  width: 100%;
+}
+.sbs-join {
+  padding-block: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}

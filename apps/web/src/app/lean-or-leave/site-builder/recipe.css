@@ -1,0 +1,17 @@
+/* Reuse the process inputs inside the narrower machine inspector. */
+.sbp-process.sbr-fields {
+  display: block;
+  overflow: visible;
+}
+.sbr-fields .sbp-row {
+  grid-template-columns: minmax(0, 1fr) 60px 48px 36px;
+  gap: 4px;
+}
+.sbr-fields .sbp-phase {
+  grid-template-columns: minmax(0, 1fr) 56px repeat(3, 36px);
+}
+.sbr-fields .sbp-row .sbp-ic {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+}

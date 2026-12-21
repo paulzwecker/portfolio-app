@@ -1,5 +1,9 @@
+import { defaultPlace, isPlace } from "./places";
+import { exampleSample } from "./sample-plan";
 import {
   type Asset,
+  type Material,
+  type Flow,
   type Site,
   type Kind,
   type Product,
@@ -31,7 +35,9 @@ const templates: Record<Kind, Template> = {
   room: [17, 13, 8, 0, "RT"],
   rack: [7, 11, 8, 0, "R"],
   buffer: [7, 11, 6, 0, "P"],
-  kanban: [5, 5, 4, 0, "KB"],
+  inbound: [12, 7, 4, 0, "AN"],
+  outbound: [12, 7, 4, 0, "AB"],
+  kanban: [10, 7, 4, 0, "KB"],
   lab: [14, 13, 3, 0, "Labor"],
 };
 export function createAsset(kind: Kind, assets: Asset[], id = uid()): Asset {
@@ -52,6 +58,7 @@ export function createAsset(kind: Kind, assets: Asset[], id = uid()): Asset {
     parts: [],
     ports: [],
   };
+  if (isPlace(kind)) asset.place = defaultPlace(kind);
   if (isMachine(asset)) {
     asset.parts = [
       {
@@ -224,11 +231,37 @@ export function exampleSite(): Site {
   inner("wall2", "wall", 114, 1, 0.7, 23, "Trennwand 2");
   inner("M1", "mixer", 6, 12).capacity = 250;
   inner("M2", "mixer", 21, 12).capacity = 350;
-  inner("M3", "mixer", 36, 11, 11, 12);
+  inner("M3", "mixer", 36, 11, 11, 12).changeovers = [
+    { from: "H1", to: "H2", people: 2, setup: 20, cleaning: 40 },
+    { from: "H2", to: "H1", people: 2, setup: 25, cleaning: 50 },
+    { from: "H1", to: "H2", people: 3, setup: 15, cleaning: 30 },
+    { from: "H1", to: "H1", people: 2, setup: 5, cleaning: 10 },
+  ];
+  inner("AN1", "inbound", 19, 2).place = {
+    machineId: "M3",
+    material: "Basisharz A",
+    materialId: "base",
+    occupied: 1,
+    incoming: 3,
+  };
+  inner("AB1", "outbound", 35, 2).place = {
+    machineId: "M3",
+    material: "Harz H1",
+    materialId: "h1",
+    occupied: 0,
+    incoming: 5,
+  };
   inner("TK", "freezer", 56, 10, 19, 14, "Freezer");
   inner("RT", "room", 80, 10, 16, 14, "Auftauen");
   inner("K", "cold", 101, 10, 9, 14, "4 °C");
-  inner("KB", "kanban", 119, 10, 12, 14, "Kanban");
+  inner("KB", "kanban", 119, 10, 12, 14, "Kanban").place = {
+    machineId: "T1",
+    material: "Fasern A",
+    materialId: "fiber",
+    occupied: 1,
+    incoming: 3,
+    reorderAt: 1,
+  };
   for (const [index, y] of [38, 63].entries()) {
     const number = index + 1;
     inner("F" + number, "film", 6, y);
@@ -265,13 +298,139 @@ export function exampleSite(): Site {
       }
     }
   }
+  function material(
+    id: string,
+    name: string,
+    container: string,
+    quantity: number,
+    unit: string,
+    storage: string,
+    resinBearing = false,
+  ): Material {
+    return {
+      id,
+      name,
+      container,
+      quantity,
+      unit,
+      storage,
+      hazards: [],
+      thaw: resinBearing ? 18 : 0,
+      warm: 0,
+      ...(resinBearing ? { outtime: 100 } : {}),
+    };
+  }
+  const materials = [
+    material("base", "Basisharz A", "Fass", 150, "kg", "Rohstofflager"),
+    material("h1", "Harz H1", "Fass", 100, "kg", "Freezer", true),
+    material("h2", "Harz H2", "Fass", 100, "kg", "Freezer", true),
+    material("fiber", "Fasern A", "Spule", 5, "kg", "Faserlager"),
+    material("paper", "Trägerpapier", "Rolle", 1000, "m", "Papierlager"),
+    material("base-b", "Basisharz B", "Fass", 150, "kg", "Rohstofflager"),
+    material("add-a", "Zuschlag A", "Sack", 20, "kg", "Rohstofflager"),
+    material("add-b", "Zuschlag B", "Sack", 20, "kg", "Rohstofflager"),
+    material("add-c", "Zusatz C", "Eimer", 15, "kg", "Rohstofflager"),
+    material("fiber-b", "Fasern B", "Spule", 5, "kg", "Faserlager"),
+    material("core", "Wickelkern", "Palette", 20, "Stk", "Regal"),
+    material("narrow-core", "Schmalkern", "Karton", 155, "Stk", "Regal"),
+    material(
+      "upper",
+      "Oberfilm",
+      "Rolle",
+      1000,
+      "m",
+      "Direkt oder Freezer",
+      true,
+    ),
+    material(
+      "lower",
+      "Unterfilm",
+      "Rolle",
+      1000,
+      "m",
+      "Direkt oder Freezer",
+      true,
+    ),
+    material(
+      "roll",
+      "Mutterrolle",
+      "Rolle",
+      500,
+      "m",
+      "Direkt oder Freezer",
+      true,
+    ),
+    material("slit", "Slit Tapes", "Rolle", 500, "m", "Freezer", true),
+  ];
+  const products = [product(false), product(true)];
+  const move = (
+    id: string,
+    from: string,
+    to: string,
+    materialId: string,
+    name: string,
+    method: "direct" | "jit" | "kanban" = "direct",
+  ): Flow => ({
+    id,
+    kind: "material",
+    from: { assetId: from },
+    to: { assetId: to },
+    name,
+    materialId,
+    method,
+  });
+  products[0].flows = [
+    move("supply", "AN1", "M3", "base", "Dosieren"),
+    move("unload", "M3", "AB1", "h1", "Abfüllen"),
+    {
+      ...move("freeze", "AB1", "TK", "h1", "Einlagern"),
+      minutes: 60,
+      people: 1,
+    },
+    move("thaw", "TK", "RT", "h1", "Zum Auftauen"),
+    move("order", "RT", "F1", "h1", "Harz bereitstellen", "jit"),
+    move("paper", "res", "F1", "paper", "Papier bereitstellen"),
+    move("top", "F1", "T1", "upper", "Oberfilm zuführen"),
+    move("bottom", "F1", "T1", "lower", "Unterfilm zuführen"),
+    move("fibers", "KB", "T1", "fiber", "Fasern nachfüllen", "kanban"),
+    move("slit", "T1", "S1", "roll", "Zum Schneiden"),
+    move("store", "S1", "ship", "slit", "Fertigware einlagern"),
+    {
+      id: "call",
+      kind: "information",
+      from: { assetId: "F1" },
+      to: { role: "Logistik" },
+      name: "Harz anfordern",
+      channel: "analog",
+      minutes: 5,
+      people: 1,
+    },
+    {
+      id: "request",
+      kind: "information",
+      from: { assetId: "M3" },
+      to: { role: "Logistik" },
+      name: "Abholung anmelden",
+      channel: "analog",
+      minutes: 5,
+      people: 1,
+    },
+  ];
+  products[0].steps[0].sample = exampleSample("lab");
+  for (const p of products)
+    for (const s of p.steps)
+      for (const item of s.inputs) {
+        const material = materials.find((m) => m.name === item.name);
+        if (material) item.materialId = material.id;
+      }
   return {
     name: "Werk 07",
     width: 800,
     height: 500,
     assets,
     people,
-    products: [product(false), product(true)],
+    materials,
+    products,
   };
 }
 export function emptySite(): Site {
