@@ -5,6 +5,8 @@ import styles from "./studio.module.css";
 const film = "/lf-detail/911-v3.mp4";
 const reverseFilm = "/lf-detail/911-v3-back.mp4";
 const fps = 24;
+// Keep rounded media clocks (up to 100 ms) inside the five-frame hold.
+const cueTolerance = 1.5;
 
 // Zero-based cues in the encoded film. Each stop sits in the middle of
 // five identical frames so a late pause stays on the same image.
@@ -85,7 +87,6 @@ export function useTour() {
     let entering = false;
     let reversing = false;
     let posterTimeout = 0;
-    let slowStart = false;
     let goal = 0;
     let animation = 0;
     let timeout = 0;
@@ -100,15 +101,17 @@ export function useTour() {
       reverse.pause();
     }
 
+    function showFilm() {
+      window.clearTimeout(posterTimeout);
+      track.dataset.film = "true";
+    }
+
     function reveal() {
       // A seek may briefly lower readyState. Leave the last painted frame
       // visible, including when a transition ends or changes direction.
-      if (cinematic && !video.seeking && video.readyState >= 2) {
+      if (track.dataset.film && !video.seeking && video.readyState >= 2) {
         if (!reversing) delete layer.dataset.reverse;
-        if (track.dataset.film !== "true") {
-          window.clearTimeout(posterTimeout);
-          track.dataset.film = "true";
-        }
+        if (track.dataset.film === "loading") showFilm();
       }
     }
 
@@ -163,6 +166,7 @@ export function useTour() {
       // If play is denied or the reverse clip stalls, continue with individual
       // seeks on the primary film, starting at the last frame we displayed.
       let manual = false;
+      let restoredCue = false;
       let frame = from;
       let progressAt = performance.now();
       function fallback() {
@@ -177,6 +181,25 @@ export function useTour() {
       }
 
       function tick(now: number) {
+        const ready = !video.seeking && video.readyState >= 2;
+        const offset = video.currentTime * fps - from;
+        // WebKit can restart at zero despite a settled seek. Correct it
+        // before changing the caption or revealing a late film.
+        if (!backwards && !manual && offset < -cueTolerance) {
+          if (video.readyState >= 1 && !video.seeking) {
+            seek(video, from);
+            restoredCue = true;
+          }
+          animation = requestAnimationFrame(tick);
+          return;
+        }
+        // After a slow load keep the photo until the shot actually moves.
+        if (
+          !track.dataset.film &&
+          ready &&
+          (backwards ? manual && offset < -cueTolerance : offset > cueTolerance)
+        )
+          showFilm();
         if (manual) {
           const distance = (Math.max(0, now - progressAt) * rate * fps) / 1000;
           if (distance >= Math.abs(end - frame)) return finish();
@@ -192,6 +215,7 @@ export function useTour() {
             if (!reversing) {
               reversing = true;
               layer.dataset.reverse = "true";
+              showFilm();
               reverse.playbackRate = rate;
               seek(video, end);
             }
@@ -208,8 +232,16 @@ export function useTour() {
         animation = requestAnimationFrame(tick);
       }
       animation = requestAnimationFrame(tick);
-      // A slow connection or missing playback event must not trap the user.
-      timeout = window.setTimeout(finish, seconds * 1000 + 2250);
+      // Allow one extra shot duration for a lost seek. Never wait indefinitely
+      // for a stalled decoder, even if it resets its clock repeatedly.
+      timeout = window.setTimeout(
+        () => {
+          if (restoredCue && !manual && !video.paused)
+            timeout = window.setTimeout(finish, seconds * 1000);
+          else finish();
+        },
+        seconds * 1000 + 2250,
+      );
       if (backwards) {
         if (reverse.error) return fallback();
         if (!reverse.hasAttribute("src")) reverse.src = reverseFilm;
@@ -261,7 +293,6 @@ export function useTour() {
         !compact.matches &&
         !reduced.matches &&
         !connection?.saveData &&
-        !slowStart &&
         !video.error &&
         stops.length === exit &&
         !!video.canPlayType("video/mp4");
@@ -274,12 +305,12 @@ export function useTour() {
       if (cinematic) {
         track.dataset.film = "loading";
         video.src = film;
-        // Once the photos are visible, a late network response must not
-        // change the car while the visitor is reading. Explicit playback
-        // in the dialog stays available even on a slow connection.
+        // Keep loading behind the current photo. A late decode alone
+        // must never start the arrival or replace the photo while reading.
         posterTimeout = window.setTimeout(() => {
-          slowStart = true;
-          configure();
+          delete track.dataset.film;
+          delete layer.dataset.reverse;
+          park(nearest());
         }, 2800);
       } else {
         delete track.dataset.film;
@@ -294,9 +325,23 @@ export function useTour() {
       if (!compact.matches) park(nearest());
     }
 
+    function canAnimate() {
+      // Photo navigation stays native while loading. Resume from whichever
+      // stop the visitor reached, and consume momentum during the shot.
+      return (
+        cinematic &&
+        (!!track.dataset.film ||
+          !!animation ||
+          (!video.seeking &&
+            video.readyState >= 2 &&
+            Math.abs(video.currentTime * fps - shots[goal].frame) <=
+              cueTolerance))
+      );
+    }
+
     function accepts(direction: number) {
       if (
-        !track.dataset.film ||
+        !canAnimate() ||
         (window.visualViewport?.scale ?? 1) > 1.01 ||
         dialog.open ||
         document.querySelector("#menue:not([hidden])")
@@ -400,7 +445,7 @@ export function useTour() {
 
     function click(event: MouseEvent) {
       if (
-        !track.dataset.film ||
+        !canAnimate() ||
         event.defaultPrevented ||
         event.button ||
         event.ctrlKey ||

@@ -7,7 +7,11 @@ const tour = (page: Page) => page.locator('div[aria-hidden="true"] > video');
 
 // The decoded image must remain on screen after the motion ends. A heading
 // alone can change halfway through a shot, while the car is still moving.
-async function parked(page: Page, frame: number) {
+async function parked(
+  page: Page,
+  frame: number,
+  surface: "video" | "photo" = "video",
+) {
   const clip = tour(page);
   await expect
     .poll(() =>
@@ -25,7 +29,10 @@ async function parked(page: Page, frame: number) {
     .toBe(frame);
   if (frame === 341) return; // After the drive-away the process section takes over.
   await expect(clip).toBeInViewport();
-  await expect(clip.locator("..")).toHaveCSS("opacity", "1");
+  await expect(clip.locator("..")).toHaveCSS(
+    "opacity",
+    surface === "photo" ? "0" : "1",
+  );
 }
 
 async function gesture(page: Page, mobile: boolean, direction: 1 | -1) {
@@ -419,35 +426,68 @@ test("scrolling up from below the process restores the cabin on re-entry", async
   await expect(reverse).toHaveAttribute("src", reverseMovie);
 });
 
-test("a slow initial film cannot replace the fallback photo while reading", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  let release!: () => void;
-  const delayed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**" + movie, async (route) => {
-    await delayed;
-    await route.continue();
-  });
-  try {
-    await page.goto("/lf-detail", { waitUntil: "domcontentloaded" });
+for (const visit of ["start", "photo navigation", "deep link"] as const) {
+  test(`a delayed film resumes only on the next gesture after ${visit}`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**" + movie, async (route) => {
+      await delayed;
+      await route.continue();
+    });
+
+    const backwards = visit === "deep link";
+    const from = backwards ? 254 : visit === "start" ? 46 : 86;
+    const to = backwards ? 172 : visit === "start" ? 86 : 111;
     const clip = tour(page);
-    await expect(clip).toHaveAttribute("src", movie);
-    await expect(clip).not.toHaveAttribute("src", movie, { timeout: 8000 });
-    release();
-    await expect(clip.locator("..")).toHaveCSS("opacity", "0");
-    await page.getByRole("link", { name: "Leistungen entdecken" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Lackpolitur" }),
-    ).toBeInViewport();
-    await expect(clip.locator("..")).toHaveCSS("opacity", "0");
-    await expect(clip).not.toHaveAttribute("src");
-  } finally {
-    release();
-  }
-});
+    try {
+      await page.goto(backwards ? "/lf-detail#innenraum" : "/lf-detail", {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(clip).toHaveAttribute("src", movie);
+      await expect(
+        page.locator("[data-enhanced]:not([data-film])"),
+      ).toBeVisible();
+      if (visit === "photo navigation") {
+        await page.getByRole("link", { name: "Leistungen entdecken" }).click();
+        await expect(
+          page.getByRole("heading", { name: "Lackpolitur" }),
+        ).toBeVisible();
+      }
+      await expect(clip.locator("..")).toHaveCSS("opacity", "0");
+      await expect(clip).toHaveAttribute("src", movie);
+    } finally {
+      release();
+    }
+
+    // Decoding a late response must leave the current photo in place.
+    await parked(page, from, "photo");
+    await expect(page.locator("[data-film]")).toHaveCount(0);
+    const player = backwards
+      ? page.locator('div[aria-hidden="true"] > span > video')
+      : clip;
+    await gesture(page, isMobile, backwards ? -1 : 1);
+    await parked(page, to);
+    // A direct seek would reach the right destination without any animation.
+    const middle = (from + to) / 2;
+    expect(
+      await player.evaluate(
+        (v: HTMLVideoElement, time) => {
+          for (let i = 0; i < v.played.length; i++) {
+            if (v.played.start(i) < time && time < v.played.end(i)) return true;
+          }
+          return false;
+        },
+        (backwards ? 341 - middle : middle) / fps,
+      ),
+    ).toBe(true);
+  });
+}
 
 test("blocked autoplay leaves the hero visible and scrolling available", async ({
   page,
