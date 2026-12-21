@@ -8,9 +8,9 @@ Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) zeig
 
 - Die Karte arbeitet in Metern. Die Bildschirmkoordinaten folgen aus dem Kameramittelpunkt und der Vergrößerung. Anschlüsse liegen mit einem prozentualen Versatz auf einer Anlagenseite. Hallen nehmen beim Versetzen vollständig eingeschlossene Objekte mit. Straßen und Wände sind rechteckige Zeichnungselemente. Überschneidungen sind erlaubt. Das Lineal misst die Luftlinie.
 - Anlieferungs-, Abhol- und Kanbanplätze sind eigene Kartenobjekte mit Material und Stellplatzkapazität. Die manuelle Prüfung vergleicht Bedarf und freie Plätze. In der Batchsimulation begrenzt der Abholplatz die Größe einer Teilabholung.
-- Die Wechselmatrix gilt jeweils für eine Anlage. Ausgangsharz, Zielharz und Personenzahl bestimmen die eingetragenen Minuten für Rüsten und Reinigen. H1 → H2 und H2 → H1 sind getrennte Fälle. Die Werte werden noch nicht in Laufzeiten eingerechnet.
+- Die Wechselmatrix gilt jeweils für eine Anlage. Ausgangsharz, Zielharz und Personenzahl bestimmen die eingetragenen Minuten für Rüsten und Reinigen. H1 → H2 und H2 → H1 sind getrennte Fälle. Die Werkswoche verwendet die Matrix für die Wechsel der eingeplanten Lose. Der Einzelbatch benötigt keinen Loswechsel.
 - Bauteile tragen jeweils ein Wartungsintervall in Betriebsstunden. Die Produktionsfolge liegt beim Arbeitsgang des Produkts. Jede Verknüpfung speichert die erlaubten Paare aus Lieferant und Empfänger. Entfernen einer Anlage bereinigt Zuordnungen, Nacharbeit, Lieferpaare und Qualifikationen gemeinsam. Nacharbeit ist eine Freigabeliste. Ein Mischer kann weder Ausgang noch Ziel sein.
-- Die [Schichtmatrix](../../apps/web/src/app/lean-or-leave/site-builder/staffing.ts) ordnet Personen anhand individueller Qualifikationen auf freie Maschinenplätze zu. Wenn alle passenden Plätze belegt sind, prüft sie Umverteilungen. Der Vergleich ist eine Momentaufnahme bei gleichzeitiger Vollbesetzung, einschließlich Umspulern. Eine Zeitachse fehlt noch.
+- Die [Schichtmatrix](../../apps/web/src/app/lean-or-leave/site-builder/staffing.ts) ordnet Personen anhand individueller Qualifikationen auf freie Maschinenplätze zu. Wenn alle passenden Plätze belegt sind, prüft sie Umverteilungen. Der Vergleich ist eine Momentaufnahme bei gleichzeitiger Vollbesetzung, einschließlich Umspulern. Die Werkswoche berechnet getrennt davon die Besetzung der benötigten Anlagen im Zeitverlauf.
 - [Lokale Speicherung](../../apps/web/src/app/lean-or-leave/site-builder/storage.ts) nutzt den eigenen Schlüssel `lean-or-leave.builder.v1`. Ein aktiver Entwurf, 50 rückgängig machbare Schritte in der Sitzung und separate JSON-Kopien. Import prüft Referenzen, Geometrie, Zyklen im Hauptfluss und Nacharbeitsregeln. Das Beispiel nutzt Kürzel. Keine Übertragung an einen Server und keine Kontentrennung im lokalen Speicher. Beim Test ausschließlich freigegebene Beispieldaten verwenden.
 
 ### Produktfreigaben, Rezepte und Materialstamm
@@ -40,6 +40,87 @@ Im Prozess lässt sich pro Produktschritt ein vorgegebener Ablauf bearbeiten. Zw
 Mit zugewiesenem Labor ergibt die Zeitvorschau bei 15 Minuten Transport und 20 Minuten Meldezeit **70 Minuten bis zum Befund**. Die Rechnung lautet `5 + max(15, 20) + 10 + 30 + 5 = 70`. Eine erneute Probenahme mit denselben Zeiten ergibt insgesamt 140 Minuten. Bei einer Meldezeit von nur 10 Minuten sinkt ein Durchgang auf 65 Minuten, weil der Transport dann länger dauert.
 
 Personalbedarf, Zeiten, Labor und Empfänger sind einstellbar. Meldung und Befund haben jeweils einen eigenen Übermittlungsweg. Der Wechsel von analog auf digital allein verändert keine Zeit. Die Vorschau berechnet die Dauer bis zur Rückmeldung. Erst der Batchlauf stellt diese Zeit der Materialbereitstellung gegenüber.
+
+## Werkswoche
+
+Unter „Simulation“ treffen zwei Fragen auf dasselbe Werksmodell. Der [Einzelbatch](#ein-batch-vom-mischer-bis-zur-film-line) erklärt den ersten Filmstart. Die Werkswoche untersucht, wie viele Slit Tapes aus mehreren Aufträgen bis zum folgenden Montag freigegeben werden. Die [Wochenvorlage](BEISPIELWERK.md#produktionswege-der-werkswoche) ergänzt das Beispiel um weitere Lieferwege. Ihre Auswahl verändert den eigenen Werksentwurf nicht.
+
+### Versuchseinstellungen und Studien
+
+Die [Versuchsparameter](../../apps/web/src/app/lean-or-leave/site-builder/week-settings.tsx) wirken auf den betrachteten Lauf. „Nach Mischrezept“ verwendet für jede Route die Abfüllung des Mischers oder die Gebindegröße im Materialstamm. Die beiden Alternativen ersetzen sie für alle Lose durch dieselbe Verpackungsregel. Ohne Kapazitätsvorgabe gelten die Stellplätze jedes Objekts auf der Karte. Ein geänderter Wert gilt für alle Flächen der gewählten Art im Versuch. „Plätze aus Werkskarte übernehmen“ hebt diese Vorgaben wieder auf.
+
+„Anlagenzeiten“ verkürzt im Versuch die Summe der Rezeptphasen einer ausgewählten Maschine um zehn Prozent. Das Ergebnis wird auf ganze Minuten aufgerundet. Zeiten aus der Wechselmatrix bleiben gleich. Die Gegenprobe für eine belegte Produktionsanlage wählt diese Einstellung direkt aus. Sie prüft eine Annahme über das Potenzial kürzerer Zeiten. Ob die Verkürzung im Werk technisch erreichbar ist, bleibt zu klären.
+
+Die [Wochenstudie](../../apps/web/src/app/lean-or-leave/site-builder/week-study.ts) speichert eine Kopie des Werks, den Auftragsplan und die Versuchsparameter als JSON. Beim Öffnen berechnet die Engine das Ergebnis neu. Ein gespeicherter Ergebniswert könnte sonst nach einer Änderung der Eingangsdaten unbemerkt veralten. Das Format `lean-or-leave-week` verlangt Schema und Engine in Version 4. Die Prüfung umfasst die Dateigröße von höchstens 2 MB, das Werk, die verfügbaren Routen, die Aufträge und die Grenzen der Parameter.
+
+**Vor einer Weitergabe** die Datei auf vertrauliche Angaben prüfen. Die Studie ersetzt Namen und Kennungen der Belegschaft durch Codes wie `P001`. Schichten, Qualifikationen, Werksdaten und freie Texte wie die Empfänger einer Meldung bleiben enthalten.
+
+### Von der Karte zum vollständigen Fertigungsweg
+
+Die [Wochenprüfung](../../apps/web/src/app/lean-or-leave/site-builder/week-routes.ts) baut auf den qualifizierten Harzrouten auf. Sie fordert zwei Filmaufträge mit demselben Mischer, Material, Abholplatz, Freezer, Auftauplatz und derselben Film Line. Beide Arbeitsgänge brauchen die Freigabe zur selben Tape Line. Die Anlage benötigt zwei unterschiedliche, mit dem Wertstrom verknüpfte Filme in Metern sowie Fasern in kg. Für das Schneiden müssen die Zuordnung zur Tape Line, die Mutterrolle im Slitterrezept und ein Materialausgang für die Slit Tapes zusammenpassen.
+
+Ein Rezept beschreibt bisher seine Eingänge. Daher ordnet V4 die beiden Filmaufträge in der Reihenfolge des Arbeitsplans den beiden Filmeingängen in der Reihenfolge der Meterpositionen des Tape-Rezepts zu. Oberfilm und Unterfilm müssen in beiden Listen dieselbe Reihenfolge haben. Frei kombinierbare Rezeptausgänge mit eigenen Ausbeuten sind der nächste Schritt, wenn ein anderer Produkttyp diese Zuordnung nicht mehr erlaubt.
+
+Die Prüfung unterscheidet zwei Arten von Hindernissen. Fehlt im Modell der Weg für den Unterfilm, ist die Route bereits bei der Planung unvollständig. Ist der Unterfilm unterwegs, bleibt die Route gültig und die Tape Line wartet im Lauf auf den zweiten Eingang.
+
+### Auftrag, Los und Material
+
+Das [Wochenmodell](../../apps/web/src/app/lean-or-leave/site-builder/week-model.ts) trennt den Auftragsplan und die Versuchsparameter von den im Lauf entstehenden Losen, Ladeeinheiten, Rollen und Ereignissen. Die Modellzeit beginnt am Montag um 06:00 Uhr. Ein Wochenlauf umfasst 10.080 Minuten und startet ohne laufende Fertigungslose. Für den Vergleich muss derselbe Auftragsplan gelten.
+
+```mermaid
+flowchart TD
+    A["Auftrag und freigegebener Weg"] --> B["Harzlos am Mischer"]
+    B --> C["Ladeeinheiten über Abholplatz und Freezer"]
+    B --> D["Probe und Laborfreigabe"]
+    C --> E{"Aufgetaut und freigegeben?"}
+    D --> E
+    E -->|Ja| F["Oberfilm"]
+    E -->|Ja| G["Unterfilm"]
+    F --> H["Filmpaar an der Tape Line"]
+    G --> H
+    I["Fasern verfügbar"] --> H
+    H --> J["Mutterrollen"]
+    J --> K["Schneiden und prüfen"]
+    K --> L["Freigegebene Gutfläche"]
+```
+
+Der Auftragsplan legt die Charge auf einen vollständigen Fertigungsweg fest. Ein Harzlos bleibt so an genau eine Film Line gebunden. Die beiden Filmaufträge laufen dort nacheinander. Nur vollständige Paare können den nächsten Schritt auslösen. Jeder Film durchläuft nach Freigabe den Weg zur Tape Line. Für beide gilt die längere der beiden Transportzeiten. Die zugehörigen Kennungen erlauben die Rückverfolgung über Mutterrolle und Filmpaar. Ein angebrochener Rest im Harzlos ergibt keine zusätzliche Gutfläche.
+
+Die [Wochenrechnung](../../apps/web/src/app/lean-or-leave/site-builder/week-engine.ts) verwendet höchstens 48 Chargen je Plan. Pro Charge sind 1 bis 200 Ladeeinheiten und 1 bis 160 vollständige Mutterrollen vorgesehen. Sie leitet die Sollmenge aus den Rezepten und der nutzbaren Breite ab. Die V4-Studie rechnet mit einem Meter Gesamtbreite.
+
+- Für die Anzahl der Filmpaare gilt die Harzmenge je Los geteilt durch den Bedarf für Ober- und Unterfilm zusammen, abgerundet auf ganze Paare.
+- Für die Anzahl der Mutterrollen je Paar gilt die kürzere der beiden Filmlängen aus der Tape-Stückliste geteilt durch die Länge einer Mutterrolle aus dem Schneidrezept, abgerundet auf ganze Rollen.
+- Jeder freigegebene Schneidauftrag bringt einmal Rollenlänge mal nutzbare Gesamtbreite in die Gutfläche ein. Die bereits freigegebene Teilmenge eines noch offenen Auftrags zählt zur Fläche. Für die Termintreue müssen alle zugehörigen Lose bis zum Liefertermin abgeschlossen sein.
+
+### Kühlkette und Belegung
+
+Vor der ersten Abholung reserviert das Los Raum für alle Ladeeinheiten im Freezer. Dieselbe Regel gilt vor der Auslagerung für die Auftaufläche. Die Vollreservierung verhindert, dass mehrere halbfertige Einlagerungen den Freezer blockieren. Die Anzeige zählt reservierte Plätze bereits dann, wenn noch Material unterwegs ist.
+
+Im Standard bedient jede Fläche die Anfragen in der Reihenfolge ihres Eingangs (FIFO). Braucht das erste Los fünf Plätze und es sind nur drei frei, wartet auch das nachfolgende kleinere Los. Bei „Passende Lose vorziehen“ kann das kleinere Los die drei Plätze nutzen. Unter hoher Last kann diese Regel das größere Los lange zurückstellen. Deshalb im [Vergleich](BEISPIELWERK.md#wochenendversuch) auf die Wartezeit einzelner Lose achten.
+
+Die letzte Abfahrt am Abholplatz gibt den Mischer frei. Die Auslagerung aus dem Freezer beginnt erst, wenn alle Ladeeinheiten eingelagert sind, die zusätzliche Kühlzeit verstrichen ist und die gesamte Auftaufläche reserviert werden kann. Mit der letzten Abfahrt zur Auftaufläche werden die Freezer-Plätze frei. Die Auftauzeit beginnt nach Ankunft der letzten Einheit. Die Auftauplätze bleiben bis zur letzten Entnahme für die Filmproduktion reserviert.
+
+Die Outtime läuft ab Batchende und pausiert pro Ladeeinheit von der Einlagerung bis zur Auslagerung. Das knappste Zeitbudget bestimmt die gemeinsame Frist für das Harzlos. Ist die Frist aufgebraucht, endet die weitere Verarbeitung. Das Material muss aufgetaut und freigegeben sein, bevor es auf die Film Line gelangt.
+
+### Konkurrenz um gemeinsame Ressourcen
+
+Der [Ereigniskalender](../../apps/web/src/app/lean-or-leave/site-builder/week-calendar.ts) springt zum nächsten Ereignis, etwa einer Freigabe, einem Arbeitsende oder einer Schichtübergabe. Zeitansätze werden auf ganze Minuten aufgerundet. Bei Gleichstand verarbeitet der Kalender zunächst fällige Abschlüsse und Freigaben, danach den Ablauf der Outtime und anschließend neue Zuweisungen. Ein abgeschlossener Auftrag darf bis genau zur Frist gutgeschrieben werden.
+
+- **Produktion.** Freigegebene Arbeit konkurriert zunächst nach Priorität, dann nach Bereitstellungszeit. Bei gleichem Rang und gleicher Zeit entscheidet die Reihenfolge der Einplanung. Der Mischer bevorzugt bei gleicher Priorität bis zur Kampagnengröße dasselbe Harz, danach ein anderes verfügbares Harz. Fehlt eine Alternative, wartet er nicht auf einen Wechsel.
+- **Loswechsel.** Beim Übergang zwischen Losen sucht die Anlage den gerichteten Eintrag für Ausgangsharz, Zielharz und erforderliche Mannschaftsstärke. Fehlt dieser Wert, erscheint ein Hinweis und es zählen nur die Rezeptzeiten. Ein Eintrag für H1 → H1 kann auch zwischen zwei Losen desselben Systems Aufwand auslösen. Rezeptphasen gelten je Arbeitsgang, Matrixzeiten zusätzlich beim Loswechsel. Einen Reinigungsanteil nur an einer der beiden Stellen erfassen.
+- **Schichten.** Die Besetzung folgt der Qualifikationsmatrix für Früh-, Spät- und Nachtschicht ab 06, 14 und 22 Uhr. Der Algorithmus verteilt jede Person höchstens einmal zugleich. Reicht die Besetzung nicht aus, pausiert die betroffene Anlage. Zusätzliche Springer im Versuch sind je Schicht für alle Maschinen qualifiziert. Der Kalender kann die Produktion von Samstag 22 Uhr bis Sonntag 22 Uhr unterbrechen. Er setzt begonnene Arbeit mit Restzeit fort. Mischer bleiben vom geplanten Produktionsstopp ausgenommen. Sie benötigen weiterhin ein berechtigtes Team und freie Übergabekapazität.
+- **Material.** Die Abholung zum Freezer und die Auslagerung zur Auftaufläche beanspruchen denselben Fahrzeugbestand. Eine Palette, eine Kiste oder ein einzelnes Standardgebinde benötigt je einen Platz. Die Rückfahrt bindet das Fahrzeug auch nach der Übergabe. Für den Weitertransport der Filme und Mutterrollen gelten eigene feste Zeiten. Die Karte zeichnet schematische Verbindungen. Aus Weglänge und Hallengeometrie wird keine zusätzliche Fahrzeit berechnet.
+- **Prüfungen.** Ein eigener Probenplan des Arbeitsschritts hat Vorrang. Ohne Vorgabe gilt die Prüfdauer aus dem Versuch. Prüfplanung und Meldung einer Probe binden keinen Prüfplatz. Der nächste Verarbeitungsschritt erfordert den positiven Befund. Vorläufige Weiterproduktion und nachträgliche Sperren bleiben offen. Prüfaufträge konkurrieren um die verfügbaren Laborplätze. Die wirksame Kapazität ist durch die Zahl der Plätze im Werk begrenzt. Labor und Logistik haben getrennte Wochenendkalender. Bei konkurrierenden Anfragen erhält der jeweils zuerst bereite Vorgang die nächste verfügbare Ressource.
+
+### Welche Informationen die Karte zeigt
+
+Die [Zeitsteuerung](../../apps/web/src/app/lean-or-leave/site-builder/week-map.tsx) liest das Ergebnis des Rechenlaufs. Vor- und Zurückspringen, Zoom, Stationswahl und Wiedergabetempo ändern das Ergebnis nicht. Im Modus „Status“ zeigt die Karte den laufenden Vorgang der Station mit Beginn, Ende und dem zugeordneten Los. Die Ansicht „Auslastung“ bezieht die Zeit in Produktion auf die volle Kalenderwoche. Überlappende Produktionsintervalle derselben Anlage zählen nur einmal. Die Kennzahl allein beschreibt weder das zusätzliche Ausbringungspotenzial noch die Gesamtanlageneffektivität.
+
+Über die [Losverfolgung](../../apps/web/src/app/lean-or-leave/site-builder/week-trace.tsx) lassen sich Wartezeiten samt vorherigen und nachfolgenden Vorgängen prüfen. „Im Werk anzeigen“ springt zum Beginn des gewählten Ereignisses und wählt die Station aus. „Verbesserung simulieren“ öffnet den Vergleich. Da Wartezeiten unterschiedlicher Vorgänge parallel anfallen können, ist ihre Summe kein Maß für die entgangene Gutfläche.
+
+### Aussagegrenzen
+
+[Der Wochenendversuch](BEISPIELWERK.md#wochenendversuch) ist ein deterministischer Vergleich. Rohstoffe, Fasern, Papier und Kerne gelten als verfügbar. Weder Einkaufslos noch Liefertermin dieser Teile werden simuliert. Wege um Hindernisse, individuelle Pausen, Instandhaltungsaufträge und zufällige Qualitätsfehler bleiben offen. Für die fachliche Prüfung zuerst Freigabezeitpunkte, Übergaben, Schichtgrenzen und die Zuordnung der Wartezeit an konkreten Losen mit dem Werk vergleichen.
 
 ## Ein Batch vom Mischer bis zur Film Line
 
@@ -82,7 +163,7 @@ Ein einzelner Versuch zeigt den Einfluss einer geänderten Regel auf diesen Batc
 
 ## Zielbild für die nächsten Iterationen
 
-Die folgenden Abschnitte beschreiben den Ausbau über den einzelnen Batch hinaus. Frei kombinierbare Abläufe innerhalb einer Anlage, gleichzeitig konkurrierende Aufträge und Monte-Carlo-Vergleiche folgen nach den jeweiligen Einzeltests.
+Die folgenden Abschnitte beschreiben das längerfristige Zielbild. Es umfasst frei kombinierbare Abläufe innerhalb einer Anlage, Fehlerverteilungen, durchgängige Bestandsführung und Monte-Carlo-Vergleiche. Der aktuelle Umfang steht unter [Werkswoche](#werkswoche) und [Einzelbatch](#ein-batch-vom-mischer-bis-zur-film-line).
 
 ## Zwei Sichten und ein gemeinsamer Bezug
 

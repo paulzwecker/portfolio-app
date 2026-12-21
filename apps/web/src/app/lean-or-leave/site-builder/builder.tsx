@@ -46,7 +46,7 @@ import { Palette } from "./palette";
 import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
-import { BatchSimulation } from "./batch-simulation";
+import { WeekDashboard } from "./week-dashboard";
 import { Process } from "./process";
 
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
@@ -89,15 +89,21 @@ function Editor({ standalone }: { standalone: boolean }) {
     site: first.site,
     future: [],
   });
+  const [single, onSingle] = useState(
+    () => window.location.hash === "#simulation",
+  );
   const [tab, go] = useState(() =>
-    standalone || window.location.hash === "#simulation" ? 5 : 0,
+    standalone || single || window.location.hash === "#werkwoche" ? 5 : 0,
   );
   const [selected, select] = useState<string | undefined>(() =>
     !sheet() && site.assets.some((a) => a.id === "M3") ? "M3" : undefined,
   );
   useEffect(() => {
     function navigate() {
-      if (window.location.hash === "#simulation") go(5);
+      if (["#simulation", "#werkwoche"].includes(window.location.hash)) {
+        onSingle(window.location.hash === "#simulation");
+        go(5);
+      }
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
@@ -561,7 +567,9 @@ function Editor({ standalone }: { standalone: boolean }) {
         )}
         {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
         {tab === 5 && (
-          <BatchSimulation
+          <WeekDashboard
+            single={single}
+            onSingle={onSingle}
             site={site}
             onProcess={(id) => {
               show(1);
@@ -634,9 +642,11 @@ function Editor({ standalone }: { standalone: boolean }) {
               Qualifiziere Team F06 an M3 und beobachte die Abdeckung.
             </p>
             <p>
-              <b>Simulation</b> · Vergleiche am Beispiel Comet vier und fünf
-              Abholplätze. Springe im Zeitverlauf zu einer Aktivität. Die
-              Versuchsparameter gelten bis zum Verlassen der Simulation.
+              <b>Simulation</b> · Spiele die Werkswoche ab, bearbeite Aufträge
+              und vergleiche die Schichtmodelle A bis C. Wähle „Einzelbatch“ und
+              vergleiche am Beispiel Comet vier und fünf Abholplätze. Springe im
+              Zeitverlauf zu einer Aktivität. Die Versuchsparameter gelten bis
+              zum Verlassen der Simulation.
             </p>
             <p>
               Alle Daten sind Beispiele. Der Builder verändert den Spielstand

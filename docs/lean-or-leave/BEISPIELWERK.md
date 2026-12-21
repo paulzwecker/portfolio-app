@@ -2,7 +2,76 @@
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
 
-**Vorschau 3** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Die Simulation verfolgt einen Harzbatch bis zum Ende eines Filmauftrags. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+**V4 · Werkswoche und Einzelbatch.** Die [Grundvorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Die [Wochenvorlage](../../apps/web/src/app/lean-or-leave/site-builder/week-routes.ts) ergänzt das Werk um weitere Abholplätze und Fertigungswege. Alle Maße, Bestände, Zeiten und Personen sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+
+## Produktionswege der Werkswoche
+
+Unter `/lean-or-leave/site-builder#werkwoche` die Wochenvorlage wählen. Alternativ lässt sich der aktuell bearbeitete Entwurf prüfen. Die Wochenvorlage überschreibt keine Eingaben. Wer in einer älteren Fassung nur einen ausführbaren Weg findet, kann die Lieferpaare und die Materialflüsse unter „Prozesse“ mit den folgenden vier Wegen vergleichen.
+
+| Produkt     | Mischer und Abholplatz | Abfüllung im Rezept oder Materialstamm   | Nach Freezer und Auftaufläche |
+| ----------- | ---------------------- | ---------------------------------------- | ----------------------------- |
+| Comet · H1  | M3 → AB1               | 500 kg in fünf einzelnen Fässern         | F1 → T1 → S1                  |
+| Comet · H1  | M2 → AB2               | 350 kg in fünf Fässern auf drei Paletten | F1 → T1 → S1                  |
+| Comet · H1  | M2 → AB2               | 350 kg in fünf Fässern auf drei Paletten | F2 → T2 → S2                  |
+| Boreal · H2 | M2 → AB3               | 350 kg in zwei Kisten mit Gussformen     | F2 → T2 → S2                  |
+
+Für Comet fehlt die Lieferfreigabe von M3 nach F2. Für Boreal ist die Kombination M3 → F2 zwar zugelassen, aber in der Wochenvorlage fehlt der passende H2-Abholweg ab M3. Ein Lieferpaar allein genügt also nicht. Jeder der vier Wege nutzt sowohl das gemeinsame Labor als auch die Kühl- und Auftauflächen.
+
+### Rechenprobe für eine Charge
+
+Unter „Aufträge“ nur eine früh freigegebene Charge Comet auf M2 → F2 → T2 → S2 einplanen. Den Liefertermin auf das Ende der Woche setzen. Die folgenden Werte prüfen die nominale Menge bei einer nutzbaren Breite von einem Meter.
+
+1. **Abfüllen.** Von 350 kg gehen je 80 kg in vier Fässer und 30 kg in das fünfte. Je zwei Fässer passen auf eine Palette. Benötigt werden drei Stellplätze.
+2. **Film herstellen.** Eine Rolle Oberfilm und eine Rolle Unterfilm benötigen je 40 kg. Vier vollständige Paare verbrauchen 320 kg. Die übrigen 30 kg reichen für kein weiteres Paar.
+3. **Imprägnieren.** Ein Paar aus zwei Filmen à 1.000 m ergibt mit Fasern 1.000 m Prepreg. Die beiden Filme bilden die Ober- und Unterseite derselben Bahn. Pro Paar entstehen zwei Mutterrollen zu je 500 m.
+4. **Schneiden und freigeben.** Acht freigegebene Schneidaufträge ergeben bei 500 m Länge und 1 m nutzbarer Gesamtbreite je Auftrag **4.000 m²**. Offene Prüfergebnisse zum Wochenende zählen noch nicht zur Gutfläche.
+
+Die nutzbare Breite ist die Summe der verkaufsfähigen Bandbreiten. Einzelfehler, Randbeschnitt und definitive Bandmaße sind spätere Detailprüfungen. Mit denselben Annahmen ergeben 500 kg Comet sechs vollständige Paare und 20 kg Rest. Bei Boreal benötigt ein Paar 96 kg. M2 liefert dann drei vollständige Paare und 62 kg Rest.
+
+### Eine gemeinsame Ressource prüfen
+
+Zwei frühe Aufträge auf M2 und M3 einplanen. In „Werk live“ dieselbe Abholfahrt am Anfang und Ende betrachten. Unter „Losverfolgung“ ein Warteereignis auswählen. „Im Werk anzeigen“ öffnet den Zeitpunkt auf der Karte. Dort prüfen, welche andere Fahrt oder Belegung zur selben Zeit vorliegt. „Verbesserung simulieren“ führt zur Gegenprobe. Für die Gegenprobe bei unverändertem Plan nur die Fahrzeuganzahl ändern. Eine frühere Einlagerung verbessert die Wochenmenge nur dann, wenn dadurch bis zur Wochengrenze mehr Gutfläche freigegeben wird.
+
+Die Frühschicht hat in der Vorlage eine Qualifikationslücke an M3. Ein belegter Abholplatz und fehlendes Personal sind unterschiedliche Ursachen. Prüfen, ob ein zusätzliches qualifiziertes Teammitglied die erste Abholung vorzieht, bevor eine größere Abholfläche als Lösung angenommen wird.
+
+## Wochenendversuch
+
+Als Zeitraum gilt Montag 06:00 Uhr bis zum folgenden Montag 06:00 Uhr. Alle Läufe beginnen ohne laufende Fertigungslose. Für die Gegenproben ändern sich weder Aufträge noch Rezepturen oder Startbestände. Die drei zusätzlichen Schichten liegen zwischen Samstag 22:00 Uhr und Sonntag 22:00 Uhr.
+
+In der [Ausgangsplanung](../../apps/web/src/app/lean-or-leave/site-builder/week-defaults.ts) sind zehn Aufträge mit je zwei Chargen vorgesehen. Ein Fahrzeug hat vier Plätze und benötigt 15 Minuten für die Rückfahrt. Von den drei physischen Laborplätzen ist zunächst einer im Einsatz. Nachgelagerte Prüfungen dauern in der Vorlage 15 Minuten. Die Kampagnengröße am Mischer beträgt zwei Chargen.
+
+**Gegenprobe für den Produktionsplan.** Vor Berücksichtigung von Wartezeiten und des Wochenendes ergibt sich bei 1 m nutzbarer Breite eine nominale Auftragsmenge von **90.000 m²**. Acht Comet-Chargen auf M3 ergeben 8 × 6.000 m². Auf M2 kommen sechs Comet-Chargen mit je 4.000 m² und sechs Boreal-Chargen mit je 3.000 m² dazu. Wie viel davon in der Woche rechtzeitig freigegeben wird, zeigt der jeweilige Versuch.
+
+### Modellwerte der unveränderten Wochenvorlage
+
+| Variante                           | Produktion                              | Labor       | Logistik    | Freigegeben | Aufträge pünktlich |
+| ---------------------------------- | --------------------------------------- | ----------- | ----------- | ----------: | -----------------: |
+| A · Ausgangslage                   | Nur Mischer im Pausenfenster eingeplant | Pause       | Pause       |   32.000 m² |           1 von 10 |
+| B · Produktion 24/7                | Durchgehend                             | Pause       | Pause       |   32.000 m² |           1 von 10 |
+| B und Labor                        | Durchgehend                             | Durchgehend | Pause       |   42.000 m² |           1 von 10 |
+| B und Logistik                     | Durchgehend                             | Pause       | Durchgehend |   32.000 m² |           1 von 10 |
+| C · Alle modellierten Dienste 24/7 | Durchgehend                             | Durchgehend | Durchgehend |   42.000 m² |           1 von 10 |
+
+**Woher kommen die zusätzlichen 10.000 m²?** Variante B lässt das erste Oberfilmrezept des Loses A04-1 am Samstag um 23:40 Uhr enden. In „Losverfolgung“ zeigt das Warteereignis, dass die Prüfung erst ab 22:00 Uhr möglich ist. Bis zum Wochenabschluss erhält diese Charge keine Freigabe für fertige Slit Tapes. Mit geöffnetem Labor in C ist die erste Teilmenge am Sonntag um 08:19 Uhr freigegeben. A04-1 liefert 4.000 m², A05-2 weitere 6.000 m². Die beiden Kontrollläufe trennen die Wirkung des Labordienstes von der Logistik. Die Zahl der pünktlichen Aufträge bleibt dabei gleich.
+
+### Einzelne Änderungen gegenüber A
+
+| Nur diese Annahme ändern                       | Freigegeben | Aufträge pünktlich |
+| ---------------------------------------------- | ----------: | -----------------: |
+| Zweites Fahrzeug                               |   32.000 m² |           1 von 10 |
+| Passende Lose bei der Flächenvergabe vorziehen |   41.500 m² |           5 von 10 |
+| 16 statt 8 Auftauplätze                        |   64.000 m² |           5 von 10 |
+| Alle Harzlose in Kisten zu 250 kg netto        |   64.000 m² |           5 von 10 |
+
+Der Flächenversuch hat einen Zielkonflikt. Im Standard erhält A01-1 am Dienstag um 15:40 Uhr fünf Plätze zum Auftauen. Dürfen kleinere Lose vorbeiziehen, bekommt es diese erst am Samstag um 12:30 Uhr. Die Wochenmenge steigt, während A01-1 selbst bis zum Stichtag nur 500 statt 6.000 m² beiträgt. Vor einer Empfehlung deshalb die Lieferprioritäten prüfen.
+
+Die gleiche Gutfläche bei größeren Lagerflächen und geänderter Verpackung bedeutet keine wirtschaftliche Gleichwertigkeit. Für Kisten gelten in dieser Gegenprobe weiter dieselben Abfüll- und Auftauzeiten. Den Aufwand für Gießen, Stapeln und Entformen, unterschiedliche Auftauzeiten, Kosten und Sicherheitsanforderungen separat im Werk prüfen.
+
+Diese Woche ist keine Hochrechnung auf ein Jahr. Nach dem Wiederanlauf am Sonntag um 22 Uhr erfasst sie nur acht weitere Stunden. Für die Bewertung eines dauerhaften Rückstaus brauchen wir aufeinanderfolgende Wochen mit übernommenen Beständen.
+
+## Einzelbatch aus Vorschau 3
+
+Die folgenden Rechenproben gelten für den Modus „Einzelbatch“ mit einem freien Fahrzeug, separat bereitgestelltem Weitertransport und verfügbarer Besetzung. Die Zeiten dürfen deshalb von denen einer Werkswoche abweichen.
 
 ## Ein Batch mit vier oder fünf Abholplätzen
 
@@ -72,7 +141,7 @@ Das 800 × 500 m große Beispielgelände enthält fünf Hallen. Der Ursprung lie
 
 **Anschlüsse und Distanzen** · Der rechte Abholanschluss von M3 liegt bei (337, 203). Der linke Rand des Freezers liegt auf derselben Höhe bei (346, 203). Die Luftlinie ist 9 m. Eine Trennwand versperrt den direkten Weg. Eine künftige Wegsuche soll den Fahrgang nutzen und Warte-, Lade- und Entladezeit gesondert berechnen. Die bisherige Transportpauschale von 60 bis 90 Minuten darf dabei nicht zusätzlich anfallen.
 
-**Produkte und Personal** · Comet mit H1 und Boreal mit H2 haben getrennte Stücklisten und Freigaben. Der Ablauf von Comet erlaubt für Ober- und Unterfilm M3 → F1. Bei Boreal darf M3 F2 beliefern. Die Harzmengen dienen als Rechenbeispiel mit vollständiger Massenausbeute. Bei den Linien zählt die Stückliste je Arbeitsgang. Eine automatische Gesamtbilanz über alle Stufen fehlt noch. In jeder Schicht sind 24 synthetische Personen erfasst. Eine gezielte Lücke betrifft F06 und M3.
+**Produkte und Personal** · Comet mit H1 und Boreal mit H2 haben getrennte Stücklisten und Freigaben. Der Ablauf von Comet erlaubt für Ober- und Unterfilm M3 → F1. Bei Boreal darf M3 F2 beliefern. Die Harzmengen dienen als Rechenbeispiel mit vollständiger Massenausbeute. Bei den Linien zählt die Stückliste je Arbeitsgang. Die Wochenrechnung verfolgt das Harz bis zum fertigen Band. Für externe Zukaufteile fehlt noch eine eigene Verbrauchs- und Lieferbilanz. In jeder Schicht sind 24 synthetische Personen erfasst. Eine gezielte Lücke betrifft F06 und M3.
 
 ## Vier Prüfungen im Editor
 
@@ -89,7 +158,7 @@ Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten 
 
 ## Annahmen für die nächsten Ausbaustufen
 
-Die folgenden Prüffälle erweitern den einzelnen Batch auf einen längeren Produktionsablauf. In den Produktbeispielen steht Produkt A für Comet und Produkt B für Boreal.
+Die folgenden Prüffälle beschreiben das fachliche Zielbild über den Umfang der Werkswoche hinaus. In den Produktbeispielen steht Produkt A für Comet und Produkt B für Boreal.
 
 ## Material und Arbeitsgänge
 
@@ -111,15 +180,9 @@ Die Beispielroute wird für jeden Schritt einzeln qualifiziert. Zwei frei einset
 3. **Fehlerverlust.** 500 m bei 25 m/min brauchen 20 min. Zwei getrennte Stopps à 5 min ergeben 30 min vor Langsamfahrt. Wenn insgesamt 20 m mit 10 statt 25 m/min laufen, kommen 1,2 min hinzu. Bei zwei Ausschnitten von je 1 m verbleiben 498 m vor weiteren Verlusten. Überlappende Langsamfahrzonen nur einmal rechnen.
 4. **Engpass bei Nacharbeit.** Zwei Rollen zu je 500 m treffen gleichzeitig ein. Nur U1 ist zugelassen. Bei freiem Team und ohne weitere Wartezeiten dauert jeder Auftrag 35 min, der zweite endet nach 70 min. Ein zusätzlicher Umspuler hilft nur bei passender Zulassung und verfügbarem Personal.
 
-## Wochenendversuch
+## Spätere Vertiefung des Wochenendversuchs
 
-Als Beispiel starten alle Varianten Montag 06 Uhr mit demselben Bestand, denselben Aufträgen und Paaren von Zufallsstartwerten. Bis zum folgenden Montag 14 Uhr rechnen. Damit lässt sich auch der Wiederanlauf beobachten. Den 7-Tage-Vergleich bis Montag 06 Uhr und die folgenden 8 h getrennt ausweisen. Ergebnisse liegen noch nicht vor.
-
-| Variante             | Produktion                                                                         | Labor, Logistik und Instandhaltung                                                  |
-| -------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| A, heutiger Kalender | Mischer durchgehend, übrige Anlagen Samstag 22 Uhr bis Sonntag 22 Uhr ohne Betrieb | Beispielhaft während der Pause keine reguläre Besetzung, tatsächliche Dienste offen |
-| B, Produktion 24/7   | Drei zusätzliche Schichten mit passender Besetzung                                 | Wie A                                                                               |
-| C, Gesamtwerk 24/7   | Wie B                                                                              | Auch die Dienste sind durchgehend besetzt                                           |
+Für eine spätere Studie die drei Wochenkalender um einen eigenen Dienst für Instandhaltung ergänzen. Hierfür auch den Startbestand unterscheiden. Während V4 ohne laufende Lose startet, enthält die folgende Studie bewusst vorproduziertes Material. Alle Studienvarianten starten Montag 06 Uhr mit demselben Bestand, denselben Aufträgen und paarweise identischen Zufallseingaben. Bis zum folgenden Montag 14 Uhr rechnen. Den 7-Tage-Vergleich bis Montag 06 Uhr und die folgenden 8 h getrennt ausweisen.
 
 **Beispielaufträge.** Für A mit H1 sind 20 Mutterrollen bis Donnerstag 14 Uhr und 10 weitere bis Montag 06 Uhr fällig. Für B mit H2 sind 30 Rollen bis Montag 06 Uhr fällig. Für die Vergleichbarkeit gelten hier zunächst dieselben Abmessungen wie für A. Das Beispiel startet je Produkt mit einem freigegebenen gefrorenen Los aus M1 oder M2, einem freigegebenen Filmpaar und einer Mutterrolle. Die übrigen Materialien stehen im Referenzlauf ausreichend zur Verfügung. Beim Versuch zu Lieferproblemen reduzieren wir gezielt einen Bestand. Ist die Nachfrage bereits vor dem Wochenende gedeckt, bleibt das ein gültiges Ergebnis. Ein zusätzlicher Versuch mit höherer Nachfrage bekommt eine eigene Ausgangslage.
 

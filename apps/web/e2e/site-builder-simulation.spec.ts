@@ -13,6 +13,7 @@ test("compare one resin batch, replay events and diagnose an unconnected product
   const button = buttons(page);
   const result = page.getByRole("region", { name: "Ergebnis" });
   await button("Simulation").click();
+  await button("Einzelbatch").click();
   await expect(result).toContainText("Di 10:15");
   await expect(result).toContainText("78 h 45 min");
   expect(
@@ -64,6 +65,7 @@ test("a simulated fifth pickup space leaves the saved site unchanged after reloa
   expect(before).not.toBeNull();
 
   await button("Simulation").click();
+  await button("Einzelbatch").click();
   await button("5 Plätze").click();
   await expect(page.getByRole("region", { name: "Ergebnis" })).toContainText(
     "Di 09:00",
@@ -83,6 +85,7 @@ test("drums on pallets and moulds in crates each fit in one pickup", async ({
     .getByRole("complementary")
     .filter({ has: button("Fässer") });
   await button("Simulation").click();
+  await button("Einzelbatch").click();
   await button("Fässer").click();
   await expect(packing).toContainText("7 Fässer auf 4 Paletten");
   await expect(packing).toContainText("letztes Fass 20 kg");
@@ -116,6 +119,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   await page.reload();
 
   await button("Simulation").click();
+  await button("Einzelbatch").click();
   await expect(button("Fässer")).toHaveAttribute("aria-pressed", "true");
   await expect(drumsPerPallet).toHaveValue("3");
   await expect(page.getByRole("region", { name: "Ergebnis" })).toContainText(
