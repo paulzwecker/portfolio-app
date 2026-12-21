@@ -4,7 +4,7 @@
 
 ## Current access
 
-The hub and public introductions remain open. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
+The hub and public introductions remain open. A separate [visitor page](#visitor-view) shows only explicitly published holdings. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
 
 | Visitor                         | Open a private app                              | Call its web API                               |
 | ------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
@@ -12,7 +12,19 @@ The hub and public introductions remain open. With Clerk enabled, anyone the ins
 | Signed in, no matching owner ID | Private workspace notice with account menu      | 403                                            |
 | Verified owner                  | Portfolio Research, Blattwerk and Lean or Leave | Existing per-operation permissions still apply |
 
-This release creates no database rows and publishes no private content. Blattwerk photos and saves for Lean or Leave still live in the browser profile. Signing out closes the app but leaves those stores on the device. Use separate browser profiles on shared devices. A later migration will support opt-in import, private per-user storage and explicitly shared read views.
+Account registration creates no portfolio rows and does not publish private content. Blattwerk photos and saves for Lean or Leave still live in the browser profile. Signing out closes the app but leaves those stores on the device. Use separate browser profiles on shared devices. A later migration will support opt-in import, private per-user storage and other shared read views.
+
+## Visitor view
+
+Anyone can open `/portfolio/visitor` without signing in. The public page is outside the owner layout. A signed-in owner sees the same limited view as a visitor. The workspace, operations, research endpoints, plants and simulation remain protected.
+
+The default is private. After separate approval to publish security names, tickers and weights, set `PORTFOLIO_VISITOR_ID` on the production API to the verified portfolio UUID. Confirm the owner binding independently first. No additional key belongs in Vercel. Remove the opt-in and redeploy the API to withdraw access. Existing copies or screenshots cannot be revoked.
+
+The server retrieves a fixed GET-only projection through the existing service credential. It sends no browser headers, account ID, query string or Clerk session. The API rechecks that exactly one non-demo portfolio exists and that the configured IDs agree. Preview builds can read only a dedicated test API. The page uses no shared response cache and requests no indexing.
+
+The projection includes holdings with positive quantities, standalone instruments such as ETFs and the latest market date. Weights come from the canonical overview with cash in the denominator, rounded to two decimal places. Missing values stay missing. No amounts, quantities, targets, transactions, identifiers or notes are returned. This view continues to reflect future holdings until sharing is withdrawn.
+
+Check the visitor page on both screen sizes, verify that the private list and writes remain inaccessible as a guest, and compare the published securities and rounded weights with the owner's view.
 
 ## First sign-in on a preview
 
@@ -35,10 +47,28 @@ Use the ignored root `.env` and `npm run dev:web` for local work. Clerk mode bin
 | `CLERK_OWNER_USER_ID`               | Vercel and FastAPI | Exact `user_…` ID from the verified account in this instance                                |
 | `CLERK_OWNER_PORTFOLIO_ID`          | FastAPI Production | UUID of the single existing portfolio, verified on the primary database                     |
 | `CLERK_ALLOWED_ORIGINS`             | Vercel and FastAPI | Comma-separated exact browser origins without paths or trailing slashes. Use HTTPS remotely |
-| `CLERK_ISSUER`                      | FastAPI            | Exact HTTPS issuer of this instance, without a trailing slash                               |
+| `CLERK_ISSUER`                      | FastAPI            | Exact HTTPS issuer, optionally followed by the verified same-site proxy issuer              |
 | `CLERK_JWT_KEY`                     | FastAPI            | Clerk public PEM for session verification. Escaped newlines are supported                   |
 
 Preview defaults to Vercel's deployment and branch URLs when explicit origins are absent. Production requires explicit origins and live keys. Keep development and production owner IDs separate. Preserve the existing proxy and reviewer credentials. Never put a secret in a public variable, commit, test log or chat.
+
+## Clerk behind the Vercel proxy
+
+Use the instance's direct Frontend API issuer from the live publishable key. For
+a verified proxy, compare the public discovery document at
+`/__clerk/.well-known/openid-configuration` with that exact app's origin and check
+the signing key against the same instance. When both forms are in use, configure
+`CLERK_ISSUER=https://clerk.app.example.com,https://app.example.com/__clerk` and
+`CLERK_ALLOWED_ORIGINS=https://app.example.com` on the API. Only that explicit pair
+is supported. A single issuer keeps its original exact match. The signature,
+session category, authorized party, owner, service credential and database binding
+are still required. An absent optional JWT type is supported as in the pinned SDK.
+
+A healthy service and successful web sign-in do not prove access to holdings.
+Require a real owner to open `/portfolio/overview` and verify successful reads of
+both the portfolio list and its overview. Check the browser displays the existing
+holdings. If either call fails, look for the rejection category in server logs.
+Never copy the session token or request headers. Use the recovery order below.
 
 ## Bind the existing portfolio in production
 

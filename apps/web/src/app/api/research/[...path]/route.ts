@@ -1849,6 +1849,16 @@ async function proxy(request: Request, path: string[]) {
     }
     if (!response.ok) {
       if (
+        joined === "portfolios" &&
+        request.method === "GET" &&
+        (response.status === 401 || response.status === 403)
+      ) {
+        return Response.json(
+          { detail: "Portfolio access could not be verified." },
+          { status: response.status, headers },
+        );
+      }
+      if (
         strategyPath.test(joined) ||
         discussionPath.test(joined) ||
         documentRoute(joined)

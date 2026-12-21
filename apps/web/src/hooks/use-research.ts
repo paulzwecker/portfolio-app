@@ -41,6 +41,20 @@ export function useResearch<T>(
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (
+          path === "portfolios" &&
+          (response.status === 401 || response.status === 403)
+        ) {
+          if (!controller.signal.aborted)
+            setState({
+              path,
+              error:
+                response.status === 401
+                  ? "We couldn’t verify your session. Refresh the page and sign in again to load your portfolio."
+                  : "This account doesn’t have access to the private portfolio.",
+            });
+          return;
+        }
         const data: unknown = await response.json();
         if (!response.ok)
           throw new Error(

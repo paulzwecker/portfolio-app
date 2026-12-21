@@ -55,9 +55,14 @@ export default async function PrivateWorkspace() {
           </code>
         </div>
       )}
-      <Button asChild className="justify-self-start">
-        <Link href="/">All apps</Link>
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link href="/portfolio/visitor">View portfolio as a visitor</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/">All apps</Link>
+        </Button>
+      </div>
     </main>
   );
 }
