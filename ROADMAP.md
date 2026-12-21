@@ -16,6 +16,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **LF Detail** · Die [Kamerafahrt mit dem Porsche 911 Turbo S](docs/architecture/personal-universe.md#web-routing) führt von der Fronthaube über den geöffneten Heckdeckel ins Cockpit. Beide Filme enthalten 342 Bilder. Die fünf Haltepunkte haben passende Standbilder. V3.2 hält bei langer Ladezeit das Foto sichtbar und setzt die Animation mit der nächsten Geste an der aktuellen Station fort. Lokale WebKit-Tests mit 3,3 Sekunden Verzögerung bestätigten den Wiedereinstieg bei 390 × 844 und 1320 × 825 Pixeln. Beide 3D-Dateien bleiben privat. Als Nächstes die Übergänge auf einem echten Smartphone prüfen. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen.
 
+**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). In der ersten Vorschau prüfen wir Werkskarte, produktabhängige Lieferungen und die Besetzung der Frühschicht.
+
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
 **[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
@@ -131,5 +133,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 
 **19.12.2026 · [Blattwerk](docs/plants.md)** · Zwölf Browserprüfungen einschließlich App Hub und Zugriffsschutz bestanden. Die Fotoanalyse muss noch mit echten Aufnahmen geprüft werden.
+
+**20.12.2026 · [Lean or Leave](docs/lean-or-leave/ROADMAP.md)** · Die erste Runde prüft am [Beispielwerk](docs/lean-or-leave/BEISPIELWERK.md), welche Werte an die Anlage und welche an den Arbeitsgang gehören. Rückmeldung zum Entwurf steht aus. Das Spiel bleibt unverändert.
 
 Für operative Änderungen gelten die [bestehenden Freigabegrenzen](AGENTS.md). Die Roadmap erteilt keine Freigabe für Deployments, produktive Datenänderungen oder Anlageentscheidungen.
