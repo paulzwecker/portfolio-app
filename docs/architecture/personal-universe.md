@@ -177,6 +177,8 @@ The hub and app landing routes share no Portfolio workspace shell. A portfolio s
 
 The 24 fps film has 342 frames including a five-frame hold at each of the five stops. The browser uses zero-based frames 46 (arrival), 86 (polished front lid), 111 (water beads), 172 (open rear service compartment) and 254 (cockpit). The rear compartment is an illustrative reconstruction. One wheel gesture, vertical swipe or navigation key plays the next complete shot. The player pauses on the exact decoded frame until the next gesture. It requests the reverse clip only on the first backward gesture and maps frame `n` to `341 - n`. If that clip fails, seeking on the primary timeline still reaches the previous stop. After the last stop the door closes, the coupé drives away and normal scrolling resumes. Direct links skip the arrival.
 
+If the first frame takes longer than 2.8 seconds to decode, the tour shows photos and keeps loading the film in the background. Visitors can keep navigating. Decoding the current stop leaves the photo in place until the next gesture starts a shot. An unavailable film keeps the tour in photo mode.
+
 Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play the entire film explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
 
 #### Lean or Leave
