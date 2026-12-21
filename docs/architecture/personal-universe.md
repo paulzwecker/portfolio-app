@@ -157,7 +157,8 @@ personal-universe/
 
 | Route                                                                                            | Responsibility                                                           |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `/`                                                                                              | Public app cards without account data                                    |
+| `/`                                                                                              | Public app cards and optional account menu                               |
+| `/sign-in`, `/sign-up`, `/private`                                                               | Clerk entry, registration and private workspace notice                   |
 | `/portfolio`                                                                                     | Existing public Portfolio Research landing page                          |
 | `/plants`                                                                                        | Protected [Blattwerk care calendar and photo journal](../plants.md)      |
 | `/api/plants/analyze`                                                                            | Authenticated photo comparison through the server proxy                  |
@@ -172,9 +173,11 @@ personal-universe/
 | `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses a silent 1280 × 720 render of the GT VII. Only `GET` and `HEAD` for `/lf-detail/gt-vii.mp4` and `/lf-detail/gt-vii-back.mp4` are public in addition to the page and its bundled assets. The editable Blender project stays private.
+The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses a silent 1280 × 720 film rendered from the Porsche 911 Turbo S V3 study. Only `GET` and `HEAD` for `/lf-detail/911-v3.mp4` and `/lf-detail/911-v3-back.mp4` are public in addition to the page and its bundled images. Both the editable Blender project and the compressed 3D model stay private. The hub cover and process section share a side view of the same car.
 
-The 24 fps film uses all 322 Blender frames. Each of the five stops holds the same image for two extra frames on either side, giving the browser a short window to pause without a visible correction. The encoded film has 342 frames. A fresh visit plays the arrival up to the front view. One wheel gesture, vertical swipe or navigation key plays the next complete shot. The player pauses on the exact decoded frame until the next gesture. The five stops correspond to Blender frames 45, 81, 102, 159 and 237. The hood and driver’s door begin opening at 123 and 195. The browser uses zero-based stop frames 46, 86, 111, 172 and 254. It requests the reverse clip only on the first backward gesture and maps frame `n` to `341 - n`. If that clip fails, seeking on the primary timeline still reaches the previous stop. After the last stop the door closes, the coupé drives away and normal scrolling resumes. Direct links skip the arrival.
+The 24 fps film has 342 frames including a five-frame hold at each of the five stops. The browser uses zero-based frames 46 (arrival), 86 (polished front lid), 111 (water beads), 172 (open rear service compartment) and 254 (cockpit). The rear compartment is an illustrative reconstruction. One wheel gesture, vertical swipe or navigation key plays the next complete shot. The player pauses on the exact decoded frame until the next gesture. It requests the reverse clip only on the first backward gesture and maps frame `n` to `341 - n`. If that clip fails, seeking on the primary timeline still reaches the previous stop. After the last stop the door closes, the coupé drives away and normal scrolling resumes. Direct links skip the arrival.
+
+If the first frame takes longer than 2.8 seconds to decode, the tour shows photos and keeps loading the film in the background. Visitors can keep navigating. Decoding the current stop leaves the photo in place until the next gesture starts a shot. An unavailable film keeps the tour in photo mode.
 
 Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play the entire film explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
 
@@ -242,17 +245,9 @@ Retain domain-specific portfolio tables, valuation charts, score rules and finan
 
 ### 6.2 Authentication and authorization
 
-Design for one personal identity first:
+Personal Universe uses one [Clerk account](../clerk.md) across the hub and its applications. Public introductions remain open. During the first rollout the existing workspaces are reserved for the explicitly bound owner. Guests can sign in and other accounts can manage their own profiles. The separate [visitor view](../clerk.md#visitor-view) at `/portfolio/visitor` supports a holdings list and a separately enabled read-only view of all eight Portfolio tabs. These sections return relative figures and selected labels. A separate [company and research release](../clerk.md#company-and-research-publication) enables the public Universe, Company, Modeling and Research views on the same visitor route. Company results, market prices, accepted model inputs and valuations per share can then be read outside the private workspace. Papers and model reasoning require approval of the exact published text versions. Portfolio amounts and quantities, drafts, agent chat, operations and all edits stay private. Private reads and writes stay closed to other accounts until each app implements ownership and publication controls.
 
-- Choose a supported OIDC/OAuth provider and verify identity on a trusted server.
-- Protect the hub and every app page/API as appropriate. An authenticated browser session alone does not authorize backend writes.
-- Ensure Render/FastAPI can verify the trusted identity and relevant app permissions (via a secure gateway and/or validated token), rather than trusting arbitrary browser-provided headers.
-- Use secure session cookies, CSRF protections for cookie-authenticated mutations, appropriate token validation, secret rotation, and per-environment configuration.
-- Begin with an explicit approved-user allowlist and app-scoped permissions; evolve beyond this only when a real additional-user need arises.
-- Avoid introducing a second identity store or custom password system merely to create the portal.
-- Never rely on client-side hidden buttons as the authorization boundary.
-
-**Authentication implementation is a security milestone:** Select a concrete provider after inspecting actual hosting constraints. Do not declare the platform secure merely because an `auth` package exists.
+Next.js validates the session and checks access in the proxy and again before loading private applications or calling the API. FastAPI verifies the signed session independently alongside the existing service and operation-specific credentials. Role-specific automation keeps its own scope. The [rollout guide](../clerk.md#release-and-recovery) covers activation, environment separation and recovery.
 
 ### 6.3 API and domain contracts
 

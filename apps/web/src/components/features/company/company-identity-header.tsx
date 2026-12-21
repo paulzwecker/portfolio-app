@@ -22,6 +22,7 @@ export function CompanyIdentityHeader({
   marketState,
   actions,
   detailsAction,
+  visitorAction,
   listingId,
   onListingChange,
   fromPortfolio,
@@ -32,6 +33,7 @@ export function CompanyIdentityHeader({
   marketState: MarketState;
   actions?: ReactNode;
   detailsAction?: ReactNode;
+  visitorAction?: ReactNode;
   listingId: string;
   onListingChange: (id: string) => void;
   fromPortfolio: boolean;
@@ -71,6 +73,7 @@ export function CompanyIdentityHeader({
         >
           {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
         </Link>
+        {visitorAction}
         {fromPortfolio && !compact && (
           <Link
             href="/portfolio/overview#portfolio-allocation"

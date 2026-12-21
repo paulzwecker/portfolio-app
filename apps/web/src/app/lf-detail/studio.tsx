@@ -29,7 +29,7 @@ const scenes = [
     name: "LF Detail",
     area: "Karlsruhe · Oststadt",
     image: hero,
-    alt: "Graphitfarbenes Sportcoupé im warmen Streiflicht",
+    alt: "Graphitfarbener Porsche 911 Turbo S im warmen Streiflicht",
     description:
       "Fahrzeugaufbereitung für Premiumfahrzeuge, Sportwagen und Oldtimer.",
   },
@@ -313,7 +313,7 @@ export function DetailingStudio() {
             <Image
               unoptimized
               src={coupe}
-              alt="Seitenansicht des Coupés mit cognacfarbenem Interieur"
+              alt="Porsche 911 Turbo S in der Seitenansicht mit cognacfarbenem Interieur"
             />
             <figcaption>
               <MapPin size={16} /> Karlsruhe · Oststadt
@@ -343,7 +343,7 @@ export function DetailingStudio() {
         <span>
           Karlsruhe · Oststadt
           <br />
-          <small>Konzept mit KI-generierten Bildern</small>
+          <small>Konzept mit 3D-Visualisierungen</small>
         </span>
         <Link href="/" prefetch={false}>
           Alle Apps <ArrowUpRight size={15} />

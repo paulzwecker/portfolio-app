@@ -3528,6 +3528,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/visitor/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Portfolio */
+        get: operations["visitor_portfolio_v1_visitor_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/calendar/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Calendar */
+        get: operations["visitor_calendar_v1_visitor_portfolio_calendar__month__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/companies/{issuer}/{listing}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Company */
+        get: operations["visitor_company_v1_visitor_portfolio_companies__issuer___listing__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Directory */
+        get: operations["visitor_directory_v1_visitor_portfolio_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Performance */
+        get: operations["visitor_performance_v1_visitor_portfolio_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Review */
+        get: operations["visitor_review_v1_visitor_portfolio_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/risk/{window}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Risk */
+        get: operations["visitor_risk_v1_visitor_portfolio_risk__window__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Summary */
+        get: operations["visitor_summary_v1_visitor_portfolio_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Transactions */
+        get: operations["visitor_transactions_v1_visitor_portfolio_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3580,6 +3733,8 @@ export interface components {
             /** Portfolio Value */
             portfolio_value: string | null;
         };
+        /** @enum {string} */
+        ActivityKind: "BUY" | "SELL" | "DIVIDEND" | "SPLIT" | "DEPOSIT" | "WITHDRAWAL" | "INTEREST" | "FEE" | "TAX" | "CASH_TRANSFER" | "SECURITY_TRANSFER";
         /**
          * Actor
          * @enum {string}
@@ -17617,6 +17772,8 @@ export interface components {
             reasoning: string;
         };
         /** @enum {string} */
+        ReviewState: "Awaiting assessment" | "In review" | "Accepted" | "Rejected" | "Keep" | "Revisit" | "More evidence needed" | "Reviewed" | "No publication";
+        /** @enum {string} */
         ReviewStatus: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | "SUPERSEDED";
         /** ReviewStep */
         ReviewStep: {
@@ -19310,6 +19467,397 @@ export interface components {
             snapshot_status: string;
             /** Source */
             source: string;
+        };
+        /** VisitorActivity */
+        VisitorActivity: {
+            kind: components["schemas"]["ActivityKind"];
+            /** Month */
+            month: string;
+            /** Share */
+            share: string | null;
+        };
+        /** VisitorAllocation */
+        VisitorAllocation: {
+            /** Gap */
+            gap: string | null;
+            /** Name */
+            name: string;
+            /** Target */
+            target: string | null;
+            /** Weight */
+            weight: string | null;
+        };
+        /** VisitorCalendar */
+        VisitorCalendar: {
+            /** Events */
+            events: components["schemas"]["VisitorEvent"][];
+            /** Month */
+            month: string;
+        };
+        /** VisitorCompany */
+        VisitorCompany: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Filings */
+            filings: components["schemas"]["VisitorFiling"][];
+            /** Issuer */
+            issuer: string;
+            /** Listing */
+            listing: string;
+            /** Models */
+            models: components["schemas"]["VisitorModel"][];
+            /** Papers */
+            papers: components["schemas"]["VisitorPaper"][];
+            /** Scores */
+            scores: components["schemas"]["VisitorScore"][];
+            /** Series */
+            series: components["schemas"]["VisitorSeries"][];
+        };
+        /** VisitorCondition */
+        VisitorCondition: {
+            /** Current */
+            current: string | null;
+            /** Label */
+            label: string;
+            /** Original */
+            original: string | null;
+            /** Scenario */
+            scenario: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
+            /** Unit */
+            unit: string;
+            /** Year */
+            year: number;
+        };
+        /** VisitorDirectory */
+        VisitorDirectory: {
+            /** Issuers */
+            issuers: components["schemas"]["VisitorIssuer"][];
+        };
+        /** VisitorEvent */
+        VisitorEvent: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Expected */
+            expected: boolean;
+            /**
+             * Form
+             * @enum {string}
+             */
+            form: "10-K" | "10-Q" | "8-K" | "6-K" | "20-F" | "40-F" | "Results" | "Filing";
+            /** Name */
+            name: string;
+            /** Period End */
+            period_end: string | null;
+            /** Ticker */
+            ticker: string | null;
+        };
+        /** VisitorExposure */
+        VisitorExposure: {
+            /** Label */
+            label: string;
+            /** Tickers */
+            tickers: string[];
+            /** Weight */
+            weight: string | null;
+        };
+        /** VisitorFiling */
+        VisitorFiling: {
+            kind: components["schemas"]["SourceDocumentType"];
+            /** Period */
+            period: string | null;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+            /** Url */
+            url: string | null;
+        };
+        /** VisitorHolding */
+        VisitorHolding: {
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string;
+            /** Weight Percent */
+            weight_percent: string | null;
+        };
+        /** VisitorInput */
+        VisitorInput: {
+            /** Label */
+            label: string;
+            /** Scenario */
+            scenario: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+            /** Year */
+            year: number;
+        };
+        /** VisitorIssuer */
+        VisitorIssuer: {
+            /** Currency */
+            currency: string | null;
+            /** Filing Date */
+            filing_date: string | null;
+            /** Key */
+            key: string;
+            lifecycle: components["schemas"]["Lifecycle"] | null;
+            /** Listings */
+            listings: components["schemas"]["VisitorListing"][];
+            /** Name */
+            name: string;
+            /** Paper Date */
+            paper_date: string | null;
+        };
+        /** VisitorListing */
+        VisitorListing: {
+            /** Currency */
+            currency: string | null;
+            /** Key */
+            key: string;
+            /** Model Date */
+            model_date: string | null;
+            /** Paper Date */
+            paper_date: string | null;
+            /** Security */
+            security: string;
+            /** Ticker */
+            ticker: string;
+            /** Venue */
+            venue: string;
+        };
+        /** VisitorModel */
+        VisitorModel: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Assumptions */
+            assumptions: components["schemas"]["VisitorInput"][];
+            /** Conditions */
+            conditions: components["schemas"]["VisitorCondition"][];
+            /** Currency */
+            currency: string;
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Fair Value */
+            fair_value: string | null;
+            /** Irr */
+            irr: string | null;
+            /** Method */
+            method: string;
+            /** Reasoning */
+            reasoning: string;
+            /** Reference Date */
+            reference_date: string | null;
+            /** Reference Status */
+            reference_status: string | null;
+            /** Return Basis */
+            return_basis: string | null;
+            /** Scenarios */
+            scenarios: components["schemas"]["VisitorScenario"][];
+            /** Status */
+            status: string;
+        };
+        /** VisitorObservation */
+        VisitorObservation: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Source */
+            source: string;
+            /** Value */
+            value: string;
+        };
+        /** VisitorPaper */
+        VisitorPaper: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "Company paper" | "Model paper" | "Model reasoning";
+            /** Markdown */
+            markdown: string;
+            /** Method */
+            method: string | null;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+        };
+        /** VisitorPerformance */
+        VisitorPerformance: {
+            /** Periods */
+            periods: components["schemas"]["VisitorPeriod"][];
+        };
+        /** VisitorPeriod */
+        VisitorPeriod: {
+            /** Annualized Irr */
+            annualized_irr: string | null;
+            /** Benchmark */
+            benchmark: string | null;
+            /** Drawdown */
+            drawdown: string | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "Week" | "Month" | "MTD" | "YTD" | "1Y" | "2Y" | "3Y" | "5Y" | "All";
+            /** Points */
+            points: [
+                string,
+                string | null,
+                string | null
+            ][];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Total Return */
+            total_return: string | null;
+        };
+        /** VisitorPortfolio */
+        VisitorPortfolio: {
+            /** Holdings */
+            holdings: components["schemas"]["VisitorHolding"][];
+            /** Market Date */
+            market_date: string | null;
+        };
+        /** VisitorReview */
+        VisitorReview: {
+            /** Items */
+            items: components["schemas"]["VisitorReviewItem"][];
+        };
+        /** VisitorReviewItem */
+        VisitorReviewItem: {
+            /** Name */
+            name: string;
+            /** Published */
+            published: string | null;
+            status: components["schemas"]["ReviewState"];
+        };
+        /** VisitorRisk */
+        VisitorRisk: {
+            benchmark: components["schemas"]["VisitorRiskPoint"];
+            /** Holdings */
+            holdings: components["schemas"]["VisitorRiskPoint"][];
+            portfolio: components["schemas"]["VisitorRiskPoint"];
+            /**
+             * Through
+             * Format: date
+             */
+            through: string;
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "6M" | "1Y" | "3Y";
+        };
+        /** VisitorRiskPoint */
+        VisitorRiskPoint: {
+            /** Annual Return */
+            annual_return: string | null;
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string | null;
+            /** Volatility */
+            volatility: string | null;
+        };
+        /** VisitorScenario */
+        VisitorScenario: {
+            /** Fair Value */
+            fair_value: string;
+            name: components["schemas"]["DcfScenario"];
+            /** Probability */
+            probability: string;
+            /** Reasoning */
+            reasoning: string;
+        };
+        /** VisitorScore */
+        VisitorScore: {
+            direction: components["schemas"]["ScoreDirectionality"];
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Maximum */
+            maximum: string;
+            name: components["schemas"]["ScoreDimension"];
+            /** Score */
+            score: string;
+        };
+        /** VisitorSeries */
+        VisitorSeries: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Points */
+            points: components["schemas"]["VisitorObservation"][];
+            /** Unit */
+            unit: string;
+        };
+        /** VisitorStrategy */
+        VisitorStrategy: {
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Max Position */
+            max_position: string | null;
+            /** Required Return */
+            required_return: string | null;
+        };
+        /** VisitorSummary */
+        VisitorSummary: {
+            /** Allocations */
+            allocations: components["schemas"]["VisitorAllocation"][];
+            cash: components["schemas"]["VisitorAllocation"];
+            /** Country */
+            country: components["schemas"]["VisitorExposure"][];
+            /** Holdings */
+            holdings: components["schemas"]["VisitorHolding"][];
+            /** Market Date */
+            market_date: string | null;
+            strategy: components["schemas"]["VisitorStrategy"] | null;
+            /** Technology */
+            technology: components["schemas"]["VisitorExposure"][];
+            /** Top Five */
+            top_five: string | null;
+        };
+        /** VisitorTransactions */
+        VisitorTransactions: {
+            /** Items */
+            items: components["schemas"]["VisitorActivity"][];
         };
         /** WatchlistRankInputSnapshot */
         WatchlistRankInputSnapshot: {
@@ -26962,6 +27510,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_portfolio_v1_visitor_portfolio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorPortfolio"];
+                };
+            };
+        };
+    };
+    visitor_calendar_v1_visitor_portfolio_calendar__month__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorCalendar"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_company_v1_visitor_portfolio_companies__issuer___listing__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issuer: string;
+                listing: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorCompany"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_directory_v1_visitor_portfolio_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorDirectory"];
+                };
+            };
+        };
+    };
+    visitor_performance_v1_visitor_portfolio_performance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorPerformance"];
+                };
+            };
+        };
+    };
+    visitor_review_v1_visitor_portfolio_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorReview"];
+                };
+            };
+        };
+    };
+    visitor_risk_v1_visitor_portfolio_risk__window__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                window: "6M" | "1Y" | "3Y";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorRisk"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_summary_v1_visitor_portfolio_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorSummary"];
+                };
+            };
+        };
+    };
+    visitor_transactions_v1_visitor_portfolio_transactions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorTransactions"];
                 };
             };
         };

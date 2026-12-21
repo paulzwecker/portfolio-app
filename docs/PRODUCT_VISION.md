@@ -1,6 +1,6 @@
 # Personal Universe product vision
 
-Owner-confirmed direction, updated 2026-11-07. This document describes the platform and its constraints.
+Owner-confirmed direction, updated 2026-12-20. This document describes the platform and its constraints.
 [NORTHSTAR.md](../NORTHSTAR.md) defines Portfolio outcomes and progress.
 [ROADMAP.md](../ROADMAP.md) owns capability status, priority and the execution cursor.
 The [platform architecture](architecture/personal-universe.md) and
@@ -9,8 +9,8 @@ Detailed financial and source contracts retain authority over their domains.
 
 ## Destination
 
-Personal Universe is a private, extensible personal app store. One authenticated
-App Hub lets the owner discover and launch their reviewed applications, with
+Personal Universe has a public App Hub with [one account](clerk.md) for private workspaces.
+Visitors can discover and launch reviewed apps, with
 consistent navigation, design, settings, security and operational visibility.
 Adding a useful app should primarily require its domain behavior and workflows.
 Proven identity, UI, API, database, testing and release conventions should be reusable.
@@ -22,9 +22,10 @@ Separate a workload when measured security, reliability, performance or total-co
 needs justify it. Preserve Portfolio's existing URLs and `public.*` ownership
 through incremental migration.
 
-The app store is a private catalog of reviewed modules. Public distribution,
-billing, arbitrary runtime code installation and enterprise multi-tenancy are
-outside the initial product scope.
+The sharing goal is a public, read-only view of content the owner chooses to
+publish. Each account should manage its own portfolio, plants and game progress.
+New personal data is private by default. Billing, arbitrary runtime code
+installation and enterprise multi-tenancy remain outside the initial scope.
 
 ## Portfolio first
 

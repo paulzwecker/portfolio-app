@@ -5,11 +5,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 from starlette.middleware.base import RequestResponseEndpoint
 
+from portfolio_api.clerk_session import (
+    is_proposal_agent,
+    prepare_owner_binding,
+    require_bound_portfolio,
+    require_owner,
+)
 from portfolio_api.data_universe_read_auth import authorize_data_universe_read
 from portfolio_api.database import create_database_engine
 from portfolio_api.domain.routes import router
@@ -20,6 +26,9 @@ from portfolio_api.investor_agent_worker import investor_agent_worker
 from portfolio_api.migrations import expected_heads
 from portfolio_api.plants import router as plants_router
 from portfolio_api.settings import Settings
+from portfolio_api.visitor import VISITOR_PATH, visitor_portfolio
+from portfolio_api.visitor_research import is_research_path, research
+from portfolio_api.visitor_tabs import VisitorCache, is_tab_path, tabs
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -35,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.database_engine = engine
         application.state.migration_heads = expected_heads()
         try:
+            prepare_owner_binding(configured_settings, engine)
             async with investor_agent_worker(configured_settings):
                 yield
         finally:
@@ -52,10 +62,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = configured_settings
-    application.include_router(router)
-    application.include_router(earnings_decision_router)
-    application.include_router(earnings_comparison_router)
+    financial_access = [Depends(require_bound_portfolio)]
+    application.include_router(router, dependencies=financial_access)
+    application.include_router(earnings_decision_router, dependencies=financial_access)
+    application.include_router(earnings_comparison_router, dependencies=financial_access)
     application.include_router(plants_router)
+    application.get(VISITOR_PATH, dependencies=financial_access)(visitor_portfolio)
+    application.state.visitor_cache = VisitorCache()
+    application.include_router(tabs, dependencies=financial_access)
+    application.include_router(research, dependencies=financial_access)
 
     @application.middleware("http")
     async def require_server_proxy_token(
@@ -82,23 +97,59 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response = await call_next(request)
             response.headers["Cache-Control"] = "no-store"
             return response
-        # Proposal routes have their own mandatory role credentials, including in
-        # development. They must not require the broader web/API proxy credential.
+        if request.url.path in {"/health/live", "/health/ready"}:
+            return await call_next(request)
+        # Proposal publishers use their existing dedicated credentials. Reviewer
+        # operations in Clerk mode also require a verified human owner.
         proposal_api = (
             request.url.path == "/v1/model-revision-proposals"
             or request.url.path.startswith("/v1/model-revision-proposals/")
             or request.url.path == "/v1/company-observation-proposals"
             or request.url.path.startswith("/v1/company-observation-proposals/")
         )
-        if (
-            configured_settings.app_env == "development"
-            or request.url.path
-            in {
-                "/health/live",
-                "/health/ready",
-            }
-            or proposal_api
-        ):
+        if proposal_api and is_proposal_agent(request, configured_settings):
+            return await call_next(request)
+        # Only the web server can request this single projection. The service
+        # token and bound portfolio checks below still apply. No URL selects a depot.
+        publication = is_research_path(request.url.path)
+        tab = publication or is_tab_path(request.url.path)
+        if request.url.path == VISITOR_PATH or tab:
+            target = configured_settings.portfolio_visitor_id
+            if (
+                request.method != "GET"
+                or request.url.query
+                or "authorization" in request.headers
+                or len(request.headers.getlist("x-api-access-token")) != 1
+                or configured_settings.app_env != "production"
+                or configured_settings.database_target_environment != "production"
+                or not target
+                or target != configured_settings.clerk_owner_portfolio_id
+                or (tab and target != configured_settings.portfolio_visitor_tabs_id)
+                or (publication and target != configured_settings.portfolio_visitor_research_id)
+            ):
+                return JSONResponse(
+                    {"detail": "Portfolio not shared."},
+                    status_code=404,
+                    headers={"Cache-Control": "no-store"},
+                )
+            request.state.visitor_portfolio_id = target
+        elif configured_settings.clerk_enabled:
+            try:
+                request.state.clerk_user_id = require_owner(request, configured_settings)
+            except HTTPException as error:
+                return JSONResponse(
+                    {"detail": error.detail},
+                    status_code=error.status_code,
+                    headers={"Cache-Control": "no-store"},
+                )
+        elif "authorization" in request.headers:
+            # Do not let a Clerk-enabled preview silently use a legacy API.
+            return JSONResponse(
+                {"detail": "Workspace sessions are not enabled."},
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        if configured_settings.app_env == "development" or proposal_api:
             return await call_next(request)
         expected = configured_settings.api_access_token
         supplied = request.headers.get("x-api-access-token", "")

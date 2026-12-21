@@ -241,9 +241,12 @@
     );
 }
 .hero .image {
-  left: 18%;
+  left: auto;
   top: 50%;
-  height: min(100%, 55vw);
+  bottom: auto;
+  width: min(75%, 177svh);
+  height: auto;
+  aspect-ratio: 16/9;
   translate: 0 -50%;
   mask-image: linear-gradient(transparent, black 14%, black 85%, transparent);
 }
@@ -363,15 +366,15 @@
     linear-gradient(
       90deg,
       #030303,
-      #030303ed 23%,
-      #030303b8 41%,
-      transparent 58%
+      #030303ed 21%,
+      #03030380 35%,
+      transparent 50%
     ),
     linear-gradient(0deg, #030303aa, transparent 17%);
 }
 .motion video,
 .motion::before {
-  width: min(81%, 177svh);
+  width: min(75%, 177svh);
   aspect-ratio: 16/9;
   will-change: transform;
   transform-origin: 65% 50%;
@@ -732,15 +735,8 @@
   .inquiry {
     gap: 5vw;
   }
-  .hero .image {
-    left: 20%;
-    height: min(100%, 64vw);
-  }
   .hero h1 {
     font-size: 7.8vw;
-  }
-  .hero .image img {
-    object-position: 18% center;
   }
   .hero .summary {
     max-width: 34vw;
@@ -818,18 +814,15 @@
   .motion video,
   .motion::before {
     width: min(112%, 69svh);
-    transform-origin: center;
+    transform-origin: 70% 50%;
     transform: scale(
-      calc(1.43 + 0.1 * var(--detail, 0) - 0.43 * var(--wide, 0))
+      calc(1.14 + 0.42 * var(--detail, 0) - 0.14 * var(--wide, 0))
     );
   }
   .motion::before {
-    background: linear-gradient(
-      #030303,
-      transparent 16%,
-      transparent 82%,
-      #030303
-    );
+    background:
+      linear-gradient(90deg, #030303, transparent 9%, transparent 92%, #030303),
+      linear-gradient(#030303, transparent 16%, transparent 82%, #030303);
   }
   .play {
     font-size: 13px;
@@ -851,8 +844,20 @@
     mask-image: none;
     object-position: 64% 50%;
   }
-  .hero .image img {
-    object-position: 44% center;
+  .hero .image {
+    top: 72svh;
+    bottom: auto;
+    left: 46%;
+    width: min(128%, 79svh);
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 92%,
+      transparent
+    );
+    height: auto;
+    translate: -50% -50%;
   }
   .image::after,
   .hero .image::after {
@@ -1009,12 +1014,15 @@
     font-size: 15px;
     margin: 15px 0 18px;
   }
-  .image,
-  .hero .image {
+  .image {
     height: 51%;
   }
   .story[data-enhanced] .controls {
     bottom: 10px;
+  }
+  .hero .image {
+    top: 74svh;
+    width: min(128%, 60svh);
   }
   .story .motion {
     top: 49svh;
@@ -1076,6 +1084,8 @@
   .hero .image,
   .image {
     inset: 0 0 0 15%;
+    aspect-ratio: auto;
+    width: auto;
     height: 100%;
     translate: none;
   }

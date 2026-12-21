@@ -13,6 +13,128 @@ test.skip(
   "Use --managed-production with its isolated HTTPS source.",
 );
 
+test("visitors can browse all eight portfolio tabs without access to the private workspace", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(75000);
+  const url = new URL("/portfolio/visitor", baseURL);
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toContain("Sunrise Manufacturing");
+  expect(html).not.toContain(process.env.API_ACCESS_TOKEN!);
+  expect(html).not.toContain("base_market_value");
+  expect(html).not.toContain("portfolio_id");
+  expect((await fetch(url, { method: "POST" })).status).toBe(401);
+  expect(
+    (await fetch(new URL("/api/research/portfolios", baseURL))).status,
+  ).toBe(401);
+  await page.goto("/portfolio");
+  await page.getByRole("link", { name: "Visitor view", exact: true }).click();
+  await expect(page).toHaveURL(url.href);
+  const tabs = page.getByRole("navigation", { name: "Portfolio sections" });
+  const names = [
+    "Overview",
+    "Holdings",
+    "Allocation",
+    "Strategy",
+    "Calendar",
+    "Risk",
+    "Review",
+    "Transaction history",
+  ];
+  await expect(tabs.getByRole("link")).toHaveText(names);
+  await expect
+    .poll(() => tabs.evaluate((nav) => nav.scrollWidth <= nav.clientWidth))
+    .toBe(true);
+  const checkPublic = async () => {
+    await expect(
+      page.getByRole("link", {
+        name: /Add transaction|Review ledger|Confirm holdings/,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: /save|edit|delete|approve|accept|publish|refresh|run agent/i,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('form,textarea,[contenteditable="true"],input[type=file]'),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    expect(await page.locator("main").innerText()).not.toMatch(
+      /€|\$|\bEUR\b|\bUSD\b|base_market_value|quantity|private note/i,
+    );
+  };
+  const open = async (name: string) => {
+    const link = tabs.getByRole("link", { name, exact: true });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  };
+  await expect(
+    page.getByRole("heading", { name: "Portfolio performance" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Drawdown", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Drawdown", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "technology", exact: true }).click();
+  await expect(page.getByText("Industrial automation")).toBeVisible();
+  await checkPublic();
+  await open("Holdings");
+  await expect(page.getByText("18.76%")).toBeVisible();
+  await expect(page.getByText("Example Global Equity Index ETF")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search holdings" }).fill("ora");
+  await expect(page.getByText("Orange Grove Retail")).toBeVisible();
+  await expect(page.getByText("18.76%")).toHaveCount(0);
+  await checkPublic();
+  await open("Allocation");
+  await page.getByRole("button", { name: "With targets only" }).click();
+  await expect(page.getByText("No target")).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("-2.76 pp");
+  await checkPublic();
+  await open("Strategy");
+  await expect(page.getByText("15.00%")).toBeVisible();
+  await checkPublic();
+  await open("Calendar");
+  await expect(page.getByText("Expected results")).toBeVisible();
+  await page.getByRole("link", { name: "Previous month" }).click();
+  await expect(page).toHaveURL(/month=/);
+  await expect(page.getByText("10-Q")).toBeVisible();
+  await checkPublic();
+  await open("Risk");
+  await expect(page.getByText("Portfolio volatility")).toBeVisible();
+  await page.getByRole("link", { name: "6M" }).click();
+  await expect(page.getByRole("link", { name: "6M" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await checkPublic();
+  await open("Review");
+  await page
+    .getByRole("combobox", { name: "Review status" })
+    .selectOption("Keep");
+  await expect(page.getByText("Example Biotech")).toBeVisible();
+  await expect(page.getByText("Sunrise Manufacturing")).toHaveCount(0);
+  await checkPublic();
+  await open("Transaction history");
+  await expect(page.getByText("75.00%")).toBeVisible();
+  await checkPublic();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Transaction history" }),
+  ).toBeVisible();
+  await open("Overview");
+  await expect(
+    page.getByRole("heading", { name: "Largest holdings" }),
+  ).toBeVisible();
+});
+
 test("the public landing page and its assets open without credentials", async ({
   baseURL,
 }) => {
@@ -137,4 +259,130 @@ test("production access retains certificate trust and hostname validation", asyn
     "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
     "SELF_SIGNED_CERT_IN_CHAIN",
   ]).toContain(await failure({ ca: [] }));
+});
+test("public company research stays read only across listings, views and direct links", async ({
+  page,
+}) => {
+  test.setTimeout(100000);
+  const privateRequests: string[] = [];
+  page.on("request", (r) => {
+    if (
+      new URL(r.url()).pathname.startsWith("/api/research") ||
+      r.method() !== "GET"
+    )
+      privateRequests.push(r.method());
+  });
+  const nav = page.getByRole("navigation", { name: "Visitor workspace" });
+  const active = async () => {
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await expect(
+      page.locator("form,textarea,[contenteditable=true],input[type=file]"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: /save|edit|delete|approve|accept proposal|publish|refresh|run agent|discuss/i,
+      }),
+    ).toHaveCount(0);
+    expect(await page.locator("main").innerText()).not.toMatch(
+      /cost basis|portfolio value|quantity|private note|ledger|agent proposal/i,
+    );
+  };
+  await page.goto("/portfolio/visitor?tab=holdings");
+  await expect(nav.getByRole("link")).toHaveText([
+    "Portfolio",
+    "Universe",
+    "Company",
+    "Modeling",
+    "Research",
+  ]);
+  await expect(page.getByRole("link", { name: /Index ETF/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Sunrise Manufacturing" }).click();
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveText([
+    "Overview",
+    "Financials",
+    "Valuation",
+    "Business mix",
+    "Prices & history",
+    "Thesis & risks",
+    "Filings & evidence",
+  ]);
+  await expect(page.getByText(/18.76% of portfolio/)).toBeVisible();
+  await expect(page.getByText("US$92.00", { exact: true })).toBeVisible();
+  await active();
+  const panel = page.getByRole("tabpanel");
+  const open = async (name: string) => {
+    const tab = page.getByRole("tab", { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await active();
+  };
+  await open("Financials");
+  await expect(
+    panel.getByRole("region", { name: "Financial and operating data" }),
+  ).toContainText("Operating profit");
+  await panel.getByLabel("Reporting period").selectOption("quarterly");
+  await expect(
+    panel.getByRole("region", { name: "Financial and operating data" }),
+  ).toContainText("Quarterly sales");
+  await panel.getByLabel("Reporting period").selectOption("segment");
+  await expect(
+    panel.getByRole("region", { name: "Financial and operating data" }),
+  ).toContainText("Industrial robotics");
+  await open("Business mix");
+  await expect(
+    panel.getByRole("region", { name: "Financial and operating data" }),
+  ).toContainText("Industrial robotics");
+  await open("Prices & history");
+  await expect(panel.getByLabel("Price history")).toBeVisible();
+  await open("Valuation");
+  await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
+  await panel.getByRole("button", { name: /Bull/ }).click();
+  await expect(panel.getByText(/New production lines/)).toBeVisible();
+  await expect(
+    panel.getByRole("region", { name: "Forecast assumptions" }),
+  ).toContainText("15%");
+  await open("Thesis & risks");
+  await expect(page).toHaveURL(/view=thesis/);
+  await page.reload();
+  await expect(panel.getByText(/Technicians service/)).toBeVisible();
+  await expect(
+    panel.getByLabel("Annual revenue", { exact: true }).first(),
+  ).toBeVisible();
+  await active();
+  await open("Filings & evidence");
+  await expect(
+    panel.getByRole("link", { name: "Open source" }),
+  ).toHaveAttribute("rel", "noopener noreferrer");
+  await page.goBack();
+  await expect(panel.getByText(/Technicians service/)).toBeVisible();
+  await page.getByRole("link", { name: "SRM · XETRA" }).click();
+  await expect(panel.getByText(/No investment paper/)).toBeVisible();
+  await expect(page.getByText(/Technicians service/)).toHaveCount(0);
+  await nav.getByRole("link", { name: "Universe" }).click();
+  await page.getByLabel("Search companies").fill("winter");
+  await page.getByRole("link", { name: "Winter Research" }).click();
+  await expect(panel.getByText(/No price history/)).toBeVisible();
+  await nav.getByRole("link", { name: "Modeling" }).click();
+  await page.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
+  await nav.getByRole("link", { name: "Research" }).click();
+  await page.getByLabel("Publication type").selectOption("Investment paper");
+  await page.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  await expect(panel.getByText(/Technicians service/)).toBeVisible();
+  const response = await page.goto(page.url());
+  const html = await response!.text();
+  expect(html).not.toContain(process.env.API_ACCESS_TOKEN!);
+  expect(html).not.toMatch(
+    /portfolio_id|base_market_value|company_id|revision_id|source_reference|user_[a-z0-9]{20,}/i,
+  );
+  await page.goto(
+    "/portfolio/visitor?section=company&issuer=private&listing=none&view=valuation",
+  );
+  await expect(page.getByText(/couldn’t be loaded/)).toBeVisible();
+  expect(privateRequests).toEqual([]);
 });

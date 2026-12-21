@@ -1,12 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, NextRequest, type NextFetchEvent } from "next/server";
 
-import { webAccessRejection } from "@/lib/server-access";
+import { identity, workspaceRole } from "@/lib/identity";
+import { accessError, legacyAccessRejection } from "@/lib/server-access";
 
 // Only these static files accompany the public landing page. Workspace and
 // API requests continue through the existing access gate.
 const landingAssets = new Set([
-  "/lf-detail/gt-vii.mp4",
-  "/lf-detail/gt-vii-back.mp4",
+  "/lf-detail/911-v3.mp4",
+  "/lf-detail/911-v3-back.mp4",
   "/landing/index.html",
   "/landing/landing.css",
   "/landing/landing.js",
@@ -30,7 +31,11 @@ const landingAssets = new Set([
 
 const legacyPages = new Set(["/research", "/universe", "/operations"]);
 
-export function proxy(request: NextRequest) {
+function route(
+  request: NextRequest,
+  authorize: () => Response | null,
+  withClerk = false,
+) {
   const { pathname, searchParams } = request.nextUrl;
   const read = request.method === "GET" || request.method === "HEAD";
   const oldSelection =
@@ -48,6 +53,10 @@ export function proxy(request: NextRequest) {
     }
     if (
       pathname === "/" ||
+      pathname === "/portfolio/visitor" ||
+      (withClerk &&
+        (/^\/sign-(?:in|up)(?:\/|$)/.test(pathname) ||
+          pathname === "/private")) ||
       pathname === "/stud-finder" ||
       pathname === "/lf-detail" ||
       pathname === "/lean-or-leave" ||
@@ -57,7 +66,7 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  const rejection = webAccessRejection(request);
+  const rejection = authorize();
   if (rejection) return rejection;
   if (read) {
     const target = request.nextUrl.clone();
@@ -78,6 +87,87 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(target);
   }
   return NextResponse.next();
+}
+
+export async function proxy(
+  request: NextRequest,
+  event: NextFetchEvent,
+): Promise<Response> {
+  const config = identity();
+  if (config.mode === "legacy")
+    return route(request, () => legacyAccessRejection(request));
+  if (config.mode === "unavailable")
+    return route(request, () => accessError(503));
+
+  const { pathname } = request.nextUrl;
+  // The SDK handles its own Frontend API on Vercel before the route callback.
+  // Limit it to the approved origin and keep old credentials out of Clerk.
+  if (pathname === "/__clerk" || pathname.startsWith("/__clerk/")) {
+    if (
+      process.env.VERCEL_ENV !== "production" ||
+      !config.origins.includes(request.nextUrl.origin)
+    )
+      return accessError(403);
+    const headers = new Headers(request.headers);
+    if (/^Basic\s/i.test(headers.get("authorization") ?? ""))
+      headers.delete("authorization");
+    headers.set("x-forwarded-host", request.nextUrl.host);
+    headers.set("x-forwarded-proto", "https");
+    request = new NextRequest(request, { headers });
+  }
+  // Static media and the public product tour need no session lookup.
+  if (
+    landingAssets.has(pathname) ||
+    (pathname === "/portfolio" &&
+      !request.nextUrl.searchParams.has("portfolio"))
+  ) {
+    if (request.method === "GET" || request.method === "HEAD")
+      return route(request, () => accessError(401));
+  }
+  try {
+    const { clerkMiddleware } = await import("@clerk/nextjs/server");
+    const middleware = clerkMiddleware(
+      async (auth, req) => {
+        const session = await auth({ acceptsToken: "session_token" });
+        const role = workspaceRole(config, session);
+        const response = route(
+          req,
+          () => {
+            if (config.enrollmentOnly) return legacyAccessRejection(request);
+            if (role === "owner") return null;
+            if (
+              pathname.startsWith("/api/") ||
+              !["GET", "HEAD"].includes(req.method)
+            )
+              return accessError(role === "guest" ? 401 : 403);
+            const destination = new URL(
+              role === "guest" ? "/sign-in" : "/private",
+              req.url,
+            );
+            if (role === "guest")
+              destination.searchParams.set(
+                "next",
+                pathname + req.nextUrl.search,
+              );
+            return NextResponse.redirect(destination);
+          },
+          true,
+        );
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
+      },
+      {
+        authorizedParties: config.origins,
+        signInUrl: "/sign-in",
+        signUpUrl: "/sign-up",
+        jwtKey: process.env.CLERK_JWT_KEY?.replace(/\\n/g, "\n"),
+      },
+    );
+    const result = await middleware(request, event);
+    return result instanceof Response ? result : accessError(503);
+  } catch {
+    return accessError(503);
+  }
 }
 
 export const config = {

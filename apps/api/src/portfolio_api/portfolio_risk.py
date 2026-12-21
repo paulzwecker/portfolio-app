@@ -290,7 +290,7 @@ def point_metrics(
     return point
 
 
-def _concentration(overview: s.PortfolioOverview) -> RiskConcentration:
+def concentration(overview: s.PortfolioOverview) -> RiskConcentration:
     positions = [
         ConcentrationPosition(name=c.company.name, weight=c.current_weight, company_id=c.company.id)
         for c in overview.companies
@@ -316,7 +316,12 @@ def _concentration(overview: s.PortfolioOverview) -> RiskConcentration:
 
 
 def portfolio_risk(
-    session: Session, portfolio_id: UUID, window: RiskWindow, known_at: datetime
+    session: Session,
+    portfolio_id: UUID,
+    window: RiskWindow,
+    known_at: datetime,
+    *,
+    include_risk_free: bool = True,
 ) -> PortfolioRiskRead:
     overview = queries.overview(session, portfolio_id, known_at)
     count = WINDOW_WEEKS[window]
@@ -393,7 +398,7 @@ def portfolio_risk(
         if benchmark_listing is not None and len(benchmark_returns) < minimum:
             issues.append("Too few verified SPYY total-return observations for this period.")
 
-        if (
+        if include_risk_free and (
             max([len(account_returns), *(len(series) for series in listing_series.values())])
             >= minimum
         ):
@@ -427,6 +432,6 @@ def portfolio_risk(
         holdings=sorted(
             held_points.values(), key=lambda p: (p.label, p.ticker or "", p.venue or "")
         ),
-        concentration=_concentration(overview),
+        concentration=concentration(overview),
         issues=issues,
     )
