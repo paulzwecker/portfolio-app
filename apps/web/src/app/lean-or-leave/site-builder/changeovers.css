@@ -1,0 +1,38 @@
+.sbx-matrix {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.sbi-pane .sbx-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 49px 43px;
+  width: 100%;
+  gap: 4px;
+  padding: 5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sbi-pane div.sbx-row {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sbx-row > :first-child {
+  text-align: left;
+}
+.sbx-row b,
+.sbx-form strong {
+  color: var(--teal);
+}
+.sbi-pane button.sbx-row {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.sbx-matrix .sbx-row + p {
+  margin-top: 6px;
+}
+.sbi-pane .sbx-form .sbi-add:disabled {
+  color: var(--muted);
+  background: var(--line);
+  cursor: default;
+  box-shadow: none;
+}

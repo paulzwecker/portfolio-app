@@ -1,4 +1,6 @@
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Warehouse,
   BrickWall,
   Waypoints,
@@ -35,6 +37,8 @@ export const icons: Record<Kind, LucideIcon> = {
   lab: FlaskConical,
   buffer: PackageOpen,
   rack: Archive,
+  inbound: ArrowDownToLine,
+  outbound: ArrowUpFromLine,
   kanban: SquareKanban,
 };
 
@@ -120,6 +124,8 @@ function Drawing({ kind }: { kind: Kind }) {
 }
 function marker(a: Asset, selected: boolean) {
   if (selected) return ["#ffede5", "#bd3c19", "#ff6542"];
+  if (a.kind === "inbound") return ["#cff3e9", "#09544d", "#479585"];
+  if (a.kind === "outbound") return ["#ffdfc8", "#923805", "#d27a49"];
   if (isMachine(a)) return ["#e1f1ec", "#03564e", "#719e93"];
   if (["cold", "freezer"].includes(a.kind))
     return ["#e1f1fa", "#12506d", "#83b2c5"];
@@ -152,8 +158,13 @@ export function AssetSymbol({
   const [bg, ink, outline] = marker(a, active);
   const Icon = icons[a.kind] ?? Boxes;
   const show = w > 29 && h > 36;
+  const slots = a.place ? a.place.occupied + "/" + a.capacity : "";
   const label =
-    show && machine && w > 112 ? names[a.kind] + " " + a.name : a.name;
+    a.place && h >= 20 && w > (a.name.length + slots.length + 2) * 7
+      ? a.name + " · " + slots
+      : show && machine && w > 112
+        ? names[a.kind] + " " + a.name
+        : a.name;
   const font = Math.min(
     13,
     Math.max(9, w / Math.max(3, label.length * 0.65)),
@@ -181,7 +192,21 @@ export function AssetSymbol({
         }
       }}
     >
-      <title>{title + " · " + a.width + " × " + a.height + " m"}</title>
+      <title>
+        {title +
+          " · " +
+          a.width +
+          " × " +
+          a.height +
+          " m" +
+          (a.place
+            ? " · " +
+              (a.place.material || "Material offen") +
+              " · " +
+              slots +
+              " belegt"
+            : "")}
+      </title>
       {hall ? (
         <g>
           <rect

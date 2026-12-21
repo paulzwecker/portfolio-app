@@ -2,7 +2,7 @@
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
 
-**Vorschau 1** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+**Vorschau 2** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
 
 ## Raum und Anlagen
 
@@ -18,9 +18,22 @@ Das 800 × 500 m große Beispielgelände enthält fünf Hallen. Der Ursprung lie
 | M1, M2        | 296 / 198 und 311 / 198 | je 10 × 11     | 250 und 350 kg                                                                  |
 | M3            | 326 / 197               | 11 × 12        | 500 kg, zwei Personen, Rührwerk alle 500 und Antrieb alle 1.500 Betriebsstunden |
 
-**Anschlüsse und Distanzen** · Der rechte Abholplatz von M3 liegt bei (337, 203). Der linke Rand des Freezers liegt auf derselben Höhe bei (346, 203). Die Luftlinie ist 9 m. Eine Trennwand versperrt den direkten Weg. Eine künftige Wegsuche soll den Fahrgang nutzen und Warte-, Lade- und Entladezeit gesondert berechnen. Die bisherige Transportpauschale von 60 bis 90 Minuten darf dabei nicht zusätzlich anfallen.
+**Anschlüsse und Distanzen** · Der rechte Abholanschluss von M3 liegt bei (337, 203). Der linke Rand des Freezers liegt auf derselben Höhe bei (346, 203). Die Luftlinie ist 9 m. Eine Trennwand versperrt den direkten Weg. Eine künftige Wegsuche soll den Fahrgang nutzen und Warte-, Lade- und Entladezeit gesondert berechnen. Die bisherige Transportpauschale von 60 bis 90 Minuten darf dabei nicht zusätzlich anfallen.
 
 **Produkte und Personal** · Comet mit H1 und Boreal mit H2 haben getrennte Stücklisten und Freigaben. Der Ablauf von Comet erlaubt für Ober- und Unterfilm M3 → F1. Bei Boreal darf M3 F2 beliefern. Die Harzmengen dienen als Rechenbeispiel mit vollständiger Massenausbeute. Bei den Linien zählt die Stückliste je Arbeitsgang. Eine automatische Gesamtbilanz über alle Stufen fehlt noch. In jeder Schicht sind 24 synthetische Personen erfasst. Eine gezielte Lücke betrifft F06 und M3.
+
+## Vier Prüfungen im Editor
+
+| Versuch         | Eingabe                                                                                                                                                                                  | Prüfergebnis                                                                                                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Stellfläche     | Auf der Karte AB1 bei M3 öffnen und den ganzen Batch ansetzen. In „Materialien“ anschließend bei Harz H1 die Menge pro Fass von 100 auf 125 kg ändern. In AB1 den Batch erneut ansetzen. | Bei 500 kg brauchen wir erst fünf, danach vier Fässer. Zunächst fehlt ein Platz. Im zweiten Fall reichen die vier freien Plätze aus. Die Rechnung geht von voller Nutzmenge und einem Platz je Fass aus. Die Änderung bucht keinen Zugang. |
+| Wechsel         | In „Anlagen“ für M3 zwei und drei Personen vergleichen.                                                                                                                                  | H1 → H2 benötigt mit zwei Personen 20 min Rüsten und 40 min Reinigen. Bei drei Personen stehen 15 und 30 min in der Matrix. Für H2 → H1 fehlt der Dreipersonenwert. Die App schätzt ihn nicht.                                             |
+| Maschinenrezept | M1 für Comet wählen und ein Rezept anlegen. Den Anteil von Basisharz A ändern. Dann M3 ansehen.                                                                                          | Bei M1 werden beim Anlegen 202,5 kg aus dem Grundrezept übernommen. M3 bleibt bei 405 kg. Ein eigenes Rezept gilt je Anlage, Produkt und Arbeitsgang.                                                                                      |
+| Probe           | Unter „Prozesse“ in Comet „Harz H1 mischen“ und dann „Probe“ wählen. Zuerst nur den Meldeweg wechseln. Dann die Meldezeit von 20 auf 0 min setzen.                                       | Der Kanal allein ändert nichts. Die Zeit bis zum Befund fällt mit der kürzeren Meldezeit von 70 auf 65 min. Die Probe braucht weiterhin 15 min für den Transport. Ein Effekt auf die Produktion ist damit noch nicht belegt.               |
+
+Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz von T1 ist im Beispiel den Fasern A zugewiesen. Ein Gebinde ist sein Meldebestand. Die Markierung löst noch keinen Transport aus. Materialplätze haben eine eigene Grundfläche. Beim Verschieben einer einzelnen Maschine bleiben sie vor Ort, ihre Zuordnung bleibt bestehen.
+
+Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten und die fertigen Slit Tapes. Für Harz H1 und H2 sind 18 h Auftauen, 0 h zusätzliches Aufwärmen und 100 h zulässige Zeit bei Raumtemperatur eingetragen. Beide Vorbereitungszeiten lassen sich unabhängig ändern. Die Werte sind reine Modellparameter. Die Gefahrmerkmale sind im Beispiel leer. Daraus lässt sich keine Aussage zur tatsächlichen Gefährdung ableiten.
 
 ## Annahmen für die spätere Simulation
 

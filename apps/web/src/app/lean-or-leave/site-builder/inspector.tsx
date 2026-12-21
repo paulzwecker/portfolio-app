@@ -1,12 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { Field, Group, display } from "./fields";
+import { RecipeEditor } from "./recipe-editor";
+import { recipeFor } from "./recipes";
+import { ChangeoverEditor } from "./changeover-editor";
+import { isPlace } from "./places";
+import { PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
   Box,
-  ChevronDown,
+  BookOpen,
   Copy,
   MapPinned,
   MoveHorizontal,
-  Pencil,
+  Repeat2,
   Plus,
   RotateCw,
   Trash2,
@@ -15,7 +20,6 @@ import {
   Workflow,
   Ruler,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 import {
   isMachine,
@@ -38,107 +42,8 @@ type InspectorProps = {
   onRemove: () => void;
   onProcess: () => void;
   onDuplicate: () => void;
+  onFind: (a: Asset) => void;
 };
-
-type FieldProps = { label: string; title?: boolean } & (
-  | { value: string; taken?: string[]; saveText: (v: string) => void }
-  | {
-      value: number;
-      save: (v: number) => void;
-      unit?: string;
-      min: number;
-      max: number;
-      integer?: boolean;
-    }
-);
-
-const display = (n: number) =>
-  String(Math.round(n * 100) / 100).replace(".", ",");
-
-// Keep one undo entry per edit. A decimal comma is valid even on devices with an English keyboard.
-function Field(props: FieldProps) {
-  const [draft, setDraft] = useState<string>();
-  const current =
-    typeof props.value === "string" ? props.value : display(props.value);
-  const text = (draft ?? current).trim();
-  const number = Number(text.replace(",", "."));
-  const numeric = "min" in props;
-  const error = !numeric
-    ? !text
-      ? "Bitte einen Namen eingeben."
-      : props.taken?.includes(text)
-        ? "Name bereits belegt."
-        : ""
-    : !/^\d+([.,]\d{1,2})?$/.test(text) ||
-        (props.integer && !Number.isInteger(number)) ||
-        number < props.min - 1e-8 ||
-        number > props.max + 1e-8
-      ? (props.integer ? "Ganze Zahl" : "Wert") +
-        " von " +
-        display(props.min) +
-        " bis " +
-        display(props.max)
-      : "";
-  return (
-    <label className={props.title ? "sbi-title" : "sbi-field"}>
-      {!props.title && props.label}
-      <span className="sbi-control">
-        <input
-          aria-label={props.label}
-          aria-invalid={!!error}
-          value={draft ?? current}
-          maxLength={numeric ? 12 : 60}
-          inputMode={numeric ? (props.integer ? "numeric" : "decimal") : "text"}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={() => {
-            if (draft !== undefined && !error) {
-              if (numeric) {
-                if (number !== props.value) props.save(number);
-              } else if (text !== props.value) props.saveText(text);
-            }
-            setDraft(undefined);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              setDraft(undefined);
-            }
-            if (event.key === "Enter" && !error) event.currentTarget.blur();
-          }}
-        />
-        {props.title && <Pencil size={14} />}
-        {numeric && props.unit && <span>{props.unit}</span>}
-      </span>
-      {error && <span role="alert">{error}</span>}
-    </label>
-  );
-}
-
-function Group({
-  icon: Icon,
-  label,
-  count,
-  expanded = false,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  count?: number;
-  expanded?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <details className="sbi-group" open={expanded}>
-      <summary>
-        <Icon size={16} />
-        {label}
-        {count !== undefined && <span>{count}</span>}
-        <ChevronDown size={16} />
-      </summary>
-      <div>{children}</div>
-    </details>
-  );
-}
 
 function Maintenance({
   parts,
@@ -250,7 +155,10 @@ function Ports({
       label="Anlieferung & Abholung"
       count={ports.length}
     >
-      <p>Die Position auf der Kante zählt von links bzw. von oben.</p>
+      <p>
+        Anschlüsse auf der Kante zählen von links bzw. von oben. Stellflächen
+        mit Kapazität legst du unter „Materialplätze“ an.
+      </p>
       {ports.map((port, index) => {
         const { x, y } = portLocation(asset, port);
         const edit = (change: Partial<Port>) =>
@@ -346,12 +254,14 @@ function Usage({
             {product.name} · {step.name}
           </strong>
           {step.machines.includes(asset.id) ? (
-            step.phases.map((phase, i) => (
-              <div className="sbi-phase" key={i}>
-                <span>{phase.name}</span>
-                <b>{display(phase.minutes)} min</b>
-              </div>
-            ))
+            (recipeFor(asset, product.id, step.id)?.phases ?? step.phases).map(
+              (phase, i) => (
+                <div className="sbi-phase" key={i}>
+                  <span>{phase.name}</span>
+                  <b>{display(phase.minutes)} min</b>
+                </div>
+              ),
+            )
           ) : (
             <p>Für Nacharbeit zugelassen</p>
           )}
@@ -408,6 +318,7 @@ function AssetFields({
   onChange,
   onProcess,
   onDuplicate,
+  onFind,
   onRemove,
 }: InspectorProps & { asset: Asset }) {
   function edit(patch: Partial<Asset>) {
@@ -417,7 +328,10 @@ function AssetFields({
   const unit = units[a.kind];
   return (
     <>
-      <Group icon={Ruler} label="Grundriss" expanded>
+      {isPlace(a.kind) && (
+        <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
+      )}
+      <Group icon={Ruler} label="Grundriss" expanded={!isPlace(a.kind)}>
         <div className="sbi-pair">
           {(
             [
@@ -463,7 +377,7 @@ function AssetFields({
           </button>
         )}
       </Group>
-      {(unit || machine) && (
+      {(unit || machine) && !isPlace(a.kind) && (
         <Group
           icon={machine ? Users : Box}
           label={machine ? "Anlagendaten" : "Kapazität"}
@@ -501,7 +415,34 @@ function AssetFields({
         </Group>
       )}
       {machine && <Usage site={site} asset={a} onProcess={onProcess} />}
-      {(machine || unit) && (
+      {machine && (
+        <>
+          <Group
+            icon={BookOpen}
+            label="Rezepte & Stücklisten"
+            count={a.recipes?.length ?? 0}
+          >
+            <RecipeEditor
+              site={site}
+              asset={a}
+              onChange={(recipes) => edit({ recipes })}
+            />
+          </Group>
+          <Group
+            icon={Repeat2}
+            label="Wechselmatrix"
+            count={a.changeovers?.length ?? 0}
+          >
+            <ChangeoverEditor
+              site={site}
+              asset={a}
+              onChange={(changeovers) => edit({ changeovers })}
+            />
+          </Group>
+          <LinkedPlaces site={site} asset={a} onFind={onFind} />
+        </>
+      )}
+      {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
         <Ports asset={a} save={(ports) => edit({ ports })} />
       )}
       {machine && (

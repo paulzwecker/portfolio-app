@@ -1,4 +1,4 @@
-import { uid, type Asset, type Product, type Step } from "./model";
+import { uid, type Asset, type Product, type Site, type Step } from "./model";
 
 export type Connection = Product["links"][number];
 
@@ -129,4 +129,28 @@ export function layout(product: Product, compact: boolean, viewport = 0) {
     }),
   );
   return { points, width, height };
+}
+
+// Copy local overrides together with the base process. copyProduct preserves step order.
+export function duplicateProduct(site: Site, source: Product, name: string) {
+  const product = copyProduct(source, name);
+  const stepIds = new Map(
+    source.steps.map((s, i) => [s.id, product.steps[i].id]),
+  );
+  const assets = site.assets.map((a) => {
+    const local = a.recipes?.filter((r) => r.productId === source.id);
+    if (!local?.length) return a;
+    return {
+      ...a,
+      recipes: [
+        ...(a.recipes ?? []),
+        ...local.map((r) => ({
+          ...structuredClone(r),
+          productId: product.id,
+          stepId: stepIds.get(r.stepId)!,
+        })),
+      ],
+    };
+  });
+  return { ...site, assets, products: [...site.products, product] };
 }

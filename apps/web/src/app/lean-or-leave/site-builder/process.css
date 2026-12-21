@@ -602,3 +602,27 @@
   text-align: right;
   font-weight: 650;
 }
+.sbp-material {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.sbp-material select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  height: 36px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.sbp-tabs button {
+  padding-inline: 3px;
+}
+.sbp-tabs {
+  padding-inline: 6px;
+  flex-wrap: wrap;
+}

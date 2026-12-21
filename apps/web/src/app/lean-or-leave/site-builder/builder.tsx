@@ -1,7 +1,15 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Factory,
+  Cog,
+  Boxes,
   Map,
   Workflow,
   Users,
@@ -26,6 +34,7 @@ import {
   type Kind,
   type Point,
   withoutAsset,
+  isMachine,
 } from "./model";
 import { createAsset, emptySite, exampleSite } from "./example";
 import { freeCopyPosition, place } from "./geometry";
@@ -34,6 +43,8 @@ import { Canvas } from "./canvas";
 import { Inspector } from "./inspector";
 import { Palette } from "./palette";
 import { Team } from "./team";
+import { MaterialsEditor } from "./materials-editor";
+import { MachinesEditor } from "./machines-editor";
 import { Process } from "./process";
 
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
@@ -42,6 +53,8 @@ const nav = [
   ["Werkskarte", Map],
   ["Prozesse", Workflow],
   ["Personal", Users],
+  ["Anlagen", Cog],
+  ["Materialien", Boxes],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
@@ -77,6 +90,7 @@ function Editor({ standalone }: { standalone: boolean }) {
   const [selected, select] = useState<string | undefined>(() =>
     !sheet() && site.assets.some((a) => a.id === "M3") ? "M3" : undefined,
   );
+  const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
   const [palette, toggle] = useState(() => !narrow());
   const [tool, arm] = useState<Kind>();
@@ -94,12 +108,18 @@ function Editor({ standalone }: { standalone: boolean }) {
   const modal = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const asset = site.assets.find((a) => a.id === selected);
-  function pick(id?: string) {
-    select(id);
-    setShowSite(false);
-    arm(undefined);
-    if (narrow()) toggle(false);
-  }
+  const pick = useCallback(
+    (id?: string) => {
+      select(id);
+      const chosen = site.assets.find((a) => a.id === id);
+      if (chosen && isMachine(chosen)) chooseMachine(id);
+      else if (chosen?.place?.machineId) chooseMachine(chosen.place.machineId);
+      setShowSite(false);
+      arm(undefined);
+      if (narrow()) toggle(false);
+    },
+    [site.assets],
+  );
   function show(t: number) {
     go(t);
     menu(false);
@@ -151,6 +171,7 @@ function Editor({ standalone }: { standalone: boolean }) {
         "Dies ersetzt den lokalen Entwurf. Du kannst den Wechsel rückgängig machen. Eine dauerhafte Kopie erhältst du über „Exportieren“.",
       apply: () => {
         edit(next);
+        chooseMachine(undefined);
         show(0);
         pick();
         locate((v) => ({ key: v.key + 1 }));
@@ -165,7 +186,11 @@ function Editor({ standalone }: { standalone: boolean }) {
       description:
         asset.kind === "hall"
           ? "Der Grundriss der Halle wird entfernt. Anlagen und Wände bleiben auf der Karte."
-          : "Zugehörige Freigaben, Übergabeplätze und Qualifikationen werden ebenfalls entfernt.",
+          : asset.kind === "lab"
+            ? "Zugeordnete Probenabläufe bleiben ohne Ziellabor erhalten."
+            : asset.crew
+              ? "Freigaben, Rezepte und Qualifikationen dieser Anlage werden entfernt. Ihre Materialplätze bleiben ohne Zuordnung erhalten."
+              : "Dieses Objekt wird von der Werkskarte entfernt.",
       apply: () => {
         edit(withoutAsset(site, asset.id));
         pick();
@@ -182,8 +207,9 @@ function Editor({ standalone }: { standalone: boolean }) {
       return;
     }
     const { id, name } = createAsset(asset.kind, site.assets);
-    const copy = { ...free, id, name };
+    const copy = { ...free, id, name, recipes: undefined };
     edit({ ...site, assets: [...site.assets, copy] });
+    if (isMachine(copy)) chooseMachine(id);
     find(copy);
   }
   function insert(kind: Kind, p: Point, grid: number) {
@@ -202,6 +228,7 @@ function Editor({ standalone }: { standalone: boolean }) {
     );
     edit({ ...site, assets: [...site.assets, item] });
     pick(a.id);
+    if (isMachine(a)) chooseMachine(a.id);
   }
   function download() {
     const link = document.createElement("a");
@@ -253,7 +280,9 @@ function Editor({ standalone }: { standalone: boolean }) {
         confirm ||
         help ||
         (e.target instanceof Element &&
-          e.target.closest("input,textarea,select,[contenteditable=true]"))
+          e.target.closest(
+            "dialog,input,textarea,select,[contenteditable=true]",
+          ))
       )
         return;
       if (e.key === "Escape") {
@@ -269,7 +298,7 @@ function Editor({ standalone }: { standalone: boolean }) {
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [confirm, help, file, tool, tab]);
+  }, [confirm, help, file, tool, tab, pick]);
   function dismiss() {
     ask(undefined);
     guide(false);
@@ -299,6 +328,7 @@ function Editor({ standalone }: { standalone: boolean }) {
           {nav.map(([title, Icon], i) => (
             <button
               key={title}
+              aria-label={title === "Anlagen" ? "Anlageneditor" : title}
               aria-pressed={tab === i}
               onClick={() => show(i)}
             >
@@ -468,6 +498,7 @@ function Editor({ standalone }: { standalone: boolean }) {
                   onClose={() => pick()}
                   onChange={edit}
                   onDuplicate={duplicate}
+                  onFind={find}
                   onRemove={remove}
                   onProcess={() => {
                     show(1);
@@ -487,6 +518,16 @@ function Editor({ standalone }: { standalone: boolean }) {
           />
         )}
         {tab === 2 && <Team site={site} onChange={edit} />}
+        {tab === 3 && (
+          <MachinesEditor
+            machineId={machineId}
+            onSelect={chooseMachine}
+            site={site}
+            onChange={edit}
+            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+          />
+        )}
+        {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
       </div>
       {note && (
         <div role="status" className="sb-toast">
@@ -525,12 +566,24 @@ function Editor({ standalone }: { standalone: boolean }) {
               erst den Baustein und dann den Zielort an. Per Mausrad oder mit
               zwei Fingern zoomst du. Das orange Quadrat ändert die Größe.
               Verschiebst du eine ausgewählte Halle, folgen vollständig
-              eingeschlossene Anlagen.
+              eingeschlossene Anlagen. Wähle AB1 und prüfe, ob die fünf Fässer
+              von M3 auf die Fläche passen.
             </p>
             <p>
               <b>Prozesse</b> · Wähle einen Arbeitsgang und hinterlege pro
               Produkt dessen Materialien, Phasen und zulässige Anlagenpaare. Für
-              Nacharbeit kannst du eine Anlage außer einem Mischer wählen.
+              Nacharbeit kannst du eine Anlage außer einem Mischer wählen. Unter
+              „Probe“ siehst du die parallelen Wege der Probe und der Meldung.
+            </p>
+            <p>
+              <b>Anlagen</b> · Lege Anlagen an und pflege Produktfreigaben,
+              Rezepte und Wechselzeiten. Vergleiche an M3 den Wechsel H1 → H2
+              mit zwei und drei Personen.
+            </p>
+            <p>
+              <b>Materialien</b> · Definiere Gebinde, Lagerbedingungen und
+              Zeitgrenzen. Wähle das Material anschließend in Stücklisten und
+              auf Stellflächen aus.
             </p>
             <p>
               <b>Personal</b> · Prüfe die Besetzung der Frühschicht.

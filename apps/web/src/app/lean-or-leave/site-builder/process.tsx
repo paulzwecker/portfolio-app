@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import {
   isMachine,
+  setProducts,
+  type Material,
   machineKinds,
   names,
   uid,
@@ -39,11 +41,12 @@ import {
 import {
   assignMachines,
   connect,
-  copyProduct,
+  duplicateProduct,
   layout,
   mixerProjection,
   type Connection,
 } from "./process-helpers";
+import { SampleFlow } from "./sample-flow";
 import "./process.css";
 
 const icons = {
@@ -53,7 +56,13 @@ const icons = {
   slitter: Scissors,
   rewinder: RotateCcw,
 };
-const tabs = ["Stückliste", "Phasen", "Anlagen", "Lieferwege"] as const;
+const tabs = [
+  "Stückliste",
+  "Phasen",
+  "Anlagen",
+  "Lieferwege",
+  "Probe",
+] as const;
 type Tab = (typeof tabs)[number];
 
 function IconButton({
@@ -184,7 +193,7 @@ function MixerPreview({ step, assets }: { step: Step; assets: Asset[] }) {
     preview?.mixers.find((m) => m.id === id) ?? preview?.mixers[0];
   return (
     <section className="sbp-mass" aria-label="Mengenvorschau">
-      <strong>Menge je Mischer</strong>
+      <strong>Grundrezept je Mischer</strong>
       {!preview ? (
         <p>
           Keine Umrechnung. Alle Positionen benötigen eine positive Menge in kg.
@@ -196,7 +205,8 @@ function MixerPreview({ step, assets }: { step: Step; assets: Asset[] }) {
           <p>
             Die Eingaben oben bilden eine Beispielrezeptur für{" "}
             {mass(preview.baseline)}. Die Vorschau behält die Massenanteile bei
-            und nimmt 100 % Ausbeute an.
+            und nimmt 100 % Ausbeute an. Eigene Anlagenrezepte sind hier nicht
+            eingerechnet.
           </p>
           <div>
             {preview.mixers.map((m) => (
@@ -224,13 +234,15 @@ function MixerPreview({ step, assets }: { step: Step; assets: Asset[] }) {
   );
 }
 
-function Materials({
+export function Materials({
   step,
   assets,
+  materials,
   update,
 }: {
   step: Step;
-  assets: Asset[];
+  assets?: Asset[];
+  materials?: Material[];
   update: (s: Step) => void;
 }) {
   const { inputs } = step;
@@ -252,11 +264,36 @@ function Materials({
           update({ ...step, inputs: change(inputs, i, { ...item, ...patch }) });
         return (
           <div key={i} className="sbp-row">
-            <Field
-              label={"Material " + (i + 1)}
-              value={item.name}
-              save={(name) => set({ name })}
-            />
+            <div className="sbp-material">
+              {materials?.length ? (
+                <select
+                  aria-label={"Stammmaterial " + (i + 1)}
+                  value={item.materialId ?? ""}
+                  onChange={(e) => {
+                    const m = materials.find((m) => m.id === e.target.value);
+                    set(
+                      m
+                        ? { name: m.name, materialId: m.id, unit: m.unit }
+                        : { materialId: undefined },
+                    );
+                  }}
+                >
+                  <option value="">Freitext</option>
+                  {materials.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {!item.materialId && (
+                <Field
+                  label={"Material " + (i + 1)}
+                  value={item.name}
+                  save={(name) => set({ name })}
+                />
+              )}
+            </div>
             <Quantity
               label={"Menge " + item.name}
               value={item.amount}
@@ -299,12 +336,20 @@ function Materials({
       >
         <Plus /> Material hinzufügen
       </button>
-      {step.kind === "mixer" && <MixerPreview step={step} assets={assets} />}
+      {assets && step.kind === "mixer" && (
+        <MixerPreview step={step} assets={assets} />
+      )}
     </>
   );
 }
 
-function Phases({ step, update }: { step: Step; update: (s: Step) => void }) {
+export function Phases({
+  step,
+  update,
+}: {
+  step: Step;
+  update: (s: Step) => void;
+}) {
   const { phases } = step;
   function move(i: number, j: number) {
     const order = phases.slice();
@@ -434,7 +479,7 @@ function Machines({
     <>
       <p className="sbp-note">
         Zugelassene Anlagen für {product.name}. Beim Abwählen entfallen auch die
-        zugehörigen Lieferfreigaben.
+        zugehörigen Lieferfreigaben und eigenen Rezepte.
       </p>
       {list(
         assets.filter((a) => a.kind === step.kind),
@@ -633,10 +678,12 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
   const inspector = useRef<HTMLElement>(null);
 
   function save(next: Product) {
-    onChange({
-      ...site,
-      products: site.products.map((p) => (p.id === next.id ? next : p)),
-    });
+    onChange(
+      setProducts(
+        site,
+        site.products.map((p) => (p.id === next.id ? next : p)),
+      ),
+    );
   }
   function update(s: Step) {
     save({
@@ -690,7 +737,7 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
     }
     if (action === "Produkt entfernen") {
       const products = site.products.filter((p) => p.id !== product.id);
-      onChange({ ...site, products });
+      onChange(setProducts(site, products));
       selectProduct(products[0].id);
       dialog.current?.close();
       return;
@@ -717,11 +764,12 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
           ?.querySelector<HTMLElement>('[data-step="' + added.id + '"]')
           ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
       );
+    } else if (action === "Produkt kopieren") {
+      const next = duplicateProduct(site, product, name);
+      onChange(next);
+      selectProduct(next.products.at(-1)!.id);
     } else {
-      const next =
-        action === "Produkt kopieren"
-          ? copyProduct(product, name)
-          : { id: uid(), name, steps: [], links: [] };
+      const next = { id: uid(), name, steps: [], links: [] };
       onChange({ ...site, products: [...site.products, next] });
       selectProduct(next.id);
     }
@@ -919,7 +967,19 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
           </div>
           <div key={product.id + "-" + step.id} className="sbp-details">
             {tab === "Stückliste" && (
-              <Materials step={step} update={update} assets={site.assets} />
+              <Materials
+                step={step}
+                update={update}
+                assets={site.assets}
+                materials={site.materials}
+              />
+            )}
+            {tab === "Probe" && (
+              <SampleFlow
+                site={site}
+                step={step}
+                onChange={(sample) => update({ ...step, sample })}
+              />
             )}
             {tab === "Phasen" && <Phases step={step} update={update} />}
             {tab === "Anlagen" && (
@@ -965,9 +1025,15 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
         >
           <strong>{action}</strong>
           {action === "Produkt entfernen" ? (
-            <p>„{product.name}“ mit allen Arbeitsgängen entfernen?</p>
+            <p>
+              „{product.name}“ mit allen Arbeitsgängen und eigenen
+              Anlagenrezepten entfernen?
+            </p>
           ) : action === "Arbeitsgang entfernen" ? (
-            <p>„{step?.name}“ mit allen zugehörigen Lieferwegen entfernen?</p>
+            <p>
+              „{step?.name}“ mit allen zugehörigen Lieferwegen und eigenen
+              Anlagenrezepten entfernen?
+            </p>
           ) : (
             <label>
               Name
