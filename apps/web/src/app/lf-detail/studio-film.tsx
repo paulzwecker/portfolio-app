@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import styles from "./studio.module.css";
 
-const film = "/lf-detail/gt-vii.mp4";
-const reverseFilm = "/lf-detail/gt-vii-back.mp4";
+const film = "/lf-detail/911-v3.mp4";
+const reverseFilm = "/lf-detail/911-v3-back.mp4";
 const fps = 24;
 
 // Zero-based cues in the encoded film. Each stop sits in the middle of
@@ -11,10 +11,10 @@ const fps = 24;
 // The drive-away hands scrolling back to the process section.
 const shots = [
   { frame: 46, detail: 0 },
-  { frame: 86, detail: 1 },
+  { frame: 86, detail: 0.65 },
   { frame: 111, detail: 0.5 },
-  { frame: 172, detail: 0.6, captionFrame: 134 },
-  { frame: 254, detail: 0.7, captionFrame: 210 },
+  { frame: 172, detail: 0.35, captionFrame: 137 },
+  { frame: 254, detail: 0.4, captionFrame: 212 },
   { frame: 341, detail: 0, captionFrame: 302 },
 ];
 const exit = shots.length - 1;
@@ -32,7 +32,7 @@ function ease(value: number) {
   return x * x * (3 - 2 * x);
 }
 
-// The crop follows the camera in both directions. Pull back as the hood
+// The crop follows the camera in both directions. Pull back as the rear lid
 // and door open and stay wide once the whole car is in profile.
 function compose(layer: HTMLElement, frame: number) {
   let i = 1;
@@ -508,7 +508,7 @@ export function StudioFilm() {
           playsInline
           controls
           preload="none"
-          aria-label="GT VII von der Einfahrt über Lackpflege, Motorraum und Innenraum bis zur Ausfahrt"
+          aria-label="Porsche 911 Turbo S von der Einfahrt über Lackpflege, Motorraum und Innenraum bis zur Ausfahrt"
           onError={() => setFailed(true)}
         />
         {failed && (

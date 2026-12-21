@@ -9,7 +9,7 @@ export const services = [
     name: "Lackpolitur",
     area: "Lackkorrektur",
     image: polish,
-    alt: "Lichtreflexe auf der polierten, graphitfarbenen Motorhaube",
+    alt: "Lichtreflexe auf der polierten, graphitfarbenen Fronthaube",
     description:
       "Feine Waschspuren streuen das Licht. Wir stimmen die Politur auf den Lack ab, damit sich die Konturen wieder klar darin spiegeln.",
   },
@@ -27,7 +27,7 @@ export const services = [
     name: "Trockeneisreinigung",
     area: "Motorraum",
     image: engine,
-    alt: "Blick unter die geöffnete Motorhaube auf Ansaugbrücke und Motorblock",
+    alt: "Lüfter und Einfüllverschlüsse unter dem geöffneten Heckdeckel des 911",
     description:
       "Mit Trockeneis lösen wir Ölreste und Schmutz an schwer zugänglichen Stellen im Motorraum. Vorab prüfen wir, welche Bauteile sich dafür eignen.",
   },
