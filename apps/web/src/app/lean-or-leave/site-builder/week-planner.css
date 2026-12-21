@@ -1,0 +1,421 @@
+.wplan {
+  --planner-columns: minmax(210px, 26%) minmax(0, 1fr) 120px;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 13px;
+  padding: clamp(12px, 1.65vw, 22px);
+  overflow-wrap: anywhere;
+}
+.wplan :is(button, input, select) {
+  border-radius: 8px;
+  min-width: 0;
+}
+.wplan :is(input, select) {
+  display: block;
+  background: white;
+  border: 1px solid #c9d9d4;
+  color: var(--ink);
+  padding: 6px 8px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.wplan label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.wplan label,
+.wplan-axis,
+.wplan p,
+.wplan-legend,
+.wplan small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.wplan-toolbar,
+.wplan h3,
+.wplan-actions,
+.wplan-legend,
+.wplan-legend span,
+.wplan-key,
+.wplan-controls,
+.wplan-add,
+.wplan-remove,
+.wplan-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wplan-toolbar,
+.wplan-legend {
+  flex-wrap: wrap;
+}
+.wplan-toolbar {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.wplan h3 {
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: -0.3px;
+}
+.wplan h3 svg {
+  color: var(--teal);
+}
+.wplan-add,
+.wplan-remove {
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 12px;
+  font-weight: 650;
+}
+.wplan .wplan-add {
+  background: var(--teal);
+  color: white;
+}
+.wplan .wplan-add:hover:enabled {
+  background: #0d534d;
+}
+.wplan .wplan-remove {
+  color: #96331b;
+}
+.wplan .wplan-remove:hover:enabled {
+  background: #ffebe3;
+}
+.wplan .wplan-legend {
+  gap: 6px 16px;
+  margin: 12px 0;
+}
+.wplan-legend span {
+  gap: 6px;
+}
+.wplan-legend i {
+  width: 12px;
+  height: 10px;
+  border-radius: 3px;
+}
+.wplan-head,
+.wplan-row {
+  display: grid;
+  grid-template-columns: var(--planner-columns);
+  gap: 12px;
+  align-items: center;
+}
+.wplan-head {
+  color: var(--muted);
+  font-size: 11px;
+  padding-top: 5px;
+  padding-bottom: 6px;
+}
+.wplan-axis {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  font-size: 11px;
+  text-align: center;
+}
+.wplan-track .wplan-axis {
+  display: none;
+}
+.wplan ol {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.wplan li {
+  border-top: 1px solid var(--line);
+  position: relative;
+}
+.wplan li[data-target="before"]::before,
+.wplan li[data-target="after"]::after {
+  position: absolute;
+  content: "";
+  inset-inline: 0;
+  height: 3px;
+  background: var(--teal);
+}
+.wplan li[data-target="before"]::before {
+  top: -2px;
+}
+.wplan li[data-target="after"]::after {
+  bottom: -2px;
+}
+.wplan-row {
+  padding: 8px 0;
+}
+.wplan-key {
+  min-width: 0;
+  gap: 4px;
+}
+.wplan-grip {
+  color: #758e86;
+  cursor: grab;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  user-select: none;
+}
+.wplan-grip:active {
+  cursor: grabbing;
+}
+.wplan-key button {
+  flex: 1;
+  text-align: left;
+  padding: 5px;
+}
+.wplan-key b,
+.wplan-key small {
+  display: block;
+}
+.wplan-key b {
+  font-weight: 680;
+}
+.wplan-key small {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.wplan .wplan-track {
+  min-width: 0;
+  text-align: left;
+  padding-block: 4px;
+}
+.wplan-track .wplan-chart {
+  display: block;
+  position: relative;
+  background:
+    linear-gradient(to right, #dee8e3 1px, transparent 1px) left center /
+      calc(100% / 7) 100%,
+    #f5f8f6;
+  border-right: 1px solid #dee8e3;
+  border-radius: 3px;
+}
+.wplan-chart i {
+  position: absolute;
+  display: block;
+}
+.wplan-window {
+  background: #ccdbd6;
+  border-radius: 4px;
+}
+.wplan-chart .wplan-window {
+  top: 5px;
+  height: 6px;
+  min-width: 1px;
+}
+.wplan-run {
+  background: var(--teal);
+  border-radius: 4px;
+}
+.wplan-chart .wplan-run {
+  min-width: 2px;
+}
+.wplan .wplan-deadline {
+  background: var(--orange);
+  width: 2px;
+}
+.wplan-chart .wplan-deadline {
+  top: 0;
+  bottom: 0;
+}
+.wplan-track small {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 11px;
+}
+.wplan-track small span:last-child {
+  font-weight: 650;
+  color: var(--teal);
+}
+.wplan-track small span[data-late="true"]:last-child {
+  color: #9e3f1e;
+}
+.wplan-controls {
+  justify-content: flex-end;
+  gap: 3px;
+}
+.wplan-controls button {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 38px;
+}
+.wplan-controls button[aria-expanded="true"],
+.wplan :is(.wplan-key, .wplan-controls) button:hover:enabled,
+.wplan .wplan-track:hover:enabled {
+  background: var(--soft);
+  color: var(--teal);
+}
+.wplan-detail {
+  padding: 14px;
+  background: #f3f7f5;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.wplan-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.wplan-fields > label:first-child {
+  grid-column: span 2;
+}
+.wplan-fields .wplan-route {
+  grid-column: span 4;
+}
+.wplan-time {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  grid-column: span 4;
+}
+.wplan-actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.wplan-setup {
+  display: grid;
+  min-height: 58px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--soft);
+  align-content: center;
+}
+.wplan-setup strong {
+  font-size: 16px;
+  font-weight: 690;
+  color: var(--teal);
+}
+.wplan p {
+  line-height: 1.55;
+}
+.wplan-note {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.wplan-buttons {
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wplan-lots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+.wplan-lots button {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 10px;
+  background: white;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  text-align: left;
+}
+.wplan-lots button:hover {
+  border-color: var(--teal);
+}
+.wplan-lots button span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wplan-lots button svg {
+  margin-left: auto;
+  color: var(--teal);
+}
+.wplan-lots small {
+  font-size: 11px;
+}
+@media (max-width: 965px) {
+  .wplan-fields .wplan-route,
+  .wplan-time {
+    grid-column: span 2;
+  }
+  .wplan-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 880px) {
+  .wplan-head,
+  .wplan-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .wplan-head,
+  .wplan-grip {
+    display: none;
+  }
+  .wplan-key button {
+    padding-inline: 0;
+  }
+  .wplan-controls {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .wplan-controls button {
+    height: 42px;
+    width: 40px;
+  }
+  .wplan .wplan-track {
+    grid-column: 1/-1;
+    padding-top: 0;
+  }
+  .wplan-track .wplan-axis {
+    display: grid;
+    margin-bottom: 4px;
+  }
+}
+@media (max-width: 570px) {
+  .wplan-toolbar {
+    align-items: stretch;
+  }
+  .wplan-buttons {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .wplan-buttons .wplan-add {
+    grid-column: span 2;
+  }
+  .wplan-setup {
+    padding-inline: 7px;
+  }
+  .wplan-setup strong {
+    font-size: 14px;
+  }
+  .wplan-legend {
+    gap: 5px 10px;
+  }
+  .wplan-detail {
+    padding: 10px;
+  }
+  .wplan-controls {
+    gap: 0;
+  }
+  .wplan-controls button {
+    width: 34px;
+  }
+  .wplan-track small {
+    gap: 3px;
+  }
+  .wplan :is(input, select) {
+    padding-inline: 5px;
+  }
+  .wplan-fields {
+    gap: 8px;
+  }
+}

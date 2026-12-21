@@ -1,0 +1,763 @@
+import { useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Download,
+  Factory,
+  FileUp,
+  FlaskConical,
+  GitFork,
+  Info,
+  SlidersHorizontal,
+  TriangleAlert,
+} from "lucide-react";
+import { BatchSimulation } from "./batch-simulation";
+import { clock, duration } from "./batch-engine";
+import { qty } from "./packaging";
+import { weekExample, weekRoutes } from "./week-routes";
+import { standardWeek, weekPlan } from "./week-defaults";
+import { simulateWeek } from "./week-engine";
+import { WeekMap } from "./week-map";
+import { WeekPlanner } from "./week-planner";
+import { WeekTrace } from "./week-trace";
+import { WeekSettings } from "./week-settings";
+import { serializeStudy, parseStudy, type WeekStudy } from "./week-study";
+import { isMachine, type Site } from "./model";
+import type {
+  WeekEvent,
+  WeekOptions,
+  WeekResult,
+  WeekPlan,
+} from "./week-model";
+import "./week-dashboard.css";
+
+type Props = {
+  site: Site;
+  onProcess: (productId?: string) => void;
+  onLocate: (id: string) => void;
+  single: boolean;
+  onSingle: (single: boolean) => void;
+};
+const nav = [
+  ["Werk live", Factory],
+  ["Aufträge", CalendarDays],
+  ["Experimente", FlaskConical],
+  ["Losverfolgung", GitFork],
+] as const;
+const scenarios = [
+  { name: "A · Ist-Zustand", options: standardWeek() },
+  {
+    name: "B · Produktion 24/7",
+    options: { ...standardWeek(), production24: true },
+  },
+  {
+    name: "C · Werk 24/7",
+    options: {
+      ...standardWeek(),
+      production24: true,
+      logistics24: true,
+      lab24: true,
+    },
+  },
+];
+const equivalent = (a: WeekOptions, b: WeekOptions) =>
+  (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
+    (k) => a[k] === b[k],
+  );
+const isPreset = (o: WeekOptions) =>
+  scenarios.some((s) => equivalent(s.options, o));
+const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
+const area = (n: number) => qty(n) + " m²";
+const measure = (run: WeekResult) =>
+  run.lots.filter((l) => l.status === "complete").length;
+const stamp = (at: number) => (at === 10080 ? "Mo · Folgewoche" : clock(at));
+
+export function WeekDashboard({
+  site,
+  onProcess,
+  onLocate,
+  single,
+  onSingle,
+}: Props) {
+  const [example] = useState(weekExample);
+  const [source, choose] = useState("example");
+  const [imported, setImported] = useState<WeekStudy>();
+  const [revision, update] = useState(0);
+  const [error, warn] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const current =
+    source === "example"
+      ? example
+      : source === "import" && imported
+        ? imported.site
+        : site;
+  const { routes, issues } = useMemo(() => weekRoutes(current), [current]);
+  const [tab, go] = useState(0);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [saved, save] = useState<
+    Record<string, { plan: WeekPlan; options: WeekOptions; own?: WeekOptions }>
+  >({});
+  const preset = saved[source];
+  const plan = useMemo(
+    () => preset?.plan ?? weekPlan(routes),
+    [preset?.plan, routes],
+  );
+  const options = preset?.options ?? scenarios[0].options;
+  function set(plan: WeekPlan, options: WeekOptions) {
+    save((prev) => ({
+      ...prev,
+      [source]: {
+        plan,
+        options,
+        own: isPreset(options) ? prev[source]?.own : options,
+      },
+    }));
+  }
+  function navigate(i: number) {
+    go(i);
+    scroll.current?.scrollTo(0, 0);
+  }
+  function exportFile() {
+    try {
+      const data = serializeStudy({ plan, site: current, options });
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(
+        new Blob([data], { type: "application/json" }),
+      );
+      link.href = url;
+      link.download = "Lean-or-Leave-Werkswoche-v4.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      warn("Export fehlgeschlagen. Prüfe Werk und Aufträge.");
+    }
+  }
+  async function load(file?: File) {
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw Error("Die Datei ist größer als 2 MB.");
+      const study = parseStudy(await file.text());
+      setImported(study);
+      save((prev) => ({
+        ...prev,
+        import: {
+          plan: study.plan,
+          options: study.options,
+          own: isPreset(study.options) ? undefined : study.options,
+        },
+      }));
+      update((n) => n + 1);
+      choose("import");
+      warn("");
+      navigate(0);
+    } catch (e) {
+      warn(
+        e instanceof Error
+          ? e.message
+          : "Diese Versuchsdatei ist nicht lesbar.",
+      );
+    }
+  }
+  if (single)
+    return (
+      <div className="ww-single">
+        <button onClick={() => onSingle(false)}>
+          <ArrowLeft size={15} /> Zur Werkswoche
+        </button>
+        <BatchSimulation
+          site={site}
+          onProcess={onProcess}
+          onLocate={onLocate}
+        />
+      </div>
+    );
+  return (
+    <div ref={scroll} className="ww">
+      <div className="ww-shell">
+        <header className="ww-head">
+          <div>
+            <small>Simulation · 21 Schichten</small>
+            <h2>Werkswoche</h2>
+          </div>
+          <div className="ww-tools">
+            <select
+              aria-label="Werksmodell"
+              value={source}
+              onChange={(e) => {
+                choose(e.target.value);
+                warn("");
+                navigate(0);
+              }}
+            >
+              <option value="example">Werk 07 · Beispielwoche</option>
+              <option value="site">Mein Werk · {site.name}</option>
+              {imported && (
+                <option value="import">Import · {imported.site.name}</option>
+              )}
+            </select>
+            <button
+              title="Versuchsdatei importieren"
+              aria-label="Versuchsdatei importieren"
+              onClick={() => input.current?.click()}
+            >
+              <FileUp size={17} />
+            </button>
+            <input
+              type="file"
+              accept=".json,application/json"
+              hidden
+              ref={input}
+              onChange={(e) => {
+                void load(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <button
+              title="Versuch exportieren"
+              aria-label="Versuch exportieren"
+              onClick={exportFile}
+              disabled={!routes.length}
+            >
+              <Download size={17} />
+            </button>
+            <button onClick={() => onSingle(true)}>
+              Einzelbatch <ArrowRight size={14} />
+            </button>
+          </div>
+        </header>
+        <details className="ww-notes">
+          <summary>
+            <Info size={14} />{" "}
+            {source === "example" ? "Beispiel mit zwei Linien" : "Wochenmodell"}{" "}
+            · Annahmen und Speicherung
+          </summary>
+          <p>
+            Mo 06:00 bis zum nächsten Montag um 06:00. Start ohne laufende Lose.
+            Die Karte zeigt die simulierte Zeit. Die Kennzahlen gelten für die
+            gesamte Woche. Die Beispielwoche verwendet eigene Wege und Rezepte.
+            „Mein Werk“ verwendet den Entwurf im Builder.
+          </p>
+          <p>
+            Harz für beide Filme je Paar aus einem Los. Fasern, Papier und Kerne
+            gelten als verfügbar. Die Tapeline braucht beide freigegebenen
+            Filme. Die Mutterrollenlänge stammt aus der Schneidstückliste. Die
+            Fläche entspricht der freigegebenen Länge bei 1 m Nutzbreite ohne
+            Randabzug.
+          </p>
+          <p>
+            Schichten wechseln alle acht Stunden. Rüstzeiten aus der Matrix
+            kommen beim Loswechsel zu den Rezeptphasen hinzu. Abholung und
+            Auslagerung teilen Fahrzeuge. Nachfolgende Rollentransporte haben
+            eigene Laufzeiten. Die gesamte Ladefläche eines Loses wird vor der
+            Fahrt reserviert. Nach der letzten Harzentnahme verlassen Restmengen
+            die Auftaufläche.
+          </p>
+          <p>
+            Prüfungen enden hier mit Freigabe. Die Simulation enthält keine
+            zufälligen Ausfälle, Wartung oder Nacharbeit. Bei einem abgelaufenen
+            Los bleiben bereits freigegebene Slit Tapes erhalten. Die Zeiten
+            sind Annahmen, die mit Werksdaten abgeglichen werden müssen.
+          </p>
+          <p>
+            Versuche gelten bis zum Verlassen der Simulation. Exportiere den
+            Stand für spätere Vergleiche. Die JSON-Datei enthält das Werksmodell
+            einschließlich Freitext, pseudonymisierte Schichtdaten, die Planung
+            und gewählte Variante. Import und Simulation verändern das Werk im
+            Builder nicht.
+          </p>
+        </details>
+        {error && (
+          <p role="alert" className="ww-alert">
+            {error}
+          </p>
+        )}
+        {routes.length ? (
+          <WeekRun
+            key={source + "-" + revision}
+            own={preset?.own}
+            {...{ site: current, routes, plan, options, tab, navigate, set }}
+          />
+        ) : (
+          <section className="ww-card ww-empty">
+            <TriangleAlert size={20} />
+            <h3>Keine vollständige Fertigungsroute</h3>
+            <p>
+              Ein Produktionsweg benötigt Harz, Ober- und Unterfilm, Tapeline,
+              Slitter und einen Materialausgang für die Slit Tapes.
+            </p>
+            {issues.slice(0, 5).map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+            <button onClick={() => choose("example")}>
+              Beispielwoche öffnen
+            </button>
+            {source === "site" && (
+              <button onClick={() => onProcess()}>Prozesse öffnen</button>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type RunProps = {
+  site: Site;
+  routes: ReturnType<typeof weekRoutes>["routes"];
+  plan: WeekPlan;
+  options: WeekOptions;
+  own?: WeekOptions;
+  tab: number;
+  navigate: (i: number) => void;
+  set: (p: WeekPlan, o: WeekOptions) => void;
+};
+function WeekRun({
+  site,
+  routes,
+  plan,
+  options,
+  own,
+  tab,
+  navigate,
+  set,
+}: RunProps) {
+  const [minute, seek] = useState(4 * 1440 + 45);
+  const [station, locate] = useState<string>();
+  const [lotId, select] = useState("");
+  const [proposal, suggest] = useState<{
+    why: string;
+    previous: WeekOptions;
+  }>();
+  const [focus, focusEvent] = useState<WeekEvent>();
+  const fixed = useMemo(
+    () =>
+      scenarios.map((x) => ({
+        ...x,
+        run: simulateWeek(site, plan, x.options),
+      })),
+    [site, plan],
+  );
+  const selected = fixed.find((s) => equivalent(s.options, options));
+  const custom = useMemo(
+    () => selected?.run ?? simulateWeek(site, plan, options),
+    [selected, plan, site, options],
+  );
+  const id = custom.lots.find((l) => l.id === lotId)?.id ?? custom.lots[0]?.id;
+  const reference = useMemo(
+    () => (proposal ? simulateWeek(site, plan, proposal.previous) : undefined),
+    [proposal, plan, site],
+  );
+  const base = fixed[0].run;
+  const delta = custom.area - base.area;
+  function change(o: WeekOptions) {
+    set(plan, o);
+  }
+  function inspect(id: string, at: number, event?: WeekEvent) {
+    focusEvent(event);
+    select(id);
+    seek(at);
+    navigate(3);
+  }
+  function test(event: WeekEvent) {
+    const machine = site.assets.find((a) => a.id === event.assetId);
+    let next: Partial<WeekOptions> = {},
+      why = "Parameter einzeln ändern und die Wirkung prüfen.";
+    if (event.kind === "staff") {
+      next = { crewBonus: Math.min(30, options.crewBonus + 1) };
+      why = "Einen zusätzlichen Springer je Schicht einplanen.";
+    } else if (event.kind === "closed") {
+      if (event.label.includes("Logistik")) next = { logistics24: true };
+      else if (machine?.kind === "lab" || event.label.includes("Labor"))
+        next = { lab24: true };
+      else next = { production24: true };
+      why = "Die betroffene Schicht am Wochenende besetzen.";
+    } else if (machine?.kind === "room") {
+      next = { thawSlots: (options.thawSlots ?? machine.capacity) + 1 };
+      why = "Einen zusätzlichen Auftauplatz testen.";
+    } else if (
+      machine?.kind === "freezer" &&
+      !event.label.includes("Fahrzeug")
+    ) {
+      next = { freezerSlots: (options.freezerSlots ?? machine.capacity) + 1 };
+      why = "Einen zusätzlichen Freezerplatz testen.";
+    } else if (machine?.kind === "lab" || event.label.includes("Labor")) {
+      next = { labSlots: Math.min(200, options.labSlots + 1) };
+      why =
+        "Einen weiteren Prüfplatz bis zur Kapazitätsgrenze des Labors nutzen.";
+    } else if (event.kind === "blocked" || event.label.includes("Fahrzeug")) {
+      next = { vehicles: Math.min(200, options.vehicles + 1) };
+      why = "Ein weiteres Fahrzeug einsetzen.";
+    } else if (machine && isMachine(machine) && event.kind === "wait") {
+      const undo = options.fasterAsset === machine.id;
+      next = { fasterAsset: undo ? undefined : machine.id };
+      why = undo
+        ? machine.name + " wieder mit der ursprünglichen Rezeptzeit rechnen."
+        : "Die Rezeptzeit nur an " +
+          machine.name +
+          " um 10 % verkürzen. Die Wechselmatrix bleibt gleich.";
+    }
+    suggest({
+      why: event.lotId + " · " + event.label + " · " + why,
+      previous: options,
+    });
+    change({ ...options, ...next });
+    navigate(2);
+  }
+  return (
+    <>
+      <nav className="ww-tabs" aria-label="Werkswoche">
+        {nav.map(([title, Icon], i) => (
+          <button
+            key={title}
+            aria-pressed={tab === i}
+            onClick={() => navigate(i)}
+          >
+            <Icon size={16} />
+            {title}
+          </button>
+        ))}
+      </nav>
+      <div className="ww-kpis" aria-label="Wochenergebnis" role="region">
+        <div>
+          <span>Gutmenge · Slit Tapes</span>
+          <strong>{area(custom.area)}</strong>
+          <small>{area(custom.plannedArea)} geplant</small>
+        </div>
+        <div>
+          <span>Zum Ist-Zustand</span>
+          <strong>{signed(delta)} m²</strong>
+          <small>
+            {base.area
+              ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
+              : "Basis ohne Ausbringung"}
+          </small>
+        </div>
+        <div>
+          <span>Termintreue</span>
+          <strong>
+            {custom.onTime} / {custom.totalOrders}
+          </strong>
+          <small>Aufträge pünktlich</small>
+        </div>
+        <div>
+          <span>Abgeschlossene Lose</span>
+          <strong>
+            {measure(custom)} / {custom.lots.length}
+          </strong>
+          <small>
+            {custom.lots.filter((l) => l.status === "expired").length} mit
+            Outtime-Verlust
+          </small>
+        </div>
+      </div>
+      <div
+        className="ww-scenarios"
+        role="group"
+        aria-label="Schichtmodell vergleichen"
+      >
+        {fixed.map((s) => (
+          <button
+            key={s.name}
+            aria-pressed={s === selected}
+            onClick={() => {
+              set(plan, s.options);
+              suggest(undefined);
+            }}
+          >
+            {s.name}
+          </button>
+        ))}
+        <button
+          aria-pressed={!selected}
+          onClick={() => {
+            if (own) set(plan, own);
+            navigate(2);
+          }}
+        >
+          <SlidersHorizontal size={14} />
+          {selected ? "Eigener Versuch" : "Eigener Versuch · aktiv"}
+        </button>
+      </div>
+      {custom.issues.length > 0 && (
+        <div className="ww-alert">{custom.issues.slice(0, 4).join(" ")}</div>
+      )}
+      {custom.lots.some((l) => l.status === "blocked") && (
+        <div className="ww-alert">
+          {custom.lots.filter((l) => l.status === "blocked").length} blockierte
+          Lose · {custom.lots.find((l) => l.status === "blocked")?.reason}{" "}
+          <button
+            onClick={() =>
+              inspect(custom.lots.find((l) => l.status === "blocked")!.id, 0)
+            }
+          >
+            Los prüfen
+          </button>
+        </div>
+      )}
+      {tab === 0 && (
+        <>
+          <WeekMap
+            site={site}
+            run={custom}
+            minute={minute}
+            seek={seek}
+            initialStation={station}
+          />
+          <Activity
+            run={custom}
+            site={site}
+            minute={minute}
+            inspect={inspect}
+          />
+        </>
+      )}
+      {tab === 1 && (
+        <WeekPlanner
+          routes={routes}
+          plan={plan}
+          run={custom}
+          onChange={(p) => {
+            set(p, options);
+            suggest(undefined);
+          }}
+          inspect={inspect}
+        />
+      )}
+      {tab === 2 && (
+        <div className="ww-experiment">
+          <WeekSettings options={options} onChange={change} site={site} />
+          <div className="ww-results">
+            {proposal && reference && (
+              <div className="ww-proposal">
+                <strong>{proposal.why}</strong>
+                <p>
+                  Vorher {area(reference.area)} · jetzt {area(custom.area)} ·
+                  Differenz {signed(custom.area - reference.area)} m²
+                </p>
+                <button
+                  onClick={() => {
+                    change(proposal.previous);
+                    suggest(undefined);
+                  }}
+                >
+                  Ausgangswerte wiederherstellen
+                </button>
+              </div>
+            )}
+            <Comparison
+              fixed={fixed}
+              run={custom}
+              isOwn={!selected}
+              inspect={inspect}
+            />
+          </div>
+        </div>
+      )}
+      {tab === 3 && id && (
+        <WeekTrace
+          run={custom}
+          routes={routes}
+          lotId={id}
+          initialEvent={focus}
+          select={select}
+          jump={(t, assetId) => {
+            locate(assetId);
+            seek(t);
+            navigate(0);
+          }}
+          experiment={test}
+        />
+      )}
+    </>
+  );
+}
+
+function Activity({
+  run,
+  site,
+  minute,
+  inspect,
+}: {
+  run: WeekResult;
+  site: Site;
+  minute: number;
+  inspect: (id: string, t: number, event?: WeekEvent) => void;
+}) {
+  const active = run.events.filter(
+    (e) =>
+      e.start <= minute &&
+      minute < e.end &&
+      e.kind !== "storage" &&
+      e.kind !== "thaw",
+  );
+  return (
+    <section className="ww-card ww-activity">
+      <h3>
+        Laufende Vorgänge <span>{stamp(minute)}</span>
+      </h3>
+      {active.length ? (
+        active.slice(0, 12).map((e, i) => (
+          <button key={i} onClick={() => inspect(e.lotId, minute, e)}>
+            <b>{e.lotId}</b>
+            <span>{site.assets.find((a) => a.id === e.assetId)?.name}</span>
+            <span>{e.label}</span>
+            <small>bis {stamp(e.end)}</small>
+            <ArrowRight size={14} />
+          </button>
+        ))
+      ) : (
+        <p>
+          Zu diesem Zeitpunkt läuft kein Arbeitsschritt. Über die Pfeile
+          springst du zum nächsten Ereignis.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Comparison({
+  fixed,
+  run,
+  isOwn,
+  inspect,
+}: {
+  fixed: { name: string; run: WeekResult }[];
+  run: WeekResult;
+  isOwn: boolean;
+  inspect: (id: string, at: number, event?: WeekEvent) => void;
+}) {
+  const base = fixed[0].run;
+  const rows = isOwn ? [...fixed, { name: "Eigener Versuch", run }] : fixed;
+  const deltas = run.lots
+    .map((l, i) => ({ l, d: l.area - base.lots[i].area }))
+    .filter((x) => x.d)
+    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+  const bars = rows.map(({ run }) => {
+    const daily = Array<number>(7).fill(0);
+    for (const l of run.lots)
+      for (const item of l.items)
+        if (item.kind === "slit" && item.release !== undefined)
+          daily[Math.min(6, Math.floor(item.release / 1440))] += item.area;
+    return daily;
+  });
+  const max = Math.max(1, ...bars.flat());
+  const wait = run.events
+    .filter((e) => ["blocked", "wait", "closed", "staff"].includes(e.kind))
+    .sort((a, b) => b.end - b.start - (a.end - a.start));
+  const distinct = wait
+    .filter((e, i) => wait.findIndex((t) => t.lotId === e.lotId) === i)
+    .slice(0, 4);
+  return (
+    <>
+      <section className="ww-card">
+        <h3>
+          <ChartNoAxesCombined size={17} />
+          Varianten im Vergleich
+        </h3>
+        <p>
+          Identische Aufträge, Kampagnen und Startbestände. Die aktuelle Zeile
+          ist hervorgehoben.
+        </p>
+        <div className="ww-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Variante</th>
+                <th>Gutmenge</th>
+                <th>Zu A</th>
+                <th>Pünktlich</th>
+                <th>Wechsel</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => (
+                <tr key={s.name} data-on={s.run === run}>
+                  <th>{s.name}</th>
+                  <td>{area(s.run.area)}</td>
+                  <td>{signed(s.run.area - base.area)}</td>
+                  <td>
+                    {s.run.onTime}/{s.run.totalOrders}
+                  </td>
+                  <td>{duration(s.run.setup)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ww-bars" aria-label="Freigaben pro Produktionstag">
+          {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((day, d) => (
+            <div key={day}>
+              <div>
+                {bars.map((a, i) => (
+                  <i
+                    key={i}
+                    style={{ height: (100 * a[d]) / max + "%" }}
+                    title={day + " · " + rows[i].name + " · " + area(a[d])}
+                  />
+                ))}
+              </div>
+              <b>{day}</b>
+              <small>
+                {qty(bars[rows.findIndex((r) => r.run === run)][d])}
+              </small>
+            </div>
+          ))}
+        </div>
+        <p>
+          Freigegebene m² je Produktionstag ab 06:00 Uhr. Die Zahlen zeigen die
+          gewählte Variante.
+        </p>
+        <div className="ww-legend">
+          {rows.map((r) => (
+            <span key={r.name}>{r.name}</span>
+          ))}
+        </div>
+        <details>
+          <summary>Spitzenbelegung und Grenzen</summary>
+          {Object.entries(run.capacity).map(([id, max]) => (
+            <p key={id}>
+              {id} · {run.peak[id] ?? 0} von {max} Plätzen reserviert
+            </p>
+          ))}
+          <p>
+            Eine Woche mit leerem Startbestand kann Anfahr- und Stichtagseffekte
+            enthalten. Eine bessere Gutmenge garantiert keine höhere
+            Termintreue.
+          </p>
+        </details>
+      </section>
+      {deltas.length > 0 && (
+        <section className="ww-card ww-activity">
+          <h3>Welche Lose erklären die Differenz?</h3>
+          {deltas.map(({ l, d }) => (
+            <button key={l.id} onClick={() => inspect(l.id, l.start ?? 0)}>
+              <b>{l.id}</b>
+              <span>{l.product}</span>
+              <span>{signed(d)} m²</span>
+              <small>Los öffnen</small>
+              <ArrowRight size={14} />
+            </button>
+          ))}
+        </section>
+      )}
+      <section className="ww-card ww-activity">
+        <h3>Längste Wartezeiten je Los</h3>
+        <p>
+          Einzelne Warteintervalle können gleichzeitig auftreten. Wähle ein Los
+          für die Ursachenanalyse.
+        </p>
+        {distinct.map((e) => (
+          <button key={e.lotId} onClick={() => inspect(e.lotId, e.start, e)}>
+            <b>{e.lotId}</b>
+            <span>{duration(e.end - e.start)}</span>
+            <span>{e.label}</span>
+            <small>{clock(e.start)}</small>
+            <ArrowRight size={14} />
+          </button>
+        ))}
+      </section>
+    </>
+  );
+}

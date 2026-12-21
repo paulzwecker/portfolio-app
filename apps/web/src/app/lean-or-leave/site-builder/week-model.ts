@@ -1,0 +1,132 @@
+import type { Asset, Material, Recipe, Step } from "./model";
+import type { BatchRoute } from "./batch-routes";
+export const WEEK = 7 * 24 * 60;
+export const MAX_BATCHES = 48;
+export type WeekRoute = {
+  id: string;
+  upper: BatchRoute;
+  lower: BatchRoute;
+  tape: Asset;
+  slitter: Asset;
+  tapeStep: Step;
+  slitStep: Step;
+  tapeRecipe: Recipe;
+  slitRecipe: Recipe;
+  resin: string;
+  filmMove: number;
+  rollMove: number;
+  upperMaterial: Material;
+  lowerMaterial: Material;
+  rollMaterial: Material;
+  slitMaterial: Material;
+};
+export type WeekOrder = {
+  id: string;
+  routeId: string;
+  batches: number;
+  release: number;
+  due: number;
+  priority: number;
+};
+export type WeekPlan = { orders: WeekOrder[]; campaign: number };
+export type WeekOptions = {
+  bypass: boolean;
+  production24: boolean;
+  logistics24: boolean;
+  lab24: boolean;
+  vehicles: number;
+  vehicleSlots: number;
+  returnMinutes: number;
+  labSlots: number;
+  labMinutes: number;
+  coldMinutes: number;
+  freezerSlots?: number;
+  thawSlots?: number;
+  crewBonus: number;
+  fasterAsset?: string;
+  packaging: "recipe" | "drums" | "moulds";
+  width: number;
+};
+export type EventKind =
+  | "work"
+  | "setup"
+  | "blocked"
+  | "staff"
+  | "closed"
+  | "lab"
+  | "move"
+  | "storage"
+  | "thaw"
+  | "wait"
+  | "sample"
+  | "loss";
+export type WeekEvent = {
+  assetId: string;
+  lotId: string;
+  start: number;
+  end: number;
+  kind: EventKind;
+  label: string;
+  from?: string;
+  to?: string;
+  units?: number;
+  crew?: string[];
+  resource?: string;
+  itemId?: string;
+};
+export type Unit = {
+  id: string;
+  usedKg: number;
+  kg: number;
+  slots: number;
+  pickup?: number;
+  frozen?: number;
+  exit?: number;
+  arrived?: number;
+  consumed?: number;
+};
+export type WeekItem = {
+  id: string;
+  parents: string[];
+  kind: "upper" | "lower" | "tape" | "slit";
+  at: number;
+  assetId: string;
+  release?: number;
+  area: number;
+  expires: number;
+};
+export type WeekLot = {
+  id: string;
+  orderId: string;
+  routeId: string;
+  product: string;
+  kg: number;
+  packs: string;
+  units: Unit[];
+  items: WeekItem[];
+  start?: number;
+  batchEnd?: number;
+  mixerFree?: number;
+  ready?: number;
+  labEnd?: number;
+  filmStart?: number;
+  end?: number;
+  expires?: number;
+  plannedArea: number;
+  area: number;
+  usedKg: number;
+  status: "open" | "complete" | "expired" | "blocked";
+  reason: string;
+};
+export type WeekResult = {
+  lots: WeekLot[];
+  events: WeekEvent[];
+  area: number;
+  plannedArea: number;
+  onTime: number;
+  totalOrders: number;
+  capacity: Record<string, number>;
+  issues: string[];
+  setup: number;
+  peak: Record<string, number>;
+};

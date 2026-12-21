@@ -28,6 +28,9 @@ export default function Entry() {
           <a className="go" href="/lean-or-leave/spiel">
             Werk übernehmen <ArrowRight />
           </a>
+          <a className="ll-week" href="/lean-or-leave/site-builder#werkwoche">
+            <Layers size={17} /> Werkswoche simulieren <ArrowRight size={16} />
+          </a>
         </article>
         <div className="poster">
           <div className="poster-top">

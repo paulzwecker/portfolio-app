@@ -1101,3 +1101,16 @@
     display: none;
   }
 }
+.ll-game .intro .ll-week {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 14px;
+  font-weight: 650;
+  color: inherit;
+  width: fit-content;
+}
+.ll-game .intro .ll-week:hover {
+  text-decoration: underline;
+}

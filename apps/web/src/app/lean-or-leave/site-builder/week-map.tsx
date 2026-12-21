@@ -1,0 +1,782 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import {
+  ChevronsLeft,
+  ChevronsRight,
+  FlaskConical,
+  Package,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { clock, duration } from "./batch-engine";
+import { clamp, project } from "./geometry";
+import {
+  isMachine,
+  names,
+  type Asset,
+  type Box,
+  type Point,
+  type Site,
+} from "./model";
+import {
+  WEEK,
+  type WeekEvent,
+  type EventKind,
+  type WeekResult,
+} from "./week-model";
+import { icons } from "./symbols";
+import "./week-map.css";
+
+const size = { width: 1000, height: 410 };
+const dayNames = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const structural = (a: Asset) =>
+  a.kind === "hall" || a.kind === "road" || a.kind === "wall";
+const center = (a: Box) => ({ x: a.x + a.width / 2, y: a.y + a.height / 2 });
+
+function projection(assets: Asset[], focus: Asset[], zoom?: Asset) {
+  const area = focus.length ? focus : assets;
+  const x = Math.min(...area.map((a) => a.x));
+  const y = Math.min(...area.map((a) => a.y));
+  const w = Math.max(...area.map((a) => a.x + a.width)) - x;
+  const h = Math.max(...area.map((a) => a.y + a.height)) - y;
+  const scale = Math.min(
+    (size.width - 64) / Math.max(w, 1),
+    (size.height - 56) / Math.max(h, 1),
+  );
+  const c = zoom
+    ? { ...center(zoom), scale: scale * 2.15 }
+    : { x: x + w / 2, y: y + h / 2, scale };
+  const boxes = new Map<string, Box>();
+  for (const a of assets) {
+    boxes.set(a.id, {
+      ...project(a, c, size),
+      width: a.width * c.scale,
+      height: a.height * c.scale,
+    });
+  }
+  return boxes;
+}
+
+function Background({ asset, box }: { asset: Asset; box: Box }) {
+  if (asset.kind === "hall")
+    return (
+      <g>
+        <rect {...box} fill="#fbfaf5" stroke="#79918b" strokeWidth={2} rx="3" />
+        {box.width > 125 && box.y > 26 && (
+          <g transform={`translate(${box.x},${box.y - 23})`}>
+            <rect
+              width={Math.min(190, box.width)}
+              height={24}
+              rx={3}
+              fill="#224842"
+            />
+            <text x="8" y="16" fill="white" fontSize="13" fontWeight="650">
+              {asset.name.slice(
+                0,
+                Math.floor(Math.min(190, box.width) / 8) - 2,
+              )}
+            </text>
+          </g>
+        )}
+      </g>
+    );
+  if (asset.kind === "wall") return <rect {...box} fill="#84968e" />;
+  const { x, y, width: w, height: h } = box;
+  return (
+    <g>
+      <rect {...box} fill="#e1e6de" />
+      <path
+        d={
+          w > h
+            ? "M" + x + " " + (y + h / 2) + "h" + w
+            : "M" + (x + w / 2) + " " + y + "v" + h
+        }
+        stroke="#fff"
+        strokeWidth={1.6}
+        strokeDasharray="9 7"
+      />
+    </g>
+  );
+}
+
+// Only the origin, destination and timing are observed. The arc is a
+// schematic connection, not a reconstruction of actual roads.
+function Movement({
+  from,
+  to,
+  fraction,
+  sample,
+  label,
+}: {
+  from: Point;
+  to: Point;
+  fraction: number;
+  sample: boolean;
+  label: string;
+}) {
+  const stroke = sample ? "#70499c" : "#e5552f";
+  const lift = Math.min(
+    sample ? 160 : 65,
+    Math.hypot(to.x - from.x, to.y - from.y) * (sample ? 0.42 : 0.28),
+  );
+  const control = {
+    x: (from.x + to.x) / 2,
+    y: Math.max(-Math.min(from.y, to.y) * 0.45, (from.y + to.y) / 2 - lift),
+  };
+  const t = fraction,
+    s = 1 - t;
+  const x = from.x * s * s + 2 * s * t * control.x + to.x * t * t;
+  const y = from.y * s * s + 2 * s * t * control.y + to.y * t * t;
+  const Icon = sample ? FlaskConical : Package;
+  return (
+    <g pointerEvents="none">
+      <title>{label}</title>
+      <path
+        d={`M${from.x} ${from.y}Q${control.x} ${control.y} ${to.x} ${to.y}`}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={2.5}
+        strokeDasharray={sample ? "3 6" : "9 5"}
+      />
+      <circle
+        cx={x}
+        cy={y}
+        r={14}
+        fill={stroke}
+        stroke="#fff"
+        strokeWidth={2}
+      />
+      <Icon x={x - 8} y={y - 8} width={16} height={16} stroke="white" />
+    </g>
+  );
+}
+
+const styles = {
+  work: ["Produktion", "#087568"],
+  setup: ["Rüsten / Reinigen", "#3174a4"],
+  blocked: ["Blockiert", "#bf481c"],
+  staff: ["Personal fehlt", "#976600"],
+  closed: ["Kalenderpause", "#5c7072"],
+  lab: ["Labor", "#70499c"],
+  move: ["Transport", "#bf481c"],
+  storage: ["Lagerung", "#3174a4"],
+  thaw: ["Auftaufläche", "#3174a4"],
+  wait: ["Warten", "#976600"],
+  sample: ["Probe", "#70499c"],
+  loss: ["Verlust", "#ae2d42"],
+  idle: ["Inaktiv", "#5c7072"],
+} as const satisfies Record<EventKind | "idle", readonly [string, string]>;
+const priority: EventKind[] = [
+  "work",
+  "setup",
+  "lab",
+  "thaw",
+  "storage",
+  "blocked",
+  "staff",
+  "closed",
+  "wait",
+  "move",
+  "sample",
+  "loss",
+];
+const atTime = (e: WeekEvent, t: number) =>
+  e.start <= t && (t < e.end || (e.start === e.end && t === e.start));
+
+function usage(events: WeekEvent[]) {
+  // Busy share of calendar time, even if several orders report the same interval.
+  let busy = 0,
+    end = 0;
+  for (const e of events)
+    if (e.kind === "work") {
+      busy += Math.max(0, Math.min(WEEK, e.end) - Math.max(end, e.start));
+      end = Math.max(end, e.end);
+    }
+  return Math.round((100 * busy) / WEEK);
+}
+function indexWeek(site: Site, run: WeekResult) {
+  const events = new Map<string, WeekEvent[]>();
+  const points = new Set<number>([0, WEEK]);
+  const focus = new Set<string>();
+  for (const e of run.events) {
+    if (e.start > WEEK) continue;
+    const list = events.get(e.assetId) ?? [];
+    list.push(e);
+    events.set(e.assetId, list);
+    if (e.start >= 0) points.add(e.start);
+    if (e.end <= WEEK && e.end >= 0) points.add(e.end);
+    focus.add(e.assetId);
+    if (e.from) focus.add(e.from);
+    if (e.to) focus.add(e.to);
+  }
+  const times = [...points].sort((a, b) => a - b);
+  const stations = site.assets.filter(
+    (a) => !structural(a) && (isMachine(a) || focus.has(a.id)),
+  );
+  const utilization = new Map(
+    stations.map((a) => [a.id, usage(events.get(a.id) ?? [])]),
+  );
+  const places = site.assets.filter((a) => structural(a));
+  const other = site.assets.filter(
+    (a) => !structural(a) && !isMachine(a) && !focus.has(a.id),
+  );
+  const choices = stations.filter((a) => focus.has(a.id));
+  const first =
+    choices.find(
+      (a) =>
+        isMachine(a) &&
+        events.get(a.id)?.some((e) => e.start === 0 && e.kind === "work"),
+    ) ??
+    choices.find((a) => isMachine(a)) ??
+    choices[0] ??
+    stations[0];
+  return { events, times, stations, places, utilization, first, other };
+}
+function activeAt(events: WeekEvent[], time: number) {
+  const active = events.filter((e) => atTime(e, time));
+  const main = active.reduce<WeekEvent | undefined>(
+    (best, e) =>
+      !best || priority.indexOf(e.kind) < priority.indexOf(best.kind)
+        ? e
+        : best,
+    undefined,
+  );
+  const progress =
+    main && main.end > main.start
+      ? (time - main.start) / (main.end - main.start)
+      : undefined;
+  const slots = active.reduce(
+    (count, e) =>
+      count + (e.kind === "storage" || e.kind === "thaw" ? (e.units ?? 0) : 0),
+    0,
+  );
+  return { main, slots, active, progress };
+}
+type Status = ReturnType<typeof activeAt>;
+function stationColor(pct: number) {
+  return pct >= 75
+    ? "#06544a"
+    : pct >= 50
+      ? "#0c7566"
+      : pct >= 25
+        ? "#459f8b"
+        : pct > 0
+          ? "#a5cec0"
+          : "#dce4df";
+}
+
+function Station({
+  asset: a,
+  box,
+  selected,
+  pct,
+  status,
+  capacity,
+  choose,
+}: {
+  asset: Asset;
+  box: Box;
+  selected: boolean;
+  pct?: number;
+  status: Status;
+  capacity?: number;
+  choose: () => void;
+}) {
+  const Icon = icons[a.kind];
+  const [label, color] = styles[status.main?.kind ?? "idle"];
+  const heat = pct !== undefined;
+  const state = heat
+    ? pct + " %"
+    : capacity !== undefined
+      ? status.slots + " / " + capacity
+      : label;
+  const title = names[a.kind] + " · " + a.name + " · " + state;
+  const c = heat ? stationColor(pct) : color;
+  const bg = heat ? c : status.main ? c : "#e0e8e4";
+  const ink = heat
+    ? pct < 50
+      ? "#113d35"
+      : "white"
+    : status.main
+      ? "white"
+      : "#45625b";
+  const w = Math.max(2, box.width),
+    h = Math.max(2, box.height);
+  const detail = h > 31 && w > state.length * 6.5 + 6;
+  const art = h >= 62 && w > 50;
+  const machine = isMachine(a);
+  const titleY = h / 2 + (detail ? -2 : 5) + (art ? 13 : 0);
+  const max = Math.floor((w - 3) / 8);
+  const name =
+    w - 4 >= a.name.length * 7.3
+      ? a.name
+      : max >= 4
+        ? a.name.slice(0, max - 1) + "…"
+        : "";
+  const text = heat && !detail ? state : name;
+  const iconSize = Math.min(21, w - 5, h - 5);
+  return (
+    <g
+      transform={`translate(${box.x} ${box.y})`}
+      className="wmap-station"
+      onClick={choose}
+      role="button"
+      aria-label={title}
+      aria-pressed={selected}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          choose();
+        }
+      }}
+    >
+      <title>{title}</title>
+      <rect
+        width={w}
+        height={h}
+        rx={Math.min(5, w / 5)}
+        fill={bg}
+        stroke={selected ? "#ff7249" : status.main ? c : "#a8beb7"}
+        strokeWidth={selected ? 3 : 1.2}
+      />
+      {art && (
+        <Icon
+          x={w / 2 - 11}
+          y={h / 2 - 27}
+          width={22}
+          height={22}
+          stroke={ink}
+        />
+      )}
+      {text && w > 18 && h > 13 ? (
+        <text
+          x={w / 2}
+          y={titleY}
+          fill={ink}
+          textAnchor="middle"
+          fontSize={Math.min(15, (w - 2) / (text.length * 0.62))}
+          fontWeight="750"
+        >
+          {text}
+        </text>
+      ) : (
+        iconSize > 8 && (
+          <Icon
+            x={(w - iconSize) / 2}
+            y={(h - iconSize) / 2}
+            width={iconSize}
+            height={iconSize}
+            stroke={ink}
+          />
+        )
+      )}
+      {detail && (
+        <text
+          x={w / 2}
+          y={titleY + 15}
+          fill={ink}
+          textAnchor="middle"
+          fontSize={12}
+          fontWeight="600"
+        >
+          {state}
+        </text>
+      )}
+      {!heat &&
+        machine &&
+        status.progress !== undefined &&
+        w > 10 &&
+        h > 10 && (
+          <g>
+            <rect
+              y={h - 4.5}
+              x={3}
+              width={w - 6}
+              height={2.5}
+              fill="#ffffff38"
+              rx={1.25}
+            />
+            <rect
+              y={h - 4.5}
+              x={3}
+              width={(w - 6) * status.progress}
+              height={2.5}
+              fill="#ffd7a8"
+              rx={1.25}
+            />
+          </g>
+        )}
+      {capacity !== undefined && capacity > 0 && status.slots > 0 && (
+        <rect
+          y={h - 4}
+          x={2}
+          width={Math.max(0, w - 4) * Math.min(1, status.slots / capacity)}
+          height={3}
+          rx={1.5}
+          fill="#b9e8ff"
+        />
+      )}
+    </g>
+  );
+}
+type Props = {
+  site: Site;
+  run: WeekResult;
+  minute: number;
+  initialStation?: string;
+  seek: (t: number) => void;
+};
+
+export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
+  const [picked, pick] = useState(initialStation ?? "");
+  const [heat, setHeat] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const [playing, play] = useState(false);
+  const [speed, pace] = useState(1000);
+  const pattern = useId();
+  const { events, times, stations, places, utilization, first, other } =
+    useMemo(() => indexWeek(site, run), [site, run]);
+  const station = stations.find((a) => a.id === picked) ?? first;
+  const boxes = useMemo(
+    () => projection(site.assets, stations, zoom ? station : undefined),
+    [site.assets, stations, zoom, station],
+  );
+  const t = clamp(minute, 0, WEEK);
+  const running = playing && t < WEEK;
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setTimeout(
+      () => seek(Math.min(WEEK, t + speed / 600)),
+      100,
+    );
+    return () => window.clearTimeout(id);
+  }, [running, t, speed, seek]);
+  const jump = (n: number) => {
+    play(false);
+    seek(clamp(n, 0, WEEK));
+  };
+  const next = times.find((point) => point > t);
+  const previous = times.findLast((point) => point < t);
+  const states = new Map(
+    stations.map((a) => [a.id, activeAt(events.get(a.id) ?? [], t)]),
+  );
+  const controls = station ? states.get(station.id) : undefined;
+  const selected = controls?.main;
+  const lot = selected
+    ? run.lots.find((l) => l.id === selected.lotId)
+    : undefined;
+  const stationNext = station
+    ? events.get(station.id)?.find((e) => e.start > t && e.start < WEEK)
+    : undefined;
+  const capacity = (a: Asset) =>
+    a.kind === "room" || a.kind === "freezer" ? run.capacity[a.id] : undefined;
+  const limit = station ? capacity(station) : undefined;
+  const day = Math.min(6, Math.floor(t / 1440));
+  const shift = Math.floor(t / 480);
+  const moves = run.events.filter(
+    (e) =>
+      (e.kind === "move" || e.kind === "sample") &&
+      e.from &&
+      e.to &&
+      atTime(e, t) &&
+      e.end > e.start,
+  );
+  const status = styles[selected?.kind ?? "idle"];
+  const progress = controls?.progress;
+  return (
+    <section className="wmap" aria-label="Werkskarte im Zeitverlauf">
+      <header>
+        <div>
+          <b>{clock(t)}</b>
+          <span>
+            {t === WEEK
+              ? "Woche beendet"
+              : ["Frühschicht", "Spätschicht", "Nachtschicht"][shift % 3]}
+          </span>
+        </div>
+        <div className="wmap-modes">
+          <button aria-pressed={!heat} onClick={() => setHeat(false)}>
+            Status
+          </button>
+          <button aria-pressed={heat} onClick={() => setHeat(true)}>
+            Auslastung
+          </button>
+        </div>
+      </header>
+      <div className="wmap-area">
+        <svg
+          viewBox={`0 0 ${size.width} ${size.height}`}
+          aria-label="Anlagen und Transporte"
+        >
+          <defs>
+            <pattern
+              id={pattern}
+              width={16}
+              height={16}
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="2" cy="2" r="1" fill="#204b3a" opacity=".13" />
+            </pattern>
+          </defs>
+          {places.map((a) => (
+            <Background key={a.id} asset={a} box={boxes.get(a.id)!} />
+          ))}
+          <rect width="100%" height="100%" fill={"url(#" + pattern + ")"} />
+          {other.map((a) => {
+            const { x, y, width, height } = boxes.get(a.id)!;
+            const Icon = icons[a.kind];
+            const n = Math.min(width - 4, height - 4, 17);
+            return (
+              <g key={a.id}>
+                <title>{names[a.kind] + " · " + a.name}</title>
+                <rect
+                  x={x}
+                  y={y}
+                  width={width}
+                  height={height}
+                  rx={4}
+                  fill="#eeecdf"
+                  stroke="#c7cabb"
+                />
+                {n > 6 && (
+                  <Icon
+                    x={x + (width - n) / 2}
+                    y={y + (height - n) / 2}
+                    width={n}
+                    height={n}
+                    stroke="#8e9383"
+                  />
+                )}
+              </g>
+            );
+          })}
+          {stations.map((a) => (
+            <Station
+              key={a.id}
+              asset={a}
+              box={boxes.get(a.id)!}
+              selected={a === station}
+              status={states.get(a.id)!}
+              choose={() => pick(a.id)}
+              capacity={capacity(a)}
+              pct={heat && isMachine(a) ? utilization.get(a.id) : undefined}
+            />
+          ))}
+          {moves.map((e, i) => {
+            const from = boxes.get(e.from!),
+              to = boxes.get(e.to!);
+            return (
+              from &&
+              to && (
+                <Movement
+                  key={i}
+                  from={center(from)}
+                  to={center(to)}
+                  fraction={(t - e.start) / (e.end - e.start)}
+                  sample={e.kind === "sample"}
+                  label={e.label + " · " + e.lotId}
+                />
+              )
+            );
+          })}
+        </svg>
+        <button
+          title={zoom ? "Alle Anlagen zeigen" : "Gewählte Station vergrößern"}
+          aria-pressed={zoom}
+          disabled={!station}
+          onClick={() => setZoom(!zoom)}
+        >
+          {zoom ? <ZoomOut size={17} /> : <ZoomIn size={17} />}
+        </button>
+      </div>
+      <div className="wmap-legend">
+        {heat ? (
+          <>
+            <span className="wmap-ramp" /> Produktion je Anlage · 0 bis 100 %
+            der Woche
+          </>
+        ) : (
+          <>
+            {(["work", "setup", "wait", "blocked", "lab", "idle"] as const).map(
+              (key) => (
+                <span key={key}>
+                  <i style={{ background: styles[key][1] }} />
+                  {styles[key][0]}
+                </span>
+              ),
+            )}
+          </>
+        )}
+      </div>
+      <div className="wmap-controls">
+        <div className="wmap-transport">
+          <button
+            aria-label="Vorige Schicht"
+            title="Vorige Schicht"
+            disabled={t <= 0}
+            onClick={() => jump((Math.ceil(t / 480) - 1) * 480)}
+          >
+            <ChevronsLeft size={18} />
+          </button>
+          <button
+            aria-label="Zum vorigen Ereignis"
+            title="Zum vorigen Ereignis"
+            disabled={previous === undefined}
+            onClick={() => jump(previous!)}
+          >
+            <SkipBack size={16} />
+          </button>
+          <button
+            className="wmap-play"
+            aria-label={running ? "Pause" : "Woche abspielen"}
+            title={running ? "Pause" : "Woche abspielen"}
+            onClick={() => {
+              if (t === WEEK) seek(0);
+              play(!running);
+            }}
+          >
+            {running ? (
+              <Pause size={16} fill="currentColor" />
+            ) : (
+              <Play size={16} fill="currentColor" />
+            )}
+          </button>
+          <button
+            aria-label="Zum nächsten Ereignis"
+            title="Zum nächsten Ereignis"
+            disabled={next === undefined}
+            onClick={() => jump(next!)}
+          >
+            <SkipForward size={16} />
+          </button>
+          <button
+            aria-label="Nächste Schicht"
+            title="Nächste Schicht"
+            disabled={t === WEEK}
+            onClick={() => jump((shift + 1) * 480)}
+          >
+            <ChevronsRight size={18} />
+          </button>
+          <select
+            aria-label="Wiedergabetempo"
+            value={speed}
+            onChange={(e) => pace(Number(e.target.value))}
+          >
+            {[1, 10, 100, 1000, 7200].map((rate) => (
+              <option key={rate} value={rate}>
+                {rate.toLocaleString("de-DE")}×
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="wmap-track">
+          <input
+            aria-label="Wochenzeit"
+            min="0"
+            max={WEEK}
+            step="1"
+            value={Math.floor(t)}
+            aria-valuetext={clock(t)}
+            type="range"
+            onChange={(e) => jump(Number(e.target.value))}
+          />
+          <div>
+            {dayNames.map((name, i) => (
+              <button
+                key={i}
+                aria-pressed={day === i}
+                title={name + " 06:00"}
+                onClick={() => jump(i * 1440)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {station && (
+        <div className="wmap-inspect">
+          <div className="wmap-select">
+            <select
+              aria-label="Station auf der Karte"
+              value={station.id}
+              onChange={(e) => pick(e.target.value)}
+            >
+              {stations.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} · {names[a.kind]}
+                </option>
+              ))}
+            </select>
+            <strong style={{ color: status[1] }}>{status[0]}</strong>
+            {isMachine(station) && (
+              <span>
+                {utilization.get(station.id)} % der Woche in Produktion
+              </span>
+            )}
+            {limit !== undefined && (
+              <span>
+                {controls?.slots} von {limit} Plätzen belegt
+              </span>
+            )}
+          </div>
+          <div className="wmap-event">
+            {selected ? (
+              <>
+                <b>
+                  {selected.label} · {selected.lotId}
+                </b>
+                <span>
+                  {lot?.product} {selected.itemId && " · " + selected.itemId}
+                </span>
+                <span>
+                  {clock(selected.start)} – {clock(selected.end)} ·{" "}
+                  {duration(selected.end - selected.start)}{" "}
+                  {progress !== undefined &&
+                    " · " + Math.floor(progress * 100) + " %"}
+                </span>
+                {progress !== undefined && (
+                  <progress value={progress} max={1} aria-label="Fortschritt" />
+                )}
+                {!!selected.crew?.length && (
+                  <span>Team · {selected.crew.join(", ")}</span>
+                )}
+                {!!controls && controls.active.length > 1 && (
+                  <span>
+                    Weitere Vorgänge ·{" "}
+                    {controls.active
+                      .filter((e) => e !== selected)
+                      .slice(0, 3)
+                      .map((e) => e.lotId)
+                      .join(", ")}
+                    {controls.active.length > 4 && " …"}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span>Kein laufender Vorgang</span>
+            )}
+            {stationNext && (
+              <button onClick={() => jump(stationNext.start)}>
+                Weiter zu {clock(stationNext.start)} · {stationNext.label} →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <footer>
+        Verbindungen schematisch ·{" "}
+        {moves.length
+          ? moves
+              .slice(0, 3)
+              .map((e) => e.label + " (" + e.lotId + ")")
+              .join(" · ")
+          : "Keine Bewegung"}
+      </footer>
+    </section>
+  );
+}

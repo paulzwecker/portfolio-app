@@ -15,3 +15,26 @@
   width: 100%;
   padding: 0;
 }
+.sbr-packaging {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.sbr-pack-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  align-items: start;
+  gap: 8px;
+}
+.sbr-packed {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+.sbr-packed span {
+  font-size: 12px;
+  line-height: 1.5;
+}

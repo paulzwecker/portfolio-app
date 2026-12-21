@@ -814,7 +814,7 @@
     display: none;
   }
 }
-@media (max-width: 1260px) {
+@media (max-width: 1400px) {
   .sb-header nav button {
     padding-inline: 10px;
   }
@@ -822,7 +822,7 @@
     min-width: 0;
   }
 }
-@media (min-width: 721px) and (max-width: 1060px) {
+@media (min-width: 721px) and (max-width: 1120px) {
   .sb-header nav button {
     padding-inline: 7px;
     font-size: 13px;
@@ -831,7 +831,7 @@
     display: none;
   }
 }
-@media (min-width: 721px) and (max-width: 910px) {
+@media (min-width: 721px) and (max-width: 965px) {
   .sb-header .sb-logo,
   .sb-header .sb-file span {
     display: none;
@@ -855,5 +855,39 @@
     height: 43px;
     padding: 0 2px;
     font-size: clamp(10px, 2.7vw, 12px);
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1230px) {
+  .sb-header .sb-save {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 795px) {
+  .sb-header .sb-identity small {
+    display: none;
+  }
+  .sb-header .sb-identity h1 {
+    font-size: 15px;
+    max-width: 55px;
+  }
+  .sb-header .sb-file {
+    padding: 7px;
+    gap: 0;
+  }
+}
+.sb-header .sb-short {
+  display: none;
+}
+@media (max-width: 380px) {
+  .sb-header nav button {
+    padding-inline: 0;
+    flex: auto;
+  }
+  .sb-header nav button:has(.sb-short) span:first-of-type {
+    display: none;
+  }
+  .sb-header nav button .sb-short {
+    display: inline;
   }
 }

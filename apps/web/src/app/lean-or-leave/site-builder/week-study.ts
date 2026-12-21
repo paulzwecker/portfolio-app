@@ -1,0 +1,162 @@
+import { isMachine, type Site } from "./model";
+import { parseProject } from "./storage";
+import {
+  MAX_BATCHES,
+  WEEK,
+  type WeekOptions,
+  type WeekPlan,
+} from "./week-model";
+import { weekRoutes } from "./week-routes";
+
+export type WeekStudy = { site: Site; plan: WeekPlan; options: WeekOptions };
+export const MAX_STUDY_BYTES = 2_000_000;
+const format = { kind: "lean-or-leave-week", schema: 4, engine: 4 } as const;
+
+// Crew names and their IDs are not needed to reproduce dispatch. Keep roster
+// order, qualifications and shifts. Plant and process free text is retained.
+function withCodes(site: Site): Site {
+  const people = site.people.map(({ skills, shift }, i) => {
+    const code = "P" + String(i + 1).padStart(3, "0");
+    return { id: code, name: code, skills, shift };
+  });
+  return { ...site, people };
+}
+
+function shape(
+  v: unknown,
+  keys: string[],
+  optional: string[] = [],
+): v is Record<string, unknown> {
+  return (
+    !!v &&
+    typeof v === "object" &&
+    !Array.isArray(v) &&
+    keys.every((key) => Object.hasOwn(v, key)) &&
+    Object.keys(v).every((key) => keys.includes(key) || optional.includes(key))
+  );
+}
+
+function integer(n: unknown, min: number, max: number): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
+}
+
+function validPlan(p: unknown, available: Set<string>): p is WeekPlan {
+  if (
+    !shape(p, ["campaign", "orders"]) ||
+    !integer(p.campaign, 1, 8) ||
+    !Array.isArray(p.orders) ||
+    !p.orders.length ||
+    p.orders.length > MAX_BATCHES
+  )
+    return false;
+  const ids = new Set<string>();
+  let total = 0;
+  for (const order of p.orders) {
+    if (
+      !shape(order, [
+        "id",
+        "routeId",
+        "release",
+        "due",
+        "batches",
+        "priority",
+      ]) ||
+      typeof order.id !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(order.id) ||
+      ids.has(order.id) ||
+      typeof order.routeId !== "string" ||
+      !available.has(order.routeId) ||
+      !integer(order.priority, 1, 3) ||
+      !integer(order.batches, 1, 8) ||
+      !integer(order.release, 0, WEEK - 1) ||
+      !integer(order.due, order.release + 1, WEEK)
+    )
+      return false;
+    ids.add(order.id);
+    total += order.batches;
+  }
+  return total <= MAX_BATCHES;
+}
+
+function validOptions(o: unknown): o is WeekOptions {
+  const flags = ["bypass", "production24", "logistics24", "lab24"];
+  const capacity = ["vehicles", "vehicleSlots", "labSlots"];
+  const times = ["returnMinutes", "labMinutes", "coldMinutes"];
+  const storage = ["freezerSlots", "thawSlots"];
+  return (
+    shape(
+      o,
+      [...flags, ...capacity, ...times, "crewBonus", "packaging", "width"],
+      [...storage, "fasterAsset"],
+    ) &&
+    (!Object.hasOwn(o, "fasterAsset") || typeof o.fasterAsset === "string") &&
+    flags.every((key) => typeof o[key] === "boolean") &&
+    capacity.every((key) => integer(o[key], 1, 200)) &&
+    times.every((key) => integer(o[key], 0, 1_000_000)) &&
+    storage.every(
+      (key) => !Object.hasOwn(o, key) || integer(o[key], 1, 1_000_000),
+    ) &&
+    integer(o.crewBonus, 0, 30) &&
+    o.width === 1 &&
+    (o.packaging === "recipe" ||
+      o.packaging === "drums" ||
+      o.packaging === "moulds")
+  );
+}
+
+export function parseStudy(text: string): WeekStudy {
+  if (
+    text.length > MAX_STUDY_BYTES ||
+    new TextEncoder().encode(text).byteLength > MAX_STUDY_BYTES
+  )
+    throw new Error("Die Wochenstudie darf höchstens 2 MB groß sein.");
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("Die Wochenstudie enthält kein gültiges JSON.");
+  }
+  if (
+    !shape(data, ["kind", "schema", "engine", "site", "plan", "options"]) ||
+    data.kind !== format.kind ||
+    data.schema !== format.schema ||
+    data.engine !== format.engine
+  )
+    throw new Error(
+      "Bitte eine Wochenstudie für Lean or Leave V4 ohne gespeicherte Ergebnisse wählen.",
+    );
+  if (!validOptions(data.options))
+    throw new Error("Ungültige Versuchsparameter in der Wochenstudie.");
+  let site: Site;
+  try {
+    site = withCodes(parseProject(JSON.stringify(data.site)));
+  } catch {
+    throw new Error("Das Werk in dieser Wochenstudie ist ungültig.");
+  }
+  const { fasterAsset } = data.options;
+  if (
+    fasterAsset !== undefined &&
+    !site.assets.some((a) => isMachine(a) && a.id === fasterAsset)
+  )
+    throw new Error("Unbekannte Anlage in den Versuchsparametern.");
+  const available = new Set(weekRoutes(site).routes.map((r) => r.id));
+  if (!validPlan(data.plan, available))
+    throw new Error(
+      "Wochenplan, Termine und freigegebene Routen prüfen. Maximal " +
+        MAX_BATCHES +
+        " Chargen.",
+    );
+  return { site, plan: data.plan, options: data.options };
+}
+
+// Write only reproducible inputs. Validate the same representation on both paths.
+export function serializeStudy({ site, plan, options }: WeekStudy): string {
+  const json = JSON.stringify({
+    ...format,
+    site: withCodes(site),
+    plan,
+    options,
+  });
+  parseStudy(json);
+  return json;
+}

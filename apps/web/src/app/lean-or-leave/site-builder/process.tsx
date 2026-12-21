@@ -608,6 +608,7 @@ type ProcessProps = {
   site: Site;
   onChange: (site: Site) => void;
   initialAsset?: string;
+  initialProduct?: string;
   onLocate: (id: string) => void;
 };
 type Action =
@@ -644,12 +645,19 @@ export function Process(props: ProcessProps) {
   );
 }
 
-function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
+function Editor({
+  site,
+  onChange,
+  initialAsset,
+  initialProduct,
+  onLocate,
+}: ProcessProps) {
   const matches = (s: Step) =>
     !!initialAsset &&
     (s.machines.includes(initialAsset) || s.rework.includes(initialAsset));
   const [productId, setProductId] = useState(
-    () => site.products.find((p) => p.steps.some(matches))?.id,
+    () =>
+      initialProduct ?? site.products.find((p) => p.steps.some(matches))?.id,
   );
   const product =
     site.products.find((p) => p.id === productId) ?? site.products[0];

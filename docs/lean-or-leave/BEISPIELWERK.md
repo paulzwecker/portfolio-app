@@ -2,7 +2,130 @@
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
 
-**Vorschau 2** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+**V4 · Werkswoche und Einzelbatch.** Die [Grundvorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Die [Wochenvorlage](../../apps/web/src/app/lean-or-leave/site-builder/week-routes.ts) ergänzt das Werk um weitere Abholplätze und Fertigungswege. Alle Maße, Bestände, Zeiten und Personen sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+
+## Produktionswege der Werkswoche
+
+Unter `/lean-or-leave/site-builder#werkwoche` die Wochenvorlage wählen. Alternativ lässt sich der aktuell bearbeitete Entwurf prüfen. Die Wochenvorlage überschreibt keine Eingaben. Wer in einer älteren Fassung nur einen ausführbaren Weg findet, kann die Lieferpaare und die Materialflüsse unter „Prozesse“ mit den folgenden vier Wegen vergleichen.
+
+| Produkt     | Mischer und Abholplatz | Abfüllung im Rezept oder Materialstamm   | Nach Freezer und Auftaufläche |
+| ----------- | ---------------------- | ---------------------------------------- | ----------------------------- |
+| Comet · H1  | M3 → AB1               | 500 kg in fünf einzelnen Fässern         | F1 → T1 → S1                  |
+| Comet · H1  | M2 → AB2               | 350 kg in fünf Fässern auf drei Paletten | F1 → T1 → S1                  |
+| Comet · H1  | M2 → AB2               | 350 kg in fünf Fässern auf drei Paletten | F2 → T2 → S2                  |
+| Boreal · H2 | M2 → AB3               | 350 kg in zwei Kisten mit Gussformen     | F2 → T2 → S2                  |
+
+Für Comet fehlt die Lieferfreigabe von M3 nach F2. Für Boreal ist die Kombination M3 → F2 zwar zugelassen, aber in der Wochenvorlage fehlt der passende H2-Abholweg ab M3. Ein Lieferpaar allein genügt also nicht. Jeder der vier Wege nutzt sowohl das gemeinsame Labor als auch die Kühl- und Auftauflächen.
+
+### Rechenprobe für eine Charge
+
+Unter „Aufträge“ nur eine früh freigegebene Charge Comet auf M2 → F2 → T2 → S2 einplanen. Den Liefertermin auf das Ende der Woche setzen. Die folgenden Werte prüfen die nominale Menge bei einer nutzbaren Breite von einem Meter.
+
+1. **Abfüllen.** Von 350 kg gehen je 80 kg in vier Fässer und 30 kg in das fünfte. Je zwei Fässer passen auf eine Palette. Benötigt werden drei Stellplätze.
+2. **Film herstellen.** Eine Rolle Oberfilm und eine Rolle Unterfilm benötigen je 40 kg. Vier vollständige Paare verbrauchen 320 kg. Die übrigen 30 kg reichen für kein weiteres Paar.
+3. **Imprägnieren.** Ein Paar aus zwei Filmen à 1.000 m ergibt mit Fasern 1.000 m Prepreg. Die beiden Filme bilden die Ober- und Unterseite derselben Bahn. Pro Paar entstehen zwei Mutterrollen zu je 500 m.
+4. **Schneiden und freigeben.** Acht freigegebene Schneidaufträge ergeben bei 500 m Länge und 1 m nutzbarer Gesamtbreite je Auftrag **4.000 m²**. Offene Prüfergebnisse zum Wochenende zählen noch nicht zur Gutfläche.
+
+Die nutzbare Breite ist die Summe der verkaufsfähigen Bandbreiten. Einzelfehler, Randbeschnitt und definitive Bandmaße sind spätere Detailprüfungen. Mit denselben Annahmen ergeben 500 kg Comet sechs vollständige Paare und 20 kg Rest. Bei Boreal benötigt ein Paar 96 kg. M2 liefert dann drei vollständige Paare und 62 kg Rest.
+
+### Eine gemeinsame Ressource prüfen
+
+Zwei frühe Aufträge auf M2 und M3 einplanen. In „Werk live“ dieselbe Abholfahrt am Anfang und Ende betrachten. Unter „Losverfolgung“ ein Warteereignis auswählen. „Im Werk anzeigen“ öffnet den Zeitpunkt auf der Karte. Dort prüfen, welche andere Fahrt oder Belegung zur selben Zeit vorliegt. „Verbesserung simulieren“ führt zur Gegenprobe. Für die Gegenprobe bei unverändertem Plan nur die Fahrzeuganzahl ändern. Eine frühere Einlagerung verbessert die Wochenmenge nur dann, wenn dadurch bis zur Wochengrenze mehr Gutfläche freigegeben wird.
+
+Die Frühschicht hat in der Vorlage eine Qualifikationslücke an M3. Ein belegter Abholplatz und fehlendes Personal sind unterschiedliche Ursachen. Prüfen, ob ein zusätzliches qualifiziertes Teammitglied die erste Abholung vorzieht, bevor eine größere Abholfläche als Lösung angenommen wird.
+
+## Wochenendversuch
+
+Als Zeitraum gilt Montag 06:00 Uhr bis zum folgenden Montag 06:00 Uhr. Alle Läufe beginnen ohne laufende Fertigungslose. Für die Gegenproben ändern sich weder Aufträge noch Rezepturen oder Startbestände. Die drei zusätzlichen Schichten liegen zwischen Samstag 22:00 Uhr und Sonntag 22:00 Uhr.
+
+In der [Ausgangsplanung](../../apps/web/src/app/lean-or-leave/site-builder/week-defaults.ts) sind zehn Aufträge mit je zwei Chargen vorgesehen. Ein Fahrzeug hat vier Plätze und benötigt 15 Minuten für die Rückfahrt. Von den drei physischen Laborplätzen ist zunächst einer im Einsatz. Nachgelagerte Prüfungen dauern in der Vorlage 15 Minuten. Die Kampagnengröße am Mischer beträgt zwei Chargen.
+
+**Gegenprobe für den Produktionsplan.** Vor Berücksichtigung von Wartezeiten und des Wochenendes ergibt sich bei 1 m nutzbarer Breite eine nominale Auftragsmenge von **90.000 m²**. Acht Comet-Chargen auf M3 ergeben 8 × 6.000 m². Auf M2 kommen sechs Comet-Chargen mit je 4.000 m² und sechs Boreal-Chargen mit je 3.000 m² dazu. Wie viel davon in der Woche rechtzeitig freigegeben wird, zeigt der jeweilige Versuch.
+
+### Modellwerte der unveränderten Wochenvorlage
+
+| Variante                           | Produktion                              | Labor       | Logistik    | Freigegeben | Aufträge pünktlich |
+| ---------------------------------- | --------------------------------------- | ----------- | ----------- | ----------: | -----------------: |
+| A · Ausgangslage                   | Nur Mischer im Pausenfenster eingeplant | Pause       | Pause       |   32.000 m² |           1 von 10 |
+| B · Produktion 24/7                | Durchgehend                             | Pause       | Pause       |   32.000 m² |           1 von 10 |
+| B und Labor                        | Durchgehend                             | Durchgehend | Pause       |   42.000 m² |           1 von 10 |
+| B und Logistik                     | Durchgehend                             | Pause       | Durchgehend |   32.000 m² |           1 von 10 |
+| C · Alle modellierten Dienste 24/7 | Durchgehend                             | Durchgehend | Durchgehend |   42.000 m² |           1 von 10 |
+
+**Woher kommen die zusätzlichen 10.000 m²?** Variante B lässt das erste Oberfilmrezept des Loses A04-1 am Samstag um 23:40 Uhr enden. In „Losverfolgung“ zeigt das Warteereignis, dass die Prüfung erst am Sonntag ab 22:00 Uhr möglich ist. Bis zum Wochenabschluss erhält diese Charge keine Freigabe für fertige Slit Tapes. Mit geöffnetem Labor in C ist die erste Teilmenge am Sonntag um 08:19 Uhr freigegeben. A04-1 liefert 4.000 m², A05-2 weitere 6.000 m². Die beiden Kontrollläufe trennen die Wirkung des Labordienstes von der Logistik. Die Zahl der pünktlichen Aufträge bleibt dabei gleich.
+
+### Einzelne Änderungen gegenüber A
+
+| Nur diese Annahme ändern                       | Freigegeben | Aufträge pünktlich |
+| ---------------------------------------------- | ----------: | -----------------: |
+| Zweites Fahrzeug                               |   32.000 m² |           1 von 10 |
+| Passende Lose bei der Flächenvergabe vorziehen |   41.500 m² |           5 von 10 |
+| 16 statt 8 Auftauplätze                        |   64.000 m² |           5 von 10 |
+| Alle Harzlose in Kisten zu 250 kg netto        |   64.000 m² |           5 von 10 |
+
+**Wie viele Auftauplätze braucht die Beispielwoche?** Im Versuch mit 5 bis 24 Plätzen erreicht die unveränderte Auftragsfolge bei 15, 16 und 17 Plätzen jeweils 64.000 m². Bei 18 Plätzen sinkt die freigegebene Fläche auf 62.500 m². Die veränderte Belegung verschiebt die Reihenfolge der Arbeiten. Bis zum Stichtag fehlen 2.000 m² aus A07-2, dafür liefert A08-1 bereits 500 m². Das Ergebnis gilt für den gewählten Produktionsplan mit sofortiger Auslagerung, sobald Platz frei wird. Eine größere Fläche mit gezielt begrenzter Auslagerung wäre eine eigene Gegenprobe.
+
+Der Flächenversuch hat einen Zielkonflikt. Im Standard erhält A01-1 am Dienstag um 15:40 Uhr fünf Plätze zum Auftauen. Dürfen kleinere Lose vorbeiziehen, bekommt es diese erst am Samstag um 12:30 Uhr. Die Wochenmenge steigt, während A01-1 selbst bis zum Stichtag nur 500 statt 6.000 m² beiträgt. Vor einer Empfehlung deshalb die Lieferprioritäten prüfen.
+
+Die gleiche Gutfläche bei größeren Lagerflächen und geänderter Verpackung bedeutet keine wirtschaftliche Gleichwertigkeit. Für Kisten gelten in dieser Gegenprobe weiter dieselben Abfüll- und Auftauzeiten. Den Aufwand für Gießen, Stapeln und Entformen, unterschiedliche Auftauzeiten, Kosten und Sicherheitsanforderungen separat im Werk prüfen.
+
+Diese Woche ist keine Hochrechnung auf ein Jahr. Nach dem Wiederanlauf am Sonntag um 22 Uhr erfasst sie nur acht weitere Stunden. Für die Bewertung eines dauerhaften Rückstaus brauchen wir aufeinanderfolgende Wochen mit übernommenen Beständen.
+
+## Einzelbatch aus Vorschau 3
+
+Die folgenden Rechenproben gelten für den Modus „Einzelbatch“ mit einem freien Fahrzeug, separat bereitgestelltem Weitertransport und verfügbarer Besetzung. Die Zeiten dürfen deshalb von denen einer Werkswoche abweichen.
+
+## Ein Batch mit vier oder fünf Abholplätzen
+
+Für den ersten Lauf in der Simulation **Comet · H1 und Oberfilm auf F1** wählen. Die Route führt über M3, den Abholplatz AB1, den Freezer und die Auftaufläche. Falls im eigenen Entwurf der Materialweg fehlt, öffnet „Beispiel Comet testen“ die Vorlage vorübergehend. „Zurück zum Werk“ führt wieder zum eigenen Entwurf. Die Versuche selbst verändern den Werksentwurf nicht.
+
+M3 mischt 500 kg Harz. Die vier Rezeptphasen dauern zusammen sieben Stunden einschließlich Reinigung. Ab Montag 13:00 Uhr laufen die Materialbereitstellung und die Laborprüfung parallel. Für die Rechnung gelten fünf Fässer mit je 100 kg, 60 Minuten pro Fahrt zum Freezer, 15 Minuten für eine leere Rückfahrt und keine zusätzliche Kühlzeit. Die Übergaben vom Mischer an AB1 und von der Auftaufläche an F1 dauern im Beispiel jeweils null Minuten.
+
+| Ereignis                                       | Vier freie Plätze      | Fünf freie Plätze            |
+| ---------------------------------------------- | ---------------------- | ---------------------------- |
+| Start M3                                       | Mo 06:00               | Mo 06:00                     |
+| Erste Abholung                                 | Mo 13:00, vier Fässer  | Mo 13:00, fünf Fässer        |
+| Erste Ankunft im Freezer                       | Mo 14:00               | Mo 14:00                     |
+| Letzte Abfahrt und Freigabe von M3             | Mo 14:15, fünftes Fass | Mo 13:00, erste Fahrt genügt |
+| Gesamtes Los im Freezer                        | Mo 15:15               | Mo 14:00                     |
+| Nach gemeinsamer Fahrt am Auftauplatz          | Mo 16:15               | Mo 15:00                     |
+| Filmstart nach 18 h Auftauen und 0 h Aufwärmen | **Di 10:15**           | **Di 09:00**                 |
+| Verbleibende Outtime bei Filmstart             | **78 h 45 min**        | **80 h**                     |
+| Ende des ersten Filmauftrags                   | Di 11:10               | Di 09:55                     |
+
+**Warum genau 75 Minuten?** Bei Teilabholung braucht das Fahrzeug nach der ersten Fahrt 15 Minuten zurück und weitere 60 Minuten bis zum Freezer. Die ersten vier Fässer warten dort bereits gekühlt. Das fünfte Fass hat bis zur Einlagerung 2 h 15 min seiner Outtime verbraucht. Mit 1 h Weitertransport und 18 h Auftauen ergibt das 21 h 15 min bei Raumtemperatur. Von 100 h bleiben 78 h 45 min. Bei fünf Plätzen gilt für alle Fässer dieselbe Rechnung von 1 h + 1 h + 18 h.
+
+**Gegenprobe mit Gesamtabholung.** Vier Plätze und die Vorgabe, das gesamte Los auf einmal abzuholen, blockieren den Ablauf. Das Modell kennt kein späteres Ereignis, das einen fünften Platz schafft. Mehr Stellfläche hilft in diesem Versuch, weil die freie Platzanzahl zugleich die Anzahl der Gebinde je Fahrt begrenzt. Mit dem optionalen Fahrzeuglimit von vier Plätzen bleibt es auch bei fünf freien Abholplätzen bei zwei Fahrten, sofern Teilabholung erlaubt ist.
+
+**Mengenbilanz.** Das Oberfilmrezept benötigt 40 kg Harz. F1 rüstet 15 Minuten, produziert 30 Minuten und reinigt 10 Minuten. Die übrigen 460 kg bleiben F1 zugeordnet. Ein weiterer Auftrag, die Verbindung von Ober- und Unterfilm und die Fertigung der Slit Tapes liegen außerhalb dieses Laufs.
+
+### Wie viel Platz braucht das gleiche Los?
+
+Bei vier freien Plätzen an AB1 in der Simulation nur die Verpackung variieren. Das Los bleibt bei 500 kg, die Fahrzeiten und der Probenplan bleiben gleich. Die beiden Alternativen lassen sich auch dauerhaft im eigenen Mischerrezept für M3 und Comet speichern. Dann hat das Rezept für diese Kombination Vorrang vor dem Materialstamm.
+
+| Variante                           | Aufteilung der 500 kg                                             | Plätze | Abholfahrten | Filmstart |
+| ---------------------------------- | ----------------------------------------------------------------- | -----: | -----------: | --------- |
+| Vorgabe im Materialstamm           | 5 einzelne Fässer mit je 100 kg                                   |      5 |            2 | Di 10:15  |
+| 80 kg je Fass, 2 Fässer je Palette | 6 volle Fässer und ein siebtes mit 20 kg auf insgesamt 4 Paletten |      4 |            1 | Di 09:00  |
+| Gussformen in Kisten               | 2 Kisten mit je 250 kg Harz netto                                 |      2 |            1 | Di 09:00  |
+
+Die drei vollen Paletten tragen je 160 kg. Das letzte Fass mit 20 kg belegt die vierte Palette. Bei den Kisten ist nur die gesamte Harzmenge je Kiste festgelegt. Anzahl und Größe der einzelnen Gussformen bleiben offen.
+
+Jede Palette oder Kiste belegt genau einen Platz an AB1, im Fahrzeug, im Freezer und auf der Auftaufläche. Das Fahrzeug hat in diesem Versuch so viele Plätze wie an AB1 frei sind. Beide Varianten sparen gegenüber den fünf einzelnen Fässern **75 Minuten**. Die zwei zusätzlichen freien Plätze bei den Kisten bringen hier keinen weiteren Zeitgewinn, da in beiden Fällen eine Fahrt genügt.
+
+**Gegenprobe mit zwei Plätzen am Fahrzeug.** Unter „Versuchsparameter“ das Abholfahrzeug begrenzen. Unter „Abfüllungen vergleichen“ gelten für alle Zeilen dieselben Bedingungen. Die fünf einzelnen Fässer benötigen drei Fahrten (Filmstart Di 11:30), vier Paletten zwei Fahrten (Di 10:15) und zwei Kisten eine Fahrt (Di 09:00). Diese Rechnung enthält keine verpackungsspezifischen Zusatzzeiten. Ein veränderter Bedarf für Abfüllen, Stapeln oder Auftauen müsste erst gemessen werden.
+
+### Wann wirkt sich das Labor aus?
+
+Bei der Übergabe um 13:00 Uhr bleibt eine Rückstellprobe am Mischer. Die 5 Minuten für die Probenahme dienen der Vorbereitung einer Teilprobe. Danach laufen 15 Minuten Probentransport und 20 Minuten Meldezeit parallel. Mit 10 Minuten Planung, 30 Minuten Messung und 5 Minuten Rückmeldung liegt der erste Befund am Montag um **14:10 Uhr** vor. Eine einmalige Wiederholung aus einer zweiten Teilmenge der Rückstellprobe endet um **15:20 Uhr**. Die Fässer können währenddessen zum Freezer fahren.
+
+Vorschau 3 setzt die Laborfreigabe vor dem ersten Filmauftrag voraus. Beide Freigabezeitpunkte liegen lange vor der Verfügbarkeit des Harzes am Dienstag. Der Filmstart bleibt gleich. Bei Sperre darf F1 das Los nicht einsetzen.
+
+Als Gegenprobe die Meldezeit auf 10 Minuten setzen. Beginnt die Planung nach Eintreffen von Probe und Meldung, dauert die Prüfung 65 Minuten. Darf die Planung bereits mit der Meldung beginnen, dauert sie 60 Minuten. Das Labor gewinnt fünf Minuten, der Filmauftrag im Beispiel keine. Erst wenn die Freigabe später als das Material vorliegt, kann eine schnellere Meldung den Filmstart vorziehen.
+
+**Verzögerte Messung.** Bei vier freien Plätzen den Prüfplatz testweise mit 1.220 Minuten zusätzlicher Wartezeit belegen. Die Meldezeit bleibt bei 10 Minuten. Das Material steht weiterhin am Dienstag um 10:15 Uhr bereit. Die Freigabe verschiebt sich je nach Beginn der Planung auf 10:25 Uhr oder 10:20 Uhr. Hier kommen die fünf Minuten Zeitgewinn vollständig bei F1 an.
+
+Die [Modellgrenzen](ARCHITEKTUR.md#was-dieser-lauf-aussagt) sind für die Auswertung entscheidend. Insbesondere konkurrieren in diesem Versuch keine weiteren Lose um Stellplätze, Personal oder Laborkapazität. Die Zeitdifferenz eines Batches erlaubt keine Hochrechnung auf eine Jahresmenge.
 
 ## Raum und Anlagen
 
@@ -20,7 +143,7 @@ Das 800 × 500 m große Beispielgelände enthält fünf Hallen. Der Ursprung lie
 
 **Anschlüsse und Distanzen** · Der rechte Abholanschluss von M3 liegt bei (337, 203). Der linke Rand des Freezers liegt auf derselben Höhe bei (346, 203). Die Luftlinie ist 9 m. Eine Trennwand versperrt den direkten Weg. Eine künftige Wegsuche soll den Fahrgang nutzen und Warte-, Lade- und Entladezeit gesondert berechnen. Die bisherige Transportpauschale von 60 bis 90 Minuten darf dabei nicht zusätzlich anfallen.
 
-**Produkte und Personal** · Comet mit H1 und Boreal mit H2 haben getrennte Stücklisten und Freigaben. Der Ablauf von Comet erlaubt für Ober- und Unterfilm M3 → F1. Bei Boreal darf M3 F2 beliefern. Die Harzmengen dienen als Rechenbeispiel mit vollständiger Massenausbeute. Bei den Linien zählt die Stückliste je Arbeitsgang. Eine automatische Gesamtbilanz über alle Stufen fehlt noch. In jeder Schicht sind 24 synthetische Personen erfasst. Eine gezielte Lücke betrifft F06 und M3.
+**Produkte und Personal** · Comet mit H1 und Boreal mit H2 haben getrennte Stücklisten und Freigaben. Der Ablauf von Comet erlaubt für Ober- und Unterfilm M3 → F1. Bei Boreal darf M3 F2 beliefern. Die Harzmengen dienen als Rechenbeispiel mit vollständiger Massenausbeute. Bei den Linien zählt die Stückliste je Arbeitsgang. Die Wochenrechnung verfolgt das Harz bis zum fertigen Band. Für externe Zukaufteile fehlt noch eine eigene Verbrauchs- und Lieferbilanz. In jeder Schicht sind 24 synthetische Personen erfasst. Eine gezielte Lücke betrifft F06 und M3.
 
 ## Vier Prüfungen im Editor
 
@@ -35,9 +158,9 @@ Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz
 
 Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten und die fertigen Slit Tapes. Für Harz H1 und H2 sind 18 h Auftauen, 0 h zusätzliches Aufwärmen und 100 h zulässige Zeit bei Raumtemperatur eingetragen. Beide Vorbereitungszeiten lassen sich unabhängig ändern. Die Werte sind reine Modellparameter. Die Gefahrmerkmale sind im Beispiel leer. Daraus lässt sich keine Aussage zur tatsächlichen Gefährdung ableiten.
 
-## Annahmen für die spätere Simulation
+## Annahmen für die nächsten Ausbaustufen
 
-Die folgenden Beispiele zur zeitlichen Entwicklung, Materialbilanz und Laborprüfung dienen als spätere Prüffälle. In der Vorschau entsprechen A und B den Produkten Comet bzw. Boreal.
+Die folgenden Prüffälle beschreiben das fachliche Zielbild über den Umfang der Werkswoche hinaus. In den Produktbeispielen steht Produkt A für Comet und Produkt B für Boreal.
 
 ## Material und Arbeitsgänge
 
@@ -54,20 +177,14 @@ Die Beispielroute wird für jeden Schritt einzeln qualifiziert. Zwei frei einset
 
 ## Von Hand prüfbare Fälle
 
-1. **Freigabe der Bereitstellung.** H1 beginnt Montag 06 Uhr und endet 13 Uhr. Bei zwei Fahrten à 60 min, sofortigem Auslagern nach Einlagerung und 18 h Auftauen steht das Harz Dienstag 09 Uhr bereit. Ohne weitere Wartezeit bleiben 80 h Outlife. Ein offener Verdachtsfall verhindert die Entnahme.
+1. **Freigabe der Bereitstellung.** Der [Referenzfall mit fünf Abholplätzen](#ein-batch-mit-vier-oder-fünf-abholplätzen) ergibt Dienstag 09:00 Uhr und 80 h verbleibende Outtime. Bei weiteren Aufträgen soll derselbe Fall reproduzierbar bleiben, solange sie keine seiner Ressourcen blockieren.
 2. **Mengenerhaltung für A.** 1.000 m Oberfilm und 1.000 m Unterfilm bei 1 m Breite und je 40 g Harz pro m² benötigen zusammen 80 kg Harz. Mit genügend Fasern entstehen zwei Mutterrollen à 500 m. Bei 1.000 mm Breite, 10 mm Randabzug insgesamt und 6,35 mm Breite je Band passen 155 volle Bahnen nebeneinander.
 3. **Fehlerverlust.** 500 m bei 25 m/min brauchen 20 min. Zwei getrennte Stopps à 5 min ergeben 30 min vor Langsamfahrt. Wenn insgesamt 20 m mit 10 statt 25 m/min laufen, kommen 1,2 min hinzu. Bei zwei Ausschnitten von je 1 m verbleiben 498 m vor weiteren Verlusten. Überlappende Langsamfahrzonen nur einmal rechnen.
 4. **Engpass bei Nacharbeit.** Zwei Rollen zu je 500 m treffen gleichzeitig ein. Nur U1 ist zugelassen. Bei freiem Team und ohne weitere Wartezeiten dauert jeder Auftrag 35 min, der zweite endet nach 70 min. Ein zusätzlicher Umspuler hilft nur bei passender Zulassung und verfügbarem Personal.
 
-## Wochenendversuch
+## Spätere Vertiefung des Wochenendversuchs
 
-Als Beispiel starten alle Varianten Montag 06 Uhr mit demselben Bestand, denselben Aufträgen und Paaren von Zufallsstartwerten. Bis zum folgenden Montag 14 Uhr rechnen. Damit lässt sich auch der Wiederanlauf beobachten. Den 7-Tage-Vergleich bis Montag 06 Uhr und die folgenden 8 h getrennt ausweisen. Ergebnisse liegen noch nicht vor.
-
-| Variante             | Produktion                                                                         | Labor, Logistik und Instandhaltung                                                  |
-| -------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| A, heutiger Kalender | Mischer durchgehend, übrige Anlagen Samstag 22 Uhr bis Sonntag 22 Uhr ohne Betrieb | Beispielhaft während der Pause keine reguläre Besetzung, tatsächliche Dienste offen |
-| B, Produktion 24/7   | Drei zusätzliche Schichten mit passender Besetzung                                 | Wie A                                                                               |
-| C, Gesamtwerk 24/7   | Wie B                                                                              | Auch die Dienste sind durchgehend besetzt                                           |
+Für eine spätere Studie die drei Wochenkalender um einen eigenen Dienst für Instandhaltung ergänzen. Hierfür auch den Startbestand unterscheiden. Während V4 ohne laufende Lose startet, enthält die folgende Studie bewusst vorproduziertes Material. Alle Studienvarianten starten Montag 06 Uhr mit demselben Bestand, denselben Aufträgen und paarweise identischen Zufallseingaben. Bis zum folgenden Montag 14 Uhr rechnen. Den 7-Tage-Vergleich bis Montag 06 Uhr und die folgenden 8 h getrennt ausweisen.
 
 **Beispielaufträge.** Für A mit H1 sind 20 Mutterrollen bis Donnerstag 14 Uhr und 10 weitere bis Montag 06 Uhr fällig. Für B mit H2 sind 30 Rollen bis Montag 06 Uhr fällig. Für die Vergleichbarkeit gelten hier zunächst dieselben Abmessungen wie für A. Das Beispiel startet je Produkt mit einem freigegebenen gefrorenen Los aus M1 oder M2, einem freigegebenen Filmpaar und einer Mutterrolle. Die übrigen Materialien stehen im Referenzlauf ausreichend zur Verfügung. Beim Versuch zu Lieferproblemen reduzieren wir gezielt einen Bestand. Ist die Nachfrage bereits vor dem Wochenende gedeckt, bleibt das ein gültiges Ergebnis. Ein zusätzlicher Versuch mit höherer Nachfrage bekommt eine eigene Ausgangslage.
 
