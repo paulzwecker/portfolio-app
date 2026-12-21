@@ -6,7 +6,12 @@ import { MetricCard } from "@/components/app/metric-card";
 import { PageSection } from "@/components/app/page-section";
 import { TableSearch } from "@/components/app/table-search";
 import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
-import type { VisitorPortfolio, VisitorSummary } from "@/lib/visitor-portfolio";
+import { companyHref, identifyHolding, linkStyle } from "./links";
+import type {
+  VisitorDirectory,
+  VisitorPortfolio,
+  VisitorSummary,
+} from "@/lib/visitor-portfolio";
 import { visitorHref } from "../portfolio-sections";
 import { pct, calendarDate } from "./format";
 
@@ -34,9 +39,11 @@ export function WeightBar({ weight }: { weight: string | null }) {
 export function Holdings({
   view,
   compact = false,
+  directory,
 }: {
   view: VisitorPortfolio;
   compact?: boolean;
+  directory?: VisitorDirectory;
 }) {
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState("weight");
@@ -106,19 +113,35 @@ export function Holdings({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.map((h, i) => (
-              <tr key={h.ticker + i}>
-                <th scope="row" className="px-4 py-3 font-medium wrap-anywhere">
-                  {h.name}
-                  <span className="mt-0.5 block text-xs font-normal tracking-wide text-muted-foreground">
-                    {h.ticker}
-                  </span>
-                </th>
-                <td className="px-4 py-3">
-                  <WeightBar weight={h.weight_percent} />
-                </td>
-              </tr>
-            ))}
+            {rows.map((h, i) => {
+              const target = identifyHolding(directory, h);
+              return (
+                <tr key={h.ticker + i}>
+                  <th
+                    scope="row"
+                    className="px-4 py-3 font-medium wrap-anywhere"
+                  >
+                    {target ? (
+                      <Link
+                        href={companyHref(target.issuer, target.listing)}
+                        className={linkStyle}
+                        prefetch={false}
+                      >
+                        {h.name}
+                      </Link>
+                    ) : (
+                      h.name
+                    )}
+                    <span className="mt-0.5 block text-xs font-normal tracking-wide text-muted-foreground">
+                      {h.ticker}
+                    </span>
+                  </th>
+                  <td className="px-4 py-3">
+                    <WeightBar weight={h.weight_percent} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {!rows.length && (

@@ -241,3 +241,205 @@ export async function visitorCalendar(period: string) {
     ? result
     : "unavailable";
 }
+
+export type VisitorDirectory = Public["VisitorDirectory"];
+export type VisitorIssuer = Public["VisitorIssuer"];
+export type VisitorListing = Public["VisitorListing"];
+export type VisitorCompany = Public["VisitorCompany"];
+export type VisitorModel = Public["VisitorModel"];
+export type VisitorSeries = Public["VisitorSeries"];
+
+const publicKey: Check = (v) =>
+  typeof v === "string" && /^[a-f0-9]{20}$/.test(v);
+const currency: Check = (v) => typeof v === "string" && /^[A-Z]{3}$/.test(v);
+const decimal: Check = (v) =>
+  typeof v === "string" &&
+  /^-?\d+(?:\.\d+)?$/.test(v) &&
+  Number.isFinite(Number(v));
+const markdown: Check = (v) =>
+  typeof v === "string" &&
+  !/\b[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\b|https?:\/\/|<img\b|<script\b/i.test(
+    v,
+  );
+const directory = closed<VisitorDirectory>({
+  issuers: list(
+    closed<VisitorIssuer>({
+      key: publicKey,
+      name,
+      currency: nullable(currency),
+      lifecycle: nullable(oneOf("PORTFOLIO", "WATCHLIST", "CANDIDATE", "DROP")),
+      listings: list(
+        closed<VisitorListing>({
+          key: publicKey,
+          ticker: name,
+          venue: name,
+          currency: nullable(currency),
+          security: name,
+          model_date: nullable(day),
+          paper_date: nullable(day),
+        }),
+      ),
+      paper_date: nullable(day),
+      filing_date: nullable(day),
+    }),
+  ),
+});
+const filingLink: Check = (v) => {
+  if (typeof v !== "string" || /[\s\\?#@]/.test(v)) return false;
+  try {
+    const url = new URL(v);
+    return (
+      url.protocol === "https:" &&
+      ((url.host === "www.sec.gov" &&
+        url.pathname.startsWith("/Archives/edgar/")) ||
+        url.host === "www.syensqo.com" ||
+        url.host === "cdn.financialreports.eu")
+    );
+  } catch {
+    return false;
+  }
+};
+const method = oneOf(
+  "Enterprise DCF",
+  "Owner cash flow",
+  "Residual income",
+  "Source scenarios",
+);
+const coordinates = {
+  scenario: oneOf("BASELINE", "BEAR", "BASE", "BULL", "POINT"),
+  year: (v: unknown) =>
+    typeof v === "number" && Number.isSafeInteger(v) && v >= 0,
+  label: name,
+  unit: name,
+};
+const model = closed<VisitorModel>({
+  method,
+  currency,
+  as_of: day,
+  effective: day,
+  status: oneOf("COMPLETE", "PARTIAL", "UNAVAILABLE"),
+  reasoning: markdown,
+  scenarios: list(
+    closed<Public["VisitorScenario"]>({
+      name: oneOf("BEAR", "BASE", "BULL"),
+      probability: decimal,
+      fair_value: decimal,
+      reasoning: markdown,
+    }),
+  ),
+  fair_value: nullable(decimal),
+  irr: nullable(decimal),
+  return_basis: nullable(
+    oneOf(
+      "Enterprise UFCF",
+      "Enterprise UFCF · H-model",
+      "Equity · Owner cash flow",
+      "Equity · Reviewed return",
+      "Equity · Residual income",
+    ),
+  ),
+  reference_date: nullable(day),
+  reference_status: nullable(
+    oneOf(
+      "FRESH",
+      "STALE",
+      "QUALITY_CHECK",
+      "NO_DATA",
+      "CURRENCY_MISMATCH",
+      "CURRENCY_UNKNOWN",
+    ),
+  ),
+  assumptions: list(
+    closed<Public["VisitorInput"]>({ ...coordinates, value: decimal }),
+  ),
+  conditions: list(
+    closed<Public["VisitorCondition"]>({
+      ...coordinates,
+      original: nullable(decimal),
+      current: nullable(decimal),
+      status: oneOf("UNCHANGED", "CHANGED", "UNAVAILABLE"),
+    }),
+  ),
+});
+const company = closed<VisitorCompany>({
+  issuer: publicKey,
+  listing: (v) => v === "none" || publicKey(v),
+  as_of: day,
+  scores: list(
+    closed<Public["VisitorScore"]>({
+      name: oneOf("COMPOUNDER_QUALITY", "DURABILITY_10Y", "EXECUTION", "RISK"),
+      score: decimal,
+      maximum: decimal,
+      direction: oneOf("HIGHER_IS_RISK", "HIGHER_IS_BETTER"),
+      effective: day,
+    }),
+  ),
+  models: list(model),
+  papers: list(
+    closed<Public["VisitorPaper"]>({
+      kind: oneOf("Company paper", "Model paper", "Model reasoning"),
+      method: nullable(method),
+      published: day,
+      markdown,
+    }),
+  ),
+  series: list(
+    closed<VisitorSeries>({
+      key: (v) =>
+        typeof v === "string" &&
+        /^(annual|quarterly|actual|estimate|guidance|model|segment|price|fair)(?::annual|:quarterly)?:[a-f0-9]{20}$/.test(
+          v,
+        ),
+      label: name,
+      unit: name,
+      points: list(
+        closed<Public["VisitorObservation"]>({
+          day,
+          value: decimal,
+          source: oneOf(
+            "Reported",
+            "Consensus",
+            "Guidance",
+            "Accepted model",
+            "Operating data",
+            "Daily close",
+            "Accepted fair value",
+          ),
+        }),
+      ),
+    }),
+  ),
+  filings: list(
+    closed<Public["VisitorFiling"]>({
+      kind: oneOf(
+        "10-K",
+        "10-Q",
+        "8-K",
+        "20-F",
+        "6-K",
+        "ANNUAL_REPORT",
+        "EARNINGS_RELEASE",
+        "OTHER",
+      ),
+      published: day,
+      period: nullable(day),
+      url: nullable(filingLink),
+    }),
+  ),
+});
+export const visitorDirectory = () => read("/directory", directory);
+export async function visitorCompany(issuer: string, listing: string) {
+  if (!publicKey(issuer) || (listing !== "none" && !publicKey(listing)))
+    return "unavailable";
+  const result = await read("/companies/" + issuer + "/" + listing, company);
+  return typeof result === "object" &&
+    result.issuer === issuer &&
+    result.listing === listing &&
+    result.series.every(
+      (s) =>
+        (!s.key.startsWith("price:") && !s.key.startsWith("fair:")) ||
+        currency(s.unit),
+    )
+    ? result
+    : "unavailable";
+}

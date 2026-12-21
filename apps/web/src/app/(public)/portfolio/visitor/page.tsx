@@ -1,3 +1,10 @@
+import {
+  VisitorNavigation,
+  type Area,
+} from "@/components/features/portfolio/visitor/navigation";
+import { Directory } from "@/components/features/portfolio/visitor/directory";
+import { CompanyReader } from "@/components/features/portfolio/visitor/company";
+import { identifyHolding } from "@/components/features/portfolio/visitor/links";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChartNoAxesCombined, Eye } from "lucide-react";
@@ -30,6 +37,11 @@ import {
 } from "@/components/features/portfolio/visitor/format";
 import {
   type VisitorSummary,
+  type VisitorDirectory,
+  type VisitorIssuer,
+  type VisitorListing,
+  visitorCompany,
+  visitorDirectory,
   visitorPortfolio,
   visitorSummary,
   visitorPerformance,
@@ -91,12 +103,28 @@ function Loading() {
   );
 }
 
+async function CompanyPanel({
+  issuer,
+  listing,
+}: {
+  issuer: VisitorIssuer;
+  listing?: VisitorListing;
+}) {
+  const company = await visitorCompany(issuer.key, listing?.key ?? "none");
+  return typeof company === "object" ? (
+    <CompanyReader data={company} issuer={issuer} listing={listing} />
+  ) : (
+    <Notice />
+  );
+}
 async function Section({
+  directory,
   section,
   view,
   query,
 }: {
   section: PortfolioSection;
+  directory?: VisitorDirectory;
   view: VisitorSummary;
   query: Query;
 }) {
@@ -126,12 +154,12 @@ async function Section({
           <Suspense fallback={<Loading />}>
             <PerformancePanel />
           </Suspense>
-          <Holdings view={view} compact />
+          <Holdings view={view} compact directory={directory} />
           <Exposure view={view} />
         </>
       );
     case "holdings":
-      return <Holdings view={view} />;
+      return <Holdings view={view} directory={directory} />;
     case "allocation":
       return <Allocation view={view} />;
     case "strategy":
@@ -186,7 +214,11 @@ export default async function VisitorPage({
 }: {
   searchParams: Promise<Query>;
 }) {
-  const [summary, params] = await Promise.all([visitorSummary(), searchParams]);
+  const [summary, params, research] = await Promise.all([
+    visitorSummary(),
+    searchParams,
+    visitorDirectory(),
+  ]);
   const query = {
     tab: params.tab,
     window:
@@ -200,68 +232,149 @@ export default async function VisitorPage({
   const view = summary === "private" ? await visitorPortfolio() : summary;
   const expanded = typeof summary === "object" && summary.holdings.length > 0;
   const section = sections.find((s) => s.key === query.tab)?.key ?? "overview";
+  const directory =
+    expanded && typeof research === "object" ? research : undefined;
+  const area: Area =
+    params.section === "universe" ||
+    params.section === "research" ||
+    params.section === "modeling" ||
+    params.section === "company"
+      ? params.section
+      : "portfolio";
+  const issuer =
+    area === "company"
+      ? directory?.issuers.find((i) => i.key === params.issuer)
+      : undefined;
+  const listing = issuer?.listings.find((l) => l.key === params.listing);
+  const valid =
+    !!issuer &&
+    (!!listing || (!issuer.listings.length && params.listing === "none"));
+  const holding =
+    listing && expanded
+      ? summary.holdings.find(
+          (h) => identifyHolding(directory, h)?.listing.key === listing.key,
+        )
+      : undefined;
+  const titles = {
+    portfolio: "Portfolio",
+    company: valid ? issuer.name : "Company",
+    research: "Research",
+    modeling: "Modeling",
+    universe: "Universe",
+  };
+  const description =
+    area === "company" && valid
+      ? [
+          listing?.ticker,
+          listing?.venue,
+          listing?.currency,
+          holding && pct(holding.weight_percent) + " of portfolio",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : area === "portfolio" && typeof view === "object" && view.market_date
+        ? "Latest market data · " + calendarDate(view.market_date)
+        : undefined;
   return (
-    <div className="mx-auto max-w-[var(--app-content-width)] px-[var(--app-page-gutter)] pb-14">
+    <div
+      className={
+        directory
+          ? "min-h-dvh md:grid md:grid-cols-[var(--app-sidebar-width)_minmax(0,1fr)]"
+          : undefined
+      }
+    >
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b py-4 sm:py-5">
-        <a
-          href="/portfolio"
-          aria-label="Portfolio home"
-          className="flex items-center gap-2 text-lg font-bold tracking-tight"
-        >
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <ChartNoAxesCombined className="size-5" aria-hidden="true" />
-          </span>
-          <span className="hidden min-[380px]:inline">
-            Portfolio<span className="text-primary">.</span>
-          </span>
-        </a>
-        <div className="flex items-center gap-2">
-          <ThemeSelector />
-          <Button asChild size="sm" variant="outline">
-            <Link href="/portfolio/overview" prefetch={false}>
-              Open workspace <ArrowUpRight aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
-      </header>
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="min-w-0 space-y-5 pt-5 sm:pt-7"
-      >
-        <PageHeader
-          title="Portfolio"
-          badge={
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-              <Eye className="size-4" aria-hidden /> Visitor view · Read only
-            </span>
-          }
-          description={
-            typeof view === "object" && view.market_date
-              ? "Latest market data · " + calendarDate(view.market_date)
-              : undefined
-          }
-          className="mb-0"
+      {directory && expanded && (
+        <VisitorNavigation
+          directory={directory}
+          portfolio={summary}
+          area={area}
+          issuer={issuer}
+          listing={listing}
         />
-        {expanded ? (
-          <>
-            <PortfolioTabs section={section} visitor />
-            <Suspense
-              key={[section, query.window, query.month].join("-")}
-              fallback={<Loading />}
-            >
-              <Section view={summary} section={section} query={query} />
-            </Suspense>
-          </>
-        ) : typeof view === "object" && view.holdings.length ? (
-          <Holdings view={view} />
-        ) : (
-          <Notice shared={view === "unavailable"} />
-        )}
-      </main>
+      )}
+      <div className="mx-auto w-full min-w-0 max-w-[var(--app-content-width)] px-[var(--app-page-gutter)] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-14">
+        <header className="flex flex-wrap items-center gap-2 border-b py-3">
+          <a
+            href="/portfolio"
+            aria-label="Portfolio home"
+            className={
+              "flex items-center gap-2 text-lg font-bold tracking-tight" +
+              (directory ? " md:hidden" : "")
+            }
+          >
+            <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <ChartNoAxesCombined className="size-5" aria-hidden="true" />
+            </span>
+            <span className="hidden min-[380px]:inline">
+              Portfolio<span className="text-primary">.</span>
+            </span>
+          </a>
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeSelector />
+            <Button asChild size="sm" variant="outline">
+              <Link href="/portfolio/overview" prefetch={false}>
+                Open workspace <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </header>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 space-y-5 pt-5 sm:pt-7"
+        >
+          <PageHeader
+            title={titles[area]}
+            badge={
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                <Eye className="size-4" aria-hidden /> Visitor view · Read only
+              </span>
+            }
+            description={description}
+            className="mb-0"
+          />
+          {area !== "portfolio" ? (
+            !directory ? (
+              <Notice />
+            ) : area === "company" ? (
+              valid ? (
+                <Suspense
+                  key={issuer.key + listing?.key}
+                  fallback={<Loading />}
+                >
+                  <CompanyPanel issuer={issuer} listing={listing} />
+                </Suspense>
+              ) : (
+                <Notice />
+              )
+            ) : (
+              <Directory key={area} area={area} directory={directory} />
+            )
+          ) : expanded ? (
+            <>
+              <PortfolioTabs section={section} visitor />
+              <Suspense
+                key={[section, query.window, query.month].join("-")}
+                fallback={<Loading />}
+              >
+                <Section
+                  directory={directory}
+                  view={summary}
+                  section={section}
+                  query={query}
+                />
+              </Suspense>
+            </>
+          ) : typeof view === "object" && view.holdings.length ? (
+            <Holdings view={view} />
+          ) : (
+            <Notice shared={view === "unavailable"} />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

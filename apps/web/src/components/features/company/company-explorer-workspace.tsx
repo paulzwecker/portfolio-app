@@ -1,4 +1,5 @@
 "use client";
+import { CompanyVisitorLink } from "../portfolio/visitor/owner-links";
 import { ReviewWidget } from "../research/review-hub";
 
 import { useEffect, useRef, useState } from "react";
@@ -173,6 +174,13 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         fromPortfolio={fromPortfolio}
         backToModels={fromPortfolio && query.get("back") === "models"}
         compact={compactHeader}
+        visitorAction={
+          <CompanyVisitorLink
+            company={detail.company.id}
+            listing={listingId}
+            view={view}
+          />
+        }
         actions={compactHeader ? undefined : refreshAction}
         detailsAction={
           compactHeader ? (

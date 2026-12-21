@@ -1,3 +1,4 @@
+import { visitorResearch } from "./visitor-research.mjs";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import path from "node:path";
@@ -62,6 +63,8 @@ const server = createServer(
       });
     if (!url.search && url.pathname.startsWith("/v1/visitor/portfolio/")) {
       const path = url.pathname.slice("/v1/visitor/portfolio/".length);
+      const research = visitorResearch(path);
+      if (research) return reply(200, research);
       const holdings = [
         {
           ticker: "SUN",

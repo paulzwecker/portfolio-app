@@ -3,7 +3,8 @@ import { InvestmentStrategy } from "./investment-strategy";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Eye, Plus } from "lucide-react";
+import { VisitorLink } from "./visitor/owner-links";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { PendingOrError } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -28,11 +29,7 @@ import { PortfolioRiskSection } from "./portfolio-risk-section";
 import { usePortfolioScroll } from "./use-portfolio-scroll";
 
 import { PortfolioTabs } from "./portfolio-tabs";
-import {
-  sections,
-  visitorHref,
-  type PortfolioSection,
-} from "./portfolio-sections";
+import { sections, visitorHref } from "./portfolio-sections";
 
 function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -55,18 +52,6 @@ function portfolioSection(hash: string) {
   if (hash === "#transaction-history") return "transactions";
   return (
     sections.find(({ key }) => hash === `#portfolio-${key}`)?.key ?? "overview"
-  );
-}
-
-function VisitorLink({ section }: { section: PortfolioSection }) {
-  return (
-    <Link
-      href={visitorHref(section)}
-      prefetch={false}
-      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary hover:bg-accent"
-    >
-      <Eye className="size-4" aria-hidden="true" /> Visitor view
-    </Link>
   );
 }
 
@@ -151,7 +136,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         <PageHeader
           title="Portfolio"
           demo={portfolio.is_demo}
-          badge={<VisitorLink section={section} />}
+          badge={<VisitorLink href={visitorHref(section)} />}
           actions={<AddTransaction id={id} />}
         />
         {portfolio.is_demo && <DemoNotice />}
@@ -179,7 +164,7 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
                 tone={portfolioCoverageTone(view.valuation_status)}
               />
             )}
-            <VisitorLink section={section} />
+            <VisitorLink href={visitorHref(section)} />
           </>
         }
         actions={

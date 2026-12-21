@@ -619,3 +619,59 @@ def test_visitor_projections_keep_only_relative_metrics_and_public_labels() -> N
             {"month": "2026-06", "kind": "BUY", "share": "66.67"},
         ]
     engine.dispose()
+
+
+def test_visitor_research_requires_bound_consent_and_no_session() -> None:
+    from portfolio_api.domain.routes import ledger_session_for, session_for
+    from portfolio_api.visitor_research import VisitorDirectory
+
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    config.portfolio_visitor_id = config.portfolio_visitor_tabs_id = target
+    root = "/v1/visitor/portfolio/"
+    path = root + "directory"
+    company = root + "companies/" + "a" * 20 + "/none"
+    app = create_app(config)
+    app.dependency_overrides[ledger_session_for] = session_for
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        patch(
+            "portfolio_api.visitor_research._directory", return_value=VisitorDirectory(issuers=[])
+        ) as load,
+        TestClient(app) as client,
+    ):
+        for setting in (None, uuid4()):
+            config.portfolio_visitor_research_id = setting
+            for url in (path, company):
+                assert client.get(url, headers=PROXY).status_code == 404
+        config.portfolio_visitor_research_id = target
+        for url in (path, company):
+            assert client.get(url).status_code == 404
+            assert client.get(url, headers=PROXY | session()).status_code == 404
+            assert client.get(url + "?portfolio=other", headers=PROXY).status_code == 404
+            assert client.get(url, headers={"X-API-Access-Token": "wrong"}).status_code == 401
+            for method in ("POST", "PUT", "DELETE", "PATCH", "HEAD"):
+                assert client.request(method, url, headers=PROXY).status_code == 404
+        for suffix in (
+            "companies/" + str(target) + "/none",
+            "directory/",
+            "companies/" + "a" * 20 + "/notes",
+        ):
+            assert client.get(root + suffix, headers=PROXY).status_code == 401
+        load.assert_not_called()
+        for revision in (None, str(uuid4())):
+            config.portfolio_visitor_text_revisions = revision
+            response = client.get(path, headers=PROXY)
+            assert response.headers["cache-control"] == "private, no-store"
+            assert response.json() == {"issuers": []}
+            assert bool(load.call_args.args[1]) == bool(revision)
+        assert load.call_count == 2
+        config.portfolio_visitor_tabs_id = None
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_tabs_id = target
+        add_portfolio(engine, uuid4())
+        assert client.get(path, headers=PROXY).status_code == 503
+        assert load.call_count == 2
+    engine.dispose()

@@ -50977,6 +50977,151 @@
         "title": "VisitorCalendar",
         "type": "object"
       },
+      "VisitorCompany": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "filings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorFiling"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "listing": {
+            "title": "Listing",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorPaper"
+            },
+            "title": "Papers",
+            "type": "array"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorSeries"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issuer",
+          "listing",
+          "as_of",
+          "scores",
+          "models",
+          "papers",
+          "series",
+          "filings"
+        ],
+        "title": "VisitorCompany",
+        "type": "object"
+      },
+      "VisitorCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario",
+          "year",
+          "label",
+          "unit",
+          "original",
+          "current",
+          "status"
+        ],
+        "title": "VisitorCondition",
+        "type": "object"
+      },
+      "VisitorDirectory": {
+        "additionalProperties": false,
+        "properties": {
+          "issuers": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorIssuer"
+            },
+            "title": "Issuers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issuers"
+        ],
+        "title": "VisitorDirectory",
+        "type": "object"
+      },
       "VisitorEvent": {
         "additionalProperties": false,
         "properties": {
@@ -51076,6 +51221,50 @@
         "title": "VisitorExposure",
         "type": "object"
       },
+      "VisitorFiling": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SourceDocumentType"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "published": {
+            "format": "date",
+            "title": "Published",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind",
+          "published",
+          "period",
+          "url"
+        ],
+        "title": "VisitorFiling",
+        "type": "object"
+      },
       "VisitorHolding": {
         "additionalProperties": false,
         "properties": {
@@ -51105,6 +51294,376 @@
           "weight_percent"
         ],
         "title": "VisitorHolding",
+        "type": "object"
+      },
+      "VisitorInput": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario",
+          "year",
+          "label",
+          "unit",
+          "value"
+        ],
+        "title": "VisitorInput",
+        "type": "object"
+      },
+      "VisitorIssuer": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lifecycle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorListing"
+            },
+            "title": "Listings",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "paper_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Date"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "currency",
+          "lifecycle",
+          "listings",
+          "paper_date",
+          "filing_date"
+        ],
+        "title": "VisitorIssuer",
+        "type": "object"
+      },
+      "VisitorListing": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "model_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Date"
+          },
+          "paper_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Date"
+          },
+          "security": {
+            "title": "Security",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "venue": {
+            "title": "Venue",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "ticker",
+          "venue",
+          "currency",
+          "security",
+          "model_date",
+          "paper_date"
+        ],
+        "title": "VisitorListing",
+        "type": "object"
+      },
+      "VisitorModel": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorInput"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorCondition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective": {
+            "format": "date",
+            "title": "Effective",
+            "type": "string"
+          },
+          "fair_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value"
+          },
+          "irr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reasoning": {
+            "title": "Reasoning",
+            "type": "string"
+          },
+          "reference_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Date"
+          },
+          "reference_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Status"
+          },
+          "return_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Basis"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorScenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "currency",
+          "as_of",
+          "effective",
+          "status",
+          "reasoning",
+          "scenarios",
+          "fair_value",
+          "irr",
+          "return_basis",
+          "reference_date",
+          "reference_status",
+          "assumptions",
+          "conditions"
+        ],
+        "title": "VisitorModel",
+        "type": "object"
+      },
+      "VisitorObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "value",
+          "source"
+        ],
+        "title": "VisitorObservation",
+        "type": "object"
+      },
+      "VisitorPaper": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "Company paper",
+              "Model paper",
+              "Model reasoning"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "published": {
+            "format": "date",
+            "title": "Published",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "published",
+          "method",
+          "markdown"
+        ],
+        "title": "VisitorPaper",
         "type": "object"
       },
       "VisitorPerformance": {
@@ -51412,6 +51971,99 @@
           "volatility"
         ],
         "title": "VisitorRiskPoint",
+        "type": "object"
+      },
+      "VisitorScenario": {
+        "additionalProperties": false,
+        "properties": {
+          "fair_value": {
+            "title": "Fair Value",
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DcfScenario"
+          },
+          "probability": {
+            "title": "Probability",
+            "type": "string"
+          },
+          "reasoning": {
+            "title": "Reasoning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "probability",
+          "fair_value",
+          "reasoning"
+        ],
+        "title": "VisitorScenario",
+        "type": "object"
+      },
+      "VisitorScore": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/ScoreDirectionality"
+          },
+          "effective": {
+            "format": "date",
+            "title": "Effective",
+            "type": "string"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/ScoreDimension"
+          },
+          "score": {
+            "title": "Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "score",
+          "maximum",
+          "direction",
+          "effective"
+        ],
+        "title": "VisitorScore",
+        "type": "object"
+      },
+      "VisitorSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorObservation"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "unit",
+          "points"
+        ],
+        "title": "VisitorSeries",
         "type": "object"
       },
       "VisitorStrategy": {
@@ -65424,6 +66076,72 @@
           }
         },
         "summary": "Visitor Calendar"
+      }
+    },
+    "/v1/visitor/portfolio/companies/{issuer}/{listing}": {
+      "get": {
+        "operationId": "visitor_company_v1_visitor_portfolio_companies__issuer___listing__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "issuer",
+            "required": true,
+            "schema": {
+              "title": "Issuer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing",
+            "required": true,
+            "schema": {
+              "title": "Listing",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorCompany"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Visitor Company"
+      }
+    },
+    "/v1/visitor/portfolio/directory": {
+      "get": {
+        "operationId": "visitor_directory_v1_visitor_portfolio_directory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorDirectory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Directory"
       }
     },
     "/v1/visitor/portfolio/performance": {

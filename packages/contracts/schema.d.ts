@@ -3562,6 +3562,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/visitor/portfolio/companies/{issuer}/{listing}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Company */
+        get: operations["visitor_company_v1_visitor_portfolio_companies__issuer___listing__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/visitor/portfolio/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Directory */
+        get: operations["visitor_directory_v1_visitor_portfolio_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/visitor/portfolio/performance": {
         parameters: {
             query?: never;
@@ -19442,6 +19476,53 @@ export interface components {
             /** Month */
             month: string;
         };
+        /** VisitorCompany */
+        VisitorCompany: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Filings */
+            filings: components["schemas"]["VisitorFiling"][];
+            /** Issuer */
+            issuer: string;
+            /** Listing */
+            listing: string;
+            /** Models */
+            models: components["schemas"]["VisitorModel"][];
+            /** Papers */
+            papers: components["schemas"]["VisitorPaper"][];
+            /** Scores */
+            scores: components["schemas"]["VisitorScore"][];
+            /** Series */
+            series: components["schemas"]["VisitorSeries"][];
+        };
+        /** VisitorCondition */
+        VisitorCondition: {
+            /** Current */
+            current: string | null;
+            /** Label */
+            label: string;
+            /** Original */
+            original: string | null;
+            /** Scenario */
+            scenario: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "UNCHANGED" | "CHANGED" | "UNAVAILABLE";
+            /** Unit */
+            unit: string;
+            /** Year */
+            year: number;
+        };
+        /** VisitorDirectory */
+        VisitorDirectory: {
+            /** Issuers */
+            issuers: components["schemas"]["VisitorIssuer"][];
+        };
         /** VisitorEvent */
         VisitorEvent: {
             /**
@@ -19472,6 +19553,19 @@ export interface components {
             /** Weight */
             weight: string | null;
         };
+        /** VisitorFiling */
+        VisitorFiling: {
+            kind: components["schemas"]["SourceDocumentType"];
+            /** Period */
+            period: string | null;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+            /** Url */
+            url: string | null;
+        };
         /** VisitorHolding */
         VisitorHolding: {
             /** Name */
@@ -19480,6 +19574,118 @@ export interface components {
             ticker: string;
             /** Weight Percent */
             weight_percent: string | null;
+        };
+        /** VisitorInput */
+        VisitorInput: {
+            /** Label */
+            label: string;
+            /** Scenario */
+            scenario: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
+            /** Year */
+            year: number;
+        };
+        /** VisitorIssuer */
+        VisitorIssuer: {
+            /** Currency */
+            currency: string | null;
+            /** Filing Date */
+            filing_date: string | null;
+            /** Key */
+            key: string;
+            lifecycle: components["schemas"]["Lifecycle"] | null;
+            /** Listings */
+            listings: components["schemas"]["VisitorListing"][];
+            /** Name */
+            name: string;
+            /** Paper Date */
+            paper_date: string | null;
+        };
+        /** VisitorListing */
+        VisitorListing: {
+            /** Currency */
+            currency: string | null;
+            /** Key */
+            key: string;
+            /** Model Date */
+            model_date: string | null;
+            /** Paper Date */
+            paper_date: string | null;
+            /** Security */
+            security: string;
+            /** Ticker */
+            ticker: string;
+            /** Venue */
+            venue: string;
+        };
+        /** VisitorModel */
+        VisitorModel: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Assumptions */
+            assumptions: components["schemas"]["VisitorInput"][];
+            /** Conditions */
+            conditions: components["schemas"]["VisitorCondition"][];
+            /** Currency */
+            currency: string;
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Fair Value */
+            fair_value: string | null;
+            /** Irr */
+            irr: string | null;
+            /** Method */
+            method: string;
+            /** Reasoning */
+            reasoning: string;
+            /** Reference Date */
+            reference_date: string | null;
+            /** Reference Status */
+            reference_status: string | null;
+            /** Return Basis */
+            return_basis: string | null;
+            /** Scenarios */
+            scenarios: components["schemas"]["VisitorScenario"][];
+            /** Status */
+            status: string;
+        };
+        /** VisitorObservation */
+        VisitorObservation: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Source */
+            source: string;
+            /** Value */
+            value: string;
+        };
+        /** VisitorPaper */
+        VisitorPaper: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "Company paper" | "Model paper" | "Model reasoning";
+            /** Markdown */
+            markdown: string;
+            /** Method */
+            method: string | null;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
         };
         /** VisitorPerformance */
         VisitorPerformance: {
@@ -19565,6 +19771,41 @@ export interface components {
             ticker: string | null;
             /** Volatility */
             volatility: string | null;
+        };
+        /** VisitorScenario */
+        VisitorScenario: {
+            /** Fair Value */
+            fair_value: string;
+            name: components["schemas"]["DcfScenario"];
+            /** Probability */
+            probability: string;
+            /** Reasoning */
+            reasoning: string;
+        };
+        /** VisitorScore */
+        VisitorScore: {
+            direction: components["schemas"]["ScoreDirectionality"];
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Maximum */
+            maximum: string;
+            name: components["schemas"]["ScoreDimension"];
+            /** Score */
+            score: string;
+        };
+        /** VisitorSeries */
+        VisitorSeries: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Points */
+            points: components["schemas"]["VisitorObservation"][];
+            /** Unit */
+            unit: string;
         };
         /** VisitorStrategy */
         VisitorStrategy: {
@@ -27302,6 +27543,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_company_v1_visitor_portfolio_companies__issuer___listing__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issuer: string;
+                listing: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorCompany"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_directory_v1_visitor_portfolio_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorDirectory"];
                 };
             };
         };

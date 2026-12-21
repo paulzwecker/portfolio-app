@@ -54,11 +54,15 @@ class VisitorCache:
         return result
 
 
-def _read[T: s.Contract](request: Request, response: Response, build: Callable[[UUID], T]) -> T:
+def read_projection[T: s.Contract](
+    request: Request, response: Response, build: Callable[[UUID], T], *, cacheable: bool = True
+) -> T:
     target = getattr(request.state, "visitor_portfolio_id", None)
     if not isinstance(target, UUID):
         raise HTTPException(404, "Portfolio not shared.")
     response.headers["Cache-Control"] = "private, no-store"
+    if not cacheable:
+        return build(target)
     cache: VisitorCache = request.app.state.visitor_cache
     return cache.read(request.url.path, target, build)
 
@@ -167,7 +171,7 @@ def summary(view: s.PortfolioOverview, mandate: s.MandateRevision | None) -> Vis
 
 @tabs.get("/summary")
 def visitor_summary(request: Request, response: Response, db: LedgerDb) -> VisitorSummary:
-    return _read(
+    return read_projection(
         request,
         response,
         lambda target: summary(queries.overview(db, target), mandates.current(db, target)),
@@ -234,7 +238,7 @@ def performance(history: s.GainHistory | None) -> VisitorPerformance:
 
 @tabs.get("/performance")
 def visitor_performance(request: Request, response: Response, db: LedgerDb) -> VisitorPerformance:
-    return _read(
+    return read_projection(
         request,
         response,
         lambda target: performance(
@@ -282,7 +286,7 @@ def visitor_risk(
             holdings=[_risk_point(row) for row in risk.holdings],
         )
 
-    return _read(request, response, build)
+    return read_projection(request, response, build)
 
 
 class VisitorEvent(s.Contract):
@@ -333,7 +337,7 @@ def visitor_calendar(
             ],
         )
 
-    return _read(request, response, build)
+    return read_projection(request, response, build)
 
 
 type ReviewState = Literal[
@@ -391,7 +395,7 @@ def visitor_review(request: Request, response: Response, db: LedgerDb) -> Visito
             ]
         )
 
-    return _read(request, response, build)
+    return read_projection(request, response, build)
 
 
 type ActivityKind = Literal[
@@ -444,6 +448,6 @@ def transactions(rows: list[transaction_history.TransactionRead]) -> VisitorTran
 
 @tabs.get("/transactions")
 def visitor_transactions(request: Request, response: Response, db: LedgerDb) -> VisitorTransactions:
-    return _read(
+    return read_projection(
         request, response, lambda target: transactions(transaction_history.transactions(db, target))
     )

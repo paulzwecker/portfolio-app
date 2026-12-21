@@ -1,3 +1,7 @@
+import {
+  publicationKey,
+  visitorCompanyPath,
+} from "@/components/features/portfolio/visitor/links";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
 import { proxy } from "@/proxy";
@@ -9,6 +13,8 @@ import { workspaceAccess } from "./server-access";
 import { signInReturn } from "./sign-in-return";
 import {
   visitorPortfolio,
+  visitorCompany,
+  visitorDirectory,
   visitorSummary,
   visitorTransactions,
   visitorReview,
@@ -209,6 +215,15 @@ describe("Clerk activation", () => {
     expect((await visit("/plants", "POST")).status).toBe(401);
   });
 
+  it("links from the private explorer with the same public key as the API", async () => {
+    const id = "00000000-0000-0000-0000-000000000001";
+    const key = await publicationKey(id);
+    expect(key).toBe("7c3ccd10bb7ec37b46d3");
+    expect(await publicationKey("a private selector")).toBeNull();
+    expect(visitorCompanyPath(key!, "none", "thesis")).toBe(
+      "/portfolio/visitor?section=company&issuer=7c3ccd10bb7ec37b46d3&listing=none&view=thesis",
+    );
+  });
   it("only opens the exact read-only visitor page, including for members", async () => {
     for (const userId of [null, "user_member", "user_owner"]) {
       auth.mockResolvedValue({ ...owner, userId });
@@ -223,6 +238,106 @@ describe("Clerk activation", () => {
         );
       }
     }
+  });
+
+  it("keeps visitor companies listing-specific and rejects foreign fields, links and selectors", async () => {
+    auth.mockResolvedValue(owner);
+    const issuer = "a".repeat(20),
+      listing = "b".repeat(20);
+    const company = {
+      issuer,
+      listing,
+      as_of: "2026-12-01",
+      scores: [],
+      models: [],
+      papers: [],
+      series: [],
+      filings: [],
+    };
+    expect(await visitorCompany("../portfolios", listing)).toBe("unavailable");
+    expect(await visitorCompany(issuer, "../../private")).toBe("unavailable");
+    expect(fetch).not.toHaveBeenCalled();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(company));
+    expect(await visitorCompany(issuer, listing)).toEqual(company);
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toBe(
+      "https://api.example.test/v1/visitor/portfolio/companies/" +
+        issuer +
+        "/" +
+        listing,
+    );
+    expect([...new Headers(options?.headers).keys()]).toEqual([
+      "x-api-access-token",
+    ]);
+    const paper = {
+      kind: "Company paper",
+      published: company.as_of,
+      method: null,
+      markdown: "# Thesis",
+    };
+    const filing = { kind: "10-Q", period: null, published: company.as_of };
+    for (const invalid of [
+      { listing: issuer },
+      { issuer: listing },
+      { portfolio_id: "private" },
+      { papers: [{ ...paper, author_id: "private" }] },
+      {
+        papers: [{ ...paper, markdown: "![Pixel](https://tracker.example/)" }],
+      },
+      {
+        filings: [
+          {
+            ...filing,
+            url: "https://www.sec.gov.example.test/Archives/edgar/abc",
+          },
+        ],
+      },
+      {
+        filings: [
+          {
+            ...filing,
+            url: "https://www.sec.gov/Archives/edgar/abc?access=private",
+          },
+        ],
+      },
+      {
+        series: [
+          {
+            key: "annual:" + issuer,
+            label: "Profit",
+            unit: "USD",
+            points: [
+              {
+                day: company.as_of,
+                value: "25",
+                source: "Reported",
+                quantity: 15,
+              },
+            ],
+          },
+        ],
+      },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ ...company, ...invalid }),
+      );
+      expect(await visitorCompany(issuer, listing)).toBe("unavailable");
+    }
+    const row = {
+      key: issuer,
+      name: "Issuer",
+      currency: null,
+      lifecycle: null,
+      listings: [],
+      paper_date: null,
+      filing_date: null,
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ issuers: [row] }));
+    expect(await visitorDirectory()).toEqual({ issuers: [row] });
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ issuers: [{ ...row, owner: "other" }] }),
+    );
+    expect(await visitorDirectory()).toBe("unavailable");
   });
 
   it("loads the same limited projection for the owner and guests without forwarding a session", async () => {
