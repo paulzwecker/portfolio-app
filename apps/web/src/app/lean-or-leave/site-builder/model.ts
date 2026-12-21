@@ -36,6 +36,7 @@ export type SamplePlan = {
   transport: number;
   notification: number;
   recipients: string;
+  feedbackChannel?: "analog" | "digital";
   channel: "analog" | "digital";
   scheduling: number;
   measurement: number;
@@ -91,7 +92,24 @@ export type Step = {
   position?: Point;
   sample?: SamplePlan;
 };
+export type Endpoint = { assetId: string } | { role: string };
+export type Flow = {
+  id: string;
+  name: string;
+  from: Endpoint;
+  to: Endpoint;
+  minutes?: number;
+  people?: number;
+} & (
+  | {
+      kind: "material";
+      materialId?: string;
+      method: "direct" | "jit" | "kanban";
+    }
+  | { kind: "information"; channel: "analog" | "digital" }
+);
 export type Product = {
+  flows?: Flow[];
   id: string;
   name: string;
   steps: Step[];
@@ -179,6 +197,14 @@ export function withoutAsset(site: Site, id: string): Site {
       ),
     products: site.products.map((p) => ({
       ...p,
+      ...(p.flows
+        ? {
+            flows: p.flows.filter(
+              (f) =>
+                ![f.from, f.to].some((e) => "assetId" in e && e.assetId === id),
+            ),
+          }
+        : {}),
       steps: p.steps.map((s) => ({
         ...s,
         ...(s.sample?.labId === id

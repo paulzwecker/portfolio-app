@@ -9,6 +9,7 @@ export function exampleSample(labId?: string): SamplePlan {
     notification: 20,
     recipients: "Y und Z",
     channel: "analog",
+    feedbackChannel: "analog",
     scheduling: 10,
     measurement: 30,
     feedback: 5,
@@ -45,6 +46,9 @@ export function validSamplePlan(
   return (
     (plan.labId === undefined ||
       site.assets.some((a) => a.kind === "lab" && a.id === plan.labId)) &&
+    (plan.feedbackChannel === undefined ||
+      plan.feedbackChannel === "analog" ||
+      plan.feedbackChannel === "digital") &&
     (plan.channel === "analog" || plan.channel === "digital") &&
     typeof plan.recipients === "string" &&
     plan.recipients.trim().length > 0 &&

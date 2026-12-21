@@ -33,6 +33,14 @@ export function copyProduct(product: Product, name: string): Product {
   return {
     id: uid(),
     name,
+    ...(product.flows
+      ? {
+          flows: product.flows.map((f) => ({
+            ...structuredClone(f),
+            id: uid(),
+          })),
+        }
+      : {}),
     steps: product.steps.map((s) => ({
       ...structuredClone(s),
       id: ids.get(s.id)!,

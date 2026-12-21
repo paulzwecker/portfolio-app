@@ -46,6 +46,7 @@ import {
   mixerProjection,
   type Connection,
 } from "./process-helpers";
+import { ValueStream } from "./value-stream";
 import { SampleFlow } from "./sample-flow";
 import "./process.css";
 
@@ -670,6 +671,8 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
     mq.addEventListener("change", refresh);
     return () => mq.removeEventListener("change", refresh);
   }, []);
+  const [stationKey, setStationKey] = useState<string>();
+  const [stream, setStream] = useState(false);
   const [linking, setLinking] = useState(false);
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<Action>("Neuer Arbeitsgang");
@@ -793,6 +796,24 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
         ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
     );
   }
+  if (stream)
+    return (
+      <ValueStream
+        site={site}
+        product={product}
+        save={save}
+        selectProduct={selectProduct}
+        picked={stationKey}
+        choose={setStationKey}
+        preferred={initialAsset}
+        back={() => setStream(false)}
+        onSample={(id) => {
+          setStream(false);
+          select(id, "Probe");
+        }}
+        onLocate={onLocate}
+      />
+    );
   const machineNames = new Map(site.assets.map((a) => [a.id, a.name]));
   return (
     <div
@@ -859,7 +880,10 @@ function Editor({ site, onChange, initialAsset, onLocate }: ProcessProps) {
           </div>
         ) : (
           <div className="sbp-tools">
-            <span>
+            <button className="sv-open" onClick={() => setStream(true)}>
+              <GitBranch /> Wertstrom
+            </button>
+            <span className="sv-count">
               {product.steps.length} Schritte · {product.links.length} Wege
             </span>
             <span className="sbp-spacer" />

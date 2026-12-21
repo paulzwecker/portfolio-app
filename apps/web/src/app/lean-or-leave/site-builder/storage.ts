@@ -1,3 +1,4 @@
+import { validFlow } from "./flows";
 import { validMaterials } from "./materials";
 import { validPlace } from "./places";
 import { validChangeovers } from "./changeovers";
@@ -193,6 +194,12 @@ function validate(site: Site) {
       "Anlagenrezept",
     );
   check(validMaterials(site), "Materialstamm");
+  for (const p of site.products)
+    if (p.flows !== undefined) {
+      const flows = index(p.flows, "Wertstrom");
+      for (const flow of flows.values())
+        check(validFlow(flow, site), "Material- oder Informationsfluss");
+    }
   for (const person of index(site.people, "Personal").values()) {
     check(["Früh", "Spät", "Nacht"].includes(person.shift), "Schicht");
     check(

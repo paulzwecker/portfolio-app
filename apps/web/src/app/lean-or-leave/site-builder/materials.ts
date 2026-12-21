@@ -18,9 +18,13 @@ export function materialUses(site: Site, id: string): string[] {
   const uses: string[] = [];
   const contains = (s: Pick<Step, "inputs">) =>
     s.inputs.some((item) => item.materialId === id);
-  for (const p of site.products)
+  for (const p of site.products) {
+    for (const f of p.flows ?? [])
+      if (f.kind === "material" && f.materialId === id)
+        uses.push(p.name + " · Wertstrom · " + f.name);
     for (const s of p.steps)
       if (contains(s)) uses.push(p.name + " · " + s.name);
+  }
   for (const a of site.assets) {
     if (a.place?.materialId === id) uses.push(a.name + " · Materialplatz");
     for (const r of a.recipes ?? [])

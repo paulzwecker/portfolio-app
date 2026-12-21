@@ -109,11 +109,63 @@ test("a faster message saves only the wait beyond physical transport", async ({
   await button("Harz H1 mischen").click();
   await button("Probe").click();
   await expect(page.getByText("70 min", { exact: true })).toBeVisible();
-  await page.getByLabel("Meldeweg").selectOption("digital");
+  await page.getByLabel("Meldeweg", { exact: true }).selectOption("digital");
   await expect(page.getByText("70 min", { exact: true })).toBeVisible();
   const message = page.getByLabel("Benachrichtigung in Minuten");
   await message.fill("0");
   await message.press("Enter");
   await expect(page.getByText("65 min", { exact: true })).toBeVisible();
   await expect(page.getByText("130 min", { exact: true })).toBeVisible();
+});
+
+test("follows material and information flows and keeps the sample plan as their shared source", async ({
+  page,
+}) => {
+  const button = buttons(page);
+  await button("Prozesse").click();
+  await button("Wertstrom").click();
+  await expect(page.getByLabel("Station im Fokus")).toHaveValue("asset:M3");
+  await page.getByLabel("Station im Fokus").selectOption("asset:M2");
+  const probe = button("Probenablauf öffnen · Probenmeldung · M2 → Y und Z");
+  await probe.click();
+  const delay = page.getByLabel("Benachrichtigung in Minuten");
+  await delay.fill("9");
+  await delay.press("Enter");
+  const back = button("Zum Fließdiagramm");
+  if (await back.isVisible()) await back.click();
+  await button("Wertstrom").click();
+  await expect(page.getByLabel("Station im Fokus")).toHaveValue("asset:M2");
+  await expect(probe).toContainText("9 min");
+  await page.getByLabel("Station im Fokus").selectOption("asset:M3");
+  await button("Informationsfluss").click();
+  await page.getByLabel("Bezeichnung", { exact: true }).fill("Los melden");
+  await page.getByLabel("Ziel", { exact: true }).selectOption("");
+  await page.getByLabel("Rolle als Ziel").fill("Schichtleitung");
+  await page.getByLabel("Meldeweg", { exact: true }).selectOption("digital");
+  await page.getByLabel("Personen", { exact: true }).fill("0");
+  await button("Speichern").click();
+  await button("Schichtleitung in den Fokus nehmen · Los melden").click();
+  const info = button("Fluss bearbeiten · Los melden · M3 → Schichtleitung");
+  await expect(info).toContainText("Digital");
+  await info.click();
+  await button("Fluss entfernen").click();
+  await button("Löschen").click();
+  await expect(info).toHaveCount(0);
+  await button("Rückgängig").click();
+  await expect(info).toBeVisible();
+  await page.getByLabel("Station im Fokus").selectOption("asset:F1");
+  await button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1").click();
+  await page.getByLabel("Bereitstellung").selectOption("kanban");
+  await button("Speichern").click();
+  await page.reload();
+  await button("Prozesse").click();
+  await button("Wertstrom").click();
+  await page.getByLabel("Station im Fokus").selectOption("asset:F1");
+  await expect(
+    button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1"),
+  ).toContainText("Kanban");
+  await page.getByLabel("Produkt im Wertstrom").selectOption("b");
+  await expect(
+    button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1"),
+  ).toHaveCount(0);
 });

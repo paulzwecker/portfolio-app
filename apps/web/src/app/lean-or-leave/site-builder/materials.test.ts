@@ -47,7 +47,7 @@ describe("plant material balances", () => {
     override.inputs[0].amount = 51.25;
     film.recipes = [override];
     const h1 = site.materials!.find((m) => m.id === "h1")!;
-    expect(materialUses(site, h1.id)).toHaveLength(4);
+    expect(materialUses(site, h1.id)).toHaveLength(8);
     expect(removeMaterial(site, h1.id)).toBe(site);
     const duplicate = duplicateProduct(site, comet, "Test");
     const updated = saveMaterial(duplicate, {
@@ -93,6 +93,7 @@ describe("plant material balances", () => {
       delete a.place;
       delete a.changeovers;
     }
+    for (const p of site.products) delete p.flows;
     for (const p of site.products)
       for (const step of p.steps) {
         delete step.sample;

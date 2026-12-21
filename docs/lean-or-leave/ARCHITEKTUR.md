@@ -4,7 +4,7 @@
 
 ## Im Site Builder verfügbar
 
-Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) zeigt Werkskarte, Anlagen, Materialien, Prozess und Personal aus einem gemeinsamen [Werksmodell](../../apps/web/src/app/lean-or-leave/site-builder/model.ts). Jede Anlage hat eine stabile Kennung. Das [Spiel](../architecture/personal-universe.md#lean-or-leave) rechnet weiter mit acht festen Maschinen. Es liest keine Builder-Daten.
+Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) zeigt Werkskarte, Anlagen, Materialien, Prozesse und Personal aus einem gemeinsamen [Werksmodell](../../apps/web/src/app/lean-or-leave/site-builder/model.ts). Jede Anlage hat eine stabile Kennung. Das [Spiel](../architecture/personal-universe.md#lean-or-leave) rechnet weiter mit acht festen Maschinen. Es liest keine Builder-Daten.
 
 - Die Karte arbeitet in Metern. Die Bildschirmkoordinaten folgen aus dem Kameramittelpunkt und der Vergrößerung. Anschlüsse liegen mit einem prozentualen Versatz auf einer Anlagenseite. Hallen nehmen beim Versetzen vollständig eingeschlossene Objekte mit. Straßen und Wände sind rechteckige Zeichnungselemente. Überschneidungen sind erlaubt. Das Lineal misst die Luftlinie.
 - Anlieferungs-, Abhol- und Kanbanplätze sind eigene Kartenobjekte mit Material und Stellplatzkapazität. Eine manuelle Prüfung zeigt, ob die angegebene Menge Platz hat. Es gibt noch keine laufenden Zu- oder Abgänge.
@@ -21,17 +21,25 @@ Beim ersten Kopieren einer Mischrezeptur mit ausschließlich in kg angegebenen M
 
 Im Reiter **„Materialien“** stehen je Material Gebindeart, Menge und Einheit je Gebinde, Lagerbedingungen als Freitext, Gefahrmerkmale, Auftauzeit, Aufwärmzeit und optional die zulässige Zeit bei Raumtemperatur (Outtime). Alle Zeiten sind in Stunden angegeben. Stücklisten und Plätze können über die Material-ID auf denselben Eintrag verweisen. Ältere Freitexte bleiben auch ohne ID verwendbar. Die Angaben beschreiben das Modell. Der Editor prüft weder die Sicherheit der Lagerung noch erteilt er eine betriebliche Freigabe.
 
-### Erste Wertstromkarte im Reiter „Probe“
+### Wertstrom je Produkt
+
+Unter „Prozesse“ zeigt „Wertstrom“ die Ein- und Ausgänge eines Kartenobjekts oder einer benannten Rolle. Ein Klick auf die Gegenstelle wechselt die Perspektive. Am Beispiel F1 sieht man die Harzanforderung an die Logistik und die Anlieferung von der Auftaufläche.
+
+Für das gewählte Produkt lassen sich gerichtete Verbindungen anlegen, bearbeiten und löschen. Dauer in Minuten und Personalbedarf sind optional. Ein **Materialfluss** kann auf einen Eintrag im Materialstamm verweisen und die Bereitstellung als direkt, JIT oder Kanban beschreiben. Ein **Informationsfluss** überträgt eine Nachricht auf analogem oder digitalem Weg. Die Angaben dokumentieren den Ablauf. Sie lösen noch keine Lieferung aus und belegen keine Ressourcen.
+
+Hat ein Produktschritt ein Labor, zeigt der Wertstrom für jede zugelassene Anlage automatisch den Probentransport und die zugehörigen Meldungen. Diese Verbindungen führen zurück zu „Probe“. Dort wird der Ablauf einmal gepflegt. Die Darstellung an mehreren möglichen Anlagen bedeutet keine mehrfache Entnahme.
+
+### Zeitvorschau im Reiter „Probe“
 
 Im Prozess lässt sich pro Produktschritt ein vorgegebener Ablauf bearbeiten. Zwei Personen nehmen beispielsweise in fünf Minuten eine Probe. Danach laufen der Transport ins Labor und eine gemeinsame Meldung an Y und Z parallel. Erst wenn beides angekommen ist, beginnen Prüfplanung, Messung und Rückmeldung.
 
 Mit zugewiesenem Labor ergibt die Zeitvorschau bei 15 Minuten Transport und 20 Minuten Meldezeit **70 Minuten bis zum Befund**. Die Rechnung lautet `5 + max(15, 20) + 10 + 30 + 5 = 70`. Eine erneute Probenahme mit denselben Zeiten ergibt insgesamt 140 Minuten. Bei einer Meldezeit von nur 10 Minuten sinkt ein Durchgang auf 65 Minuten, weil der Transport dann länger dauert.
 
-Personalbedarf, Zeiten, Labor, Empfänger und Meldeweg sind einstellbar. Der Wechsel von analog auf digital allein verändert keine Zeit. Die Vorschau berechnet die Dauer bis zur Rückmeldung. Ob die Produktion währenddessen warten muss, bleibt offen.
+Personalbedarf, Zeiten, Labor und Empfänger sind einstellbar. Meldung und Befund haben jeweils einen eigenen Übermittlungsweg. Der Wechsel von analog auf digital allein verändert keine Zeit. Die Vorschau berechnet die Dauer bis zur Rückmeldung. Ob die Produktion währenddessen warten muss, bleibt offen.
 
 ## Zielbild für die nächsten Iterationen
 
-Alle folgenden Abschnitte beschreiben geplante Schritte. Der erste ausführbare Weg soll einen Batch vom Mischer bis zur Film Line mit festen Zeiten nachvollziehbar machen. Eine frei verknüpfbare Wertstromkarte, die Belegung der Plätze im Zeitverlauf und Monte-Carlo-Vergleiche folgen nach den jeweiligen Einzeltests.
+Alle folgenden Abschnitte beschreiben geplante Schritte. Der erste ausführbare Weg soll einen Batch vom Mischer bis zur Film Line mit festen Zeiten nachvollziehbar machen. Die Ausführung verknüpfter Flüsse, frei kombinierbare Abläufe innerhalb einer Anlage, die Belegung der Plätze im Zeitverlauf und Monte-Carlo-Vergleiche folgen nach den jeweiligen Einzeltests.
 
 ## Zwei Sichten und ein gemeinsamer Bezug
 
@@ -64,9 +72,9 @@ Aus den erfassten Rezeptphasen wie Dosieren, Mischen und Entleeren sollen einzel
 
 Beim Loswechsel zählt das tatsächlich verfügbare, qualifizierte Team. Auch bei gleichem Harz kann Reinigung anfallen. Fehlt für eine Kombination ein Eintrag, bleibt die Dauer offen. Eine bereits über die Matrix erfasste Reinigung darf im Rezept kein zweites Mal Zeit kosten.
 
-## Vom Beispiel „Probe“ zur freien Wertstromkarte (Value Stream Map)
+## Vom gezeichneten Wertstrom zum ausführbaren Probenablauf
 
-Künftig soll jede Anlage Material und Nachrichten empfangen und weitergeben können. In dieser Variante darf Y die Messung bereits während des Transports einplanen. Z erhält parallel eine Kopie ohne Freigabepflicht. Durchgezogene Pfeile verfolgen die Probe. Gestrichelte Pfeile zeigen Nachrichten.
+Die Wertstromkarte (Value Stream Map) zeigt bereits, wer welche Nachricht erhält. Für eine Simulation müssen wir außerdem wissen, welcher Schritt auf sie wartet. In dieser Variante darf Y die Messung bereits während des Transports einplanen. Z erhält parallel eine Kopie ohne Freigabepflicht. Durchgezogene Pfeile verfolgen die Probe. Gestrichelte Pfeile zeigen Nachrichten.
 
 ```mermaid
 flowchart TD
@@ -84,7 +92,9 @@ flowchart TD
     H -.->|Grenze erreicht| I["Klärung durch Qualität"]
 ```
 
-**Rechenprobe mit Beispielzeiten.** Eine Person entnimmt von 08:00 bis 08:05 Uhr eine Probe. Um 09:05 Uhr trifft sie im Labor ein. Y bemerkt die fehlende Meldung erst um 09:20 Uhr und plant die Messung sofort ein. Bei freiem Prüfplatz kostet das 15 Minuten. Ist der Platz ohnehin bis 09:30 Uhr belegt, entsteht durch die späte Meldung keine zusätzliche Wartezeit. Eine ausgebliebene Kopie an Z ändert beide Fälle nicht.
+**Gegenprobe zur Zeitvorschau.** Bei 10 Minuten Meldezeit, 15 Minuten Transport und 10 Minuten Prüfplanung können die ersten 5 Minuten der Planung noch während des Transports stattfinden. Bei freiem Prüfplatz dauert der Durchgang dann `5 + max(15, 10 + 10) + 30 + 5 = 60` Minuten. Die aktuelle Vorschau ergibt 65 Minuten. Allein die geänderte Startbedingung erklärt den Unterschied.
+
+**Fehlende Meldung.** Nach der Entnahme von 08:00 bis 08:05 Uhr dauert der Transport in diesem Beispiel eine Stunde. Die Probe trifft um 09:05 Uhr im Labor ein. Y bemerkt die fehlende Meldung erst um 09:10 Uhr und benötigt zehn Minuten für die Planung. Die Messung kann frühestens um 09:20 Uhr beginnen. Bei freiem Prüfplatz kostet das 15 Minuten. Ist der Platz ohnehin bis 09:30 Uhr belegt, entsteht durch die späte Meldung keine zusätzliche Wartezeit. Eine ausgebliebene Kopie an Z ändert beide Fälle nicht.
 
 Probe, Prüfauftrag und Befund gehören über Los und Probennummer zusammen. Eine Nachprobe erhält eine eigene Nummer. Bis zum Verdacht darf die Fertigung weiterlaufen. Bei einer Sperre lassen sich betroffene Folgerollen über ihre Herkunft ermitteln.
 

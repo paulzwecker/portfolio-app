@@ -181,16 +181,26 @@ function Editor({ standalone }: { standalone: boolean }) {
   }
   function remove() {
     if (!asset) return;
+    const count = site.products
+      .flatMap((p) => p.flows ?? [])
+      .filter((f) =>
+        [f.from, f.to].some((e) => "assetId" in e && e.assetId === asset.id),
+      ).length;
     ask({
       title: asset.name + " entfernen?",
       description:
-        asset.kind === "hall"
+        (asset.kind === "hall"
           ? "Der Grundriss der Halle wird entfernt. Anlagen und Wände bleiben auf der Karte."
           : asset.kind === "lab"
             ? "Zugeordnete Probenabläufe bleiben ohne Ziellabor erhalten."
             : asset.crew
               ? "Freigaben, Rezepte und Qualifikationen dieser Anlage werden entfernt. Ihre Materialplätze bleiben ohne Zuordnung erhalten."
-              : "Dieses Objekt wird von der Werkskarte entfernt.",
+              : "Dieses Objekt wird von der Werkskarte entfernt.") +
+        (count
+          ? " Damit entfallen auch alle zugehörigen Flüsse im Wertstrom (" +
+            count +
+            ")."
+          : ""),
       apply: () => {
         edit(withoutAsset(site, asset.id));
         pick();
@@ -571,9 +581,11 @@ function Editor({ standalone }: { standalone: boolean }) {
             </p>
             <p>
               <b>Prozesse</b> · Wähle einen Arbeitsgang und hinterlege pro
-              Produkt dessen Materialien, Phasen und zulässige Anlagenpaare. Für
-              Nacharbeit kannst du eine Anlage außer einem Mischer wählen. Unter
-              „Probe“ siehst du die parallelen Wege der Probe und der Meldung.
+              Produkt dessen Materialien, Phasen und zulässige Anlagenpaare.
+              Öffne „Wertstrom“, um Material und Informationen zwischen
+              Stationen oder Rollen zu verfolgen. Für Nacharbeit kannst du eine
+              Anlage außer einem Mischer wählen. Unter „Probe“ siehst du die
+              parallelen Wege der Probe und der Meldung.
             </p>
             <p>
               <b>Anlagen</b> · Lege Anlagen an und pflege Produktfreigaben,

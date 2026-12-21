@@ -95,6 +95,7 @@ export function SampleFlow({
           </>
         )}
       </div>
+      <p>Gilt für alle freigegebenen Anlagen dieses Arbeitsgangs.</p>
       <div className="sbs-row">
         <b>Entnahme</b>
         {number("people", "Personen für die Entnahme")}
@@ -173,7 +174,23 @@ export function SampleFlow({
         Messung {number("measurement", "Messung in Minuten")}
       </div>
       <div className="sbs-row">
-        Rückmeldung an Anlage {number("feedback", "Rückmeldung in Minuten")}
+        <label>
+          Rückmeldung an Anlage
+          <select
+            aria-label="Rückmeldeweg"
+            value={plan.feedbackChannel ?? "analog"}
+            onChange={(e) =>
+              update({
+                feedbackChannel:
+                  e.target.value === "digital" ? "digital" : "analog",
+              })
+            }
+          >
+            <option value="analog">Analog</option>
+            <option value="digital">Digital</option>
+          </select>
+        </label>
+        {number("feedback", "Rückmeldung in Minuten")}
       </div>
       <div className="sbs-fork">
         <div>

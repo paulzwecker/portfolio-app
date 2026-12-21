@@ -3,6 +3,7 @@ import { exampleSample } from "./sample-plan";
 import {
   type Asset,
   type Material,
+  type Flow,
   type Site,
   type Kind,
   type Product,
@@ -362,6 +363,59 @@ export function exampleSite(): Site {
     material("slit", "Slit Tapes", "Rolle", 500, "m", "Freezer", true),
   ];
   const products = [product(false), product(true)];
+  const move = (
+    id: string,
+    from: string,
+    to: string,
+    materialId: string,
+    name: string,
+    method: "direct" | "jit" | "kanban" = "direct",
+  ): Flow => ({
+    id,
+    kind: "material",
+    from: { assetId: from },
+    to: { assetId: to },
+    name,
+    materialId,
+    method,
+  });
+  products[0].flows = [
+    move("supply", "AN1", "M3", "base", "Dosieren"),
+    move("unload", "M3", "AB1", "h1", "Abfüllen"),
+    {
+      ...move("freeze", "AB1", "TK", "h1", "Einlagern"),
+      minutes: 60,
+      people: 1,
+    },
+    move("thaw", "TK", "RT", "h1", "Zum Auftauen"),
+    move("order", "RT", "F1", "h1", "Harz bereitstellen", "jit"),
+    move("paper", "res", "F1", "paper", "Papier bereitstellen"),
+    move("top", "F1", "T1", "upper", "Oberfilm zuführen"),
+    move("bottom", "F1", "T1", "lower", "Unterfilm zuführen"),
+    move("fibers", "KB", "T1", "fiber", "Fasern nachfüllen", "kanban"),
+    move("slit", "T1", "S1", "roll", "Zum Schneiden"),
+    move("store", "S1", "ship", "slit", "Fertigware einlagern"),
+    {
+      id: "call",
+      kind: "information",
+      from: { assetId: "F1" },
+      to: { role: "Logistik" },
+      name: "Harz anfordern",
+      channel: "analog",
+      minutes: 5,
+      people: 1,
+    },
+    {
+      id: "request",
+      kind: "information",
+      from: { assetId: "M3" },
+      to: { role: "Logistik" },
+      name: "Abholung anmelden",
+      channel: "analog",
+      minutes: 5,
+      people: 1,
+    },
+  ];
   products[0].steps[0].sample = exampleSample("lab");
   for (const p of products)
     for (const s of p.steps)
