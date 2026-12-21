@@ -306,6 +306,24 @@ test("a wheel gesture during the arrival continues through the first service", a
   ).toBeVisible();
 });
 
+test("a direct link survives a lost seek before the first frame", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const media = HTMLMediaElement.prototype;
+    const time = Object.getOwnPropertyDescriptor(media, "currentTime")!;
+    Object.defineProperty(media, "currentTime", {
+      ...time,
+      set(this: HTMLMediaElement, seconds: number) {
+        if (this.readyState >= 2) time.set!.call(this, seconds);
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail#innenraum");
+  await parked(page, 254);
+});
+
 test("a direct link skips the arrival and one reverse gesture closes the door", async ({
   page,
   isMobile,

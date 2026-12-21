@@ -112,6 +112,13 @@ export function useTour() {
       }
     }
 
+    function showInitialFrame() {
+      // WebKit can reset a pre-load seek to zero when decoding a deep link.
+      // Reapply only the parked cue, never interrupt an arrival or gesture.
+      if (cinematic && !animation) seek(video, shots[goal].frame);
+      reveal();
+    }
+
     function park(to: number) {
       stop();
       goal = to;
@@ -438,7 +445,7 @@ export function useTour() {
     window.addEventListener("touchmove", swipe, { signal, passive: false });
     window.addEventListener("keydown", key, { signal });
     container.addEventListener("click", click, { signal });
-    video.addEventListener("loadeddata", reveal, { signal });
+    video.addEventListener("loadeddata", showInitialFrame, { signal });
     video.addEventListener("seeked", reveal, { signal });
     video.addEventListener("error", configure, { signal });
     compact.addEventListener("change", configure, { signal });
