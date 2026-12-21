@@ -1,0 +1,425 @@
+import {
+  Warehouse,
+  BrickWall,
+  Waypoints,
+  Refrigerator,
+  FlaskConical,
+  Boxes,
+  Layers3,
+  RollerCoaster,
+  Scissors,
+  Spool,
+  ThermometerSnowflake,
+  Archive,
+  SquareKanban,
+  PackageOpen,
+  Blend,
+  Thermometer,
+  type LucideIcon,
+} from "lucide-react";
+import { type Asset, type Kind, isMachine, names } from "./model";
+import { type Camera, type Size, portLocation, project } from "./geometry";
+
+export const icons: Record<Kind, LucideIcon> = {
+  hall: Warehouse,
+  wall: BrickWall,
+  road: Waypoints,
+  mixer: Blend,
+  film: RollerCoaster,
+  tape: Layers3,
+  slitter: Scissors,
+  rewinder: Spool,
+  freezer: ThermometerSnowflake,
+  room: Thermometer,
+  cold: Refrigerator,
+  lab: FlaskConical,
+  buffer: PackageOpen,
+  rack: Archive,
+  kanban: SquareKanban,
+};
+
+function Drawing({ kind }: { kind: Kind }) {
+  if (kind === "mixer")
+    return (
+      <svg viewBox="0 0 64 48" width="100%" height="100%">
+        <g stroke="currentColor" strokeWidth="2" fill="#b5d8ce">
+          <rect x="7" y="12" width="50" height="24" rx="4" />
+          <circle cx="32" cy="24" r="21" />
+          <circle cx="32" cy="24" r="16.5" fill="#f3fbf9" />
+          <path
+            d="M32 24Q22 21 24 13Q34 14 32 24Q40 15 44 24Q40 32 32 24Q33 35 23 34Q22 26 32 24Z"
+            fill="currentColor"
+          />
+          <circle cx="32" cy="24" r="4" fill="var(--orange)" />
+        </g>
+      </svg>
+    );
+  if (kind === "rewinder")
+    return (
+      <svg viewBox="0 0 68 38" width="100%" height="100%">
+        <g stroke="currentColor" strokeWidth="2" fill="#bbdcd4">
+          <path d="M17 7H51A12 12 0 0 1 51 31H17A12 12 0 0 1 17 7Z" />
+          {[17, 51].map((x) => (
+            <g key={x}>
+              <circle cx={x} cy="19" r="11.5" fill="white" />
+              <circle cx={x} cy="19" r="5.5" />
+            </g>
+          ))}
+          <path d="M23 29L45 9" strokeWidth="3" stroke="var(--orange)" />
+        </g>
+      </svg>
+    );
+  const end = kind === "tape" ? 142 : kind === "film" ? 100 : 80;
+  return (
+    <svg viewBox={"0 0 " + end + " 44"} width="100%" height="100%">
+      <g
+        fill="#c4e3db"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      >
+        <rect x="4" y="6" width={end - 8} height="32" rx="4" />
+        <rect x="4" y="13" width={end - 8} height="18" fill="#fffae8" />
+        {[
+          5,
+          end - 13,
+          ...(kind === "film"
+            ? [32, 60]
+            : kind === "tape"
+              ? [30, 50, 82, 102]
+              : []),
+        ].map((x, i) => (
+          <g key={x}>
+            <rect
+              x={x}
+              y="3"
+              width="8"
+              height="38"
+              rx="2"
+              fill={i === 2 ? "#ff876a" : "#9bc7be"}
+            />
+            <path d={"M" + (x + 2.6) + " 6v32"} stroke="white" opacity=".8" />
+          </g>
+        ))}
+        {kind === "slitter" && (
+          <>
+            {[19, 25, 31, 37, 43, 49, 55].map((x) => (
+              <path
+                key={x}
+                d={"M" + x + " 9l4 26"}
+                stroke={x === 37 ? "#f65a32" : "currentColor"}
+                strokeWidth="2.8"
+              />
+            ))}
+          </>
+        )}
+        {kind === "tape" && <path d="M58 14h24v16H58z" fill="#67a69c" />}
+      </g>
+    </svg>
+  );
+}
+function marker(a: Asset, selected: boolean) {
+  if (selected) return ["#ffede5", "#bd3c19", "#ff6542"];
+  if (isMachine(a)) return ["#e1f1ec", "#03564e", "#719e93"];
+  if (["cold", "freezer"].includes(a.kind))
+    return ["#e1f1fa", "#12506d", "#83b2c5"];
+  if (a.kind === "lab") return ["#eeebfe", "#514379", "#9991cb"];
+  return ["#f3edda", "#645534", "#bcae85"];
+}
+type SymbolProps = {
+  a: Asset;
+  c: Camera;
+  view: Size;
+  active: boolean;
+  ports: boolean;
+  onChoose: () => void;
+};
+export function AssetSymbol({
+  a,
+  c,
+  view,
+  active,
+  ports,
+  onChoose,
+}: SymbolProps) {
+  const { x, y } = project(a, c, view),
+    w = a.width * c.scale,
+    h = a.height * c.scale;
+  const machine = isMachine(a),
+    road = a.kind === "road",
+    hall = a.kind === "hall",
+    wall = a.kind === "wall";
+  const [bg, ink, outline] = marker(a, active);
+  const Icon = icons[a.kind] ?? Boxes;
+  const show = w > 29 && h > 36;
+  const label =
+    show && machine && w > 112 ? names[a.kind] + " " + a.name : a.name;
+  const font = Math.min(
+    13,
+    Math.max(9, w / Math.max(3, label.length * 0.65)),
+    Math.max(8, h * 0.55),
+  );
+  const title = names[a.kind] + " · " + a.name;
+  const sw = active ? 2 : 1.15;
+  const handle = active && w > 8 && h > 8;
+  const visible = w >= 13 && h >= 11;
+  const showName = visible && w > font * 0.52 * label.length;
+  const margin = hall ? 1 : 3;
+  return (
+    <g
+      transform={"translate(" + x + " " + y + ")"}
+      data-asset={a.id}
+      aria-label={title}
+      aria-pressed={active}
+      role="button"
+      tabIndex={0}
+      className="sb-asset"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onChoose();
+        }
+      }}
+    >
+      <title>{title + " · " + a.width + " × " + a.height + " m"}</title>
+      {hall ? (
+        <g>
+          <rect
+            width={w}
+            height={h}
+            fill="#fffcf6"
+            stroke={active ? "var(--orange)" : "#73847b"}
+            strokeWidth={active ? 3 : 1.8}
+          />
+          <rect width={w} height={h} fill="url(#sb-floor)" />
+          {w > 86 && h > 30 && (
+            <>
+              <rect
+                x="3"
+                y="3"
+                width={w - 6}
+                height={h - 6}
+                stroke="#caccc0"
+                fill="none"
+              />
+              {Array.from(
+                { length: Math.min(45, Math.floor(w / 64)) },
+                (_, i) => (
+                  <g key={i}>
+                    <rect
+                      x={28 + 64 * i}
+                      y={0}
+                      width="6"
+                      height="5"
+                      fill="#92a097"
+                    />
+                    <rect
+                      x={28 + 64 * i}
+                      y={h - 5}
+                      width="6"
+                      height="5"
+                      fill="#92a097"
+                    />
+                  </g>
+                ),
+              )}
+            </>
+          )}
+          {w >= 120 && (
+            <>
+              <rect
+                width={Math.min(w, Math.max(65, a.name.length * 7 + 27))}
+                height={w > 150 ? 23 : 19}
+                y={w > 150 ? -23 : -19}
+                fill={active ? "#ae3c1b" : "#244945"}
+                rx="3"
+              />
+              <text
+                x="8"
+                y={w > 150 ? -7 : -6}
+                fill="white"
+                fontSize={w > 150 ? 12 : 10}
+                fontWeight="650"
+              >
+                {a.name.slice(0, Math.floor((w - 10) / 7))}
+              </text>
+            </>
+          )}
+          {w >= 36 && w < 120 && h > 18 && (
+            <>
+              <rect
+                width={w}
+                height={h}
+                rx={2}
+                fill={active ? "#ae3c1b" : "#245550"}
+              />
+              {h > 30 && (
+                <Warehouse
+                  x={w / 2 - 7}
+                  y={h / 2 - 14}
+                  width={14}
+                  height={14}
+                  stroke="white"
+                />
+              )}
+              <text
+                x={w / 2}
+                y={h / 2 + (h > 30 ? 11 : 3)}
+                fontSize={Math.min(11, Math.max(9, w / 7))}
+                fontWeight="bold"
+                textAnchor="middle"
+                fill="#fff"
+              >
+                {a.name
+                  .split(" · ")
+                  .at(-1)
+                  ?.slice(0, Math.floor(w / 6))}
+              </text>
+            </>
+          )}
+        </g>
+      ) : road || wall ? (
+        <g>
+          <rect
+            width={Math.max(w, 2)}
+            height={Math.max(2, h)}
+            fill={wall ? "#677d77" : "#dfdfd6"}
+            stroke={active ? outline : wall ? "#4d6661" : "#cecec1"}
+            strokeWidth={active ? 2 : 0.7}
+          />
+          <rect
+            width={Math.max(w, 9)}
+            height={Math.max(h, 9)}
+            fill="transparent"
+            x={Math.min(0, (w - 9) / 2)}
+            y={Math.min(0, (h - 9) / 2)}
+          />
+          {road && Math.min(w, h) > 5 && (
+            <path
+              d={w >= h ? "M0 " + h / 2 + "h" + w : "M" + w / 2 + " 0v" + h}
+              stroke="#fff"
+              strokeWidth={Math.min(2, Math.min(w, h) / 4)}
+              strokeDasharray="9 7"
+            />
+          )}
+        </g>
+      ) : (
+        <g color={ink}>
+          {show && (
+            <rect
+              width={w}
+              height={h}
+              y={2}
+              fill="#122927"
+              opacity=".08"
+              rx="5"
+            />
+          )}
+          <rect
+            width={w}
+            height={h}
+            fill={bg}
+            stroke={outline}
+            strokeWidth={sw}
+            rx={Math.min(6, w / 8, h / 8)}
+          />
+          {show && machine && (
+            <svg x="3" y={3} width={w - 6} height={h - 22}>
+              <Drawing kind={a.kind} />
+            </svg>
+          )}
+          {show && !machine && (
+            <Icon
+              x={w / 2 - Math.min(w - 8, h - 24, 24) / 2}
+              y={(h - 15) / 2 - Math.min(w - 8, h - 24, 24) / 2}
+              width={Math.min(w - 8, h - 24, 24)}
+              height={Math.min(w - 8, h - 24, 24)}
+              strokeWidth={1.75}
+            />
+          )}
+          {showName && (
+            <text
+              x={w / 2}
+              y={show ? h - 6 : h / 2 + font / 3}
+              fontSize={font}
+              fontWeight="700"
+              fill={ink}
+              textAnchor="middle"
+            >
+              {label}
+            </text>
+          )}
+        </g>
+      )}
+      {(active || (ports && w > 29 && h > 23)) &&
+        visible &&
+        a.ports.map((p, i) => {
+          const loc = project(portLocation(a, p), c, view);
+          return (
+            <g
+              key={i}
+              transform={"translate(" + (loc.x - x) + " " + (loc.y - y) + ")"}
+            >
+              <title>
+                {p.name +
+                  " · " +
+                  (p.type === "in" ? "Anlieferung" : "Abholung")}
+              </title>
+              {p.type === "in" ? (
+                <circle
+                  r={active ? 5 : 3.6}
+                  fill="var(--teal)"
+                  stroke="white"
+                  strokeWidth="1.25"
+                />
+              ) : (
+                <rect
+                  x={active ? -5 : -3.6}
+                  y={active ? -5 : -3.6}
+                  width={active ? 10 : 7.2}
+                  height={active ? 10 : 7.2}
+                  rx="1"
+                  fill="var(--orange)"
+                  stroke="white"
+                  strokeWidth="1.25"
+                />
+              )}
+            </g>
+          );
+        })}
+      {handle && (
+        <g stroke="var(--orange)" fill="white">
+          <rect
+            x={-margin}
+            y={-margin}
+            width={w + 2 * margin}
+            height={h + 2 * margin}
+            fill="none"
+            strokeDasharray="3 3"
+            opacity=".85"
+          />
+          <rect
+            data-resize="yes"
+            x={w - 4}
+            y={h - 4}
+            width="10"
+            height="10"
+            rx="1.5"
+            strokeWidth="2"
+            style={{ cursor: "nwse-resize" }}
+          />
+          <rect
+            data-resize="yes"
+            x={w - 7}
+            y={h - 7}
+            width="17"
+            height="17"
+            fill="transparent"
+            stroke="none"
+            style={{ cursor: "nwse-resize" }}
+          />
+        </g>
+      )}
+    </g>
+  );
+}

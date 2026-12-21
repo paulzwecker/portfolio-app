@@ -1,0 +1,549 @@
+"use client";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Factory,
+  Map,
+  Workflow,
+  Users,
+  Undo2,
+  Redo2,
+  FolderOpen,
+  FilePlus2,
+  Download,
+  Upload,
+  RotateCcw,
+  CheckCheck,
+  ChevronDown,
+  ArrowLeft,
+  X,
+  HelpCircle,
+  TriangleAlert,
+} from "lucide-react";
+import "./builder.css";
+import {
+  type Asset,
+  type Site,
+  type Kind,
+  type Point,
+  withoutAsset,
+} from "./model";
+import { createAsset, emptySite, exampleSite } from "./example";
+import { freeCopyPosition, place } from "./geometry";
+import { readProject, saveProject, parseProject } from "./storage";
+import { Canvas } from "./canvas";
+import { Inspector } from "./inspector";
+import { Palette } from "./palette";
+import { Team } from "./team";
+import { Process } from "./process";
+
+type Snapshot = { past: Site[]; site: Site; future: Site[] };
+type Confirmation = { title: string; description: string; apply: () => void };
+const nav = [
+  ["Werkskarte", Map],
+  ["Prozesse", Workflow],
+  ["Personal", Users],
+] as const;
+const narrow = () => window.matchMedia("(max-width: 900px)").matches;
+const sheet = () => window.matchMedia("(max-width: 720px)").matches;
+const subscribe = () => () => {};
+function initial() {
+  try {
+    return { site: readProject() ?? exampleSite(), error: false };
+  } catch {
+    return { site: exampleSite(), error: true };
+  }
+}
+
+export function Builder({ standalone = false }: { standalone?: boolean }) {
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  return ready ? (
+    <Editor standalone={standalone} />
+  ) : (
+    <div className="sb-loading">Werk wird geladen …</div>
+  );
+}
+function Editor({ standalone }: { standalone: boolean }) {
+  const [first] = useState(initial);
+  const [{ past, site, future }, set] = useState<Snapshot>({
+    past: [],
+    site: first.site,
+    future: [],
+  });
+  const [tab, go] = useState(0);
+  const [selected, select] = useState<string | undefined>(() =>
+    !sheet() && site.assets.some((a) => a.id === "M3") ? "M3" : undefined,
+  );
+  const [showSite, setShowSite] = useState(false);
+  const [palette, toggle] = useState(() => !narrow());
+  const [tool, arm] = useState<Kind>();
+  const [focus, locate] = useState<{ asset?: Asset; key: number }>({ key: 0 });
+  const [stepAsset, jump] = useState<string>();
+  const [file, menu] = useState(false);
+  const [warning, warn] = useState(
+    first.error
+      ? "Lokaler Stand nicht lesbar. Änderungen vorerst als Datei sichern."
+      : "",
+  );
+  const [note, notify] = useState("");
+  const [confirm, ask] = useState<Confirmation>();
+  const [help, guide] = useState(false);
+  const modal = useRef<HTMLDialogElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const asset = site.assets.find((a) => a.id === selected);
+  function pick(id?: string) {
+    select(id);
+    setShowSite(false);
+    arm(undefined);
+    if (narrow()) toggle(false);
+  }
+  function show(t: number) {
+    go(t);
+    menu(false);
+    arm(undefined);
+    if (narrow()) toggle(false);
+    if (t === 1) jump(undefined);
+  }
+  function find(a?: Asset) {
+    if (!a) return;
+    pick(a.id);
+    go(0);
+    locate((prev) => ({ key: prev.key + 1, asset: a }));
+  }
+  function edit(next: Site) {
+    if (next === site) return;
+    set((s) => ({
+      past: [...s.past.slice(-49), s.site],
+      site: next,
+      future: [],
+    }));
+  }
+  function undo() {
+    set((s) =>
+      s.past.length
+        ? {
+            site: s.past.at(-1)!,
+            past: s.past.slice(0, -1),
+            future: [s.site, ...s.future],
+          }
+        : s,
+    );
+  }
+  function redo() {
+    set((s) =>
+      s.future.length
+        ? {
+            site: s.future[0],
+            past: [...s.past, s.site],
+            future: s.future.slice(1),
+          }
+        : s,
+    );
+  }
+  function replace(next: Site, title: string) {
+    menu(false);
+    ask({
+      title,
+      description:
+        "Dies ersetzt den lokalen Entwurf. Du kannst den Wechsel rückgängig machen. Eine dauerhafte Kopie erhältst du über „Exportieren“.",
+      apply: () => {
+        edit(next);
+        show(0);
+        pick();
+        locate((v) => ({ key: v.key + 1 }));
+        setShowSite(next.assets.length === 0);
+      },
+    });
+  }
+  function remove() {
+    if (!asset) return;
+    ask({
+      title: asset.name + " entfernen?",
+      description:
+        asset.kind === "hall"
+          ? "Der Grundriss der Halle wird entfernt. Anlagen und Wände bleiben auf der Karte."
+          : "Zugehörige Freigaben, Übergabeplätze und Qualifikationen werden ebenfalls entfernt.",
+      apply: () => {
+        edit(withoutAsset(site, asset.id));
+        pick();
+      },
+    });
+  }
+  function duplicate() {
+    if (!asset) return;
+    const free = freeCopyPosition(site, asset);
+    if (!free) {
+      notify(
+        "Kein freier Platz in der Nähe. Bitte zuerst die Fläche vergrößern.",
+      );
+      return;
+    }
+    const { id, name } = createAsset(asset.kind, site.assets);
+    const copy = { ...free, id, name };
+    edit({ ...site, assets: [...site.assets, copy] });
+    find(copy);
+  }
+  function insert(kind: Kind, p: Point, grid: number) {
+    if (p.x < 0 || p.y < 0 || p.x > site.width || p.y > site.height) {
+      notify("Bitte innerhalb des Werksgeländes platzieren.");
+      return;
+    }
+    const a = createAsset(kind, site.assets);
+    a.width = Math.min(a.width, site.width);
+    a.height = Math.min(a.height, site.height);
+    const item = place(
+      a,
+      { x: p.x - a.width / 2, y: p.y - a.height / 2 },
+      site,
+      grid,
+    );
+    edit({ ...site, assets: [...site.assets, item] });
+    pick(a.id);
+  }
+  function download() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(site, null, 2)], { type: "application/json" }),
+    );
+    link.download = site.name.replace(/[^\p{L}\d_-]/gu, "-") + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    menu(false);
+  }
+  async function upload(f?: File) {
+    if (!f) return;
+    try {
+      if (f.size > 8000000) throw new Error("Die Datei ist größer als 8 MB.");
+      const next = parseProject(await f.text());
+      replace(next, "„" + next.name + "“ importieren?");
+    } catch (e) {
+      notify(
+        e instanceof Error
+          ? e.message
+          : "Die Datei konnte nicht gelesen werden.",
+      );
+    }
+  }
+  useEffect(() => {
+    if (first.error || (site === first.site && !past.length && !future.length))
+      return;
+    let message = "";
+    try {
+      saveProject(site);
+    } catch {
+      message = "Nicht gespeichert. Bitte als Datei exportieren.";
+    }
+    if (message !== warning) queueMicrotask(() => warn(message));
+  }, [site, first, past, future, warning]);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => notify(""), 4500);
+    return () => clearTimeout(t);
+  }, [note]);
+  useEffect(() => {
+    if (confirm || help) modal.current?.showModal();
+    else modal.current?.close();
+  }, [confirm, help]);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (
+        confirm ||
+        help ||
+        (e.target instanceof Element &&
+          e.target.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      if (e.key === "Escape") {
+        if (file) menu(false);
+        else if (tool) arm(undefined);
+        else if (tab === 0) pick();
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      }
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [confirm, help, file, tool, tab]);
+  function dismiss() {
+    ask(undefined);
+    guide(false);
+  }
+  return (
+    <div className="sb" lang="de">
+      <header className="sb-header">
+        <div className="sb-identity">
+          {!standalone && (
+            <a
+              href="/lean-or-leave"
+              title="Zurück zu Lean or Leave"
+              aria-label="Zurück zu Lean or Leave"
+            >
+              <ArrowLeft size={17} />
+            </a>
+          )}
+          <div className="sb-logo">
+            <Factory size={22} strokeWidth={2} />
+          </div>
+          <div>
+            <small>Lean or Leave</small>
+            <h1>Site Builder</h1>
+          </div>
+        </div>
+        <nav aria-label="Planungsbereiche">
+          {nav.map(([title, Icon], i) => (
+            <button
+              key={title}
+              aria-pressed={tab === i}
+              onClick={() => show(i)}
+            >
+              <Icon size={17} />
+              {title}
+            </button>
+          ))}
+        </nav>
+        <div className="sb-actions">
+          <span
+            className="sb-save"
+            title={warning || "Änderungen werden lokal im Browser gespeichert"}
+          >
+            {warning ? <TriangleAlert size={16} /> : <CheckCheck size={16} />}
+            {warning ? "Ungesichert" : "Lokal"}
+          </span>
+          <button
+            className="sb-icon"
+            aria-label="Rückgängig"
+            disabled={!past.length}
+            onClick={undo}
+            title="Rückgängig"
+          >
+            <Undo2 size={18} />
+          </button>
+          <button
+            className="sb-icon"
+            aria-label="Wiederholen"
+            disabled={!future.length}
+            onClick={redo}
+            title="Wiederholen"
+          >
+            <Redo2 size={18} />
+          </button>
+          <button
+            className="sb-file"
+            onClick={() => menu(!file)}
+            aria-expanded={file}
+            aria-label="Projekt"
+          >
+            <FolderOpen size={16} />
+            <span>Projekt</span>
+            <ChevronDown size={14} />
+          </button>
+        </div>
+      </header>
+      {file && (
+        <>
+          <button
+            className="sb-backdrop"
+            onClick={() => menu(false)}
+            aria-label="Menü schließen"
+          />
+          <div className="sb-pop">
+            <strong>{site.name}</strong>
+            <p>
+              {warning ||
+                "Automatisch in diesem Browser gespeichert. Für eine Kopie als JSON exportieren."}
+            </p>
+            <button onClick={download}>
+              <Download size={16} />
+              Exportieren
+            </button>
+            <button
+              onClick={() => {
+                menu(false);
+                picker.current?.click();
+              }}
+            >
+              <Upload size={16} />
+              Importieren
+            </button>
+            <button
+              onClick={() => replace(emptySite(), "Leeres Werk anlegen?")}
+            >
+              <FilePlus2 size={16} />
+              Neues Werk
+            </button>
+            <button
+              onClick={() =>
+                replace(exampleSite(), "Beispiel wiederherstellen?")
+              }
+            >
+              <RotateCcw size={16} />
+              Beispiel zurücksetzen
+            </button>
+            <button
+              onClick={() => {
+                menu(false);
+                guide(true);
+              }}
+            >
+              <HelpCircle size={16} />
+              Kurzanleitung
+            </button>
+          </div>
+        </>
+      )}
+      <input
+        ref={picker}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          void upload(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {warning && (
+        <div className="sb-warning" role="status">
+          {warning}
+        </div>
+      )}
+      <div className="sb-content">
+        {tab === 0 && (
+          <>
+            {palette && (
+              <>
+                <button
+                  className="sb-backdrop sb-mobile"
+                  onClick={() => toggle(false)}
+                  aria-label="Palette ausblenden"
+                />
+                <Palette
+                  site={site}
+                  active={selected}
+                  onClose={() => toggle(false)}
+                  tool={tool}
+                  onFind={find}
+                  onTool={(k) => {
+                    arm(k === tool ? undefined : k);
+                    if (narrow()) {
+                      toggle(false);
+                      select(undefined);
+                      setShowSite(false);
+                    }
+                  }}
+                />
+              </>
+            )}
+            <Canvas
+              key={focus.key}
+              focus={focus.asset}
+              site={site}
+              asset={asset}
+              tool={tool}
+              onPick={pick}
+              onChange={edit}
+              onPlace={insert}
+              onAbort={() => arm(undefined)}
+              onSite={() => {
+                pick();
+                setShowSite(true);
+              }}
+              palette={palette}
+              onPalette={() => toggle(!palette)}
+            />
+            {(asset || showSite) && (
+              <aside
+                className="sb-side"
+                aria-label="Eigenschaften"
+                key={asset?.id ?? "site"}
+              >
+                <Inspector
+                  asset={asset}
+                  site={site}
+                  onClose={() => pick()}
+                  onChange={edit}
+                  onDuplicate={duplicate}
+                  onRemove={remove}
+                  onProcess={() => {
+                    show(1);
+                    jump(asset?.id);
+                  }}
+                />
+              </aside>
+            )}
+          </>
+        )}
+        {tab === 1 && (
+          <Process
+            site={site}
+            onChange={edit}
+            initialAsset={stepAsset}
+            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+          />
+        )}
+        {tab === 2 && <Team site={site} onChange={edit} />}
+      </div>
+      {note && (
+        <div role="status" className="sb-toast">
+          {note}
+        </div>
+      )}
+      <dialog
+        ref={modal}
+        aria-label={confirm?.title ?? "Kurzanleitung"}
+        onCancel={dismiss}
+        className="sb-dialog"
+      >
+        <button className="sb-icon" onClick={dismiss} aria-label="Schließen">
+          <X size={18} />
+        </button>
+        <h2>{confirm?.title ?? "Ein Werk planen"}</h2>
+        {confirm ? (
+          <>
+            <p>{confirm.description}</p>
+            <div>
+              <button onClick={dismiss}>Abbrechen</button>
+              <button
+                onClick={() => {
+                  confirm.apply();
+                  dismiss();
+                }}
+              >
+                Bestätigen
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              <b>Werkskarte</b> · Ziehe einen Baustein auf die Fläche oder tippe
+              erst den Baustein und dann den Zielort an. Per Mausrad oder mit
+              zwei Fingern zoomst du. Das orange Quadrat ändert die Größe.
+              Verschiebst du eine ausgewählte Halle, folgen vollständig
+              eingeschlossene Anlagen.
+            </p>
+            <p>
+              <b>Prozesse</b> · Wähle einen Arbeitsgang und hinterlege pro
+              Produkt dessen Materialien, Phasen und zulässige Anlagenpaare. Für
+              Nacharbeit kannst du eine Anlage außer einem Mischer wählen.
+            </p>
+            <p>
+              <b>Personal</b> · Prüfe die Besetzung der Frühschicht.
+              Qualifiziere Team F06 an M3 und beobachte die Abdeckung.
+            </p>
+            <p>
+              Alle Daten sind Beispiele. Der Builder verändert den Spielstand
+              nicht. Nutze für Personen Kürzel. Exporte enthalten das gesamte
+              Werk.
+            </p>
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}
