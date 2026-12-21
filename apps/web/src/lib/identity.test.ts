@@ -7,7 +7,15 @@ import { GET as health } from "@/app/api/health/route";
 import { checkProductionAccess, identity } from "./identity";
 import { workspaceAccess } from "./server-access";
 import { signInReturn } from "./sign-in-return";
-import { visitorPortfolio } from "./visitor-portfolio";
+import {
+  visitorPortfolio,
+  visitorSummary,
+  visitorTransactions,
+  visitorReview,
+  visitorCalendar,
+  visitorPerformance,
+  visitorRisk,
+} from "./visitor-portfolio";
 
 const auth = vi.hoisted(() => vi.fn());
 vi.mock("@clerk/nextjs/server", () => ({
@@ -247,6 +255,139 @@ describe("Clerk activation", () => {
       vi.mocked(fetch).mockResolvedValueOnce(Response.json(invalid));
       expect(await visitorPortfolio()).toBe("unavailable");
     }
+  });
+
+  it("uses only the fixed tab endpoints and rejects unexpected nested data", async () => {
+    auth.mockResolvedValue(owner);
+    const allocation = {
+      name: "Example",
+      weight: "6.50",
+      target: "8.00",
+      gap: "1.50",
+    };
+    const strategy = {
+      required_return: "15.00",
+      max_position: "10.00",
+      effective: "2026-10-01",
+    };
+    const data = {
+      market_date: null,
+      holdings: [],
+      cash: allocation,
+      allocations: [allocation],
+      top_five: null,
+      country: [],
+      technology: [],
+      strategy,
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(data));
+    expect(await visitorSummary()).toEqual(data);
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+      "https://api.example.test/v1/visitor/portfolio/summary",
+    );
+    for (const invalid of [
+      { ...data, strategy: { ...strategy, markdown: "private" } },
+      { ...data, allocations: [{ ...allocation, quantity: "45" }] },
+      { ...data, cash: { ...allocation, amount: 59 } },
+      {
+        ...data,
+        country: [
+          {
+            label: "unknown",
+            weight: "15.00",
+            tickers: ["EX"],
+            valuation: "99",
+          },
+        ],
+      },
+      { ...data, top_five: "120.00" },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(invalid));
+      expect(await visitorSummary()).toBe("unavailable");
+    }
+    const metric = {
+      name: "Example",
+      ticker: "EX",
+      annual_return: "7.45",
+      volatility: "22.01",
+    };
+    const risk = {
+      window: "1Y",
+      through: "2026-04-04",
+      holdings: [metric],
+      portfolio: metric,
+      benchmark: metric,
+    };
+    for (const payload of [
+      { ...risk, window: "3Y" },
+      { ...risk, holdings: [{ ...metric, listing_id: "internal" }] },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(payload));
+      expect(await visitorRisk("1Y")).toBe("unavailable");
+    }
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        items: [
+          { month: "2026-01", kind: "BUY", share: "25.00", amount: "1234.56" },
+        ],
+      }),
+    );
+    expect(await visitorTransactions()).toBe("unavailable");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        items: [
+          { name: "Example", published: null, status: "Private assessment" },
+        ],
+      }),
+    );
+    expect(await visitorReview()).toBe("unavailable");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ month: "2026-11", events: [] }),
+    );
+    expect(await visitorCalendar("2026-10")).toBe("unavailable");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        periods: [
+          {
+            period: "Week",
+            start: "2026-04-01",
+            end: "2026-04-01",
+            total_return: "3.00",
+            annualized_irr: null,
+            drawdown: null,
+            benchmark: null,
+            points: [["2026-04-01", "3.00", null, "124.51"]],
+          },
+        ],
+      }),
+    );
+    expect(await visitorPerformance()).toBe("unavailable");
+    for (const [, options] of vi.mocked(fetch).mock.calls) {
+      expect(options?.headers).toEqual({
+        "X-API-Access-Token": "service-token",
+      });
+      expect(options).toMatchObject({
+        method: "GET",
+        redirect: "error",
+        cache: "no-store",
+      });
+    }
+  });
+
+  it("never relays arbitrary paths and preserves the limited view during upgrades", async () => {
+    expect(await visitorRisk("../portfolios")).toBe("unavailable");
+    expect(await visitorCalendar("2026-01/../portfolios")).toBe("unavailable");
+    expect(fetch).not.toHaveBeenCalled();
+    for (const status of [401, 404]) {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ detail: "private" }, { status }),
+      );
+      expect(await visitorSummary()).toBe("private");
+    }
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ detail: "private" }, { status: 503 }),
+    );
+    expect(await visitorSummary()).toBe("unavailable");
   });
 
   it("never fetches a production projection on a preview with no isolated backend", async () => {

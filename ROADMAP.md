@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 20. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 teilweise belegt · gemeinsame Abnahme auf Desktop und Mobilgeräten offen**
+**Stand 21. Dezember 2026 · Phase 1 in #130 gemergt · 2.2–2.7 für Booking Holdings implementiert · 2.8 teilweise belegt · gemeinsame Abnahme auf Desktop und Mobilgeräten offen**
 
 **[Strategie aus 4.1](docs/portfolio-dashboard.md#investment-strategy)** · [PR #145](https://github.com/paulzwecker/portfolio-app/pull/145) und [PR #146](https://github.com/paulzwecker/portfolio-app/pull/146) sind gemergt. Unternehmensthesen und Thesis Breakers teilen sich ein [Investment Paper](docs/investment-thesis.md#investment-papers). Der Modellreview liefert einen Textvorschlag. Die Veröffentlichung einer neuen Paper-Version bleibt eine eigene Entscheidung. Die Portfoliostrategie bleibt im eigenen Tab und als Kontext für den Review erhalten. Die gemeinsame Abnahme für 2.8 bleibt offen.
 
@@ -10,7 +10,7 @@
 
 Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung bis zur begründeten Portfolioentscheidung in der App bearbeiten kann. Zuerst stellen wir die Datenlage fest. Danach führen wir diesen Ablauf einmal vollständig durch, bevor wir ihn auf alle Positionen ausweiten.
 
-**[Gemeinsame Anmeldung](docs/clerk.md)** · Nach #160 gelangen Anmeldung und Kontoverknüpfung. Die Depot-API wies die Abfragen mit 401 ab. Der bisherige Passwortschutz ist wieder aktiv. Die Korrektur für den bestätigten Clerk-Proxy und die Anzeige von Zugriffsfehlern ist lokal getestet. Vor einer erneuten Freischaltung stehen die Prüfung des Produktionszugriffs und die Bestätigung der Bestände durch den Eigentümer aus.
+**[Gemeinsame Anmeldung](docs/clerk.md)** · Die Korrektur aus [#166](https://github.com/paulzwecker/portfolio-app/pull/166) ist produktiv. Der Eigentümer hat bestätigt, dass die Bestände nach der Anmeldung wieder sichtbar sind. Andere Konten erhalten keinen Zugang zum privaten Depot.
 
 **App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leave. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Die gemeinsame Vorschau auf dem Handy prüfen. Die Abnahme von 2.8 bleibt der nächste Portfolio-Schritt.
 
@@ -20,7 +20,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
 
-**[Besucheransicht](docs/clerk.md#visitor-view)** · Die separate Leseseite für Aktien und ETF zeigt Namen, Kürzel und gerundete Depotgewichte. Die Freigabe ist an das ausgewählte Depot gebunden und standardmäßig aus. Lokale Zugriffsprüfungen mit Testdaten auf Desktop und Mobilgeräten sind grün. Ausstehend sind die Zustimmung zur Veröffentlichung und der Vergleich mit der Eigentümeransicht.
+**[Besucheransicht](docs/clerk.md#visitor-view)** · [#168](https://github.com/paulzwecker/portfolio-app/pull/168) zeigt öffentlich Namen, Kürzel und gerundete Depotgewichte. Für alle acht Portfolio-Tabs ist eine getrennte Freigabe vorbereitet. Lokal mit Testdaten geprüft sind Navigation, Prozentwerte und Zugriffsschutz. Die erweiterte Veröffentlichung und der Vergleich mit der Eigentümeransicht stehen aus.
 
 ## Wie wir den nächsten Schritt wählen
 
@@ -126,6 +126,7 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 | 19.12.2026 | App Hub · [Lean or Leave](apps/web/e2e/lean-or-leave.spec.ts). Zwei Linien mit Batch-Betrieb, Changeover, Funkentscheidungen und neuem Spielstand. Lokale Tests für Mobile und Desktop.                                                                                       | Vorschau für alte und neue Spieladresse abnehmen. Produktionsfreigabe offen.                                                                                                 |
 | 20.12.2026 | App Hub · [Lean or Leave](apps/web/e2e/lean-or-leave.spec.ts). Editierbare Prepreg-Woche mit 21 Schichten, Kühlkette und Losverfolgung. [Modelltests](apps/web/src/app/lean-or-leave/engine.test.ts) für Freigaben, Rüstzeiten, Nacharbeit und Wiederherstellung.             | Auf dem Handy die Sandbox mit geänderter Freezer-Kapazität spielen. Werkswerte abgleichen und Vorschau abnehmen.                                                             |
 | 20.12.2026 | App Hub · [Clerk](docs/clerk.md). Eigentümer in der Vorschau bestätigt. Lokal mit Testdepot geprüft, dass fremde Konten, falsche Depot-IDs und mehrdeutige Zuordnungen gesperrt bleiben.                                                                                      | Produktionskonto verifizieren, Live-Konfiguration freigeben und bestehendes Depot nur lesend prüfen.                                                                         |
+| 21.12.2026 | App Hub · [Besucheransicht](docs/clerk.md#visitor-view). Acht Tabs mit Prozentwerten. [Zugriffstests](apps/api/tests/test_clerk_session.py) und [Browsertests](apps/web/e2e/production-access.spec.ts) lokal bestanden.                                                       | Freigabe für den erweiterten Umfang prüfen, danach getrennt aktivieren und mit dem privaten Depot abgleichen.                                                                |
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

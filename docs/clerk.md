@@ -4,7 +4,7 @@
 
 ## Current access
 
-The hub and public introductions remain open. A separate [visitor page](#visitor-view) shows only explicitly published holdings. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
+The hub and public introductions remain open. A separate [visitor page](#visitor-view) shows the portfolio information the owner has explicitly shared. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
 
 | Visitor                         | Open a private app                              | Call its web API                               |
 | ------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
@@ -16,15 +16,31 @@ Account registration creates no portfolio rows and does not publish private cont
 
 ## Visitor view
 
-Anyone can open `/portfolio/visitor` without signing in. The public page is outside the owner layout. A signed-in owner sees the same limited view as a visitor. The workspace, operations, research endpoints, plants and simulation remain protected.
+Anyone can open `/portfolio/visitor` without signing in. The page lives outside the owner layout. A signed-in owner sees the same read-only information as any guest. The workspace links to the corresponding visitor tab. Private portfolio routes, operations, research endpoints, plants and the simulation still require their existing permissions.
 
-The default is private. After separate approval to publish security names, tickers and weights, set `PORTFOLIO_VISITOR_ID` on the production API to the verified portfolio UUID. Confirm the owner binding independently first. No additional key belongs in Vercel. Remove the opt-in and redeploy the API to withdraw access. Existing copies or screenshots cannot be revoked.
+The default is private. Verify the owner's binding and the intended public information before either step. Both settings belong only on the production API. No new Vercel credentials or data migrations are needed.
 
-The server retrieves a fixed GET-only projection through the existing service credential. It sends no browser headers, account ID, query string or Clerk session. The API rechecks that exactly one non-demo portfolio exists and that the configured IDs agree. Preview builds can read only a dedicated test API. The page uses no shared response cache and requests no indexing.
+1. With approval for basic sharing, set `PORTFOLIO_VISITOR_ID` to the verified owner portfolio UUID. This publishes names, tickers, rounded weights and the latest market date for positive holdings including ETFs. Total weight includes cash. Holdings change as the owner updates the portfolio.
+2. With separate approval for expanded sharing, also set `PORTFOLIO_VISITOR_TABS_ID` to the same UUID. The original setting alone never enables any of the additional reads. The existing public page then uses the same eight tabs as the owner.
 
-The projection includes holdings with positive quantities, standalone instruments such as ETFs and the latest market date. Weights come from the canonical overview with cash in the denominator, rounded to two decimal places. Missing values stay missing. No amounts, quantities, targets, transactions, identifiers or notes are returned. This view continues to reflect future holdings until sharing is withdrawn.
+| Section             | Public information when expanded                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview            | Largest holdings, top-five exposure and cash, account returns and drawdown by period, SPYY comparison and invested exposure by geography or technology                               |
+| Holdings            | Searchable securities and weights including standalone instruments                                                                                                                   |
+| Allocation          | Current and target weights of held positions and cash, with the gap in percentage points                                                                                             |
+| Strategy            | Effective date, required return, position limit and sizing in percentages                                                                                                            |
+| Calendar            | Portfolio earnings dates, tickers, period ends and standardized filing labels within twelve months of the current month in either direction                                          |
+| Risk                | Annualized returns and volatility over six months, one year or three years plus concentration                                                                                        |
+| Review              | Issuer, publication date and standardized earnings review status                                                                                                                     |
+| Transaction history | Monthly share of bookings by activity type, excluding superseded records. Each booking counts equally. Individual trades, exact trading dates, tickers and amounts are omitted here. |
 
-Check the visitor page on both screen sizes, verify that the private list and writes remain inaccessible as a guest, and compare the published securities and rounded weights with the owner's view.
+The tab URLs use `?tab=holdings` and the other keys in [portfolio-sections.ts](../apps/web/src/components/features/portfolio/portfolio-sections.ts). Tab, risk period and calendar month can only select predefined views. No public input selects an account. Visitors can filter and sort, inspect charts and switch periods. No visitor action writes data, starts an agent or refreshes an external source.
+
+The server retrieves fixed GET projections with the existing service credential. It sends no browser headers, user ID, query string or Clerk session. The API checks that exactly one non-demo portfolio exists and the configured IDs agree on every read. The new projections use read-only database sessions. For up to one minute the API can reuse a sanitized tab response for that portfolio after rechecking access. Browser responses use no shared cache. Preview builds can read only a dedicated test API. The page requests no indexing.
+
+The API builds new responses from allowed fields. The web server rejects extra fields at every level before rendering. Percentages are rounded to two decimal places. Missing values stay missing. No prices, amounts, quantities, account or model IDs, evidence, free text, strategy documents, links to receipts or agent conversations are shared. Dates, period selectors and navigation remain visible.
+
+After release, compare the published percentages and date coverage with the owner's view. Check every tab without signing in on desktop and mobile, including a direct link and a reload. Confirm that guest writes and access to private data remain blocked. Remove the second setting and redeploy the API to restore holdings-only access. Remove both and redeploy to stop sharing. Previously saved copies or screenshots cannot be revoked.
 
 ## First sign-in on a preview
 

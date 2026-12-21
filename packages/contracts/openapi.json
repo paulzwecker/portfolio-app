@@ -204,6 +204,22 @@
         "title": "AccountPerformancePoint",
         "type": "object"
       },
+      "ActivityKind": {
+        "enum": [
+          "BUY",
+          "SELL",
+          "DIVIDEND",
+          "SPLIT",
+          "DEPOSIT",
+          "WITHDRAWAL",
+          "INTEREST",
+          "FEE",
+          "TAX",
+          "CASH_TRANSFER",
+          "SECURITY_TRANSFER"
+        ],
+        "type": "string"
+      },
       "Actor": {
         "enum": [
           "LOCAL_USER",
@@ -45156,6 +45172,20 @@
         "title": "ReviewNote",
         "type": "object"
       },
+      "ReviewState": {
+        "enum": [
+          "Awaiting assessment",
+          "In review",
+          "Accepted",
+          "Rejected",
+          "Keep",
+          "Revisit",
+          "More evidence needed",
+          "Reviewed",
+          "No publication"
+        ],
+        "type": "string"
+      },
       "ReviewStatus": {
         "enum": [
           "QUEUED",
@@ -50845,6 +50875,207 @@
         "title": "ValuationScenarioContextRead",
         "type": "object"
       },
+      "VisitorActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ActivityKind"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "share"
+        ],
+        "title": "VisitorActivity",
+        "type": "object"
+      },
+      "VisitorAllocation": {
+        "additionalProperties": false,
+        "properties": {
+          "gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "name",
+          "weight",
+          "target",
+          "gap"
+        ],
+        "title": "VisitorAllocation",
+        "type": "object"
+      },
+      "VisitorCalendar": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "events"
+        ],
+        "title": "VisitorCalendar",
+        "type": "object"
+      },
+      "VisitorEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "boolean"
+          },
+          "form": {
+            "enum": [
+              "10-K",
+              "10-Q",
+              "8-K",
+              "6-K",
+              "20-F",
+              "40-F",
+              "Results",
+              "Filing"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "day",
+          "name",
+          "ticker",
+          "expected",
+          "period_end",
+          "form"
+        ],
+        "title": "VisitorEvent",
+        "type": "object"
+      },
+      "VisitorExposure": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "label",
+          "weight",
+          "tickers"
+        ],
+        "title": "VisitorExposure",
+        "type": "object"
+      },
       "VisitorHolding": {
         "additionalProperties": false,
         "properties": {
@@ -50876,6 +51107,144 @@
         "title": "VisitorHolding",
         "type": "object"
       },
+      "VisitorPerformance": {
+        "additionalProperties": false,
+        "properties": {
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorPeriod"
+            },
+            "title": "Periods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "periods"
+        ],
+        "title": "VisitorPerformance",
+        "type": "object"
+      },
+      "VisitorPeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "annualized_irr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized Irr"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "Week",
+              "Month",
+              "MTD",
+              "YTD",
+              "1Y",
+              "2Y",
+              "3Y",
+              "5Y",
+              "All"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return"
+          }
+        },
+        "required": [
+          "period",
+          "start",
+          "end",
+          "total_return",
+          "annualized_irr",
+          "drawdown",
+          "benchmark",
+          "points"
+        ],
+        "title": "VisitorPeriod",
+        "type": "object"
+      },
       "VisitorPortfolio": {
         "additionalProperties": false,
         "properties": {
@@ -50904,6 +51273,282 @@
           "holdings"
         ],
         "title": "VisitorPortfolio",
+        "type": "object"
+      },
+      "VisitorReview": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorReviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "VisitorReview",
+        "type": "object"
+      },
+      "VisitorReviewItem": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewState"
+          }
+        },
+        "required": [
+          "name",
+          "published",
+          "status"
+        ],
+        "title": "VisitorReviewItem",
+        "type": "object"
+      },
+      "VisitorRisk": {
+        "additionalProperties": false,
+        "properties": {
+          "benchmark": {
+            "$ref": "#/components/schemas/VisitorRiskPoint"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorRiskPoint"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "portfolio": {
+            "$ref": "#/components/schemas/VisitorRiskPoint"
+          },
+          "through": {
+            "format": "date",
+            "title": "Through",
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "6M",
+              "1Y",
+              "3Y"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "window",
+          "through",
+          "portfolio",
+          "benchmark",
+          "holdings"
+        ],
+        "title": "VisitorRisk",
+        "type": "object"
+      },
+      "VisitorRiskPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Return"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          }
+        },
+        "required": [
+          "name",
+          "ticker",
+          "annual_return",
+          "volatility"
+        ],
+        "title": "VisitorRiskPoint",
+        "type": "object"
+      },
+      "VisitorStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "effective": {
+            "format": "date",
+            "title": "Effective",
+            "type": "string"
+          },
+          "max_position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Position"
+          },
+          "required_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Return"
+          }
+        },
+        "required": [
+          "effective",
+          "required_return",
+          "max_position"
+        ],
+        "title": "VisitorStrategy",
+        "type": "object"
+      },
+      "VisitorSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorAllocation"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "cash": {
+            "$ref": "#/components/schemas/VisitorAllocation"
+          },
+          "country": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorExposure"
+            },
+            "title": "Country",
+            "type": "array"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorHolding"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "market_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Date"
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisitorStrategy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "technology": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorExposure"
+            },
+            "title": "Technology",
+            "type": "array"
+          },
+          "top_five": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Five"
+          }
+        },
+        "required": [
+          "market_date",
+          "holdings",
+          "cash",
+          "allocations",
+          "strategy",
+          "country",
+          "technology",
+          "top_five"
+        ],
+        "title": "VisitorSummary",
+        "type": "object"
+      },
+      "VisitorTransactions": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorActivity"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "VisitorTransactions",
         "type": "object"
       },
       "WatchlistRankInputSnapshot": {
@@ -64740,6 +65385,161 @@
           }
         },
         "summary": "Visitor Portfolio"
+      }
+    },
+    "/v1/visitor/portfolio/calendar/{month}": {
+      "get": {
+        "operationId": "visitor_calendar_v1_visitor_portfolio_calendar__month__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Visitor Calendar"
+      }
+    },
+    "/v1/visitor/portfolio/performance": {
+      "get": {
+        "operationId": "visitor_performance_v1_visitor_portfolio_performance_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorPerformance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Performance"
+      }
+    },
+    "/v1/visitor/portfolio/review": {
+      "get": {
+        "operationId": "visitor_review_v1_visitor_portfolio_review_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Review"
+      }
+    },
+    "/v1/visitor/portfolio/risk/{window}": {
+      "get": {
+        "operationId": "visitor_risk_v1_visitor_portfolio_risk__window__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "window",
+            "required": true,
+            "schema": {
+              "enum": [
+                "6M",
+                "1Y",
+                "3Y"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorRisk"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Visitor Risk"
+      }
+    },
+    "/v1/visitor/portfolio/summary": {
+      "get": {
+        "operationId": "visitor_summary_v1_visitor_portfolio_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Summary"
+      }
+    },
+    "/v1/visitor/portfolio/transactions": {
+      "get": {
+        "operationId": "visitor_transactions_v1_visitor_portfolio_transactions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorTransactions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Transactions"
       }
     }
   }

@@ -367,3 +367,255 @@ def test_visitor_projection_is_opt_in_bound_and_read_only() -> None:
         assert client.get(path, headers=PROXY).status_code == 503
         assert load.call_count == 3
     engine.dispose()
+
+
+def test_visitor_tabs_require_separate_consent_and_recheck_scope_on_cache_hits() -> None:
+    from portfolio_api.domain.routes import ledger_session_for, session_for
+
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    config.portfolio_visitor_id = target
+    root = "/v1/visitor/portfolio/"
+    app = create_app(config)
+    app.dependency_overrides[ledger_session_for] = session_for
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        patch(
+            "portfolio_api.visitor_tabs.transaction_history.transactions", return_value=[]
+        ) as load,
+        TestClient(app) as client,
+    ):
+        for suffix in (
+            "summary",
+            "performance",
+            "risk/1Y",
+            "review",
+            "calendar/2026-12",
+            "transactions",
+        ):
+            assert client.get(root + suffix, headers=PROXY).status_code == 404
+        path = root + "transactions"
+        config.portfolio_visitor_tabs_id = uuid4()
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_tabs_id = target
+        assert client.get(path).status_code == 404
+        assert client.get(path, headers={"X-API-Access-Token": "wrong"}).status_code == 401
+        assert client.get(path, headers=PROXY | session()).status_code == 404
+        assert client.get(path + "?portfolio_id=" + str(target), headers=PROXY).status_code == 404
+        for method in ("POST", "PUT", "DELETE", "PATCH", "HEAD"):
+            assert client.request(method, path, headers=PROXY).status_code == 404
+        for suffix in ("risk/2Y", "calendar/2040-00", "transactions/receipt", "summary/"):
+            assert client.get(root + suffix, headers=PROXY).status_code == 401
+        assert client.get(root + "calendar/2040-01", headers=PROXY).status_code == 404
+        assert client.get("/v1/portfolios", headers=PROXY).status_code == 401
+        load.assert_not_called()
+        for _ in range(2):
+            assert client.get(path, headers=PROXY).json() == {"items": []}
+        assert load.call_count == 1
+        assert load.call_args.args[1] == target
+        config.portfolio_visitor_tabs_id = None
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_tabs_id = target
+        config.portfolio_visitor_id = None
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_id = target
+        add_portfolio(engine, uuid4())
+        assert client.get(path, headers=PROXY).status_code == 503
+        assert load.call_count == 1
+    engine.dispose()
+
+
+def test_visitor_projections_keep_only_relative_metrics_and_public_labels() -> None:
+    from datetime import UTC, date, datetime
+    from decimal import Decimal
+    from types import SimpleNamespace as Row
+
+    from portfolio_api.domain import schemas as s
+    from portfolio_api.domain.routes import ledger_session_for, session_for
+    from portfolio_api.portfolio_risk import RiskPoint
+
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    config.portfolio_visitor_id = config.portfolio_visitor_tabs_id = target
+    app = create_app(config)
+    app.dependency_overrides[ledger_session_for] = session_for
+    now = datetime.now(UTC)
+    month = now.strftime("%Y-%m")
+    first = date(2026, 1, 1)
+    amount = Decimal("72389.51")
+    asset = Row(
+        security_name="Example",
+        ticker="EX",
+        quantity=Decimal("3819.35"),
+        portfolio_weight=Decimal("0.10842"),
+        base_market_value=amount,
+        venue="TEST",
+        valuation_status="VALUED",
+        listing_id=target,
+    )
+    data = Row(
+        snapshot=Row(completeness="COMPLETE"),
+        market_data_through=now,
+        valuation_status="VALUED",
+        companies=[
+            Row(
+                company=Row(name="Example", id=target),
+                positions=[asset],
+                current_weight=asset.portfolio_weight,
+                target_weight=Decimal("0.08"),
+                allocation_gap=Decimal("-0.02842"),
+            )
+        ],
+        standalone_positions=[],
+        current_cash_weight=Decimal("0.01"),
+        target_revision=Row(strategic_cash_weight=Decimal("0.05")),
+        cash_allocation_gap=Decimal("0.04"),
+        valuation_as_of=now,
+        base_market_value=amount,
+    )
+    policy = Row(
+        recorded_at=now,
+        rules=s.MandateDocument(
+            markdown="Private note €72389.51",
+            annual_return_pct=Decimal("15"),
+            horizon_years=10,
+            max_position_pct=Decimal("9.50"),
+        ),
+    )
+    kpi = s.PeriodMetrics(
+        ttwror=Decimal("0.1245"),
+        annualized_irr=None,
+        max_drawdown=Decimal("-0.015"),
+        net_dividends=amount,
+    )
+    history = Row(
+        period_kpis=[
+            s.PortfolioPeriodKpis(
+                period="Week",
+                start=first,
+                end=date(2026, 1, 2),
+                actual=kpi,
+                shadow=kpi,
+                actual_curve=[(None, None), (kpi.ttwror, kpi.max_drawdown)],
+            )
+        ]
+    )
+    point = RiskPoint(
+        label="Example",
+        ticker="EX",
+        listing_id=target,
+        annual_return=kpi.ttwror,
+        annual_volatility=Decimal("0.194"),
+        sharpe=Decimal("3.01"),
+    )
+    risk = Row(window="6M", through=first, portfolio=point, benchmark=point, holdings=[point])
+    event = Row(
+        company="Example",
+        ticker="EX",
+        expected=False,
+        day=now.date(),
+        period_end=first,
+        form="Private note",
+        title="Private title",
+        url="private.example",
+        actuals=[amount],
+    )
+    inbox = Row(
+        rows=[
+            Row(
+                company="Example",
+                published_at=first,
+                url="private.example",
+                outcome="KEEP",
+                rationale="Private note",
+                decision_note="Private",
+            )
+        ]
+    )
+    bookings = [
+        Row(
+            source_superseded=skip,
+            id=target,
+            cash_effect=amount,
+            draft={"booking_date": "2026-06-22", "kind": kind, "amount": amount},
+        )
+        for kind, skip in (("BUY", False), ("SELL", False), ("SELL", True))
+    ]
+    bookings.append(
+        Row(source_superseded=False, draft=Row(kind="BUY", booking_date=date(2026, 6, 6)))
+    )
+    module = "portfolio_api.visitor_tabs."
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        patch(module + "queries.overview", return_value=data),
+        patch(module + "mandates.current", return_value=policy),
+        patch(module + "services.portfolio", return_value=Row(base_currency="EUR")),
+        patch(module + "performance_history", return_value=history),
+        patch(module + "portfolio_risk", return_value=risk) as load_risk,
+        patch(module + "earnings_calendar.earnings_calendar", return_value=Row(events=[event])),
+        patch(module + "earnings_inbox", return_value=inbox),
+        patch(module + "transaction_history.transactions", return_value=bookings),
+        TestClient(app) as client,
+    ):
+        results = {}
+        for path in (
+            "summary",
+            "performance",
+            "risk/6M",
+            "calendar/" + month,
+            "review",
+            "transactions",
+        ):
+            response = client.get("/v1/visitor/portfolio/" + path, headers=PROXY)
+            assert response.status_code == 200
+            assert "no-store" in response.headers["cache-control"]
+            for secret in (
+                str(target),
+                str(amount),
+                "3819.35",
+                "private",
+                "quantity",
+                "base_market_value",
+                "portfolio_id",
+                "sharpe",
+                "2026-06-22",
+                "horizon_years",
+                "draft",
+                "markdown",
+            ):
+                assert secret not in response.text.lower()
+            results[path] = response.json()
+        summary = results["summary"]
+        assert summary["strategy"] == {
+            "effective": now.date().isoformat(),
+            "required_return": "15.00",
+            "max_position": "9.50",
+        }
+        assert summary["top_five"] == "10.84"
+        assert summary["cash"]["target"] == "5.00"
+        assert summary["allocations"] == [
+            {"name": "Example", "weight": "10.84", "target": "8.00", "gap": "-2.84"}
+        ]
+        assert summary["country"][0]["weight"] == "100.00"
+        performance = results["performance"]["periods"][0]
+        assert performance["points"] == [
+            ["2026-01-01", None, None],
+            ["2026-01-02", "12.45", "-1.50"],
+        ]
+        assert performance["benchmark"] == "12.45"
+        assert performance["annualized_irr"] is None
+        assert load_risk.call_args.kwargs["include_risk_free"] is False
+        assert results["risk/6M"]["holdings"][0]["volatility"] == "19.40"
+        assert results["calendar/" + month]["events"][0]["form"] == "Filing"
+        assert results["review"]["items"] == [
+            {"name": "Example", "published": "2026-01-01", "status": "Keep"}
+        ]
+        assert results["transactions"]["items"] == [
+            {"month": "2026-06", "kind": "SELL", "share": "33.33"},
+            {"month": "2026-06", "kind": "BUY", "share": "66.67"},
+        ]
+    engine.dispose()
