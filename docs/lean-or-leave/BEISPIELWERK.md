@@ -52,7 +52,7 @@ In der [Ausgangsplanung](../../apps/web/src/app/lean-or-leave/site-builder/week-
 | B und Logistik                     | Durchgehend                             | Pause       | Durchgehend |   32.000 m² |           1 von 10 |
 | C · Alle modellierten Dienste 24/7 | Durchgehend                             | Durchgehend | Durchgehend |   42.000 m² |           1 von 10 |
 
-**Woher kommen die zusätzlichen 10.000 m²?** Variante B lässt das erste Oberfilmrezept des Loses A04-1 am Samstag um 23:40 Uhr enden. In „Losverfolgung“ zeigt das Warteereignis, dass die Prüfung erst ab 22:00 Uhr möglich ist. Bis zum Wochenabschluss erhält diese Charge keine Freigabe für fertige Slit Tapes. Mit geöffnetem Labor in C ist die erste Teilmenge am Sonntag um 08:19 Uhr freigegeben. A04-1 liefert 4.000 m², A05-2 weitere 6.000 m². Die beiden Kontrollläufe trennen die Wirkung des Labordienstes von der Logistik. Die Zahl der pünktlichen Aufträge bleibt dabei gleich.
+**Woher kommen die zusätzlichen 10.000 m²?** Variante B lässt das erste Oberfilmrezept des Loses A04-1 am Samstag um 23:40 Uhr enden. In „Losverfolgung“ zeigt das Warteereignis, dass die Prüfung erst am Sonntag ab 22:00 Uhr möglich ist. Bis zum Wochenabschluss erhält diese Charge keine Freigabe für fertige Slit Tapes. Mit geöffnetem Labor in C ist die erste Teilmenge am Sonntag um 08:19 Uhr freigegeben. A04-1 liefert 4.000 m², A05-2 weitere 6.000 m². Die beiden Kontrollläufe trennen die Wirkung des Labordienstes von der Logistik. Die Zahl der pünktlichen Aufträge bleibt dabei gleich.
 
 ### Einzelne Änderungen gegenüber A
 
@@ -62,6 +62,8 @@ In der [Ausgangsplanung](../../apps/web/src/app/lean-or-leave/site-builder/week-
 | Passende Lose bei der Flächenvergabe vorziehen |   41.500 m² |           5 von 10 |
 | 16 statt 8 Auftauplätze                        |   64.000 m² |           5 von 10 |
 | Alle Harzlose in Kisten zu 250 kg netto        |   64.000 m² |           5 von 10 |
+
+**Wie viele Auftauplätze braucht die Beispielwoche?** Im Versuch mit 5 bis 24 Plätzen erreicht die unveränderte Auftragsfolge bei 15, 16 und 17 Plätzen jeweils 64.000 m². Bei 18 Plätzen sinkt die freigegebene Fläche auf 62.500 m². Die veränderte Belegung verschiebt die Reihenfolge der Arbeiten. Bis zum Stichtag fehlen 2.000 m² aus A07-2, dafür liefert A08-1 bereits 500 m². Das Ergebnis gilt für den gewählten Produktionsplan mit sofortiger Auslagerung, sobald Platz frei wird. Eine größere Fläche mit gezielt begrenzter Auslagerung wäre eine eigene Gegenprobe.
 
 Der Flächenversuch hat einen Zielkonflikt. Im Standard erhält A01-1 am Dienstag um 15:40 Uhr fünf Plätze zum Auftauen. Dürfen kleinere Lose vorbeiziehen, bekommt es diese erst am Samstag um 12:30 Uhr. Die Wochenmenge steigt, während A01-1 selbst bis zum Stichtag nur 500 statt 6.000 m² beiträgt. Vor einer Empfehlung deshalb die Lieferprioritäten prüfen.
 

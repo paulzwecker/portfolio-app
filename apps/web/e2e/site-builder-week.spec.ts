@@ -88,5 +88,11 @@ test("a study reproduces a custom scenario without overwriting the user's plant"
   await page.locator(".ww-tools input[type=file]").setInputFiles(path);
   await expect(page.getByLabel("Werksmodell")).toHaveValue("import");
   expect(await result(page).innerText()).toBe(computed);
+  await tap("A · Ist-Zustand");
+  await expect(result(page)).toContainText("32.000 m²");
+  await page.getByLabel("Werksmodell").selectOption("example");
+  await page.getByLabel("Werksmodell").selectOption("import");
+  await tap("Eigener Versuch");
+  expect(await result(page).innerText()).toBe(computed);
   expect(await site()).toEqual(original);
 });

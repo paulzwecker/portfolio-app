@@ -66,6 +66,8 @@ const equivalent = (a: WeekOptions, b: WeekOptions) =>
   (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
     (k) => a[k] === b[k],
   );
+const isPreset = (o: WeekOptions) =>
+  scenarios.some((s) => equivalent(s.options, o));
 const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
 const area = (n: number) => qty(n) + " m²";
 const measure = (run: WeekResult) =>
@@ -95,7 +97,7 @@ export function WeekDashboard({
   const [tab, go] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   const [saved, save] = useState<
-    Record<string, { plan: WeekPlan; options: WeekOptions }>
+    Record<string, { plan: WeekPlan; options: WeekOptions; own?: WeekOptions }>
   >({});
   const preset = saved[source];
   const plan = useMemo(
@@ -104,7 +106,14 @@ export function WeekDashboard({
   );
   const options = preset?.options ?? scenarios[0].options;
   function set(plan: WeekPlan, options: WeekOptions) {
-    save((prev) => ({ ...prev, [source]: { plan, options } }));
+    save((prev) => ({
+      ...prev,
+      [source]: {
+        plan,
+        options,
+        own: isPreset(options) ? prev[source]?.own : options,
+      },
+    }));
   }
   function navigate(i: number) {
     go(i);
@@ -133,7 +142,11 @@ export function WeekDashboard({
       setImported(study);
       save((prev) => ({
         ...prev,
-        import: { plan: study.plan, options: study.options },
+        import: {
+          plan: study.plan,
+          options: study.options,
+          own: isPreset(study.options) ? undefined : study.options,
+        },
       }));
       update((n) => n + 1);
       choose("import");
@@ -263,6 +276,7 @@ export function WeekDashboard({
         {routes.length ? (
           <WeekRun
             key={source + "-" + revision}
+            own={preset?.own}
             {...{ site: current, routes, plan, options, tab, navigate, set }}
           />
         ) : (
@@ -294,6 +308,7 @@ type RunProps = {
   routes: ReturnType<typeof weekRoutes>["routes"];
   plan: WeekPlan;
   options: WeekOptions;
+  own?: WeekOptions;
   tab: number;
   navigate: (i: number) => void;
   set: (p: WeekPlan, o: WeekOptions) => void;
@@ -303,6 +318,7 @@ function WeekRun({
   routes,
   plan,
   options,
+  own,
   tab,
   navigate,
   set,
@@ -314,7 +330,6 @@ function WeekRun({
     why: string;
     previous: WeekOptions;
   }>();
-  const [own, remember] = useState<WeekOptions>();
   const [focus, focusEvent] = useState<WeekEvent>();
   const fixed = useMemo(
     () =>
@@ -337,7 +352,6 @@ function WeekRun({
   const base = fixed[0].run;
   const delta = custom.area - base.area;
   function change(o: WeekOptions) {
-    if (!scenarios.some((s) => equivalent(s.options, o))) remember(o);
     set(plan, o);
   }
   function inspect(id: string, at: number, event?: WeekEvent) {
