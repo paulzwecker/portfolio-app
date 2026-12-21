@@ -51,6 +51,7 @@ def settings() -> Settings:
 
 
 def session(category: str = "cl_B7d4PD111AAA", /, **overrides: object) -> dict[str, str]:
+    typ = str(overrides.pop("typ", "JWT"))
     now = int(time())
     claims: dict[str, object] = {
         "iss": ISSUER,
@@ -64,7 +65,7 @@ def session(category: str = "cl_B7d4PD111AAA", /, **overrides: object) -> dict[s
     }
     return {
         "Authorization": "Bearer "
-        + jwt.encode(claims, KEY, algorithm="RS256", headers={"cat": category})
+        + jwt.encode(claims, KEY, algorithm="RS256", headers={"cat": category, "typ": typ})
     }
 
 
@@ -189,6 +190,50 @@ def test_production_session_is_bound_to_the_existing_portfolio() -> None:
         assert client.get("/health/live").status_code == 200
 
 
+def test_proxy_issuer_requires_exact_configuration_and_same_session_checks() -> None:
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    direct, proxy = "https://clerk.apps.example.test", ORIGIN + "/__clerk"
+    config.clerk_issuer = direct
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        TestClient(create_app(config)) as client,
+    ):
+        path = "/v1/portfolios"
+        assert client.get(path, headers=PROXY | session(iss=proxy)).status_code == 401
+        config.clerk_issuer = f"{direct},{proxy}"
+        prepare_owner_binding(config, engine)
+        for issuer in (direct, proxy):
+            for typ in ("", "JWT"):
+                headers = PROXY | session(iss=issuer, typ=typ)
+                response = client.get(path, headers=headers)
+                assert response.status_code == 200
+                assert [row["id"] for row in response.json()] == [str(target)]
+        for invalid in (
+            session(iss=proxy + "/"),
+            session(iss=proxy + ".invalid"),
+            session(iss=ORIGIN),
+            session(iss=proxy, azp=direct),
+            session(iss=proxy, typ="at+jwt"),
+            session("cl_B7d4PD222AAA", iss=proxy, typ=""),
+            session(iss=proxy, act={"sub": "other"}),
+        ):
+            assert client.get(path, headers=PROXY | invalid).status_code == 401
+        member = PROXY | session(iss=proxy, sub="user_member")
+        assert client.get(path, headers=member).status_code == 403
+        for invalid_issuer in (
+            f"{direct},https://other.example.test/__clerk",
+            f"{ISSUER},{proxy}",
+            f"{direct},{proxy},https://other.example.test",
+            f"{direct},{ORIGIN}/different",
+        ):
+            config.clerk_issuer = invalid_issuer
+            with pytest.raises(RuntimeError, match="owner binding"):
+                prepare_owner_binding(config, engine)
+
+
 @pytest.mark.parametrize(
     "invalid",
     ["empty", "wrong", "demo", "multiple", "no_target", "no_owner", "test_issuer", "key", "env"],
@@ -248,3 +293,77 @@ def test_agent_credential_remains_scoped_and_reviewer_needs_owner_session() -> N
             client.get(path, headers=agent | {"X-Observation-Proposal-Token": "other"}).status_code
             == 401
         )
+
+
+def test_visitor_projection_is_opt_in_bound_and_read_only() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    path = "/v1/visitor/portfolio"
+    stock = SimpleNamespace(
+        security_name="Example Stock",
+        ticker="ABC",
+        quantity=Decimal("65"),
+        portfolio_weight=Decimal("0.083145"),
+        base_market_value=Decimal("11235.67"),
+    )
+    fund = SimpleNamespace(
+        security_name="Example ETF",
+        ticker="ETF",
+        quantity=Decimal(1),
+        portfolio_weight=Decimal("0.1632"),
+    )
+    data = SimpleNamespace(
+        snapshot=SimpleNamespace(completeness="COMPLETE"),
+        market_data_through=datetime(2026, 12, 18, tzinfo=UTC),
+        valuation_status="VALUED",
+        companies=[SimpleNamespace(positions=[stock]), SimpleNamespace(positions=[])],
+        standalone_positions=[fund, SimpleNamespace(quantity=0)],
+        portfolio_id=target,
+        cash_balances={"EUR": "1000"},
+        notes="Private note",
+    )
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        patch("portfolio_api.visitor.queries.overview", return_value=data) as load,
+        TestClient(create_app(config)) as client,
+    ):
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_id = uuid4()
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_id = target
+        assert client.get(path).status_code == 404
+        assert client.get(path, headers={"X-API-Access-Token": "invalid"}).status_code == 401
+        assert client.get(path, headers=PROXY | session()).status_code == 404
+        assert client.get(path + "?portfolio_id=" + str(target), headers=PROXY).status_code == 404
+        for method in ["POST", "PUT", "DELETE", "PATCH"]:
+            assert client.request(method, path, headers=PROXY).status_code == 404
+        assert client.get("/v1/portfolios", headers=PROXY).status_code == 401
+        assert client.get(f"/v1/portfolios/{target}/overview", headers=PROXY).status_code == 401
+        load.assert_not_called()
+        result = client.get(path, headers=PROXY)
+        assert result.status_code == 200
+        assert "no-store" in result.headers["cache-control"]
+        assert load.call_args.args[1] == target
+        assert result.json() == {
+            "market_date": "2026-12-18",
+            "holdings": [
+                {"name": "Example ETF", "ticker": "ETF", "weight_percent": "16.32"},
+                {"name": "Example Stock", "ticker": "ABC", "weight_percent": "8.31"},
+            ],
+        }
+        data.valuation_status = "INCOMPLETE_PRICE_COVERAGE"
+        missing = client.get(path, headers=PROXY).json()["holdings"]
+        assert all(row["weight_percent"] is None for row in missing)
+        data.snapshot.completeness = "PARTIAL"
+        assert client.get(path, headers=PROXY).status_code == 503
+        data.snapshot.completeness = "COMPLETE"
+        add_portfolio(engine, uuid4())
+        assert client.get(path, headers=PROXY).status_code == 503
+        assert load.call_count == 3
+    engine.dispose()

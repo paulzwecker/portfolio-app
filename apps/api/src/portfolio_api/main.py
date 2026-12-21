@@ -26,6 +26,7 @@ from portfolio_api.investor_agent_worker import investor_agent_worker
 from portfolio_api.migrations import expected_heads
 from portfolio_api.plants import router as plants_router
 from portfolio_api.settings import Settings
+from portfolio_api.visitor import VISITOR_PATH, visitor_portfolio
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(earnings_decision_router, dependencies=financial_access)
     application.include_router(earnings_comparison_router, dependencies=financial_access)
     application.include_router(plants_router)
+    application.get(VISITOR_PATH, dependencies=financial_access)(visitor_portfolio)
 
     @application.middleware("http")
     async def require_server_proxy_token(
@@ -102,7 +104,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if proposal_api and is_proposal_agent(request, configured_settings):
             return await call_next(request)
-        if configured_settings.clerk_enabled:
+        # Only the web server can request this single projection. The service
+        # token and bound portfolio checks below still apply. No URL selects a depot.
+        if request.url.path == VISITOR_PATH:
+            target = configured_settings.portfolio_visitor_id
+            if (
+                request.method != "GET"
+                or request.url.query
+                or "authorization" in request.headers
+                or len(request.headers.getlist("x-api-access-token")) != 1
+                or configured_settings.app_env != "production"
+                or configured_settings.database_target_environment != "production"
+                or not target
+                or target != configured_settings.clerk_owner_portfolio_id
+            ):
+                return JSONResponse(
+                    {"detail": "Portfolio not shared."},
+                    status_code=404,
+                    headers={"Cache-Control": "no-store"},
+                )
+            request.state.visitor_portfolio_id = target
+        elif configured_settings.clerk_enabled:
             try:
                 request.state.clerk_user_id = require_owner(request, configured_settings)
             except HTTPException as error:

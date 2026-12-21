@@ -78,6 +78,34 @@ export function previewWithoutBackend() {
   return !baseUrl || !apiToken;
 }
 
+// Visitor pages never inherit a signed-in user's credentials. Even a preview
+// without Clerk must stay off the production API.
+export function visitorBackend() {
+  const config = identity();
+  if (config.mode === "unavailable") return;
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    (config.mode !== "clerk" || config.enrollmentOnly || !config.owner)
+  )
+    return;
+  const { baseUrl, apiToken } = backend(
+    !!process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production",
+  );
+  if (!baseUrl || !apiToken) return;
+  const url = new URL("v1/visitor/portfolio", baseUrl.replace(/\/$/, "") + "/");
+  if (
+    url.protocol !== "https:" &&
+    !(
+      process.env.NODE_ENV !== "production" &&
+      !process.env.VERCEL_ENV &&
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(url.hostname)
+    )
+  )
+    return;
+  return { url, apiToken };
+}
+
 // Recheck in every handler before reading sensitive input or attaching service
 // credentials. Forward only Clerk's verified session token, never browser headers.
 export async function workspaceAccess(

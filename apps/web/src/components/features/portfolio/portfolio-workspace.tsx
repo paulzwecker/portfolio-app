@@ -3,7 +3,7 @@ import { InvestmentStrategy } from "./investment-strategy";
 import { EarningsCalendar } from "../research/earnings-calendar";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Plus } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import Link from "next/link";
 import { PendingOrError } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -196,12 +196,21 @@ export function PortfolioWorkspace({ portfolio }: { portfolio: Portfolio }) {
         title="Portfolio"
         demo={view.portfolio.is_demo}
         badge={
-          view.valuation_status !== "VALUED" && (
-            <StatusIndicator
-              status={view.valuation_status}
-              tone={portfolioCoverageTone(view.valuation_status)}
-            />
-          )
+          <>
+            {view.valuation_status !== "VALUED" && (
+              <StatusIndicator
+                status={view.valuation_status}
+                tone={portfolioCoverageTone(view.valuation_status)}
+              />
+            )}
+            <Link
+              href="/portfolio/visitor"
+              prefetch={false}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary hover:bg-accent"
+            >
+              <Eye className="size-4" aria-hidden="true" /> Visitor view
+            </Link>
+          </>
         }
         actions={
           <>
