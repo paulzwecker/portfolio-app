@@ -51,6 +51,7 @@ def settings() -> Settings:
 
 
 def session(category: str = "cl_B7d4PD111AAA", /, **overrides: object) -> dict[str, str]:
+    typ = str(overrides.pop("typ", "JWT"))
     now = int(time())
     claims: dict[str, object] = {
         "iss": ISSUER,
@@ -64,7 +65,7 @@ def session(category: str = "cl_B7d4PD111AAA", /, **overrides: object) -> dict[s
     }
     return {
         "Authorization": "Bearer "
-        + jwt.encode(claims, KEY, algorithm="RS256", headers={"cat": category})
+        + jwt.encode(claims, KEY, algorithm="RS256", headers={"cat": category, "typ": typ})
     }
 
 
@@ -187,6 +188,50 @@ def test_production_session_is_bound_to_the_existing_portfolio() -> None:
         assert blocked.status_code == 503
         assert str(other) not in blocked.text and "Private fixture" not in blocked.text
         assert client.get("/health/live").status_code == 200
+
+
+def test_proxy_issuer_requires_exact_configuration_and_same_session_checks() -> None:
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    direct, proxy = "https://clerk.apps.example.test", ORIGIN + "/__clerk"
+    config.clerk_issuer = direct
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        TestClient(create_app(config)) as client,
+    ):
+        path = "/v1/portfolios"
+        assert client.get(path, headers=PROXY | session(iss=proxy)).status_code == 401
+        config.clerk_issuer = f"{direct},{proxy}"
+        prepare_owner_binding(config, engine)
+        for issuer in (direct, proxy):
+            for typ in ("", "JWT"):
+                headers = PROXY | session(iss=issuer, typ=typ)
+                response = client.get(path, headers=headers)
+                assert response.status_code == 200
+                assert [row["id"] for row in response.json()] == [str(target)]
+        for invalid in (
+            session(iss=proxy + "/"),
+            session(iss=proxy + ".invalid"),
+            session(iss=ORIGIN),
+            session(iss=proxy, azp=direct),
+            session(iss=proxy, typ="at+jwt"),
+            session("cl_B7d4PD222AAA", iss=proxy, typ=""),
+            session(iss=proxy, act={"sub": "other"}),
+        ):
+            assert client.get(path, headers=PROXY | invalid).status_code == 401
+        member = PROXY | session(iss=proxy, sub="user_member")
+        assert client.get(path, headers=member).status_code == 403
+        for invalid_issuer in (
+            f"{direct},https://other.example.test/__clerk",
+            f"{ISSUER},{proxy}",
+            f"{direct},{proxy},https://other.example.test",
+            f"{direct},{ORIGIN}/different",
+        ):
+            config.clerk_issuer = invalid_issuer
+            with pytest.raises(RuntimeError, match="owner binding"):
+                prepare_owner_binding(config, engine)
 
 
 @pytest.mark.parametrize(

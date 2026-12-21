@@ -259,6 +259,23 @@ describe("Clerk activation", () => {
     });
   });
 
+  it.each([401, 403])(
+    "preserves access status %i without upstream details",
+    async (status) => {
+      auth.mockResolvedValue(owner);
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ detail: "internal reason" }, { status }),
+      );
+      const result = await portfolios(
+        request("/api/research/portfolios"),
+        context,
+      );
+      expect(result.status).toBe(status);
+      expect(result.headers.get("cache-control")).toContain("no-store");
+      expect(await result.text()).not.toContain("internal reason");
+    },
+  );
+
   it("checks the owner again inside handlers before sending either credential", async () => {
     auth.mockResolvedValue(owner);
     for (const path of [
