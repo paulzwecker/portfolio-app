@@ -18,6 +18,14 @@ export function managedBrowserEnvironment(inherited, directory) {
   const password = randomBytes(32).toString("hex");
   return {
     ...inherited,
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "",
+    CLERK_SECRET_KEY: "",
+    CLERK_ENROLLMENT_ONLY: "",
+    CLERK_OWNER_USER_ID: "",
+    CLERK_OWNER_PORTFOLIO_ID: "",
+    CLERK_ALLOWED_ORIGINS: "",
+    CLERK_JWT_KEY: "",
+    CLERK_ISSUER: "",
     E2E_MANAGED_PRODUCTION_SERVER: "1",
     E2E_USE_PRODUCTION_SERVER: "1",
     E2E_WEB_PORT: webPort,

@@ -1,0 +1,319 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest, type NextFetchEvent } from "next/server";
+import { proxy } from "@/proxy";
+import { GET as portfolios } from "@/app/api/research/[...path]/route";
+import { POST as analyze } from "@/app/api/plants/analyze/route";
+import { GET as health } from "@/app/api/health/route";
+import { checkProductionAccess, identity } from "./identity";
+import { workspaceAccess } from "./server-access";
+import { signInReturn } from "./sign-in-return";
+
+const auth = vi.hoisted(() => vi.fn());
+vi.mock("@clerk/nextjs/server", () => ({
+  auth,
+  clerkMiddleware:
+    (handler: (session: typeof auth, req: NextRequest) => Promise<Response>) =>
+    (req: NextRequest) =>
+      handler(auth, req),
+}));
+
+const origin = "https://apps.example.test";
+const request = (path: string, method = "GET") =>
+  new NextRequest(origin + path, {
+    method,
+    headers: {
+      origin,
+      authorization: "Basic " + btoa("user:old-password"),
+      "x-user-id": "user_owner",
+      "content-type": "application/json",
+    },
+    body: method === "POST" ? "{}" : undefined,
+  });
+const visit = (path: string, method = "GET") =>
+  proxy(request(path, method), {} as NextFetchEvent);
+const context = { params: Promise.resolve({ path: ["portfolios"] }) };
+const owner = {
+  userId: "user_owner",
+  sessionId: "sess_test",
+  sessionClaims: { azp: origin },
+  getToken: async () => "verified-session",
+};
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_example");
+  vi.stubEnv("CLERK_SECRET_KEY", "sk_test_example");
+  vi.stubEnv("CLERK_ALLOWED_ORIGINS", origin);
+  vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
+  vi.stubEnv("WEB_ACCESS_USERNAME", "user");
+  vi.stubEnv("WEB_ACCESS_PASSWORD", "old-password");
+  vi.stubEnv("API_BASE_URL", "https://live.example.test/");
+  vi.stubEnv("API_ACCESS_TOKEN", "live-token");
+  vi.stubEnv("CLERK_PREVIEW_API_BASE_URL", "https://api.example.test/");
+  vi.stubEnv("CLERK_PREVIEW_API_ACCESS_TOKEN", "service-token");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([])));
+  auth
+    .mockReset()
+    .mockResolvedValue({ userId: null, sessionId: null, sessionClaims: null });
+});
+
+describe("Clerk activation", () => {
+  it("allows explicit production enrollment without granting a Clerk account data access", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "true");
+    auth.mockResolvedValue(owner);
+    expect(checkProductionAccess).not.toThrow();
+    const visitWithoutPassword = (path: string) =>
+      proxy(new NextRequest(origin + path), {} as NextFetchEvent);
+    expect((await visitWithoutPassword("/sign-up")).status).toBe(200);
+    expect((await visitWithoutPassword("/sign-in")).status).toBe(200);
+    for (const path of [
+      "/plants",
+      "/lean-or-leave/spiel",
+      "/portfolio/overview",
+      "/api/research/portfolios",
+    ]) {
+      expect((await visitWithoutPassword(path)).status).toBe(401);
+      expect((await visit(path)).status).toBe(200);
+    }
+    const noPassword = new NextRequest(origin + "/api/research/portfolios");
+    expect((await portfolios(noPassword, context)).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://live.example.test/",
+      apiToken: "live-token",
+    });
+    expect(await workspaceAccess(request("/api/health"))).not.toHaveProperty(
+      "authorization",
+    );
+    vi.stubEnv("WEB_ACCESS_PASSWORD", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("WEB_ACCESS_PASSWORD", "old-password");
+    vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", undefined);
+    auth.mockResolvedValue({ ...owner, userId: "user_member" });
+    expect((await visit("/api/research/portfolios")).status).toBe(403);
+  });
+
+  it("rejects enrollment flags on previews and malformed flags on production", () => {
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "true");
+    expect(identity().mode).toBe("unavailable");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_ENROLLMENT_ONLY", "yes");
+    expect(checkProductionAccess).toThrow();
+  });
+
+  it("blocks an incomplete production build before replacing the live gate", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(checkProductionAccess).toThrow("Production access is incomplete");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_OWNER_USER_ID", "user_owner");
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", undefined);
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", "http://localhost:3000");
+    expect(checkProductionAccess).toThrow();
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", origin);
+    expect(checkProductionAccess).not.toThrow();
+  });
+
+  it("keeps a fully configured password-only deployment available", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    for (const key of [
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+      "CLERK_SECRET_KEY",
+      "CLERK_OWNER_USER_ID",
+      "CLERK_OWNER_PORTFOLIO_ID",
+      "CLERK_ALLOWED_ORIGINS",
+      "CLERK_ISSUER",
+      "CLERK_JWT_KEY",
+    ])
+      vi.stubEnv(key, undefined);
+    expect(checkProductionAccess).not.toThrow();
+    vi.stubEnv("WEB_ACCESS_PASSWORD", "");
+    expect(checkProductionAccess).toThrow();
+  });
+
+  it.each([
+    ["CLERK_SECRET_KEY", ""],
+    ["CLERK_SECRET_KEY", "sk_live_wrong"],
+    ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", ""],
+    ["CLERK_OWNER_USER_ID", "not-an-id"],
+    ["CLERK_ALLOWED_ORIGINS", "https://*.example.test"],
+    ["CLERK_ALLOWED_ORIGINS", "https://example.test/extra"],
+    ["VERCEL_ENV", "production"],
+  ])(
+    "locks private pages and handlers when %s is invalid",
+    async (key, value) => {
+      vi.stubEnv(key, value);
+      expect((await visit("/")).status).toBe(200);
+      expect((await visit("/plants")).status).toBe(503);
+      expect((await health(request("/api/health"))).status).toBe(503);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses only the two Vercel preview hosts as defaults", () => {
+    vi.stubEnv("CLERK_ALLOWED_ORIGINS", undefined);
+    vi.stubEnv("VERCEL_URL", "build.example.test");
+    vi.stubEnv("VERCEL_BRANCH_URL", "branch.example.test");
+    expect(identity()).toMatchObject({
+      mode: "clerk",
+      origins: ["https://build.example.test", "https://branch.example.test"],
+    });
+  });
+
+  it("keeps app entries and Clerk authentication steps public", async () => {
+    for (const path of [
+      "/",
+      "/sign-in",
+      "/sign-in/factor-one",
+      "/sign-up/verify-email-address",
+      "/portfolio",
+      "/lean-or-leave",
+      "/lf-detail",
+    ]) {
+      expect((await visit(path)).status).toBe(200);
+    }
+    expect((await visit("/sign-in-other")).status).toBe(307);
+  });
+
+  it("keeps the original in-app destination when sign-in is needed", async () => {
+    const target = "/portfolio/overview?portfolio=one&view=details";
+    const location = new URL((await visit(target)).headers.get("location")!);
+    expect(location.pathname).toBe("/sign-in");
+    expect(signInReturn(location.searchParams.get("next")!)).toBe(target);
+    expect((await visit("/api/research/portfolios")).status).toBe(401);
+    expect((await visit("/api/plants/analyze", "POST")).status).toBe(401);
+    expect((await visit("/plants", "POST")).status).toBe(401);
+  });
+
+  it("does not grant access on registration or when the owner is unassigned", async () => {
+    auth.mockResolvedValue({ ...owner, userId: "user_member" });
+    for (const path of [
+      "/plants",
+      "/portfolio/overview",
+      "/lean-or-leave/spiel",
+      "/?portfolio=one",
+    ]) {
+      expect((await visit(path)).headers.get("location")).toBe(
+        origin + "/private",
+      );
+    }
+    expect((await visit("/api/research/portfolios")).status).toBe(403);
+    expect((await analyze(request("/api/plants/analyze", "POST"))).status).toBe(
+      403,
+    );
+    vi.stubEnv("CLERK_OWNER_USER_ID", undefined);
+    auth.mockResolvedValue(owner);
+    expect(
+      (await portfolios(request("/api/research/portfolios"), context)).status,
+    ).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["CLERK_PREVIEW_API_BASE_URL", "CLERK_PREVIEW_API_ACCESS_TOKEN"])(
+    "keeps the owner's session away from the shared API when %s is missing",
+    async (key) => {
+      vi.stubEnv(key, undefined);
+      auth.mockResolvedValue(owner);
+      expect((await visit("/portfolio/overview")).status).toBe(200);
+      expect(
+        (await portfolios(request("/api/research/portfolios"), context)).status,
+      ).toBe(503);
+      expect((await health(request("/api/health"))).status).toBe(503);
+      expect(
+        (await analyze(request("/api/plants/analyze", "POST"))).status,
+      ).toBe(503);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps live credentials exclusive to the live service", async () => {
+    vi.stubEnv("MODEL_PROPOSAL_REVIEWER_TOKEN", "live-review");
+    auth.mockResolvedValue(owner);
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://api.example.test/",
+      apiToken: "service-token",
+      modelReviewer: undefined,
+    });
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_example");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_live_example");
+    expect(await workspaceAccess(request("/api/health"))).toMatchObject({
+      baseUrl: "https://live.example.test/",
+      apiToken: "live-token",
+      modelReviewer: "live-review",
+    });
+  });
+
+  it("checks the owner again inside handlers before sending either credential", async () => {
+    auth.mockResolvedValue(owner);
+    for (const path of [
+      "/portfolio/overview",
+      "/lean-or-leave/spiel",
+      "/plants",
+    ])
+      expect((await visit(path)).headers.get("x-middleware-next")).toBe("1");
+    const result = await portfolios(
+      request("/api/research/portfolios"),
+      context,
+    );
+    expect(result.status).toBe(200);
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+      "https://api.example.test/v1/portfolios",
+    );
+    const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers);
+    expect(headers.get("authorization")).toBe("Bearer verified-session");
+    expect(headers.get("x-api-access-token")).toBe("service-token");
+    expect(headers.has("x-user-id")).toBe(false);
+    auth.mockResolvedValue({ ...owner, getToken: async () => null });
+    expect((await health(request("/api/health"))).status).toBe(401);
+    auth.mockRejectedValue(new Error("not for the browser"));
+    expect((await health(request("/api/health"))).status).toBe(503);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { azp: "https://other.example.test" },
+    {},
+    { azp: origin, act: { sub: "other" } },
+    { azp: origin, sts: "pending" },
+  ])(
+    "ignores an unusable session even with a valid old password",
+    async (sessionClaims) => {
+      auth.mockResolvedValue({ ...owner, sessionClaims });
+      const result = await portfolios(
+        request("/api/research/portfolios"),
+        context,
+      );
+      expect(result.status).toBe(401);
+      expect(result.headers.get("cache-control")).toBe("no-store");
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "https://example.test",
+    "//example.test",
+    "/\\example.test",
+    "/%2fother",
+    "/api/health",
+    "/sign-up",
+    "/../api/health",
+  ])("discards unsafe return value %s", (value) => {
+    expect(signInReturn(value)).toBe("/");
+  });
+});

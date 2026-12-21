@@ -1,3 +1,4 @@
+import { OwnerArea } from "@/components/app/owner-area";
 import { Blattwerk } from "@/components/features/plants/blattwerk";
 import "./plants.css";
 
@@ -7,5 +8,9 @@ export const metadata = {
 };
 
 export default function PlantsPage() {
-  return <Blattwerk />;
+  return (
+    <OwnerArea>
+      <Blattwerk />
+    </OwnerArea>
+  );
 }

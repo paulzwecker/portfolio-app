@@ -13,6 +13,14 @@ test("managed browser execution replaces inherited targets and credentials witho
   const original = {
     API_BASE_URL: "https://production.invalid",
     API_ACCESS_TOKEN: "owner-token",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "production",
+    CLERK_SECRET_KEY: "production",
+    CLERK_ENROLLMENT_ONLY: "true",
+    CLERK_OWNER_USER_ID: "production",
+    CLERK_OWNER_PORTFOLIO_ID: "production",
+    CLERK_ALLOWED_ORIGINS: "production",
+    CLERK_JWT_KEY: "production",
+    CLERK_ISSUER: "production",
     WEB_ACCESS_USERNAME: "owner",
     WEB_ACCESS_PASSWORD: "owner-password",
     DATABASE_URL: "private-database",
@@ -44,6 +52,10 @@ test("managed browser execution replaces inherited targets and credentials witho
   assert.notEqual(first.WEB_ACCESS_PASSWORD, second.WEB_ACCESS_PASSWORD);
   assert.equal(first.WEB_ACCESS_USERNAME, first.E2E_WEB_ACCESS_USERNAME);
   assert.equal(first.WEB_ACCESS_PASSWORD, first.E2E_WEB_ACCESS_PASSWORD);
+  for (const name of Object.keys(original).filter((key) =>
+    key.includes("CLERK"),
+  ))
+    assert.equal(first[name], "");
   assert.equal(first.TEST_DATABASE_URL, "");
   assert.match(first.DATABASE_URL, /@127\.0\.0\.1:1\/fixture_test$/);
   assert.equal(first.NODE_TLS_REJECT_UNAUTHORIZED, "1");

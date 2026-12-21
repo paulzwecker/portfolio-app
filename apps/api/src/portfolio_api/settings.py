@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     neon_branch_id: str | None = None
     neon_endpoint_id: str | None = None
     api_access_token: SecretStr | None = None
+    clerk_issuer: str | None = None
+    clerk_jwt_key: str | None = None
+    clerk_allowed_origins: str | None = None
+    clerk_owner_user_id: str | None = None
+    clerk_owner_portfolio_id: UUID | None = None
     model_proposal_review_write_id: UUID | None = None
     model_proposal_agent_token: SecretStr | None = None
     model_proposal_agent_id: str | None = None
@@ -80,6 +85,18 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("Sol and Astra require reasoning")
         return self
+
+    @property
+    def clerk_enabled(self) -> bool:
+        return any(
+            (
+                self.clerk_issuer,
+                self.clerk_jwt_key,
+                self.clerk_allowed_origins,
+                self.clerk_owner_user_id,
+                self.clerk_owner_portfolio_id,
+            )
+        )
 
     @property
     def research_configured(self) -> bool:
