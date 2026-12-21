@@ -644,10 +644,10 @@ def test_visitor_research_requires_bound_consent_and_no_session() -> None:
     ):
         for setting in (None, uuid4()):
             config.portfolio_visitor_research_id = setting
-            for url in (path, company):
+            for url in (path, company, root + "comparison"):
                 assert client.get(url, headers=PROXY).status_code == 404
         config.portfolio_visitor_research_id = target
-        for url in (path, company):
+        for url in (path, company, root + "comparison"):
             assert client.get(url).status_code == 404
             assert client.get(url, headers=PROXY | session()).status_code == 404
             assert client.get(url + "?portfolio=other", headers=PROXY).status_code == 404
@@ -657,6 +657,7 @@ def test_visitor_research_requires_bound_consent_and_no_session() -> None:
         for suffix in (
             "companies/" + str(target) + "/none",
             "directory/",
+            "comparison/",
             "companies/" + "a" * 20 + "/notes",
         ):
             assert client.get(root + suffix, headers=PROXY).status_code == 401

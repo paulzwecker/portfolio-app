@@ -1,46 +1,33 @@
 import {
-  VisitorNavigation,
-  type Area,
-} from "@/components/features/portfolio/visitor/navigation";
-import { Directory } from "@/components/features/portfolio/visitor/directory";
-import { CompanyReader } from "@/components/features/portfolio/visitor/company";
+  PortfolioScreen,
+  type PublishedTab,
+} from "@/components/features/portfolio/portfolio-workspace";
+import { ReadOnlyBadge } from "@/components/features/portfolio/visitor/owner-links";
+import { WorkspaceShell } from "@/components/app/workspace-shell";
+import type { Publication } from "@/components/app/publication";
+import { preferredIssuer } from "@/components/features/portfolio/visitor/links";
+import { holdingRows } from "@/components/features/portfolio/visitor/data";
+import { PortfolioHoldingsSection } from "@/components/features/portfolio/portfolio-holdings-section";
+import { UniverseWorkspace } from "@/components/features/company/universe-workspace";
+import { ResearchWorkspace } from "@/components/features/research/research-workspace";
+import { CompanyExplorerWorkspace } from "@/components/features/company/company-explorer-workspace";
 import { identifyHolding } from "@/components/features/portfolio/visitor/links";
 import { Suspense } from "react";
-import Link from "next/link";
-import { ArrowUpRight, ChartNoAxesCombined, Eye } from "lucide-react";
-import { ThemeSelector } from "@/components/app/theme-selector";
 import { PageHeader } from "@/components/app/page-header";
-import { Metrics } from "@/components/features/portfolio/visitor/metrics";
-import { Button } from "@/components/ui/button";
-import { PortfolioTabs } from "@/components/features/portfolio/portfolio-tabs";
 import {
   sections,
   type PortfolioSection,
 } from "@/components/features/portfolio/portfolio-sections";
 import {
-  Allocation,
-  Exposure,
-  Holdings,
-  Strategy,
-} from "@/components/features/portfolio/visitor/summary";
-import { Performance } from "@/components/features/portfolio/visitor/performance";
-import {
-  Calendar,
-  Reviews,
-  Risk,
-  Transactions,
-} from "@/components/features/portfolio/visitor/sections";
-import {
   calendarDate,
-  pct,
   shiftMonth,
 } from "@/components/features/portfolio/visitor/format";
 import {
   type VisitorSummary,
-  type VisitorDirectory,
   type VisitorIssuer,
   type VisitorListing,
   visitorCompany,
+  visitorComparison,
   visitorDirectory,
   visitorPortfolio,
   visitorSummary,
@@ -83,15 +70,6 @@ function Notice({ shared = true }: { shared?: boolean }) {
   );
 }
 
-async function PerformancePanel() {
-  const data = await visitorPerformance();
-  return typeof data === "object" ? (
-    <Performance periods={data.periods} />
-  ) : (
-    <Notice />
-  );
-}
-
 function Loading() {
   return (
     <p
@@ -104,109 +82,83 @@ function Loading() {
 }
 
 async function CompanyPanel({
+  allocation,
   issuer,
   listing,
 }: {
+  allocation?: VisitorSummary["allocations"][number];
   issuer: VisitorIssuer;
   listing?: VisitorListing;
 }) {
   const company = await visitorCompany(issuer.key, listing?.key ?? "none");
   return typeof company === "object" ? (
-    <CompanyReader data={company} issuer={issuer} listing={listing} />
+    <CompanyExplorerWorkspace
+      companyId={issuer.key}
+      shared={{ data: company, issuer, listing, allocation }}
+    />
   ) : (
     <Notice />
   );
 }
-async function Section({
-  directory,
-  section,
-  view,
-  query,
-}: {
-  section: PortfolioSection;
-  directory?: VisitorDirectory;
-  view: VisitorSummary;
-  query: Query;
-}) {
+async function readTab(
+  section: PortfolioSection,
+  summary: VisitorSummary,
+  query: Query,
+): Promise<PublishedTab | null> {
   switch (section) {
-    case "overview":
-      return (
-        <>
-          <Metrics
-            items={[
-              {
-                label: "Largest holding",
-                value: pct(view.holdings[0].weight_percent),
-                note: view.holdings[0].name,
-              },
-              {
-                label: "Top five exposures",
-                value: pct(view.top_five),
-                note: "Share of total portfolio",
-              },
-              {
-                label: "Cash weight",
-                value: pct(view.cash.weight),
-                note: "Target · " + pct(view.cash.target, "Not set"),
-              },
-            ]}
-          />
-          <Suspense fallback={<Loading />}>
-            <PerformancePanel />
-          </Suspense>
-          <Holdings view={view} compact directory={directory} />
-          <Exposure view={view} />
-        </>
-      );
-    case "holdings":
-      return <Holdings view={view} directory={directory} />;
-    case "allocation":
-      return <Allocation view={view} />;
-    case "strategy":
-      return <Strategy view={view} />;
+    case "overview": {
+      const performance = await visitorPerformance();
+      return {
+        section,
+        summary,
+        performance: typeof performance === "object" ? performance : null,
+      };
+    }
     case "calendar": {
       const today = new Date().toISOString().slice(0, 7);
       const q = query.month;
-      const month =
+      const calendar = await visitorCalendar(
         typeof q === "string" &&
-        q >= shiftMonth(today, -12) &&
-        q <= shiftMonth(today, 12)
+          q >= shiftMonth(today, -12) &&
+          q <= shiftMonth(today, 12)
           ? q
-          : today;
-      const calendar = await visitorCalendar(month);
-      return typeof calendar === "object" ? (
-        <Calendar today={today} view={calendar} />
-      ) : (
-        <Notice />
+          : today,
       );
+      return typeof calendar === "object"
+        ? { section, summary, today, calendar }
+        : null;
     }
     case "risk": {
       const risk = await visitorRisk(
         query.window === "3Y" || query.window === "6M" ? query.window : "1Y",
       );
-      return typeof risk === "object" ? (
-        <Risk summary={view} view={risk} />
-      ) : (
-        <Notice />
-      );
+      return typeof risk === "object" ? { section, summary, risk } : null;
     }
     case "decision-context": {
       const review = await visitorReview();
-      return typeof review === "object" ? (
-        <Reviews view={review} />
-      ) : (
-        <Notice />
-      );
+      return typeof review === "object" ? { section, summary, review } : null;
     }
     case "transactions": {
       const transactions = await visitorTransactions();
-      return typeof transactions === "object" ? (
-        <Transactions view={transactions} />
-      ) : (
-        <Notice />
-      );
+      return typeof transactions === "object"
+        ? { section, summary, transactions }
+        : null;
     }
+    default:
+      return { section, summary };
   }
+}
+async function Section({
+  section,
+  summary,
+  query,
+}: {
+  section: PortfolioSection;
+  summary: VisitorSummary;
+  query: Query;
+}) {
+  const data = await readTab(section, summary, query);
+  return data ? <PortfolioScreen shared={data} /> : <Notice />;
 }
 
 export default async function VisitorPage({
@@ -214,10 +166,15 @@ export default async function VisitorPage({
 }: {
   searchParams: Promise<Query>;
 }) {
-  const [summary, params, research] = await Promise.all([
+  const params = await searchParams;
+  const needsComparison =
+    params.section === "universe" ||
+    params.tab === "allocation" ||
+    params.tab === "holdings";
+  const [summary, research, comparison] = await Promise.all([
     visitorSummary(),
-    searchParams,
     visitorDirectory(),
+    needsComparison ? visitorComparison() : undefined,
   ]);
   const query = {
     tab: params.tab,
@@ -234,7 +191,7 @@ export default async function VisitorPage({
   const section = sections.find((s) => s.key === query.tab)?.key ?? "overview";
   const directory =
     expanded && typeof research === "object" ? research : undefined;
-  const area: Area =
+  const area: Publication["area"] =
     params.section === "universe" ||
     params.section === "research" ||
     params.section === "modeling" ||
@@ -262,119 +219,95 @@ export default async function VisitorPage({
     modeling: "Modeling",
     universe: "Universe",
   };
-  const description =
-    area === "company" && valid
-      ? [
-          listing?.ticker,
-          listing?.venue,
-          listing?.currency,
-          holding && pct(holding.weight_percent) + " of portfolio",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : area === "portfolio" && typeof view === "object" && view.market_date
-        ? "Latest market data · " + calendarDate(view.market_date)
+  const matches =
+    expanded &&
+    issuer &&
+    directory?.issuers.filter((i) => i.name === issuer.name).length === 1
+      ? summary.allocations.filter((a) => a.name === issuer.name)
+      : [];
+  const allocation =
+    matches.length === 1
+      ? matches[0]
+      : holding
+        ? {
+            name: holding.name,
+            weight: holding.weight_percent,
+            gap: null,
+            target: null,
+          }
         : undefined;
+  const description =
+    area === "portfolio" && typeof view === "object" && view.market_date
+      ? "Latest market data · " + calendarDate(view.market_date)
+      : undefined;
+  const target = valid
+    ? { issuer, listing }
+    : directory && expanded
+      ? preferredIssuer(directory, summary)
+      : undefined;
   return (
-    <div
-      className={
-        directory
-          ? "min-h-dvh md:grid md:grid-cols-[var(--app-sidebar-width)_minmax(0,1fr)]"
-          : undefined
-      }
+    <WorkspaceShell
+      publication={{
+        area,
+        directory,
+        comparison:
+          directory && typeof comparison === "object" ? comparison : undefined,
+        ...target,
+      }}
     >
-      <a href="#main-content" className="skip-link">
-        Skip to content
-      </a>
-      {directory && expanded && (
-        <VisitorNavigation
-          directory={directory}
-          portfolio={summary}
-          area={area}
-          issuer={issuer}
-          listing={listing}
-        />
-      )}
-      <div className="mx-auto w-full min-w-0 max-w-[var(--app-content-width)] px-[var(--app-page-gutter)] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-14">
-        <header className="flex flex-wrap items-center gap-2 border-b py-3">
-          <a
-            href="/portfolio"
-            aria-label="Portfolio home"
-            className={
-              "flex items-center gap-2 text-lg font-bold tracking-tight" +
-              (directory ? " md:hidden" : "")
-            }
-          >
-            <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <ChartNoAxesCombined className="size-5" aria-hidden="true" />
-            </span>
-            <span className="hidden min-[380px]:inline">
-              Portfolio<span className="text-primary">.</span>
-            </span>
-          </a>
-          <div className="ml-auto flex items-center gap-2">
-            <ThemeSelector />
-            <Button asChild size="sm" variant="outline">
-              <Link href="/portfolio/overview" prefetch={false}>
-                Open workspace <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-        </header>
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="min-w-0 space-y-5 pt-5 sm:pt-7"
-        >
-          <PageHeader
-            title={titles[area]}
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                <Eye className="size-4" aria-hidden /> Visitor view · Read only
-              </span>
-            }
-            description={description}
-            className="mb-0"
-          />
-          {area !== "portfolio" ? (
-            !directory ? (
-              <Notice />
-            ) : area === "company" ? (
-              valid ? (
-                <Suspense
-                  key={issuer.key + listing?.key}
-                  fallback={<Loading />}
-                >
-                  <CompanyPanel issuer={issuer} listing={listing} />
-                </Suspense>
-              ) : (
-                <Notice />
-              )
-            ) : (
-              <Directory key={area} area={area} directory={directory} />
-            )
-          ) : expanded ? (
-            <>
-              <PortfolioTabs section={section} visitor />
-              <Suspense
-                key={[section, query.window, query.month].join("-")}
-                fallback={<Loading />}
-              >
-                <Section
-                  directory={directory}
-                  view={summary}
-                  section={section}
-                  query={query}
+      <div className="min-w-0 space-y-5">
+        {(area === "portfolio" ||
+          !directory ||
+          (area === "company" && !valid)) &&
+          (area !== "portfolio" || !expanded) && (
+            <PageHeader
+              title={titles[area]}
+              badge={<ReadOnlyBadge />}
+              description={description}
+              className="mb-0"
+            />
+          )}
+        {area !== "portfolio" ? (
+          !directory ? (
+            <Notice />
+          ) : area === "company" ? (
+            valid ? (
+              <Suspense key={issuer.key + listing?.key} fallback={<Loading />}>
+                <CompanyPanel
+                  issuer={issuer}
+                  listing={listing}
+                  allocation={expanded ? allocation : undefined}
                 />
               </Suspense>
-            </>
-          ) : typeof view === "object" && view.holdings.length ? (
-            <Holdings view={view} />
+            ) : (
+              <Notice />
+            )
+          ) : area === "universe" ? (
+            <UniverseWorkspace
+              directory={directory}
+              calendar={params.view === "calendar"}
+            />
           ) : (
-            <Notice shared={view === "unavailable"} />
-          )}
-        </main>
+            <ResearchWorkspace
+              key={area}
+              initialView="publications"
+              publications={directory}
+              shared={area}
+            />
+          )
+        ) : expanded ? (
+          <Suspense
+            key={[section, query.window, query.month].join("-")}
+            fallback={<Loading />}
+          >
+            <Section section={section} summary={summary} query={query} />
+          </Suspense>
+        ) : typeof view === "object" && view.holdings.length ? (
+          <PortfolioHoldingsSection rows={holdingRows(view)} />
+        ) : (
+          <Notice shared={view === "unavailable"} />
+        )}
       </div>
-    </div>
+    </WorkspaceShell>
   );
 }

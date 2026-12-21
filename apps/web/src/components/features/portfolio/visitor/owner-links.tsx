@@ -5,6 +5,14 @@ import { Eye } from "lucide-react";
 import type { CompanyView } from "../../company/company-view-tabs";
 import { visitorHome, visitorCompanyPath, publicationKey } from "./links";
 
+export function ReadOnlyBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+      <Eye className="size-4" aria-hidden /> Visitor view · Read only
+    </span>
+  );
+}
+
 export function VisitorLink({
   href,
   newTab = false,

@@ -1,5 +1,7 @@
 "use client";
 
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
+import { allocationRows } from "./visitor/data";
 import { useMemo } from "react";
 import { PageSection } from "@/components/app/page-section";
 import { useResearch } from "@/hooks/use-research";
@@ -25,29 +27,33 @@ const defaultColumns = [
 
 export function PortfolioHoldingsSection({
   overview,
+  summary,
   rows,
   onConfirmed,
   active = true,
-}: {
-  overview: Overview;
+}: (
+  | { overview: Overview; onConfirmed: () => void; summary?: never }
+  | { overview?: never; summary?: VisitorSummary; onConfirmed?: never }
+) & {
   rows: PortfolioHoldingRow[];
-  onConfirmed: () => void;
   active?: boolean;
 }) {
+  const id = overview?.portfolio.id ?? "publication";
   const controls = usePortfolioTable(
-    `portfolio:holdings-columns:${overview.portfolio.id}`,
+    `portfolio:holdings-columns:${id}`,
     defaultColumns,
-    "value",
+    overview ? "value" : "weight",
   );
   const { selected, filters } = controls;
   const [chosenModels, setChosenModels] = usePortfolioSession<
     Record<string, string>
-  >(`portfolio:holding-models:${overview.portfolio.id}`, {});
+  >(`portfolio:holding-models:${id}`, {});
   const columns = useMemo(
-    () => holdingsColumns(overview.valuation_currency),
-    [overview.valuation_currency],
+    () => holdingsColumns(overview?.valuation_currency ?? ""),
+    [overview?.valuation_currency],
   );
   const needsModels =
+    !!overview &&
     active &&
     rows.some(({ companyId }) => companyId !== null) &&
     columns.some(
@@ -55,13 +61,16 @@ export function PortfolioHoldingsSection({
         group === "model" && (selected.includes(id) || filters[id]),
     );
   const modelState = useResearch(
-    `portfolios/${encodeURIComponent(overview.portfolio.id)}/decisions`,
+    `portfolios/${encodeURIComponent(id)}/decisions`,
     isHoldingDecisions,
     0,
     needsModels,
   );
   const entries = useMemo<HoldingEntry[]>(() => {
-    const gaps = new Map(overviewGapRows(overview).map((gap) => [gap.id, gap]));
+    const gaps = new Map(
+      overview ? overviewGapRows(overview).map((gap) => [gap.id, gap]) : [],
+    );
+    const targets = summary ? allocationRows(summary) : [];
     const decisions = new Map(
       modelState.data?.map(({ company_id, models }) => [company_id, models]),
     );
@@ -73,6 +82,7 @@ export function PortfolioHoldingsSection({
             ? model.listing_id === row.listingId
             : model.listing === `${row.venue}:${row.ticker}`,
       );
+      const matches = targets.filter((t) => t.name === row.companyName);
       return {
         row,
         models,
@@ -80,10 +90,16 @@ export function PortfolioHoldingsSection({
           models.length === 1
             ? models[0]
             : models.find(({ id }) => id === chosenModels[row.listingId]),
-        gap: companyId ? gaps.get(companyId) : undefined,
+        gap: overview
+          ? companyId
+            ? gaps.get(companyId)
+            : undefined
+          : matches.length === 1
+            ? matches[0]
+            : undefined,
       };
     });
-  }, [overview, modelState.data, rows, chosenModels]);
+  }, [overview, summary, modelState.data, rows, chosenModels]);
 
   const expectedMetrics = entries.some(({ models }) =>
     models.some((model) => !model.metrics || !model.model_type),
@@ -94,7 +110,7 @@ export function PortfolioHoldingsSection({
       id="portfolio-holdings"
       title="Holdings"
       description={
-        overview.snapshot
+        !overview || overview.snapshot
           ? countNote(rows.length, "listing position")
           : "Holdings are unavailable."
       }
@@ -124,7 +140,7 @@ export function PortfolioHoldingsSection({
         paginationLabel="holdings"
         noMatches="No matching holdings."
         empty={
-          overview.snapshot
+          !overview || overview.snapshot
             ? "No positions recorded in this snapshot."
             : "A holdings snapshot has not been recorded."
         }
@@ -169,14 +185,16 @@ export function PortfolioHoldingsSection({
           />
         )}
       />
-      <div id="holdings-confirmation" className="scroll-mt-6">
-        <HoldingsConfirmation
-          key={overview.snapshot?.id ?? "no-snapshot"}
-          id="holdings-confirmation-details"
-          overview={overview}
-          onSaved={onConfirmed}
-        />
-      </div>
+      {overview && (
+        <div id="holdings-confirmation" className="scroll-mt-6">
+          <HoldingsConfirmation
+            key={overview.snapshot?.id ?? "no-snapshot"}
+            id="holdings-confirmation-details"
+            overview={overview}
+            onSaved={onConfirmed}
+          />
+        </div>
+      )}
     </PageSection>
   );
 }

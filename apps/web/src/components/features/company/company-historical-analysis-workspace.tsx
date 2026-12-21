@@ -1547,9 +1547,7 @@ export function CompanyHistoricalAnalysisWorkspace({
   onListingChange: (id: string) => void;
 }) {
   const [range, setRange] = useState<HistoricalRange>("1Y");
-  const [section, setSection] = useState<
-    "prices" | "valuation" | "forecasts" | "decisions" | "timeline"
-  >("prices");
+  const [section, setSection] = useState<HistorySection>("prices");
   useEffect(() => {
     function followAnchor() {
       const hash = window.location.hash.slice(1);
@@ -1741,69 +1739,12 @@ export function CompanyHistoricalAnalysisWorkspace({
         }
       : null;
   return (
-    <section
-      id="historical-analysis"
-      aria-labelledby="historical-analysis-title"
-      className="space-y-8"
+    <HistoryPanel
+      range={range}
+      setRange={setRange}
+      section={section}
+      setSection={setSection}
     >
-      <div>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <History aria-hidden="true" className="size-5 text-primary" />
-              <h2
-                id="historical-analysis-title"
-                className="text-xl font-semibold tracking-tight"
-              >
-                Prices & history
-              </h2>
-            </div>
-          </div>
-          {["prices", "valuation", "timeline"].includes(section) && (
-            <div
-              className="flex flex-wrap gap-1"
-              role="group"
-              aria-label="Historical date range"
-            >
-              {RANGE_OPTIONS.map((option) => (
-                <Button
-                  key={option.value}
-                  size="sm"
-                  variant={range === option.value ? "secondary" : "ghost"}
-                  aria-pressed={range === option.value}
-                  onClick={() => setRange(option.value)}
-                >
-                  {option.label}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <nav
-        aria-label="Historical analysis"
-        className="flex gap-1 overflow-x-auto border-b"
-      >
-        {(
-          [
-            ["prices", "Prices"],
-            ["valuation", "Valuation"],
-            ["forecasts", "Forecasts"],
-            ["decisions", "Decisions"],
-            ["timeline", "Timeline"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`min-h-10 shrink-0 border-b-2 px-3 text-sm font-medium ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-            aria-pressed={section === id}
-            onClick={() => setSection(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
       {section === "prices" && (
         <section aria-label="Market history" id="market-history">
           <MarketHistory
@@ -2043,6 +1984,91 @@ export function CompanyHistoricalAnalysisWorkspace({
       >
         {selectedEvent?.body}
       </DetailDrawer>
+    </HistoryPanel>
+  );
+}
+
+type HistorySection =
+  "prices" | "valuation" | "forecasts" | "decisions" | "timeline";
+export function HistoryPanel({
+  range,
+  setRange,
+  section = "prices",
+  setSection,
+  children,
+}: {
+  range: HistoricalRange;
+  setRange: (range: HistoricalRange) => void;
+  section?: HistorySection;
+  setSection?: (section: HistorySection) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id="historical-analysis"
+      aria-labelledby="historical-analysis-title"
+      className="space-y-8"
+    >
+      <div>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <History aria-hidden="true" className="size-5 text-primary" />
+              <h2
+                id="historical-analysis-title"
+                className="text-xl font-semibold tracking-tight"
+              >
+                Prices & history
+              </h2>
+            </div>
+          </div>
+          {["prices", "valuation", "timeline"].includes(section) && (
+            <div
+              className="flex flex-wrap gap-1"
+              role="group"
+              aria-label="Historical date range"
+            >
+              {RANGE_OPTIONS.map((option) => (
+                <Button
+                  key={option.value}
+                  size="sm"
+                  variant={range === option.value ? "secondary" : "ghost"}
+                  aria-pressed={range === option.value}
+                  onClick={() => setRange(option.value)}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <nav
+        aria-label="Historical analysis"
+        className="flex gap-1 overflow-x-auto border-b"
+      >
+        {(
+          [
+            ["prices", "Prices"],
+            ["valuation", "Valuation"],
+            ["forecasts", "Forecasts"],
+            ["decisions", "Decisions"],
+            ["timeline", "Timeline"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`min-h-10 shrink-0 disabled:opacity-50 border-b-2 px-3 text-sm font-medium ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            aria-pressed={section === id}
+            disabled={!setSection && id !== "prices"}
+            onClick={() => setSection?.(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {children}
     </section>
   );
 }

@@ -112,25 +112,40 @@ function indicatorValue(
         (key === "annualized_irr" ? " p.a." : "");
 }
 
+import { MaskedValue } from "@/components/app/masked-value";
+import type { PlotHistory, RelativePeriod } from "./performance-plot";
+import { fraction } from "./visitor/data";
+
 function GainChart({
-  history,
+  history: account,
+  shared,
   overview,
   published,
   setPublished,
 }: {
   published: boolean;
   setPublished: (value: boolean) => void;
-  history: GainHistory;
-  overview: Overview;
+  history?: GainHistory;
+  shared?: RelativePeriod[];
+  overview?: Overview;
 }) {
   const chartId = useId();
+  const history = useMemo<PlotHistory>(
+    () => account ?? { points: [] },
+    [account],
+  );
   const exportHistory = history.account_source === "PARQET_EXPORT";
-  const session = `portfolio:performance:${overview.portfolio.id}:${history.account_source ?? "legacy"}`;
-  const [metric, setMetric] = usePortfolioSession<Metric>(
+  const session = `portfolio:performance:${overview?.portfolio.id ?? "publication"}:${history.account_source ?? "legacy"}`;
+  const [choice, setMetric] = usePortfolioSession<Metric>(
     session + ":metric",
     () =>
-      exportHistory || !history.points.length ? "portfolio_value" : "gain",
+      shared
+        ? "cumulative_return"
+        : exportHistory || !history.points.length
+          ? "portfolio_value"
+          : "gain",
   );
+  const metric = shared && choice !== "drawdown" ? "cumulative_return" : choice;
   const [dividends, setDividends] = usePortfolioSession(
     session + ":dividends",
     false,
@@ -139,10 +154,15 @@ function GainChart({
     session + ":other-views",
     false,
   );
-  const [period, setPeriod] = usePortfolioSession<Period>(
+  const [requested, setPeriod] = usePortfolioSession<Period>(
     session + ":period",
     "All",
   );
+  const relative =
+    shared?.find((p) => p.period === requested) ??
+    shared?.find((p) => p.period === "All") ??
+    shared?.[0];
+  const period = relative?.period ?? requested;
   const [selected, setSelected] = useState<number | null>(null);
   const [showShadow, setShowShadow] = usePortfolioSession(
     session + ":shadow",
@@ -154,8 +174,23 @@ function GainChart({
   );
   const canCompareShadow = shadow !== null && exportHistory;
   const periodKpis = useMemo(
-    () => readPeriodKpis(history.period_kpis, period),
-    [history.period_kpis, period],
+    () =>
+      relative
+        ? {
+            period: relative.period,
+            start: relative.start,
+            end: relative.end,
+            actual: {
+              ttwror: fraction(relative.total_return),
+              annualized_irr: fraction(relative.annualized_irr),
+              max_drawdown: fraction(relative.drawdown),
+              net_dividends: null,
+            },
+            shadow: null,
+            actual_curve: undefined,
+          }
+        : readPeriodKpis(history.period_kpis, period),
+    [history.period_kpis, period, relative],
   );
   // A filtered API curve opens at the close preceding its first day.
   const intervalStart =
@@ -207,10 +242,11 @@ function GainChart({
         history,
         dividends ? primaryMetric("gain", history) : metric,
         period,
-        overview.valuation_as_of,
+        overview?.valuation_as_of,
         !otherViews && !dividends,
         showShadow ? shadow : null,
         periodKpis,
+        relative,
       ),
     [
       history,
@@ -218,10 +254,11 @@ function GainChart({
       dividends,
       otherViews,
       period,
-      overview.valuation_as_of,
+      overview?.valuation_as_of,
       showShadow,
       shadow,
       periodKpis,
+      relative,
     ],
   );
   const index = Math.max(
@@ -234,6 +271,7 @@ function GainChart({
   const inspectedAmount = point?.value ?? point?.comparisonValue;
   const pointY = inspectedAmount == null ? 0 : y(inspectedAmount) / 2;
   const currentValueAvailable =
+    overview &&
     !exportHistory &&
     metric === "portfolio_value" &&
     overview.valuation_status === "VALUED" &&
@@ -242,7 +280,8 @@ function GainChart({
     overview.valuation_as_of;
   const tab = tabFor(metric);
   const valueMetric = tab === "portfolio_value";
-  const exportAccount = exportHistory && metric === primaryMetric(tab, history);
+  const exportAccount =
+    !!shared || (exportHistory && metric === primaryMetric(tab, history));
   const comparisonLabel = compareShadow
     ? "SPYY shadow portfolio"
     : compareCapital
@@ -300,7 +339,7 @@ function GainChart({
   const hasRepricedValues = history.account_points?.some(
     (p) => p.confirmed_holdings_value != null,
   );
-  const ledgerHref = `/portfolio/ledger?portfolio=${overview.portfolio.id}`;
+  const ledgerHref = `/portfolio/ledger?portfolio=${overview?.portfolio.id ?? "publication"}`;
   const comparing = showShadow && canCompareShadow;
   const summaryCards: PerformanceIndicator[] = indicators.map(
     ({ key, label, description }) => ({
@@ -312,9 +351,14 @@ function GainChart({
           ? "Needs 1 year"
           : indicatorValue(periodKpis?.actual, key),
       comparison:
-        comparing && (key !== "annualized_irr" || showAnnualized)
-          ? indicatorValue(periodKpis?.shadow, key)
-          : undefined,
+        relative && key === "ttwror" && relative.benchmark !== null
+          ? metricText(
+              Number(fraction(relative.benchmark)),
+              "cumulative_return",
+            )
+          : comparing && (key !== "annualized_irr" || showAnnualized)
+            ? indicatorValue(periodKpis?.shadow, key)
+            : undefined,
       context:
         key === "ttwror"
           ? interval
@@ -355,13 +399,15 @@ function GainChart({
     label: matchingCard?.label ?? chartLabel,
     description: matchingCard?.description,
     value: headlineValue ?? "Unavailable",
-    comparison: comparing
-      ? usePeriodSummary
-        ? matchingCard?.comparison
-        : latestComparison?.comparisonValue != null
-          ? metricText(latestComparison.comparisonValue, metric)
-          : "Unavailable"
-      : undefined,
+    comparison: relative
+      ? matchingCard?.comparison
+      : comparing
+        ? usePeriodSummary
+          ? matchingCard?.comparison
+          : latestComparison?.comparisonValue != null
+            ? metricText(latestComparison.comparisonValue, metric)
+            : "Unavailable"
+        : undefined,
     context:
       selectedIndicator === "ttwror" && interval
         ? interval
@@ -461,13 +507,18 @@ function GainChart({
           key={option}
           type="button"
           aria-pressed={!dividends && tab === option}
+          disabled={
+            !!shared && (option === "gain" || option === "portfolio_value")
+          }
           className="min-h-10 rounded-md px-0.5 text-[0.6875rem] font-medium text-muted-foreground min-[480px]:px-2 min-[480px]:text-sm aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
           onClick={() => {
             setDividends(false);
             chooseMetric(
-              otherViews
-                ? firstMetric(option, history)
-                : primaryMetric(option, history),
+              shared
+                ? option
+                : otherViews
+                  ? firstMetric(option, history)
+                  : primaryMetric(option, history),
             );
           }}
         >
@@ -477,6 +528,7 @@ function GainChart({
       <button
         type="button"
         aria-pressed={dividends}
+        disabled={!!shared}
         className="min-h-10 rounded-md px-0.5 text-[0.6875rem] font-medium text-muted-foreground min-[480px]:text-sm aria-pressed:bg-card aria-pressed:text-foreground"
         onClick={() => {
           setDividends(true);
@@ -493,7 +545,13 @@ function GainChart({
         key={dividends ? "dividends" : metric}
         cards={[
           chartCard,
-          ...summaryCards.filter(({ key }) => key !== selectedIndicator),
+          ...summaryCards
+            .filter(({ key }) => key !== selectedIndicator)
+            .map((card) =>
+              shared && card.key === "net_dividends"
+                ? { ...card, value: <MaskedValue /> }
+                : card,
+            ),
         ]}
       />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -508,6 +566,7 @@ function GainChart({
               key={option}
               aria-label={option}
               aria-pressed={period === option}
+              disabled={!!shared && !shared.some((p) => p.period === option)}
               onClick={() => {
                 setPeriod(option);
                 setSelected(null);
@@ -544,12 +603,12 @@ function GainChart({
       {navigation}
     </>
   );
-  if (dividends)
+  if (dividends && account)
     return (
       <ChartContainer title="Portfolio performance">
         {controls}
         <DividendChart
-          history={history}
+          history={account}
           period={period}
           start={start}
           end={end}
@@ -581,7 +640,7 @@ function GainChart({
       }
     >
       {controls}
-      {!exportHistory && (
+      {!shared && !exportHistory && (
         <details
           className="mb-3 text-xs text-muted-foreground"
           open={otherViews}
@@ -634,9 +693,11 @@ function GainChart({
       )}
       {returnStart && latest && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {exportAccount
-            ? "Return since inception."
-            : `Cumulative since ${marketDate(latest.estimatedSince ?? returnStart)}.`}
+          {relative
+            ? "Cumulative since " + marketDate(relative.start) + "."
+            : exportAccount
+              ? "Return since inception."
+              : `Cumulative since ${marketDate(latest.estimatedSince ?? returnStart)}.`}
           {metric === "covered_cumulative_return" &&
             " Excludes uninvested cash."}
         </p>
@@ -1066,7 +1127,7 @@ function GainChart({
                   className="mt-1 inline-flex min-h-9 items-center font-medium text-primary underline"
                   href={
                     estimatedMetric(metric)
-                      ? `/portfolio/activity?portfolio=${overview.portfolio.id}`
+                      ? `/portfolio/activity?portfolio=${overview?.portfolio.id ?? "publication"}`
                       : ledgerHref
                   }
                 >
@@ -1088,7 +1149,7 @@ function GainChart({
           hasComparison={comparisonPaths.length > 0}
         />
       )}
-      {currentValueAvailable && (
+      {overview && currentValueAvailable && (
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
           <span className="text-muted-foreground">
             Current valuation · {marketDate(currentValueAvailable)}
@@ -1132,6 +1193,7 @@ function GainChart({
       )}
       {securityMetric(metric) &&
         metric !== "covered_market_value" &&
+        history.provisional &&
         history.provisional.length > 0 && (
           <p className="mt-3 text-xs text-warning">
             Dividend review open for {history.provisional.length}{" "}
@@ -1144,10 +1206,11 @@ function GainChart({
 
 export function PortfolioPerformanceSection({
   overview,
-}: {
-  overview: Overview;
-}) {
-  const id = overview.portfolio.id;
+  shared,
+}:
+  | { overview: Overview; shared?: never }
+  | { shared: RelativePeriod[]; overview?: never }) {
+  const id = overview?.portfolio.id ?? "publication";
   const [published, setPublished] = usePortfolioSession(
     `portfolio:performance:${id}:published`,
     false,
@@ -1155,10 +1218,25 @@ export function PortfolioPerformanceSection({
   const state = useResearch(
     `portfolios/${id}/gain-history${published ? "?securities_basis=published" : ""}`,
     isGainHistory,
+    0,
+    !!overview,
   );
   return (
     <section id="portfolio-performance">
-      {state.data === undefined ? (
+      {shared ? (
+        shared.length ? (
+          <GainChart
+            key="public"
+            shared={shared}
+            published={false}
+            setPublished={setPublished}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Historical portfolio performance is unavailable
+          </p>
+        )
+      ) : state.data === undefined ? (
         <PendingOrError error={state.error} retry={state.retry} />
       ) : state.data?.portfolio_id === id ? (
         <GainChart

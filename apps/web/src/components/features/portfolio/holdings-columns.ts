@@ -54,7 +54,7 @@ export function holdingsColumns(baseCurrency: string): HoldingColumn[] {
     },
     {
       id: "value",
-      label: `Value · ${baseCurrency}`,
+      label: baseCurrency ? `Value · ${baseCurrency}` : "Value",
       kind: "number",
       unit: baseCurrency,
       read: ({ row }) => row.baseMarketValue,

@@ -105,25 +105,75 @@ function ScenarioComparison({
       );
   const growthLink = inputHref?.(selected);
   return (
+    <ScenarioPanel
+      cases={scenarioNames.map((scenario) => ({
+        scenario,
+        ...scenarioOutput(output, scenario),
+      }))}
+      currency={output.modelCurrency}
+      close={descriptor.acceptedReference?.value ?? null}
+      closeDate={descriptor.acceptedReference?.marketAt ?? null}
+      selected={selected}
+      onSelect={setSelected}
+    >
+      {" "}
+      {drivers.length ? (
+        <dl className="mt-2 divide-y text-sm">
+          {drivers.map((driver) => (
+            <div
+              key={driver.label}
+              className="flex items-baseline justify-between gap-3 py-1.5"
+            >
+              <dt className="min-w-0 text-muted-foreground">
+                {driver.label.startsWith(scenarioPrefix)
+                  ? driver.label.slice(scenarioPrefix.length)
+                  : driver.label}
+              </dt>
+              <dd className="shrink-0 font-semibold tabular-nums">
+                {driver.value === null
+                  ? "Unavailable"
+                  : driver.kind === "ratio"
+                    ? formatRatioValue(driver.value)
+                    : quantity(driver.value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {descriptor.sourceInputs?.profile === "P-MORN"
+            ? "The source review published fixed valuation marks."
+            : "Scenario inputs are unavailable."}
+        </p>
+      )}
+      {growthLink && (
+        <Link
+          href={growthLink}
+          className="mt-2 inline-flex min-h-8 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Test Year 1 revenue growth →
+        </Link>
+      )}
+    </ScenarioPanel>
+  );
+}
+
+export function ScenarioPanel({
+  children,
+  ...plot
+}: React.ComponentProps<typeof ScenarioValuePlot> & {
+  children: React.ReactNode;
+}) {
+  const { selected } = plot;
+  return (
     <div className="grid min-w-0 items-start gap-4 border-t pt-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <section className="min-w-0" aria-label="Scenario range">
         <h4 className="text-sm font-semibold">Scenario range</h4>
         <p className="mb-2 mt-1 text-xs text-muted-foreground">
-          Fair value per share ·{" "}
-          {output.modelCurrency ?? "currency unavailable"} · Scenario
-          probabilities
+          Fair value per share · {plot.currency ?? "currency unavailable"} ·
+          Scenario probabilities
         </p>
-        <ScenarioValuePlot
-          cases={scenarioNames.map((scenario) => ({
-            scenario,
-            ...scenarioOutput(output, scenario),
-          }))}
-          currency={output.modelCurrency}
-          close={descriptor.acceptedReference?.value ?? null}
-          closeDate={descriptor.acceptedReference?.marketAt ?? null}
-          selected={selected}
-          onSelect={setSelected}
-        />
+        <ScenarioValuePlot {...plot} />
       </section>
       <section
         className="min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0"
@@ -132,43 +182,7 @@ function ScenarioComparison({
         <h4 className="text-sm font-semibold">
           {selected[0] + selected.slice(1).toLowerCase()} assumptions
         </h4>
-        {drivers.length ? (
-          <dl className="mt-2 divide-y text-sm">
-            {drivers.map((driver) => (
-              <div
-                key={driver.label}
-                className="flex items-baseline justify-between gap-3 py-1.5"
-              >
-                <dt className="min-w-0 text-muted-foreground">
-                  {driver.label.startsWith(scenarioPrefix)
-                    ? driver.label.slice(scenarioPrefix.length)
-                    : driver.label}
-                </dt>
-                <dd className="shrink-0 font-semibold tabular-nums">
-                  {driver.value === null
-                    ? "Unavailable"
-                    : driver.kind === "ratio"
-                      ? formatRatioValue(driver.value)
-                      : quantity(driver.value)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {descriptor.sourceInputs?.profile === "P-MORN"
-              ? "The source review published fixed valuation marks."
-              : "Scenario inputs are unavailable."}
-          </p>
-        )}
-        {growthLink && (
-          <Link
-            href={growthLink}
-            className="mt-2 inline-flex min-h-8 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Test Year 1 revenue growth →
-          </Link>
-        )}
+        {children}{" "}
       </section>
     </div>
   );
@@ -203,17 +217,108 @@ export function ValuationSummary({
         : "Recorded expected return";
   const quoteDate = quote?.priceEffectiveAt;
   return (
+    <ValuationCard
+      currency={currency}
+      rateLabel={rateLabel}
+      title={descriptor.native ? "Accepted valuation" : "Imported valuation"}
+      version={
+        descriptor.revisionNumber != null
+          ? `Revision ${descriptor.revisionNumber}`
+          : "Source snapshot"
+      }
+      fairValue={accepted?.weightedFv ?? null}
+      effective={
+        descriptor.effectiveAt
+          ? dateTime(descriptor.effectiveAt)
+          : "Effective date unavailable"
+      }
+      priceLabel={
+        current ? "Current exact-listing price" : "Accepted reference price"
+      }
+      price={quote?.currentPrice ?? null}
+      priceCurrency={quote?.modelCurrency ?? currency}
+      priceDate={quoteDate ? dateTime(quoteDate) : "Price date unavailable"}
+      status={quote?.priceStatus}
+      comparisonLabel={
+        current ? "Upside at this quote" : "Upside at acceptance"
+      }
+      comparison={formatRatioValue(quote?.weightedUpside ?? null)}
+      rate={fixedReview ? fixedReturn : (quote?.expectedIrr ?? null)}
+      rateNote={
+        fixedReview
+          ? descriptor.sourceInputs?.profile === "P-MORN"
+            ? "September 2, 2026 review · fixed until reviewed again"
+            : "Dated source review"
+          : current
+            ? "At this quote"
+            : "At acceptance"
+      }
+    >
+      {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
+        <p className="text-xs text-muted-foreground">
+          {quote?.priceReason ?? quote?.irrReason}
+        </p>
+      )}
+      <ScenarioComparison
+        key={descriptor.key + (descriptor.revisionId ?? "")}
+        descriptor={descriptor}
+        inputHref={inputHref}
+      />
+      {onOpenNarrative && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onOpenNarrative}
+        >
+          Read model reasoning
+        </Button>
+      )}
+    </ValuationCard>
+  );
+}
+
+export function ValuationCard({
+  currency,
+  rateLabel,
+  children,
+  title,
+  version,
+  fairValue,
+  effective,
+  priceLabel,
+  price,
+  priceCurrency,
+  priceDate,
+  status,
+  comparisonLabel,
+  comparison,
+  rate,
+  rateNote,
+}: {
+  currency: string | null;
+  rateLabel: string;
+  children: React.ReactNode;
+  title: string;
+  version: string;
+  fairValue: string | null;
+  effective: string;
+  priceLabel: string;
+  price: string | null;
+  priceCurrency: string | null;
+  priceDate: string;
+  status?: string | null;
+  comparisonLabel: string;
+  comparison: string;
+  rate: string | null;
+  rateNote: string;
+}) {
+  return (
     <Card className="min-w-0 overflow-hidden border-primary/20 shadow-none">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap justify-between gap-2">
-          <CardTitle className="text-base">
-            {descriptor.native ? "Accepted valuation" : "Imported valuation"}
-          </CardTitle>
-          <span className="text-xs text-muted-foreground">
-            {descriptor.revisionNumber != null
-              ? `Revision ${descriptor.revisionNumber}`
-              : "Source snapshot"}
-          </span>
+          <CardTitle className="text-base">{title}</CardTitle>
+          <span className="text-xs text-muted-foreground">{version}</span>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -223,79 +328,35 @@ export function ValuationSummary({
               Weighted fair value / share
             </p>
             <strong className="mt-1 block break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-              {formatOutputValue(accepted?.weightedFv ?? null, currency)}
+              {formatOutputValue(fairValue, currency)}
             </strong>
-            <p className="text-xs text-muted-foreground">
-              {descriptor.effectiveAt
-                ? dateTime(descriptor.effectiveAt)
-                : "Effective date unavailable"}
-            </p>
+            <p className="text-xs text-muted-foreground">{effective}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">
-              {current
-                ? "Current exact-listing price"
-                : "Accepted reference price"}
-            </p>
+            <p className="text-xs text-muted-foreground">{priceLabel}</p>
             <strong className="mt-1 block break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-              {formatOutputValue(
-                quote?.currentPrice ?? null,
-                quote?.modelCurrency ?? currency,
-              )}
+              {formatOutputValue(price, priceCurrency)}
             </strong>
             <p className="text-xs text-muted-foreground">
-              {quoteDate ? dateTime(quoteDate) : "Price date unavailable"}
-              {quote?.priceStatus && quote.priceStatus !== "FRESH"
-                ? ` · ${statusLabel(quote.priceStatus)}`
-                : ""}
+              {priceDate}
+              {status && status !== "FRESH" ? ` · ${statusLabel(status)}` : ""}
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">
-              {current ? "Upside at this quote" : "Upside at acceptance"}
-            </p>
+            <p className="text-xs text-muted-foreground">{comparisonLabel}</p>
             <strong className="mt-1 block text-xl font-semibold tabular-nums sm:text-2xl">
-              {formatRatioValue(quote?.weightedUpside ?? null)}
+              {comparison}
             </strong>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{rateLabel}</p>
             <strong className="mt-1 block text-xl font-semibold tabular-nums sm:text-2xl">
-              {formatRatioValue(
-                fixedReview ? fixedReturn : (quote?.expectedIrr ?? null),
-              )}
+              {formatRatioValue(rate)}
             </strong>
-            <p className="text-xs text-muted-foreground">
-              {fixedReview
-                ? descriptor.sourceInputs?.profile === "P-MORN"
-                  ? "September 2, 2026 review · fixed until reviewed again"
-                  : "Dated source review"
-                : current
-                  ? "At this quote"
-                  : "At acceptance"}
-            </p>
+            <p className="text-xs text-muted-foreground">{rateNote}</p>
           </div>
         </div>
-        {(quote?.priceReason || (!fixedReview && quote?.irrReason)) && (
-          <p className="text-xs text-muted-foreground">
-            {quote?.priceReason ?? quote?.irrReason}
-          </p>
-        )}
-        <ScenarioComparison
-          key={descriptor.key + (descriptor.revisionId ?? "")}
-          descriptor={descriptor}
-          inputHref={inputHref}
-        />
-        {onOpenNarrative && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onOpenNarrative}
-          >
-            Read model reasoning
-          </Button>
-        )}
+        {children}
       </CardContent>
     </Card>
   );
@@ -854,86 +915,15 @@ export function CompanyValuationWorkspace({
       : undefined;
 
   return (
-    <section
-      id="valuation-workspace"
-      aria-labelledby="valuation-workspace-title"
-      className="min-w-0 space-y-4"
+    <ValuationDesk
+      active={active}
+      creating={creating}
+      descriptors={descriptors}
+      editorOpen={editorOpen}
+      requestedKey={requestedKey}
+      section={section}
+      updateDesk={updateDesk}
     >
-      <PageSection title="Valuation workspace" id="valuation-workspace-title">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="break-words text-xl font-semibold tracking-tight">
-              {active?.name ??
-                (creating
-                  ? `New ${methodLabels[creating]} model`
-                  : "Company models")}
-            </h3>
-            {active && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {methodDisplay(active.method)} ·{" "}
-                {active.ticker && active.venue
-                  ? `${active.ticker} · ${active.venue}`
-                  : "Listing unavailable"}{" "}
-                · {active.currency ?? "Currency unavailable"}
-              </p>
-            )}
-          </div>
-          {descriptors.length > 0 && (
-            <label
-              htmlFor="valuation-model"
-              className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground sm:max-w-[54%]"
-            >
-              Accepted model / listing
-              <select
-                id="valuation-model"
-                className="min-h-10 w-full min-w-0 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                value={active?.key ?? (creating ? requestedKey : "")}
-                disabled={editorOpen}
-                onChange={(event) => {
-                  const chosen = descriptors.find(
-                    (item) => item.key === event.target.value,
-                  );
-                  if (chosen) updateDesk(section, chosen.key, chosen.listingId);
-                }}
-              >
-                <option value="" disabled>
-                  Select an accepted model
-                </option>
-                {creating && (
-                  <option value={requestedKey}>
-                    New {methodLabels[creating]} model
-                  </option>
-                )}
-                {descriptors.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.name} · {methodDisplay(item.method)} ·{" "}
-                    {item.ticker ?? "Unmapped"} {item.venue ?? ""} ·{" "}
-                    {item.currency ?? "Currency unavailable"}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <nav
-          aria-label="Model workspace sections"
-          className="mt-4 flex flex-wrap gap-1 border-t pt-2"
-        >
-          {deskSections.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={section === item.id ? "page" : undefined}
-              onClick={() => {
-                if (section !== item.id) updateDesk(item.id);
-              }}
-              className={`min-h-10 rounded-md px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring ${section === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </PageSection>
       {acceptedMessage && (
         <p
           role="status"
@@ -1530,7 +1520,7 @@ export function CompanyValuationWorkspace({
           )}
         </>
       )}
-    </section>
+    </ValuationDesk>
   );
 }
 
@@ -1557,4 +1547,122 @@ export function sectionFromLink(hash: string, proposal: string) {
     return "assumptions";
   if (proposal || hash === "model-proposals-title") return "reviews";
   return "overview";
+}
+
+export type ModelSection = (typeof deskSections)[number]["id"];
+type DeskModel = Pick<
+  ModelDescriptor,
+  "key" | "method" | "name" | "listingId" | "ticker" | "venue" | "currency"
+> & { methodLabel?: string };
+export function ValuationDesk({
+  active,
+  creating,
+  descriptors,
+  editorOpen,
+  requestedKey,
+  section,
+  updateDesk,
+  available,
+  children,
+}: {
+  active?: DeskModel | null;
+  creating?: ModelMethod | null;
+  descriptors: DeskModel[];
+  editorOpen?: boolean;
+  requestedKey?: string;
+  section: ModelSection;
+  updateDesk: (
+    section: ModelSection,
+    key?: string,
+    listing?: string | null,
+  ) => void;
+  available?: readonly ModelSection[];
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id="valuation-workspace"
+      aria-labelledby="valuation-workspace-title"
+      className="min-w-0 space-y-4"
+    >
+      <PageSection title="Valuation workspace" id="valuation-workspace-title">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="break-words text-xl font-semibold tracking-tight">
+              {active?.name ??
+                (creating
+                  ? `New ${methodLabels[creating]} model`
+                  : "Company models")}
+            </h3>
+            {active && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {active.methodLabel ?? methodDisplay(active.method)} ·{" "}
+                {active.ticker && active.venue
+                  ? `${active.ticker} · ${active.venue}`
+                  : "Listing unavailable"}{" "}
+                · {active.currency ?? "Currency unavailable"}
+              </p>
+            )}
+          </div>
+          {descriptors.length > 0 && (
+            <label
+              htmlFor="valuation-model"
+              className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground sm:max-w-[54%]"
+            >
+              Accepted model / listing
+              <select
+                id="valuation-model"
+                className="min-h-10 w-full min-w-0 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                value={active?.key ?? (creating ? requestedKey : "")}
+                disabled={editorOpen}
+                onChange={(event) => {
+                  const chosen = descriptors.find(
+                    (item) => item.key === event.target.value,
+                  );
+                  if (chosen) updateDesk(section, chosen.key, chosen.listingId);
+                }}
+              >
+                <option value="" disabled>
+                  Select an accepted model
+                </option>
+                {creating && (
+                  <option value={requestedKey}>
+                    New {methodLabels[creating]} model
+                  </option>
+                )}
+                {descriptors.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.name} ·{" "}
+                    {item.methodLabel ?? methodDisplay(item.method)} ·{" "}
+                    {item.ticker ?? "Unmapped"} {item.venue ?? ""} ·{" "}
+                    {item.currency ?? "Currency unavailable"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <nav
+          aria-label="Model workspace sections"
+          className="mt-4 flex flex-wrap gap-1 border-t pt-2"
+        >
+          {deskSections.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={section === item.id ? "page" : undefined}
+              disabled={available !== undefined && !available.includes(item.id)}
+              onClick={() => {
+                if (section !== item.id) updateDesk(item.id);
+              }}
+              className={`min-h-10 rounded-md px-3 text-sm font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring ${section === item.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </PageSection>
+      {children}
+    </section>
+  );
 }

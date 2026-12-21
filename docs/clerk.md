@@ -4,7 +4,7 @@
 
 ## Current access
 
-The hub and public introductions remain open. A separate [visitor page](#visitor-view) shows the portfolio information the owner has explicitly shared. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
+The hub and public introductions remain open. The [visitor route](#visitor-view) shows the portfolio information the owner has explicitly shared. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
 
 | Visitor                         | Open a private app                              | Call its web API                               |
 | ------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
@@ -16,7 +16,7 @@ Account registration creates no portfolio rows and does not publish private cont
 
 ## Visitor view
 
-Anyone can open `/portfolio/visitor` without signing in. The page lives outside the owner layout. A signed-in owner sees the same read-only information as any guest. The workspace links to the corresponding visitor tab. Private portfolio routes, operations, research endpoints, plants and the simulation still require their existing permissions.
+Anyone can open `/portfolio/visitor` without signing in. The route lives outside the owner access guard. Both routes use the same workspace shell, navigation, portfolio screen and section components. Read-only adapters supply published values and links. Only the private route can load owner data and enable edits. A signed-in owner sees the same read-only information as any guest. The workspace links to the corresponding visitor tab. Private portfolio routes, operations, research endpoints, plants and the simulation still require their existing permissions.
 
 The default is private. Verify the owner's binding and the intended public information before each step. These settings belong only on the production API. No new Vercel credentials or data migrations are needed.
 
@@ -38,7 +38,7 @@ The tab URLs use `?tab=holdings` and the other keys in [portfolio-sections.ts](.
 
 The server retrieves fixed GET projections with the existing service credential. It sends no browser headers, user ID, query string or Clerk session. The API checks that exactly one non-demo portfolio exists and the configured IDs agree on every read. The new projections use read-only database sessions. For up to one minute the API can reuse a sanitized tab response for that portfolio after rechecking access. Browser responses use no shared cache. Preview builds can read only a dedicated test API. The page requests no indexing.
 
-The API builds new responses from allowed fields. The web server rejects extra fields at every level before rendering. Percentages are rounded to two decimal places. Missing values stay missing. The eight portfolio sections exclude prices, amounts, quantities, account and model IDs, evidence, free text, strategy documents, receipt links and agent conversations. Dates, period selectors and navigation remain visible.
+The API builds new responses from allowed fields. The web server rejects extra fields at every level before rendering. Percentages are rounded to two decimal places. Missing values stay missing. A blurred placeholder of fixed length replaces personal amounts and quantities. It has an accessible label and contains no financial data. Personal values never enter the visitor HTML, React payload, chart points or table rows. The account value, absolute gain and dividend charts are disabled. The portfolio projections exclude account and model IDs, private evidence, free text, strategy documents, receipt links and agent conversations. Dates, period selectors and navigation remain visible.
 
 After release, compare the published percentages and date coverage with the owner's view. Check every tab without signing in on desktop and mobile, including a direct link and a reload. Confirm that guest writes and access to private data remain blocked. Remove the second setting and redeploy the API to restore holdings-only access. Remove both and redeploy to stop sharing. Previously saved copies or screenshots cannot be revoked.
 
@@ -52,6 +52,8 @@ Enable the research workspace only after the two portfolio settings above are ac
 | `?section=company` with `issuer`, `listing` and `view` | Overview, Financials including operating metrics, Valuation, Business mix, Prices & history, Thesis & risks and Filings & evidence. The address uses opaque public keys. A company with no listing uses `none`. |
 | `?section=modeling`                                    | Accepted models by listing. Choose the valuation method and case in the company view. Return definitions and reference dates belong to their own model.                                                         |
 | `?section=research`                                    | Latest public filing and released paper by issuer and current model dates by listing. No review queue, drafts, agent messages or internal operations.                                                           |
+
+With all three portfolio settings enabled, `/v1/visitor/portfolio/comparison` adds market prices, three-month price returns and published scores for the shared tables in one read. Missing or unavailable comparisons leave those cells empty. The tables work with an earlier API during deployment. The public universe calendar uses the latest shared filing for each issuer. The company workspace uses the same header, listing selector, tabs and charts for both roles. Published research opens in the shared reader without the editing, agent and approval controls.
 
 The workspace's **Visitor view** link opens the equivalent public page. A company link opens a separate tab and carries only public identifiers and the current view. An ambiguous holding stays unlinked. The API checks issuer, security and listing membership independently. Neither the directory nor company details use the in-process portfolio cache. Unknown fields or unexpected links fail validation before any response reaches the browser.
 

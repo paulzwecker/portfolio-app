@@ -1,3 +1,8 @@
+"use client";
+import { usePublication } from "@/components/app/publication";
+import { useState } from "react";
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
+import { allocationRows } from "../portfolio/visitor/data";
 import { PageSection } from "@/components/app/page-section";
 import { StatusIndicator } from "@/components/app/status-indicator";
 import { Button } from "@/components/ui/button";
@@ -35,10 +40,27 @@ const dimensions = [
   ["RISK", "Structural risk"],
 ] as const;
 
+type WeightScore = {
+  definition: Pick<
+    ScoreCurrent["definition"],
+    "maximum_score" | "directionality"
+  > & { minimum_score?: string };
+  assessment: Pick<
+    NonNullable<ScoreCurrent["assessment"]>,
+    "status" | "score" | "effective_at"
+  > | null;
+};
 type AllocationEntry = {
-  row: CompanyPortfolioContext;
+  row: {
+    company: { name: string; id: string };
+    current_weight: string | null;
+    target_weight: string | null;
+    allocation_status: string;
+    positions: { ticker: string }[];
+  };
+  presence?: AllocationPresence;
   review: AllocationReviewRow | undefined;
-  scores: Map<string, ScoreCurrent>;
+  scores: Map<string, WeightScore>;
 };
 
 const allocationColumns: TableColumn<AllocationEntry>[] = [
@@ -101,7 +123,7 @@ function ScoreCell({
   score,
   value,
 }: {
-  score: ScoreCurrent | undefined;
+  score: WeightScore | undefined;
   value: string | null;
 }) {
   if (value === null || !score?.assessment)
@@ -122,15 +144,17 @@ function ScoreCell({
       <span className="text-muted-foreground">
         / {quantity(score.definition.maximum_score)}
       </span>
-      <span
-        className="mt-1.5 block h-1 rounded-full bg-muted-foreground/15"
-        aria-hidden="true"
-      >
+      {Number.isFinite(low) && (
         <span
-          className={`block h-full rounded-full ${score.definition.directionality === "HIGHER_IS_RISK" ? "bg-warning" : "bg-primary/80"}`}
-          style={{ width: `${width}%` }}
-        />
-      </span>
+          className="mt-1.5 block h-1 rounded-full bg-muted-foreground/15"
+          aria-hidden="true"
+        >
+          <span
+            className={`block h-full rounded-full ${score.definition.directionality === "HIGHER_IS_RISK" ? "bg-warning" : "bg-primary/80"}`}
+            style={{ width: `${width}%` }}
+          />
+        </span>
+      )}
     </div>
   );
 }
@@ -173,7 +197,7 @@ function AllocationCell({
   column: TableColumn<AllocationEntry>;
   entry: AllocationEntry;
   inlineSignal: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
 }) {
   const value = column.read(entry);
   if (column.group === "score")
@@ -198,14 +222,20 @@ function AllocationCell({
       gap > 0 ? "Below target" : gap < 0 ? "Above target" : "At target";
     return (
       <>
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-label={`Inspect ${entry.row.company.name} target · ${formatGap(value)} · ${direction}`}
-          className="rounded-sm font-semibold tabular-nums text-primary hover:underline focus-visible:outline-ring"
-        >
-          {formatGap(value)}
-        </button>
+        {onSelect ? (
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Inspect ${entry.row.company.name} target · ${formatGap(value)} · ${direction}`}
+            className="rounded-sm font-semibold tabular-nums text-primary hover:underline focus-visible:outline-ring"
+          >
+            {formatGap(value)}
+          </button>
+        ) : (
+          <span className="font-semibold tabular-nums text-primary">
+            {formatGap(value)}
+          </span>
+        )}
         <span className="block text-xs text-muted-foreground">{direction}</span>
         {inlineSignal && entry.review && entry.review.label !== direction && (
           <span className="block text-xs text-muted-foreground">
@@ -229,11 +259,6 @@ export function AllocationComparison({
   scores: UniverseScoreSummary[] | undefined;
   onSelect: (companyId: string) => void;
 }) {
-  const controls = usePortfolioTable(
-    `portfolio:allocation-columns:${overview.portfolio.id}`,
-    defaults,
-    "current",
-  );
   const scoreByCompany = new Map(
     scores?.map((row) => [row.company.id, row.scores]),
   );
@@ -242,6 +267,7 @@ export function AllocationComparison({
   );
   const entries = rows.map<AllocationEntry>((row) => ({
     row,
+    presence: allocationPresence(row, overview),
     review: reviews.get(row.company.id),
     scores: new Map<string, ScoreCurrent>(
       scoreByCompany
@@ -251,13 +277,98 @@ export function AllocationComparison({
   }));
 
   return (
+    <WeightsTable entries={entries} overview={overview} onSelect={onSelect} />
+  );
+}
+
+export function PublishedWeights({ summary }: { summary: VisitorSummary }) {
+  const publication = usePublication();
+  const entries = allocationRows(summary).map<AllocationEntry>((review) => {
+    const issuers = publication?.directory?.issuers.filter(
+      (i) => i.name === review.name,
+    );
+    const scores =
+      review.name !== summary.cash.name && issuers?.length === 1
+        ? publication?.comparison?.ratings.find(
+            (r) => r.issuer === issuers[0].key,
+          )?.scores
+        : undefined;
+    return {
+      row: {
+        company: { id: review.id, name: review.name },
+        positions: [],
+        current_weight: review.actual,
+        target_weight: review.target,
+        allocation_status: review.actual === null ? "UNAVAILABLE" : "VALUED",
+      },
+      scores: new Map<string, WeightScore>(
+        scores?.map((s) => [
+          s.name,
+          {
+            assessment: {
+              status: "ASSESSED",
+              score: s.score,
+              effective_at: s.effective,
+            },
+            definition: {
+              maximum_score: s.maximum,
+              directionality: s.direction,
+            },
+          },
+        ]),
+      ),
+      review,
+    };
+  });
+  return (
+    <PageSection
+      id="portfolio-allocation"
+      title="Allocation"
+      contentClassName="space-y-5"
+    >
+      <WeightsTable entries={entries} />
+    </PageSection>
+  );
+}
+
+function WeightsTable({
+  entries,
+  overview,
+  onSelect,
+}: {
+  entries: AllocationEntry[];
+  overview?: Overview;
+  onSelect?: (id: string) => void;
+}) {
+  const showScores = !!usePublication()?.comparison || !!overview;
+  const [targeted, setTargeted] = useState(false);
+  const controls = usePortfolioTable(
+    `portfolio:allocation-columns:${overview?.portfolio.id ?? "publication"}`,
+    defaults,
+    "current",
+  );
+  return (
     <>
       <PageSection
         id="decision-allocation"
         title="Weights and company scores"
-        description="A higher structural risk score indicates more risk."
+        description={
+          showScores
+            ? "A higher structural risk score indicates more risk."
+            : "Current and target weights of held positions and cash."
+        }
+        actions={
+          <button
+            aria-pressed={targeted}
+            type="button"
+            onClick={() => setTargeted(!targeted)}
+            className="min-h-10 rounded-lg border bg-card px-3 text-sm font-medium aria-pressed:border-primary aria-pressed:text-primary"
+          >
+            With targets only
+          </button>
+        }
       >
-        {overview.holdings_freshness === "STALE" && (
+        {overview?.holdings_freshness === "STALE" && (
           <p
             role="status"
             className="mb-3 rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-sm text-warning"
@@ -269,7 +380,7 @@ export function AllocationComparison({
             . Weights use the most recently confirmed positions.
           </p>
         )}
-        {overview.snapshot?.completeness === "PARTIAL" && (
+        {overview?.snapshot?.completeness === "PARTIAL" && (
           <p
             role="status"
             className="mb-3 rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-sm text-warning"
@@ -277,7 +388,7 @@ export function AllocationComparison({
             Holdings are partially confirmed. {overview.snapshot.reason}
           </p>
         )}
-        {overview.valuation_status !== "VALUED" && (
+        {overview && overview.valuation_status !== "VALUED" && (
           <p
             role="status"
             className="mb-3 rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-sm text-warning"
@@ -289,8 +400,16 @@ export function AllocationComparison({
         )}
         <PortfolioTable
           controls={controls}
-          columns={allocationColumns}
-          rows={entries}
+          columns={
+            showScores
+              ? allocationColumns
+              : allocationColumns.filter((c) => c.group !== "score")
+          }
+          rows={
+            targeted
+              ? entries.filter((e) => e.row.target_weight != null)
+              : entries
+          }
           pinned="company"
           groups={[
             ["Allocation", undefined],
@@ -307,7 +426,7 @@ export function AllocationComparison({
           empty="No company holdings or targets are available."
           renderRow={(entry, columns) => {
             const { row } = entry;
-            const presence = allocationPresence(row, overview);
+            const presence = entry.presence;
             const inlineSignal = !columns.some(({ id }) => id === "signal");
             return (
               <tr key={row.company.id} className="hover:bg-muted/20">
@@ -315,21 +434,27 @@ export function AllocationComparison({
                   scope="row"
                   className="sticky left-0 z-[1] w-36 min-w-36 border-b bg-card px-2.5 py-2 text-left @min-[42rem]/portfolio-table:w-48 @min-[42rem]/portfolio-table:px-3"
                 >
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="block h-auto max-w-full truncate p-0 text-left font-semibold"
-                    onClick={() => onSelect(row.company.id)}
-                    aria-label={`Inspect ${row.company.name} decision context`}
-                    title={row.company.name}
-                  >
-                    {row.company.name}
-                  </Button>
-                  <StatusIndicator
-                    className="mt-1 max-w-full text-[.7rem] font-normal"
-                    label={presenceLabels[presence]}
-                    status={presence === "HELD" ? "AVAILABLE" : presence}
-                  />
+                  {onSelect ? (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="block h-auto max-w-full truncate p-0 text-left font-semibold"
+                      onClick={() => onSelect(row.company.id)}
+                      aria-label={`Inspect ${row.company.name} decision context`}
+                      title={row.company.name}
+                    >
+                      {row.company.name}
+                    </Button>
+                  ) : (
+                    <span className="font-semibold">{row.company.name}</span>
+                  )}
+                  {presence && (
+                    <StatusIndicator
+                      className="mt-1 max-w-full text-[.7rem] font-normal"
+                      label={presenceLabels[presence]}
+                      status={presence === "HELD" ? "AVAILABLE" : presence}
+                    />
+                  )}
                 </th>
                 {columns.slice(1).map((column) => (
                   <td
@@ -340,7 +465,9 @@ export function AllocationComparison({
                       column={column}
                       entry={entry}
                       inlineSignal={inlineSignal}
-                      onSelect={() => onSelect(row.company.id)}
+                      onSelect={
+                        onSelect ? () => onSelect(row.company.id) : undefined
+                      }
                     />
                   </td>
                 ))}
@@ -349,7 +476,7 @@ export function AllocationComparison({
           }}
         />
       </PageSection>
-      <StandaloneAllocation overview={overview} />
+      {overview && <StandaloneAllocation overview={overview} />}
     </>
   );
 }

@@ -4,6 +4,12 @@ import {
   type ShadowBenchmark,
 } from "@/lib/domain-contracts";
 
+import type { components } from "@portfolio/contracts";
+import { fraction } from "./visitor/data";
+
+export type RelativePeriod = components["schemas"]["VisitorPeriod"];
+export type PlotHistory = Pick<GainHistory, "points"> & Partial<GainHistory>;
+
 export const periods = [
   "Week",
   "Month",
@@ -72,7 +78,7 @@ export const metricTabs = [
 ] as const;
 export type MetricTab = (typeof metricTabs)[number];
 
-export function primaryMetric(tab: MetricTab, history: GainHistory): Metric {
+export function primaryMetric(tab: MetricTab, history: PlotHistory): Metric {
   if (history.account_source === "PARQET_EXPORT")
     return tab === "gain" ? "net_gain" : tab;
   if (tab === "drawdown") return "covered_drawdown";
@@ -86,7 +92,7 @@ export function tabFor(metric: Metric): MetricTab {
   )!;
 }
 
-export function initialMetric(history: GainHistory): Metric {
+export function initialMetric(history: PlotHistory): Metric {
   if (
     history.points.some((p) => p.gain !== null) ||
     history.account_points?.some((p) => p.estimated_net_gain != null)
@@ -104,7 +110,7 @@ export function initialMetric(history: GainHistory): Metric {
   return "gain";
 }
 
-export function firstMetric(tab: MetricTab, history: GainHistory): Metric {
+export function firstMetric(tab: MetricTab, history: PlotHistory): Metric {
   const options = bases[tab]
     .map((metric) => ({
       metric,
@@ -273,45 +279,55 @@ function plotPaths(
 }
 
 export function performanceWindow(
-  history: GainHistory,
+  history: PlotHistory,
   metric: Metric,
   period: Period,
   asOf?: string | null,
   primaryValue = false,
   shadow: ShadowBenchmark | null = null,
   periodKpis = readPeriodKpis(history.period_kpis, period),
+  relative?: RelativePeriod,
 ) {
   const accountView = primaryValue && metric === "portfolio_value";
   const exportHistory = history.account_source === "PARQET_EXPORT";
-  const raw = securityMetric(metric)
-    ? history.points.map((point) => ({
-        day: point.day,
-        amount: point[metric] ?? null,
+  // Published points already contain window-relative returns. Never rebase
+  // a rounded series, reconstruct cash flows or interpolate missing dates.
+  const raw = relative
+    ? relative.points.map(([day, growth, drawdown]) => ({
+        day,
+        amount: fraction(metric === "drawdown" ? drawdown : growth),
         confirmationDay: null,
         estimatedSince: null,
       }))
-    : (history.account_points ?? []).map((point) => {
-        const useEstimate =
-          accountView &&
-          !exportHistory &&
-          point.portfolio_value == null &&
-          point.estimated_since != null &&
-          point.estimated_portfolio_value != null;
-        return {
+    : securityMetric(metric)
+      ? history.points.map((point) => ({
           day: point.day,
-          amount:
-            (useEstimate ? point.estimated_portfolio_value : point[metric]) ??
-            null,
-          estimatedSince:
-            useEstimate || estimatedMetric(metric)
-              ? point.estimated_since
-              : null,
-          confirmationDay:
-            metric === "confirmed_holdings_value"
-              ? point.holdings_confirmed_day
-              : null,
-        };
-      });
+          amount: point[metric] ?? null,
+          confirmationDay: null,
+          estimatedSince: null,
+        }))
+      : (history.account_points ?? []).map((point) => {
+          const useEstimate =
+            accountView &&
+            !exportHistory &&
+            point.portfolio_value == null &&
+            point.estimated_since != null &&
+            point.estimated_portfolio_value != null;
+          return {
+            day: point.day,
+            amount:
+              (useEstimate ? point.estimated_portfolio_value : point[metric]) ??
+              null,
+            estimatedSince:
+              useEstimate || estimatedMetric(metric)
+                ? point.estimated_since
+                : null,
+            confirmationDay:
+              metric === "confirmed_holdings_value"
+                ? point.holdings_confirmed_day
+                : null,
+          };
+        });
   const compareCapital = accountView && exportHistory;
   const compareSecurities =
     accountView &&
@@ -368,10 +384,14 @@ export function performanceWindow(
     .sort((left, right) => left.time - right.time);
   // Period KPIs and exported-account charts share the last completed account day.
   const asOfTime = asOf && !exportHistory ? Date.parse(asOf) : NaN;
-  const end = Math.max(
-    series.at(-1)?.time ?? 0,
-    Number.isFinite(asOfTime) ? Math.floor(asOfTime / dayInMs) * dayInMs : 0,
-  );
+  const end = relative
+    ? Date.parse(relative.end)
+    : Math.max(
+        series.at(-1)?.time ?? 0,
+        Number.isFinite(asOfTime)
+          ? Math.floor(asOfTime / dayInMs) * dayInMs
+          : 0,
+      );
   const endDate = new Date(end);
   const starts: Record<Period, number> = {
     Week: end - 6 * dayInMs,
@@ -384,9 +404,11 @@ export function performanceWindow(
     "5Y": yearsAgo(end, 5),
     All: series[0]?.time ?? end,
   };
-  const start = exportHistory
-    ? Math.max(starts[period], series[0]?.time ?? end)
-    : starts[period];
+  const start = relative
+    ? Date.parse(relative.start)
+    : exportHistory
+      ? Math.max(starts[period], series[0]?.time ?? end)
+      : starts[period];
   const visible = series.filter((point) => point.time >= start);
   const curveColumn = metric === "drawdown" ? 1 : 0;
   const periodData =
@@ -405,7 +427,7 @@ export function performanceWindow(
     start > (series[0]?.time ?? end);
   const linkedReturn =
     tabFor(metric) === "cumulative_return" && metric !== "return_on_purchases";
-  const rangeReturn = linkedReturn && period !== "All";
+  const rangeReturn = !relative && linkedReturn && period !== "All";
   const prior =
     rangeReturn || replayWindow
       ? series.find((point) => point.time === start - dayInMs)

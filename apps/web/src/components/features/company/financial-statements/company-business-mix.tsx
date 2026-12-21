@@ -104,56 +104,51 @@ export function CompanyBusinessMix({
   };
 
   return (
-    <section
-      id="business-mix"
-      aria-labelledby="business-mix-title"
-      className="space-y-4"
-    >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2
-          id="business-mix-title"
-          className="text-xl font-semibold tracking-tight"
-        >
-          Business mix
-        </h2>
-        {current && (
-          <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
-            <label className="grid min-w-0 max-w-full gap-1 text-xs font-medium text-muted-foreground">
-              Breakdown
-              <select
-                value={current.definition.id}
-                className="min-h-11 max-w-full rounded-lg border bg-card px-3 text-sm text-foreground"
-                onChange={(event) => {
-                  setDimension(event.target.value);
-                  setRequestedCadence(undefined);
-                }}
-              >
-                {views.map(({ definition }) => (
-                  <option key={definition.id} value={definition.id}>
-                    {definition.menuLabel ?? definition.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {cadences.length > 1 && (
-              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                Periods
+    <BusinessMixPanel
+      controls={
+        <>
+          {current && (
+            <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
+              <label className="grid min-w-0 max-w-full gap-1 text-xs font-medium text-muted-foreground">
+                Breakdown
                 <select
-                  value={cadence}
-                  className="min-h-11 rounded-lg border bg-card px-3 text-sm text-foreground"
-                  onChange={(event) => setRequestedCadence(event.target.value)}
+                  value={current.definition.id}
+                  className="min-h-11 max-w-full rounded-lg border bg-card px-3 text-sm text-foreground"
+                  onChange={(event) => {
+                    setDimension(event.target.value);
+                    setRequestedCadence(undefined);
+                  }}
                 >
-                  {cadences.map((entry) => (
-                    <option key={entry} value={entry}>
-                      {periods[entry]}
+                  {views.map(({ definition }) => (
+                    <option key={definition.id} value={definition.id}>
+                      {definition.menuLabel ?? definition.title}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-          </div>
-        )}
-      </div>
+              {cadences.length > 1 && (
+                <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                  Periods
+                  <select
+                    value={cadence}
+                    className="min-h-11 rounded-lg border bg-card px-3 text-sm text-foreground"
+                    onChange={(event) =>
+                      setRequestedCadence(event.target.value)
+                    }
+                  >
+                    {cadences.map((entry) => (
+                      <option key={entry} value={entry}>
+                        {periods[entry]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+        </>
+      }
+    >
       {current &&
       current.definition.measure !== "published" &&
       (state.error || !state.data) ? (
@@ -247,6 +242,32 @@ export function CompanyBusinessMix({
             </ol>
           </section>
         )}
+    </BusinessMixPanel>
+  );
+}
+export function BusinessMixPanel({
+  controls,
+  children,
+}: {
+  controls?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id="business-mix"
+      aria-labelledby="business-mix-title"
+      className="space-y-4"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2
+          id="business-mix-title"
+          className="text-xl font-semibold tracking-tight"
+        >
+          Business mix
+        </h2>
+        {controls}
+      </div>
+      {children}
     </section>
   );
 }

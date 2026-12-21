@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublication, publicationHref } from "./publication";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -36,9 +37,29 @@ function currentLabel(pathname: string, selected: SelectedCompany | null) {
 }
 
 export function ContextHeader() {
-  const pathname = usePathname();
-  const [selected, setSelected] = useState<SelectedCompany | null>(null);
+  const publication = usePublication();
+  const path = usePathname();
+  const pathname = publication
+    ? publication.area === "company"
+      ? "/portfolio/company/" + publication.issuer?.key
+      : publication.area === "portfolio"
+        ? "/portfolio/overview"
+        : "/portfolio/" + publication.area
+    : path;
+  const [privateSelection, setSelected] = useState<SelectedCompany | null>(
+    null,
+  );
+  const selected = publication
+    ? publication.issuer
+      ? {
+          id: publication.issuer.key,
+          name: publication.issuer.name,
+          listings: publication.issuer.listings,
+        }
+      : null
+    : privateSelection;
   useEffect(() => {
+    if (publication) return;
     const sync = () => setSelected(readSelectedCompany());
     sync();
     window.addEventListener(selectedCompanyEventName(), sync);
@@ -47,8 +68,10 @@ export function ContextHeader() {
       window.removeEventListener(selectedCompanyEventName(), sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
+  }, [publication]);
 
+  const link = (href: string) =>
+    publication ? publicationHref(publication, href) : href;
   const crumb = currentLabel(pathname, selected);
   const selectedPath = selected
     ? `/portfolio/company/${encodeURIComponent(selected.id)}`
@@ -63,7 +86,7 @@ export function ContextHeader() {
         {pathname !== "/portfolio/overview" && (
           <>
             <Link
-              href="/portfolio/overview"
+              href={link("/portfolio/overview")}
               className="shrink-0 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
               Portfolio
@@ -79,24 +102,24 @@ export function ContextHeader() {
         </span>
       </nav>
       <div className="min-w-0">
-        <CompanyFinder />
+        {(!publication || publication.directory) && <CompanyFinder />}
       </div>
       {selectedPath === pathname && (
         <div className="col-span-full hidden min-w-0 items-center gap-4 border-t pt-2 text-xs sm:flex">
           <Link
-            href={selectedPath}
+            href={link(selectedPath)}
             className="font-medium text-foreground hover:underline"
           >
             Company Explorer
           </Link>
           <Link
-            href={`${selectedPath}#canonical-models`}
+            href={link(`${selectedPath}#canonical-models`)}
             className="text-muted-foreground hover:text-foreground hover:underline"
           >
             Modeling
           </Link>
           <Link
-            href={`${selectedPath}#source-documents`}
+            href={link(`${selectedPath}#source-documents`)}
             className="text-muted-foreground hover:text-foreground hover:underline"
           >
             Research evidence

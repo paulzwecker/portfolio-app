@@ -1,5 +1,8 @@
 "use client";
 
+import type { components } from "@portfolio/contracts";
+import { MaskedValue } from "@/components/app/masked-value";
+import { calendarDate, pct } from "./visitor/format";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Pencil } from "lucide-react";
@@ -298,6 +301,51 @@ const transactionColumns: TableColumn<Transaction>[] = [
   },
 ];
 
+type Month = components["schemas"]["VisitorActivity"];
+type HistoryEntry = Transaction | Month;
+
+// The same columns render sanitized monthly groups. There is deliberately no
+// security identifier, day, receipt or amount associated with a public row.
+const columns: TableColumn<HistoryEntry>[] = transactionColumns.map((c) => ({
+  id: c.id,
+  label: c.label,
+  kind: c.kind,
+  title: c.title,
+  align: c.align,
+  read: (row) =>
+    "draft" in row
+      ? c.read(row)
+      : c.id === "time"
+        ? row.month
+        : c.id === "type"
+          ? transactionKinds[row.kind]
+          : null,
+  sortValue: c.sortValue
+    ? (row) => ("draft" in row ? c.sortValue!(row) : row.month)
+    : undefined,
+  currency: c.currency
+    ? (row) => ("draft" in row ? c.currency!(row) : null)
+    : undefined,
+  display: c.display
+    ? (val, row) =>
+        "draft" in row ? c.display!(val, row) : calendarDate(row.month, true)
+    : undefined,
+}));
+const monthlyColumns: TableColumn<HistoryEntry>[] = [
+  ...columns.map((c) =>
+    c.id === "time"
+      ? { ...c, kind: "text" as const, label: "Month", title: "Booking month" }
+      : c,
+  ),
+  {
+    id: "share",
+    label: "Share of bookings",
+    kind: "number",
+    read: (row) => ("month" in row ? row.share : null),
+    display: (val) => pct(val),
+  },
+];
+
 function TransactionRow({
   row,
   columns,
@@ -305,17 +353,21 @@ function TransactionRow({
   onToggle,
   onSaved,
 }: {
-  row: Transaction;
-  columns: TableColumn<Transaction>[];
+  row: HistoryEntry;
+  columns: TableColumn<HistoryEntry>[];
   expanded: boolean;
   onToggle: () => void;
   onSaved: () => void;
 }) {
-  const identity = security(row);
+  const identity = "draft" in row ? security(row) : null;
   const title =
-    transactionKinds[row.draft.kind] + (identity ? ` · ${identity}` : "");
-  const bookingDate = dateOnly(row.draft.booking_date);
-  const detailsId = `transaction-${row.id}`;
+    transactionKinds["draft" in row ? row.draft.kind : row.kind] +
+    (identity ? ` · ${identity}` : "");
+  const bookingDate =
+    "draft" in row
+      ? dateOnly(row.draft.booking_date)
+      : calendarDate(row.month, true);
+  const detailsId = "draft" in row ? `transaction-${row.id}` : undefined;
   return (
     <>
       <tr className={cn("hover:bg-muted/20", expanded && "bg-muted/25")}>
@@ -323,38 +375,42 @@ function TransactionRow({
           scope="row"
           className="sticky left-0 z-[1] w-28 min-w-28 border-b bg-card p-0 text-left @min-[42rem]/portfolio-table:w-40"
         >
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            aria-label={`Inspect ${title}, ${bookingDate}`}
-            onClick={onToggle}
-            className="flex min-h-14 w-full items-center gap-2 whitespace-nowrap px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
-          >
-            <ChevronDown
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                expanded && "rotate-180",
-              )}
-              aria-hidden="true"
-            />
-            <span className="text-sm font-semibold tabular-nums">
-              {bookingDate}
-              {row.effective_at && (
-                <time
-                  dateTime={row.effective_at}
-                  title={dateTime(row.effective_at)}
-                  className="block text-xs font-normal text-muted-foreground"
-                >
-                  {new Date(row.effective_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    timeZoneName: "short",
-                  })}
-                </time>
-              )}
-            </span>
-          </button>
+          {"draft" in row ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              aria-label={`Inspect ${title}, ${bookingDate}`}
+              onClick={onToggle}
+              className="flex min-h-14 w-full items-center gap-2 whitespace-nowrap px-2.5 py-2 text-left hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[42rem]/portfolio-table:px-3"
+            >
+              <ChevronDown
+                className={cn(
+                  "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                  expanded && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+              <span className="text-sm font-semibold tabular-nums">
+                {bookingDate}
+                {row.effective_at && (
+                  <time
+                    dateTime={row.effective_at}
+                    title={dateTime(row.effective_at)}
+                    className="block text-xs font-normal text-muted-foreground"
+                  >
+                    {new Date(row.effective_at).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZoneName: "short",
+                    })}
+                  </time>
+                )}
+              </span>
+            </button>
+          ) : (
+            <span className="block p-3">{bookingDate}</span>
+          )}
         </th>
         {columns.slice(1).map((column) => {
           const value = column.read(row);
@@ -368,17 +424,21 @@ function TransactionRow({
                 column.id === "volume" && "font-semibold",
               )}
             >
-              {value === null ? (
+              {!("draft" in row) && value === null ? (
+                <MaskedValue label="Private transaction detail" />
+              ) : value === null ? (
                 <>
                   <span aria-hidden="true">—</span>
                   <span className="sr-only">Unavailable</span>
                 </>
-              ) : column.id === "volume" && row.draft.currency ? (
+              ) : column.id === "volume" &&
+                "draft" in row &&
+                row.draft.currency ? (
                 <CashEffect value={value} currency={row.draft.currency} />
               ) : (
                 (column.display?.(value, row) ?? value)
               )}
-              {column.id === "type" && (
+              {column.id === "type" && "draft" in row && (
                 <span className="block text-xs font-normal text-muted-foreground">
                   {sourceLabel(row)}
                   {row.source_superseded
@@ -392,26 +452,59 @@ function TransactionRow({
           );
         })}
       </tr>
-      <tr id={detailsId} hidden={!expanded}>
-        <td colSpan={columns.length} className="border-b bg-muted/20 p-0">
-          <div className="sticky left-0 w-[100cqw] max-w-full">
-            {expanded && <TransactionInspection row={row} onSaved={onSaved} />}
-          </div>
-        </td>
-      </tr>
+      {"draft" in row && (
+        <tr id={detailsId} hidden={!expanded}>
+          <td colSpan={columns.length} className="border-b bg-muted/20 p-0">
+            <div className="sticky left-0 w-[100cqw] max-w-full">
+              {expanded && (
+                <TransactionInspection row={row} onSaved={onSaved} />
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
     </>
   );
 }
 
-export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
+export function ActivityHistoryPanel({
+  portfolioId,
+  shared,
+}: {
+  portfolioId: string;
+  shared?: components["schemas"]["VisitorTransactions"];
+}) {
+  return shared ? (
+    <HistoryTable
+      portfolioId={portfolioId}
+      history={{ rows: shared.items }}
+      grouped
+    />
+  ) : (
+    <AccountHistory portfolioId={portfolioId} />
+  );
+}
+function AccountHistory({ portfolioId }: { portfolioId: string }) {
+  const history = useTransactionHistory(portfolioId);
+  return <HistoryTable portfolioId={portfolioId} history={history} />;
+}
+function HistoryTable({
+  portfolioId,
+  history,
+  grouped,
+}: {
+  portfolioId: string;
+  history: { rows?: HistoryEntry[]; error?: string; retry?: () => void };
+  grouped?: boolean;
+}) {
   const [active, setActive] = usePortfolioSession<string | null>(
     `portfolio:transaction-detail:${portfolioId}`,
     null,
   );
-  const history = useTransactionHistory(portfolioId);
+
   const controls = usePortfolioTable(
     `portfolio:transaction-columns:${portfolioId}`,
-    defaults,
+    grouped ? ["time", "type", "share", "volume", "fees", "taxes"] : defaults,
     "time",
   );
 
@@ -420,9 +513,11 @@ export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
       id="portfolio-transactions"
       title="Transaction history"
       description={
-        history.rows
-          ? `${history.rows.length} ${history.rows.length === 1 ? "transaction" : "transactions"}`
-          : undefined
+        grouped
+          ? "Share of each month’s bookings by activity type. Each booking counts equally."
+          : history.rows
+            ? `${history.rows.length} ${history.rows.length === 1 ? "transaction" : "transactions"}`
+            : undefined
       }
     >
       {history.error ? (
@@ -443,30 +538,36 @@ export function ActivityHistoryPanel({ portfolioId }: { portfolioId: string }) {
       ) : (
         <PortfolioTable
           controls={controls}
-          columns={transactionColumns}
+          columns={grouped ? monthlyColumns : columns}
           rows={history.rows}
           pinned="time"
           groups={[["Transaction", undefined]]}
           searchLabel="Find a transaction"
-          searchValues={(row) => [
-            security(row),
-            row.listing?.venue,
-            transactionKinds[row.draft.kind],
-            row.draft.currency,
-            row.draft.booking_date,
-            sourceLabel(row),
-          ]}
+          searchValues={(row) =>
+            "month" in row
+              ? [row.month, transactionKinds[row.kind]]
+              : [
+                  security(row),
+                  row.listing?.venue,
+                  transactionKinds[row.draft.kind],
+                  row.draft.currency,
+                  row.draft.booking_date,
+                  sourceLabel(row),
+                ]
+          }
           tableLabel="Portfolio transaction history"
           paginationLabel="transactions"
           noMatches="No matching transactions."
           empty="No transactions recorded."
           renderRow={(row, columns) => (
             <TransactionRow
-              key={row.id}
+              key={"draft" in row ? row.id : row.month + row.kind}
               row={row}
               columns={columns}
-              expanded={active === row.id}
-              onToggle={() => setActive(active === row.id ? null : row.id)}
+              expanded={"draft" in row && active === row.id}
+              onToggle={() =>
+                "draft" in row && setActive(active === row.id ? null : row.id)
+              }
               onSaved={() =>
                 window.dispatchEvent(new Event("portfolio:data-refreshed"))
               }

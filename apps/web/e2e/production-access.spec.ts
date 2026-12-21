@@ -18,6 +18,16 @@ test("visitors can browse all eight portfolio tabs without access to the private
   baseURL,
 }) => {
   test.setTimeout(75000);
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (
+      new URL(r.url()).pathname.startsWith("/api/research/") ||
+      r.method() !== "GET"
+    )
+      requests.push(r.method());
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
   const url = new URL("/portfolio/visitor", baseURL);
   const response = await fetch(url);
   expect(response.status).toBe(200);
@@ -45,9 +55,19 @@ test("visitors can browse all eight portfolio tabs without access to the private
     "Transaction history",
   ];
   await expect(tabs.getByRole("link")).toHaveText(names);
-  await expect
-    .poll(() => tabs.evaluate((nav) => nav.scrollWidth <= nav.clientWidth))
-    .toBe(true);
+  await expect(
+    page.getByRole("heading", { name: "Portfolio at a glance" }),
+  ).toBeVisible();
+  const masked = page.getByRole("img", { name: "Private portfolio value" });
+  await expect(masked).toBeVisible();
+  await expect(masked.locator("[aria-hidden]")).toHaveCSS("filter", /blur/);
+  await expect(masked).not.toContainText(/\d/);
+  await expect(
+    page.getByRole("button", { name: "Value", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Dividends", exact: true }),
+  ).toBeDisabled();
   const checkPublic = async () => {
     await expect(
       page.getByRole("link", {
@@ -56,7 +76,7 @@ test("visitors can browse all eight portfolio tabs without access to the private
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", {
-        name: /save|edit|delete|approve|accept|publish|refresh|run agent/i,
+        name: /save|edit|delete|approve|accept\b|publish|refresh|run agent/i,
       }),
     ).toHaveCount(0);
     await expect(
@@ -68,8 +88,20 @@ test("visitors can browse all eight portfolio tabs without access to the private
       ),
     ).toBe(true);
     expect(await page.locator("main").innerText()).not.toMatch(
-      /€|\$|\bEUR\b|\bUSD\b|base_market_value|quantity|private note/i,
+      /base_market_value|portfolio_id|cost_basis|private note|ledger|agent proposals/i,
     );
+    for (const node of await page.locator("main [data-masked]").all()) {
+      expect(await node.evaluate((el) => el.textContent)).not.toMatch(
+        /[0-9€$]/,
+      );
+    }
+    await expect(
+      page.locator(
+        'main a[href^="/portfolio/"]:not([href^="/portfolio/visitor"])',
+      ),
+    ).toHaveCount(0);
+    expect(requests).toEqual([]);
+    expect(errors).toEqual([]);
   };
   const open = async (name: string) => {
     const link = tabs.getByRole("link", { name, exact: true });
@@ -81,16 +113,44 @@ test("visitors can browse all eight portfolio tabs without access to the private
   ).toBeVisible();
   await page.getByRole("button", { name: "Drawdown", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Drawdown", exact: true }),
+    page.getByRole("button", { name: "Drawdown", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: "Primary business exposure" }).click();
+  await expect(
+    page.getByRole("button", { name: /Industrial automation,.*contributors/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "technology", exact: true }).click();
-  await expect(page.getByText("Industrial automation")).toBeVisible();
   await checkPublic();
   await open("Holdings");
-  await expect(page.getByText("18.76%")).toBeVisible();
-  await expect(page.getByText("Example Global Equity Index ETF")).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search holdings" }).fill("ora");
-  await expect(page.getByText("Orange Grove Retail")).toBeVisible();
+  const holding = page.getByRole("row", {
+    name: /Position details for SUN NYSE/,
+  });
+  await expect(holding).toContainText("18.76%");
+  await expect(holding.locator("[data-masked]:visible").first()).toBeVisible();
+  const inspect = page.getByRole("button", {
+    name: "Position details for SUN NYSE",
+  });
+  await inspect.click();
+  await expect(
+    page
+      .getByText(/80\.25/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Private share count" }).first(),
+  ).toBeVisible();
+  await inspect.click();
+  await expect(
+    page
+      .getByRole("button", { name: "Position details for MKT" })
+      .getByText("Example Global Equity Index ETF"),
+  ).toBeVisible();
+  await page.getByRole("searchbox", { name: "Find a position" }).fill("ora");
+  await expect(
+    page
+      .getByRole("button", { name: "Position details for ORA" })
+      .getByText("Orange Grove Retail"),
+  ).toBeVisible();
   await expect(page.getByText("18.76%")).toHaveCount(0);
   await checkPublic();
   await open("Allocation");
@@ -99,28 +159,31 @@ test("visitors can browse all eight portfolio tabs without access to the private
   await expect(page.locator("main")).toContainText("-2.76 pp");
   await checkPublic();
   await open("Strategy");
-  await expect(page.getByText("15.00%")).toBeVisible();
+  await expect(page.getByText("15.00% p.a.")).toBeVisible();
   await checkPublic();
   await open("Calendar");
   await expect(page.getByText("Expected results")).toBeVisible();
-  await page.getByRole("link", { name: "Previous month" }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
   await expect(page).toHaveURL(/month=/);
-  await expect(page.getByText("10-Q")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /SUN.*10-Q|Sunrise Manufacturing 10-Q/i }),
+  ).toBeVisible();
   await checkPublic();
   await open("Risk");
-  await expect(page.getByText("Portfolio volatility")).toBeVisible();
-  await page.getByRole("link", { name: "6M" }).click();
-  await expect(page.getByRole("link", { name: "6M" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  await expect(page.getByText("21.62%").first()).toBeVisible();
+  await page.getByRole("button", { name: "6M" }).click();
+  await expect(page.getByRole("button", { name: "6M" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
   await checkPublic();
   await open("Review");
-  await page
-    .getByRole("combobox", { name: "Review status" })
-    .selectOption("Keep");
-  await expect(page.getByText("Example Biotech")).toBeVisible();
-  await expect(page.getByText("Sunrise Manufacturing")).toHaveCount(0);
+  const review = page.getByRole("list", { name: "Review items" });
+  await expect(review).toContainText("Sunrise Manufacturing");
+  await page.getByRole("button", { name: "Recent changes" }).click();
+  await expect(review).toContainText("Example Biotech");
+  await expect(review).toContainText("Keep");
+  await expect(review).not.toContainText("Sunrise Manufacturing");
   await checkPublic();
   await open("Transaction history");
   await expect(page.getByText("75.00%")).toBeVisible();
@@ -131,7 +194,7 @@ test("visitors can browse all eight portfolio tabs without access to the private
   ).toBeVisible();
   await open("Overview");
   await expect(
-    page.getByRole("heading", { name: "Largest holdings" }),
+    page.getByRole("heading", { name: "Largest exposures" }),
   ).toBeVisible();
 });
 
@@ -272,7 +335,10 @@ test("public company research stays read only across listings, views and direct 
     )
       privateRequests.push(r.method());
   });
-  const nav = page.getByRole("navigation", { name: "Visitor workspace" });
+  const nav = page.getByRole("navigation", {
+    name: /^(Main|Quick) navigation$/,
+  });
+  const main = page.getByRole("main");
   const active = async () => {
     expect(
       await page.evaluate(
@@ -287,20 +353,19 @@ test("public company research stays read only across listings, views and direct 
         name: /save|edit|delete|approve|accept proposal|publish|refresh|run agent|discuss/i,
       }),
     ).toHaveCount(0);
+    await expect(
+      main.locator('a[href^="/portfolio/"]:not([href^="/portfolio/visitor"])'),
+    ).toHaveCount(0);
     expect(await page.locator("main").innerText()).not.toMatch(
       /cost basis|portfolio value|quantity|private note|ledger|agent proposal/i,
     );
   };
   await page.goto("/portfolio/visitor?tab=holdings");
-  await expect(nav.getByRole("link")).toHaveText([
-    "Portfolio",
-    "Universe",
-    "Company",
-    "Modeling",
-    "Research",
-  ]);
-  await expect(page.getByRole("link", { name: /Index ETF/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "Sunrise Manufacturing" }).click();
+  for (const name of ["Portfolio", "Universe", "Research"]) {
+    await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+  }
+  await expect(main.getByRole("link", { name: /Index ETF/ })).toHaveCount(0);
+  await main.getByRole("link", { name: "Sunrise Manufacturing" }).click();
   const tabs = page.getByRole("tab");
   await expect(tabs).toHaveText([
     "Overview",
@@ -311,8 +376,8 @@ test("public company research stays read only across listings, views and direct 
     "Thesis & risks",
     "Filings & evidence",
   ]);
-  await expect(page.getByText(/18.76% of portfolio/)).toBeVisible();
-  await expect(page.getByText("US$92.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("18.76%", { exact: true })).toBeVisible();
+  await expect(page.getByText(/\$92.00 per share/)).toBeVisible();
   await active();
   const panel = page.getByRole("tabpanel");
   const open = async (name: string) => {
@@ -321,28 +386,60 @@ test("public company research stays read only across listings, views and direct 
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await active();
   };
+  const priceWindow = panel.getByRole("group", {
+    name: "Closing price window",
+  });
+  await priceWindow.getByRole("button", { name: "1M" }).click();
+  await expect(priceWindow.getByRole("button", { name: "1M" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await open("Financials");
   await expect(
-    panel.getByRole("region", { name: "Financial and operating data" }),
-  ).toContainText("Operating profit");
-  await panel.getByLabel("Reporting period").selectOption("quarterly");
+    panel.getByRole("button", { name: "Driver review" }),
+  ).toBeDisabled();
+  const metric = panel.getByRole("combobox", { name: "Metric", exact: true });
+  await expect(metric).toContainText("Operating profit");
   await expect(
-    panel.getByRole("region", { name: "Financial and operating data" }),
-  ).toContainText("Quarterly sales");
-  await panel.getByLabel("Reporting period").selectOption("segment");
-  await expect(
-    panel.getByRole("region", { name: "Financial and operating data" }),
-  ).toContainText("Industrial robotics");
+    panel.getByRole("region", { name: "Fiscal-period comparisons" }),
+  ).toContainText("Revenue");
+  await metric.selectOption({ label: "Quarterly sales · USD" });
+  await expect(panel.getByRole("combobox", { name: "Periods" })).toHaveValue(
+    "quarterly",
+  );
+  await panel.getByRole("button", { name: "Operating KPIs" }).click();
+  await expect(metric).toContainText("Industrial robotics");
   await open("Business mix");
   await expect(
-    panel.getByRole("region", { name: "Financial and operating data" }),
+    panel.getByRole("region", { name: "Fiscal-period comparisons" }),
   ).toContainText("Industrial robotics");
   await open("Prices & history");
-  await expect(panel.getByLabel("Price history")).toBeVisible();
+  const ranges = panel.getByRole("group", { name: "Historical date range" });
+  await expect(ranges.getByRole("button", { name: "1 year" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await ranges.getByRole("button", { name: "90 days" }).click();
+  await expect(ranges.getByRole("button", { name: "90 days" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(
+    panel.getByRole("region", { name: "Market price and model fair value" }),
+  ).toBeVisible();
   await open("Valuation");
+  const modelSections = panel.getByRole("navigation", {
+    name: "Model workspace sections",
+  });
+  await expect(
+    modelSections.getByRole("button", { name: "What-if" }),
+  ).toBeDisabled();
+  await modelSections.getByRole("button", { name: "Narrative" }).click();
   await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
-  await panel.getByRole("button", { name: /Bull/ }).click();
+  await modelSections.getByRole("button", { name: "Overview" }).click();
+  await panel.getByRole("button", { name: /Bull/i }).click();
   await expect(panel.getByText(/New production lines/)).toBeVisible();
+  await modelSections.getByRole("button", { name: "Assumptions" }).click();
   await expect(
     panel.getByRole("region", { name: "Forecast assumptions" }),
   ).toContainText("15%");
@@ -356,23 +453,49 @@ test("public company research stays read only across listings, views and direct 
   await active();
   await open("Filings & evidence");
   await expect(
+    panel
+      .getByRole("group", { name: "Evidence views" })
+      .getByRole("button", { name: "Documents" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
     panel.getByRole("link", { name: "Open source" }),
   ).toHaveAttribute("rel", "noopener noreferrer");
   await page.goBack();
   await expect(panel.getByText(/Technicians service/)).toBeVisible();
-  await page.getByRole("link", { name: "SRM · XETRA" }).click();
+  await page
+    .getByLabel("Select exact listing")
+    .selectOption({ label: "SRM · XETRA · EUR" });
   await expect(panel.getByText(/No investment paper/)).toBeVisible();
   await expect(page.getByText(/Technicians service/)).toHaveCount(0);
   await nav.getByRole("link", { name: "Universe" }).click();
-  await page.getByLabel("Search companies").fill("winter");
-  await page.getByRole("link", { name: "Winter Research" }).click();
+  await main.getByText("Filters and sorting").click();
+  await main.getByLabel("Score filter / sort").selectOption("ASSESSED");
+  await expect(
+    main.getByRole("link", { name: "Sunrise Manufacturing" }),
+  ).toBeVisible();
+  await expect(main.getByRole("link", { name: "Winter Research" })).toHaveCount(
+    0,
+  );
+  await main.getByLabel("Score filter / sort").selectOption("");
+  await main.getByRole("textbox", { name: "Company name" }).fill("winter");
+  await main.getByRole("link", { name: "Winter Research" }).click();
+  await expect(main.getByText("No listed security available.")).toBeVisible();
+  await open("Prices & history");
   await expect(panel.getByText(/No price history/)).toBeVisible();
-  await nav.getByRole("link", { name: "Modeling" }).click();
-  await page.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  await page.goto("/portfolio/visitor?section=modeling");
+  await main.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  const modelNav = panel.getByRole("navigation", {
+    name: "Model workspace sections",
+  });
+  await expect(
+    modelNav.getByRole("button", { name: "What-if" }),
+  ).toBeDisabled();
+  await modelNav.getByRole("button", { name: "Narrative" }).click();
   await expect(panel.getByText(/Recurring service contracts/)).toBeVisible();
+  await modelNav.getByRole("button", { name: "Overview" }).click();
   await nav.getByRole("link", { name: "Research" }).click();
   await page.getByLabel("Publication type").selectOption("Investment paper");
-  await page.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
+  await main.getByRole("link", { name: /Sunrise Manufacturing/ }).click();
   await expect(panel.getByText(/Technicians service/)).toBeVisible();
   const response = await page.goto(page.url());
   const html = await response!.text();

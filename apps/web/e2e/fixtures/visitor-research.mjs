@@ -42,6 +42,32 @@ function series(
 }
 
 export function visitorResearch(path) {
+  if (path === "comparison")
+    return {
+      ratings: [
+        {
+          issuer,
+          scores: [
+            {
+              name: "DURABILITY_10Y",
+              score: "8",
+              maximum: "10",
+              direction: "HIGHER_IS_BETTER",
+              effective: day,
+            },
+          ],
+        },
+      ],
+      quotes: [
+        {
+          listing: exchange,
+          currency: "USD",
+          close: "80.25",
+          day,
+          return_3m: "0.075",
+        },
+      ],
+    };
   if (path === "directory")
     return {
       issuers: [

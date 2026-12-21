@@ -21,10 +21,19 @@ import { companyResearchHref } from "./company-navigation";
 import { CompanyOverviewAlerts } from "./company-overview-alerts";
 import { CompanyOverviewOutlook } from "./company-overview-outlook";
 import {
+  PositionBrief,
   CompanyPositionContext,
   companyDecisionAlert,
 } from "./company-position-context";
 import { CompanyPriceComparison } from "./company-price-comparison";
+import { companyHref } from "../portfolio/visitor/links";
+import { fraction } from "../portfolio/visitor/data";
+import { SeriesHistory } from "./company-series";
+import type {
+  CompanyIdentity,
+  CompanyPublication,
+} from "./company-publication";
+import { formatPercent, formatCurrency } from "@/lib/display";
 import type { CompanyView } from "./company-view-tabs";
 
 const scoreLabels: Record<ScoreDimension, string> = {
@@ -42,6 +51,7 @@ function scoreDisplay(score: ScoreCurrent | undefined) {
 }
 
 export function CompanyOverview({
+  shared,
   detail,
   market,
   listingId,
@@ -49,7 +59,8 @@ export function CompanyOverview({
   backToModels,
   modelId,
 }: {
-  detail: CompanyDetail;
+  detail: CompanyDetail | CompanyIdentity;
+  shared?: CompanyPublication;
   market?: ListingMarketData;
   listingId: string;
   fromPortfolio: boolean;
@@ -71,13 +82,15 @@ export function CompanyOverview({
       : [];
   const companyId = detail.company.id;
   const researchHref = (view: CompanyView) =>
-    companyResearchHref(companyId, {
-      view,
-      listingId,
-      fromPortfolio,
-      backToModels,
-      modelId,
-    });
+    shared
+      ? companyHref(shared.issuer, shared.listing, view)
+      : companyResearchHref(companyId, {
+          view,
+          listingId,
+          fromPortfolio,
+          backToModels,
+          modelId,
+        });
   const scores = useResearch(
     `companies/${encodeURIComponent(companyId)}/scores/current`,
     isScoreCurrents,
@@ -98,7 +111,11 @@ export function CompanyOverview({
   const revision = thesis.data?.streams.find(
     (stream) => stream.current_revision.status === "PUBLISHED",
   )?.current_revision;
-  const hasScores = scores.data?.some((score) => score.assessment !== null);
+  const model =
+    shared?.data.models.length === 1 ? shared.data.models[0] : undefined;
+  const hasScores =
+    !!shared?.data.scores.length ||
+    scores.data?.some((score) => score.assessment !== null);
   const thesisHref = researchHref("thesis");
 
   return (
@@ -108,7 +125,7 @@ export function CompanyOverview({
       className="min-w-0 space-y-4 scroll-mt-5 sm:space-y-5"
     >
       <div
-        className={`grid min-w-0 items-start gap-4 ${market ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" : ""}`}
+        className={`grid min-w-0 items-start gap-4 ${market || shared?.listing ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" : ""}`}
       >
         <section className="min-w-0 space-y-2.5">
           <h2
@@ -117,22 +134,63 @@ export function CompanyOverview({
           >
             Decision brief
           </h2>
-          <CompanyPositionContext
-            detail={detail}
-            listingId={listingId}
-            modelId={modelId}
-            latestPriceObservationId={market?.latest?.id}
-            history={expectedState.data}
-            historyError={expectedState.error}
-            execution={execution.data}
-            attention={attention.data}
-            attentionError={attention.error}
-            researchHref={researchHref("research")}
-            financialsHref={researchHref("financials")}
-            valuationHref={researchHref("valuation")}
-          />
+          {shared ? (
+            <PositionBrief
+              listing={shared.listing}
+              brief={{
+                title: model
+                  ? "Accepted valuation"
+                  : shared.data.models.length
+                    ? "Multiple models"
+                    : "Investment case",
+                reason: model
+                  ? formatCurrency(
+                      model.fair_value,
+                      model.currency,
+                      2,
+                      "Unavailable",
+                    ) +
+                    " per share · " +
+                    model.method
+                  : shared.data.models.length
+                    ? "Choose a valuation method."
+                    : shared.issuer.name,
+                href: researchHref(
+                  shared.data.models.length ? "valuation" : "thesis",
+                ),
+                action: shared.data.models.length
+                  ? "Explore valuation"
+                  : "Thesis & risks",
+              }}
+              result={{
+                value: model?.irr ? formatPercent(model.irr, 2) : "Unavailable",
+                note: model?.return_basis ?? undefined,
+              }}
+              actual={fraction(shared.allocation?.weight ?? null)}
+              target={fraction(shared.allocation?.target ?? null)}
+              gap={fraction(shared.allocation?.gap ?? null)}
+              held={!!shared.allocation}
+            />
+          ) : (
+            "positions" in detail && (
+              <CompanyPositionContext
+                detail={detail}
+                listingId={listingId}
+                modelId={modelId}
+                latestPriceObservationId={market?.latest?.id}
+                history={expectedState.data}
+                historyError={expectedState.error}
+                execution={execution.data}
+                attention={attention.data}
+                attentionError={attention.error}
+                researchHref={researchHref("research")}
+                financialsHref={researchHref("financials")}
+                valuationHref={researchHref("valuation")}
+              />
+            )
+          )}
         </section>
-        {market && (
+        {(market || shared?.listing) && (
           <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2">
               <h2 className="text-base font-semibold leading-snug tracking-tight">
@@ -144,28 +202,36 @@ export function CompanyOverview({
               />
             </CardHeader>
             <CardContent>
-              <CompanyPriceComparison
-                key={market.listing.id}
-                compactOverview
-                allowRange
-                valuationState={expectedState}
-                market={market}
-                observations={prices}
-                native={useNativeHistory}
-                label={`Closing price overview for ${market.listing.ticker}`}
-              />
+              {shared ? (
+                <SeriesHistory publication={shared} compact />
+              ) : (
+                market && (
+                  <CompanyPriceComparison
+                    key={market.listing.id}
+                    compactOverview
+                    allowRange
+                    valuationState={expectedState}
+                    market={market}
+                    observations={prices}
+                    native={useNativeHistory}
+                    label={`Closing price overview for ${market.listing.ticker}`}
+                  />
+                )
+              )}
             </CardContent>
           </Card>
         )}
       </div>
 
-      <CompanyOverviewOutlook
-        companyId={companyId}
-        listingId={listingId}
-        reportingCurrency={detail.company.reporting_currency}
-        modelId={modelId}
-        financialsHref={researchHref("financials")}
-      />
+      {!shared && (
+        <CompanyOverviewOutlook
+          companyId={companyId}
+          listingId={listingId}
+          reportingCurrency={detail.company.reporting_currency}
+          modelId={modelId}
+          financialsHref={researchHref("financials")}
+        />
+      )}
 
       {(revision?.thesis_statement || hasScores || scores.error) && (
         <Card className="min-w-0">
@@ -177,12 +243,12 @@ export function CompanyOverview({
             </h2>
             <OverviewLink
               href={
-                hasScores && !revision?.thesis_statement
+                !shared && hasScores && !revision?.thesis_statement
                   ? `${thesisHref}#investment-quality`
                   : thesisHref
               }
               label={
-                revision?.thesis_statement
+                shared || revision?.thesis_statement
                   ? "Thesis & risks"
                   : "Inspect assessments"
               }
@@ -209,11 +275,14 @@ export function CompanyOverview({
                         {scoreLabels[dimension]}
                       </dt>
                       <dd className="mt-0.5 font-semibold tabular-nums">
-                        {scoreDisplay(
-                          scores.data?.find(
-                            (score) => score.definition.dimension === dimension,
-                          ),
-                        )}
+                        {shared
+                          ? publishedScore(shared, dimension)
+                          : scoreDisplay(
+                              scores.data?.find(
+                                (score) =>
+                                  score.definition.dimension === dimension,
+                              ),
+                            )}
                         {dimension === "RISK" && (
                           <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
                             Higher means more risk
@@ -242,10 +311,12 @@ export function CompanyOverview({
         </Card>
       )}
 
-      <CompanyOverviewAlerts
-        companyId={companyId}
-        featuredEventId={companyDecisionAlert(attention.data, companyId)?.id}
-      />
+      {!shared && (
+        <CompanyOverviewAlerts
+          companyId={companyId}
+          featuredEventId={companyDecisionAlert(attention.data, companyId)?.id}
+        />
+      )}
     </section>
   );
 }
@@ -260,4 +331,14 @@ function OverviewLink({ href, label }: { href: string; label: string }) {
       <ArrowRight aria-hidden="true" className="size-3.5" />
     </Link>
   );
+}
+
+function publishedScore(
+  { data }: CompanyPublication,
+  dimension: ScoreDimension,
+) {
+  const score = data.scores.find((s) => s.name === dimension);
+  return score
+    ? quantity(score.score) + " / " + quantity(score.maximum)
+    : "Not assessed";
 }

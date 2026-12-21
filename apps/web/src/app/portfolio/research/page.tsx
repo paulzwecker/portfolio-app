@@ -1,3 +1,4 @@
+import { visitorDirectory } from "@/lib/visitor-portfolio";
 import {
   ResearchWorkspace,
   type ResearchView,
@@ -11,6 +12,7 @@ const views = new Set<ResearchView>([
   "queue",
   "reviews",
   "changes",
+  "publications",
 ]);
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -29,6 +31,8 @@ export default async function ResearchPage({
   const initialView = views.has(value as ResearchView)
     ? (value as ResearchView)
     : "queue";
+  const publications =
+    initialView === "publications" ? await visitorDirectory() : undefined;
   const proposal = identity(
     params.proposal,
     /^(MODEL|RESEARCH|RISK):[0-9a-f-]{36}$/i,
@@ -36,6 +40,7 @@ export default async function ResearchPage({
   return (
     <ResearchWorkspace
       initialView={initialView}
+      publications={typeof publications === "object" ? publications : undefined}
       assessmentId={identity(params.assessment)}
       portfolioId={identity(params.portfolio)}
       listingId={identity(params.listing)}

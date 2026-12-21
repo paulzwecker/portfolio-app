@@ -361,19 +361,37 @@ const model = closed<VisitorModel>({
     }),
   ),
 });
+export type VisitorComparison = Public["VisitorComparison"];
+const scoreList = list(
+  closed<Public["VisitorScore"]>({
+    name: oneOf("COMPOUNDER_QUALITY", "DURABILITY_10Y", "EXECUTION", "RISK"),
+    score: decimal,
+    maximum: decimal,
+    direction: oneOf("HIGHER_IS_RISK", "HIGHER_IS_BETTER"),
+    effective: day,
+  }),
+);
+const comparison = closed<VisitorComparison>({
+  ratings: list(
+    closed<Public["VisitorRating"]>({ issuer: publicKey, scores: scoreList }),
+  ),
+  quotes: list(
+    closed<Public["VisitorClose"]>({
+      listing: publicKey,
+      day,
+      currency,
+      close: decimal,
+      return_3m: nullable(decimal),
+    }),
+  ),
+});
+export const visitorComparison = () => read("/comparison", comparison);
+
 const company = closed<VisitorCompany>({
   issuer: publicKey,
   listing: (v) => v === "none" || publicKey(v),
   as_of: day,
-  scores: list(
-    closed<Public["VisitorScore"]>({
-      name: oneOf("COMPOUNDER_QUALITY", "DURABILITY_10Y", "EXECUTION", "RISK"),
-      score: decimal,
-      maximum: decimal,
-      direction: oneOf("HIGHER_IS_RISK", "HIGHER_IS_BETTER"),
-      effective: day,
-    }),
-  ),
+  scores: scoreList,
   models: list(model),
   papers: list(
     closed<Public["VisitorPaper"]>({

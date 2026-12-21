@@ -3579,6 +3579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/visitor/portfolio/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Comparison */
+        get: operations["visitor_comparison_v1_visitor_portfolio_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/visitor/portfolio/directory": {
         parameters: {
             query?: never;
@@ -19494,6 +19511,22 @@ export interface components {
             /** Month */
             month: string;
         };
+        /** VisitorClose */
+        VisitorClose: {
+            /** Close */
+            close: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Listing */
+            listing: string;
+            /** Return 3M */
+            return_3m: string | null;
+        };
         /** VisitorCompany */
         VisitorCompany: {
             /**
@@ -19515,6 +19548,13 @@ export interface components {
             scores: components["schemas"]["VisitorScore"][];
             /** Series */
             series: components["schemas"]["VisitorSeries"][];
+        };
+        /** VisitorComparison */
+        VisitorComparison: {
+            /** Quotes */
+            quotes: components["schemas"]["VisitorClose"][];
+            /** Ratings */
+            ratings: components["schemas"]["VisitorRating"][];
         };
         /** VisitorCondition */
         VisitorCondition: {
@@ -19748,6 +19788,13 @@ export interface components {
             holdings: components["schemas"]["VisitorHolding"][];
             /** Market Date */
             market_date: string | null;
+        };
+        /** VisitorRating */
+        VisitorRating: {
+            /** Issuer */
+            issuer: string;
+            /** Scores */
+            scores: components["schemas"]["VisitorScore"][];
         };
         /** VisitorReview */
         VisitorReview: {
@@ -27593,6 +27640,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_comparison_v1_visitor_portfolio_comparison_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorComparison"];
                 };
             };
         };

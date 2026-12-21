@@ -8,7 +8,13 @@ import { StatusIndicator } from "@/components/app/status-indicator";
 import { Badge } from "@/components/ui/badge";
 import { PendingOrError } from "@/components/app/empty-state";
 import { companyResearchHref } from "./company-navigation";
-import type { CompanyDetail, ListingMarketData } from "@/lib/domain-contracts";
+import {
+  publishedPrice,
+  type CompanyIdentity,
+  type CompanyPublication,
+} from "./company-publication";
+import { companyHref, visitorHome } from "../portfolio/visitor/links";
+import type { ListingMarketData } from "@/lib/domain-contracts";
 import { marketDate, formatCurrency, formatPercent } from "@/lib/display";
 
 type MarketState = {
@@ -19,6 +25,7 @@ type MarketState = {
 
 export function CompanyIdentityHeader({
   detail,
+  shared,
   marketState,
   actions,
   detailsAction,
@@ -29,7 +36,8 @@ export function CompanyIdentityHeader({
   backToModels = false,
   compact = false,
 }: {
-  detail: CompanyDetail;
+  detail: CompanyIdentity;
+  shared?: CompanyPublication;
   marketState: MarketState;
   actions?: ReactNode;
   detailsAction?: ReactNode;
@@ -44,7 +52,20 @@ export function CompanyIdentityHeader({
     (item) => item.listing.id === listingId,
   );
   const listing = detail.listings.find((item) => item.id === listingId);
-  const quote = market?.latest;
+  const last = shared && publishedPrice(shared)?.points.at(-1);
+  const quote =
+    market?.latest ??
+    (last
+      ? {
+          market_date: last.day,
+          split_adjusted_close: last.value,
+          native_close: null,
+          currency: listing?.currency,
+          provider: null,
+          observed_at: undefined,
+          data_quality: null,
+        }
+      : null);
   const currency = quote?.currency ?? listing?.currency ?? null;
   const native =
     quote?.split_adjusted_close == null && quote?.native_close != null;
@@ -66,9 +87,11 @@ export function CompanyIdentityHeader({
         <Link
           className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
           href={
-            fromPortfolio
-              ? "/portfolio/overview#portfolio-holdings"
-              : "/portfolio/universe"
+            shared
+              ? visitorHome + "?section=universe"
+              : fromPortfolio
+                ? "/portfolio/overview#portfolio-holdings"
+                : "/portfolio/universe"
           }
         >
           {fromPortfolio ? "← Back to holdings" : "← Back to universe"}
@@ -201,12 +224,16 @@ export function CompanyIdentityHeader({
               )}
               <Link
                 className="mt-0.5 inline-flex justify-end text-xs font-medium text-primary underline-offset-4 hover:underline"
-                href={companyResearchHref(detail.company.id, {
-                  listingId,
-                  fromPortfolio,
-                  backToModels,
-                  view: "history",
-                })}
+                href={
+                  shared
+                    ? companyHref(shared.issuer, shared.listing, "history")
+                    : companyResearchHref(detail.company.id, {
+                        listingId,
+                        fromPortfolio,
+                        backToModels,
+                        view: "history",
+                      })
+                }
               >
                 Prices &amp; history
               </Link>
@@ -240,7 +267,7 @@ export function CompanyIdentityHeader({
               </p>
             )}
         </div>
-        {!compact && (
+        {!compact && !shared && (
           <details className="border-t px-4 text-sm sm:px-5">
             <summary className="w-fit cursor-pointer py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
               Data &amp; refresh

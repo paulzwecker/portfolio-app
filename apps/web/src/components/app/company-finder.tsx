@@ -1,5 +1,7 @@
 "use client";
 
+import { usePublication } from "./publication";
+import { companyHref } from "../features/portfolio/visitor/links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -8,6 +10,7 @@ import { useResearch } from "@/hooks/use-research";
 import { saveSelectedCompany } from "@/lib/selected-company";
 
 export function CompanyFinder() {
+  const publication = usePublication();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -26,23 +29,44 @@ export function CompanyFinder() {
     0,
     debouncedQuery.length >= 2,
   );
-  const results = useMemo(() => (state.data ?? []).slice(0, 8), [state.data]);
+  const results = useMemo(() => {
+    if (!publication) return (state.data ?? []).slice(0, 8);
+    const q = debouncedQuery.toLowerCase();
+    return (publication.directory?.issuers ?? [])
+      .filter((i) =>
+        [
+          i.name,
+          ...i.listings.flatMap((l) => [l.security, l.ticker, l.venue]),
+        ].some((t) => t.toLowerCase().includes(q)),
+      )
+      .slice(0, 8)
+      .map((i) => ({
+        company: { id: i.key, name: i.name },
+        market_data: i.listings.map((listing) => ({ listing })),
+      }));
+  }, [state.data, publication, debouncedQuery]);
 
   function select(index: number) {
     const row = results[index];
     if (!row) return;
-    saveSelectedCompany({
-      id: row.company.id,
-      name: row.company.name,
-      listings: row.market_data.map((market) => ({
-        ticker: market.listing.ticker,
-        venue: market.listing.venue,
-        currency: market.listing.currency ?? null,
-      })),
-    });
+    if (!publication)
+      saveSelectedCompany({
+        id: row.company.id,
+        name: row.company.name,
+        listings: row.market_data.map((market) => ({
+          ticker: market.listing.ticker,
+          venue: market.listing.venue,
+          currency: market.listing.currency ?? null,
+        })),
+      });
     setOpen(false);
     setQuery("");
-    router.push(`/portfolio/company/${encodeURIComponent(row.company.id)}`);
+    const issuer = publication?.directory?.issuers.find(
+      (i) => i.key === row.company.id,
+    );
+    if (issuer) router.push(companyHref(issuer));
+    else if (!publication)
+      router.push(`/portfolio/company/${encodeURIComponent(row.company.id)}`);
     inputRef.current?.blur();
   }
 
@@ -118,7 +142,7 @@ export function CompanyFinder() {
             >
               Search is unavailable. Try again.
             </p>
-          ) : normalized !== debouncedQuery || !state.data ? (
+          ) : normalized !== debouncedQuery || (!state.data && !publication) ? (
             <p
               role="status"
               className="px-3 py-3 text-sm text-muted-foreground"

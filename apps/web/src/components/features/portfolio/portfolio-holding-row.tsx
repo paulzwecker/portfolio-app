@@ -2,6 +2,8 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Overview } from "@/lib/domain-contracts";
+import { MaskedValue } from "@/components/app/masked-value";
+import { visitorCompanyPath } from "./visitor/links";
 import { dateTime, marketDate, quantity, statusLabel } from "@/lib/display";
 import { formatGap } from "./allocation-review";
 import { companyResearchHref } from "../company/company-navigation";
@@ -101,17 +103,17 @@ export function HoldingRow({
   onChooseModel,
 }: {
   entry: HoldingEntry;
-  overview: Overview;
+  overview?: Overview;
   columns: HoldingColumn[];
   compact: boolean;
   onChooseModel: (id: string) => void;
 }) {
   const { row, gap: companyGap, model, models } = entry;
   const [open, setOpen] = usePortfolioSession(
-    `portfolio:holding-row:${overview.portfolio.id}:${row.listingId}`,
+    `portfolio:holding-row:${overview?.portfolio.id ?? "publication"}:${row.listingId}`,
     false,
   );
-  const baseCurrency = overview.valuation_currency;
+  const baseCurrency = overview?.valuation_currency;
   const company = holdingName(row);
   const listing = [row.ticker, row.venue].filter(Boolean).join(" ") || company;
   const listingLabel = [row.ticker, row.venue, row.listingCurrency]
@@ -121,7 +123,19 @@ export function HoldingRow({
   const returnText = reviewed
     ? `${Number(reviewed.cumulative_return) > 0 ? "+" : ""}${percent(reviewed.cumulative_return)}`
     : "—";
-  const value = currency(row.baseMarketValue, baseCurrency);
+  const value = overview ? (
+    currency(row.baseMarketValue, overview.valuation_currency)
+  ) : (
+    <MaskedValue />
+  );
+  const companyUrl = row.companyId
+    ? overview
+      ? companyResearchHref(row.companyId, {
+          listingId: row.listingId,
+          fromPortfolio: true,
+        })
+      : visitorCompanyPath(row.companyId, row.listingId, "overview")
+    : undefined;
   const weight = percent(row.portfolioWeight);
   const symbol = row.ticker || company;
   const mark =
@@ -146,7 +160,14 @@ export function HoldingRow({
   if (row.valuationPriceBasis === "UNADJUSTED_NATIVE_CLOSE")
     quoteRows.push(["Price basis", "Unadjusted native close"]);
   const holdingRows: [string, ReactNode][] = [
-    ["Shares", quantity(row.quantity)],
+    [
+      "Shares",
+      overview ? (
+        quantity(row.quantity)
+      ) : (
+        <MaskedValue label="Private share count" />
+      ),
+    ],
     ["Market value", value],
     ["Listing weight", weight],
   ];
@@ -217,6 +238,16 @@ export function HoldingRow({
                 )}
               </span>
             </button>
+            {companyUrl && (
+              <Link
+                href={companyUrl}
+                prefetch={false}
+                aria-label={company}
+                className="shrink-0 p-1 text-primary hover:underline"
+              >
+                ↗
+              </Link>
+            )}
             {compact && (
               <span className="min-w-0 max-w-[46%] py-2 pr-2.5 text-right tabular-nums @min-[36rem]/portfolio-table:hidden">
                 <span
@@ -235,6 +266,7 @@ export function HoldingRow({
           </div>
         </th>
         {columns.slice(1).map((column) => {
+          const masked = !overview && ["value", "quantity"].includes(column.id);
           const raw = column.read(entry);
           const amount = raw === null ? 0 : Number(raw);
           return (
@@ -249,16 +281,28 @@ export function HoldingRow({
                 column.signed && amount < 0 && "text-negative",
               )}
               title={
-                raw === null
-                  ? column.group === "model" && models.length > 1
-                    ? "Multiple accepted models for this listing"
-                    : "Unavailable"
-                  : column.group === "model"
-                    ? model?.name
-                    : undefined
+                masked
+                  ? undefined
+                  : raw === null
+                    ? column.group === "model" && models.length > 1
+                      ? "Multiple accepted models for this listing"
+                      : "Unavailable"
+                    : column.group === "model"
+                      ? model?.name
+                      : undefined
               }
             >
-              {column.id === "model" && row.companyId && models.length > 0 ? (
+              {masked ? (
+                <MaskedValue
+                  label={
+                    column.id === "quantity"
+                      ? "Private share count"
+                      : "Private market value"
+                  }
+                />
+              ) : column.id === "model" &&
+                row.companyId &&
+                models.length > 0 ? (
                 <>
                   {models.map((accepted) => (
                     <Link
@@ -323,12 +367,10 @@ export function HoldingRow({
               <h3 className="min-w-0 break-words font-semibold">
                 {row.securityName}
               </h3>
-              {row.companyId && (
+              {companyUrl && (
                 <Link
-                  href={companyResearchHref(row.companyId, {
-                    listingId: row.listingId,
-                    fromPortfolio: true,
-                  })}
+                  prefetch={false}
+                  href={companyUrl}
                   className="text-sm font-semibold text-primary hover:underline"
                 >
                   View {row.companyName}
@@ -343,13 +385,19 @@ export function HoldingRow({
                   Currency conversion
                 </h4>
                 <div className="text-xs leading-5 text-muted-foreground">
-                  <ValuationFxEvidence
-                    sourceCurrency={row.listingCurrency}
-                    targetCurrency={baseCurrency}
-                    rate={row.fxRate}
-                    effectiveAt={row.fxEffectiveAt}
-                    syncStatus={row.valuationSyncStatus}
-                  />
+                  {baseCurrency ? (
+                    <ValuationFxEvidence
+                      sourceCurrency={row.listingCurrency}
+                      targetCurrency={baseCurrency}
+                      rate={row.fxRate}
+                      effectiveAt={row.fxEffectiveAt}
+                      syncStatus={row.valuationSyncStatus}
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Unavailable
+                    </span>
+                  )}
                 </div>
               </div>
               {reviewed && (
@@ -387,24 +435,28 @@ export function HoldingRow({
                 />
               )}
             </div>
-            {row.companyId && (
-              <Link
-                href={`/portfolio/${overview.portfolio.id}/decisions?company=${encodeURIComponent(row.companyId)}`}
-                className="inline-block text-sm font-semibold text-primary hover:underline"
-              >
-                Review allocation and model evidence
-              </Link>
+            {overview && (
+              <>
+                {row.companyId && (
+                  <Link
+                    href={`/portfolio/${overview?.portfolio.id ?? "publication"}/decisions?company=${encodeURIComponent(row.companyId)}`}
+                    className="inline-block text-sm font-semibold text-primary hover:underline"
+                  >
+                    Review allocation and model evidence
+                  </Link>
+                )}
+                <PositionReviewLink
+                  row={row}
+                  listing={listing}
+                  ledgerOwned={
+                    overview.holdings_authority?.source === "ACCEPTED_LEDGER"
+                  }
+                />
+                <p className="break-all border-t pt-2 text-xs text-muted-foreground">
+                  Listing {row.listingId}
+                </p>
+              </>
             )}
-            <PositionReviewLink
-              row={row}
-              listing={listing}
-              ledgerOwned={
-                overview.holdings_authority?.source === "ACCEPTED_LEDGER"
-              }
-            />
-            <p className="break-all border-t pt-2 text-xs text-muted-foreground">
-              Listing {row.listingId}
-            </p>
           </div>
         </td>
       </tr>

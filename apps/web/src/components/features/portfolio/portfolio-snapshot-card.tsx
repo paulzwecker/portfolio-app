@@ -1,6 +1,10 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import { MaskedValue } from "@/components/app/masked-value";
+import { fraction } from "./visitor/data";
+import { calendarDate } from "./visitor/format";
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
 import type { Overview } from "@/lib/domain-contracts";
 import { dateTime, statusLabel } from "@/lib/display";
 import { allocationItems } from "./portfolio-allocation-data";
@@ -43,22 +47,42 @@ function cashWeight(overview: Overview) {
 
 export function PortfolioSnapshotCard({
   overview,
+  summary,
   children,
   allocationHref = "#portfolio-allocation",
-}: {
-  overview: Overview;
+}: (
+  | { overview: Overview; summary?: never }
+  | { summary: VisitorSummary; overview?: never }
+) & {
   children?: ReactNode;
   allocationHref?: string;
 }) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const issue = overview.valuation_gaps.length
-    ? countNote(overview.valuation_gaps.length, "missing valuation input")
-    : overview.snapshot?.completeness === "PARTIAL"
-      ? "Incomplete holdings snapshot"
-      : null;
-  const allocation = allocationItems(overview);
+  const issue = !overview
+    ? null
+    : overview.valuation_gaps.length
+      ? countNote(overview.valuation_gaps.length, "missing valuation input")
+      : overview.snapshot?.completeness === "PARTIAL"
+        ? "Incomplete holdings snapshot"
+        : null;
+  const allocation = overview
+    ? allocationItems(overview)
+    : [...summary.allocations, summary.cash]
+        .map((item, i) => ({
+          key: "published-" + i,
+          kind: i === summary.allocations.length ? "cash" : "security",
+          name: item.name,
+          weight: fraction(item.weight),
+          baseValue: null,
+        }))
+        .sort((a, b) => Number(b.weight) - Number(a.weight));
+  const unit = overview?.valuation_currency;
+  const valued = overview
+    ? overview.valuation_status === "VALUED" &&
+      overview.snapshot?.completeness === "COMPLETE"
+    : true;
   const available = allocation.filter(
     (item) => (nullableNumber(item.weight) ?? 0) > 0,
   );
@@ -77,28 +101,29 @@ export function PortfolioSnapshotCard({
     });
   }
   const plotAvailable =
-    overview.valuation_status === "VALUED" &&
-    overview.snapshot?.completeness === "COMPLETE" &&
+    valued &&
     allocation.every((item) => (nullableNumber(item.weight) ?? -1) >= 0) &&
-    Math.abs(total - 1) < 0.001;
+    Math.abs(total - 1) <
+      (overview ? 0.001 : Math.max(0.001, allocation.length * 0.00005));
   const top = segments.filter((item) => item.kind === "security").slice(0, 3);
   const active = plotAvailable
     ? segments.find(
         (item) => item.key === (hoveredKey ?? focusedKey ?? selectedKey),
       )
     : undefined;
-  const cashCount =
-    (overview.applied_transaction_count ?? 0) > 0
+  const cashCount = !overview
+    ? null
+    : (overview.applied_transaction_count ?? 0) > 0
       ? overview.cash_valuations.length
       : (overview.snapshot?.cash_positions.length ?? 0);
-  const portfolioValue = currency(
-    overview.base_market_value,
-    overview.valuation_currency,
+  const value = overview ? (
+    currency(
+      active ? active.baseValue : overview.base_market_value,
+      overview.valuation_currency,
+    )
+  ) : (
+    <MaskedValue label="Private portfolio value" />
   );
-  const value = active
-    ? currency(active.baseValue, overview.valuation_currency)
-    : portfolioValue;
-
   return (
     <div className="grid overflow-hidden rounded-xl border bg-card md:grid-cols-2">
       <div className="flex min-w-0 flex-col justify-center gap-3 p-5 sm:p-6">
@@ -141,7 +166,13 @@ export function PortfolioSnapshotCard({
                   className="cursor-pointer touch-manipulation outline-none focus-visible:[stroke-width:16px]"
                   role="button"
                   tabIndex={0}
-                  aria-label={`${segment.name}, ${currency(segment.baseValue, overview.valuation_currency)}, ${percent(segment.weight)} of portfolio`}
+                  aria-label={[
+                    segment.name,
+                    unit && currency(segment.baseValue, unit),
+                    percent(segment.weight) + " of portfolio",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   aria-pressed={selectedKey === segment.key}
                   data-allocation-segment=""
                   onPointerEnter={(event) => {
@@ -186,7 +217,7 @@ export function PortfolioSnapshotCard({
               title={active?.name}
             >
               {active?.name ??
-                `Portfolio value · ${overview.valuation_currency}`}
+                (unit ? `Portfolio value · ${unit}` : "Portfolio value")}
             </p>
             <p className="mt-1 break-words text-3xl font-semibold tracking-tight tabular-nums lg:text-4xl">
               {value}
@@ -194,9 +225,13 @@ export function PortfolioSnapshotCard({
           </div>
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          {overview.valuation_status === "VALUED"
-            ? `Valued ${dateTime(overview.valuation_as_of)}`
-            : `Portfolio total ${statusLabel(overview.valuation_status).toLowerCase()}`}
+          {!overview
+            ? summary.market_date
+              ? "Latest market data · " + calendarDate(summary.market_date)
+              : "Market date unavailable"
+            : overview.valuation_status === "VALUED"
+              ? `Valued ${dateTime(overview.valuation_as_of)}`
+              : `Portfolio total ${statusLabel(overview.valuation_status).toLowerCase()}`}
         </p>
         {children}
         {issue && (
@@ -207,16 +242,22 @@ export function PortfolioSnapshotCard({
         <div className="flex flex-wrap justify-center gap-x-3 border-t pt-3 text-sm">
           <span>
             <strong className="font-semibold tabular-nums">
-              {overview.snapshot ? portfolioPositions(overview).length : "—"}
+              {!overview
+                ? summary.holdings.length
+                : overview.snapshot
+                  ? portfolioPositions(overview).length
+                  : "—"}
             </strong>{" "}
             holdings
           </span>
           <span className="text-muted-foreground">
-            {!overview.snapshot
-              ? "No accepted holdings snapshot"
-              : cashCount
-                ? countNote(cashCount, "cash balance")
-                : "No cash recorded"}
+            {!overview
+              ? null
+              : !overview.snapshot
+                ? "No accepted holdings snapshot"
+                : cashCount
+                  ? countNote(cashCount, "cash balance")
+                  : "No cash recorded"}
           </span>
         </div>
       </div>
@@ -259,7 +300,9 @@ export function PortfolioSnapshotCard({
         <dl className="mt-3 flex items-baseline justify-between gap-2 border-t pt-3 text-sm">
           <dt className="font-medium">Cash quota</dt>
           <dd className="font-medium tabular-nums">
-            {percent(cashWeight(overview))}
+            {percent(
+              overview ? cashWeight(overview) : fraction(summary.cash.weight),
+            )}
           </dd>
         </dl>
       </div>

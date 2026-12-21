@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublication } from "@/components/app/publication";
 import { useEffect, useState } from "react";
 
 export function useResearch<T>(
@@ -9,6 +10,8 @@ export function useResearch<T>(
   enabled = true,
   conflictMessage?: string,
 ) {
+  const publication = usePublication();
+  enabled = enabled && !publication;
   const [state, setState] = useState<{
     path: string;
     data?: T;

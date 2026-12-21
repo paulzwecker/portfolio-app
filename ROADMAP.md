@@ -22,7 +22,7 @@
 
 **[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
 
-**[Besucheransicht](docs/clerk.md#visitor-view)** · [#168](https://github.com/paulzwecker/portfolio-app/pull/168) zeigt Namen, Kürzel und Depotgewichte. Aufbauend auf den acht Tabs aus [#169](https://github.com/paulzwecker/portfolio-app/pull/169) sind Universe, Unternehmensanalysen, Modeling und Research zum Lesen vorbereitet. Unternehmenszahlen und Werte je Aktie sind sichtbar, persönliche Depotbeträge bleiben privat. Die Freigabe von Texten gilt je Version. Die gemeinsame Veröffentlichung mit [#164](https://github.com/paulzwecker/portfolio-app/pull/164) und [#170](https://github.com/paulzwecker/portfolio-app/pull/170) ist freigegeben. Nach dem Deployment folgen der öffentliche Lesetest und der Vergleich mit der Eigentümeransicht.
+**[Besucheransicht](docs/clerk.md#visitor-view)** · Die Freigaben aus [#169](https://github.com/paulzwecker/portfolio-app/pull/169) und [#170](https://github.com/paulzwecker/portfolio-app/pull/170) sind produktiv. Gemeinsame Navigation, acht Depot-Tabs und Unternehmensanalyse mit unscharfen Platzhaltern für persönliche Werte lokal auf Desktop und Mobilgeräten geprüft. Als Nächstes nach Freigabe veröffentlichen und die öffentlichen Ansichten mit dem Eigentümerkonto abgleichen.
 
 ## Wie wir den nächsten Schritt wählen
 

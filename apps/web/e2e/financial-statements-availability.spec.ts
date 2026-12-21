@@ -32,7 +32,7 @@ test("placeholder-only statements keep source coverage without empty chart contr
     ),
   ).toBe(true);
   await page.goto(`/company/${fixture.company_id}?view=financials`);
-  const section = page.locator("#reported-fundamentals");
+  const section = page.getByRole("tabpanel", { name: "Financials" });
   const nav = section.getByRole("navigation", {
     name: "Financial information",
   });

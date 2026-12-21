@@ -9,6 +9,7 @@ import {
 const route = vi.hoisted(() => ({ search: "", ticker: "ASML" }));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(route.search),
 }));
 vi.mock("@/hooks/use-research", () => ({

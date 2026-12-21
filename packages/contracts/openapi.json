@@ -51020,6 +51020,48 @@
         "title": "VisitorCalendar",
         "type": "object"
       },
+      "VisitorClose": {
+        "additionalProperties": false,
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "listing": {
+            "title": "Listing",
+            "type": "string"
+          },
+          "return_3m": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return 3M"
+          }
+        },
+        "required": [
+          "listing",
+          "day",
+          "currency",
+          "close",
+          "return_3m"
+        ],
+        "title": "VisitorClose",
+        "type": "object"
+      },
       "VisitorCompany": {
         "additionalProperties": false,
         "properties": {
@@ -51083,6 +51125,31 @@
           "filings"
         ],
         "title": "VisitorCompany",
+        "type": "object"
+      },
+      "VisitorComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorClose"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "ratings": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorRating"
+            },
+            "title": "Ratings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ratings",
+          "quotes"
+        ],
+        "title": "VisitorComparison",
         "type": "object"
       },
       "VisitorCondition": {
@@ -51875,6 +51942,28 @@
           "holdings"
         ],
         "title": "VisitorPortfolio",
+        "type": "object"
+      },
+      "VisitorRating": {
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issuer",
+          "scores"
+        ],
+        "title": "VisitorRating",
         "type": "object"
       },
       "VisitorReview": {
@@ -66167,6 +66256,24 @@
           }
         },
         "summary": "Visitor Company"
+      }
+    },
+    "/v1/visitor/portfolio/comparison": {
+      "get": {
+        "operationId": "visitor_comparison_v1_visitor_portfolio_comparison_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Visitor Comparison"
       }
     },
     "/v1/visitor/portfolio/directory": {

@@ -818,7 +818,7 @@ function ThesisStream({
 
   return (
     <div className="space-y-3">
-      <article className="space-y-3 rounded-xl border border-primary/20 bg-card p-3 sm:p-4">
+      <ThesisArticle>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <StatusIndicator
             status={revision.status}
@@ -879,7 +879,7 @@ function ThesisStream({
             </div>
           </PaperReader>
         )}
-      </article>
+      </ThesisArticle>
       <DetailDrawer
         title="Thesis record"
         open={historyOpen}
@@ -1096,5 +1096,13 @@ export function CompanyInvestmentThesis({
         <ResearchFollowUp companyId={companyId} companyName={companyName} />
       </div>
     </PageSection>
+  );
+}
+
+export function ThesisArticle({ children }: { children: React.ReactNode }) {
+  return (
+    <article className="space-y-3 rounded-xl border border-primary/20 bg-card p-3 sm:p-4">
+      {children}
+    </article>
   );
 }
