@@ -15,7 +15,40 @@ import {
   type ExposureBreakdown,
 } from "@/lib/portfolio-exposures";
 
-type Slice = ExposureBreakdown["slices"][number];
+import { MaskedValue } from "@/components/app/masked-value";
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
+import { fraction } from "./portfolio/visitor/data";
+
+type Contributor = ExposureBreakdown["slices"][number]["contributors"][number];
+type Slice = {
+  label: string;
+  unknown: boolean;
+  weight: number;
+  value?: number;
+  contributors: (Partial<Contributor> & Pick<Contributor, "ticker">)[];
+};
+type Breakdown = {
+  slices: Slice[];
+  coverage?: number;
+  total_value?: number;
+  unvalued_count?: number;
+};
+function publishedSlices(rows: VisitorSummary["country"]): Breakdown {
+  return {
+    slices: rows.flatMap((r) =>
+      r.weight === null
+        ? []
+        : [
+            {
+              label: r.label,
+              weight: Number(fraction(r.weight)),
+              unknown: r.label === "Unknown",
+              contributors: r.tickers.map((ticker) => ({ ticker })),
+            },
+          ],
+    ),
+  };
+}
 
 const colors = [
   "var(--chart-1)",
@@ -55,8 +88,8 @@ function ExposureChart({
 }: {
   title: string;
   description: string;
-  data: ExposureBreakdown;
-  currency: string;
+  data: Breakdown;
+  currency?: string;
 }) {
   const [detailLabel, setDetailLabel] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -69,7 +102,7 @@ function ExposureChart({
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">{description}</p>
-      {data.total_value <= 0 || !arcs.length ? (
+      {(data.total_value != null && data.total_value <= 0) || !arcs.length ? (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           Exposure is unavailable until holdings have market values.
         </p>
@@ -94,7 +127,7 @@ function ExposureChart({
                   onClick={() => setDetailLabel(slice.label)}
                 >
                   <title>
-                    {slice.label} · {percentage(slice.weight)}
+                    {slice.label + " · " + percentage(slice.weight)}
                   </title>
                 </circle>
               ))}
@@ -104,14 +137,19 @@ function ExposureChart({
               className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
             >
               <span className="text-3xl font-semibold tracking-tight tabular-nums">
-                {percentage(data.coverage)}
+                {data.coverage != null
+                  ? percentage(data.coverage)
+                  : data.slices.length}
               </span>
               <span className="text-xs text-muted-foreground">
-                of valued holdings mapped
+                {data.coverage != null
+                  ? "of valued holdings mapped"
+                  : "exposures"}
               </span>
             </div>
             <span className="sr-only">
-              {percentage(data.coverage)} of valued holdings covered.
+              {data.coverage != null &&
+                percentage(data.coverage) + " of valued holdings covered."}
             </span>
           </div>
           <div className="min-w-0">
@@ -176,10 +214,14 @@ function ExposureChart({
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">
-                  Attributed value · {currency}
+                  Attributed value {currency && "· " + currency}
                 </dt>
                 <dd className="mt-1 text-lg font-semibold tabular-nums">
-                  {formatCurrency(String(detail.value), currency)}
+                  {currency && detail.value != null ? (
+                    formatCurrency(String(detail.value), currency)
+                  ) : (
+                    <MaskedValue />
+                  )}
                 </dd>
               </div>
             </dl>
@@ -204,7 +246,7 @@ function ExposureChart({
                         </span>
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums">
-                        {percentage(holding.weight)}
+                        {holding.weight != null && percentage(holding.weight)}
                       </span>
                     </div>
                     {holding.holding_share != null && (
@@ -241,19 +283,27 @@ const exposureViews = [
   { id: "product", label: "Revenue by product" },
 ] as const;
 
-export function PortfolioExposures({ overview }: { overview: Overview }) {
-  const { exposures, valuation_currency: currency } = overview;
+export function PortfolioExposures({
+  overview,
+  summary,
+}:
+  | { overview: Overview; summary?: never }
+  | { summary: VisitorSummary; overview?: never }) {
+  const exposures = overview?.exposures;
+  const currency = overview?.valuation_currency;
   const [selected, setSelected] = usePortfolioSession(
-    `portfolio:exposure:${overview.portfolio.id}:tab`,
+    `portfolio:exposure:${overview?.portfolio.id ?? "publication"}:tab`,
     0,
   );
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   const view = exposureViews[selected];
-  const data =
-    isPortfolioExposures(exposures) && view.id !== "product"
-      ? exposures[view.id]
-      : null;
+  const data: Breakdown | null =
+    summary && view.id !== "product"
+      ? publishedSlices(summary[view.id])
+      : isPortfolioExposures(exposures) && view.id !== "product"
+        ? exposures[view.id]
+        : null;
 
   return (
     <PageSection
@@ -326,7 +376,7 @@ export function PortfolioExposures({ overview }: { overview: Overview }) {
                 data={data}
                 currency={currency}
               />
-              {data.unvalued_count > 0 && (
+              {data.unvalued_count != null && data.unvalued_count > 0 && (
                 <p className="mt-4 text-sm text-muted-foreground">
                   Market value unavailable for {data.unvalued_count}{" "}
                   {data.unvalued_count === 1 ? "holding" : "holdings"}. The
@@ -336,7 +386,7 @@ export function PortfolioExposures({ overview }: { overview: Overview }) {
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {overview.snapshot?.completeness === "COMPLETE"
+              {overview?.snapshot?.completeness === "COMPLETE"
                 ? "Country and primary business exposure data is unavailable."
                 : "Portfolio exposure requires a complete holdings snapshot."}
             </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublication, publicationHref } from "./publication";
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -64,9 +65,11 @@ function NavigationLink({
   active: boolean;
   onNavigate?: () => void;
 }) {
+  const publication = usePublication();
   return (
     <Link
-      href={href}
+      prefetch={publication ? false : undefined}
+      href={publication ? publicationHref(publication, href) : href}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
@@ -89,13 +92,33 @@ function NavigationLink({
 }
 
 export function Navigation() {
-  const pathname = usePathname();
+  const publication = usePublication();
+  const path = usePathname();
+  const pathname = publication
+    ? publication.area === "company"
+      ? "/portfolio/company/" + publication.issuer?.key
+      : publication.area === "portfolio"
+        ? "/portfolio/overview"
+        : "/portfolio/" + publication.area
+    : path;
   const menu = useRef<HTMLDialogElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [hash, setHash] = useState("");
-  const [selected, setSelected] = useState<SelectedCompany | null>(null);
+  const [privateSelection, setSelected] = useState<SelectedCompany | null>(
+    null,
+  );
 
+  const selected = publication
+    ? publication.issuer
+      ? {
+          id: publication.issuer.key,
+          name: publication.issuer.name,
+          listings: publication.issuer.listings,
+        }
+      : null
+    : privateSelection;
   useEffect(() => {
+    if (publication) return;
     const updateHash = () => setHash(window.location.hash);
     updateHash();
     window.addEventListener("hashchange", updateHash);
@@ -118,7 +141,7 @@ export function Navigation() {
       window.removeEventListener(selectedCompanyEventName(), onSelected);
       window.removeEventListener("storage", updateSelectedFromStorage);
     };
-  }, []);
+  }, [publication]);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 48rem)");
@@ -141,24 +164,26 @@ export function Navigation() {
         aria-label="Quick navigation"
         className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-sidebar px-2 pt-1 md:hidden"
       >
-        {[mainItems[0], ...researchItems].map(
-          ({ href, label, icon: Icon, match }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={match(pathname) ? "page" : undefined}
-              className={cn(
-                "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-medium",
-                match(pathname)
-                  ? "bg-sidebar-accent text-accent-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              <Icon aria-hidden="true" className="size-5" />
-              {label}
-            </Link>
-          ),
-        )}
+        {[
+          mainItems[0],
+          ...(publication && !publication.directory ? [] : researchItems),
+        ].map(({ href, label, icon: Icon, match }) => (
+          <Link
+            key={href}
+            prefetch={publication ? false : undefined}
+            href={publication ? publicationHref(publication, href) : href}
+            aria-current={match(pathname) ? "page" : undefined}
+            className={cn(
+              "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-medium",
+              match(pathname)
+                ? "bg-sidebar-accent text-accent-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            <Icon aria-hidden="true" className="size-5" />
+            {label}
+          </Link>
+        ))}
         <button
           type="button"
           aria-expanded={mobileOpen}
@@ -223,6 +248,7 @@ function NavigationLinks({
   selected: SelectedCompany | null;
   onNavigate?: () => void;
 }) {
+  const publication = usePublication();
   const selectedPath = selected
     ? `/portfolio/company/${encodeURIComponent(selected.id)}`
     : null;
@@ -256,54 +282,64 @@ function NavigationLinks({
           />
         ))}
       </NavigationGroup>
-      <NavigationGroup title="Research">
-        {researchItems.map((item) => (
+      {(!publication || publication.directory) && (
+        <>
+          <NavigationGroup title="Research">
+            {researchItems.map((item) => (
+              <NavigationLink
+                key={item.href}
+                {...item}
+                active={item.match(pathname)}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </NavigationGroup>
+          <NavigationGroup title="Company">
+            {selectedPath ? (
+              <>
+                <NavigationLink
+                  href={selectedPath}
+                  label={selected?.name ?? "Company Explorer"}
+                  icon={Building2}
+                  active={isCompanyPage && !hash.includes("canonical-models")}
+                  onNavigate={onNavigate}
+                />
+                <NavigationLink
+                  href={`${selectedPath}#canonical-models`}
+                  label="Modeling"
+                  icon={Settings2}
+                  active={isCompanyPage && hash.includes("canonical-models")}
+                  onNavigate={onNavigate}
+                />
+              </>
+            ) : (
+              <Link
+                href={
+                  publication
+                    ? publicationHref(publication, "/portfolio/universe")
+                    : "/portfolio/universe"
+                }
+                onClick={onNavigate}
+                className="flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Building2 aria-hidden="true" className="size-4 shrink-0" />
+                <span>Find a company</span>
+              </Link>
+            )}
+          </NavigationGroup>
+        </>
+      )}
+      {!publication && (
+        <NavigationGroup title="Operations">
           <NavigationLink
-            key={item.href}
-            {...item}
-            active={item.match(pathname)}
+            href="/portfolio/operations"
+            label="Data updates"
+            icon={Settings2}
+            active={pathname.startsWith("/portfolio/operations")}
             onNavigate={onNavigate}
           />
-        ))}
-      </NavigationGroup>
-      <NavigationGroup title="Company">
-        {selectedPath ? (
-          <>
-            <NavigationLink
-              href={selectedPath}
-              label={selected?.name ?? "Company Explorer"}
-              icon={Building2}
-              active={isCompanyPage && !hash.includes("canonical-models")}
-              onNavigate={onNavigate}
-            />
-            <NavigationLink
-              href={`${selectedPath}#canonical-models`}
-              label="Modeling"
-              icon={Settings2}
-              active={isCompanyPage && hash.includes("canonical-models")}
-              onNavigate={onNavigate}
-            />
-          </>
-        ) : (
-          <Link
-            href="/portfolio/universe"
-            onClick={onNavigate}
-            className="flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <Building2 aria-hidden="true" className="size-4 shrink-0" />
-            <span>Find a company</span>
-          </Link>
-        )}
-      </NavigationGroup>
-      <NavigationGroup title="Operations">
-        <NavigationLink
-          href="/portfolio/operations"
-          label="Data updates"
-          icon={Settings2}
-          active={pathname.startsWith("/portfolio/operations")}
-          onNavigate={onNavigate}
-        />
-      </NavigationGroup>
+        </NavigationGroup>
+      )}
     </div>
   );
 }

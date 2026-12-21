@@ -944,8 +944,6 @@ export function SourceDocumentsSection({
   recency: EvidenceRecency;
   onInspect: (item: ResearchActivityItem) => void;
 }) {
-  const [visibleCount, setVisibleCount] = useState(4);
-  const [form, setForm] = useState("");
   if (!state.data)
     return (
       <InlineState
@@ -954,8 +952,45 @@ export function SourceDocumentsSection({
         label="source documents"
       />
     );
+  return (
+    <FilingList
+      all={state.data.documents}
+      details={state.data}
+      recency={recency}
+      onInspect={onInspect}
+    />
+  );
+}
+
+type Filing = Pick<
+  SourceDocument,
+  | "id"
+  | "published_at"
+  | "recorded_at"
+  | "period_end"
+  | "title"
+  | "document_type"
+  | "source_form"
+> &
+  Partial<Omit<SourceDocument, "canonical_url">> & {
+    canonical_url: string | null;
+  };
+
+export function FilingList({
+  all,
+  details,
+  recency = "ALL",
+  onInspect,
+}: {
+  all: Filing[];
+  details?: CompanySourceDocuments;
+  recency?: EvidenceRecency;
+  onInspect?: (item: ResearchActivityItem) => void;
+}) {
+  const [visibleCount, setVisibleCount] = useState(4);
+  const [form, setForm] = useState("");
   const days = recency === "ALL" ? null : Number(recency);
-  const dated = state.data.documents.filter((document) =>
+  const dated = all.filter((document) =>
     researchActivityIsRecent(
       {
         effectiveAt: document.filed_at ?? document.published_at,
@@ -979,24 +1014,26 @@ export function SourceDocumentsSection({
     (document) => document.provider_id === "sec_edgar",
   );
   const byId = new Map(
-    state.data.documents.map((document) => [document.id, document]),
+    details?.documents.map((document) => [document.id, document]),
   );
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge
-          variant={
-            state.data.sec_identity_status === "MAPPED"
-              ? "outline"
-              : "secondary"
-          }
-        >
-          Recorded SEC mapping · {state.data.sec_identity_status.toLowerCase()}
-        </Badge>
+        {details && (
+          <Badge
+            variant={
+              details.sec_identity_status === "MAPPED" ? "outline" : "secondary"
+            }
+          >
+            Recorded SEC mapping · {details.sec_identity_status.toLowerCase()}
+          </Badge>
+        )}
         <span className="text-xs text-muted-foreground">
-          {state.data.source_count} source{" "}
-          {state.data.source_count === 1 ? "document" : "documents"}
-          {state.data.as_of ? ` · as of ${dateOnly(state.data.as_of)}` : ""}
+          {details?.source_count ?? all.length} source{" "}
+          {(details?.source_count ?? all.length) === 1
+            ? "document"
+            : "documents"}
+          {details?.as_of ? ` · as of ${dateOnly(details?.as_of)}` : ""}
         </span>
       </div>
       {forms.length > 1 && (
@@ -1026,21 +1063,23 @@ export function SourceDocumentsSection({
           the filing before relying on it.
         </p>
       )}
-      {state.data.sec_identity_issue && (
-        <p className="text-sm text-warning">{state.data.sec_identity_issue}</p>
+      {details?.sec_identity_issue && (
+        <p className="text-sm text-warning">{details.sec_identity_issue}</p>
       )}
       {documents.length === 0 ? (
         <EmptyState
           title={
-            state.data.documents.length === 0
+            all.length === 0
               ? "No source documents captured"
               : "No source documents match this recency filter"
           }
           description={
-            state.data.documents.length === 0
-              ? state.data.sec_identity_status === "MAPPED"
-                ? "No supported filing or issuer-source metadata has been captured yet."
-                : "SEC ingestion requires a reviewed issuer identity; company-source references remain separate."
+            all.length === 0
+              ? !details
+                ? "No source documents have been shared."
+                : details.sec_identity_status === "MAPPED"
+                  ? "No supported filing or issuer-source metadata has been captured yet."
+                  : "SEC ingestion requires a reviewed issuer identity; company-source references remain separate."
               : "Broaden the evidence recency filter to inspect older filings."
           }
         />
@@ -1052,18 +1091,21 @@ export function SourceDocumentsSection({
               : document.supersedes_document_id
                 ? byId.get(document.supersedes_document_id)
                 : undefined;
-            const activity: ResearchActivityItem = {
-              id: `document:${document.id}`,
-              category: "FILINGS",
-              title: document.title,
-              summary: documentSummary(document),
-              effectiveAt: document.filed_at ?? document.published_at,
-              recordedAt: document.recorded_at,
-              sourceLabel: "Reported source",
-              sourceUrl: document.canonical_url,
-              status: document.data_quality,
-              detail: { kind: "DOCUMENT", document },
-            };
+            const source = byId.get(document.id);
+            const activity: ResearchActivityItem | null = source
+              ? {
+                  id: `document:${source.id}`,
+                  category: "FILINGS",
+                  title: source.title,
+                  summary: documentSummary(source),
+                  effectiveAt: source.filed_at ?? source.published_at,
+                  recordedAt: source.recorded_at,
+                  sourceLabel: "Reported source",
+                  sourceUrl: source.canonical_url,
+                  status: source.data_quality,
+                  detail: { kind: "DOCUMENT", document: source },
+                }
+              : null;
             return (
               <li key={document.id} className="px-3 py-3 sm:px-4">
                 <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1127,23 +1169,27 @@ export function SourceDocumentsSection({
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
-                    <a
-                      className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      href={document.canonical_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open source{" "}
-                      <ExternalLink aria-hidden="true" className="size-3.5" />
-                    </a>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onInspect(activity)}
-                    >
-                      Inspect metadata
-                    </Button>
+                    {document.canonical_url && (
+                      <a
+                        className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        href={document.canonical_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open source{" "}
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </a>
+                    )}
+                    {activity && onInspect && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onInspect(activity)}
+                      >
+                        Inspect metadata
+                      </Button>
+                    )}
                   </div>
                 </div>
               </li>

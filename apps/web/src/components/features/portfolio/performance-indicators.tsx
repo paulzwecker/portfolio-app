@@ -5,7 +5,7 @@ export type PerformanceIndicator = {
   key: string;
   label: string;
   description?: string;
-  value: string;
+  value: React.ReactNode;
   comparison?: string;
   context?: string;
   tone?: "positive" | "negative";

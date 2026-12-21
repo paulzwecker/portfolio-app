@@ -6,10 +6,11 @@ import { formatNumber, formatPercent, dateOnly } from "@/lib/display";
 import { cn } from "@/lib/utils";
 import type { RiskPoint } from "@/lib/portfolio-risk";
 
+type PlotPoint = Omit<RiskPoint, "observations"> & { observations?: number };
 export type ScatterSeries = {
   key: string;
   kind: "portfolio" | "benchmark" | "holding";
-  point: RiskPoint;
+  point: PlotPoint;
   color: string;
 };
 
@@ -68,7 +69,7 @@ function PointMarker({
   );
 }
 
-export function hasRiskPoint(point: RiskPoint) {
+export function hasRiskPoint(point: PlotPoint) {
   return point.annual_return != null && point.annual_volatility != null;
 }
 
@@ -80,8 +81,8 @@ export function RiskReturnScatter({
 }: {
   portfolioId: string;
   series: ScatterSeries[];
-  expectedWeeks: number;
-  minimumWeeks: number;
+  expectedWeeks?: number;
+  minimumWeeks?: number;
 }) {
   const [picked, setPicked] = usePortfolioSession(
     `portfolio:risk:${portfolioId}:series`,
@@ -165,8 +166,9 @@ export function RiskReturnScatter({
         </figure>
       ) : (
         <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-          This period needs at least {minimumWeeks} eligible weekly returns to
-          plot a series.
+          {minimumWeeks
+            ? `This period needs at least ${minimumWeeks} eligible weekly returns to plot a series.`
+            : "No eligible weekly returns for this period."}
         </p>
       )}
       <div
@@ -203,7 +205,7 @@ function RiskPointDetails({
   expectedWeeks,
 }: {
   item: ScatterSeries;
-  expectedWeeks: number;
+  expectedWeeks?: number;
 }) {
   const point = item.point;
   const fields = [
@@ -221,10 +223,12 @@ function RiskPointDetails({
       <div className="flex flex-wrap items-baseline justify-between gap-1.5">
         <h4 className="flex items-center gap-2 font-semibold">
           <PointMarker series={item} /> {point.label}
-          {item.kind === "holding" && ` · ${point.ticker} · ${point.venue}`}
+          {item.kind === "holding" &&
+            ` · ${point.ticker}${point.venue ? " · " + point.venue : ""}`}
         </h4>
         <p className="text-xs tabular-nums text-muted-foreground">
-          {point.observations ?? 0} / {expectedWeeks} weeks
+          {expectedWeeks != null &&
+            `${point.observations ?? 0} / ${expectedWeeks} weeks`}
           {point.first_week &&
             point.last_week &&
             ` · ${dateOnly(point.first_week)} to ${dateOnly(point.last_week)}`}

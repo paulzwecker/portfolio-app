@@ -1,5 +1,8 @@
 "use client";
 
+import { usePublication } from "@/components/app/publication";
+import type { VisitorDirectory } from "@/lib/visitor-portfolio";
+import { companyHref, linkStyle } from "../portfolio/visitor/links";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
@@ -119,7 +122,13 @@ function comparableReturn(rankings: RankingCurrent[], type: RankingType) {
   return { cohort: null, irr: null };
 }
 
-export default function UniversePage() {
+export default function UniversePage({
+  directory,
+}: {
+  directory?: VisitorDirectory;
+}) {
+  const comparison = usePublication()?.comparison;
+  const [material, setMaterial] = useState("");
   const [lifecycle, setLifecycle] = useState("");
   const [search, setSearch] = useState("");
   const [expandedCompanyIds, setExpandedCompanyIds] = useState<string[]>([]);
@@ -165,6 +174,48 @@ export default function UniversePage() {
     `universe/execution-pace-summary?${query.toString()}`,
     isUniverseExecutionPaceSummary,
   );
+  const byId = useMemo(
+    () => new Map(directory?.issuers.map((i) => [i.key, i])),
+    [directory],
+  );
+  const source = useMemo(() => {
+    if (!directory) return state.data;
+    const q = search.trim().toLowerCase();
+    return directory.issuers
+      .filter(
+        (i) =>
+          (!lifecycle || lifecycle === i.lifecycle) &&
+          (!material ||
+            (material === "modeled"
+              ? i.listings.some((l) => l.model_date)
+              : !!i.paper_date)) &&
+          (!q ||
+            [
+              i.name,
+              ...i.listings.flatMap((l) => [l.security, l.ticker, l.venue]),
+            ].some((value) => value.toLowerCase().includes(q))),
+      )
+      .map((i) => ({
+        company: {
+          id: i.key,
+          name: i.name,
+          lifecycle: i.lifecycle,
+          reporting_currency: i.currency,
+          is_demo: false,
+        },
+        scores: [] as ScoreCurrent[],
+      }));
+  }, [state.data, directory, search, lifecycle, material]);
+  const ratings = useMemo(
+    () =>
+      new Map(
+        comparison?.ratings.map((r) => [
+          r.issuer,
+          r.scores.find((s) => s.name === focus),
+        ]),
+      ),
+    [comparison, focus],
+  );
   const companies = useMemo(() => {
     const rankingRows = new Map(
       (rankingView.data ?? []).map((row) => [row.company.id, row.rankings]),
@@ -184,7 +235,7 @@ export default function UniversePage() {
     const paceRows = new Map(
       (paceView.data ?? []).map((row) => [row.company.id, row.decision]),
     );
-    const rows = (state.data ?? []).map((row) => ({
+    const rows = (source ?? []).map((row) => ({
       ...row,
       rankings: rankingRows.get(row.company.id) ?? [],
       market_data: marketRows.get(row.company.id) ?? [],
@@ -196,7 +247,9 @@ export default function UniversePage() {
       const selected = row.scores.find(
         (score) => score.definition.dimension === focus,
       );
-      const assessed = selected?.assessment?.status === "ASSESSED";
+      const assessed =
+        !!ratings.get(row.company.id) ||
+        selected?.assessment?.status === "ASSESSED";
       if (scoreState && (scoreState === "ASSESSED" ? !assessed : assessed))
         return false;
       if (rankingState) {
@@ -306,14 +359,16 @@ export default function UniversePage() {
       const rightScore = right.scores.find(
         (score) => score.definition.dimension === focus,
       );
-      const a =
-        leftScore?.assessment?.status === "ASSESSED"
-          ? Number(leftScore.assessment.score)
-          : null;
-      const b =
-        rightScore?.assessment?.status === "ASSESSED"
-          ? Number(rightScore.assessment.score)
-          : null;
+      const value = (id: string, score?: ScoreCurrent) => {
+        const current =
+          ratings.get(id)?.score ??
+          (score?.assessment?.status === "ASSESSED"
+            ? score.assessment.score
+            : null);
+        return current === null ? null : Number(current);
+      };
+      const a = value(left.company.id, leftScore);
+      const b = value(right.company.id, rightScore);
       if (a === null || b === null) {
         if (a === b) return left.company.name.localeCompare(right.company.name);
         return a === null ? 1 : -1;
@@ -322,7 +377,8 @@ export default function UniversePage() {
     });
     return visible;
   }, [
-    state.data,
+    source,
+    ratings,
     rankingView.data,
     marketView.data,
     modelView.data,
@@ -387,6 +443,7 @@ export default function UniversePage() {
   }
   const resultKey = JSON.stringify([
     search,
+    material,
     lifecycle,
     focus,
     scoreState,
@@ -472,90 +529,110 @@ export default function UniversePage() {
               <option value="INCOMPLETE">Missing or unavailable</option>
             </select>
           </label>
-          <label className="text-xs font-medium">
-            Ranking type
-            <select
-              value={rankingFocus}
-              onChange={(event) => {
-                setRankingFocus(event.target.value as RankingType);
-                setReturnCohort("");
-              }}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              {rankingTypes.map((item) => (
-                <option key={item} value={item}>
-                  {rankingLabels[item]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Ranking filter
-            <select
-              value={rankingState}
-              onChange={(event) => setRankingState(event.target.value)}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              <option value="">All ranking states</option>
-              <option value="RANKED">Has numeric position</option>
-              <option value="UNRANKED">
-                Unavailable, excluded, data-check or not migrated
-              </option>
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Market price coverage
-            <select
-              value={priceState}
-              onChange={(event) => setPriceState(event.target.value)}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              <option value="">All price states</option>
-              <option value="FRESH">At least one fresh quote</option>
-              <option value="GAP">No fresh quote</option>
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Model output coverage
-            <select
-              value={modelState}
-              onChange={(event) => setModelState(event.target.value)}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              <option value="">All model states</option>
-              <option value="AVAILABLE">Has output values</option>
-              <option value="NO_OUTPUT">No output values or not mapped</option>
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Estimate Momentum state
-            <select
-              value={momentumState}
-              onChange={(event) => setMomentumState(event.target.value)}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              <option value="">All signal states</option>
-              <option value="AVAILABLE">Available with coverage</option>
-              <option value="DIRECTION_ONLY">Direction only</option>
-              <option value="UNAVAILABLE">
-                No signal / insufficient history
-              </option>
-              <option value="STALE">Stale estimates</option>
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Execution Pace state
-            <select
-              value={paceState}
-              onChange={(event) => setPaceState(event.target.value)}
-              className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
-            >
-              <option value="">All pace states</option>
-              <option value="AVAILABLE">Available decision</option>
-              <option value="REVIEW">Review required</option>
-              <option value="NO_RUN">No recorded run</option>
-            </select>
-          </label>
+          {directory ? (
+            <label className="text-xs font-medium">
+              Published research
+              <select
+                value={material}
+                onChange={(event) => setMaterial(event.target.value)}
+                className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+              >
+                <option value="">All companies</option>
+                <option value="modeled">Modeled</option>
+                <option value="paper">With paper</option>
+              </select>
+            </label>
+          ) : (
+            <>
+              {" "}
+              <label className="text-xs font-medium">
+                Ranking type
+                <select
+                  value={rankingFocus}
+                  onChange={(event) => {
+                    setRankingFocus(event.target.value as RankingType);
+                    setReturnCohort("");
+                  }}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  {rankingTypes.map((item) => (
+                    <option key={item} value={item}>
+                      {rankingLabels[item]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Ranking filter
+                <select
+                  value={rankingState}
+                  onChange={(event) => setRankingState(event.target.value)}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  <option value="">All ranking states</option>
+                  <option value="RANKED">Has numeric position</option>
+                  <option value="UNRANKED">
+                    Unavailable, excluded, data-check or not migrated
+                  </option>
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Market price coverage
+                <select
+                  value={priceState}
+                  onChange={(event) => setPriceState(event.target.value)}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  <option value="">All price states</option>
+                  <option value="FRESH">At least one fresh quote</option>
+                  <option value="GAP">No fresh quote</option>
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Model output coverage
+                <select
+                  value={modelState}
+                  onChange={(event) => setModelState(event.target.value)}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  <option value="">All model states</option>
+                  <option value="AVAILABLE">Has output values</option>
+                  <option value="NO_OUTPUT">
+                    No output values or not mapped
+                  </option>
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Estimate Momentum state
+                <select
+                  value={momentumState}
+                  onChange={(event) => setMomentumState(event.target.value)}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  <option value="">All signal states</option>
+                  <option value="AVAILABLE">Available with coverage</option>
+                  <option value="DIRECTION_ONLY">Direction only</option>
+                  <option value="UNAVAILABLE">
+                    No signal / insufficient history
+                  </option>
+                  <option value="STALE">Stale estimates</option>
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Execution Pace state
+                <select
+                  value={paceState}
+                  onChange={(event) => setPaceState(event.target.value)}
+                  className="mt-2 block h-10 w-full rounded-md border bg-card px-3 text-sm"
+                >
+                  <option value="">All pace states</option>
+                  <option value="AVAILABLE">Available decision</option>
+                  <option value="REVIEW">Review required</option>
+                  <option value="NO_RUN">No recorded run</option>
+                </select>
+              </label>
+            </>
+          )}
           <label className="text-xs font-medium sm:col-span-2 xl:col-span-4">
             Sort companies
             <select
@@ -570,18 +647,23 @@ export default function UniversePage() {
               <option value="name">Company name</option>
               <option value="score-asc">Selected score · low to high</option>
               <option value="score-desc">Selected score · high to low</option>
-              <option value="rank-asc">
-                Selected ranking · position order
-              </option>
-              <option value="irr-desc">
-                Expected cash-flow IRR · high to low
-              </option>
-              <option value="momentum-desc">
-                Estimate Momentum · high to low
-              </option>
-              <option value="momentum-asc">
-                Estimate Momentum · low to high
-              </option>
+              {!directory && (
+                <>
+                  {" "}
+                  <option value="rank-asc">
+                    Selected ranking · position order
+                  </option>
+                  <option value="irr-desc">
+                    Expected cash-flow IRR · high to low
+                  </option>
+                  <option value="momentum-desc">
+                    Estimate Momentum · high to low
+                  </option>
+                  <option value="momentum-asc">
+                    Estimate Momentum · low to high
+                  </option>
+                </>
+              )}{" "}
             </select>
           </label>
           {sort === "irr-desc" && (
@@ -612,51 +694,55 @@ export default function UniversePage() {
             </label>
           )}
         </div>
-        {(rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
-          <details className="m-3 rounded-xl border bg-card">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-              Ranking review
-            </summary>
-            <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-end">
-              <label className="min-w-0 flex-1 text-xs font-medium">
-                Ranking run reason
-                <input
-                  value={rankRunReason}
-                  onChange={(event) => setRankRunReason(event.target.value)}
-                  maxLength={1000}
-                  className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
-                />
-              </label>
-              <Button
-                type="button"
-                onClick={recordSelectedRank}
-                disabled={rankRunPending || !rankRunReason.trim()}
-                className="shrink-0"
-              >
-                {rankRunPending
-                  ? "Recording rank…"
-                  : `Record ${rankingLabels[rankingFocus]}`}
-              </Button>
-              <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
-                {rankingFocus === "RESEARCH"
-                  ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
-                  : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
-                Each run is an immutable snapshot of inputs available now.
-              </p>
-              {rankRunError && (
-                <p role="alert" className="basis-full text-xs text-destructive">
-                  {rankRunError}
+        {!directory &&
+          (rankingFocus === "WATCHLIST" || rankingFocus === "RESEARCH") && (
+            <details className="m-3 rounded-xl border bg-card">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+                Ranking review
+              </summary>
+              <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-end">
+                <label className="min-w-0 flex-1 text-xs font-medium">
+                  Ranking run reason
+                  <input
+                    value={rankRunReason}
+                    onChange={(event) => setRankRunReason(event.target.value)}
+                    maxLength={1000}
+                    className="mt-2 block h-10 w-full rounded-md border bg-background px-3 text-sm"
+                  />
+                </label>
+                <Button
+                  type="button"
+                  onClick={recordSelectedRank}
+                  disabled={rankRunPending || !rankRunReason.trim()}
+                  className="shrink-0"
+                >
+                  {rankRunPending
+                    ? "Recording rank…"
+                    : `Record ${rankingLabels[rankingFocus]}`}
+                </Button>
+                <p className="basis-full text-xs leading-5 text-muted-foreground sm:basis-auto">
+                  {rankingFocus === "RESEARCH"
+                    ? "Research Rank orders Candidate High/Low deep-dive priority and its persistent seed. It is a research-attention queue, not an investment-attractiveness signal or lifecycle decision."
+                    : "Watchlist Rank orders comparable Expected IRR among explicit Watchlist companies. It does not change lifecycle, models, targets or holdings."}{" "}
+                  Each run is an immutable snapshot of inputs available now.
                 </p>
-              )}
-            </div>
-          </details>
-        )}
+                {rankRunError && (
+                  <p
+                    role="alert"
+                    className="basis-full text-xs text-destructive"
+                  >
+                    {rankRunError}
+                  </p>
+                )}
+              </div>
+            </details>
+          )}
       </details>
-      {!state.data ? (
+      {!source ? (
         <PendingOrError {...state} />
       ) : (
         <>
-          {state.data.some((row) => row.company.is_demo) && <DemoNotice />}
+          {source.some((row) => row.company.is_demo) && <DemoNotice />}
           {sort === "irr-desc" && !returnCohort && (
             <p
               role="status"
@@ -712,22 +798,46 @@ export default function UniversePage() {
                 }) => {
                   const market =
                     market_data.length === 1 ? market_data[0] : null;
+                  const issuer = byId.get(company.id);
+                  const listing =
+                    issuer?.listings.length === 1
+                      ? issuer.listings[0]
+                      : undefined;
+                  const primaryListing = market?.listing ?? listing;
+                  const publishedQuote =
+                    listing &&
+                    comparison?.quotes.find(
+                      (q) =>
+                        q.listing === listing.key &&
+                        q.currency === listing.currency,
+                    );
+                  const publishedScore = ratings.get(company.id);
                   const quote = market?.latest;
-                  const change = market?.price_regime?.return_3m;
+                  const change =
+                    market?.price_regime?.return_3m ??
+                    publishedQuote?.return_3m;
                   const changeValue = change == null ? null : Number(change);
                   const expanded = expandedCompanyIds.includes(company.id);
                   const score = scores.find(
                     (entry) => entry.definition.dimension === focus,
                   );
-                  const close = !marketView.data
-                    ? marketView.error
-                      ? "Unavailable"
-                      : "Loading…"
-                    : market_data.length > 1
-                      ? `${market_data.length} listings`
-                      : quote?.split_adjusted_close != null && market
-                        ? quoteLabel(market)
-                        : "No close";
+                  const close = issuer
+                    ? issuer.listings.length > 1
+                      ? issuer.listings.length + " listings"
+                      : publishedQuote
+                        ? quantity(publishedQuote.close) +
+                          " " +
+                          publishedQuote.currency
+                        : "No close"
+                    : !marketView.data
+                      ? marketView.error
+                        ? "Unavailable"
+                        : "Loading…"
+                      : market_data.length > 1
+                        ? `${market_data.length} listings`
+                        : quote?.split_adjusted_close != null && market
+                          ? quoteLabel(market)
+                          : "No close";
                   return (
                     <article
                       key={company.id}
@@ -739,22 +849,27 @@ export default function UniversePage() {
                             aria-hidden="true"
                             className="hidden size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary sm:grid"
                           >
-                            {(market?.listing.ticker ?? company.name)
+                            {(primaryListing?.ticker ?? company.name)
                               .slice(0, 2)
                               .toUpperCase()}
                           </span>
                           <div className="min-w-0">
                             <Link
-                              href={`/portfolio/company/${company.id}`}
+                              prefetch={issuer ? false : undefined}
+                              href={
+                                issuer
+                                  ? companyHref(issuer)
+                                  : `/portfolio/company/${company.id}`
+                              }
                               className="break-words text-sm font-semibold leading-tight hover:text-primary hover:underline"
                             >
                               {company.name}
                             </Link>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              {market && (
+                              {primaryListing && (
                                 <span>
-                                  {market.listing.ticker} ·{" "}
-                                  {market.listing.venue} ·{" "}
+                                  {primaryListing.ticker} ·{" "}
+                                  {primaryListing.venue} ·{" "}
                                 </span>
                               )}
                               <span className="capitalize">
@@ -768,6 +883,11 @@ export default function UniversePage() {
                         <div className="min-w-0 text-right tabular-nums">
                           <span className="sr-only">Adjusted close </span>
                           <p className="text-sm font-semibold">{close}</p>
+                          {publishedQuote && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {marketDate(publishedQuote.day)}
+                            </p>
+                          )}{" "}
                           {quote?.split_adjusted_close != null && (
                             <p className="mt-1 text-xs text-muted-foreground">
                               {marketDate(quote.market_date)}
@@ -806,7 +926,13 @@ export default function UniversePage() {
                         </p>
                         <p className="hidden text-right text-sm tabular-nums md:block">
                           <span className="sr-only">{scoreLabels[focus]} </span>
-                          {scoreLabel(score)}
+                          {publishedScore
+                            ? quantity(publishedScore.score) +
+                              " / " +
+                              quantity(publishedScore.maximum)
+                            : issuer && !comparison
+                              ? "—"
+                              : scoreLabel(score)}
                         </p>
                         <button
                           type="button"
@@ -832,7 +958,61 @@ export default function UniversePage() {
                         id={`universe-detail-${company.id}`}
                         hidden={!expanded}
                       >
-                        {expanded && (
+                        {expanded && issuer && (
+                          <div className="flex flex-wrap gap-4 border-t bg-muted/15 p-4 text-sm">
+                            {issuer.listings.map((l) => (
+                              <Link
+                                className={linkStyle}
+                                key={l.key}
+                                href={companyHref(issuer, l)}
+                                prefetch={false}
+                              >
+                                {l.ticker} · {l.venue} · {l.currency ?? "—"}
+                              </Link>
+                            ))}
+                            {issuer.paper_date && (
+                              <Link
+                                className={linkStyle}
+                                href={companyHref(
+                                  issuer,
+                                  issuer.listings.find(
+                                    (l) => l.paper_date === issuer.paper_date,
+                                  ),
+                                  "thesis",
+                                )}
+                                prefetch={false}
+                              >
+                                Investment paper
+                              </Link>
+                            )}
+                            {issuer.listings
+                              .filter((l) => l.model_date)
+                              .map((l) => (
+                                <Link
+                                  key={l.key + "-model"}
+                                  className={linkStyle}
+                                  href={companyHref(issuer, l, "valuation")}
+                                  prefetch={false}
+                                >
+                                  {l.ticker} · Valuation
+                                </Link>
+                              ))}
+                            {issuer.filing_date && (
+                              <Link
+                                className={linkStyle}
+                                href={companyHref(
+                                  issuer,
+                                  issuer.listings[0],
+                                  "research",
+                                )}
+                                prefetch={false}
+                              >
+                                Filings &amp; evidence
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                        {expanded && !issuer && (
                           <div className="border-t bg-muted/15 p-4 sm:px-6">
                             <p className="text-xs text-muted-foreground">
                               Reporting currency:{" "}

@@ -14,7 +14,7 @@ function Pending() {
   return pending ? (
     <LoaderCircle
       aria-label="Loading section"
-      className="ml-1 size-3.5 animate-spin motion-reduce:animate-none max-lg:absolute max-lg:inset-0 max-lg:m-auto max-lg:size-5 max-lg:rounded-full max-lg:bg-card max-lg:text-primary"
+      className="ml-1 size-3.5 animate-spin motion-reduce:animate-none"
     />
   ) : null;
 }
@@ -38,8 +38,6 @@ export function PortfolioTabs({
       aria-label="Portfolio sections"
       className={cn(
         "relative flex min-w-0 gap-x-1 overflow-x-auto border-b text-sm sm:gap-x-3",
-        visitor &&
-          "max-lg:grid max-lg:grid-cols-4 max-lg:gap-x-0 max-lg:gap-y-1",
       )}
     >
       {sections.map(({ key, label }) => {
@@ -53,8 +51,6 @@ export function PortfolioTabs({
             aria-current={section === key ? "page" : undefined}
             className={cn(
               "flex min-h-11 items-center justify-center rounded-t-md border-b-2 border-transparent shrink-0 whitespace-nowrap px-2.5 text-center text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-muted/40 aria-[current=page]:text-foreground sm:px-3 sm:text-sm",
-              visitor &&
-                "max-lg:relative max-lg:min-w-0 max-lg:px-0.5 max-lg:whitespace-normal max-lg:wrap-anywhere",
             )}
           >
             {label}

@@ -206,7 +206,7 @@ function comparisonPeriods(
     .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
 }
 
-function PeriodComparisons({
+export function PeriodComparisons({
   title,
   cadence,
   data,
@@ -904,67 +904,15 @@ export function CompanyMetricWorkspace({
           </Button>
         </div>
       )}
-      {group && (
-        <div className="min-w-0 rounded-xl border bg-card p-2.5 sm:p-3">
-          <div
-            className="flex flex-wrap gap-1"
-            role="group"
-            aria-label="Metric category"
-          >
-            {groups.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                aria-pressed={item.label === group.label}
-                onClick={() => select(item.metrics[0].id)}
-                className="min-h-9 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-foreground sm:text-sm"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap items-end gap-3">
-            <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground">
-              Metric
-              <select
-                className="min-h-11 w-full rounded-lg border bg-background px-2.5 text-sm text-foreground"
-                value={metric}
-                onChange={(event) => select(event.target.value)}
-              >
-                {!entry && (
-                  <option value={requestedKey}>Requested metric</option>
-                )}
-                {group.metrics.map(({ id, label: option }) => (
-                  <option key={id} value={id}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
-              Periods
-              <select
-                className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
-                value={cadence}
-                onChange={(event) =>
-                  select(metric, event.target.value as MetricHistoryCadence)
-                }
-              >
-                {metricCadences
-                  .filter(
-                    ([value]) =>
-                      value === cadence || entry?.cadences.has(value),
-                  )
-                  .map(([value, name]) => (
-                    <option key={value} value={value}>
-                      {name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          </div>
-        </div>
-      )}
+      <MetricControls
+        groups={groups}
+        group={group}
+        metric={metric}
+        entry={entry}
+        requestedKey={requestedKey}
+        cadence={cadence}
+        select={select}
+      />
       {evidenceState.error && (
         <PendingOrError
           error={evidenceState.error}
@@ -1042,5 +990,91 @@ export function CompanyMetricWorkspace({
         />
       )}
     </section>
+  );
+}
+
+type MetricGroup = ReturnType<typeof companyMetricCatalog>[number];
+export function MetricControls({
+  groups,
+  group,
+  entry,
+  metric,
+  requestedKey,
+  cadence,
+  select,
+}: {
+  groups: MetricGroup[];
+  group?: MetricGroup;
+  entry?: MetricGroup["metrics"][number];
+  metric: string;
+  requestedKey: string;
+  cadence: MetricHistoryCadence;
+  select: (metric: string, cadence?: MetricHistoryCadence) => void;
+}) {
+  return (
+    <>
+      {" "}
+      {group && (
+        <div className="min-w-0 rounded-xl border bg-card p-2.5 sm:p-3">
+          <div
+            className="flex flex-wrap gap-1"
+            role="group"
+            aria-label="Metric category"
+          >
+            {groups.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                aria-pressed={item.label === group.label}
+                onClick={() => select(item.metrics[0].id)}
+                className="min-h-9 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-foreground sm:text-sm"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground">
+              Metric
+              <select
+                className="min-h-11 w-full rounded-lg border bg-background px-2.5 text-sm text-foreground"
+                value={metric}
+                onChange={(event) => select(event.target.value)}
+              >
+                {!entry && (
+                  <option value={requestedKey}>Requested metric</option>
+                )}
+                {group.metrics.map(({ id, label: option }) => (
+                  <option key={id} value={id}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
+              Periods
+              <select
+                className="min-h-11 rounded-lg border bg-background px-2.5 text-sm text-foreground"
+                value={cadence}
+                onChange={(event) =>
+                  select(metric, event.target.value as MetricHistoryCadence)
+                }
+              >
+                {metricCadences
+                  .filter(
+                    ([value]) =>
+                      value === cadence || entry?.cadences.has(value),
+                  )
+                  .map(([value, name]) => (
+                    <option key={value} value={value}>
+                      {name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

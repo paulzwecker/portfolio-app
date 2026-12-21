@@ -15,7 +15,7 @@ from test_model_narrative import publish, request
 from portfolio_api.domain import models as m
 from portfolio_api.visitor_models import approved_texts
 from portfolio_api.visitor_publication import filing_link, prose, public_key, series_key
-from portfolio_api.visitor_research import _company, _directory
+from portfolio_api.visitor_research import _company, _comparison, _directory
 
 
 def test_publication_requires_exact_revision_and_rebuilds_charts() -> None:
@@ -126,7 +126,26 @@ def test_directory_and_publication_are_listing_scoped_on_real_queries(
         assert report.models[0].conditions[0].current == Decimal("0.14")
         assert "Renewal rates" in report.papers[0].markdown
         assert report.models[0].reasoning == "Fixture"
-        assert any(series.key.startswith("price:") for series in report.series)
+        prices = next(series for series in report.series if series.key.startswith("price:"))
+        comparison = _comparison(db)
+        quote = next(q for q in comparison.quotes if q.listing == listing)
+        assert quote.close == prices.points[-1].value
+        assert quote.day == prices.points[-1].day
+        assert quote.currency == prices.unit
+        assert (
+            next((r.scores for r in comparison.ratings if r.issuer == issuer), []) == report.scores
+        )
+        raw_comparison = comparison.model_dump_json()
+        for private in (
+            str(model.company_id),
+            str(model.valuation_listing_id),
+            "Do not publish",
+            "portfolio_id",
+            "quantity",
+            "Renewal rates",
+            "base_market_value",
+        ):
+            assert private not in raw_comparison
         payload = report.model_dump_json()
         for private in (
             str(first.id),

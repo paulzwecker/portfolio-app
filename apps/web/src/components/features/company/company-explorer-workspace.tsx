@@ -1,5 +1,17 @@
 "use client";
-import { CompanyVisitorLink } from "../portfolio/visitor/owner-links";
+import { PaperContext } from "@/components/editor/paper-figures";
+import { companyHref } from "../portfolio/visitor/links";
+import {
+  publishedIdentity,
+  type CompanyPublication,
+} from "./company-publication";
+import { PageSection } from "@/components/app/page-section";
+import { SeriesComparison, SeriesHistory } from "./company-series";
+import { PublishedValuation, PublishedPapers } from "./accepted-research";
+import {
+  ReadOnlyBadge,
+  CompanyVisitorLink,
+} from "../portfolio/visitor/owner-links";
 import { ReviewWidget } from "../research/review-hub";
 
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +25,10 @@ import { CompanyDetailsAction } from "./company-details-action";
 import { CompanyBusinessMix } from "./financial-statements/company-business-mix";
 import { CompanyIdentityHeader } from "@/components/features/company/company-identity-header";
 import { CompanyInvestmentThesis } from "@/components/features/company/company-investment-thesis";
-import { CompanyResearchEvidenceWorkspace } from "@/components/features/company/company-research-evidence-workspace";
+import {
+  FilingList,
+  CompanyResearchEvidenceWorkspace,
+} from "@/components/features/company/company-research-evidence-workspace";
 import {
   CompanyViewTabs,
   companyViewFromLocation,
@@ -30,7 +45,13 @@ import {
   selectedCompanyListing,
 } from "./company-navigation";
 import { CompanyRefreshAction } from "@/components/features/operations/company-refresh-action";
-export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
+export function CompanyExplorerWorkspace({
+  companyId,
+  shared,
+}: {
+  companyId: string;
+  shared?: CompanyPublication;
+}) {
   const id = companyId;
   const beforeLeave = useRef<(() => boolean) | null>(null);
   const search = useSearchParams().toString();
@@ -43,7 +64,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     isListingMarketDataList,
   );
   const detail = state.data;
-  const resolvedCompanyId = detail?.company.id;
+  const resolvedCompanyId = detail?.company.id ?? shared?.issuer.key;
   const view = location.view === "operating" ? "financials" : location.view;
   const query = new URLSearchParams(search);
   const observationId = query.get("observation") ?? undefined;
@@ -53,8 +74,8 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     Boolean(observationId);
   const listingId = detail
     ? selectedCompanyListing(detail, query.get("listing"))
-    : "";
-  const fromPortfolio = query.get("from") === "portfolio";
+    : (shared?.listing?.key ?? "");
+  const fromPortfolio = !shared && query.get("from") === "portfolio";
   const navigationContext = {
     listingId,
     fromPortfolio,
@@ -63,6 +84,12 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
   };
   const selectListing = (next: string) => {
     if (next === listingId || beforeLeave.current?.() === false) return;
+    if (shared) {
+      const listing = shared.issuer.listings.find((l) => l.key === next);
+      if (listing)
+        window.location.assign(companyHref(shared.issuer, listing, view));
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("listing", next);
     for (const key of [
@@ -123,6 +150,14 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     )
       return;
     setLocation({ view: next, hash: "" });
+    if (shared) {
+      window.history.pushState(
+        null,
+        "",
+        companyHref(shared.issuer, shared.listing, next),
+      );
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
     if (operatingReviewRequested) url.searchParams.delete("observation");
@@ -142,7 +177,8 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
       })),
     });
   }, [detail]);
-  if (!detail)
+  const identity = detail ?? (shared && publishedIdentity(shared));
+  if (!identity)
     return (
       <>
         <PageTitle
@@ -157,7 +193,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     (item) => item.listing.id === listingId,
   );
   const compactHeader = view === "overview" || view === "valuation";
-  const refreshAction = (
+  const refreshAction = detail && (
     <CompanyRefreshAction
       key={detail.company.id}
       companyId={detail.company.id}
@@ -165,9 +201,24 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
     />
   );
   return (
-    <>
+    <PaperContext.Provider
+      value={
+        shared
+          ? {
+              company_id: shared.data.issuer,
+              listing_id: shared.data.listing,
+              known_at: shared.data.as_of,
+              models: [],
+              revision_id: null,
+              ticker: shared.listing?.ticker ?? shared.issuer.name,
+              series: shared.data.series,
+            }
+          : undefined
+      }
+    >
       <CompanyIdentityHeader
-        detail={detail}
+        shared={shared}
+        detail={identity}
         marketState={marketState}
         listingId={listingId}
         onListingChange={selectListing}
@@ -175,15 +226,21 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         backToModels={fromPortfolio && query.get("back") === "models"}
         compact={compactHeader}
         visitorAction={
-          <CompanyVisitorLink
-            company={detail.company.id}
-            listing={listingId}
-            view={view}
-          />
+          shared ? (
+            <ReadOnlyBadge />
+          ) : (
+            detail && (
+              <CompanyVisitorLink
+                company={detail.company.id}
+                listing={listingId}
+                view={view}
+              />
+            )
+          )
         }
         actions={compactHeader ? undefined : refreshAction}
         detailsAction={
-          compactHeader ? (
+          compactHeader && detail ? (
             <CompanyDetailsAction
               key={detail.company.id}
               detail={detail}
@@ -204,7 +261,7 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
         className="min-w-0 space-y-8 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {(view === "overview" || view === "valuation") &&
-          detail.portfolio?.id &&
+          detail?.portfolio?.id &&
           detail.positions.some((p) => Number(p.quantity) > 0) && (
             <ReviewWidget
               portfolio={detail.portfolio.id}
@@ -216,84 +273,132 @@ export function CompanyExplorerWorkspace({ companyId }: { companyId: string }) {
           )}
         {view === "overview" && (
           <CompanyOverview
+            shared={shared}
             market={selectedMarket}
-            detail={detail}
+            detail={detail ?? identity}
             listingId={listingId}
             fromPortfolio={fromPortfolio}
             backToModels={query.get("back") === "models"}
             modelId={query.get("model")}
           />
         )}
-        {view === "financials" && (
-          <FinancialStatementsWorkspace
-            key={detail.company.id}
-            companyId={detail.company.id}
-            reportingCurrency={detail.company.reporting_currency}
-            listingId={listingId}
-            businessMixHref={companyResearchHref(detail.company.id, {
-              ...navigationContext,
-              view: "mix",
-            })}
-            operatingReviewRequested={operatingReviewRequested}
-            statementTableRequested={location.hash === "#reported-fundamentals"}
-            observationId={observationId}
-          />
-        )}
-        {view === "mix" && (
-          <CompanyBusinessMix
-            key={detail.company.id}
-            companyId={detail.company.id}
-            listings={detail.listings}
-            financialsHref={companyResearchHref(detail.company.id, {
-              ...navigationContext,
-              view: "financials",
-            })}
-          />
-        )}
-        {view === "valuation" && (
-          <CompanyValuationWorkspace
-            companyName={detail.company.name}
-            beforeLeave={beforeLeave}
-            companyId={detail.company.id}
-            listings={detail.listings}
-            portfolioId={
-              detail.positions.some((position) => Number(position.quantity) > 0)
-                ? detail.portfolio?.id
-                : undefined
-            }
-          />
-        )}
-        {view === "thesis" && (
-          <>
-            <CompanyInvestmentThesis
-              companyId={detail.company.id}
-              companyName={detail.company.name}
-              listingId={listingId}
-              fromPortfolio={fromPortfolio}
-              backToModels={navigationContext.backToModels}
-              riskHref={`${companyResearchHref(detail.company.id, {
-                ...navigationContext,
-                view: "research",
-              })}#risk-assessments`}
-            />
-            <CompanyInvestmentQuality companyId={detail.company.id} />
-          </>
-        )}
-        {view === "research" && (
-          <CompanyResearchEvidenceWorkspace
-            companyId={detail.company.id}
-            companyName={detail.company.name}
-          />
-        )}
-        {view === "history" && (
-          <CompanyHistoricalAnalysisWorkspace
-            companyId={detail.company.id}
-            marketState={marketState}
-            listingId={listingId}
-            onListingChange={selectListing}
-          />
-        )}
+        {view === "financials" &&
+          (shared ? (
+            <SeriesComparison series={shared.data.series} />
+          ) : (
+            detail && (
+              <FinancialStatementsWorkspace
+                key={detail.company.id}
+                companyId={detail.company.id}
+                reportingCurrency={detail.company.reporting_currency}
+                listingId={listingId}
+                businessMixHref={companyResearchHref(detail.company.id, {
+                  ...navigationContext,
+                  view: "mix",
+                })}
+                operatingReviewRequested={operatingReviewRequested}
+                statementTableRequested={
+                  location.hash === "#reported-fundamentals"
+                }
+                observationId={observationId}
+              />
+            )
+          ))}
+        {view === "mix" &&
+          (shared ? (
+            <SeriesComparison series={shared.data.series} mix />
+          ) : (
+            detail && (
+              <CompanyBusinessMix
+                key={detail.company.id}
+                companyId={detail.company.id}
+                listings={detail.listings}
+                financialsHref={companyResearchHref(detail.company.id, {
+                  ...navigationContext,
+                  view: "financials",
+                })}
+              />
+            )
+          ))}
+        {view === "valuation" &&
+          (shared ? (
+            <PublishedValuation data={shared.data} />
+          ) : (
+            detail && (
+              <CompanyValuationWorkspace
+                companyName={detail.company.name}
+                beforeLeave={beforeLeave}
+                companyId={detail.company.id}
+                listings={detail.listings}
+                portfolioId={
+                  detail.positions.some(
+                    (position) => Number(position.quantity) > 0,
+                  )
+                    ? detail.portfolio?.id
+                    : undefined
+                }
+              />
+            )
+          ))}
+        {view === "thesis" &&
+          (shared ? (
+            <PublishedPapers papers={shared.data.papers} />
+          ) : (
+            detail && (
+              <>
+                <CompanyInvestmentThesis
+                  companyId={detail.company.id}
+                  companyName={detail.company.name}
+                  listingId={listingId}
+                  fromPortfolio={fromPortfolio}
+                  backToModels={navigationContext.backToModels}
+                  riskHref={`${companyResearchHref(detail.company.id, {
+                    ...navigationContext,
+                    view: "research",
+                  })}#risk-assessments`}
+                />
+                <CompanyInvestmentQuality companyId={detail.company.id} />
+              </>
+            )
+          ))}
+        {view === "research" &&
+          (shared ? (
+            <PageSection title="Filings & evidence">
+              <FilingList
+                all={shared.data.filings.map((item, i) => ({
+                  id: item.kind + "-" + i,
+                  document_type: item.kind,
+                  source_form: item.kind,
+                  title: item.kind.replaceAll("_", " "),
+                  published_at: item.published,
+                  recorded_at: item.published,
+                  period_end: item.period,
+                  canonical_url: item.url,
+                }))}
+              />
+            </PageSection>
+          ) : (
+            detail && (
+              <CompanyResearchEvidenceWorkspace
+                companyId={detail.company.id}
+                companyName={detail.company.name}
+              />
+            )
+          ))}
+        {view === "history" &&
+          (shared ? (
+            <SeriesHistory publication={shared} />
+          ) : (
+            detail && (
+              <CompanyHistoricalAnalysisWorkspace
+                companyId={detail.company.id}
+                marketState={marketState}
+                listingId={listingId}
+                onListingChange={selectListing}
+              />
+            )
+          ))}
       </div>
-    </>
+    </PaperContext.Provider>
   );
 }

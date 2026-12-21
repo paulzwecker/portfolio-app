@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { ReviewHub } from "./review-hub";
 import { Button } from "@/components/ui/button";
-import { VisitorLink } from "../portfolio/visitor/owner-links";
+import { ResearchPublications } from "./research-publications";
+import type { VisitorDirectory } from "@/lib/visitor-portfolio";
+import { ReadOnlyBadge, VisitorLink } from "../portfolio/visitor/owner-links";
 import { PageHeader } from "@/components/app/page-header";
 import { AttentionCenter } from "@/components/attention-center";
 import { CandidatePipelinePanel } from "@/components/features/research/candidate-pipeline-panel";
@@ -29,11 +31,13 @@ export type ResearchView =
   | "reviews"
   | "changes"
   | "tasks"
+  | "publications"
   | "attention";
 const views: [ResearchView, string][] = [
   ["queue", "Agent Proposals"],
   ["pipeline", "Candidate Pipeline"],
   ["changes", "Change Feed"],
+  ["publications", "Publications"],
 ];
 
 function isModelCandidates(value: unknown) {
@@ -46,6 +50,8 @@ function isRiskCandidates(value: unknown) {
   return Array.isArray(value) && value.every(isGoogleSheetsRiskCandidate);
 }
 export function ResearchWorkspace({
+  publications,
+  shared,
   initialView,
   assessmentId,
   portfolioId,
@@ -55,6 +61,8 @@ export function ResearchWorkspace({
   triggerId,
   proposalKey,
 }: {
+  publications?: VisitorDirectory;
+  shared?: "research" | "modeling";
   initialView: ResearchView;
   assessmentId?: string;
   portfolioId?: string;
@@ -119,37 +127,63 @@ export function ResearchWorkspace({
     <div className="space-y-6">
       <PageHeader
         title="Research & Review"
-        badge={<VisitorLink href="/portfolio/visitor?section=research" />}
+        badge={
+          shared ? (
+            <ReadOnlyBadge />
+          ) : (
+            <VisitorLink href="/portfolio/visitor?section=research" />
+          )
+        }
         actions={
           <Link
             className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
-            href={`/portfolio/overview${portfolioId ? "?portfolio=" + portfolioId : ""}#portfolio-calendar`}
+            href={
+              shared
+                ? "/portfolio/visitor?tab=calendar"
+                : `/portfolio/overview${portfolioId ? "?portfolio=" + portfolioId : ""}#portfolio-calendar`
+            }
           >
             Earnings calendar ↗
           </Link>
         }
       />
-      <nav aria-label="Research views" className="flex max-w-full border-b">
-        {views.map(([value, label]) => (
-          <Link
-            key={value}
-            href={
-              "/portfolio/research?view=" +
-              value +
-              (portfolioId ? "&portfolio=" + portfolioId : "")
-            }
-            aria-current={initialView === value ? "page" : undefined}
-            className={
-              "inline-flex min-h-11 items-center text-center border-b-2 px-2 text-xs sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring " +
-              (initialView === value
-                ? "border-primary font-semibold text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground")
-            }
-          >
-            {label}
-          </Link>
-        ))}
+      <nav
+        aria-label="Research views"
+        className="flex max-w-full overflow-x-auto border-b"
+      >
+        {views
+          .filter(([view]) => !shared || view === "publications")
+          .map(([value, label]) => (
+            <Link
+              key={value}
+              href={
+                shared
+                  ? "/portfolio/visitor?section=research"
+                  : "/portfolio/research?view=" +
+                    value +
+                    (portfolioId ? "&portfolio=" + portfolioId : "")
+              }
+              aria-current={initialView === value ? "page" : undefined}
+              className={
+                "inline-flex min-h-11 items-center text-center border-b-2 px-2 text-xs sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring " +
+                (initialView === value
+                  ? "border-primary font-semibold text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground")
+              }
+            >
+              {label}
+            </Link>
+          ))}
       </nav>
+      {initialView === "publications" &&
+        (publications ? (
+          <ResearchPublications
+            area={shared ?? "research"}
+            directory={publications}
+          />
+        ) : (
+          <p role="status">No public research is available.</p>
+        ))}
       {!showQueue && (initialView === "queue" || initialView === "changes") && (
         <ReviewHub
           key={initialView}

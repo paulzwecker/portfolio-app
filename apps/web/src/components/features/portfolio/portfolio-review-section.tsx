@@ -1,5 +1,6 @@
 "use client";
 
+import type { components } from "@portfolio/contracts";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -80,6 +81,31 @@ const reviewStatus: Record<string, string> = {
   REJECTED: "Rejected",
 };
 
+function ReviewSurface({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  const style =
+    "group flex h-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4";
+  return href ? (
+    <Link
+      href={href}
+      prefetch={false}
+      className={cn(
+        style,
+        "hover:border-primary/45 hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+      )}
+    >
+      {children}
+    </Link>
+  ) : (
+    <div className={style}>{children}</div>
+  );
+}
+
 function ReviewCard({ item }: { item: ReviewItem }) {
   const { Icon, tone } = cardStyles[item.kind];
   const priority = item.impact?.priority;
@@ -100,11 +126,7 @@ function ReviewCard({ item }: { item: ReviewItem }) {
         : `Review ${item.kind.toLowerCase()}`;
   return (
     <li className="min-w-0">
-      <Link
-        href={item.href}
-        prefetch={false}
-        className="group flex h-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 hover:border-primary/45 hover:bg-muted/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
+      <ReviewSurface href={item.href}>
         <div className="flex items-start gap-3">
           <span
             className={cn(
@@ -132,10 +154,12 @@ function ReviewCard({ item }: { item: ReviewItem }) {
               {item.title}
             </h3>
           </div>
-          <ArrowUpRight
-            className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
-            aria-hidden="true"
-          />
+          {item.href && (
+            <ArrowUpRight
+              className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+              aria-hidden="true"
+            />
+          )}
         </div>
         {(consequence || item.impact?.detail) && (
           <div className="space-y-1">
@@ -174,10 +198,12 @@ function ReviewCard({ item }: { item: ReviewItem }) {
             </time>
           )}
         </div>
-        <span className="text-xs font-medium text-primary group-hover:underline">
-          {action}
-        </span>
-      </Link>
+        {item.href && (
+          <span className="text-xs font-medium text-primary group-hover:underline">
+            {action}
+          </span>
+        )}
+      </ReviewSurface>
     </li>
   );
 }
@@ -426,12 +452,14 @@ function PortfolioReviewActions({ portfolioId }: { portfolioId: string }) {
 }
 
 export function PortfolioReviewSection({
+  shared,
   portfolioId,
   rows,
   followedChallengeId,
 }: {
   portfolioId: string;
   rows: PortfolioHoldingRow[];
+  shared?: components["schemas"]["VisitorReview"];
   followedChallengeId?: string;
 }) {
   const session = `portfolio:review:${portfolioId}`;
@@ -497,20 +525,37 @@ export function PortfolioReviewSection({
     isSheetRiskReviews,
   );
   const holdings = useMemo(() => reviewHoldings(rows), [rows]);
-  const items = portfolioReviewItems({
-    portfolioId,
-    holdings,
-    challenges: challenges.data?.items,
-    earnings: earnings.data,
-    drafts: drafts.data,
-    queue: queue.data,
-    triggers: signals.data?.triggers,
-    models: models.data,
-    observations: observations.data,
-    sheetModels: sheetModels.data,
-    sheetResearch: sheetResearch.data,
-    sheetRisk: sheetRisk.data,
-  });
+  const items: ReviewItem[] = shared
+    ? shared.items
+        .map<ReviewItem>((row, i) => ({
+          id: "published-" + i,
+          kind: "Earnings",
+          companyId: row.name,
+          subject: "Earnings review",
+          title: row.name,
+          status: row.status,
+          date: row.published,
+          summary: null,
+          href: "",
+          reviewed: ["Accepted", "Rejected", "Keep", "Reviewed"].includes(
+            row.status,
+          ),
+        }))
+        .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+    : portfolioReviewItems({
+        portfolioId,
+        holdings,
+        challenges: challenges.data?.items,
+        earnings: earnings.data,
+        drafts: drafts.data,
+        queue: queue.data,
+        triggers: signals.data?.triggers,
+        models: models.data,
+        observations: observations.data,
+        sheetModels: sheetModels.data,
+        sheetResearch: sheetResearch.data,
+        sheetRisk: sheetRisk.data,
+      });
 
   const sources = [
     ["execution challenges", challenges],
@@ -525,7 +570,8 @@ export function PortfolioReviewSection({
     ["risk inbox", sheetRisk],
   ] as const;
   const failures = sources.filter(([, state]) => state.error);
-  const pending = sources.some(([, state]) => !state.data && !state.error);
+  const pending =
+    !shared && sources.some(([, state]) => !state.data && !state.error);
   const kinds = reviewKinds.filter(
     (kind) =>
       kind !== "Challenge" ||
@@ -534,9 +580,11 @@ export function PortfolioReviewSection({
       items.some((item) => item.kind === "Challenge"),
   );
   const choices = new Map(
-    holdings.flatMap(({ companyId, companyName }) =>
-      companyId ? [[companyId, companyName] as const] : [],
-    ),
+    shared
+      ? shared.items.map((r) => [r.name, r.name] as const)
+      : holdings.flatMap(({ companyId, companyName }) =>
+          companyId ? [[companyId, companyName] as const] : [],
+        ),
   );
   const activeHolding = choices.has(selectedHolding) ? selectedHolding : "";
   const scoped = items.filter(
@@ -620,52 +668,56 @@ export function PortfolioReviewSection({
               ))}
           </select>
         </div>
-        <details className="rounded-lg border bg-card px-3 py-2">
-          <summary className="cursor-pointer rounded-sm py-1 text-sm font-medium focus-visible:outline-ring">
-            Run a check
-          </summary>
-          <div className="mt-2 space-y-2 border-t pt-2">
-            <HoldingReviewActions
-              portfolioId={portfolioId}
-              holdings={holdings}
-              inbox={earnings.data}
-              onScanned={() => {
-                signals.retry();
-                queue.retry();
-              }}
-              onChecked={() => {
-                earnings.retry();
-                drafts.retry();
-              }}
-            />
-            <PortfolioReviewActions portfolioId={portfolioId} />
-          </div>
-        </details>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            className="flex flex-wrap gap-1 rounded-lg bg-muted p-1"
-            role="group"
-            aria-label="Review type"
-          >
-            {(["All", ...kinds] as const).map((kind) => (
-              <button
-                type="button"
-                key={kind}
-                aria-pressed={filter === kind}
-                onClick={() => setFilter(kind)}
-                className="min-h-8 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+        {!shared && (
+          <>
+            <details className="rounded-lg border bg-card px-3 py-2">
+              <summary className="cursor-pointer rounded-sm py-1 text-sm font-medium focus-visible:outline-ring">
+                Run a check
+              </summary>
+              <div className="mt-2 space-y-2 border-t pt-2">
+                <HoldingReviewActions
+                  portfolioId={portfolioId}
+                  holdings={holdings}
+                  inbox={earnings.data}
+                  onScanned={() => {
+                    signals.retry();
+                    queue.retry();
+                  }}
+                  onChecked={() => {
+                    earnings.retry();
+                    drafts.retry();
+                  }}
+                />
+                <PortfolioReviewActions portfolioId={portfolioId} />
+              </div>
+            </details>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="flex flex-wrap gap-1 rounded-lg bg-muted p-1"
+                role="group"
+                aria-label="Review type"
               >
-                {kind}
-              </button>
-            ))}
-          </div>
-          <Link
-            className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            href={earningsReviewHref(portfolioId)}
-          >
-            Open earnings inbox
-          </Link>
-        </div>
+                {(["All", ...kinds] as const).map((kind) => (
+                  <button
+                    type="button"
+                    key={kind}
+                    aria-pressed={filter === kind}
+                    onClick={() => setFilter(kind)}
+                    className="min-h-8 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  >
+                    {kind}
+                  </button>
+                ))}
+              </div>
+              <Link
+                className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                href={earningsReviewHref(portfolioId)}
+              >
+                Open earnings inbox
+              </Link>
+            </div>
+          </>
+        )}
         {failures.length > 0 && (
           <div
             className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 px-3 py-2 text-sm"

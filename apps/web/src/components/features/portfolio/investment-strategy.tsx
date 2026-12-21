@@ -1,5 +1,8 @@
 "use client";
 
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
+import { MaskedValue } from "@/components/app/masked-value";
+import { calendarDate, pct } from "./visitor/format";
 import { DocumentCollaboration, AgentEdits } from "./strategy-collaboration";
 import { checkpoint, type StrategyDraft } from "./strategy-draft";
 import { DocumentChanges } from "@/components/editor/document-changes";
@@ -68,6 +71,86 @@ function Rules({ revision: r }: { revision: Mandate }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function StrategyTitle() {
+  return (
+    <div>
+      <h2 className="text-xl font-semibold">Investment strategy</h2>
+      <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+        Guide research and model reviews. Holdings, rankings and target weights
+        stay unchanged.
+      </p>
+    </div>
+  );
+}
+function StrategyMetrics({
+  annual,
+  maximum,
+  horizon,
+}: {
+  annual?: string | null;
+  maximum?: string | null;
+  horizon?: number;
+}) {
+  return (
+    <div className="flex flex-wrap gap-6">
+      <div>
+        <p className="text-xs text-muted-foreground">Horizon</p>
+        <strong className="text-lg tabular-nums">
+          {horizon != null ? (
+            horizon + " years"
+          ) : (
+            <MaskedValue label="Private horizon" />
+          )}
+        </strong>
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">Required return</p>
+        <strong className="text-lg tabular-nums">
+          {annual == null ? "Unavailable" : annual + "% p.a."}
+        </strong>
+      </div>
+      {maximum != null && (
+        <div>
+          <p className="text-xs text-muted-foreground">Max position</p>
+          <strong className="text-lg tabular-nums">{maximum}%</strong>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function StrategySummary({ summary }: { summary: VisitorSummary }) {
+  const policy = summary.strategy;
+  return (
+    <section
+      aria-label="Investment strategy"
+      className="mx-auto max-w-4xl space-y-4"
+    >
+      <StrategyTitle />
+      <div className={card}>
+        {policy ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Current · {calendarDate(policy.effective)}
+            </p>
+            <StrategyMetrics
+              annual={policy.required_return}
+              maximum={policy.max_position}
+            />
+          </>
+        ) : (
+          <p>No investment criteria have been recorded.</p>
+        )}
+        <div className="flex flex-wrap gap-6 border-t pt-4 text-sm">
+          <span>Top five · {pct(summary.top_five)}</span>
+          <span>Cash · {pct(summary.cash.weight)}</span>
+          <span>Strategic cash · {pct(summary.cash.target, "No target")}</span>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -199,13 +282,7 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
       className={editing ? "min-w-0 space-y-4" : "mx-auto max-w-4xl space-y-4"}
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Investment strategy</h2>
-          <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-            Guide research and model reviews. Holdings, rankings and target
-            weights stay unchanged.
-          </p>
-        </div>
+        <StrategyTitle />
         {!editing && (current || draft) && (
           <Button variant="outline" onClick={() => start()}>
             <Pencil />
@@ -413,33 +490,15 @@ function StrategyEditor({ initial }: { initial: StrategyHistory }) {
                   ))}
                 </select>
               </label>
-              <div className="flex flex-wrap gap-6">
-                <div>
-                  <p className="text-xs text-muted-foreground">Horizon</p>
-                  <strong className="text-lg tabular-nums">
-                    {viewed.rules.horizon_years} years
-                  </strong>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    Required return
-                  </p>
-                  <strong className="text-lg tabular-nums">
-                    {viewed.rules.annual_return_pct}% p.a.
-                  </strong>
-                </div>
-                {"markdown" in viewed.rules &&
-                  viewed.rules.max_position_pct && (
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        Max position
-                      </p>
-                      <strong className="text-lg tabular-nums">
-                        {viewed.rules.max_position_pct}%
-                      </strong>
-                    </div>
-                  )}
-              </div>
+              <StrategyMetrics
+                annual={viewed.rules.annual_return_pct}
+                maximum={
+                  "markdown" in viewed.rules
+                    ? viewed.rules.max_position_pct
+                    : null
+                }
+                horizon={viewed.rules.horizon_years}
+              />
             </div>
             <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere]">
               {viewed.reason}

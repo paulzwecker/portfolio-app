@@ -4,10 +4,11 @@ import { PageSection } from "@/components/app/page-section";
 import { MarkdownDocument } from "@/components/editor/markdown-document";
 import { PaperContents, PaperReader } from "@/components/editor/paper-reader";
 import type { VisitorCompany, VisitorModel } from "@/lib/visitor-portfolio";
-import { calendarDate } from "./format";
-import { Empty, money } from "./charts";
-import { pretty, selectStyle } from "./links";
-import { Metrics } from "./metrics";
+import { calendarDate } from "../portfolio/visitor/format";
+import { Empty } from "./company-series";
+import { pretty, selectStyle } from "../portfolio/visitor/links";
+import { ScenarioPanel, ValuationCard } from "./company-valuation-workspace";
+import { scenarioNames, type ScenarioName } from "./company-valuation-models";
 
 function value(raw: string | null, unit: string) {
   if (raw == null) return "—";
@@ -20,7 +21,11 @@ function value(raw: string | null, unit: string) {
         " " +
         unit;
 }
-export function Papers({ papers }: { papers: VisitorCompany["papers"] }) {
+export function PublishedPapers({
+  papers,
+}: {
+  papers: VisitorCompany["papers"];
+}) {
   const [index, select] = useState(0);
   const paper = papers[index];
   if (!paper)
@@ -145,80 +150,73 @@ function Assumptions({ items }: { items: VisitorModel["assumptions"] }) {
   );
 }
 
-function Scenarios({ model }: { model: VisitorModel }) {
-  const [scenario, change] = useState("BASE");
+function Scenarios({
+  model,
+  data,
+}: {
+  model: VisitorModel;
+  data: VisitorCompany;
+}) {
+  const latest = data.series
+    .find((s) => s.key.startsWith("price:") && s.unit === model.currency)
+    ?.points.at(-1);
+  const [scenario, change] = useState<ScenarioName>("BASE");
   const selected = model.scenarios.find((s) => s.name === scenario);
-  const cases = ["BEAR", "BASE", "BULL"].filter(
+  const cases = scenarioNames.filter(
     (name) =>
       model.scenarios.some((s) => s.name === name) ||
       model.assumptions.some((a) => a.scenario === name),
   );
   return (
     <>
-      <Metrics
-        items={[
-          {
-            label: "Fair value per share",
-            value: money(model.fair_value, model.currency),
-            note: "Probability weighted · " + calendarDate(model.effective),
-          },
-          {
-            label: "Expected return",
-            value: value(model.irr, "ratio"),
-            note: model.return_basis ?? "Return basis unavailable",
-          },
-          {
-            label: "Model coverage",
-            value: pretty(model.status),
-            note:
-              "Reference price · " +
-              pretty(model.reference_status ?? "UNAVAILABLE") +
-              (model.reference_date
-                ? " · " + calendarDate(model.reference_date)
-                : ""),
-          },
-        ]}
-      />
-      {!!cases.length && (
-        <PageSection
-          title="Valuation scenarios"
-          description="Select a case to read its rationale and inputs."
-        >
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
-            {cases.map((name) => {
-              const item = model.scenarios.find((s) => s.name === name);
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={name === scenario}
-                  onClick={() => change(name)}
-                  className="space-y-1 rounded-xl border bg-card px-2 py-3 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5 sm:px-4"
-                >
-                  <span className="block text-sm font-medium">
-                    {pretty(name)}
-                  </span>
-                  {item && (
-                    <>
-                      <span className="block text-sm font-semibold tabular-nums wrap-anywhere sm:text-xl">
-                        {money(item.fair_value, model.currency)}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {value(item.probability, "ratio")} weight
-                      </span>
-                    </>
-                  )}
-                </button>
-              );
+      <ValuationCard
+        title="Accepted valuation"
+        version={pretty(model.status)}
+        currency={model.currency}
+        fairValue={model.fair_value}
+        effective={calendarDate(model.effective)}
+        priceLabel="Current exact-listing price"
+        price={latest?.value ?? null}
+        priceCurrency={model.currency}
+        priceDate={latest ? calendarDate(latest.day) : "Price date unavailable"}
+        comparisonLabel="Accepted reference"
+        comparison={
+          model.reference_date
+            ? calendarDate(model.reference_date)
+            : "Unavailable"
+        }
+        rateLabel="Recorded expected return"
+        rate={model.irr}
+        rateNote={[
+          model.return_basis ?? "Return basis unavailable",
+          model.reference_status && pretty(model.reference_status),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        {!!cases.length && (
+          <ScenarioPanel
+            cases={cases.map((scenario) => {
+              const row = model.scenarios.find((s) => s.name === scenario);
+              return {
+                scenario,
+                value: row?.fair_value ?? null,
+                probability: row?.probability ?? null,
+              };
             })}
-          </div>
-          {selected?.reasoning && (
-            <div className="mt-4">
+            currency={model.currency}
+            close={null}
+            closeDate={null}
+            selected={scenario}
+            onSelect={change}
+          >
+            {" "}
+            {selected?.reasoning && (
               <MarkdownDocument value={selected.reasoning} />
-            </div>
-          )}
-        </PageSection>
-      )}
+            )}
+          </ScenarioPanel>
+        )}
+      </ValuationCard>
       {model.reasoning && (
         <PageSection title="Model reasoning">
           <div className="rounded-xl border bg-card p-4 sm:p-6">
@@ -262,7 +260,7 @@ function Scenarios({ model }: { model: VisitorModel }) {
   );
 }
 
-export function Valuation({ data }: { data: VisitorCompany }) {
+export function PublishedValuation({ data }: { data: VisitorCompany }) {
   const [index, choose] = useState(0);
   const model = data.models[index];
   if (!model)
@@ -297,9 +295,9 @@ export function Valuation({ data }: { data: VisitorCompany }) {
         }
         contentClassName="space-y-5"
       >
-        <Scenarios key={index} model={model} />
+        <Scenarios key={index} model={model} data={data} />
       </PageSection>
-      {!!related.length && <Papers key={index} papers={related} />}
+      {!!related.length && <PublishedPapers key={index} papers={related} />}
     </>
   );
 }

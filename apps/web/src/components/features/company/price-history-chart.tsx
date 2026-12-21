@@ -28,8 +28,20 @@ export function PriceHistoryChart({
   entryThreshold,
   compactOverview = false,
 }: {
-  market: ListingMarketData;
-  observations: ListingMarketData["history"];
+  market: Partial<
+    Pick<
+      ListingMarketData,
+      "native_history_reason" | "freshness" | "native_freshness"
+    >
+  > & {
+    listing: Pick<ListingMarketData["listing"], "ticker" | "currency">;
+    latest?: { id: string } | null;
+    analytics?: Pick<ListingMarketData["analytics"], "input_issues">;
+  };
+  observations: (Pick<
+    ListingMarketData["history"][number],
+    "market_date" | "id" | "currency" | "split_adjusted_close" | "native_close"
+  > & { provider?: string | null })[];
   native?: boolean;
   label?: string;
   fairValue?: PriceFairValueOverlay;
@@ -42,7 +54,7 @@ export function PriceHistoryChart({
   if (
     native
       ? Boolean(market.native_history_reason)
-      : (market.analytics.input_issues?.length ?? 0) > 0
+      : (market.analytics?.input_issues?.length ?? 0) > 0
   ) {
     return (
       <EmptyState
@@ -66,7 +78,8 @@ export function PriceHistoryChart({
       : "Split-adjusted close"
     : "Closing price";
   const freshness = native ? market.native_freshness : market.freshness;
-  const closeWarning = compactOverview ? closeWarnings[freshness] : undefined;
+  const closeWarning =
+    compactOverview && freshness ? closeWarnings[freshness] : undefined;
   const formatSummaryPrice = (
     value: string | null,
     currency: string | null,

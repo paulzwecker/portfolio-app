@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from portfolio_api import paper_data
@@ -36,7 +36,8 @@ from portfolio_api.visitor_tabs import read_projection
 
 research = APIRouter(prefix=VISITOR_PATH)
 _RESEARCH = re.compile(
-    re.escape(VISITOR_PATH) + r"/(?:directory|companies/[a-f0-9]{20}/(?:[a-f0-9]{20}|none))"
+    re.escape(VISITOR_PATH)
+    + r"/(?:directory|comparison|companies/[a-f0-9]{20}/(?:[a-f0-9]{20}|none))"
 )
 
 
@@ -74,6 +75,130 @@ class VisitorScore(s.Contract):
     maximum: s.FixedDecimal
     direction: m.ScoreDirectionality
     effective: date
+
+
+class VisitorRating(s.Contract):
+    issuer: str
+    scores: list[VisitorScore]
+
+
+class VisitorClose(s.Contract):
+    listing: str
+    day: date
+    currency: str
+    close: s.FixedDecimal
+    return_3m: s.FixedDecimal | None
+
+
+class VisitorComparison(s.Contract):
+    ratings: list[VisitorRating]
+    quotes: list[VisitorClose]
+
+
+def _published_scores(items: list[s.ScoreCurrentRead]) -> list[VisitorScore]:
+    return [
+        VisitorScore(
+            name=item.definition.dimension,
+            score=item.assessment.score,
+            maximum=item.definition.maximum_score,
+            direction=item.definition.directionality,
+            effective=item.assessment.effective_at.date(),
+        )
+        for item in items
+        if item.assessment
+        and item.assessment.status == "ASSESSED"
+        and item.assessment.score is not None
+    ]
+
+
+def _comparison(db: Session) -> VisitorComparison:
+    """Batch the company-page fields used by the shared list views."""
+    now = datetime.now(UTC)
+    ratings = [
+        VisitorRating(issuer=public_key(row.company.id), scores=scores)
+        for row in queries.universe_score_summary(db)
+        if not row.company.is_demo and (scores := _published_scores(row.scores))
+    ]
+    # Use the same qualified daily prices, cutoffs and ordering as listing_market_data.
+    # No account, positions, price paid, account returns or research prose are queried.
+    price, regime, batch = m.PriceObservation, m.PriceRegimeSnapshot, m.MarketDataBatch
+    listing, sec, issuer = m.Listing, m.Security, m.Company
+    end, cutoff = queries._market_cutoffs(now.date(), now)
+    assert end is not None
+    ranked = (
+        select(
+            price.listing_id,
+            price.market_date,
+            price.currency,
+            price.split_adjusted_close,
+            func.row_number()
+            .over(
+                partition_by=price.listing_id,
+                order_by=(price.market_date.desc(), *queries._price_ordering()),
+            )
+            .label("position"),
+        )
+        .where(
+            price.market_date <= end,
+            price.recorded_at <= cutoff,
+            or_(price.observed_at.is_(None), price.observed_at <= cutoff),
+            price.price_kind == "DAILY_CLOSE",
+            price.split_adjusted_close.is_not(None),
+            price.data_quality.in_(("PASS", "PASS_VERIFIED_FALLBACK")),
+        )
+        .subquery()
+    )
+    movement = (
+        select(regime.return_3m)
+        .join(batch, batch.id == regime.batch_id)
+        .where(
+            regime.listing_id == listing.id,
+            regime.as_of <= end,
+            batch.recorded_at <= cutoff,
+            regime.data_quality == "PASS",
+        )
+        .order_by(regime.as_of.desc(), batch.recorded_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(
+            listing.id,
+            ranked.c.market_date,
+            ranked.c.currency,
+            ranked.c.split_adjusted_close,
+            movement.label("return_3m"),
+        )
+        .join(ranked, ranked.c.listing_id == listing.id)
+        .join(sec, sec.id == listing.security_id)
+        .join(issuer, issuer.id == sec.company_id)
+        .where(
+            ranked.c.position == 1,
+            ranked.c.currency == listing.currency,
+            issuer.is_demo.is_(False),
+            sec.is_demo.is_(False),
+            listing.is_demo.is_(False),
+        )
+        .order_by(listing.id)
+    )
+    return VisitorComparison(
+        ratings=ratings,
+        quotes=[
+            VisitorClose(
+                listing=public_key(row.id),
+                day=row.market_date.date(),
+                currency=row.currency,
+                close=row.split_adjusted_close,
+                return_3m=row.return_3m,
+            )
+            for row in rows
+        ],
+    )
+
+
+@research.get("/comparison")
+def visitor_comparison(request: Request, response: Response, db: LedgerDb) -> VisitorComparison:
+    return read_projection(request, response, lambda target: _comparison(db))
 
 
 class VisitorFiling(s.Contract):
@@ -273,19 +398,7 @@ def _company(db: Session, issuer: str, listing: str, approved: Publication) -> V
                             accepted.name, model_index[str(accepted.id)][1]
                         )
         series = publish_series(data.series)
-    scores = [
-        VisitorScore(
-            name=item.definition.dimension,
-            score=item.assessment.score,
-            maximum=item.definition.maximum_score,
-            direction=item.definition.directionality,
-            effective=item.assessment.effective_at.date(),
-        )
-        for item in queries.current_scores(db, company)
-        if item.assessment
-        and item.assessment.status == "ASSESSED"
-        and item.assessment.score is not None
-    ]
+    scores = _published_scores(queries.current_scores(db, company))
     return VisitorCompany(
         issuer=issuer,
         listing=listing,

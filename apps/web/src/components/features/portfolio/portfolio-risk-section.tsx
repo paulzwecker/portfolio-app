@@ -1,5 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import type { components } from "@portfolio/contracts";
+import type { VisitorSummary } from "@/lib/visitor-portfolio";
+import { fraction } from "./visitor/data";
 import Link from "next/link";
 import { PageSection } from "@/components/app/page-section";
 import { PendingOrError } from "@/components/app/empty-state";
@@ -26,7 +30,56 @@ import {
 
 const holdingColors = ["var(--chart-2)", "var(--chart-3)", "var(--chart-5)"];
 
-function Concentration({ data }: { data: PortfolioRisk["concentration"] }) {
+type PublishedRisk = components["schemas"]["VisitorRisk"];
+function relativeRisk(
+  risk: PublishedRisk,
+  summary: VisitorSummary,
+  rows: PortfolioHoldingRow[],
+) {
+  const point = (item: PublishedRisk["portfolio"], listing?: string) => ({
+    label: item.name,
+    ticker: item.ticker,
+    listing_id: listing,
+    venue: undefined,
+    annual_return: fraction(item.annual_return),
+    annual_volatility: fraction(item.volatility),
+  });
+  return {
+    through: risk.through,
+    portfolio: point(risk.portfolio),
+    benchmark: point(risk.benchmark),
+    holdings: risk.holdings.map((item, index) => {
+      const matches = rows.filter((row) => row.ticker === item.ticker);
+      return point(
+        item,
+        matches.length === 1 ? matches[0].listingId : "series-" + index,
+      );
+    }),
+    concentration: {
+      top_five_weight: fraction(summary.top_five),
+      as_of: null,
+      positions: summary.allocations
+        .filter((a) => a.weight !== null)
+        .slice(0, 5)
+        .map((a, i) => ({
+          company_id: null,
+          listing_id: "exposure-" + i,
+          name: a.name,
+          weight: fraction(a.weight),
+        })),
+    },
+    issues: [],
+    expected_weeks: undefined,
+    minimum_weeks: undefined,
+  };
+}
+function Concentration({
+  data,
+}: {
+  data:
+    | PortfolioRisk["concentration"]
+    | ReturnType<typeof relativeRisk>["concentration"];
+}) {
   return (
     <Card>
       <CardHeader className="space-y-2">
@@ -96,17 +149,29 @@ function Concentration({ data }: { data: PortfolioRisk["concentration"] }) {
 
 export function PortfolioRiskSection({
   overview,
+  shared,
   rows,
-}: {
-  overview: Overview;
-  rows: PortfolioHoldingRow[];
-}) {
-  const portfolioId = overview.portfolio.id;
+}: (
+  | { overview: Overview; shared?: never }
+  | {
+      shared: { risk: PublishedRisk; summary: VisitorSummary };
+      overview?: never;
+    }
+) & { rows: PortfolioHoldingRow[] }) {
+  const router = useRouter();
+  const portfolioId = overview?.portfolio.id ?? "publication";
   const session = `portfolio:risk:${portfolioId}`;
-  const [window, setWindow] = usePortfolioSession<RiskWindow>(
+  const [localWindow, changeWindow] = usePortfolioSession<RiskWindow>(
     session + ":period",
     "1Y",
   );
+  const window = shared?.risk.window ?? localWindow;
+  const setWindow = (period: RiskWindow) =>
+    shared
+      ? router.push("/portfolio/visitor?tab=risk&window=" + period, {
+          scroll: false,
+        })
+      : changeWindow(period);
   const [selected, setSelected] = usePortfolioSession<string[] | null>(
     session + ":holdings",
     null,
@@ -115,9 +180,12 @@ export function PortfolioRiskSection({
   const risk = useResearch(
     `portfolios/${portfolioId}/risk?window=${window}`,
     isPortfolioRisk,
+    0,
+    !!overview,
   );
-  const view =
-    risk.data?.portfolio_id === portfolioId && risk.data.window === window
+  const view = shared
+    ? relativeRisk(shared.risk, shared.summary, rows)
+    : risk.data?.portfolio_id === portfolioId && risk.data.window === window
       ? risk.data
       : undefined;
   const byListing = new Map(view?.holdings.map((row) => [row.listing_id, row]));
@@ -216,11 +284,13 @@ export function PortfolioRiskSection({
                   aria-label="Comparison coverage"
                 >
                   {window} · Weekly EUR returns
-                  {hasRiskPoint(view.portfolio) &&
-                  hasRiskPoint(view.benchmark) &&
-                  view.portfolio.observations === view.benchmark.observations
-                    ? ` · ${view.portfolio.observations} / ${view.expected_weeks} shared weeks for Portfolio and SPYY fund`
-                    : ` · Portfolio ${view.portfolio.observations} / ${view.expected_weeks} weeks · SPYY fund ${view.benchmark.observations} / ${view.expected_weeks} weeks`}
+                  {"observations" in view.portfolio &&
+                    "observations" in view.benchmark &&
+                    (hasRiskPoint(view.portfolio) &&
+                    hasRiskPoint(view.benchmark) &&
+                    view.portfolio.observations === view.benchmark.observations
+                      ? ` · ${view.portfolio.observations} / ${view.expected_weeks} shared weeks for Portfolio and SPYY fund`
+                      : ` · Portfolio ${view.portfolio.observations} / ${view.expected_weeks} weeks · SPYY fund ${view.benchmark.observations} / ${view.expected_weeks} weeks`)}
                 </p>
                 {view.holdings.length > 0 && (
                   <details className="space-y-3 rounded-lg border px-3 py-2.5">
@@ -306,46 +376,52 @@ export function PortfolioRiskSection({
                     ))}
                   </ul>
                 )}
-                <details className="border-t pt-3 text-xs leading-5 text-muted-foreground">
-                  <summary className="cursor-pointer font-medium text-foreground">
-                    Method and coverage
-                  </summary>
-                  <p className="mt-2">
-                    Portfolio returns adjust for external cash flows. SPYY and
-                    holdings use their own listing total returns converted to
-                    EUR. Weeks end on Friday, using the last scheduled local
-                    close when an exchange is closed. Missing expected closes
-                    leave gaps.
-                  </p>
-                  <p className="mt-2">
-                    Volatility is the annualized standard deviation of weekly
-                    returns. Sharpe uses weekly excess returns over €STR. Beta
-                    measures sensitivity to SPYY, and alpha measures annualized
-                    excess return after accounting for that sensitivity. The
-                    period requires {view.minimum_weeks} of{" "}
-                    {view.expected_weeks} weeks.
-                  </p>
-                  {view.risk_free_source_url && (
-                    <a
-                      className="mt-2 inline-flex font-medium text-primary hover:underline"
-                      href={view.risk_free_source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      ECB compounded €STR index · {view.risk_free_weeks} weeks
-                    </a>
-                  )}
-                </details>
+                {"risk_free_source_url" in view && (
+                  <details className="border-t pt-3 text-xs leading-5 text-muted-foreground">
+                    <summary className="cursor-pointer font-medium text-foreground">
+                      Method and coverage
+                    </summary>
+                    <p className="mt-2">
+                      Portfolio returns adjust for external cash flows. SPYY and
+                      holdings use their own listing total returns converted to
+                      EUR. Weeks end on Friday, using the last scheduled local
+                      close when an exchange is closed. Missing expected closes
+                      leave gaps.
+                    </p>
+                    <p className="mt-2">
+                      Volatility is the annualized standard deviation of weekly
+                      returns. Sharpe uses weekly excess returns over €STR. Beta
+                      measures sensitivity to SPYY, and alpha measures
+                      annualized excess return after accounting for that
+                      sensitivity. The period requires {view.minimum_weeks} of{" "}
+                      {view.expected_weeks} weeks.
+                    </p>
+                    {view.risk_free_source_url && (
+                      <a
+                        className="mt-2 inline-flex font-medium text-primary hover:underline"
+                        href={view.risk_free_source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        ECB compounded €STR index · {view.risk_free_weeks} weeks
+                      </a>
+                    )}
+                  </details>
+                )}
               </>
             )}
           </CardContent>
         </Card>
         {view && <Concentration data={view.concentration} />}
       </div>
-      <PortfolioEventExposure overview={overview} />
-      <div id="shared-exposures" className="scroll-mt-20">
-        <SharedExposures portfolioId={portfolioId} />
-      </div>
+      {overview && (
+        <>
+          <PortfolioEventExposure overview={overview} />
+          <div id="shared-exposures" className="scroll-mt-20">
+            <SharedExposures portfolioId={portfolioId} />
+          </div>
+        </>
+      )}
     </PageSection>
   );
 }

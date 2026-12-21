@@ -255,7 +255,7 @@ export function CompanyPositionContext({
       : null;
   const gap =
     actual !== null && target !== null ? context?.allocation_gap : null;
-  const maximum = Math.max(Number(actual ?? 0), Number(target ?? 0));
+
   const decisionsHref =
     detail.portfolio && held
       ? `/portfolio/${encodeURIComponent(detail.portfolio.id)}/decisions?company=${encodeURIComponent(detail.company.id)}`
@@ -354,6 +354,43 @@ export function CompanyPositionContext({
     };
   }
   return (
+    <PositionBrief
+      brief={brief}
+      actual={actual}
+      target={target}
+      gap={gap}
+      listing={listing}
+      result={result}
+      staleHoldings={staleHoldings}
+      held={held}
+      effective={detail.holding_snapshot?.effective_at}
+    />
+  );
+}
+
+export function PositionBrief({
+  brief,
+  actual,
+  target,
+  gap,
+  listing,
+  result,
+  staleHoldings,
+  held,
+  effective,
+}: {
+  brief: Brief;
+  actual: string | null;
+  target: string | null;
+  gap?: string | null;
+  listing?: { ticker: string };
+  result: ReturnContext;
+  staleHoldings?: boolean;
+  held?: boolean;
+  effective?: string | null;
+}) {
+  const maximum = Math.max(Number(actual ?? 0), Number(target ?? 0));
+  return (
     <div className="min-w-0 space-y-3 rounded-xl border bg-card p-3.5 sm:p-5">
       <div aria-live="polite">
         <h3
@@ -430,9 +467,9 @@ export function CompanyPositionContext({
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         </Button>
-        {detail.holding_snapshot?.effective_at && (
+        {effective && (
           <span className="text-xs text-muted-foreground">
-            Holdings {dateOnly(detail.holding_snapshot.effective_at)}
+            Holdings {dateOnly(effective)}
           </span>
         )}
       </div>

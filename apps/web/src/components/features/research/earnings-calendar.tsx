@@ -1,4 +1,5 @@
 "use client";
+import type { VisitorDirectory } from "@/lib/visitor-portfolio";
 import { useState } from "react";
 import {
   ChevronLeft,
@@ -13,7 +14,13 @@ import { useResearch } from "@/hooks/use-research";
 import { marketDate, formatPercent } from "@/lib/display";
 import { driverLabel, isCalendar, type Calendar } from "@/lib/research-hub";
 
+import { useRouter } from "next/navigation";
+import type { components } from "@portfolio/contracts";
+import { useMemo } from "react";
+type PublishedCalendar = components["schemas"]["VisitorCalendar"];
 type Entry = Calendar["events"][number];
+type CalendarEvent =
+  Entry | (PublishedCalendar["events"][number] & { company: string });
 const today = () => new Date().toISOString().slice(0, 10);
 const monthLabel = new Intl.DateTimeFormat("en", {
   month: "long",
@@ -35,7 +42,7 @@ function reported(a: Entry["actuals"][number]) {
         " " +
         a.unit;
 }
-function EventDetail({ event: e }: { event: Entry }) {
+function EventDetail({ event: e }: { event: CalendarEvent }) {
   return (
     <aside
       aria-label="Filing details"
@@ -48,95 +55,149 @@ function EventDetail({ event: e }: { event: Entry }) {
         </span>
       </div>
       <div>
-        <Link
-          href={`/portfolio/company/${e.company_id}${e.listing_id ? "?listing=" + e.listing_id : ""}`}
-          className="text-lg font-semibold hover:underline"
-        >
-          {e.company}
-        </Link>
-        <p className="line-clamp-2 text-muted-foreground">{e.title}</p>
+        {"company_id" in e ? (
+          <>
+            <Link
+              href={`/portfolio/company/${e.company_id}${e.listing_id ? "?listing=" + e.listing_id : ""}`}
+              className="text-lg font-semibold hover:underline"
+            >
+              {e.company}
+            </Link>
+            <p className="line-clamp-2 text-muted-foreground">{e.title}</p>
+          </>
+        ) : (
+          <>
+            <h3 className="text-lg font-semibold">{e.company}</h3>
+            {e.expected && <p>Expected results</p>}
+          </>
+        )}
         {e.period_end && (
           <p className="mt-1 text-xs text-muted-foreground">
             Period ending {marketDate(e.period_end)}
           </p>
         )}
       </div>
-      <section className="space-y-2 border-t pt-3">
-        <h3 className="font-semibold">
-          {e.captured_at ? "Pre-release" : "Current model"} · Base Y1
-        </h3>
-        {e.captured_at ? (
-          <p className="text-xs text-muted-foreground">
-            Saved {marketDate(e.captured_at)}
-          </p>
-        ) : (
-          !e.expected && (
-            <p className="text-xs text-muted-foreground">
-              No pre-release snapshot
-            </p>
-          )
-        )}
-        {e.assumptions.length ? (
-          <dl className="space-y-2">
-            {e.assumptions.map((a) => (
-              <div className="flex justify-between gap-2" key={a.field}>
-                <dt>{driverLabel(a.field)}</dt>
-                <dd className="font-semibold tabular-nums">
-                  {a.unit === "ratio"
-                    ? formatPercent(a.value, 2)
-                    : a.value + " bn"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="text-muted-foreground">No model inputs available</p>
-        )}
-      </section>
-      {!e.expected && (
-        <section className="space-y-2 border-t pt-3">
-          <h3 className="font-semibold">Reported</h3>
-          {e.actuals.length ? (
-            <dl className="space-y-2">
-              {e.actuals.map((a, i) => (
-                <div className="flex justify-between gap-2" key={i}>
-                  <dt>
-                    {driverLabel(a.metric)}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      {a.period}
-                    </span>
-                  </dt>
-                  <dd className="text-right font-semibold tabular-nums">
-                    {reported(a)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-muted-foreground">
-              No figures linked to this filing
-            </p>
+      {"company_id" in e && (
+        <>
+          <section className="space-y-2 border-t pt-3">
+            <h3 className="font-semibold">
+              {e.captured_at ? "Pre-release" : "Current model"} · Base Y1
+            </h3>
+            {e.captured_at ? (
+              <p className="text-xs text-muted-foreground">
+                Saved {marketDate(e.captured_at)}
+              </p>
+            ) : (
+              !e.expected && (
+                <p className="text-xs text-muted-foreground">
+                  No pre-release snapshot
+                </p>
+              )
+            )}
+            {e.assumptions.length ? (
+              <dl className="space-y-2">
+                {e.assumptions.map((a) => (
+                  <div className="flex justify-between gap-2" key={a.field}>
+                    <dt>{driverLabel(a.field)}</dt>
+                    <dd className="font-semibold tabular-nums">
+                      {a.unit === "ratio"
+                        ? formatPercent(a.value, 2)
+                        : a.value + " bn"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-muted-foreground">No model inputs available</p>
+            )}
+          </section>
+          {!e.expected && (
+            <section className="space-y-2 border-t pt-3">
+              <h3 className="font-semibold">Reported</h3>
+              {e.actuals.length ? (
+                <dl className="space-y-2">
+                  {e.actuals.map((a, i) => (
+                    <div className="flex justify-between gap-2" key={i}>
+                      <dt>
+                        {driverLabel(a.metric)}{" "}
+                        <span className="text-xs text-muted-foreground">
+                          {a.period}
+                        </span>
+                      </dt>
+                      <dd className="text-right font-semibold tabular-nums">
+                        {reported(a)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-muted-foreground">
+                  No figures linked to this filing
+                </p>
+              )}
+            </section>
           )}
-        </section>
-      )}
-      {e.url && (
-        <a
-          href={e.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-        >
-          {e.expected ? "Issuer calendar" : "View filing"}
-          <ArrowUpRight size={14} />
-        </a>
+          {e.url && (
+            <a
+              href={e.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              {e.expected ? "Issuer calendar" : "View filing"}
+              <ArrowUpRight size={14} />
+            </a>
+          )}
+        </>
       )}
     </aside>
   );
 }
 
-export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
-  const [month, setMonth] = useState(() => today().slice(0, 7));
-  const [selected, select] = useState<Entry>();
+export function EarningsCalendar({
+  portfolio,
+  shared,
+  directory,
+  todayMonth,
+  basePath = "/portfolio/visitor?tab=calendar",
+}: {
+  portfolio?: string;
+  shared?: PublishedCalendar;
+  directory?: VisitorDirectory;
+  todayMonth?: string;
+  basePath?: string;
+}) {
+  const router = useRouter();
+  const [localMonth, changeMonth] = useState(() => today().slice(0, 7));
+  const month = shared?.month ?? localMonth;
+  const setMonth = (next: string) =>
+    shared
+      ? router.push(basePath + "&month=" + next, { scroll: false })
+      : changeMonth(next);
+  const publishedEvents = useMemo(
+    () =>
+      directory
+        ? directory.issuers
+            .flatMap((i) =>
+              i.filing_date?.startsWith(month + "-")
+                ? [
+                    {
+                      name: i.name,
+                      company: i.name,
+                      day: i.filing_date,
+                      ticker: i.listings[0]?.ticker ?? null,
+                      form: "Filing" as const,
+                      period_end: null,
+                      expected: false,
+                    },
+                  ]
+                : [],
+            )
+            .sort((a, b) => a.day.localeCompare(b.day))
+        : shared?.events.map((event) => ({ ...event, company: event.name })),
+    [shared, directory, month],
+  );
+  const [selected, select] = useState<CalendarEvent>();
   const [query, search] = useState("");
   const [results, filter] = useState(false);
   const state = useResearch(
@@ -144,12 +205,14 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
       "/earnings-calendar/" +
       month,
     isCalendar,
+    0,
+    !shared && !directory,
   );
-  const events = (state.data?.events ?? []).filter(
+  const events = (publishedEvents ?? state.data?.events ?? []).filter(
     (e) =>
       (!results ||
         e.expected ||
-        e.actuals.length ||
+        ("actuals" in e && e.actuals.length) ||
         ["10-K", "10-Q", "20-F", "EARNINGS_RELEASE", "ANNUAL_REPORT"].includes(
           e.form,
         )) &&
@@ -167,7 +230,7 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
   const count = new Date(
     Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
   ).getUTCDate();
-  const days = new Map<string, Entry[]>();
+  const days = new Map<string, CalendarEvent[]>();
   for (const event of events) {
     const group = days.get(event.day) ?? [];
     group.push(event);
@@ -181,6 +244,7 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
             size="sm"
             variant="outline"
             aria-label="Previous month"
+            disabled={!!todayMonth && month <= shift(todayMonth, -12)}
             onClick={() => setMonth(shift(month, -1))}
           >
             <ChevronLeft />
@@ -192,6 +256,7 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
             size="sm"
             variant="outline"
             aria-label="Next month"
+            disabled={!!todayMonth && month >= shift(todayMonth, 12)}
             onClick={() => setMonth(shift(month, 1))}
           >
             <ChevronRight />
@@ -199,7 +264,7 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setMonth(today().slice(0, 7))}
+            onClick={() => setMonth(todayMonth ?? today().slice(0, 7))}
           >
             Today
           </Button>
@@ -223,14 +288,15 @@ export function EarningsCalendar({ portfolio }: { portfolio?: string }) {
           </label>
         </div>
       </div>
-      {!state.data ? (
+      {!publishedEvents && !state.data ? (
         <PendingOrError {...state} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-2 font-semibold">
               <CalendarDays size={15} />
-              {portfolio ? "Holdings" : "Universe"} · {events.length} events
+              {portfolio || shared ? "Holdings" : "Universe"} · {events.length}{" "}
+              events
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="size-2 rounded-full bg-primary" />

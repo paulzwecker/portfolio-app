@@ -14,6 +14,7 @@ import { signInReturn } from "./sign-in-return";
 import {
   visitorPortfolio,
   visitorCompany,
+  visitorComparison,
   visitorDirectory,
   visitorSummary,
   visitorTransactions,
@@ -340,6 +341,46 @@ describe("Clerk activation", () => {
     expect(await visitorDirectory()).toBe("unavailable");
   });
 
+  it("accepts only published quote and assessment fields, including when signed in", async () => {
+    auth.mockResolvedValue(owner);
+    const quote = {
+      listing: "a".repeat(20),
+      currency: "EUR",
+      day: "2026-12-17",
+      close: "124.50",
+      return_3m: null,
+    };
+    const score = {
+      name: "DURABILITY_10Y",
+      score: "7.5",
+      maximum: "10",
+      direction: "HIGHER_IS_BETTER",
+      effective: "2026-12-12",
+    };
+    const rating = { issuer: "b".repeat(20), scores: [score] };
+    const comparison = { quotes: [quote], ratings: [rating] };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(comparison));
+    expect(await visitorComparison()).toEqual(comparison);
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toMatch(/\/v1\/visitor\/portfolio\/comparison$/);
+    expect(Object.keys(options?.headers ?? {})).toEqual(["X-API-Access-Token"]);
+    for (const invalid of [
+      { portfolio_id: "private" },
+      { quotes: [{ ...quote, quantity: "123" }] },
+      { quotes: [{ ...quote, listing: "private" }] },
+      { ratings: [{ ...rating, notes: "private" }] },
+      {
+        ratings: [
+          { ...rating, scores: [{ ...score, agent_message: "private" }] },
+        ],
+      },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ ...comparison, ...invalid }),
+      );
+      expect(await visitorComparison()).toBe("unavailable");
+    }
+  });
   it("loads the same limited projection for the owner and guests without forwarding a session", async () => {
     auth.mockResolvedValue(owner);
     const data = {
