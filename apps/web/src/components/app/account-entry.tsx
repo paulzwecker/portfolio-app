@@ -28,6 +28,14 @@ export function AccountEntry({
         <Orbit aria-hidden="true" className="size-7 text-primary" />
         Personal Universe
       </div>
+      {destination.startsWith("/portfolio/") && (
+        <Link
+          href="/portfolio/visitor"
+          className="self-center text-sm font-medium text-primary underline underline-offset-4"
+        >
+          View portfolio as a visitor
+        </Link>
+      )}
       <div className="grid min-h-64 justify-items-center">
         <ClerkLoading>
           <div

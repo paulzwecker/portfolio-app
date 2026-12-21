@@ -293,3 +293,77 @@ def test_agent_credential_remains_scoped_and_reviewer_needs_owner_session() -> N
             client.get(path, headers=agent | {"X-Observation-Proposal-Token": "other"}).status_code
             == 401
         )
+
+
+def test_visitor_projection_is_opt_in_bound_and_read_only() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    target = uuid4()
+    engine = fixture_engine()
+    add_portfolio(engine, target)
+    config = production_settings(target)
+    path = "/v1/visitor/portfolio"
+    stock = SimpleNamespace(
+        security_name="Example Stock",
+        ticker="ABC",
+        quantity=Decimal("65"),
+        portfolio_weight=Decimal("0.083145"),
+        base_market_value=Decimal("11235.67"),
+    )
+    fund = SimpleNamespace(
+        security_name="Example ETF",
+        ticker="ETF",
+        quantity=Decimal(1),
+        portfolio_weight=Decimal("0.1632"),
+    )
+    data = SimpleNamespace(
+        snapshot=SimpleNamespace(completeness="COMPLETE"),
+        market_data_through=datetime(2026, 12, 18, tzinfo=UTC),
+        valuation_status="VALUED",
+        companies=[SimpleNamespace(positions=[stock]), SimpleNamespace(positions=[])],
+        standalone_positions=[fund, SimpleNamespace(quantity=0)],
+        portfolio_id=target,
+        cash_balances={"EUR": "1000"},
+        notes="Private note",
+    )
+    with (
+        patch("portfolio_api.main.create_database_engine", return_value=engine),
+        patch("portfolio_api.visitor.queries.overview", return_value=data) as load,
+        TestClient(create_app(config)) as client,
+    ):
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_id = uuid4()
+        assert client.get(path, headers=PROXY).status_code == 404
+        config.portfolio_visitor_id = target
+        assert client.get(path).status_code == 404
+        assert client.get(path, headers={"X-API-Access-Token": "invalid"}).status_code == 401
+        assert client.get(path, headers=PROXY | session()).status_code == 404
+        assert client.get(path + "?portfolio_id=" + str(target), headers=PROXY).status_code == 404
+        for method in ["POST", "PUT", "DELETE", "PATCH"]:
+            assert client.request(method, path, headers=PROXY).status_code == 404
+        assert client.get("/v1/portfolios", headers=PROXY).status_code == 401
+        assert client.get(f"/v1/portfolios/{target}/overview", headers=PROXY).status_code == 401
+        load.assert_not_called()
+        result = client.get(path, headers=PROXY)
+        assert result.status_code == 200
+        assert "no-store" in result.headers["cache-control"]
+        assert load.call_args.args[1] == target
+        assert result.json() == {
+            "market_date": "2026-12-18",
+            "holdings": [
+                {"name": "Example ETF", "ticker": "ETF", "weight_percent": "16.32"},
+                {"name": "Example Stock", "ticker": "ABC", "weight_percent": "8.31"},
+            ],
+        }
+        data.valuation_status = "INCOMPLETE_PRICE_COVERAGE"
+        missing = client.get(path, headers=PROXY).json()["holdings"]
+        assert all(row["weight_percent"] is None for row in missing)
+        data.snapshot.completeness = "PARTIAL"
+        assert client.get(path, headers=PROXY).status_code == 503
+        data.snapshot.completeness = "COMPLETE"
+        add_portfolio(engine, uuid4())
+        assert client.get(path, headers=PROXY).status_code == 503
+        assert load.call_count == 3
+    engine.dispose()

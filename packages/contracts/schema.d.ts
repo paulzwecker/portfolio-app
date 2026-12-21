@@ -3528,6 +3528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/visitor/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visitor Portfolio */
+        get: operations["visitor_portfolio_v1_visitor_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19293,6 +19310,22 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** VisitorHolding */
+        VisitorHolding: {
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string;
+            /** Weight Percent */
+            weight_percent: string | null;
+        };
+        /** VisitorPortfolio */
+        VisitorPortfolio: {
+            /** Holdings */
+            holdings: components["schemas"]["VisitorHolding"][];
+            /** Market Date */
+            market_date: string | null;
+        };
         /** WatchlistRankInputSnapshot */
         WatchlistRankInputSnapshot: {
             compounder_quality: components["schemas"]["WatchlistRankScoreSnapshot"];
@@ -26944,6 +26977,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visitor_portfolio_v1_visitor_portfolio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorPortfolio"];
                 };
             };
         };

@@ -20,6 +20,8 @@ Die wichtigste offene Frage ist, ob der Investor eine neue Unternehmensmeldung b
 
 **[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
 
+**[Besucheransicht](docs/clerk.md#visitor-view)** · Die separate Leseseite für Aktien und ETF zeigt Namen, Kürzel und gerundete Depotgewichte. Die Freigabe ist an das ausgewählte Depot gebunden und standardmäßig aus. Lokale Zugriffsprüfungen mit Testdaten auf Desktop und Mobilgeräten sind grün. Ausstehend sind die Zustimmung zur Veröffentlichung und der Vergleich mit der Eigentümeransicht.
+
 ## Wie wir den nächsten Schritt wählen
 
 1. Fehler, die Bestände, Bewertungen oder Freigaben verfälschen können, zuerst beheben.

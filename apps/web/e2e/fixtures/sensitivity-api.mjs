@@ -43,6 +43,23 @@ const server = createServer(
       return reply(401, {
         detail: "Synthetic backend authentication required",
       });
+    if (url.pathname === "/v1/visitor/portfolio" && !url.search)
+      return reply(200, {
+        market_date: "2026-12-18",
+        holdings: [
+          {
+            ticker: "SUN",
+            name: "Sunrise Manufacturing",
+            weight_percent: "18.76",
+          },
+          {
+            ticker: "MKT",
+            name: "Example Global Equity Index ETF",
+            weight_percent: "9.83",
+          },
+          { ticker: "BIO", name: "Example Biotech", weight_percent: "6.15" },
+        ],
+      });
     if (url.pathname === `/v1/financial-models/${modelId}/sensitivity`) {
       if (url.searchParams.get("base_revision_id") !== revisionId)
         return reply(409, { detail: "Synthetic revision changed" });

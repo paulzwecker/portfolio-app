@@ -4,7 +4,7 @@
 
 ## Current access
 
-The hub and public introductions remain open. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
+The hub and public introductions remain open. A separate [visitor page](#visitor-view) shows only explicitly published holdings. With Clerk enabled, anyone the instance admits can sign in or register. The existing private workspace has one explicitly configured owner. Signing up first, choosing a display name or supplying an email address cannot claim that workspace.
 
 | Visitor                         | Open a private app                              | Call its web API                               |
 | ------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
@@ -12,7 +12,19 @@ The hub and public introductions remain open. With Clerk enabled, anyone the ins
 | Signed in, no matching owner ID | Private workspace notice with account menu      | 403                                            |
 | Verified owner                  | Portfolio Research, Blattwerk and Lean or Leave | Existing per-operation permissions still apply |
 
-This release creates no database rows and publishes no private content. Blattwerk photos and saves for Lean or Leave still live in the browser profile. Signing out closes the app but leaves those stores on the device. Use separate browser profiles on shared devices. A later migration will support opt-in import, private per-user storage and explicitly shared read views.
+Account registration creates no portfolio rows and does not publish private content. Blattwerk photos and saves for Lean or Leave still live in the browser profile. Signing out closes the app but leaves those stores on the device. Use separate browser profiles on shared devices. A later migration will support opt-in import, private per-user storage and other shared read views.
+
+## Visitor view
+
+Anyone can open `/portfolio/visitor` without signing in. The public page is outside the owner layout. A signed-in owner sees the same limited view as a visitor. The workspace, operations, research endpoints, plants and simulation remain protected.
+
+The default is private. After separate approval to publish security names, tickers and weights, set `PORTFOLIO_VISITOR_ID` on the production API to the verified portfolio UUID. Confirm the owner binding independently first. No additional key belongs in Vercel. Remove the opt-in and redeploy the API to withdraw access. Existing copies or screenshots cannot be revoked.
+
+The server retrieves a fixed GET-only projection through the existing service credential. It sends no browser headers, account ID, query string or Clerk session. The API rechecks that exactly one non-demo portfolio exists and that the configured IDs agree. Preview builds can read only a dedicated test API. The page uses no shared response cache and requests no indexing.
+
+The projection includes holdings with positive quantities, standalone instruments such as ETFs and the latest market date. Weights come from the canonical overview with cash in the denominator, rounded to two decimal places. Missing values stay missing. No amounts, quantities, targets, transactions, identifiers or notes are returned. This view continues to reflect future holdings until sharing is withdrawn.
+
+Check the visitor page on both screen sizes, verify that the private list and writes remain inaccessible as a guest, and compare the published securities and rounded weights with the owner's view.
 
 ## First sign-in on a preview
 

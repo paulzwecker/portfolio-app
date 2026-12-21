@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     clerk_allowed_origins: str | None = None
     clerk_owner_user_id: str | None = None
     clerk_owner_portfolio_id: UUID | None = None
+    # Separate opt-in. Changing the owner's binding cannot publish another portfolio.
+    portfolio_visitor_id: UUID | None = None
     model_proposal_review_write_id: UUID | None = None
     model_proposal_agent_token: SecretStr | None = None
     model_proposal_agent_id: str | None = None

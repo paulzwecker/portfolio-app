@@ -243,7 +243,7 @@ Retain domain-specific portfolio tables, valuation charts, score rules and finan
 
 ### 6.2 Authentication and authorization
 
-Personal Universe uses one [Clerk account](../clerk.md) across the hub and its applications. Public introductions remain open. During the first rollout the existing workspaces are reserved for the explicitly bound owner. Guests can sign in and other accounts can manage their own profiles. Private reads and writes stay closed to other accounts until each app implements ownership and publication controls.
+Personal Universe uses one [Clerk account](../clerk.md) across the hub and its applications. Public introductions remain open. During the first rollout the existing workspaces are reserved for the explicitly bound owner. Guests can sign in and other accounts can manage their own profiles. The separate [visitor view](../clerk.md#visitor-view) at `/portfolio/visitor` can display explicitly shared securities and weights. Private reads and writes stay closed to other accounts until each app implements ownership and publication controls.
 
 Next.js validates the session and checks access in the proxy and again before loading private applications or calling the API. FastAPI verifies the signed session independently alongside the existing service and operation-specific credentials. Role-specific automation keeps its own scope. The [rollout guide](../clerk.md#release-and-recovery) covers activation, environment separation and recovery.
 

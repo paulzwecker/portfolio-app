@@ -13,6 +13,40 @@ test.skip(
   "Use --managed-production with its isolated HTTPS source.",
 );
 
+test("visitors can view only the published holdings without credentials", async ({
+  page,
+  baseURL,
+}) => {
+  const url = new URL("/portfolio/visitor", baseURL);
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toContain("Sunrise Manufacturing");
+  expect(html).not.toContain(process.env.API_ACCESS_TOKEN!);
+  expect(html).not.toContain("base_market_value");
+  expect(html).not.toContain("portfolio_id");
+  expect((await fetch(url, { method: "POST" })).status).toBe(401);
+  expect(
+    (await fetch(new URL("/api/research/portfolios", baseURL))).status,
+  ).toBe(401);
+  await page.goto("/portfolio");
+  await page.getByRole("link", { name: "Visitor view", exact: true }).click();
+  await expect(page).toHaveURL(url.href);
+  await expect(
+    page.getByRole("heading", { name: "Portfolio holdings" }),
+  ).toBeVisible();
+  await expect(page.getByText("18.76%")).toBeVisible();
+  await expect(page.getByText("Example Global Equity Index ETF")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add transaction" })).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
 test("the public landing page and its assets open without credentials", async ({
   baseURL,
 }) => {
