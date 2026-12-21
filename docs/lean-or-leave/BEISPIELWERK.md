@@ -2,7 +2,59 @@
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
 
-**Vorschau 2** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+**Vorschau 3** · Die [ausführbare Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Die Simulation verfolgt einen Harzbatch bis zum Ende eines Filmauftrags. Alle exakten Maße, Belegungen, Materialien und Zeiten sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
+
+## Ein Batch mit vier oder fünf Abholplätzen
+
+Für den ersten Lauf in der Simulation **Comet · H1 und Oberfilm auf F1** wählen. Die Route führt über M3, den Abholplatz AB1, den Freezer und die Auftaufläche. Falls im eigenen Entwurf der Materialweg fehlt, öffnet „Beispiel Comet testen“ die Vorlage vorübergehend. „Zurück zum Werk“ führt wieder zum eigenen Entwurf. Die Versuche selbst verändern den Werksentwurf nicht.
+
+M3 mischt 500 kg Harz. Die vier Rezeptphasen dauern zusammen sieben Stunden einschließlich Reinigung. Ab Montag 13:00 Uhr laufen die Materialbereitstellung und die Laborprüfung parallel. Für die Rechnung gelten fünf Fässer mit je 100 kg, 60 Minuten pro Fahrt zum Freezer, 15 Minuten für eine leere Rückfahrt und keine zusätzliche Kühlzeit. Die Übergaben vom Mischer an AB1 und von der Auftaufläche an F1 dauern im Beispiel jeweils null Minuten.
+
+| Ereignis                                       | Vier freie Plätze      | Fünf freie Plätze            |
+| ---------------------------------------------- | ---------------------- | ---------------------------- |
+| Start M3                                       | Mo 06:00               | Mo 06:00                     |
+| Erste Abholung                                 | Mo 13:00, vier Fässer  | Mo 13:00, fünf Fässer        |
+| Erste Ankunft im Freezer                       | Mo 14:00               | Mo 14:00                     |
+| Letzte Abfahrt und Freigabe von M3             | Mo 14:15, fünftes Fass | Mo 13:00, erste Fahrt genügt |
+| Gesamtes Los im Freezer                        | Mo 15:15               | Mo 14:00                     |
+| Nach gemeinsamer Fahrt am Auftauplatz          | Mo 16:15               | Mo 15:00                     |
+| Filmstart nach 18 h Auftauen und 0 h Aufwärmen | **Di 10:15**           | **Di 09:00**                 |
+| Verbleibende Outtime bei Filmstart             | **78 h 45 min**        | **80 h**                     |
+| Ende des ersten Filmauftrags                   | Di 11:10               | Di 09:55                     |
+
+**Warum genau 75 Minuten?** Bei Teilabholung braucht das Fahrzeug nach der ersten Fahrt 15 Minuten zurück und weitere 60 Minuten bis zum Freezer. Die ersten vier Fässer warten dort bereits gekühlt. Das fünfte Fass hat bis zur Einlagerung 2 h 15 min seiner Outtime verbraucht. Mit 1 h Weitertransport und 18 h Auftauen ergibt das 21 h 15 min bei Raumtemperatur. Von 100 h bleiben 78 h 45 min. Bei fünf Plätzen gilt für alle Fässer dieselbe Rechnung von 1 h + 1 h + 18 h.
+
+**Gegenprobe mit Gesamtabholung.** Vier Plätze und die Vorgabe, das gesamte Los auf einmal abzuholen, blockieren den Ablauf. Das Modell kennt kein späteres Ereignis, das einen fünften Platz schafft. Mehr Stellfläche hilft in diesem Versuch, weil die freie Platzanzahl zugleich die Anzahl der Gebinde je Fahrt begrenzt. Mit dem optionalen Fahrzeuglimit von vier Plätzen bleibt es auch bei fünf freien Abholplätzen bei zwei Fahrten, sofern Teilabholung erlaubt ist.
+
+**Mengenbilanz.** Das Oberfilmrezept benötigt 40 kg Harz. F1 rüstet 15 Minuten, produziert 30 Minuten und reinigt 10 Minuten. Die übrigen 460 kg bleiben F1 zugeordnet. Ein weiterer Auftrag, die Verbindung von Ober- und Unterfilm und die Fertigung der Slit Tapes liegen außerhalb dieses Laufs.
+
+### Wie viel Platz braucht das gleiche Los?
+
+Bei vier freien Plätzen an AB1 in der Simulation nur die Verpackung variieren. Das Los bleibt bei 500 kg, die Fahrzeiten und der Probenplan bleiben gleich. Die beiden Alternativen lassen sich auch dauerhaft im eigenen Mischerrezept für M3 und Comet speichern. Dann hat das Rezept für diese Kombination Vorrang vor dem Materialstamm.
+
+| Variante                           | Aufteilung der 500 kg                                             | Plätze | Abholfahrten | Filmstart |
+| ---------------------------------- | ----------------------------------------------------------------- | -----: | -----------: | --------- |
+| Vorgabe im Materialstamm           | 5 einzelne Fässer mit je 100 kg                                   |      5 |            2 | Di 10:15  |
+| 80 kg je Fass, 2 Fässer je Palette | 6 volle Fässer und ein siebtes mit 20 kg auf insgesamt 4 Paletten |      4 |            1 | Di 09:00  |
+| Gussformen in Kisten               | 2 Kisten mit je 250 kg Harz netto                                 |      2 |            1 | Di 09:00  |
+
+Die drei vollen Paletten tragen je 160 kg. Das letzte Fass mit 20 kg belegt die vierte Palette. Bei den Kisten ist nur die gesamte Harzmenge je Kiste festgelegt. Anzahl und Größe der einzelnen Gussformen bleiben offen.
+
+Jede Palette oder Kiste belegt genau einen Platz an AB1, im Fahrzeug, im Freezer und auf der Auftaufläche. Das Fahrzeug hat in diesem Versuch so viele Plätze wie an AB1 frei sind. Beide Varianten sparen gegenüber den fünf einzelnen Fässern **75 Minuten**. Die zwei zusätzlichen freien Plätze bei den Kisten bringen hier keinen weiteren Zeitgewinn, da in beiden Fällen eine Fahrt genügt.
+
+**Gegenprobe mit zwei Plätzen am Fahrzeug.** Unter „Versuchsparameter“ das Abholfahrzeug begrenzen. Unter „Abfüllungen vergleichen“ gelten für alle Zeilen dieselben Bedingungen. Die fünf einzelnen Fässer benötigen drei Fahrten (Filmstart Di 11:30), vier Paletten zwei Fahrten (Di 10:15) und zwei Kisten eine Fahrt (Di 09:00). Diese Rechnung enthält keine verpackungsspezifischen Zusatzzeiten. Ein veränderter Bedarf für Abfüllen, Stapeln oder Auftauen müsste erst gemessen werden.
+
+### Wann wirkt sich das Labor aus?
+
+Bei der Übergabe um 13:00 Uhr bleibt eine Rückstellprobe am Mischer. Die 5 Minuten für die Probenahme dienen der Vorbereitung einer Teilprobe. Danach laufen 15 Minuten Probentransport und 20 Minuten Meldezeit parallel. Mit 10 Minuten Planung, 30 Minuten Messung und 5 Minuten Rückmeldung liegt der erste Befund am Montag um **14:10 Uhr** vor. Eine einmalige Wiederholung aus einer zweiten Teilmenge der Rückstellprobe endet um **15:20 Uhr**. Die Fässer können währenddessen zum Freezer fahren.
+
+Vorschau 3 setzt die Laborfreigabe vor dem ersten Filmauftrag voraus. Beide Freigabezeitpunkte liegen lange vor der Verfügbarkeit des Harzes am Dienstag. Der Filmstart bleibt gleich. Bei Sperre darf F1 das Los nicht einsetzen.
+
+Als Gegenprobe die Meldezeit auf 10 Minuten setzen. Beginnt die Planung nach Eintreffen von Probe und Meldung, dauert die Prüfung 65 Minuten. Darf die Planung bereits mit der Meldung beginnen, dauert sie 60 Minuten. Das Labor gewinnt fünf Minuten, der Filmauftrag im Beispiel keine. Erst wenn die Freigabe später als das Material vorliegt, kann eine schnellere Meldung den Filmstart vorziehen.
+
+**Verzögerte Messung.** Bei vier freien Plätzen den Prüfplatz testweise mit 1.220 Minuten zusätzlicher Wartezeit belegen. Die Meldezeit bleibt bei 10 Minuten. Das Material steht weiterhin am Dienstag um 10:15 Uhr bereit. Die Freigabe verschiebt sich je nach Beginn der Planung auf 10:25 Uhr oder 10:20 Uhr. Hier kommen die fünf Minuten Zeitgewinn vollständig bei F1 an.
+
+Die [Modellgrenzen](ARCHITEKTUR.md#was-dieser-lauf-aussagt) sind für die Auswertung entscheidend. Insbesondere konkurrieren in diesem Versuch keine weiteren Lose um Stellplätze, Personal oder Laborkapazität. Die Zeitdifferenz eines Batches erlaubt keine Hochrechnung auf eine Jahresmenge.
 
 ## Raum und Anlagen
 
@@ -35,9 +87,9 @@ Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz
 
 Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten und die fertigen Slit Tapes. Für Harz H1 und H2 sind 18 h Auftauen, 0 h zusätzliches Aufwärmen und 100 h zulässige Zeit bei Raumtemperatur eingetragen. Beide Vorbereitungszeiten lassen sich unabhängig ändern. Die Werte sind reine Modellparameter. Die Gefahrmerkmale sind im Beispiel leer. Daraus lässt sich keine Aussage zur tatsächlichen Gefährdung ableiten.
 
-## Annahmen für die spätere Simulation
+## Annahmen für die nächsten Ausbaustufen
 
-Die folgenden Beispiele zur zeitlichen Entwicklung, Materialbilanz und Laborprüfung dienen als spätere Prüffälle. In der Vorschau entsprechen A und B den Produkten Comet bzw. Boreal.
+Die folgenden Prüffälle erweitern den einzelnen Batch auf einen längeren Produktionsablauf. In den Produktbeispielen steht Produkt A für Comet und Produkt B für Boreal.
 
 ## Material und Arbeitsgänge
 
@@ -54,7 +106,7 @@ Die Beispielroute wird für jeden Schritt einzeln qualifiziert. Zwei frei einset
 
 ## Von Hand prüfbare Fälle
 
-1. **Freigabe der Bereitstellung.** H1 beginnt Montag 06 Uhr und endet 13 Uhr. Bei zwei Fahrten à 60 min, sofortigem Auslagern nach Einlagerung und 18 h Auftauen steht das Harz Dienstag 09 Uhr bereit. Ohne weitere Wartezeit bleiben 80 h Outlife. Ein offener Verdachtsfall verhindert die Entnahme.
+1. **Freigabe der Bereitstellung.** Der [Referenzfall mit fünf Abholplätzen](#ein-batch-mit-vier-oder-fünf-abholplätzen) ergibt Dienstag 09:00 Uhr und 80 h verbleibende Outtime. Bei weiteren Aufträgen soll derselbe Fall reproduzierbar bleiben, solange sie keine seiner Ressourcen blockieren.
 2. **Mengenerhaltung für A.** 1.000 m Oberfilm und 1.000 m Unterfilm bei 1 m Breite und je 40 g Harz pro m² benötigen zusammen 80 kg Harz. Mit genügend Fasern entstehen zwei Mutterrollen à 500 m. Bei 1.000 mm Breite, 10 mm Randabzug insgesamt und 6,35 mm Breite je Band passen 155 volle Bahnen nebeneinander.
 3. **Fehlerverlust.** 500 m bei 25 m/min brauchen 20 min. Zwei getrennte Stopps à 5 min ergeben 30 min vor Langsamfahrt. Wenn insgesamt 20 m mit 10 statt 25 m/min laufen, kommen 1,2 min hinzu. Bei zwei Ausschnitten von je 1 m verbleiben 498 m vor weiteren Verlusten. Überlappende Langsamfahrzonen nur einmal rechnen.
 4. **Engpass bei Nacharbeit.** Zwei Rollen zu je 500 m treffen gleichzeitig ein. Nur U1 ist zugelassen. Bei freiem Team und ohne weitere Wartezeiten dauert jeder Auftrag 35 min, der zweite endet nach 70 min. Ein zusätzlicher Umspuler hilft nur bei passender Zulassung und verfügbarem Personal.

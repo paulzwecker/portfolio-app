@@ -1,10 +1,138 @@
 import { useState } from "react";
 import { Copy, RotateCcw } from "lucide-react";
-import type { Asset, Recipe, Site, Step } from "./model";
+import { Field } from "./fields";
+import type {
+  Asset,
+  Material,
+  Packaging,
+  Product,
+  Recipe,
+  Site,
+  Step,
+} from "./model";
+import { drumPacking, mouldPacking, packBatch } from "./packaging";
 import { Materials, Phases } from "./process";
 import { mixerProjection } from "./process-helpers";
 import { copyRecipe, recipeFor } from "./recipes";
 import "./recipe.css";
+
+// A mixer can make different resins. Use only a catalog material explicitly
+// linked to this product's pickup flow, never the first recipe ingredient.
+function outputMaterial(site: Site, product: Product, mixer: Asset) {
+  const outputs = new Map(
+    site.assets
+      .filter((a) => a.kind === "outbound" && a.place?.machineId === mixer.id)
+      .map((a) => [a.id, a.place?.materialId]),
+  );
+  const ids = new Set<string>();
+  for (const flow of product.flows ?? []) {
+    if (
+      flow.kind === "material" &&
+      flow.materialId &&
+      "assetId" in flow.from &&
+      flow.from.assetId === mixer.id &&
+      "assetId" in flow.to &&
+      outputs.get(flow.to.assetId) === flow.materialId
+    )
+      ids.add(flow.materialId);
+  }
+  if (ids.size === 1)
+    return site.materials?.find(
+      (m) => ids.has(m.id) && m.unit.trim().toLowerCase() === "kg",
+    );
+}
+
+function PackagingEditor({
+  kg,
+  packaging,
+  material,
+  save,
+}: {
+  kg?: number;
+  packaging?: Packaging;
+  material?: Material;
+  save: (packaging?: Packaging) => void;
+}) {
+  const packed =
+    kg && (packaging || material)
+      ? packBatch(kg, material?.quantity ?? kg, packaging)
+      : undefined;
+  return (
+    <div className="sbi-card sbr-packaging">
+      <strong>Abfüllung</strong>
+      <label className="sbi-field">
+        Gebinde nach dem Mischen
+        <select
+          value={packaging?.kind ?? "standard"}
+          onChange={(e) => {
+            const kind = e.target.value;
+            save(
+              kind === "drums"
+                ? { ...drumPacking }
+                : kind === "moulds"
+                  ? { ...mouldPacking }
+                  : undefined,
+            );
+          }}
+        >
+          <option value="standard">Wie im Materialstamm</option>
+          <option value="drums">Fässer auf Paletten</option>
+          <option value="moulds">Gussformen in Kisten</option>
+        </select>
+      </label>
+      {packaging?.kind === "drums" && (
+        <div className="sbr-pack-fields">
+          <Field
+            label="Max. je Fass"
+            value={packaging.kgPerDrum}
+            unit="kg"
+            min={0.01}
+            max={1_000_000}
+            save={(kgPerDrum) => save({ ...packaging, kgPerDrum })}
+          />
+          <Field
+            label="Fässer je Palette"
+            value={packaging.drumsPerPallet}
+            integer
+            min={1}
+            max={1_000_000}
+            save={(drumsPerPallet) => save({ ...packaging, drumsPerPallet })}
+          />
+        </div>
+      )}
+      {packaging?.kind === "moulds" && (
+        <Field
+          label="Max. Harz je Kiste (netto)"
+          value={packaging.kgPerBox}
+          unit="kg"
+          min={0.01}
+          max={1_000_000}
+          save={(kgPerBox) => save({ ...packaging, kgPerBox })}
+        />
+      )}
+      {!packaging && material && (
+        <p>
+          {material.name} · {material.quantity.toLocaleString("de-DE")} kg je{" "}
+          {material.container}
+        </p>
+      )}
+      <div aria-live="polite">
+        {packed ? (
+          <div className="sbr-packed">
+            <strong>{packed.summary}</strong>
+            <span>{packed.detail}</span>
+          </div>
+        ) : (
+          <p>
+            {kg
+              ? "Für die Vorschau im Wertstrom und am Abholplatz dasselbe Harz in kg wählen."
+              : "Für die Vorschau alle Rezeptmengen in kg eintragen."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function RecipeEditor({
   asset,
@@ -111,6 +239,15 @@ export function RecipeEditor({
               Nutzmenge {asset.capacity.toLocaleString("de-DE")} kg je Batch
             </p>
           )}
+          {asset.kind === "mixer" && (
+            <PackagingEditor
+              key={current.key}
+              kg={batch?.baseline}
+              material={outputMaterial(site, product, asset)}
+              packaging={recipe.packaging}
+              save={(packaging) => save({ ...recipe, packaging })}
+            />
+          )}
           <strong>Phasen</strong>
           <div className="sbp-process sbr-fields">
             <Phases step={localStep} update={update} />
@@ -152,6 +289,8 @@ export function RecipeEditor({
           <p>
             Lege für {asset.name} eine eigene Kopie von Stückliste und Phasen
             an.
+            {asset.kind === "mixer" &&
+              " Hier kannst du dann die Abfüllung in Fässer oder Gussformen festlegen."}
           </p>
           <button
             type="button"

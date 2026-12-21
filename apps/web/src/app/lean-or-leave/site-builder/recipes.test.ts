@@ -1,8 +1,56 @@
 import { describe, expect, it } from "vitest";
 import { exampleSite } from "./example";
+import type { Packaging } from "./model";
 import { copyRecipe, recipeFor, validRecipes } from "./recipes";
+import { parseProject } from "./storage";
 
 describe("plant recipes", () => {
+  it("round-trips both mixer packaging options and preserves the catalog default for older recipes", () => {
+    const site = exampleSite();
+    const product = site.products[0];
+    const packaging: (Packaging | undefined)[] = [
+      { kind: "drums", kgPerDrum: 72.5, drumsPerPallet: 2 },
+      { kind: "moulds", kgPerBox: 250 },
+      undefined,
+    ];
+    const mixers = site.assets.filter((a) => a.kind === "mixer");
+    mixers.forEach((mixer, i) => {
+      const recipe = copyRecipe(mixer, product.id, product.steps[0]);
+      recipe.packaging = packaging[i];
+      mixer.recipes = [recipe];
+    });
+    const restored = parseProject(JSON.stringify(site));
+    expect(
+      restored.assets
+        .filter((a) => a.kind === "mixer")
+        .map((a) => recipeFor(a, product.id, product.steps[0].id)?.packaging),
+    ).toEqual(packaging);
+    expect(restored.materials).toEqual(site.materials);
+  });
+
+  it("rejects malformed mixer packages and packaging on a film recipe", () => {
+    const site = exampleSite();
+    const product = site.products[0];
+    const mixer = site.assets.find((a) => a.id === "M1")!;
+    const film = site.assets.find((a) => a.id === "F1")!;
+    const recipe = copyRecipe(mixer, product.id, product.steps[0]);
+    for (const packaging of [
+      null,
+      { kind: "drums", kgPerDrum: 80, drumsPerPallet: 1.5 },
+      { kind: "moulds", kgPerBox: 0 },
+      { kind: "unknown" },
+    ]) {
+      expect(validRecipes([{ ...recipe, packaging }], mixer, site)).toBe(false);
+    }
+    film.recipes = [
+      {
+        ...copyRecipe(film, product.id, product.steps[1]),
+        packaging: { kind: "drums", kgPerDrum: 80, drumsPerPallet: 2 },
+      },
+    ];
+    expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
+  });
+
   it("copies mixer proportions per batch without mutating the process", () => {
     const site = exampleSite();
     const [product] = site.products;

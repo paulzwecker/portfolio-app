@@ -6,11 +6,53 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { Field, Group } from "./fields";
-import { isMachine, names, type Asset, type Site, type Place } from "./model";
+import { mass } from "./batch-routes";
+import {
+  isMachine,
+  names,
+  type Asset,
+  type Material,
+  type Site,
+  type Place,
+} from "./model";
+import { packBatch, qty } from "./packaging";
 import { batchContainers, capacityCheck, defaultPlace } from "./places";
 
 type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
 const slots = (n: number) => n + (n === 1 ? " Platz" : " Plätze");
+
+// Checking a pickup only needs the first leg of the product's material flow.
+function packedBatches(
+  site: Site,
+  mixer: Asset,
+  outboundId: string,
+  material: Material,
+) {
+  return (mixer.recipes ?? []).flatMap((recipe) => {
+    if (!recipe.packaging) return [];
+    const product = site.products.find((p) => p.id === recipe.productId);
+    if (
+      !product?.steps.some(
+        (s) => s.id === recipe.stepId && s.machines.includes(mixer.id),
+      ) ||
+      !product.flows?.some(
+        (f) =>
+          f.kind === "material" &&
+          f.materialId === material.id &&
+          "assetId" in f.from &&
+          f.from.assetId === mixer.id &&
+          "assetId" in f.to &&
+          f.to.assetId === outboundId,
+      )
+    )
+      return [];
+    const kg = mass(recipe.inputs, mixer.capacity);
+    if (!kg || kg > mixer.capacity) return [];
+    const packed = packBatch(kg, material.quantity, recipe.packaging);
+    if (packed.slots > 1_000_000) return [];
+    return [{ product, recipe, kg, packed }];
+  });
+}
 
 export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
   const links = site.assets.filter((a) => a.place?.machineId === asset.id);
@@ -56,12 +98,14 @@ export function PlaceEditor({
   const machine = site.assets.find((x) => x.id === p.machineId);
   const { free, missing, remaining, replenish } = capacityCheck(a.capacity, p);
   const minimum = Math.max(1, p.occupied, (p.reorderAt ?? -1) + 1);
-  const batch =
+  const mixerPickup =
     a.kind === "outbound" &&
     machine?.kind === "mixer" &&
-    m?.unit.toLowerCase() === "kg"
-      ? batchContainers(machine.capacity, m.quantity)
-      : undefined;
+    m?.unit.trim().toLowerCase() === "kg";
+  const batch = mixerPickup
+    ? batchContainers(machine.capacity, m.quantity)
+    : undefined;
+  const options = mixerPickup ? packedBatches(site, machine, a.id, m) : [];
   return (
     <>
       <Group icon={Boxes} label="Materialplatz" expanded>
@@ -98,6 +142,7 @@ export function PlaceEditor({
         </label>
         {m ? (
           <p>
+            {options.length > 0 && "Materialstandard · "}
             {m.container} · {m.quantity.toLocaleString("de-DE")} {m.unit} je
             Gebinde
           </p>
@@ -168,7 +213,7 @@ export function PlaceEditor({
       <Group icon={PackageCheck} label="Kapazität prüfen" expanded>
         <Field
           label="Nächster Zugang"
-          unit="Gebinde"
+          unit={mixerPickup ? "Plätze" : "Gebinde"}
           min={0}
           max={1_000_000}
           integer
@@ -184,6 +229,24 @@ export function PlaceEditor({
             Ganzen Batch ansetzen · {batch} Gebinde
           </button>
         )}
+        {options.map(({ product, recipe, kg, packed }) => (
+          <button
+            type="button"
+            className="sbi-place-link"
+            key={JSON.stringify([product.id, recipe.stepId])}
+            onClick={() => set({ incoming: packed.slots })}
+          >
+            <span>
+              Rezept ansetzen · {slots(packed.slots)}
+              <small>
+                {product.name} · {recipe.name}
+              </small>
+              <small>
+                {qty(kg)} kg · {packed.summary}
+              </small>
+            </span>
+          </button>
+        ))}
         <div className="sbi-balance" role="status" data-short={missing > 0}>
           <strong>
             {missing ? <TriangleAlert size={16} /> : <PackageCheck size={16} />}
@@ -207,7 +270,10 @@ export function PlaceEditor({
           )}
         </div>
         <p>
-          Ein Gebinde belegt einen Platz. Der Test ändert den Bestand nicht.
+          {options.length > 0
+            ? "Je Platz zählt beim Standard ein Gebinde, beim Rezept eine Palette oder Kiste."
+            : "Ein Gebinde belegt einen Platz."}{" "}
+          Der Test ändert den Bestand nicht.
         </p>
         {machine && (
           <button

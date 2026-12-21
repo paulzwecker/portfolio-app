@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  Play,
   Factory,
   Cog,
   Boxes,
@@ -45,6 +46,7 @@ import { Palette } from "./palette";
 import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
+import { BatchSimulation } from "./batch-simulation";
 import { Process } from "./process";
 
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
@@ -55,6 +57,7 @@ const nav = [
   ["Personal", Users],
   ["Anlagen", Cog],
   ["Materialien", Boxes],
+  ["Simulation", Play],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
@@ -86,10 +89,20 @@ function Editor({ standalone }: { standalone: boolean }) {
     site: first.site,
     future: [],
   });
-  const [tab, go] = useState(0);
+  const [tab, go] = useState(() =>
+    standalone || window.location.hash === "#simulation" ? 5 : 0,
+  );
   const [selected, select] = useState<string | undefined>(() =>
     !sheet() && site.assets.some((a) => a.id === "M3") ? "M3" : undefined,
   );
+  useEffect(() => {
+    function navigate() {
+      if (window.location.hash === "#simulation") go(5);
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  const [initialProduct, focusProduct] = useState<string>();
   const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
   const [palette, toggle] = useState(() => !narrow());
@@ -125,7 +138,10 @@ function Editor({ standalone }: { standalone: boolean }) {
     menu(false);
     arm(undefined);
     if (narrow()) toggle(false);
-    if (t === 1) jump(undefined);
+    if (t === 1) {
+      jump(undefined);
+      focusProduct(undefined);
+    }
   }
   function find(a?: Asset) {
     if (!a) return;
@@ -343,7 +359,12 @@ function Editor({ standalone }: { standalone: boolean }) {
               onClick={() => show(i)}
             >
               <Icon size={17} />
-              {title}
+              <span>{title}</span>
+              {(i === 0 || i === 4) && (
+                <span className="sb-short">
+                  {i === 0 ? "Werk" : "Material"}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -523,6 +544,7 @@ function Editor({ standalone }: { standalone: boolean }) {
           <Process
             site={site}
             onChange={edit}
+            initialProduct={initialProduct}
             initialAsset={stepAsset}
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
           />
@@ -538,6 +560,16 @@ function Editor({ standalone }: { standalone: boolean }) {
           />
         )}
         {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
+        {tab === 5 && (
+          <BatchSimulation
+            site={site}
+            onProcess={(id) => {
+              show(1);
+              focusProduct(id);
+            }}
+            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+          />
+        )}
       </div>
       {note && (
         <div role="status" className="sb-toast">
@@ -600,6 +632,11 @@ function Editor({ standalone }: { standalone: boolean }) {
             <p>
               <b>Personal</b> · Prüfe die Besetzung der Frühschicht.
               Qualifiziere Team F06 an M3 und beobachte die Abdeckung.
+            </p>
+            <p>
+              <b>Simulation</b> · Vergleiche am Beispiel Comet vier und fünf
+              Abholplätze. Springe im Zeitverlauf zu einer Aktivität. Die
+              Versuchsparameter gelten bis zum Verlassen der Simulation.
             </p>
             <p>
               Alle Daten sind Beispiele. Der Builder verändert den Spielstand

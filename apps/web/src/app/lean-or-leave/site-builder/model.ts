@@ -62,7 +62,11 @@ export type Place = {
   incoming: number;
   reorderAt?: number;
 };
+export type Packaging =
+  | { kind: "drums"; kgPerDrum: number; drumsPerPallet: number }
+  | { kind: "moulds"; kgPerBox: number };
 export type Recipe = {
+  packaging?: Packaging;
   productId: string;
   stepId: string;
   name: string;

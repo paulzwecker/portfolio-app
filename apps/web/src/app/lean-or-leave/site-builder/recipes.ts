@@ -1,4 +1,5 @@
 import type { Asset, Recipe, Site, Step } from "./model";
+import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
 export function recipeFor(asset: Asset, productId: string, stepId: string) {
@@ -47,6 +48,8 @@ export function validRecipes(
       !label(recipe?.name) ||
       !label(recipe.productId) ||
       !label(recipe.stepId) ||
+      (recipe.packaging !== undefined &&
+        (asset.kind !== "mixer" || !validPackaging(recipe.packaging))) ||
       !Array.isArray(recipe.inputs) ||
       !recipe.inputs.every(
         (i: Recipe["inputs"][number]) =>

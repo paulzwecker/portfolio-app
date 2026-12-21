@@ -2,7 +2,18 @@
 
 [Produktziel](NORTHSTAR.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
-**Stand 21. Dezember 2026 · Vorschau 2.** Anlagen und Materialien sind jetzt eigene Planungsbereiche. Vor dem ersten simulierten Batch prüfen wir die Bedienung am Beispielwerk 07. Das bestehende Spiel bleibt eigenständig.
+**Stand 21. Dezember 2026 · Vorschau 3.** Die erste [Batchsimulation](../../apps/web/src/app/lean-or-leave/site-builder/batch-engine.ts) verwendet die gespeicherte Werkskarte, produktbezogene Materialflüsse und Rezepte. Das bestehende Spiel bleibt eigenständig.
+
+## Testfahrt für die dritte Vorschau
+
+Im Site Builder „Simulation“ wählen oder direkt `/lean-or-leave/site-builder#simulation` öffnen. Im Beispielwerk 07 „Comet · H1“ und „Oberfilm“ wählen. „Werkstandard“ setzt den Versuch zurück. Der Wechsel zu einem anderen Arbeitsgang oder Bereich beendet den Versuch. Änderungen am Rezept bleiben dagegen am jeweiligen Mischer gespeichert.
+
+- [ ] **Vier oder fünf Plätze.** Den Filmstart am Dienstag um 10:15 Uhr mit „5 Plätze“ um 09:00 Uhr vergleichen. Mit „Ganzes Los“ prüfen, warum ein Platz fehlt. Im Protokoll die letzte Abfahrt, die Wartezeit von M3 und die Outtime nachvollziehen.
+- [ ] **Abfüllung.** Vom Werkstandard aus „Fässer“ und „Gussformen“ durchspielen. 500 kg ergeben sieben Fässer auf vier Paletten oder zwei Kisten. In „Versuchsparameter“ das Abholfahrzeug auf zwei Plätze begrenzen. „Abfüllungen vergleichen“ zeigt die Folgen bei sonst gleichen Annahmen.
+- [ ] **Rezept.** Unter „Anlagen“ für M3 ein Rezept anlegen, drei Fässer je Palette eintragen und neu laden. In der Simulation und beim Kapazitätstest an AB1 werden drei Plätze benötigt. Der Materialstamm bleibt gleich.
+- [ ] **Labor.** „Labor +21 h“ wählen. Das Harz wartet 55 Minuten auf die Freigabe. Danach auf Gussformen umstellen. Die Abholung wird schneller, der Filmstart bleibt um 11:10 Uhr. Den Befund auf „Los sperren“ setzen und im Zeitverlauf den ersten Stopp prüfen.
+
+**Nächste Rückmeldung.** Wann ist der Batch tatsächlich zur Abholung bereit? Darf das erste Fass vor Abschluss der Reinigung gehen? Gibt es getrennte Fahrzeug- und Flächenlimits und darf die Film Line vor der Freigabe starten? Die [Rechenprobe](BEISPIELWERK.md) macht die Auswirkungen der vorläufigen Regeln nachvollziehbar.
 
 ## Testfahrt für die zweite Vorschau
 
@@ -13,13 +24,11 @@ Im vorhandenen Entwurf bleiben bisherige Eingaben und freie Materialnamen erhalt
 - [ ] **Wertstrom je Produkt.** In „Prozesse“ den „Wertstrom“ öffnen. Bei F1 die Harzanforderung an die Logistik und die Anlieferung aus der Auftaufläche vergleichen. Für die Anlieferung die Bereitstellung von JIT auf Kanban umstellen. Den Informationsfluss an die Logistik separat anpassen. Im anderen Produkt müssen die Übergaben unverändert bleiben.
 - [ ] **Laborprobe.** Im Laborbeispiel die parallelen Wege und die Wirkung der Meldezeit prüfen. Entscheiden, ob in der Praxis sowohl Y als auch Z vor der Einplanung informiert sein müssen und ob ein ausstehender Befund die Fertigung sperrt.
 
-**Erster vollständiger Durchlauf nach den Einzeltests** · Ein einzelner Batch soll den Weg M3 → AB1 → Freezer → Auftauen → F1 durchlaufen. Zuerst mit festen Zeiten klären, was passiert, wenn nur vier von fünf Fässern gleichzeitig abgeholt werden können. Darf das Los in Teilen transportiert werden und ab wann ist M3 wieder frei? Erst mit dieser Regel lässt sich aus einem fehlenden Platz eine Wartezeit ableiten.
-
 ## Wie viel Modularität brauchen wir jetzt?
 
-Für die Werksaufnahme reichen fünf miteinander verknüpfte Bereiche. Weitere Eingabemasken helfen erst, wenn ein konkreter Ablauf mit ihnen besser erklärbar wird. Der Wertstrom legt fest, **wer wem was übergibt**. Der Arbeitsplan beschreibt die Reihenfolge. Zum Ausführen fehlt die Regel, **welcher Schritt worauf wartet**. Eine Nachricht an Z kann eine Kopie sein oder eine zwingende Freigabe. Diese Unterscheidung ändert die Wartezeit, obwohl die Karte gleich aussieht.
+Für die erste Strecke reichen die Bausteine im Builder. Die Kette folgt den tatsächlichen Materialflüssen, der Ablauf von Mischer bis Film Line ist noch fest vorgegeben. Eindeutige Produkt- und Materialkennungen verbinden Werk, Stücklisten und Freigaben. Am Mischer wird das Ausgangsmaterial bisher aus dem Weg abgeleitet. Fässer, Paletten und Kisten bestimmen den Platzbedarf. Aufwärm- und Auftauzeiten gelten weiter je Material.
 
-Als nächste kleine Erweiterung soll sich an der Laborprobe prüfen lassen, ob die Planung parallel zum Transport beginnen darf. Dafür brauchen wir Startbedingungen, reservierte Personen und Prüfplätze sowie einen Rücksprung bei Schlechtbefund mit begrenzter Wiederholung. Danach denselben Mechanismus beim Nachschub mit Bestellpunkt, Liefermenge und freiem Stellplatz prüfen. Erst wenn beide Beispiele funktionieren, entscheiden wir über frei zusammensetzbare interne Maschinenabläufe. Die [Architektur](ARCHITEKTUR.md) enthält den Versuch mit handgerechneter Referenz.
+Als nächster Versuch sollen zwei aufeinanderfolgende Lose dieselbe Logistik nutzen. Dafür brauchen wir ausdrücklich erfasste Rezeptausgänge, eine Identität je Los und Ladeeinheit, Reservierungen und eine Regel zur Freigabe belegter Plätze. Danach die erste Rolle über Oberfilm, Unterfilm und Fasern bis zu Slit Tapes verfolgen. Erst nach fachlicher Abnahme des festen Ablaufs sind Verteilungen und Jahresvergleiche sinnvoll.
 
 ## Erste Testfahrt
 
@@ -45,7 +54,7 @@ Als nächste kleine Erweiterung soll sich an der Laborprobe prüfen lassen, ob d
 
 ## 1. Karte und Eigenschaften
 
-- [ ] **1.1 Einen Mischer platzieren.** Im Beispielwerk M3 auswählen, Breite von 11 auf 14 m und Nutzmenge von 500 auf 600 kg ändern. Einen vierten Mischer aus der Palette hinzufügen. Nur die Breite verändert den Grundriss. Ungültige Eingaben erklären, letzte Änderung zurücknehmen und die Vorlage zurücksetzen. Am Handy antippen und platzieren. **Feedback:** Sind Auswahl, Raster und Feldgruppen verständlich? Die Vorschau enthält bereits lokale Speicherung. Die Anbindung der Engine folgt nach der Rückmeldung.
+- [ ] **1.1 Einen Mischer platzieren.** Im Beispielwerk M3 auswählen, Breite von 11 auf 14 m und Nutzmenge von 500 auf 600 kg ändern. Einen vierten Mischer aus der Palette hinzufügen. Nur die Breite verändert den Grundriss. Ungültige Eingaben erklären, letzte Änderung zurücknehmen und die Vorlage zurücksetzen. Am Handy antippen und platzieren. **Feedback:** Sind Auswahl, Raster und Feldgruppen verständlich? Die Vorschau enthält bereits lokale Speicherung. Die Vorschau 3 übernimmt die Nutzmenge in die Grundrezeptur. Ein eigenes Rezept behält seine festgelegten Mengen.
 - [ ] **1.2 Eine eigene Kopie behalten.** Eine bearbeitete Karte lokal speichern, neu laden und als JSON für einen zweiten Versuch sichern. M3 in der Kopie verschieben. Das Original und der Spielstand müssen gleich bleiben. **Feedback:** Ist erkennbar, welche Fassung du gerade bearbeitest?
 - [ ] **1.3 Lager und Wege testen.** Freezer, Auftaufläche, Regal und Übergabepunkte platzieren. Luftlinien messen und die Anschlüsse prüfen. Befahrbare Wege um Hindernisse und Belegung im Zeitverlauf sind noch offen. **Feedback:** Lässt sich die tatsächliche Abholstelle darstellen?
 
@@ -78,6 +87,7 @@ Als nächste kleine Erweiterung soll sich an der Laborprobe prüfen lassen, ob d
 | 20.12.2026, 0.2        | Entwurf als Ausgangspunkt bestätigt. Gewünscht sind ein größeres Gelände, Hallen, Wände, Übergaben, Wartung, Phasen, Lieferpaare, Stücklisten, Schichtmatrix und Nacharbeit nach allen Fertigungsschritten außer Mischen. | Diese Regeln gemeinsam in der ersten editierbaren Fassung prüfen. Orange, Teal und Sand ersetzen die Entwurfsfarben.                                                               |
 | 20.12.2026, Vorschau 1 | [Karte und Speicherung](../../apps/web/e2e/site-builder.spec.ts) sowie [Produkt- und Personaltest](../../apps/web/e2e/site-builder-workflows.spec.ts) decken die erste Testfahrt in Teilen ab.                            | Persönliche Abnahme offen. Die Schichtmatrix prüft gleichzeitige Besetzung. Zeitverlauf, Routensuche und Mengenbilanz bleiben offen.                                               |
 | 21.12.2026, Vorschau 2 | [Editorabläufe](../../apps/web/e2e/site-builder-editors.spec.ts) und [Materialprüfungen](../../apps/web/src/app/lean-or-leave/site-builder/materials.test.ts) für die gemeinsame Werksdatei.                              | Gewünscht waren einfache Modelle vor dem Ausbau der Simulation. Persönliche Abnahme offen. Eigene Flüsse sind editierbar. Ablaufregeln, Zeitverlauf und Monte Carlo folgen später. |
+| 21.12.2026, Vorschau 3 | [Ende-zu-Ende-Tests](../../apps/web/e2e/site-builder-simulation.spec.ts) und [Verpackung](../../apps/web/src/app/lean-or-leave/site-builder/packaging.test.ts) für Zeitverlauf, Abholung und Labor.                       | Rezeptausgang als veränderbare Abfüllung hinzugefügt. Persönliche Abnahme der Übergaberegeln und Abgleich mit dem Werk offen.                                                      |
 
 **Lokale Prüfung der zweiten Vorschau** · 104 gezielte Tests für Builder, Spiel und Zugriff sowie 23 Browserprüfungen im lokalen Produktionsbuild auf Desktop und Mobilgeräten bestanden. Ein Test für Mausziehen ist nur am Desktop anwendbar. Die geschützte Route lieferte ohne Anmeldung HTTP 401. Geprüft wurden unter anderem die Erfassung eines Materials, das Übernehmen der Gebindegröße am Abholplatz, die separate Anlagenrezeptur, die Meldezeit im Laborbeispiel und der Wechsel von JIT auf Kanban im Wertstrom. Die separate Testdatei bestand den Kopier-, Export- und Importversuch bei 320, 390 und 1440 Pixeln.
 
