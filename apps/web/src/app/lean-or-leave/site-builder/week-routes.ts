@@ -1,3 +1,4 @@
+import { resinSystem } from "./materials-resin";
 import { batchRoutes, type BatchRoute } from "./batch-routes";
 import { createAsset, exampleSite } from "./example";
 import {
@@ -120,15 +121,24 @@ function resolveFilmPair(
   const first = group.values().next().value;
   if (!first) return;
   const { film, product } = first;
-  // Until steps have explicit outputs, the first two approved film operations
-  // correspond to the first two metre inputs of the tape BOM, in process order.
+  // Legacy routes follow process order. Explicit outputs must match the two film inputs.
   const pair = product.steps.flatMap((s) =>
     group.has(s.id) && approved(product, s, tapeStep, film, tape)
       ? [group.get(s.id)!]
       : [],
   );
   if (pair.length !== 2) return;
+  if (pair[0].filmStep.bottom) pair.reverse();
   const [upper, lower] = pair;
+  if (
+    upper.filmRecipe.web &&
+    lower.filmRecipe.web &&
+    (upper.filmRecipe.web.lengthM !== lower.filmRecipe.web.lengthM ||
+      upper.filmRecipe.web.rolls !== lower.filmRecipe.web.rolls)
+  ) {
+    problem("Ober- und Unterfilm brauchen dieselbe Soll-Länge und Rollenzahl.");
+    return;
+  }
   if (upper.demand + lower.demand > upper.kg + 1e-8) {
     problem(
       "Der Harzbatch reicht nicht für ein vollständiges Filmpaar an " +
@@ -162,6 +172,36 @@ function resolveFilmPair(
     );
     return;
   }
+  const bound = [upper, lower].map((r) => r.filmStep.outputMaterialId);
+  if (
+    (bound[0] && films[1].material.id === bound[0]) ||
+    (bound[1] && films[0].material.id === bound[1])
+  )
+    films.reverse();
+  if (bound.some((id, i) => id && id !== films[i].material.id)) {
+    problem(
+      "Ausgangsmaterialien der Film Line mit den Eingängen der Tape Line abgleichen.",
+    );
+    return;
+  }
+  if (
+    [upper, lower].some((r, i) => {
+      const web = r.filmRecipe.web;
+      const demand = tapeRecipe.inputs.find(
+        (item) => item.materialId === films[i].material.id,
+      )!.amount;
+      return (
+        web &&
+        (demand > web.lengthM * web.rolls + 1e-8 ||
+          (tapeRecipe.web && tapeRecipe.web.widthM > web.widthM + 1e-8))
+      );
+    })
+  ) {
+    problem(
+      "Die Filmlänge und Bahnbreite des Referenzlaufs müssen für die Tape Line ausreichen.",
+    );
+    return;
+  }
   return {
     upper,
     lower,
@@ -170,7 +210,7 @@ function resolveFilmPair(
     tapeRecipe,
     upperMaterial: films[0].material,
     lowerMaterial: films[1].material,
-    resin: upper.material.name.trim().replace(/^Harz\s+/i, ""),
+    resin: resinSystem(upper.material),
     filmMove: Math.max(films[0].minutes, films[1].minutes),
   };
 }
@@ -185,11 +225,34 @@ function resolveSlitter(
   problem: Problem,
 ) {
   const slitter = roll.to;
+  if (
+    tapeStep.outputMaterialId &&
+    tapeStep.outputMaterialId !== roll.material.id
+  )
+    return;
   if (!approved(product, tapeStep, slitStep, tape, slitter)) return;
   const slitRecipe = recipe(slitter, product, slitStep);
   if (!slitRecipe || !bindings(slitRecipe, [roll], 1)) return;
+  const web = recipe(tape, product, tapeStep)?.web;
+  if (
+    web &&
+    Math.abs(
+      web.lengthM -
+        slitRecipe.inputs.find((i) => i.materialId === roll.material.id)!
+          .amount,
+    ) > 1e-8
+  ) {
+    problem(
+      "Die Referenzlänge je Mutterrolle und den Eingang des Slitters aufeinander abstimmen.",
+    );
+    return;
+  }
   const finish = outgoing(slitter).find(
-    (m) => !isMachine(m.to) && m.material.id !== roll.material.id,
+    (m) =>
+      !isMachine(m.to) &&
+      m.material.id !== roll.material.id &&
+      (!slitStep.outputMaterialId ||
+        slitStep.outputMaterialId === m.material.id),
   );
   if (!finish) {
     problem(
@@ -230,7 +293,7 @@ export function weekRoutes(site: Site): {
         ...delivery,
         kind: "sale",
         id: JSON.stringify(["sale", upper.id]),
-        resin: upper.material.name.trim().replace(/^Harz\s+/i, ""),
+        resin: resinSystem(upper.material),
       });
     }
     if (!upstream.routes.length) {

@@ -2,6 +2,44 @@
 
 [Northstar](NORTHSTAR.md) · [Lieferfolge und Tests](ROADMAP.md) · [Beispielwerk](BEISPIELWERK.md)
 
+## Modellstand V6
+
+Das [Upgrade](../../apps/web/src/app/lean-or-leave/site-builder/recipe-upgrade.ts) läuft beim Erzeugen der Besuchervorlage oder auf ausdrückliche Auswahl beim Anlegen einer Variante. Die Quelle bleibt unverändert. Ein erneuter Aufruf auf einem V6-Stand hat keine Wirkung. Ein älterer Stand bleibt beim Öffnen unverändert. Unbekannte Zuordnungen oder eigene Abweichungen werden nicht pauschal zusammengelegt. Die V5-Beschreibungen weiter unten gelten für Bestandswerke.
+
+| Führender Ort | Bedeutung                                                                                                                                                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Material      | Gebinde, Mindestrest, Outtime, Auftauen, Aufwärmen, Spulenlänge, Prüfverfahren, Probenmenge, Häufigkeit, Personen, Entnahmezeit und Messdauer. Beispielwerte für Restgrenzen je Stück sind 1.000 m Papier, 100 m Film, 200 m Faser und 10 kg Harz. Die Grenze selbst ist noch verwendbar.                               |
+| Anlage        | Qualifizierte Arbeitsgänge, gemeinsam genutztes Rezept, technische Kapazität, feste Batchmasse als Summe der Zutaten, Bearbeitungsphasen und Wechselzeiten nach Richtung und Besetzung. Die Rezeptmenge lässt sich proportional skalieren. Eine abweichende Rezeptur kann von der gemeinsamen Definition gelöst werden. |
+| Prozess       | Materialausgang und freigegebene Verbindungen. Transport, Meldung, Einplanung, Labor und Rückmeldung gehören zum Ablauf. Eine ausdrückliche Ausnahme überschreibt nur den betreffenden Prüfwert. Zurücksetzen stellt die Vererbung wieder her.                                                                          |
+| Auftrag       | Zugesagte Länge in laufenden Metern oder Verkaufsmasse, Toleranz, Termin, Priorität, Route, Batchzahl und Längen der WIP-Rollen. Das Rezept beschreibt den Verbrauch je Meter, Quadratmeter oder Rolle.                                                                                                                 |
+| Versuchsstand | Wochenplan, Kampagnen, langfristige Zusagen und Einstellungen sind Teil des privaten Projekts. Eine gemerkte Vergleichsbasis bleibt nur für Projekt und Sitzung im Tab verfügbar.                                                                                                                                       |
+
+### Das Filmpaar und die Wechsel
+
+Ein Harzlos läuft vollständig über dieselbe Filmline. Ober- und Unterfilm verwenden die gleiche Soll-Länge und können verschiedene Trägerpapiere verlangen. Pro Filmpaar wird nur eine ganze Anzahl passender Mutterrollen hergestellt. Die Zahl der Paare orientiert sich am Auftrag, mit mindestens einem Paar pro eingeplantem internem Batch. Freigegebene laufende Meter zählen einmal je geschnittener Mutterrolle über die Nutzbreite. Die Gutfläche ergibt sich aus diesen Metern mal Breite. Harz wird auch bei Teilbedarf in der festen Rezeptmenge angesetzt.
+
+Die [Wechselzeiten](../../apps/web/src/app/lean-or-leave/site-builder/changeover-time.ts) für Rüsten und Reinigen gelten zusätzlich zu den Rezeptphasen. Die Diagonale steht für Loswechsel mit Zwischenreinigung. Außerhalb der Diagonale gilt der Harzwechsel mit großer Reinigung. Spezielle Wechsel können in der Phase enthalten sein, parallel erfolgen oder zusätzliche Zeit kosten. Bei parallelen Arbeiten gilt die längste Dauer. Im Beispiel wird der Papierwechsel zusätzlich berechnet. Ein fehlender Matrixwert erzeugt einen Hinweis. Die Simulation rechnet dort ohne den fehlenden Zeitanteil.
+
+Das Modell bilanziert übrig gebliebenes Harz und Film sowie gewechseltes Papier und Faserspulen. Unterhalb des Grenzwerts wird entsorgt. Ein Rest auf der laufenden Rolle kann bei gleichem Material weiterlaufen. Ausgelagerte Reste werden als verwertbar ausgewiesen. Eine Lagerstrategie für spätere Aufträge und ein eigenes Ablaufdatum für Restgebinde fehlen noch. Der Hauptprozess prüft standardmäßig je Los, Anlage und Ausgangsmaterial. Eine gemeinsame Freigabe erfasst auch nachfolgende Rollen des Loses. Bei Mengenintervallen wird höchstens eine Prüfung je erzeugter Rolle oder Charge angesetzt.
+
+### Getrennte Kapazitäten und gemeinsame Ressourcen
+
+Die [Unterstützung](../../apps/web/src/app/lean-or-leave/site-builder/support-runtime.ts) verwendet einstellbare Beispielannahmen. Ein Rohstofflieferlos reicht für vier Chargen. Je Harzrezept benötigt eine Komponente acht Stunden im Ofen. Vier Ofenplätze, zwei Creelplätze, 45 Minuten je Spulensatz und eigene Zubringer stehen im Beispiel durchgehend bereit. Die Vorbereitung darf vor dem ersten Montag beginnen. Die Faserlaufweite beträgt 3.500 m. Eine verspätete Bereitstellung verschiebt den Folgeschritt.
+
+[Umspulaufträge](../../apps/web/src/app/lean-or-leave/site-builder/support-rework.ts) kommen aus vorhandenem Bestand. Der Startwert sind vier Rollen täglich, ein Viertel tiefgekühlt. Auftragsanlage, Bereitstellung, Auftauen, Umspulen, Labor und Rücklagerung binden Zeit. Umspuler belegen qualifizierte Personen für volle Schichten und teilen sich Fahrzeuge und Labor mit der Hauptproduktion. Die Nacharbeit erzeugt keine zusätzliche verkaufte Fläche. Die Zuordnung zu tatsächlich beanstandeten Produktionslosen und zufällige Fehlerverteilungen folgen erst mit Daten zur Kalibrierung.
+
+### Planung und Kennzahlen
+
+Für die [Folgewochen](../../apps/web/src/app/lean-or-leave/site-builder/commitment.ts) entstehen bei einem festen Startwert reproduzierbare Zusagen ohne Maschinenbindung. In Woche 1 vorgezogene Zusagen sind für die spätere Einplanung gesperrt. Die Vorschau für die Wochen 2 bis 52 sucht qualifizierte Wege und ganze Batchzahlen nach Mengenabweichung und ungenutzter Kapazität. Aufträge starten frühestens am Wochenanfang. Die endgültige Ausführung hängt von Warteschlangen, Priorität, Kampagnen und Ressourcen ab. Ein fixierter Plan bewahrt die Zusagen und Aufträge. Ein Entsperren ist eine eigene Entscheidung.
+
+Der [Jahresvergleich](../../apps/web/src/app/lean-or-leave/site-builder/horizon.ts) startet in einem Web Worker mit denselben Aufträgen, Anlagenzuordnungen und Terminen für beide Läufe. Der [Kalender](../../apps/web/src/app/lean-or-leave/site-builder/week-calendar.ts) läuft 52 Wochen oder 364 Tage ohne Neustart. Die Pause Samstag 22 Uhr bis Sonntag 22 Uhr wiederholt sich je nach Dienstmodell. Eine Woche beginnt Montag um 06 Uhr. Arbeit am Stichtag zählt zur abgelaufenen Periode, wenn sie bis dahin abgeschlossen ist.
+
+- **Ausbringung** summiert freigegebene Gutfläche in m². H4 wird separat in kg am Versand gezählt. Offene Arbeit bleibt sichtbar.
+- **OTIF** ist der Anteil der im Zeitraum fälligen Aufträge, deren sämtliche bestellten Lose bis zum Termin freigegeben oder übergeben sind und deren Gesamtmenge innerhalb der Toleranz liegt. Die Voreinstellung ist ±10 %. Fehlende Routen zählen als unerfüllt. Der Termin bezieht sich auf das Werk.
+- **Slitter-OEE** ist eine Schätzung über alle Slitter. Verfügbarkeit ist Arbeitszeit geteilt durch geplante Betriebszeit. Leistung ist ideale Schnittzeit bei Nennleistung geteilt durch Arbeitszeit. Qualität ist der Anteil der bis zum Stichtag freigegebenen idealen Schnittminuten. Dadurch werden unterschiedliche Produkte zeitgewichtet. Eine Obergrenze berücksichtigt ausstehende Freigaben. Fehlen plausible Nennwerte, bleibt die Schätzung offen. Mehr geöffnete Stunden können die Gutmenge steigern und zugleich die OEE senken.
+
+Das Modell schätzt konkrete Szenarien unter Annahmen. Es liefert noch keine statistische Prognose, optimierte Produktionsplanung oder gemessene Gesamtanlageneffektivität des Werks.
+
 ## Im Site Builder verfügbar
 
 Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/builder.tsx) zeigt Werkskarte, Anlagen, Materialien, Prozesse und Personal aus einem gemeinsamen [Werksmodell](../../apps/web/src/app/lean-or-leave/site-builder/model.ts). Jede Anlage hat eine stabile Kennung. Das [Spiel](../architecture/personal-universe.md#lean-or-leave) rechnet weiter mit acht festen Maschinen. Es liest keine Builder-Daten.

@@ -73,3 +73,34 @@
   padding-block: 4px 8px;
   border-bottom: 1px solid var(--line);
 }
+
+.sbs-source {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.sbs-source > b,
+.sbs-source summary {
+  color: var(--teal);
+  font-weight: 650;
+}
+.sbs-source .sbs-row {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.sbs-deviation {
+  color: #983b26;
+}
+.sbs-source summary {
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.sbs-source details > :not(summary) {
+  margin-top: 7px;
+}

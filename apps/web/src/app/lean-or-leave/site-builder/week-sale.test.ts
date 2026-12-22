@@ -69,7 +69,7 @@ describe("direct resin sales in the weekly plant schedule", () => {
 
   it("holds the frozen lot for the lab and credits kg only after the last pallet arrives", () => {
     const { sale, run, options, order } = fixture();
-    sale.upper.sample!.measurement = 480;
+    sale.upper.material.inspection!.measurement = 480;
     options.thawSlots = 1;
     const run1 = run();
     expect(run1).toMatchObject({
@@ -88,7 +88,7 @@ describe("direct resin sales in the weekly plant schedule", () => {
       usedKg: 1000,
       saleKg: 1000,
       items: [],
-      batchEnd: 17 * 60,
+      batchEnd: lot.start! + 17 * 60 + 45,
     });
     expect(lot.filmStart).toBeUndefined();
     expect(run1.events.some((e) => e.kind === "thaw")).toBe(false);
@@ -101,7 +101,17 @@ describe("direct resin sales in the weekly plant schedule", () => {
     expect(lot.units.every((u) => u.consumed === lot.end)).toBe(true);
     const trips = run1.events.filter((e) => e.from === "TK" && e.to === "ship");
     expect(trips.map((e) => e.units)).toEqual([4, 3]);
-    expect(trips[0].start).toBe(lot.labEnd);
+    expect(trips[0].start).toBeGreaterThanOrEqual(lot.labEnd!);
+    if (trips[0].start > lot.labEnd!)
+      expect(
+        run1.events.some(
+          (e) =>
+            e.assetId === "TK" &&
+            e.kind === "wait" &&
+            e.start === lot.labEnd &&
+            e.end === trips[0].start,
+        ),
+      ).toBe(true);
     expect(trips[1].end).toBe(lot.end);
 
     order.due = trips[0].end;

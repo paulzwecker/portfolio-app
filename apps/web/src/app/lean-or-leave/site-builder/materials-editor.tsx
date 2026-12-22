@@ -1,3 +1,8 @@
+import {
+  initialResinSystem,
+  matrixSystems,
+  mixerOutputs,
+} from "./materials-resin";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -6,6 +11,7 @@ import {
   Plus,
   Search,
   Trash2,
+  FlaskConical,
   X,
 } from "lucide-react";
 import {
@@ -14,7 +20,16 @@ import {
   removeMaterial,
   saveMaterial,
 } from "./materials";
-import type { Material, Site } from "./model";
+import type { Inspection, Material, Site } from "./model";
+import {
+  byAmount,
+  exampleInspection,
+  frequencies,
+  inspectionFrequency,
+  sampleLimits,
+  validInspection,
+} from "./sample-plan";
+import { mixerInputIds } from "./support";
 import "./materials.css";
 
 const presets = ["Leicht entzündbar", "Giftig", "Ätzend", "Umweltgefährlich"];
@@ -40,6 +55,18 @@ function MaterialDialog({
   const [error, fail] = useState("");
   const [hazards, setHazards] = useState(initial.hazards);
   const options = [...new Set([...presets, ...initial.hazards])];
+  const v6 = site.recipeVersion === 6;
+  const resin =
+    v6 && (!!initial.resinSystem || mixerOutputs(site).has(initial.id));
+  const systems = resin ? matrixSystems(site) : new Set<string>();
+  const linked = site.products
+    .flatMap((p) => p.steps)
+    .filter((s) => s.outputMaterialId === initial.id && s.sample);
+  const incoming = v6 && mixerInputIds(site).has(initial.id);
+  const preset = initial.inspection ?? exampleInspection(linked[0]);
+  const [unit, setUnit] = useState(initial.unit);
+  const [active, setActive] = useState(!!initial.inspection);
+  const [frequency, setFrequency] = useState(preset.frequency);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -60,6 +87,11 @@ function MaterialDialog({
       )
     )
       return fail("Dieser Materialname ist bereits vergeben.");
+    if (resin && !text("resinSystem"))
+      return fail("Bitte das Harzsystem für die Wechselmatrix eintragen.");
+    const minRest = text("minRest") ? number("minRest") : undefined;
+    if (minRest !== undefined && !(minRest >= 0 && minRest <= 1_000_000))
+      return fail("Die Mindestrestmenge muss zwischen 0 und 1.000.000 liegen.");
     const quantity = number("quantity");
     const thaw = number("thaw");
     const warm = number("warm");
@@ -76,6 +108,35 @@ function MaterialDialog({
       return fail(
         "Bitte die Outtime leer lassen oder eine positive Dauer bis 1.000.000 Stunden eingeben.",
       );
+    const spoolLengthM = text("spoolLengthM")
+      ? number("spoolLengthM")
+      : undefined;
+    if (
+      spoolLengthM !== undefined &&
+      !(spoolLengthM > 0 && spoolLengthM <= 1_000_000)
+    )
+      return fail(
+        "Bitte eine positive Lauflänge bis 1.000.000 Meter eingeben oder das Feld leer lassen.",
+      );
+    let inspection: Inspection | undefined;
+    if (v6 && active) {
+      inspection = {
+        method: text("method"),
+        quantity: number("sampleQuantity"),
+        unit: text("sampleUnit"),
+        frequency,
+        ...(byAmount(frequency)
+          ? { interval: number("interval"), intervalUnit: text("intervalUnit") }
+          : {}),
+        people: number("people"),
+        sampling: number("sampling"),
+        measurement: number("measurement"),
+      };
+      if (!validInspection(inspection))
+        return fail(
+          "Bitte Prüfmethode, Einheiten, positive Mengen und ganze Zeiten im Prüfplan prüfen.",
+        );
+    }
     const extra = text("extra")
       .split(";")
       .map((s) => s.trim())
@@ -94,6 +155,8 @@ function MaterialDialog({
       thaw,
       warm,
       outtime,
+      ...(v6 ? { spoolLengthM, inspection, minRest } : {}),
+      ...(resin ? { resinSystem: text("resinSystem") } : {}),
     });
   }
 
@@ -130,6 +193,193 @@ function MaterialDialog({
               placeholder="z. B. Trägerpapier"
             />
           </label>
+          {resin && (
+            <div>
+              <label>
+                Harzsystem für die Wechselmatrix
+                <input
+                  name="resinSystem"
+                  list="sbm-systems"
+                  required
+                  maxLength={70}
+                  defaultValue={initialResinSystem(initial, systems)}
+                />
+              </label>
+              <datalist id="sbm-systems">
+                {[...systems].map((id) => (
+                  <option key={id} value={id} />
+                ))}
+              </datalist>
+              <p>
+                Der Schlüssel bleibt beim Umbenennen erhalten. Für neue Systeme
+                die Wechselzeiten an den Anlagen ergänzen.
+              </p>
+            </div>
+          )}
+          {v6 && (
+            <details className="sbm-plan">
+              <summary>
+                <FlaskConical size={16} /> Prüfplan
+                <span>{active ? "Aktiv" : "Anlegen"}</span>
+                <ChevronRight size={16} />
+              </summary>
+              <label className="sbm-enable">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                />
+                Prüfplan verwenden
+              </label>
+              {linked.length > 0 && (
+                <p>
+                  {linked.length === 1
+                    ? "Ein verknüpfter Arbeitsgang."
+                    : linked.length + " verknüpfte Arbeitsgänge."}{" "}
+                  {active
+                    ? "Abweichende Werte im Prozess bleiben erhalten."
+                    : "Ohne Prüfplan bleiben die bisherigen Werte separat in den Probenabläufen gespeichert."}
+                </p>
+              )}
+              {active && (
+                <div className="sbm-inspection">
+                  <div className="sbm-times">
+                    <label>
+                      Personen zur Entnahme
+                      <input
+                        name="people"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={sampleLimits.people[1]}
+                        required
+                        defaultValue={preset.people}
+                      />
+                    </label>
+                    <label>
+                      Entnahme (min)
+                      <input
+                        name="sampling"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={sampleLimits.sampling[1]}
+                        required
+                        defaultValue={preset.sampling}
+                      />
+                    </label>
+                    <label>
+                      Labormessung (min)
+                      <input
+                        name="measurement"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={sampleLimits.measurement[1]}
+                        required
+                        defaultValue={preset.measurement}
+                      />
+                    </label>
+                  </div>
+                  <div className="sbm-sizes">
+                    <label>
+                      Prüfmethode
+                      <input
+                        name="method"
+                        maxLength={70}
+                        defaultValue={preset.method}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Probenmenge
+                      <input
+                        name="sampleQuantity"
+                        inputMode="decimal"
+                        defaultValue={decimal(preset.quantity)}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Probeneinheit
+                      <input
+                        name="sampleUnit"
+                        maxLength={20}
+                        defaultValue={preset.unit}
+                        required
+                      />
+                    </label>
+                  </div>
+                  <div
+                    className={byAmount(frequency) ? "sbm-sizes" : undefined}
+                  >
+                    <label>
+                      Prüfhäufigkeit
+                      <select
+                        value={frequency}
+                        onChange={(e) =>
+                          setFrequency(
+                            e.target.value as Inspection["frequency"],
+                          )
+                        }
+                      >
+                        {Object.entries(frequencies).map(([id, name]) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {byAmount(frequency) && (
+                      <>
+                        <label>
+                          Intervall
+                          <input
+                            name="interval"
+                            inputMode="decimal"
+                            defaultValue={
+                              preset.interval ? decimal(preset.interval) : ""
+                            }
+                            required
+                          />
+                        </label>
+                        <label>
+                          Intervalleinheit
+                          <input
+                            name="intervalUnit"
+                            defaultValue={preset.intervalUnit ?? initial.unit}
+                            maxLength={20}
+                            required
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                  {linked.length > 0 && (
+                    <p>
+                      In der Werkswoche gilt die Prüfhäufigkeit je Anlage und
+                      Material. Die Probenmenge dient der Dokumentation.
+                      {byAmount(frequency) &&
+                        " Die Mengenintervalle starten mit jedem Los neu. Je Rolle fällt höchstens eine Prüfung an."}
+                    </p>
+                  )}
+                  {incoming && (
+                    <p>
+                      Der Wareneingang übernimmt Personalbedarf und Zeiten. Er
+                      prüft einmal je Lieferlos. Die Größe des Lieferloses lässt
+                      sich unter „Unterstützende Prozesse“ ändern.
+                    </p>
+                  )}
+                  {!linked.length && !incoming && (
+                    <p>
+                      Für dieses Material ist noch kein Probenablauf in der
+                      Simulation verknüpft.
+                    </p>
+                  )}
+                </div>
+              )}
+            </details>
+          )}
           <div className="sbm-sizes">
             <label>
               Gebinde
@@ -154,13 +404,42 @@ function MaterialDialog({
               Einheit
               <input
                 name="unit"
-                defaultValue={initial.unit}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
                 maxLength={20}
                 required
                 placeholder="m"
               />
             </label>
           </div>
+          {v6 && (
+            <label>
+              Mindestrestmenge ({initial.spoolLengthM ? "m" : unit})
+              <input
+                name="minRest"
+                inputMode="decimal"
+                defaultValue={
+                  initial.minRest === undefined ? "" : decimal(initial.minRest)
+                }
+                placeholder="Kleinere Reste entsorgen"
+              />
+            </label>
+          )}
+          {v6 && normalize(unit) !== "m" && (
+            <label>
+              Lauflänge je Gebinde (m)
+              <input
+                name="spoolLengthM"
+                inputMode="decimal"
+                placeholder="Optional für Rollen oder Spulen"
+                defaultValue={
+                  initial.spoolLengthM === undefined
+                    ? ""
+                    : decimal(initial.spoolLengthM)
+                }
+              />
+            </label>
+          )}
           <label>
             Lagerbedingungen
             <input
@@ -212,7 +491,7 @@ function MaterialDialog({
                 />
               </label>
               <label>
-                Aufwärmzeit (h)
+                {v6 ? "Aufwärmzeit / Ofen (h)" : "Aufwärmzeit (h)"}
                 <input
                   name="warm"
                   inputMode="decimal"
@@ -345,10 +624,19 @@ export function MaterialsEditor({
           >
             <strong>
               <Package size={18} />
-              {m.name}
+              <span>
+                {m.name}
+                {site.recipeVersion === 6 && m.inspection && (
+                  <small className="sbm-test">
+                    {inspectionFrequency(m.inspection)} ·{" "}
+                    {m.inspection.measurement} min Labor
+                  </small>
+                )}
+              </span>
             </strong>
             <span>
               {m.container} · {decimal(m.quantity)} {m.unit}
+              {m.spoolLengthM && " · " + decimal(m.spoolLengthM) + " m"}
             </span>
             <span className="sbm-storage">
               {m.storage || "Lagerung offen"}

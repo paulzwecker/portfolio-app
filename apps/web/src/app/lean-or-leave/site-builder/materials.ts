@@ -1,3 +1,13 @@
+import {
+  initialResinSystem,
+  matrixSystems,
+  mixerOutputs,
+} from "./materials-resin";
+import {
+  inheritMatching,
+  resolvedSample,
+  validInspection,
+} from "./sample-plan";
 import { acceptsMaterial } from "./places";
 import { uid, type Material, type Site, type Step } from "./model";
 
@@ -24,12 +34,14 @@ export function materialUses(site: Site, id: string): string[] {
       if (f.kind === "material" && f.materialId === id)
         uses.push(p.name + " · Wertstrom · " + f.name);
     for (const s of p.steps)
-      if (contains(s)) uses.push(p.name + " · " + s.name);
+      if (contains(s) || s.outputMaterialId === id)
+        uses.push(p.name + " · " + s.name);
   }
   for (const a of site.assets) {
     if (acceptsMaterial(a.place, id)) uses.push(a.name + " · Materialplatz");
     for (const r of a.recipes ?? [])
-      if (contains(r)) uses.push(a.name + " · " + r.name);
+      if (contains(r) || r.bottomPaperId === id)
+        uses.push(a.name + " · " + r.name);
   }
   return uses;
 }
@@ -45,8 +57,22 @@ export function saveMaterial(site: Site, m: Material): Site {
   const catalog = site.materials ?? [];
   const previous = catalog.find((old) => old.id === m.id);
   if (!previous) return { ...site, materials: [...catalog, m] };
+  if (
+    site.recipeVersion === 6 &&
+    !m.resinSystem &&
+    (previous.resinSystem || mixerOutputs(site).has(previous.id))
+  ) {
+    // Includes renames from the intake table and file imports.
+    m = {
+      ...m,
+      resinSystem: initialResinSystem(previous, matrixSystems(site)),
+    };
+  }
   const materials = catalog.map((old) => (old.id === m.id ? m : old));
-  if (previous.name === m.name) return { ...site, materials };
+  const newPlan = !previous.inspection && m.inspection;
+  const detached = previous.inspection && !m.inspection;
+  const renamed = previous.name !== m.name;
+  if (!renamed && !newPlan && !detached) return { ...site, materials };
   const rename = <T extends Pick<Step, "inputs">>(step: T): T => ({
     ...step,
     inputs: step.inputs.map((i) =>
@@ -56,14 +82,26 @@ export function saveMaterial(site: Site, m: Material): Site {
   return {
     ...site,
     materials,
-    products: site.products.map((p) => ({ ...p, steps: p.steps.map(rename) })),
-    assets: site.assets.map((a) => ({
-      ...a,
-      ...(a.place?.materialId === m.id
-        ? { place: { ...a.place, material: m.name } }
-        : {}),
-      ...(a.recipes ? { recipes: a.recipes.map(rename) } : {}),
+    products: site.products.map((p) => ({
+      ...p,
+      steps: p.steps.map((s) => {
+        const step = renamed ? rename(s) : s;
+        if (s.outputMaterialId !== m.id || !s.sample) return step;
+        if (detached) return { ...step, sample: resolvedSample(site, s) };
+        if (newPlan)
+          return { ...step, sample: inheritMatching(s.sample, newPlan) };
+        return step;
+      }),
     })),
+    assets: !renamed
+      ? site.assets
+      : site.assets.map((a) => ({
+          ...a,
+          ...(a.place?.materialId === m.id
+            ? { place: { ...a.place, material: m.name } }
+            : {}),
+          ...(a.recipes ? { recipes: a.recipes.map(rename) } : {}),
+        })),
   };
 }
 
@@ -90,6 +128,14 @@ export function validMaterials(site: Site): boolean {
       new Set(m.hazards).size !== m.hazards.length ||
       !size(m.thaw) ||
       !size(m.warm) ||
+      (m.minRest !== undefined && !size(m.minRest)) ||
+      (m.resinSystem !== undefined &&
+        (site.recipeVersion !== 6 ||
+          !label(m.resinSystem) ||
+          m.resinSystem.trim() !== m.resinSystem)) ||
+      (m.inspection !== undefined && !validInspection(m.inspection)) ||
+      (m.spoolLengthM !== undefined &&
+        (!size(m.spoolLengthM) || !m.spoolLengthM)) ||
       (m.outtime !== undefined && (!size(m.outtime) || !m.outtime))
     )
       return false;
@@ -101,7 +147,13 @@ export function validMaterials(site: Site): boolean {
   const validInputs = (s: Pick<Step, "inputs">) =>
     s.inputs.every((i) => matches(i.materialId, i.name));
   return (
-    site.products.every((p) => p.steps.every(validInputs)) &&
+    site.products.every((p) =>
+      p.steps.every(
+        (s) =>
+          validInputs(s) &&
+          (s.outputMaterialId === undefined || catalog.has(s.outputMaterialId)),
+      ),
+    ) &&
     site.assets.every(
       (a) =>
         (!a.place || matches(a.place.materialId, a.place.material)) &&

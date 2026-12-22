@@ -15,11 +15,11 @@ Das Gelände misst 800 × 500 m. In den fünf Produktionshallen stehen M3, M1 un
 | H3 Eclipse | 280 kg · 9 h | 300 kg · 9 h | 1.000 kg · 16 h | F1 oder F2    |
 | H4 Titan   | –            | –            | 1.000 kg · 17 h | Direktverkauf |
 
-Die Zykluszeiten schließen Dosieren, Herstellung, Abfüllen und die normale Reinigung ein. Pro Loswechsel kommen in der Grundbesetzung beim selben Harz 5 Minuten Rüsten und 5 Minuten Reinigen dazu. H1 → H2 dauert auf M1 und M2 zusätzlich 95 Minuten, auf M3 140, an Filmline, Tapeline und Slitter 65, 80 und 35 Minuten. Die Matrix reduziert diese Zeiten mit einer weiteren qualifizierten Person um rund 25 %. Die Zeiteinträge sind je Anlage änderbar. Die Wochenrechnung verwendet die konfigurierte Besetzung der Anlage.
+Die angegebenen Zeiten umfassen Dosieren, Herstellung und Abfüllen. Je Batch kommen auf M1 und M2 25 Minuten und auf M3 45 Minuten für die Routinereinigung hinzu. Pro Loswechsel kommen in der Grundbesetzung beim selben Harz 5 Minuten Rüsten und 5 Minuten Reinigen dazu. H1 → H2 dauert auf M1 und M2 zusätzlich 95 Minuten, auf M3 140, an Filmline, Tapeline und Slitter 65, 80 und 35 Minuten. Die Matrix reduziert diese Zeiten mit einer weiteren qualifizierten Person um rund 25 %. Die Zeiteinträge sind je Anlage änderbar. Die Wochenrechnung verwendet die konfigurierte Besetzung der Anlage.
 
 ### Von drei internen Harzen zu zwölf Slit Tapes
 
-Die sechs Filmqualitäten A und B je Harz ergeben jeweils ein Paar aus Ober- und Unterfilm. Je Qualität gibt es Carbon und Glas. Für jede der zwölf Varianten kann jeder Mischer beide Linien beliefern. Nach der Filmline gilt ausschließlich F1 → T1 → S1 oder F2 → T2 → S2. So entstehen 72 interne Wege. Alle Geschwindigkeiten sind feste Beispielwerte in m/min.
+Die drei Harze mit je zwei Filmqualitäten ergeben sechs Beschichtungsrezepte pro Filmline. Ober- und Unterfilm sind gleich lang und verwenden unterschiedliche Trägerpapiere. Je Qualität gibt es Carbon und Glas. Für jede der zwölf Varianten kann jeder Mischer beide Linien beliefern. Nach der Filmline gilt ausschließlich F1 → T1 → S1 oder F2 → T2 → S2. So entstehen 72 interne Wege. Alle Geschwindigkeiten sind feste Beispielwerte in m/min.
 
 | Film | kg je 1.000 m und Seite |  F1 |  F2 | Tape Carbon | Tape Glas |
 | ---- | ----------------------: | --: | --: | ----------: | --------: |
@@ -34,18 +34,22 @@ Die sechs Filmqualitäten A und B je Harz ergeben jeweils ein Paar aus Ober- und
 
 ### Laborversuch zum Vorführen
 
-Unter „Simulation“ zunächst A, dann B wählen und die Fläche ohne Freigabe ablesen. In B nur „Labor 24/7 testen“ drücken. Die Logistik behält ihre Wochenendpause. Alle Varianten verwenden denselben [Auftragsplan](../../apps/web/src/app/lean-or-leave/site-builder/week-defaults.ts) mit 81.000 m² und 3.000 kg Sollmenge, einem besetzten Laborplatz und 18 Auftauplätzen.
+Unter „Simulation“ zuerst A und dann B wählen. In B nur „Labor 24/7 testen“ drücken. Die Logistik behält ihre Wochenendpause. Alle Varianten verwenden denselben [Auftragsplan](../../apps/web/src/app/lean-or-leave/site-builder/week-defaults.ts) mit 15 Aufträgen, 32 Chargen, 81.000 m² und 3.000 kg Sollmenge. Ein Laborplatz und 18 Auftauplätze stehen zur Verfügung.
 
-| Stand am folgenden Montag um 06:00 | Freigegebene Slit Tapes | Direktverkauf | Aufträge pünktlich |
-| ---------------------------------- | ----------------------: | ------------: | -----------------: |
-| A · Ist-Zustand                    |               61.500 m² |      3.000 kg |           8 von 15 |
-| B · Produktion 24/7                |               58.000 m² |      3.000 kg |           8 von 15 |
-| B mit Labor 24/7                   |               79.000 m² |      3.000 kg |          10 von 15 |
-| C · Werk 24/7                      |               79.000 m² |      3.000 kg |          10 von 15 |
+| Stand am folgenden Montag um 06:00 | Freigegebene Slit Tapes | Direktverkauf | Vollständig und pünktlich |
+| ---------------------------------- | ----------------------: | ------------: | ------------------------: |
+| A · Ist-Zustand                    |               52.000 m² |      3.000 kg |                  5 von 15 |
+| B · Produktion 24/7                |               52.000 m² |      3.000 kg |                  5 von 15 |
+| B mit Labor 24/7                   |               58.000 m² |      3.000 kg |                  6 von 15 |
+| C · Werk 24/7                      |               59.000 m² |      3.000 kg |                  6 von 15 |
 
-In A sind 126 Mutterrollen geschnitten, drei warten auf Freigabe. In B sind 128 geschnitten und zwölf warten. Bei unveränderten Laborzeiten stauen sich Proben während der Pause von Samstag 22 bis Sonntag 22 Uhr. Der Gegenversuch B mit Logistik 24/7 allein bleibt bei 58.000 m². Das erklärt den Unterschied in dieser [simulierten Woche](../../apps/web/src/app/lean-or-leave/site-builder/campus-week.test.ts). Andere Aufträge, Bestände oder Termine können das Ergebnis ändern.
+In dieser Woche bleibt die Freigabemenge bei zusätzlicher Produktion allein gleich. Erst mit Labor am Wochenende kommen 6.000 m² hinzu. Die durchgehende Logistik bringt bei besetztem Labor weitere 1.000 m². Bei geschlossenem Labor bringt die durchgehende Logistik allein keine zusätzliche Gutfläche. Das Ergebnis gilt für diese Aufträge und Startbedingungen.
 
-**Grenzen.** Der Lauf beginnt ohne laufende Lose. Die Wochenrechnung steuert Fahrzeuge für den Freezer, Flächen für Tiefkühlung, Auftauen und Direktversand sowie die Abholung am Mischer. Die übrigen Materialplätze sind zugeordnet und einzeln prüfbar. Die Simulation unterstellt verfügbares Papier, Fasern und Kerne. Sie bildet noch keinen automatischen Kanban-Nachschub, keine zufällige Nacharbeit und keine Fahrt zum Kunden ab. Alle Werte sind fiktiv. Die Prüfung deckt Modelllogik und Reproduzierbarkeit ab. Für Aussagen über eine reale Fabrik fehlen gemessene Zeiten und ein Vergleich mit historischen Schichten.
+### Jahresversuch
+
+In „Woche & Jahr“ bei A die Basis merken und den Betrieb auf C stellen. „Jahr · 52 Wochen“ startet zwei durchgehende Läufe. Der Startwert 2607 erzeugt 538 weitere Zusagen. Das Werk beginnt nur einmal ohne laufende Lose. Die Basis bleibt im aktuellen Tab erhalten. Eine gespeicherte Projektvariante bewahrt Plan und Einstellungen. Jeder Vergleich verwendet für beide Alternativen die Ausgangsaufträge und ihre Termine.
+
+**Grenzen.** Der [Modellstand V6](ARCHITEKTUR.md#modellstand-v6) nimmt verfügbare Zukaufteile an. Eine Terminüberschreitung bezieht sich auf Freigabe beziehungsweise Übergabe im Werk. Transport zum Kunden, schwankende Anfahrverluste, Prüfausfälle, Wiederverwendung ausgelagerter Reste und automatischer Kanban-Nachschub bleiben offen. Alle Beispielwerte sind fiktiv. Für betriebliche Aussagen fehlen gemessene Zeiten und ein Vergleich mit historischen Schichten.
 
 ## Frühere Referenz · Werk 07
 

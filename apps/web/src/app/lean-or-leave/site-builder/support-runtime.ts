@@ -1,0 +1,263 @@
+import { recordRest } from "./material-balance";
+import { fibreId } from "./changeovers";
+import type { Material, Person, Recipe, Site } from "./model";
+import { ReworkSchedule } from "./support-rework";
+import { supportSettings, type SupportSettings } from "./support";
+import type { WeekCalendar } from "./week-calendar";
+import { WEEK } from "./week-model";
+
+export type SupportEvent = {
+  lotId: string;
+  resource: string;
+  start: number;
+  end: number;
+};
+export type SupportSummary = {
+  enabled: boolean;
+  intakeTests: number;
+  ovenLoads: number;
+  ovenWait: number;
+  creelLoads: number;
+  creelWait: number;
+  reworkPlanned: number;
+  reworkCompleted: number;
+  reworkShifts: number;
+  reworkPersonHours: number;
+  freePersonHours: number;
+  reworkMissing: number;
+  events: SupportEvent[];
+};
+
+const earliest = (ends: number[]) => ends.indexOf(Math.min(...ends));
+const slots = (count: number) => Array<number>(count).fill(-Infinity);
+
+// Preparation can be booked in advance. Fit a new operator assignment into
+// a free gap, e.g. load a second oven while the first one is heating.
+class Handlers {
+  private work: Array<Array<{ start: number; end: number }>>;
+  constructor(count: number) {
+    this.work = Array.from({ length: count }, () => []);
+  }
+  reserve(request: number, duration: number) {
+    if (!duration) return request;
+    let choice = 0,
+      index = 0,
+      first = Infinity;
+    for (let i = 0; i < this.work.length; i++) {
+      const row = this.work[i];
+      let lo = 0,
+        hi = row.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (row[mid].end <= request) lo = mid + 1;
+        else hi = mid;
+      }
+      let start = request;
+      while (lo < row.length && row[lo].start < start + duration)
+        start = row[lo++].end;
+      if (start < first) {
+        choice = i;
+        index = lo;
+        first = start;
+      }
+      if (first === request) break;
+    }
+    const end = first + duration;
+    this.work[choice].splice(index, 0, { start: first, end });
+    return end;
+  }
+}
+
+export class SupportRuntime {
+  private settings: SupportSettings;
+  private totals: SupportSummary;
+  private materials: Map<string, Material>;
+  private oven: number[];
+  private handlers: Handlers;
+  private labs: number[];
+  private testers: number[];
+  private creels: number[];
+  private vehicles: Handlers;
+  private fibre = new Map<
+    string,
+    { id: string; left: number; ready: number }
+  >();
+  private receipts = new Map<string, { left: number; ready: number }>();
+  private rework?: ReworkSchedule;
+  private end = WEEK;
+  private calendar?: WeekCalendar;
+
+  constructor(private site: Site) {
+    const s = (this.settings = supportSettings(site));
+    this.materials = new Map(site.materials?.map((m) => [m.id, m]));
+    this.oven = slots(s.oven.slots);
+    this.handlers = new Handlers(s.oven.operators);
+    this.labs = slots(s.intake.labSlots);
+    this.testers = slots(s.intake.samplers);
+    this.creels = slots(Math.min(s.creel.slots, s.creel.operators));
+    this.vehicles = new Handlers(s.supply.vehicles);
+    this.totals = {
+      enabled: s.enabled,
+      intakeTests: 0,
+      ovenLoads: 0,
+      ovenWait: 0,
+      creelLoads: 0,
+      creelWait: 0,
+      reworkPlanned: 0,
+      reworkCompleted: 0,
+      reworkShifts: 0,
+      reworkPersonHours: 0,
+      freePersonHours: 0,
+      reworkMissing: 0,
+      events: [],
+    };
+  }
+  start(calendar: WeekCalendar, workers: Person[]) {
+    this.end = calendar.end;
+    this.calendar = calendar;
+    if (this.settings.enabled)
+      this.rework = new ReworkSchedule(
+        this.site,
+        this.settings.rework,
+        this.totals,
+        calendar,
+        workers,
+      );
+  }
+  private fibreRest(id: string, length: number) {
+    const rows = this.calendar?.result.remainders;
+    const material = this.materials.get(id);
+    if (rows && material) recordRest(rows, material, length, "m");
+  }
+  summary(): SupportSummary {
+    // At the horizon the surviving creels become inventory once, even
+    // when the report is requested repeatedly.
+    if (this.calendar && this.calendar.now >= this.end) {
+      for (const { id, left } of this.fibre.values()) this.fibreRest(id, left);
+      this.fibre.clear();
+    }
+    return { ...this.totals, events: this.totals.events.slice() };
+  }
+  workersForShift(people: Person[], now: number) {
+    return this.rework?.workers(people, now) ?? people;
+  }
+  private event(lotId: string, resource: string, start: number, end: number) {
+    // Limit only the illustrative journal, never the number of reservations.
+    if (this.totals.events.length < 80 && end > start)
+      this.totals.events.push({ lotId, resource, start, end });
+  }
+  private dispatch(at: number, id: string) {
+    const s = this.settings.supply;
+    const end =
+      this.vehicles.reserve(at, s.travel + s.returnMinutes) - s.returnMinutes;
+    this.event(id, "Bereitstellung", end - s.travel, end);
+    return end;
+  }
+  private receipt(m: Material, at: number, lotId: string) {
+    const s = this.settings.intake;
+    const plan = m.inspection;
+    if (!s.enabled || !plan) return at;
+    const last = this.receipts.get(m.id);
+    if (last && last.left > 0) {
+      last.left--;
+      return Math.max(at, last.ready);
+    }
+    if (plan.people > this.testers.length) {
+      const issue =
+        "Wareneingang · Zu wenig Personal für die Probe von " + m.name + ".";
+      if (this.calendar && !this.calendar.result.issues.includes(issue))
+        this.calendar.result.issues.push(issue);
+      return this.end + 1;
+    }
+    this.testers.sort((a, b) => a - b);
+    const taken = Math.max(at, this.testers[plan.people - 1]) + plan.sampling;
+    this.testers.fill(taken, 0, plan.people);
+    const slot = earliest(this.labs);
+    const start = Math.max(
+      taken + Math.max(s.transport, s.notice) + s.scheduling,
+      this.labs[slot],
+    );
+    const end = (this.labs[slot] = start + plan.measurement);
+    this.totals.intakeTests++;
+    this.event(lotId, "Eingangsprüfung · " + m.name, start, end);
+    const ready = end + s.feedback;
+    this.receipts.set(m.id, { left: s.batchesPerLot - 1, ready });
+    return ready;
+  }
+
+  prepareMixer(recipe: Recipe, requested: number, lotId: string) {
+    if (!this.settings.enabled) return requested;
+    const s = this.settings.oven;
+    const release = requested - s.lead;
+    let ready = release;
+    const ids = new Set(recipe.inputs.map((i) => i.materialId));
+    for (const id of ids) {
+      const material = id && this.materials.get(id);
+      if (!material) continue;
+      const verified = this.receipt(material, release, lotId);
+      if (verified > this.end) return verified;
+      if (s.enabled && material.warm > 0) {
+        const slot = earliest(this.oven);
+        const load = this.handlers.reserve(
+          Math.max(verified, this.oven[slot]),
+          s.load,
+        );
+        const heat = Math.ceil(material.warm * 60);
+        const finish = this.handlers.reserve(load + heat, s.unload);
+        this.oven[slot] = finish;
+        this.event(
+          lotId,
+          "Ofenplatz " + (slot + 1) + " · " + material.name,
+          load - s.load,
+          finish,
+        );
+        this.totals.ovenLoads++;
+        ready = Math.max(ready, finish);
+      } else ready = Math.max(ready, verified);
+    }
+    ready = Math.max(requested, this.dispatch(ready, lotId));
+    this.totals.ovenWait += Math.max(0, Math.min(this.end, ready) - requested);
+    return ready;
+  }
+
+  prepareTape(recipe: Recipe, requested: number, lotId: string, tapeId = "") {
+    const s = this.settings.creel;
+    if (!this.settings.enabled || !s.enabled) return requested;
+    const id = fibreId(recipe);
+    if (!id) return requested;
+    const length = recipe.web
+      ? recipe.web.lengthM * recipe.web.rolls
+      : recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
+    if (!length) return requested;
+    const previous = this.fibre.get(tapeId);
+    if (previous && previous.id !== id)
+      this.fibreRest(previous.id, previous.left);
+    const remaining = previous?.id === id ? previous.left : 0;
+    const material = this.materials.get(id);
+    const spool = material?.spoolLengthM ?? length;
+    let ready =
+      previous?.id === id ? Math.max(requested, previous.ready) : requested;
+    const loads = Math.max(0, Math.ceil((length - remaining) / spool - 1e-9));
+    if (loads > 0) {
+      const slot = earliest(this.creels);
+      const start = Math.max(this.creels[slot], requested - s.lead);
+      const end = (this.creels[slot] = start + loads * s.minutes);
+      this.totals.creelLoads += loads;
+      this.event(
+        lotId,
+        "Creelen · " + (this.materials.get(id)?.name ?? id),
+        start,
+        end,
+      );
+      ready = Math.max(ready, this.dispatch(end, lotId));
+    }
+    let left = Math.max(0, remaining + loads * spool - length);
+    if (left + 1e-8 < (material?.minRest ?? 0)) {
+      this.fibreRest(id, left);
+      left = 0;
+    }
+    this.fibre.set(tapeId, { id, left, ready });
+    this.totals.creelWait += Math.max(0, Math.min(this.end, ready) - requested);
+    return ready;
+  }
+}

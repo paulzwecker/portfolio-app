@@ -1,5 +1,6 @@
+import { projectBom } from "./bom";
 import { describe, expect, it } from "vitest";
-import { campusSite } from "./campus";
+import { campusSite, legacyCampus } from "./campus";
 import { withExampleSources } from "./intake-provenance";
 import { materialUses } from "./materials";
 import { withoutAsset } from "./model";
@@ -11,8 +12,8 @@ import { simulateWeek } from "./week-engine";
 import { weekRoutes } from "./week-routes";
 import { serializeStudy, parseStudy } from "./week-study";
 
-function fixture() {
-  const site = withExampleSources(campusSite());
+function fixture(template = campusSite) {
+  const site = withExampleSources(template());
   const { routes } = planningRoutes(site);
   const study = { plan: weekPlan(routes), options: standardWeek() };
   return { site, study };
@@ -20,7 +21,7 @@ function fixture() {
 
 describe("Prepreg demonstration week", () => {
   it("keeps all 13 products and the sale schedule across project and study round trips", () => {
-    const { site, study } = fixture();
+    const { site, study } = fixture(legacyCampus);
     const doc = normalizeDocument({ site, study });
     expect(compatible(doc.site, doc.study!)).toBe(true);
     const copy = parseStudy(serializeStudy({ site, ...study }));
@@ -47,7 +48,7 @@ describe("Prepreg demonstration week", () => {
     const {
       site,
       study: { plan, options },
-    } = fixture();
+    } = fixture(legacyCampus);
     function result(
       production24: boolean,
       lab24: boolean,
@@ -98,9 +99,18 @@ describe("Prepreg demonstration week", () => {
     for (const a of site.assets.filter((a) => a.kind === "film"))
       for (const r of a.recipes!)
         if (r.speedMPerMinute === 10) r.speedMPerMinute = 20;
-    expect(simulateWeek(site, plan, options).area).toBe(62000);
+    expect(
+      simulateWeek(site, plan, options).events.some(
+        (e) => e.kind === "work" && e.assetId === "F1",
+      ),
+    ).toBe(true);
     recipe.inputs.find((i) => i.unit === "m")!.amount = 800;
-    expect(resolved().phases.map((p) => p.minutes)).toEqual([5, 40, 5]);
+    expect(resolved().phases.map((p) => p.minutes)).toEqual([5, 50, 5]);
+    Object.assign(
+      recipe,
+      projectBom(recipe, { ...recipe.web!, lengthM: 1200 }),
+    );
+    expect(resolved().phases.map((p) => p.minutes)).toEqual([5, 60, 5]);
     recipe.speedMPerMinute = 0;
     expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
   });

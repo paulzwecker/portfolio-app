@@ -148,6 +148,7 @@ export function WeekTrace({
           initialEvent={initialEvent}
           events={events}
           schedule={run.events}
+          lots={run.lots}
           select={select}
           name={name}
           jump={jump}
@@ -202,6 +203,7 @@ type EventProps = {
   initialEvent?: WeekEvent;
   events: WeekEvent[];
   schedule: WeekEvent[];
+  lots: WeekLot[];
   select: TraceProps["select"];
   name: (assetId: string) => string;
   jump: TraceProps["jump"];
@@ -212,6 +214,7 @@ function Delays({
   initialEvent,
   events,
   schedule,
+  lots,
   select,
   name,
   jump,
@@ -277,12 +280,24 @@ function Delays({
         · {name(e.assetId)} · {e.label}
         {e.itemId ? " · " + e.itemId : ""}
       </p>
-      {prior && (
-        <button className="wtrace-related" onClick={() => select(prior.lotId)}>
-          {prior.resource ?? name(prior.assetId)} bis {clock(prior.end)} belegt
-          · {prior.lotId} ansehen →
-        </button>
-      )}
+      {prior &&
+        (lots.some((l) => l.id === prior.lotId) ? (
+          <button
+            className="wtrace-related"
+            onClick={() => select(prior.lotId)}
+          >
+            {prior.resource ?? name(prior.assetId)} bis {clock(prior.end)}{" "}
+            belegt · {prior.lotId} ansehen →
+          </button>
+        ) : (
+          <button
+            className="wtrace-related"
+            onClick={() => jump(prior.start, prior.assetId)}
+          >
+            {prior.resource ?? name(prior.assetId)} bis {clock(prior.end)} durch
+            Nacharbeit {prior.lotId} belegt · Auf der Karte anzeigen →
+          </button>
+        ))}
       {next && (
         <p>
           Danach an {name(e.assetId)} · {next.label} ab {clock(next.start)}

@@ -40,30 +40,96 @@ function integer(n: unknown, min: number, max: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 }
 
+function positive(n: unknown, max = 1_000_000_000) {
+  return typeof n === "number" && Number.isFinite(n) && n > 0 && n <= max;
+}
+
+function code(id: unknown): id is string {
+  return typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
+}
+
 export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
   if (
-    !shape(p, ["campaign", "orders"]) ||
+    !shape(
+      p,
+      ["campaign", "orders"],
+      ["frozen", "campaigns", "seed", "commitments"],
+    ) ||
     !integer(p.campaign, 1, 8) ||
+    (p.frozen !== undefined && typeof p.frozen !== "boolean") ||
+    (p.seed !== undefined && !integer(p.seed, 1, 1_000_000)) ||
+    (p.campaigns !== undefined &&
+      (!p.campaigns ||
+        typeof p.campaigns !== "object" ||
+        Array.isArray(p.campaigns) ||
+        !Object.entries(p.campaigns).every(
+          ([key, n]) =>
+            key.trim() &&
+            !Object.hasOwn(Object.prototype, key) &&
+            integer(n, 1, 8),
+        ))) ||
     !Array.isArray(p.orders) ||
     !p.orders.length ||
     p.orders.length > MAX_BATCHES
   )
     return false;
+  const contracts = new Map<string, Record<string, unknown>>();
+  if (p.commitments !== undefined) {
+    if (
+      !Array.isArray(p.commitments) ||
+      p.commitments.length > 51 * MAX_BATCHES
+    )
+      return false;
+    const perWeek = new Map<number, number>();
+    for (const c of p.commitments) {
+      if (
+        !shape(c, [
+          "id",
+          "productId",
+          "week",
+          "target",
+          "tolerance",
+          "priority",
+          "due",
+        ]) ||
+        !code(c.id) ||
+        contracts.has(c.id) ||
+        typeof c.productId !== "string" ||
+        !c.productId.trim() ||
+        !integer(c.week, 2, 52) ||
+        !positive(c.target) ||
+        !integer(c.tolerance, 0, 99) ||
+        !integer(c.priority, 1, 3) ||
+        !integer(c.due, 1, WEEK)
+      )
+        return false;
+      const count = (perWeek.get(c.week) ?? 0) + 1;
+      if (count > MAX_BATCHES) return false;
+      perWeek.set(c.week, count);
+      contracts.set(c.id, c);
+    }
+  }
   const ids = new Set<string>();
   let total = 0;
   for (const order of p.orders) {
     if (
-      !shape(order, [
-        "id",
-        "routeId",
-        "release",
-        "due",
-        "batches",
-        "priority",
-      ]) ||
-      typeof order.id !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(order.id) ||
+      !shape(
+        order,
+        ["id", "routeId", "release", "due", "batches", "priority"],
+        ["target", "tolerance", "filmM", "tapeM", "commitmentId"],
+      ) ||
+      !code(order.id) ||
       ids.has(order.id) ||
+      (order.target !== undefined && !positive(order.target)) ||
+      (order.tolerance !== undefined &&
+        (!integer(order.tolerance, 0, 99) || order.target === undefined)) ||
+      (order.filmM !== undefined && !positive(order.filmM, 1_000_000)) ||
+      (order.tapeM !== undefined && !positive(order.tapeM, 1_000_000)) ||
+      (order.commitmentId !== undefined &&
+        (order.id !== order.commitmentId ||
+          !contracts.has(order.id) ||
+          contracts.get(order.id)?.target !== order.target ||
+          contracts.get(order.id)?.tolerance !== order.tolerance)) ||
       typeof order.routeId !== "string" ||
       (available && !available.has(order.routeId)) ||
       !integer(order.priority, 1, 3) ||

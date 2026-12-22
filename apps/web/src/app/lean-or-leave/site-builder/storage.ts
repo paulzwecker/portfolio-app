@@ -1,10 +1,11 @@
+import { validSupport } from "./support";
 import { validProvenance } from "./intake-provenance";
 import { validFlow } from "./flows";
 import { validMaterials } from "./materials";
 import { validPlace } from "./places";
-import { validChangeovers } from "./changeovers";
+import { validChangeovers, validChangeEvents } from "./changeovers";
 import { validRecipes } from "./recipes";
-import { validSamplePlan } from "./sample-plan";
+import { validStoredSample } from "./sample-plan";
 import {
   isMachine,
   machineKinds,
@@ -69,6 +70,11 @@ function checkAsset(a: Asset, site: Site) {
     "Wechselmatrix",
   );
   check(
+    a.changeEvents === undefined ||
+      (machine && site.recipeVersion === 6 && validChangeEvents(a)),
+    "Wechselereignisse",
+  );
+  check(
     Number.isInteger(a.crew) && inRange(a.crew, machine ? 1 : 0, 30),
     "Besetzung",
   );
@@ -110,12 +116,11 @@ function checkProduct(
   );
   const steps = index(product.steps, "Arbeitsgänge");
   for (const s of steps.values()) {
+    check(validStoredSample(site, s), "Probenablauf");
     check(
-      s.sample === undefined || validSamplePlan(s.sample, site),
-      "Probenablauf",
-    );
-    check(
-      machineKinds.includes(s.kind) &&
+      (s.bottom === undefined ||
+        (s.kind === "film" && typeof s.bottom === "boolean")) &&
+        machineKinds.includes(s.kind) &&
         refs(s.machines, (id) => assets.get(id)?.kind === s.kind),
       "Anlagenfreigabe",
     );
@@ -193,6 +198,15 @@ function validate(site: Site) {
       inRange(site.width, 1, 10000) &&
       inRange(site.height, 1, 10000),
     "Werksgelände",
+  );
+  check(
+    site.recipeVersion === undefined || site.recipeVersion === 6,
+    "Rezeptversion",
+  );
+  check(
+    site.support === undefined ||
+      (site.recipeVersion === 6 && validSupport(site.support)),
+    "Unterstützende Prozesse",
   );
   const assets = index(site.assets, "Bausteine");
   for (const asset of assets.values()) checkAsset(asset, site);

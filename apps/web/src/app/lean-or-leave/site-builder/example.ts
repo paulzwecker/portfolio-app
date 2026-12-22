@@ -435,6 +435,7 @@ export function exampleSite(): Site {
 }
 export function emptySite(): Site {
   return {
+    recipeVersion: 6,
     name: "Neues Werk",
     width: 800,
     height: 500,

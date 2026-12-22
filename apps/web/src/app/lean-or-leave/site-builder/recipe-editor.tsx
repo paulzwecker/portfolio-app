@@ -1,5 +1,16 @@
 import { useState } from "react";
 import { Copy, RotateCcw } from "lucide-react";
+import { BomEditor } from "./bom-editor";
+import { withBom } from "./bom";
+import {
+  attachRecipe,
+  compatibleRecipes,
+  asUse,
+  recipeGroups,
+  separateRecipe,
+  recipeUseKey,
+} from "./recipe-groups";
+import { bindRecipe } from "./model";
 import { Field } from "./fields";
 import type {
   Asset,
@@ -139,26 +150,22 @@ export function RecipeEditor({
   asset,
   site,
   onChange,
+  initialRecipe,
 }: {
+  initialRecipe?: string;
   asset: Asset;
   site: Site;
   onChange: (recipes: Recipe[]) => void;
 }) {
-  const [selected, select] = useState<string>();
-  const choices = site.products.flatMap((product) =>
-    product.steps
-      .filter((step) => step.machines.includes(asset.id))
-      .map((step) => ({
-        key: JSON.stringify([product.id, step.id]),
-        product,
-        step,
-        recipe: asset.recipes?.find(
-          (r) => r.productId === product.id && r.stepId === step.id,
-        ),
-      })),
-  );
+  const [selected, select] = useState(initialRecipe);
+  const choices = recipeGroups(site, asset);
+  const modern = site.recipeVersion === 6;
   const current =
-    choices.find((c) => c.key === selected) ??
+    choices.find(
+      (c) =>
+        c.key === selected ||
+        c.uses.some((u) => recipeUseKey(asUse(u)) === selected),
+    ) ??
     choices.find((c) => c.recipe) ??
     choices[0];
   if (!current) {
@@ -175,7 +182,12 @@ export function RecipeEditor({
     onChange(
       recipe
         ? recipes.map((r) => (r === recipe ? next : r))
-        : [...recipes, next],
+        : [
+            ...recipes,
+            modern
+              ? withBom(bindRecipe(next, current.uses.map(asUse)), asset)
+              : next,
+          ],
     );
   const template = recipe
     ? timedRecipe(recipe)
@@ -201,11 +213,19 @@ export function RecipeEditor({
     <>
       <label className="sbi-field">
         Rezept für
-        <select value={current.key} onChange={(e) => select(e.target.value)}>
+        <select
+          aria-label="Rezept für"
+          value={current.key}
+          onChange={(e) => select(e.target.value)}
+        >
           {choices.map((c) => (
             <option key={c.key} value={c.key}>
-              {c.product.name} · {c.step.name}
-              {c.recipe ? " (eigen)" : ""}
+              {c.name}
+              {!modern && c.recipe
+                ? " (eigen)"
+                : !c.recipe
+                  ? " (Grundrezept)"
+                  : ""}
             </option>
           ))}
         </select>
@@ -234,19 +254,99 @@ export function RecipeEditor({
               />
             </span>
           </label>
-          <p>
-            Dieses Rezept gilt nur für {asset.name}. Änderungen am Grundrezept
-            werden hier nicht übernommen.
-          </p>
-          <strong>Stückliste</strong>
-          <div className="sbp-process sbr-fields">
-            <Materials
-              step={localStep}
-              materials={site.materials}
-              update={update}
+          {modern && current.uses.length > 1 ? (
+            <details className="sbr-uses">
+              <summary>
+                {current.uses.length} Arbeitsgänge nutzen dieses Rezept
+              </summary>
+              <p>
+                Änderungen gelten für alle aufgeführten Arbeitsgänge auf{" "}
+                {asset.name}. Für eine Abweichung kannst du einen davon lösen.
+              </p>
+              {current.uses.map((u) => (
+                <div key={recipeUseKey(asUse(u))}>
+                  <span>
+                    {u.product.name} · {u.step.name}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={
+                      "Arbeitsgang lösen · " +
+                      u.product.name +
+                      " · " +
+                      u.step.name
+                    }
+                    onClick={() => {
+                      select(recipeUseKey(asUse(u)));
+                      onChange(
+                        separateRecipe(
+                          recipes,
+                          recipe,
+                          asUse(u),
+                          u.step.name + " · " + asset.name,
+                        ),
+                      );
+                    }}
+                  >
+                    Lösen
+                  </button>
+                </div>
+              ))}
+            </details>
+          ) : (
+            !modern && (
+              <p>
+                Dieses Rezept gilt nur für {asset.name}. Änderungen am
+                Grundrezept werden hier nicht übernommen.
+              </p>
+            )
+          )}
+          {modern && asset.kind === "film" && (
+            <label className="sbi-field">
+              Trägerpapier für den Unterfilm
+              <select
+                value={recipe.bottomPaperId ?? ""}
+                onChange={(e) =>
+                  save({
+                    ...recipe,
+                    bottomPaperId: e.target.value || undefined,
+                  })
+                }
+              >
+                <option value="">Wie Oberfilm in der Stückliste</option>
+                {site.materials
+                  ?.filter((m) => m.unit.trim().toLowerCase() === "m")
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <strong>
+            {modern && asset.kind === "film"
+              ? "Stückliste · Oberfilm"
+              : "Stückliste"}
+          </strong>
+          {modern ? (
+            <BomEditor
+              key={"bom-" + asset.id + current.key}
+              site={site}
+              recipe={template}
+              asset={asset}
+              onChange={(next) => save(timedRecipe(next))}
             />
-          </div>
-          {batch && (
+          ) : (
+            <div className="sbp-process sbr-fields">
+              <Materials
+                step={localStep}
+                materials={site.materials}
+                update={update}
+              />
+            </div>
+          )}
+          {!modern && batch && (
             <p aria-live="polite">
               Rezeptmenge {batch.baseline.toLocaleString("de-DE")} kg ·
               Nutzmenge {asset.capacity.toLocaleString("de-DE")} kg je Batch
@@ -254,7 +354,7 @@ export function RecipeEditor({
           )}
           {asset.kind === "mixer" && (
             <PackagingEditor
-              key={current.key}
+              key={"packing-" + asset.id + current.key}
               kg={batch?.baseline}
               material={outputMaterial(site, product, asset)}
               packaging={recipe.packaging}
@@ -279,9 +379,10 @@ export function RecipeEditor({
                       }
                     />
                     <p>
-                      {qty(length)} m je Rolle ·{" "}
-                      {qty(length / recipe.speedMPerMinute)} min Produktion. Die
-                      Länge folgt der ersten Meterposition in der Stückliste.
+                      {qty(length)} m je {recipe.web ? "Referenzlauf" : "Rolle"}{" "}
+                      · {qty(length / recipe.speedMPerMinute)} min Produktion.
+                      {!recipe.web &&
+                        " Die Länge folgt der ersten Meterposition in der Stückliste."}
                     </p>
                     <button
                       type="button"
@@ -327,7 +428,12 @@ export function RecipeEditor({
               onChange(recipes.filter((r) => r !== recipe));
             }}
           >
-            <RotateCcw size={15} /> Grundrezept verwenden
+            <RotateCcw size={15} />{" "}
+            {modern && current.uses.length > 1
+              ? "Für alle " +
+                current.uses.length +
+                " Arbeitsgänge auf Grundrezept zurücksetzen"
+              : "Grundrezept verwenden"}
           </button>
         </>
       ) : (
@@ -353,6 +459,26 @@ export function RecipeEditor({
               </p>
             )}
           </div>
+          {modern &&
+            compatibleRecipes(site, asset, current).map((existing) => (
+              <button
+                type="button"
+                className="sbi-add"
+                key={recipeUseKey(existing)}
+                onClick={() => {
+                  select(recipeUseKey(existing));
+                  onChange(attachRecipe(recipes, existing, current));
+                }}
+              >
+                „{existing.name}“ mitverwenden
+              </button>
+            ))}
+          {modern && current.uses.length > 1 && (
+            <p>
+              Das Rezept gilt für {current.uses.length} Arbeitsgänge auf dieser
+              Anlage.
+            </p>
+          )}
           <p>
             Lege für {asset.name} eine eigene Kopie von Stückliste und Phasen
             an.

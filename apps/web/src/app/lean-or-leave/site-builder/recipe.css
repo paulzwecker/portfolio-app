@@ -38,3 +38,31 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.sbr-uses {
+  background: var(--soft);
+  border-radius: 9px;
+  padding: 10px;
+  color: var(--teal);
+  font-size: 13px;
+}
+.sbr-uses summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sbr-uses > div {
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.sbr-uses p {
+  margin: 10px 0;
+}
+.sbr-uses button {
+  font-size: 12px;
+  color: var(--teal);
+  padding: 0 6px;
+  background: var(--paper);
+}

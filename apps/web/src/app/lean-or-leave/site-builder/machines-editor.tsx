@@ -21,6 +21,12 @@ import {
   type MachineKind,
   type Site,
 } from "./model";
+import {
+  asUse,
+  outputLabel,
+  qualificationGroups,
+  recipeUseKey,
+} from "./recipe-groups";
 import { RecipeEditor } from "./recipe-editor";
 import { icons } from "./symbols";
 import "./inspector.css";
@@ -31,6 +37,7 @@ type Props = {
   onChange: (site: Site) => void;
   onLocate: (id: string) => void;
   machineId?: string;
+  initialRecipe?: string;
   onSelect: (id: string) => void;
 };
 type Machine = Asset & { kind: MachineKind };
@@ -126,6 +133,75 @@ function Qualifications({
   rework = false,
 }: Pick<Props, "site" | "onChange"> & { machine: Machine; rework?: boolean }) {
   const field = rework ? "rework" : "machines";
+  if (!rework && site.recipeVersion === 6 && machine.kind !== "rewinder") {
+    const groups = qualificationGroups(site, machine);
+    const count = groups.filter((g) =>
+      g.some((u) => u.step.machines.includes(machine.id)),
+    ).length;
+    return (
+      <details className="sbma-qualifications">
+        <summary>
+          <ClipboardCheck size={18} /> Qualifizierte Materialien · {count}
+        </summary>
+        {!groups.length && (
+          <p>
+            Lege unter „Prozesse“ zuerst einen Arbeitsgang mit Ausgangsmaterial
+            an.
+          </p>
+        )}
+        <div className="sbma-options">
+          {groups.map((g) => {
+            const active = g.filter((u) =>
+              u.step.machines.includes(machine.id),
+            ).length;
+            return (
+              <label key={recipeUseKey(asUse(g[0]))}>
+                <input
+                  type="checkbox"
+                  checked={active === g.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = active > 0 && active < g.length;
+                  }}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    onChange(
+                      g.reduce(
+                        (state, { product, step }) =>
+                          assignQualification(
+                            state,
+                            machine.id,
+                            product.id,
+                            step.id,
+                            "machines",
+                            checked,
+                          ),
+                        site,
+                      ),
+                    );
+                  }}
+                />
+                <span>
+                  {outputLabel(site, g[0].step)}
+                  {g.length > 1 && (
+                    <small>
+                      {active}/{g.length} Arbeitsgänge
+                    </small>
+                  )}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {!!groups.length && (
+          <p>
+            Die Auswahl gilt für alle Arbeitsgänge des Materials. Abwählen
+            entfernt eigene Rezepte und Lieferfreigaben. Einzelne Wege unter
+            „Prozesse“ anpassen.
+          </p>
+        )}
+      </details>
+    );
+  }
   const choices = site.products
     .map((product) => ({
       product,
@@ -192,6 +268,7 @@ function MachineDetails({
   machine,
   onChange,
   onLocate,
+  initialRecipe,
 }: Props & { machine: Machine }) {
   const Icon = icons[machine.kind];
   const edit = (patch: Partial<Asset>) =>
@@ -231,7 +308,13 @@ function MachineDetails({
             saveText={(name) => edit({ name })}
           />
           <Field
-            label={mixer ? "Nutzmenge je Batch" : "Nenntempo"}
+            label={
+              mixer
+                ? site.recipeVersion === 6
+                  ? "Maximale Batchgröße"
+                  : "Nutzmenge je Batch"
+                : "Nenntempo"
+            }
             value={machine.capacity}
             min={0.01}
             max={1000000}
@@ -249,7 +332,11 @@ function MachineDetails({
         </div>
       </section>
       <section className="sbma-wide">
-        {site.products.length > 6 ? (
+        {site.recipeVersion === 6 ? (
+          machine.kind !== "rewinder" && (
+            <Qualifications site={site} machine={machine} onChange={onChange} />
+          )
+        ) : site.products.length > 6 ? (
           <details className="sbma-qualifications">
             <summary>
               <ClipboardCheck size={18} /> Qualifizierte Produkte ·{" "}
@@ -283,9 +370,13 @@ function MachineDetails({
       </section>
       <section>
         <h3>
-          <BookOpen size={18} /> Rezepte & Stücklisten
+          <BookOpen size={18} /> Rezepte & Stücklisten{" "}
+          {site.recipeVersion === 6 && (
+            <span className="sbma-count">{machine.recipes?.length ?? 0}</span>
+          )}
         </h3>
         <RecipeEditor
+          initialRecipe={initialRecipe}
           site={site}
           asset={machine}
           onChange={(recipes) => edit({ recipes })}
@@ -295,11 +386,7 @@ function MachineDetails({
         <h3>
           <Repeat2 size={18} /> Wechselmatrix
         </h3>
-        <ChangeoverEditor
-          site={site}
-          asset={machine}
-          onChange={(changeovers) => edit({ changeovers })}
-        />
+        <ChangeoverEditor site={site} asset={machine} onChange={edit} />
       </section>
     </div>
   );

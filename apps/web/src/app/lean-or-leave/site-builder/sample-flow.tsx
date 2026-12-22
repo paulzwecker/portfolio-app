@@ -7,8 +7,23 @@ import {
   TestTube2,
   Trash2,
 } from "lucide-react";
-import type { SamplePlan, Site, Step } from "./model";
-import { exampleSample, sampleLimits, sampleMinutes } from "./sample-plan";
+import type {
+  Inspection,
+  SamplePlan,
+  SampleWorkflow,
+  Site,
+  Step,
+} from "./model";
+import {
+  exampleSample,
+  sampleLimits,
+  sampleMinutes,
+  inspectionKeys,
+  inspectionFrequency,
+  resolvedSample,
+  sampleMaterial,
+  applyMaterialDefaults,
+} from "./sample-plan";
 import "./sample-flow.css";
 
 export function SampleFlow({
@@ -18,10 +33,12 @@ export function SampleFlow({
 }: {
   site: Site;
   step: Step;
-  onChange: (plan: SamplePlan | undefined) => void;
+  onChange: (plan: SampleWorkflow | undefined) => void;
 }) {
   const labs = site.assets.filter((a) => a.kind === "lab");
-  const plan = step.sample;
+  const material = sampleMaterial(site, step);
+  const inspection = material?.inspection;
+  const plan = resolvedSample(site, step);
   if (!plan) {
     return (
       <>
@@ -32,19 +49,23 @@ export function SampleFlow({
         </p>
         <button
           className="sbp-add"
-          onClick={() =>
-            onChange(exampleSample(labs.length === 1 ? labs[0].id : undefined))
-          }
+          onClick={() => {
+            const start = exampleSample(
+              labs.length === 1 ? labs[0].id : undefined,
+            );
+            onChange(inspection ? applyMaterialDefaults(start) : start);
+          }}
         >
           <Plus /> Probenablauf anlegen
         </button>
       </>
     );
   }
+  const stored = step.sample!;
   const total = sampleMinutes(plan);
   const delay = plan.notification - plan.transport;
   const update = (patch: Partial<SamplePlan>) =>
-    onChange({ ...plan, ...patch });
+    onChange({ ...stored, ...patch });
   const number = (key: keyof typeof sampleLimits, label: string) => {
     const [min, max] = sampleLimits[key];
     return (
@@ -96,11 +117,32 @@ export function SampleFlow({
         )}
       </div>
       <p>Gilt für alle freigegebenen Anlagen dieses Arbeitsgangs.</p>
-      <div className="sbs-row">
-        <b>Entnahme</b>
-        {number("people", "Personen für die Entnahme")}
-        {number("sampling", "Entnahme in Minuten")}
-      </div>
+      {material && inspection ? (
+        <InspectionSource
+          material={material.name}
+          inspection={inspection}
+          workflow={stored}
+          onChange={onChange}
+        />
+      ) : (
+        <>
+          {site.recipeVersion === 6 && (
+            <p>
+              Entnahme und Messung sind hier lokal hinterlegt.{" "}
+              {material
+                ? "Unter Materialien kannst du für " +
+                  material.name +
+                  " einen Prüfplan anlegen."
+                : "Für einen gemeinsamen Prüfplan ein Ausgangsmaterial zuweisen."}
+            </p>
+          )}
+          <div className="sbs-row">
+            <b>Entnahme</b>
+            {number("people", "Personen für die Entnahme")}
+            {number("sampling", "Entnahme in Minuten")}
+          </div>
+        </>
+      )}
       <div className="sbs-fork">
         <div>
           <b>
@@ -171,7 +213,12 @@ export function SampleFlow({
         Einplanung im Labor {number("scheduling", "Einplanung in Minuten")}
       </div>
       <div className="sbs-row">
-        Messung {number("measurement", "Messung in Minuten")}
+        Messung{" "}
+        {inspection ? (
+          <b>{plan.measurement} min</b>
+        ) : (
+          number("measurement", "Messung in Minuten")
+        )}
       </div>
       <div className="sbs-row">
         <label>
@@ -215,5 +262,109 @@ export function SampleFlow({
         <Trash2 /> Probenablauf entfernen
       </button>
     </section>
+  );
+}
+
+const deviations = {
+  people: ["Personen", "Pers."],
+  sampling: ["Entnahme", "min"],
+  measurement: ["Messung", "min"],
+};
+
+function InspectionSource({
+  material,
+  inspection,
+  workflow,
+  onChange,
+}: {
+  material: string;
+  inspection: Inspection;
+  workflow: SampleWorkflow;
+  onChange: (value: SampleWorkflow) => void;
+}) {
+  const count = inspectionKeys.filter(
+    (key) => workflow[key] !== undefined,
+  ).length;
+  return (
+    <div className="sbs-source">
+      <b>Prüfplan · {material}</b>
+      <p>
+        {inspection.method} · {inspection.quantity.toLocaleString("de-DE")}{" "}
+        {inspection.unit} · {inspectionFrequency(inspection)}
+      </p>
+      {inspectionKeys.map((key) => (
+        <div key={key} className="sbs-row">
+          {deviations[key][0]}
+          <span>
+            {workflow[key] !== undefined && (
+              <span className="sbs-deviation">
+                Abweichung · Standard {inspection[key]} →{" "}
+              </span>
+            )}
+            <b>
+              {workflow[key] ?? inspection[key]} {deviations[key][1]}
+            </b>
+          </span>
+        </div>
+      ))}
+      <details>
+        <summary>
+          {count
+            ? "Abweichungen bearbeiten (" + count + ")"
+            : "Abweichung festlegen"}
+        </summary>
+        <p>
+          Nur für diesen Arbeitsgang im gewählten Produkt. Ein leeres Feld
+          übernimmt den Wert aus „Materialien“.
+        </p>
+        {inspectionKeys.map((key) => (
+          <label className="sbs-row" key={key}>
+            {deviations[key][0]}
+            <span className="sbs-value">
+              <input
+                key={workflow[key] ?? "default"}
+                type="number"
+                inputMode="numeric"
+                aria-label={deviations[key][0] + " abweichend"}
+                min={sampleLimits[key][0]}
+                max={sampleLimits[key][1]}
+                step={1}
+                placeholder={String(inspection[key])}
+                defaultValue={workflow[key] ?? ""}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape")
+                    event.currentTarget.value = String(workflow[key] ?? "");
+                  if (event.key === "Enter" || event.key === "Escape")
+                    event.currentTarget.blur();
+                }}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  if (!input.validity.valid) {
+                    input.value = String(workflow[key] ?? "");
+                    return;
+                  }
+                  const value = input.value ? input.valueAsNumber : undefined;
+                  if (value === workflow[key]) return;
+                  const next = { ...workflow };
+                  if (value === undefined) delete next[key];
+                  else next[key] = value;
+                  onChange(next);
+                }}
+              />
+              {deviations[key][1]}
+            </span>
+          </label>
+        ))}
+        {count > 0 && (
+          <button
+            type="button"
+            className="sbp-add"
+            onClick={() => onChange(applyMaterialDefaults(workflow))}
+          >
+            Prüfplan wieder übernehmen
+          </button>
+        )}
+      </details>
+    </div>
   );
 }
