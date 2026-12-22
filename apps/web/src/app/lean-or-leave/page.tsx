@@ -1,6 +1,13 @@
 import { ArrowRight, Radio, ScanLine, Layers, Timer } from "lucide-react";
 import { Workshop, Holger } from "./workshop";
 import { Header } from "./header";
+import { linkPreview } from "@/lib/app-metadata";
+
+export const metadata = linkPreview(
+  "lean-or-leave",
+  "Lean or Leave · Rette Werk 07",
+  "Zwei Linien, drei Aufträge und 21 Schichten. Schaffst du es, pünktlich zu liefern, bevor der Chef aus der Fabrik eine Padelhalle macht?",
+);
 
 export default function Entry() {
   return (

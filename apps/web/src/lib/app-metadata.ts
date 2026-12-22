@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import { publicOrigin, sharePaths, type AppId } from "./app-links";
+
+const imageAlt = {
+  hub: "Personal Universe. A ringed planet above a mountain observatory at dusk.",
+  portfolio: "Portfolio Research. City lights reflected in a river at dusk.",
+  "lf-detail":
+    "LF Detail. Ein Sportwagen auf einer Küstenstraße bei Sonnenuntergang.",
+  "lean-or-leave":
+    "Lean or Leave. Ein beleuchtetes Werk vor einem Bergpanorama.",
+  plants:
+    "Blattwerk. Ein Gewächshaus im Mondlicht hinter großen grünen Blättern.",
+};
+
+export function appIcons(id: AppId): Metadata["icons"] {
+  const base = "/brand/" + id;
+  return {
+    icon: [
+      { url: base + "/icon.png", sizes: "48x48", type: "image/png" },
+      { url: base + "/icon.svg", sizes: "any", type: "image/svg+xml" },
+    ],
+    apple: {
+      url: base + "/apple-touch-icon.png",
+      sizes: "180x180",
+      type: "image/png",
+    },
+  };
+}
+
+type PublicPath = (typeof sharePaths)[AppId] | "/lean-or-leave/demo";
+
+export function shareTags(
+  id: AppId,
+  title: string,
+  description: string,
+  path: PublicPath = sharePaths[id],
+): Metadata {
+  const url = publicOrigin + path;
+  const image = {
+    url: publicOrigin + "/brand/" + id + "/share.jpg",
+    width: 1200,
+    height: 630,
+    type: "image/jpeg",
+    alt: imageAlt[id],
+  };
+  return {
+    icons: appIcons(id),
+    alternates: { canonical: url },
+    openGraph: {
+      type: "website",
+      siteName: "Personal Universe",
+      locale: id === "hub" || id === "portfolio" ? "en_US" : "de_DE",
+      url,
+      title,
+      description,
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
+  };
+}
+
+export function linkPreview(
+  id: AppId,
+  title: string,
+  description: string,
+  path?: PublicPath,
+): Metadata {
+  return { title, description, ...shareTags(id, title, description, path) };
+}
+
+export const plantPreview: Metadata = {
+  ...linkPreview(
+    "plants",
+    "Blattwerk · Pflegekalender für Zimmerpflanzen",
+    "Wann ist die nächste Pflanze durstig? Blattwerk erinnert an Gießen und Düngen und zeigt im Fototagebuch, wie die Pflanzen wachsen.",
+  ),
+  robots: { index: false, follow: false },
+};

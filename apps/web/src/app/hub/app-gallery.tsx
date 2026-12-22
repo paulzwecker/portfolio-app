@@ -7,19 +7,37 @@ import { apps, appDestination, type HubApp } from "./apps";
 import { AppPreview } from "./app-preview";
 import styles from "./hub.module.css";
 
-export function AppGallery({ owner }: { owner: boolean }) {
+export function AppGallery({
+  owner,
+  previewPlants,
+}: {
+  owner: boolean;
+  previewPlants: boolean;
+}) {
   return (
     <ul className={styles.apps}>
       {apps.map((app) => (
         <li key={app.id} data-app={app.id}>
-          <AppCard app={app} owner={owner} />
+          <AppCard
+            app={app}
+            owner={owner}
+            shared={previewPlants && app.id === "plants"}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-function AppCard({ app, owner }: { app: HubApp; owner: boolean }) {
+function AppCard({
+  app,
+  owner,
+  shared,
+}: {
+  app: HubApp;
+  owner: boolean;
+  shared: boolean;
+}) {
   const [preview, setPreview] = useState(false);
   const cover = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -65,10 +83,11 @@ function AppCard({ app, owner }: { app: HubApp; owner: boolean }) {
           </a>
         </div>
       </div>
-      {preview && (
+      {(preview || shared) && (
         <AppPreview
           app={app}
           href={href}
+          shared={shared}
           detail={owner && id === "portfolio" ? "My workspace" : app.detail}
           cover={cover}
           onDismiss={() => {

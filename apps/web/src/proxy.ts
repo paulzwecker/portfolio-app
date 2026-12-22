@@ -1,11 +1,18 @@
 import { NextResponse, NextRequest, type NextFetchEvent } from "next/server";
 
+import { sharePaths } from "@/lib/app-links";
 import { identity, workspaceRole } from "@/lib/identity";
 import { accessError, legacyAccessRejection } from "@/lib/server-access";
 
 // Only these static files accompany the public landing page. Workspace and
 // API requests continue through the existing access gate.
 const landingAssets = new Set([
+  "/favicon.ico",
+  ...Object.keys(sharePaths).flatMap((id) =>
+    ["icon.png", "icon.svg", "apple-touch-icon.png", "share.jpg"].map(
+      (file) => "/brand/" + id + "/" + file,
+    ),
+  ),
   "/lf-detail/911-v14.mp4",
   "/lf-detail/911-v14-back.mp4",
   "/lf-detail/911-v14-mobile.mp4",
@@ -181,5 +188,5 @@ export async function proxy(
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image).*)"],
 };

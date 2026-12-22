@@ -139,12 +139,50 @@ html:has(.dialog[open]) {
   color: var(--quiet);
   text-wrap: pretty;
 }
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 53px;
+  margin-top: 24px;
+  column-gap: 10px;
+}
+.share {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  min-height: 46px;
+  color: var(--tint);
+  background: var(--well);
+  border-radius: 15px;
+}
+.share:hover {
+  background: color-mix(in srgb, var(--tint) 12%, var(--well));
+}
+.feedback {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--tint);
+  text-align: center;
+}
+.feedback:not(:empty) {
+  margin-top: 12px;
+}
+.feedback input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--well);
+}
 .enter {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 9px;
-  margin-top: 24px;
   color: var(--cta-ink);
   background: var(--tint);
   min-height: 53px;
@@ -155,6 +193,7 @@ html:has(.dialog[open]) {
   padding: 12px;
   line-height: 1.3;
 }
+.share:focus-visible,
 .enter:focus-visible {
   outline: 3px solid var(--tint);
   outline-offset: 4px;
@@ -222,7 +261,7 @@ html:has(.dialog[open]) {
     font-size: 13px;
     gap: 9px;
   }
-  .enter {
+  .actions {
     margin-top: 22px;
   }
 }
@@ -257,7 +296,10 @@ html:has(.dialog[open]) {
   }
   .enter {
     min-height: 46px;
+  }
+  .actions {
     margin-top: 14px;
+    grid-template-columns: minmax(0, 1fr) 46px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
