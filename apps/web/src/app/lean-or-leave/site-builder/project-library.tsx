@@ -13,8 +13,9 @@ import {
 } from "lucide-react";
 import { emptySite } from "./example";
 import { withExampleSources } from "./intake-provenance";
-import { weekExample, weekRoutes } from "./week-routes";
-import { standardWeek, weekPlan } from "./week-defaults";
+import { campusSite } from "./campus";
+import { weekExample } from "./week-routes";
+import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import {
   compatible,
   differences,
@@ -276,12 +277,14 @@ export function ProjectLibrary({
       let doc = rescue ? cloud.document : (selected ?? cloud.document);
       if (kind === "work" && source === "empty")
         doc = { site: { ...emptySite(), name: title.trim() } };
-      if (kind === "work" && source === "example") {
-        const site = withExampleSources(weekExample());
+      if (kind === "work" && (source === "example" || source === "reference")) {
+        const site = withExampleSources(
+          source === "example" ? campusSite() : weekExample(),
+        );
         doc = {
           site,
           study: {
-            plan: weekPlan(weekRoutes(site).routes),
+            plan: weekPlan(planningRoutes(site).routes),
             options: standardWeek(),
           },
         };
@@ -547,7 +550,10 @@ export function ProjectLibrary({
                       : "Geöffnete Werkskarte"}
                   </option>
                   <option value="empty">Leeres Werk</option>
-                  <option value="example">Werk 07 mit Beispielwoche</option>
+                  <option value="example">
+                    Prepreg-Campus mit Beispielwoche
+                  </option>
+                  <option value="reference">Werk 07 · Referenzwoche V4</option>
                 </select>
               </label>
             ) : (

@@ -27,7 +27,10 @@ export function appIcons(id: AppId): Metadata["icons"] {
   };
 }
 
-type PublicPath = (typeof sharePaths)[AppId] | "/lean-or-leave/demo";
+type PublicPath =
+  | (typeof sharePaths)[AppId]
+  | "/lean-or-leave/demo"
+  | "/lean-or-leave/beispiel";
 
 export function shareTags(
   id: AppId,

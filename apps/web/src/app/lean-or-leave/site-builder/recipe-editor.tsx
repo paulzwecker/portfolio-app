@@ -10,10 +10,11 @@ import type {
   Site,
   Step,
 } from "./model";
-import { drumPacking, mouldPacking, packBatch } from "./packaging";
+import { drumPacking, mouldPacking, packBatch, qty } from "./packaging";
 import { Materials, Phases } from "./process";
 import { mixerProjection } from "./process-helpers";
-import { copyRecipe, recipeFor } from "./recipes";
+import { acceptsMaterial } from "./places";
+import { copyRecipe, timedRecipe, webLength } from "./recipes";
 import "./recipe.css";
 
 // A mixer can make different resins. Use only a catalog material explicitly
@@ -22,7 +23,7 @@ function outputMaterial(site: Site, product: Product, mixer: Asset) {
   const outputs = new Map(
     site.assets
       .filter((a) => a.kind === "outbound" && a.place?.machineId === mixer.id)
-      .map((a) => [a.id, a.place?.materialId]),
+      .map((a) => [a.id, a.place]),
   );
   const ids = new Set<string>();
   for (const flow of product.flows ?? []) {
@@ -32,7 +33,7 @@ function outputMaterial(site: Site, product: Product, mixer: Asset) {
       "assetId" in flow.from &&
       flow.from.assetId === mixer.id &&
       "assetId" in flow.to &&
-      outputs.get(flow.to.assetId) === flow.materialId
+      acceptsMaterial(outputs.get(flow.to.assetId), flow.materialId)
     )
       ids.add(flow.materialId);
   }
@@ -151,7 +152,9 @@ export function RecipeEditor({
         key: JSON.stringify([product.id, step.id]),
         product,
         step,
-        recipe: recipeFor(asset, product.id, step.id),
+        recipe: asset.recipes?.find(
+          (r) => r.productId === product.id && r.stepId === step.id,
+        ),
       })),
   );
   const current =
@@ -174,15 +177,25 @@ export function RecipeEditor({
         ? recipes.map((r) => (r === recipe ? next : r))
         : [...recipes, next],
     );
-  const template = recipe ?? copyRecipe(asset, product.id, step);
+  const template = recipe
+    ? timedRecipe(recipe)
+    : copyRecipe(asset, product.id, step);
   const localStep = {
     ...step,
     inputs: template.inputs,
     phases: template.phases,
   };
   const batch = mixerProjection(localStep, [asset]);
-  const update = ({ inputs, phases }: Step) =>
-    save({ ...template, inputs, phases });
+  const length = webLength(template);
+  const update = ({ inputs, phases }: Step) => {
+    const next = { ...template, inputs, phases };
+    if (
+      !webLength(next) ||
+      phases.filter((p) => p.name === "Produktion").length !== 1
+    )
+      delete next.speedMPerMinute;
+    save(timedRecipe(next));
+  };
 
   return (
     <>
@@ -248,9 +261,63 @@ export function RecipeEditor({
               save={(packaging) => save({ ...recipe, packaging })}
             />
           )}
+          {asset.kind !== "mixer" &&
+            length &&
+            template.phases.filter((p) => p.name === "Produktion").length ===
+              1 && (
+              <div className="sbi-card">
+                {recipe.speedMPerMinute ? (
+                  <>
+                    <Field
+                      label="Bahngeschwindigkeit"
+                      unit="m/min"
+                      min={0.01}
+                      max={10000}
+                      value={recipe.speedMPerMinute}
+                      save={(speedMPerMinute) =>
+                        save(timedRecipe({ ...template, speedMPerMinute }))
+                      }
+                    />
+                    <p>
+                      {qty(length)} m je Rolle ·{" "}
+                      {qty(length / recipe.speedMPerMinute)} min Produktion. Die
+                      Länge folgt der ersten Meterposition in der Stückliste.
+                    </p>
+                    <button
+                      type="button"
+                      className="sbi-add"
+                      onClick={() =>
+                        save({ ...template, speedMPerMinute: undefined })
+                      }
+                    >
+                      Minuten manuell festlegen
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="sbi-add"
+                    onClick={() =>
+                      save(
+                        timedRecipe({
+                          ...template,
+                          speedMPerMinute: asset.capacity,
+                        }),
+                      )
+                    }
+                  >
+                    Mit Bahngeschwindigkeit rechnen
+                  </button>
+                )}
+              </div>
+            )}
           <strong>Phasen</strong>
           <div className="sbp-process sbr-fields">
-            <Phases step={localStep} update={update} />
+            <Phases
+              step={localStep}
+              update={update}
+              timed={!!recipe.speedMPerMinute}
+            />
           </div>
           <button
             type="button"

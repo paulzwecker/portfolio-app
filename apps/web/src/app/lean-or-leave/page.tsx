@@ -2,6 +2,7 @@ import { ArrowRight, Radio, ScanLine, Layers, Timer } from "lucide-react";
 import { Workshop, Holger } from "./workshop";
 import { Header } from "./header";
 import { linkPreview } from "@/lib/app-metadata";
+import "./visitor.css";
 
 export const metadata = linkPreview(
   "lean-or-leave",
@@ -34,6 +35,13 @@ export default function Entry() {
           </p>
           <a className="go" href="/lean-or-leave/spiel">
             Werk übernehmen <ArrowRight />
+          </a>
+          <a className="ll-visitor" href="/lean-or-leave/beispiel">
+            <span>
+              Beispielwerk testen
+              <small>Besucherzugang ohne Anmeldung</small>
+            </span>
+            <ArrowRight size={20} />
           </a>
           <a className="ll-week" href="/lean-or-leave/site-builder#werkwoche">
             <Layers size={17} /> Werkswoche simulieren <ArrowRight size={16} />

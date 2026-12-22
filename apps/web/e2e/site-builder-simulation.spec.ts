@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { legacyDraft } from "./site-builder-legacy";
+
+test.beforeEach(legacyDraft);
 
 const buttons = (page: Page) => (name: string) =>
   page.getByRole("button", { name, exact: true });

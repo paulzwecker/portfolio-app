@@ -32,6 +32,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import "./builder.css";
+import "./visitor.css";
 import {
   type Asset,
   type Site,
@@ -40,7 +41,8 @@ import {
   withoutAsset,
   isMachine,
 } from "./model";
-import { createAsset, emptySite, exampleSite } from "./example";
+import { createAsset, emptySite } from "./example";
+import { campusSite } from "./campus";
 import { freeCopyPosition, place } from "./geometry";
 import { readProject, saveProject, parseProject } from "./storage";
 import { Canvas } from "./canvas";
@@ -49,6 +51,7 @@ import { Palette } from "./palette";
 import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
+import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { WeekDashboard } from "./week-dashboard";
 import { Process } from "./process";
 
@@ -76,27 +79,45 @@ const nav = [
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
 const subscribe = () => () => {};
+const sample = () => withExampleSources(campusSite());
 function initial() {
   try {
     return {
-      site: readProject() ?? withExampleSources(exampleSite()),
+      site: readProject() ?? sample(),
       error: false,
     };
   } catch {
-    return { site: withExampleSources(exampleSite()), error: true };
+    return { site: sample(), error: true };
   }
 }
 
-export function Builder({ standalone = false }: { standalone?: boolean }) {
+export function Builder({
+  standalone = false,
+  visitor = false,
+}: {
+  standalone?: boolean;
+  visitor?: boolean;
+}) {
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  return ready ? (
-    <Workspace standalone={standalone} />
-  ) : (
-    <div className="sb-loading">Werk wird geladen …</div>
+  if (!ready) return <div className="sb-loading">Werk wird geladen …</div>;
+  // The public route never mounts Workspace, even with a ?projekt= parameter.
+  return visitor ? <Visitor /> : <Workspace standalone={standalone} />;
+}
+
+function Visitor() {
+  const [version, reset] = useState(0);
+  // Remount to discard the entire history, active experiments and any dialogs.
+  return (
+    <Editor
+      key={version}
+      standalone={false}
+      visitor
+      onReset={() => reset((n) => n + 1)}
+    />
   );
 }
 function Workspace({ standalone }: { standalone: boolean }) {
@@ -159,20 +180,34 @@ function Workspace({ standalone }: { standalone: boolean }) {
     />
   );
 }
+type EditorProps = { standalone: boolean } & (
+  | { visitor: true; onReset: () => void; project?: never; activate?: never }
+  | {
+      visitor?: false;
+      onReset?: never;
+      project?: Project;
+      activate: (p?: Project) => void;
+    }
+);
 function Editor({
   standalone,
+  visitor,
+  onReset,
   project,
   activate,
-}: {
-  standalone: boolean;
-  project?: Project;
-  activate: (p?: Project) => void;
-}) {
-  const [first] = useState(() =>
-    project ? { site: project.document.site, error: false } : initial(),
-  );
-  const [study, saveStudy] = useState<Scenario | undefined>(
-    project?.document.study,
+}: EditorProps) {
+  const [first] = useState(() => {
+    if (visitor) return { site: sample(), error: false };
+    return project ? { site: project.document.site, error: false } : initial();
+  });
+  // Pin demand before visitor edits. Removing a line must not silently erase orders.
+  const [study, saveStudy] = useState<Scenario | undefined>(() =>
+    visitor
+      ? {
+          plan: weekPlan(planningRoutes(first.site).routes),
+          options: standardWeek(),
+        }
+      : project?.document.study,
   );
   const [library, open] = useState<{ selected?: ProjectDocument }>();
   const [{ past, site, future }, set] = useState<Snapshot>({
@@ -189,7 +224,9 @@ function Editor({
     standalone || single || window.location.hash === "#werkwoche" ? 5 : 0,
   );
   const [selected, select] = useState<string | undefined>(() =>
-    !sheet() && site.assets.some((a) => a.id === "M3") ? "M3" : undefined,
+    !visitor && !sheet() && site.assets.some((a) => a.id === "M3")
+      ? "M3"
+      : undefined,
   );
   useEffect(() => {
     function navigate() {
@@ -388,6 +425,7 @@ function Editor({
   }
   useEffect(() => {
     if (
+      visitor ||
       project ||
       first.error ||
       (site === first.site && !past.length && !future.length)
@@ -400,7 +438,7 @@ function Editor({
       message = "Nicht gespeichert. Bitte als Datei exportieren.";
     }
     if (message !== warning) queueMicrotask(() => warn(message));
-  }, [site, first, past, future, warning, project]);
+  }, [site, first, past, future, warning, project, visitor]);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => notify(""), 4500);
@@ -443,7 +481,7 @@ function Editor({
     <div className="sb" lang="de">
       <header className="sb-header">
         <div className="sb-identity">
-          {!standalone && (
+          {!standalone && !visitor && (
             <a
               href="/lean-or-leave"
               title="Zurück zu Lean or Leave"
@@ -479,21 +517,23 @@ function Editor({
           ))}
         </nav>
         <div className="sb-actions">
-          <span
-            className="sb-save"
-            title={
-              project
-                ? cloud.status
-                : warning || "Änderungen werden lokal im Browser gespeichert"
-            }
-          >
-            {warning || cloud.error ? (
-              <TriangleAlert size={16} />
-            ) : (
-              <CheckCheck size={16} />
-            )}
-            {warning ? "Ungesichert" : cloud.status}
-          </span>
+          {!visitor && (
+            <span
+              className="sb-save"
+              title={
+                project
+                  ? cloud.status
+                  : warning || "Änderungen werden lokal im Browser gespeichert"
+              }
+            >
+              {warning || cloud.error ? (
+                <TriangleAlert size={16} />
+              ) : (
+                <CheckCheck size={16} />
+              )}
+              {warning ? "Ungesichert" : cloud.status}
+            </span>
+          )}
           <button
             className="sb-icon"
             aria-label="Rückgängig"
@@ -512,49 +552,80 @@ function Editor({
           >
             <Redo2 size={18} />
           </button>
-          <button
-            className="sb-file"
-            onClick={() => menu(!file)}
-            aria-expanded={file}
-            aria-label="Projekt"
-          >
-            <FolderOpen size={16} />
-            <span>Projekt</span>
-            <ChevronDown size={14} />
-          </button>
+          {visitor ? (
+            <button
+              className="sb-icon"
+              onClick={() => guide(true)}
+              aria-label="Kurzanleitung"
+              title="Kurzanleitung"
+            >
+              <HelpCircle size={18} />
+            </button>
+          ) : (
+            <button
+              className="sb-file"
+              onClick={() => menu(!file)}
+              aria-expanded={file}
+              aria-label="Projekt"
+            >
+              <FolderOpen size={16} />
+              <span>Projekt</span>
+              <ChevronDown size={14} />
+            </button>
+          )}
         </div>
       </header>
-      <div className="lp-strip">
-        <button
-          aria-label="Werke und Varianten"
-          onClick={() => {
-            menu(false);
-            open({});
-          }}
-        >
-          <Database size={15} />
-          Werke &amp; Varianten
-        </button>
-        <strong title={cloud.info?.name ?? site.name}>
-          {cloud.info?.name ?? site.name}
-        </strong>
-        {project && <small aria-live="polite">{cloud.status}</small>}
-        <button
-          className="lp-progress"
-          aria-pressed={tab === 6}
-          aria-label="Werksaufnahme"
-          onClick={() => show(6)}
-        >
-          <ClipboardCheck size={15} />
-          Werksaufnahme <b>{progress} %</b>
-        </button>
-      </div>
-      {cloud.error && (
+      {visitor ? (
+        <div className="sb-visitor">
+          <strong>Besucherzugang</strong>
+          <span>Änderungen gelten nur in diesem Tab und bis zum Neuladen.</span>
+          <button
+            aria-label="Beispiel zurücksetzen"
+            onClick={() =>
+              ask({
+                title: "Beispiel zurücksetzen?",
+                description:
+                  "Alle Änderungen und Versuche in diesem Tab gehen verloren. Du startest mit dem ursprünglichen Beispielwerk.",
+                apply: onReset,
+              })
+            }
+          >
+            <RotateCcw size={15} /> Zurücksetzen
+          </button>
+        </div>
+      ) : (
+        <div className="lp-strip">
+          <button
+            aria-label="Werke und Varianten"
+            onClick={() => {
+              menu(false);
+              open({});
+            }}
+          >
+            <Database size={15} />
+            Werke &amp; Varianten
+          </button>
+          <strong title={cloud.info?.name ?? site.name}>
+            {cloud.info?.name ?? site.name}
+          </strong>
+          {project && <small aria-live="polite">{cloud.status}</small>}
+          <button
+            className="lp-progress"
+            aria-pressed={tab === 6}
+            aria-label="Werksaufnahme"
+            onClick={() => show(6)}
+          >
+            <ClipboardCheck size={15} />
+            Werksaufnahme <b>{progress} %</b>
+          </button>
+        </div>
+      )}
+      {!visitor && cloud.error && (
         <button className="sb-warning" onClick={() => open({})}>
           Ungesichert · {describe(cloud.error)} · Optionen öffnen
         </button>
       )}
-      {library && (
+      {!visitor && library && (
         <ProjectLibrary
           selected={library.selected}
           cloud={cloud}
@@ -562,7 +633,7 @@ function Editor({
           close={() => open(undefined)}
         />
       )}
-      {file && (
+      {!visitor && file && (
         <>
           <button
             className="sb-backdrop"
@@ -609,10 +680,7 @@ function Editor({
                 </button>
                 <button
                   onClick={() =>
-                    replace(
-                      withExampleSources(exampleSite()),
-                      "Beispiel wiederherstellen?",
-                    )
+                    replace(sample(), "Beispiel wiederherstellen?")
                   }
                 >
                   <RotateCcw size={16} />
@@ -632,16 +700,18 @@ function Editor({
           </div>
         </>
       )}
-      <input
-        ref={picker}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          void upload(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
+      {!visitor && (
+        <input
+          ref={picker}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            void upload(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      )}
       {warning && (
         <div className="sb-warning" role="status">
           {warning}
@@ -676,8 +746,16 @@ function Editor({
             )}
             <Canvas
               key={(project?.work_id ?? "local") + ":" + focus.key}
-              planKey={project?.work_id ?? "local"}
+              planKey={visitor ? null : (project?.work_id ?? "local")}
               focus={focus.asset}
+              onWeek={
+                visitor
+                  ? () => {
+                      onSingle(false);
+                      show(5);
+                    }
+                  : undefined
+              }
               site={site}
               asset={asset}
               tool={tool}
@@ -735,14 +813,15 @@ function Editor({
           />
         )}
         {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
-        {tab === 6 && (
+        {!visitor && tab === 6 && (
           <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
         )}
         {tab === 5 && (
           <WeekDashboard
             study={study}
-            onStudy={project ? saveStudy : undefined}
-            onCopy={(selected) => open({ selected })}
+            visitor={visitor}
+            onStudy={project || visitor ? saveStudy : undefined}
+            onCopy={visitor ? undefined : (selected) => open({ selected })}
             single={single}
             onSingle={onSingle}
             site={site}
@@ -768,7 +847,10 @@ function Editor({
         <button className="sb-icon" onClick={dismiss} aria-label="Schließen">
           <X size={18} />
         </button>
-        <h2>{confirm?.title ?? "Ein Werk planen"}</h2>
+        <h2>
+          {confirm?.title ??
+            (visitor ? "Das Beispielwerk erkunden" : "Ein Werk planen")}
+        </h2>
         {confirm ? (
           <>
             <p>{confirm.description}</p>
@@ -786,13 +868,21 @@ function Editor({
           </>
         ) : (
           <>
+            {visitor && (
+              <p>
+                <b>Was bringt die Sonntagsschicht?</b> Öffne „Simulation“ und
+                wähle „B · Produktion 24/7“. Wie viel der geschnittenen Fläche
+                wartet noch auf Freigabe? Mit „Labor 24/7 testen“ änderst du nur
+                die Laborzeiten und kannst die Auswirkungen vergleichen.
+              </p>
+            )}
             <p>
               <b>Werkskarte</b> · Ziehe einen Baustein auf die Fläche oder tippe
               erst den Baustein und dann den Zielort an. Per Mausrad oder mit
               zwei Fingern zoomst du. Das orange Quadrat ändert die Größe.
               Verschiebst du eine ausgewählte Halle, folgen vollständig
-              eingeschlossene Anlagen. Wähle AB1 und prüfe, ob die fünf Fässer
-              von M3 auf die Fläche passen.
+              eingeschlossene Anlagen. Prüfe am Abholplatz von M3, wie viele
+              Stellplätze für ein Los mit 1.000 kg Harz benötigt werden.
             </p>
             <p>
               <b>Prozesse</b> · Wähle einen Arbeitsgang und hinterlege pro
@@ -814,21 +904,28 @@ function Editor({
             </p>
             <p>
               <b>Personal</b> · Prüfe die Besetzung der Frühschicht.
-              Qualifiziere Team F06 an M3 und beobachte die Abdeckung.
+              Qualifiziere eine weitere Person an M3 und beobachte die
+              Abdeckung.
             </p>
             <p>
               <b>Simulation</b> · Spiele die Werkswoche ab, bearbeite Aufträge
-              und vergleiche die Schichtmodelle A bis C. Wähle „Einzelbatch“ und
-              vergleiche am Beispiel Comet vier und fünf Abholplätze. Springe im
-              Zeitverlauf zu einer Aktivität. Im Datenbankprojekt speichert
-              „Mein Werk“ auch Änderungen an Plan und Versuch.
+              und vergleiche die Schichtmodelle A bis C. Im „Einzelbatch“ kannst
+              du für die interne Versorgung testen, wie die Anzahl der
+              Abholplätze die Wartezeit verändert.
             </p>
-            <p>
-              <b>Werke &amp; Varianten</b> · Übernimm den lokalen Entwurf oder
-              beginne mit einem neuen Werk. Unter „Werksaufnahme“ prüfst du
-              offene Angaben. Nutze ausschließlich freigegebene Beispieldaten.
-              Exporte enthalten das gesamte Werk.
-            </p>
+            {visitor ? (
+              <p>
+                <b>Besucherzugang</b> · Bearbeite das Beispielwerk mit fiktiven
+                Daten. „Zurücksetzen“ oder Neuladen verwirft alle Änderungen.
+              </p>
+            ) : (
+              <p>
+                <b>Werke &amp; Varianten</b> · Übernimm den lokalen Entwurf oder
+                beginne mit einem neuen Werk. Unter „Werksaufnahme“ prüfst du
+                offene Angaben. Nutze ausschließlich freigegebene Beispieldaten.
+                Exporte enthalten das gesamte Werk.
+              </p>
+            )}
           </>
         )}
       </dialog>

@@ -6,6 +6,7 @@ const result = (page: Page) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/lean-or-leave/site-builder#werkwoche");
+  await page.getByLabel("Werksmodell").selectOption("reference");
   await expect(result(page)).toContainText("32.000 m²");
 });
 

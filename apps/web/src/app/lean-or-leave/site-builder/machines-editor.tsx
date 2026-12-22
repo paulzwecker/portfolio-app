@@ -249,10 +249,26 @@ function MachineDetails({
         </div>
       </section>
       <section className="sbma-wide">
-        <h3>
-          <ClipboardCheck size={18} /> Qualifizierte Produkte
-        </h3>
-        <Qualifications site={site} machine={machine} onChange={onChange} />
+        {site.products.length > 6 ? (
+          <details className="sbma-qualifications">
+            <summary>
+              <ClipboardCheck size={18} /> Qualifizierte Produkte ·{" "}
+              {
+                site.products.filter((p) =>
+                  p.steps.some((s) => s.machines.includes(machine.id)),
+                ).length
+              }
+            </summary>
+            <Qualifications site={site} machine={machine} onChange={onChange} />
+          </details>
+        ) : (
+          <>
+            <h3>
+              <ClipboardCheck size={18} /> Qualifizierte Produkte
+            </h3>
+            <Qualifications site={site} machine={machine} onChange={onChange} />
+          </>
+        )}
         {!mixer && (
           <details open={machine.kind === "rewinder"}>
             <summary>Nacharbeit · {reworkCount}</summary>

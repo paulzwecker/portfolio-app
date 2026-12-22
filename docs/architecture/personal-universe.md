@@ -169,6 +169,7 @@ personal-universe/
 | `/lf-detail`                                                                                     | Public German LF Detail site with workshop and contact options           |
 | `/lean-or-leaf`, `/lean-or-leaf/spiel`                                                           | Redirect to the corresponding new route with the same access boundary    |
 | `/lean-or-leave`                                                                                 | Public introduction to the 21-shift prepreg game                         |
+| `/lean-or-leave/beispiel`                                                                        | Public, in-memory Prepreg Campus with editable simulation inputs         |
 | `/lean-or-leave/spiel`                                                                           | Protected game using synthetic data and browser-local saves              |
 | `/stud-finder`, `/stud-finder/feature`                                                           | Retired bookmarks redirect to `/` for GET and HEAD                       |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
@@ -210,7 +211,7 @@ The inquiry stays in memory. Visitors can open their mail client with a plain-te
 
 #### Lean or Leave
 
-The protected [Site Builder](../lean-or-leave/ARCHITEKTUR.md#private-projekte-und-varianten) keeps its scratch copy in the browser. Owners explicitly create PostgreSQL projects, independent drafts and variants under `/lean-or-leave/site-builder`. The app uses the existing credentials and a separate schema and writer. The only public study routes are the shell at `/lean-or-leave/demo` and POST `/api/lean-or-leave/demo` for revocable, fixed projections. The game remains independent.
+The protected [Site Builder](../lean-or-leave/ARCHITEKTUR.md#private-projekte-und-varianten) keeps its scratch copy in the browser. Owners explicitly create PostgreSQL projects, independent drafts and variants under `/lean-or-leave/site-builder`. The app uses the existing credentials and a separate schema and writer. The public [sample plant](../lean-or-leave/BEISPIELWERK.md) at `/lean-or-leave/beispiel` starts with synthetic data on each load. It never mounts the project loader or reads the scratch copy or local floor plan. Private project sharing remains restricted to the shell at `/lean-or-leave/demo` and POST `/api/lean-or-leave/demo` for revocable, fixed projections. The game remains independent.
 
 This standalone game runs a deterministic week from Monday 06:00 through the following Monday 06:00. A minute clock tracks eight machines over 21 shifts. The dispatcher checks for work every five simulated minutes. Fourteen radio decisions interrupt the campaign and the fixed challenge, even during fast-forward. Sandbox runs without calls. The challenge uses the default scenario for its local record. Editing a campaign or sandbox scenario validates the values and starts a new week after confirmation if play has begun.
 

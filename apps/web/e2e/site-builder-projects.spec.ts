@@ -128,7 +128,7 @@ test("demo preview requires opt-in, shares only aggregates and coarse layout, th
 }) => {
   await page.goto(builder);
   const work = await create(page);
-  expect(await mixer(page, "615")).toBe("200");
+  expect(await mixer(page, "1015")).toBe("200");
   const dialog = await open(page);
   await button(dialog, "Teilen").click();
   const preview = dialog.getByRole("article", { name: "Demoansicht" });

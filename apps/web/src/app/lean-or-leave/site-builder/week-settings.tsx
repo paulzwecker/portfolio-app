@@ -18,7 +18,9 @@ type Props = {
 };
 
 export function WeekSettings({ options: o, onChange, site }: Props) {
-  const first = useMemo(() => weekRoutes(site).routes[0]?.upper, [site]);
+  const { routes, sales } = useMemo(() => weekRoutes(site), [site]);
+  const first = routes[0]?.upper;
+  const freezer = first?.freezer ?? sales[0]?.upper.freezer;
   const capacityOverride =
     o.freezerSlots !== undefined || o.thawSlots !== undefined;
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
@@ -124,7 +126,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
       <Group label="Lagerflächen" icon={Snowflake}>
-        {first && (
+        {freezer && (
           <>
             <div className="sbi-pair">
               <Field
@@ -132,23 +134,27 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
                 integer
                 min={1}
                 max={1_000_000}
-                value={o.freezerSlots ?? first.freezer.capacity}
+                value={o.freezerSlots ?? freezer.capacity}
                 save={(freezerSlots) => set({ freezerSlots })}
               />
-              <Field
-                label="Auftauplätze"
-                integer
-                min={1}
-                max={1_000_000}
-                value={o.thawSlots ?? first.thaw.capacity}
-                save={(thawSlots) => set({ thawSlots })}
-              />
+              {first && (
+                <Field
+                  label="Auftauplätze"
+                  integer
+                  min={1}
+                  max={1_000_000}
+                  value={o.thawSlots ?? first.thaw.capacity}
+                  save={(thawSlots) => set({ thawSlots })}
+                />
+              )}
             </div>
             <p>
-              Werkwerte der ersten Route · {first.freezer.name}{" "}
-              {first.freezer.capacity} und {first.thaw.name}{" "}
-              {first.thaw.capacity} Plätze. Geänderte Kapazitäten gelten jeweils
-              für alle Routen.
+              Werkwerte der ersten Route · {freezer.name} {freezer.capacity}
+              {first && ` und ${first.thaw.name} ${first.thaw.capacity}`}{" "}
+              Plätze.
+              {sales.length > 0
+                ? " Beim Direktverkauf gelten die Versandplätze der Werkskarte. Auftauplätze werden dafür nicht benötigt."
+                : " Geänderte Kapazitäten gelten jeweils für alle Routen."}
             </p>
             {capacityOverride && (
               <button

@@ -1,5 +1,18 @@
-import type { WeekRoute, WeekOptions, WeekPlan } from "./week-model";
-import { WEEK } from "./week-model";
+import {
+  isSale,
+  WEEK,
+  type ProductionRoute,
+  type WeekRoute,
+  type WeekOptions,
+  type WeekPlan,
+} from "./week-model";
+import { weekRoutes } from "./week-routes";
+import type { Site } from "./model";
+
+export function planningRoutes(site: Site) {
+  const { routes, sales, issues } = weekRoutes(site);
+  return { routes: [...routes, ...sales], issues };
+}
 
 export function standardWeek(): WeekOptions {
   return {
@@ -19,8 +32,72 @@ export function standardWeek(): WeekOptions {
   };
 }
 
-export function weekPlan(routes: WeekRoute[]): WeekPlan {
+// Product, mixer, line (0 = direct sale), batches, release and due in hours
+// from Monday 06:00. The same order book is used for every experiment.
+const campusOrders: [string, number, number, number, number, number][] = [
+  ["h1-a-c", 1, 1, 3, 0, 72],
+  ["h2-a-g", 2, 2, 3, 0, 72],
+  ["h4-sale", 3, 0, 1, 0, 36],
+  ["h3-b-c", 1, 2, 2, 12, 96],
+  ["h1-b-g", 2, 1, 2, 12, 96],
+  ["h2-b-c", 3, 1, 1, 12, 108],
+  ["h3-a-g", 1, 1, 2, 30, 120],
+  ["h2-a-c", 2, 2, 3, 30, 120],
+  ["h1-a-g", 3, 2, 1, 30, 132],
+  ["h1-b-c", 1, 2, 3, 54, 144],
+  ["h3-b-g", 2, 1, 2, 54, 144],
+  ["h4-sale", 3, 0, 2, 54, 120],
+  ["h2-b-g", 1, 1, 3, 72, 168],
+  ["h3-a-c", 2, 2, 3, 72, 168],
+  ["h3-a-g", 3, 1, 1, 78, 168],
+];
+
+function campusPlan(routes: ProductionRoute[]): WeekPlan | undefined {
+  if (!routes.some((r) => r.upper.product.id === "h1-a-c")) return;
+  const orders = campusOrders.flatMap(
+    ([product, mixer, line, batches, start, end], i) => {
+      const route = routes.find(
+        (r) =>
+          r.upper.product.id === product &&
+          r.upper.mixer.id === "M" + mixer &&
+          (isSale(r) ? line === 0 : r.upper.film.id === "F" + line),
+      );
+      return route
+        ? [
+            {
+              id: "A" + String(i + 1).padStart(2, "0"),
+              routeId: route.id,
+              batches,
+              priority: line === 0 ? 1 : 2,
+              release: start * 60,
+              due: end * 60,
+            },
+          ]
+        : [];
+    },
+  );
+  if (orders.length) return { campaign: 2, orders };
+}
+
+export function weekPlan(choices: ProductionRoute[]): WeekPlan {
+  const campus = campusPlan(choices);
+  if (campus) return campus;
+  const routes = choices.filter((r): r is WeekRoute => !isSale(r));
   const first = routes[0];
+  if (!first && choices.length)
+    return {
+      campaign: 1,
+      orders: [
+        {
+          id: "A01",
+          routeId: choices[0].id,
+          batches: 1,
+          priority: 2,
+          release: 0,
+          due: WEEK,
+        },
+      ],
+    };
   if (!first) return { campaign: 2, orders: [] };
   const second =
     routes.find(

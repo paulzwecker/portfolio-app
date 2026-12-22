@@ -13,7 +13,7 @@ import {
 import { drumPacking, mouldPacking } from "./packaging";
 import { copyRecipe, recipeFor } from "./recipes";
 import { exampleSample } from "./sample-plan";
-import type { WeekRoute } from "./week-model";
+import type { SaleRoute, WeekRoute } from "./week-model";
 
 type Move = { to: Asset; material: Material; minutes: number; id: string };
 const metres = (unit: string) => unit.trim().toLowerCase() === "m";
@@ -211,9 +211,11 @@ function resolveSlitter(
 
 export function weekRoutes(site: Site): {
   routes: WeekRoute[];
+  sales: SaleRoute[];
   issues: string[];
 } {
   const routes: WeekRoute[] = [];
+  const sales: SaleRoute[] = [];
   const issues = new Set<string>();
   // Bound expansion for imported plants with many parallel alternatives.
   let budget = 20_000;
@@ -222,6 +224,15 @@ export function weekRoutes(site: Site): {
     const problem = (message: string) =>
       issues.add(product.name + " · " + message);
     const upstream = batchRoutes(site, product);
+    for (const delivery of upstream.deliveries) {
+      const { upper } = delivery;
+      sales.push({
+        ...delivery,
+        kind: "sale",
+        id: JSON.stringify(["sale", upper.id]),
+        resin: upper.material.name.trim().replace(/^Harz\s+/i, ""),
+      });
+    }
     if (!upstream.routes.length) {
       for (const message of upstream.issues) problem(message);
       continue;
@@ -244,7 +255,7 @@ export function weekRoutes(site: Site): {
       );
       for (const tape of tapeAssets)
         for (const tapeStep of tapes) {
-          if (bounded()) return { routes, issues: [...issues] };
+          if (bounded()) return { routes, sales, issues: [...issues] };
           if (!tapeStep.machines.includes(tape.id)) continue;
           const pair = resolveFilmPair(
             group,
@@ -257,7 +268,7 @@ export function weekRoutes(site: Site): {
           for (const roll of outgoing(tape)) {
             if (roll.to.kind !== "slitter") continue;
             for (const slitStep of cuts) {
-              if (bounded()) return { routes, issues: [...issues] };
+              if (bounded()) return { routes, sales, issues: [...issues] };
               const cut = resolveSlitter(
                 product,
                 tape,
@@ -287,7 +298,7 @@ export function weekRoutes(site: Site): {
         "Für beide Filmaufträge die Lieferfreigaben zur Tapeline und von dort zur Schneidanlage sowie den Materialfluss der Mutterrolle prüfen.",
       );
   }
-  return { routes, issues: [...issues] };
+  return { routes, sales, issues: [...issues] };
 }
 
 // A fresh, explicitly selectable fixture. Never patch a user's saved site.

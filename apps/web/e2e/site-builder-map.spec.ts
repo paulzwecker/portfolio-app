@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { legacyDraft } from "./site-builder-legacy";
+
+test.beforeEach(legacyDraft);
 
 test("group, move, duplicate and undo a line as one change", async ({
   page,

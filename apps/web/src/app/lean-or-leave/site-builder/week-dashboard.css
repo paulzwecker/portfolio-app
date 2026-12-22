@@ -515,3 +515,40 @@
     padding: 10px;
   }
 }
+.ww-lab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #e6f0ec;
+  color: #1d4943;
+  font-size: 13px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  border-radius: 10px;
+}
+.ww-lab span {
+  flex: 1;
+}
+.ww-lab svg {
+  flex: none;
+}
+.ww-lab button {
+  color: var(--teal);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+@media (max-width: 645px) {
+  .ww-lab {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    font-size: 12px;
+    gap: 3px 8px;
+    padding: 9px 10px;
+  }
+  .ww-lab button {
+    grid-column: 2;
+  }
+}

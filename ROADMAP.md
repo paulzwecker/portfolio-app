@@ -16,7 +16,7 @@
 
 **LF Detail** · [V18](docs/architecture/personal-universe.md#web-routing) verbindet Porsche-Tour, Werkstatt und vier Anliegen mit einer gemeinsamen Anfrage. Desktop- und Mobiltests prüfen die Übernahme der Pakete, Preise, Auswahl und Fuhrparkdaten. Der Versand bleibt in der Mail-App oder im offiziellen Terminformular. Die Fotooption erstellt eine lokale EML-Datei. Vor dem Livegang die Vorschau und den Kontaktweg abnehmen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). V5 verbindet die Werksaufnahme mit privaten Projektständen. Als Nächstes eine Variante getrennt vom Ausgangsstand prüfen und die Demo aus Sicht eines Kollegen abnehmen.
+**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). Der [Prepreg-Campus](docs/lean-or-leave/BEISPIELWERK.md) ist eine interaktive Besuchervorlage neben den privaten V5-Projekten. Lokal geprüft sind 72 interne Wege, H4-Direktverkauf und der Laborvergleich mit 15 Aufträgen. Als Nächstes einen freigegebenen, anonymisierten Materialweg mit den tatsächlichen Freigabezeiten abgleichen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

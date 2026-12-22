@@ -333,3 +333,20 @@
   font-weight: 450;
   color: var(--muted);
 }
+.sbi-allowed {
+  font-size: 12px;
+}
+.sbi-allowed summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.sbi-allowed[open] {
+  max-height: 210px;
+  overflow-y: auto;
+}
+.sbi-allowed label {
+  display: flex;
+  gap: 6px;
+  padding: 5px 0;
+  align-items: center;
+}

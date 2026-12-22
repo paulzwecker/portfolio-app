@@ -19,12 +19,14 @@ import {
   type WeekOrder,
   type WeekPlan,
   type WeekResult,
-  type WeekRoute,
+  productionStages,
+  isSale,
+  type ProductionRoute,
 } from "./week-model";
 import "./week-planner.css";
 
 type Props = {
-  routes: WeekRoute[];
+  routes: ProductionRoute[];
   plan: WeekPlan;
   run: WeekResult;
   onChange: (plan: WeekPlan) => void;
@@ -41,13 +43,10 @@ const states = {
   expired: "Outtime überschritten",
 };
 
-function routeName(r: WeekRoute) {
-  return [
-    r.upper.mixer.name,
-    r.upper.film.name,
-    r.tape.name,
-    r.slitter.name,
-  ].join(" → ");
+function routeName(r: ProductionRoute) {
+  return productionStages(r)
+    .map((a) => a.name)
+    .join(" → ");
 }
 
 function Axis() {
@@ -220,7 +219,7 @@ function Moment({
 type EditProps = Pick<Props, "routes" | "inspect"> & {
   order: WeekOrder;
   lots: WeekLot[];
-  route?: WeekRoute;
+  route?: ProductionRoute;
   max: number;
   update: (patch: Partial<WeekOrder>) => void;
   remove?: () => void;
@@ -248,9 +247,11 @@ function OrderDetails({
         (r) =>
           route &&
           r.upper.mixer.id === route.upper.mixer.id &&
-          r.upper.film.id === route.upper.film.id &&
-          r.tape.id === route.tape.id &&
-          r.slitter.id === route.slitter.id,
+          (isSale(r) ||
+            isSale(route) ||
+            (r.upper.film.id === route.upper.film.id &&
+              r.tape.id === route.tape.id &&
+              r.slitter.id === route.slitter.id)),
       ) ?? choices[0];
     if (next) update({ routeId: next.id });
   }
@@ -336,15 +337,21 @@ function OrderDetails({
       </div>
       <div className="wplan-actions">
         <p>
-          {route ? qty(route.upper.kg * order.batches) + " kg Harz · " : ""}
-          {lots.length ? (
+          {!lots.length ? (
+            "Keine Berechnung verfügbar"
+          ) : route && isSale(route) ? (
             <>
+              Direktverkauf ·{" "}
+              {qty(lots.reduce((sum, l) => sum + (l.saleKg ?? 0), 0))} von{" "}
+              {qty(route.upper.kg * order.batches)} kg übergeben
+            </>
+          ) : (
+            <>
+              {route && qty(route.upper.kg * order.batches) + " kg Harz · "}
               {qty(lots.reduce((sum, l) => sum + l.area, 0))} von{" "}
               {qty(lots.reduce((sum, l) => sum + l.plannedArea, 0))} m²
               freigegeben
             </>
-          ) : (
-            "Keine Berechnung verfügbar"
           )}
         </p>
         <button
@@ -381,7 +388,11 @@ function OrderDetails({
                   " – " +
                   (l.end === undefined ? "offen" : clock(l.end))}
             </small>
-            <small>{qty(l.area)} m² freigegeben</small>
+            <small>
+              {l.saleKg !== undefined
+                ? qty(l.saleKg) + " kg übergeben"
+                : qty(l.area) + " m² freigegeben"}
+            </small>
             {l.status !== "complete" && l.reason && <small>{l.reason}</small>}
           </button>
         ))}

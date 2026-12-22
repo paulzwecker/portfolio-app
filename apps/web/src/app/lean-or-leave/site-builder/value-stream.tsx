@@ -1,3 +1,4 @@
+import { acceptsMaterial } from "./places";
 import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
@@ -135,7 +136,7 @@ export function ValueStream({
     const conflict =
       material &&
       [asset, station].some(
-        (a) => a?.place?.materialId && a.place.materialId !== material.id,
+        (a) => a?.place?.materialId && !acceptsMaterial(a.place, material.id),
       );
     return (
       <article data-kind={f.kind} key={JSON.stringify([sampleStepId, f.id])}>

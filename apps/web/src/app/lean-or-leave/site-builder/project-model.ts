@@ -3,7 +3,7 @@ import { pruneEvidence } from "./intake-provenance";
 import { parseProject } from "./storage";
 import type { WeekPlan, WeekOptions } from "./week-model";
 import { validOptions, validPlan } from "./week-study";
-import { weekRoutes } from "./week-routes";
+import { planningRoutes } from "./week-defaults";
 
 export type Scenario = { plan: WeekPlan; options: WeekOptions };
 export type ProjectDocument = { site: Site; study?: Scenario };
@@ -71,7 +71,7 @@ export function codedSite(site: Site): Site {
 // Keep outdated plans while the owner repairs a route. Never silently change
 // the order mix or reproduce a study against a different plant.
 export function compatible(site: Site, study: Scenario) {
-  const routes = new Set(weekRoutes(site).routes.map((r) => r.id));
+  const routes = new Set(planningRoutes(site).routes.map((r) => r.id));
   return (
     validPlan(study.plan, routes) &&
     (!study.options.fasterAsset ||

@@ -4,9 +4,15 @@
 
 **22. Dezember 2026 · V5 · Werksaufnahme und Projektstände.** Wir wollen im Gespräch am selben Modell zeigen, wo die Datenlage noch offen ist und wie sich eine einzelne Änderung auswirkt. Der [Weg zum validierten Zwilling](NORTHSTAR.md#wie-wir-den-digitalen-zwilling-aufbauen) führt anschließend über ausführbare Abläufe und den Vergleich mit realen Schichten.
 
+## Interaktives Beispielwerk · 22. Dezember 2026
+
+[Prepreg-Campus 07](BEISPIELWERK.md) zeigt zehn Gebäude, elf Anlagen und 33 zugeordnete Materialplätze. Die Besucherversion startet ohne Anmeldung. [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/campus.test.ts) prüfen jeden internen Weg. Der [Wochenvergleich](../../apps/web/src/app/lean-or-leave/site-builder/campus-week.test.ts) trennt geschnittene und freigegebene Fläche sowie den Direktverkauf. Auf Desktop und Mobilgeräten bleiben Änderungen im Besuchertab und der private Entwurf unverändert.
+
+Für die nächste Prüfung im Werk einen anonymisierten Auftrag vom Mischende bis zur Freigabe der letzten Rolle verfolgen. Zeitpunkte für Bereitstellung, Labor und Freigabe mit dem Modell vergleichen. Bei Abweichungen die erste unerklärte Wartezeit untersuchen.
+
 ## Erste Vorführung in V5
 
-1. **Ein Werk anlegen.** „Werke & Varianten“ öffnen. Mit „Werk 07 mit Beispielwoche“ beginnen oder den bisherigen Browserentwurf übernehmen. Nur freigegebene, verfremdete Werte eintragen. Das Werk auf einem zweiten Gerät als Eigentümer öffnen.
+1. **Ein Werk anlegen.** „Werke & Varianten“ öffnen. Mit „Prepreg-Campus mit Beispielwoche“ beginnen oder den bisherigen Browserentwurf übernehmen. Nur freigegebene, verfremdete Werte eintragen. Das Werk auf einem zweiten Gerät als Eigentümer öffnen.
 2. **Die Struktur aufnehmen.** Einen Grundriss lokal hinterlegen, die Bildbreite in Metern einstellen und einen bekannten Abstand nachmessen. Eine Anlagengruppe samt Materialplätzen kopieren und die Zuordnungen prüfen.
 3. **Lücken finden.** In „Werksaufnahme“ die Tabellen für Anlagen und Materialien prüfen. CSV oder XLSX in der Vorschau kontrollieren. Für einzelne Felder Herkunft und Status festhalten. Einer fehlenden Freigabe über die Modellprüfung nachgehen.
 4. **Eine Hypothese prüfen.** Eine benannte Version „Ausgangslage“ sichern. Eine Variante „Mehr Auftauplätze“ anlegen. Unter „Simulation“ in „Mein Werk“ nur die Anzahl der Plätze ändern. Variante erneut öffnen und am betroffenen Los erklären, warum sich die Gutfläche ändert oder gleich bleibt.

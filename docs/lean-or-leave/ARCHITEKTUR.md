@@ -28,6 +28,12 @@ Der lokale Grundriss bleibt in IndexedDB pro Werk und Browser. Die Bildbreite in
 
 Die Stammdatenansicht prüft CSV oder das erste Blatt einer XLSX-Datei vor der Übernahme (2 MB, 500 Datenzeilen, 20 Spalten). Der Dokumentationsgrad zählt anwendbare Felder der Anlagen- und Materialtabellen mit Schätzung, Messung oder Bestätigung. Beispielwerte und offene Angaben zählen nicht dazu. Ein geänderter Wert verliert den zugehörigen Nachweis. Die [Modellprüfung](../../apps/web/src/app/lean-or-leave/site-builder/intake-summary.ts) weist auf Lücken bei Verknüpfungen, Arbeitsgängen, Routen und Schichtabdeckung hin. Ein hoher Prozentwert belegt keine Prognosegüte.
 
+### Interaktiver Besucherzugang
+
+Unter `/lean-or-leave/beispiel` erhält jeder Tab eine neue [Beispielkarte](../../apps/web/src/app/lean-or-leave/site-builder/campus.ts) samt Auftragsplan. Der Besucherzugang ignoriert Projektkennungen. Er liest weder Datenbankprojekte noch den Browserentwurf oder lokale Grundrisse. Änderungen gelten im Arbeitsspeicher bis zum Zurücksetzen oder Neuladen. Für eine Vorführung auf einem angemeldeten Gerät ein separates privates Browserfenster verwenden. Der Link beendet keine bestehende Anmeldung.
+
+Ein leerer Browser startet auch im privaten Builder mit der Vorlage. Gespeicherte Projekte und Entwürfe behalten ihre Daten. Das vorige Wochenmodell bleibt als „Werk 07 · Referenzwoche V4“ verfügbar.
+
 ### Lesbare Demo für Kollegen
 
 Die [Projektion](../../apps/web/src/app/lean-or-leave/site-builder/project-demo.ts) des gespeicherten Stands enthält ausschließlich drei Anzahlen und den Dokumentationsgrad. Optional kommen Bausteintypen auf einem groben 5-Prozent-Raster und gerundete Wochenergebnisse mit Standardlauf A hinzu. Ein eigener Endpunkt liefert diese Momentaufnahme ohne Anmeldung nur mit dem gültigen Link. Der zufällige Schlüssel steht im URL-Fragment und wird per POST übertragen. In der Datenbank bleibt sein Hash. Der nächste Link ersetzt die vorige Freigabe, ein Widerruf verhindert neue Abrufe. Screenshots und bereits geladene Daten lassen sich nicht zurückholen. Die Vorschau vor jeder Veröffentlichung prüfen.
@@ -35,6 +41,12 @@ Die [Projektion](../../apps/web/src/app/lean-or-leave/site-builder/project-demo.
 ### Produktfreigaben, Rezepte und Materialstamm
 
 Im Reiter **„Anlagen“** sind die Produktfreigaben je Anlage sichtbar. Für jeden freigegebenen Produktschritt gilt zunächst die Grundrezeptur des Schritts. Sie umfasst die Stückliste mit Material, Menge und Einheit sowie die Abfolge der Phasen mit ihrer Dauer. Ein eigenes Rezept gilt nur für die gewählte Kombination aus Anlage, Produkt und Schritt.
+
+Ein Rollenrezept mit `speedMPerMinute` berechnet die Phase „Produktion“ aus der ersten Meterposition der Stückliste geteilt durch das Bahntempo. Bei zwei gleich langen Filmrollen zählt die Bahnlänge einmal. Rüsten und Reinigen bleiben separat. Alte Rezepte ohne Tempo verwenden weiter ihre Phasenminuten.
+
+Für einen Materialplatz bezeichnet `materialId` das Standardmaterial. Die optionale Liste `materialIds` beginnt mit diesem Material und erlaubt mehrere Materialien bei gemeinsamer Kapazität. Ein Kanban-Platz bleibt auf ein Material beschränkt.
+
+Der Direktverkauf verlangt einen einzelnen Mischschritt, eine ausdrückliche Versandfläche (`shippingId`) und einen durchgängigen Harzfluss in kg vom Mischer über Abholplatz und Freezer zum Versand. Das Los beansprucht dieselben Misch-, Labor-, Lager- und Transportressourcen wie die interne Produktion. Der Versand reserviert Platz für das ganze Los. Erst nach Laborfreigabe und Ankunft der letzten Palette zählen die kg als übergeben und die Plätze werden wieder frei. Die Werkswoche plant beide Auftragsarten gemeinsam. Der Einzelbatch endet weiterhin am ersten Filmstart.
 
 Beim ersten Kopieren einer Mischrezeptur mit ausschließlich in kg angegebenen Mengen skaliert der Editor die Anteile proportional auf die Nutzmenge des Mischers. Aus 200 kg und 50 kg werden bei einer Nutzmenge von 500 kg beispielsweise 400 kg und 100 kg. Änderungen an Nutzmenge oder Grundrezeptur verändern die Kopie danach nicht mehr. Zurücksetzen stellt den Bezug zur aktuellen Grundrezeptur wieder her.
 

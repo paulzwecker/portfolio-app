@@ -1,7 +1,7 @@
 import { quality } from "./intake-provenance";
 import { isMachine, type Asset, type Site } from "./model";
 import { staffing } from "./staffing";
-import { weekRoutes } from "./week-routes";
+import { planningRoutes } from "./week-defaults";
 
 export type Finding = {
   label: string;
@@ -85,10 +85,14 @@ export function checkIntake(site: Site) {
   }
   for (const m of site.materials ?? [])
     if (!m.storage.trim()) issue(m.name, "Lagerbedingungen angeben.", 4);
-  const routes = weekRoutes(site);
+  const routes = planningRoutes(site);
   for (const message of routes.issues) issue("Fertigungsweg", message, 1);
   if (site.products.length && !routes.routes.length && !routes.issues.length)
-    issue("Fertigungsweg", "Kein durchgängiger Weg bis zum Slitter.", 1);
+    issue(
+      "Fertigungsweg",
+      "Kein durchgängiger Weg bis zum Slitter oder Versand.",
+      1,
+    );
   for (const shift of ["Früh", "Spät", "Nacht"] as const) {
     const s = staffing(machines, site.people, shift);
     if (s.filled < s.required)

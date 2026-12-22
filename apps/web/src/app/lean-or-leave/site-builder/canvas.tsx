@@ -13,6 +13,8 @@ import {
   ImagePlus,
   MapPinned,
   Warehouse,
+  Play,
+  ChevronDown,
   Ruler,
   Waypoints,
   Hand,
@@ -41,7 +43,8 @@ import {
 import { names, type Asset, type Site, type Point, type Kind } from "./model";
 
 type Props = {
-  planKey?: string;
+  onWeek?: () => void;
+  planKey?: string | null;
   site: Site;
   asset?: Asset;
   tool?: Kind;
@@ -106,6 +109,7 @@ export function Canvas({
   site,
   asset,
   focus,
+  onWeek,
   tool,
   onPick,
   onChange,
@@ -365,7 +369,7 @@ export function Canvas({
           }}
         />
       )}
-      {panel === "plan" && (
+      {planKey !== null && panel === "plan" && (
         <PlanPanel
           site={site}
           local={localPlan}
@@ -407,19 +411,21 @@ export function Canvas({
         >
           <Group size={17} />
         </button>
-        <button
-          className="sb-icon"
-          title="Lokaler Grundriss"
-          aria-label="Lokaler Grundriss"
-          aria-pressed={!!plan}
-          disabled={localPlan.loading}
-          onClick={() => {
-            resetTool();
-            setPanel("plan");
-          }}
-        >
-          <ImagePlus size={17} />
-        </button>
+        {planKey !== null && (
+          <button
+            className="sb-icon"
+            title="Lokaler Grundriss"
+            aria-label="Lokaler Grundriss"
+            aria-pressed={!!plan}
+            disabled={localPlan.loading}
+            onClick={() => {
+              resetTool();
+              setPanel("plan");
+            }}
+          >
+            <ImagePlus size={17} />
+          </button>
+        )}
         <button
           className="sb-icon"
           title="Karte verschieben"
@@ -637,7 +643,32 @@ export function Canvas({
             <MapPinned size={15} />
             Gesamtwerk
           </button>
-          {focusHall && (
+          {halls.length > 3 && (
+            <label className="sb-hall-picker">
+              <Warehouse size={15} /> Halle wählen <ChevronDown size={14} />
+              <select
+                aria-label="Halle einpassen"
+                value=""
+                onChange={(event) => {
+                  const hall = halls.find((h) => h.id === event.target.value);
+                  if (hall) {
+                    move(fit(hall, view));
+                    onPick();
+                  }
+                }}
+              >
+                <option value="" disabled>
+                  Halle wählen
+                </option>
+                {halls.map((h) => (
+                  <option value={h.id} key={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {focusHall && halls.length <= 3 && (
             <button
               onClick={() => {
                 move(fit(focusHall, view));
@@ -650,6 +681,20 @@ export function Canvas({
             </button>
           )}
         </div>
+        {onWeek &&
+          !asset &&
+          !tool &&
+          !measuring &&
+          !hand &&
+          tinyHalls.length > 0 &&
+          site.height * scale + 260 < view.height && (
+            <div className="sb-week-start">
+              <span>Wähle eine Halle oder starte die Simulation.</span>
+              <button type="button" onClick={onWeek}>
+                <Play size={15} /> Werkswoche starten
+              </button>
+            </div>
+          )}
         {(tool || measuring || ghost || hand) && (
           <div className="sb-guide" role="status">
             {ghost
