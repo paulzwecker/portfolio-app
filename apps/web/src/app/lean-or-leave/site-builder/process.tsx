@@ -51,6 +51,7 @@ import { StageRecipe, type OpenRecipe } from "./stage-recipe";
 import { qty } from "./packaging";
 import { recipeFor } from "./recipes";
 import { SampleFlow } from "./sample-flow";
+import { ProcessStudio, type WorkflowFocus } from "./process-studio";
 import { SupportEditor } from "./support-editor";
 import "./process.css";
 
@@ -637,6 +638,8 @@ function Routes({
 }
 
 type ProcessProps = {
+  study?: import("./project-model").Scenario;
+  workflow?: WorkflowFocus;
   onOpenRecipe: OpenRecipe;
   site: Site;
   onChange: (site: Site) => void;
@@ -653,19 +656,31 @@ type Action =
   | "Neuer Arbeitsgang";
 
 export function Process(props: ProcessProps) {
-  const [support, showSupport] = useState(false);
-  if (props.site.recipeVersion !== 6) return <MainProcesses {...props} />;
+  const [mode, setMode] = useState(props.workflow ? "blocks" : "main");
   return (
     <div className="sbu-shell">
       <nav className="sbu-tabs" aria-label="Prozessarten">
-        <button aria-pressed={!support} onClick={() => showSupport(false)}>
+        <button aria-pressed={mode === "main"} onClick={() => setMode("main")}>
           Hauptprozesse
         </button>
-        <button aria-pressed={support} onClick={() => showSupport(true)}>
-          Unterstützende Prozesse
+        <button
+          aria-pressed={mode === "blocks"}
+          onClick={() => setMode("blocks")}
+        >
+          Funktionsblöcke
         </button>
+        {props.site.recipeVersion === 6 && (
+          <button
+            aria-pressed={mode === "support"}
+            onClick={() => setMode("support")}
+          >
+            Unterstützende Prozesse
+          </button>
+        )}
       </nav>
-      {support ? (
+      {mode === "blocks" ? (
+        <ProcessStudio {...props} />
+      ) : mode === "support" && props.site.recipeVersion === 6 ? (
         <SupportEditor site={props.site} onChange={props.onChange} />
       ) : (
         <MainProcesses {...props} />

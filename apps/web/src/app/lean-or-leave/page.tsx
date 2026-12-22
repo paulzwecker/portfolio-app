@@ -38,7 +38,7 @@ export default function Entry() {
           </a>
           <a className="ll-visitor" href="/lean-or-leave/beispiel">
             <span>
-              Beispielwerk testen
+              Das Werk · Beispielwerk testen
               <small>Besucherzugang ohne Anmeldung</small>
             </span>
             <ArrowRight size={20} />

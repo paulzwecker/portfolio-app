@@ -2,6 +2,31 @@
 
 [Northstar](NORTHSTAR.md) · [Lieferfolge und Tests](ROADMAP.md) · [Beispielwerk](BEISPIELWERK.md)
 
+## Prozessmodelle in V7
+
+### Werkskarte und Funktionsblöcke
+
+Das Werksmodell enthält optional mehrere [Prozessmodelle](../../apps/web/src/app/lean-or-leave/site-builder/process-v7.ts) unter `workflows`. Ein [neues Modell](../../apps/web/src/app/lean-or-leave/site-builder/process-studio.tsx) startet leer, als Kopie oder aus einem freigegebenen internen Produktionsweg. Beim Erzeugen aus einem Weg übernimmt die [Vorlage](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) Phasen und Zeiten einmalig. Die Auswahl eines anderen Produkts im Versuch ändert die geprüften Bedingungen. Sie ersetzt keine kopierten Rezeptzeiten.
+
+Anlagen, Qualifikationen, Transportorte und Materialien beziehen sich über Kennungen auf das Werk. Zusätzliche Ressourcen wie ein Probendienst haben eigene Kapazitäten im Modell. Die Karte zeigt die verknüpften Bausteine eines Objekts. Der Editor kann die zugeordnete Anlage auf der Karte öffnen. Gruppen haben einen frei wählbaren Namen und optional eine übergeordnete Gruppe. Ein Wechsel der Gruppe ändert nur den Ausschnitt. Die Verbindungen zwischen den Bausteinen bleiben auch über Gruppengrenzen hinweg wirksam.
+
+### Ein Durchlauf im Detail
+
+Die [Modellprüfung](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-validation.ts) unterscheidet speicherbare Entwürfe von ausführbaren Abläufen. Die [Simulation](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) aktiviert jeden Baustein höchstens einmal. Sie protokolliert Bereitschaft, Wartegrund, Beginn, Zustände, Entscheidung und Ende.
+
+- **Ablauf.** Tätigkeiten, Transporte, Meldungen, Entscheidungen, Wartezeiten, Verzweigungen, Zusammenführungen und Ereignisse sind frei kombinierbar. Material-, Informations- und Steuerverbindungen legen Abhängigkeiten fest. Eine Entscheidung wählt nach Produkt, Wärmebedarf, Besetzung, Signal oder Prüfverdacht den Ja- oder Nein-Pfad. Eine Zusammenführung wartet auf alle aktiven Eingänge. Entfallene Pfade geben die Zusammenführung frei.
+- **Besetzung.** Je Lauf gilt ein Schichtprofil mit einer Obergrenze für gleichzeitig eingesetzte Personen. Die [Zuteilung](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-resources.ts) prüft Qualifikationen, freie Plätze, Gerät und Ladung gemeinsam. Bei einer Zeitmatrix gewinnt die schnellste derzeit mögliche Besetzung, bei Gleichstand die kleinere. Transporte reservieren den Zielplatz beim Start und geben den Quellplatz sofort frei. Die Ladung steht am Ziel erst nach Ankunft bereit.
+- **Zustände.** Eine Tätigkeit kann anstelle einer Zeitmatrix einen eigenen Automaten verwenden. Der erste Zustand ist der Einstieg. Ein Signal kann den Eintritt verzögern. Nach Ablauf seiner Zeit bestimmt eine optionale Bedingung den Folgezustand. Ein leeres Ziel beendet die Tätigkeit. Rücksprünge sind nur innerhalb des Automaten zulässig. Eine Laufgrenze stoppt Endlosschleifen. Während des Wartens innerhalb eines Zustands bleiben die Ressourcen gebunden. Ein separater Wartebaustein kann vor der Reservierung auf dasselbe Signal warten.
+- **Auswertung.** „Zeitbestimmend“ verfolgt vom Ende des Durchlaufs die zuletzt wirksamen Vorgänger und Freigaben zurück. Der [Vergleich](../../apps/web/src/app/lean-or-leave/site-builder/process-report.tsx) variiert die Obergrenze innerhalb derselben Schicht und prüft getrennt eine zusätzliche, überall qualifizierte Person. Eine Blockade bleibt als solche sichtbar. Die Dauer bis zum Stopp ist keine Durchlaufzeit einer fertigen Rolle.
+
+### Vom Einzelversuch zum Kalender
+
+Die Vorlagen verfolgen den Weg einer Masterrolle. Der [Wochenkalender](#werkswoche) führt weiterhin die qualifizierten Prepreg-Wege mit Mengenbilanz, Schichtwechseln und konkurrierenden Losen aus. Die Option `sampleStaff` reserviert dafür während der Probenentnahme qualifizierte Personen aus dem Produktionsteam. Beim Schichtwechsel übernimmt die nächste geeignete Besetzung die Restzeit. Erst danach starten Transport und Meldung. Die Option ist im [Basisfall V7](BEISPIELWERK.md#referenzwoche) aktiv. Ältere Studien ohne diese Option behalten ihre bisherige Berechnung.
+
+Die Engpassanalyse bietet einen [Zeitvergleich mit der Werkswoche](../../apps/web/src/app/lean-or-leave/site-builder/process-week.ts), wenn der Plan Aufträge auf dem zugehörigen Weg enthält. Zwei Läufe verwenden dieselbe Planung. Der zweite übernimmt auf diesem Weg geänderte feste Zeiten für Produktion, Rollentransport und Prüfabläufe. Bei unveränderter Zuordnung lässt sich auch die Dauer einer linearen Zustandsfolge übertragen. Bedingungen, Signale, Zeitmatrizen und geänderte Wege bleiben im Einzelversuch. Abweichende Auftragslängen können den Vergleich der Linienzeiten verhindern. Die Auswertung zeigt die übernommenen Änderungen und ihre Wirkung auf das ganze Werk. Der Wochenplan bleibt unverändert.
+
+Der [Kapazitätsbedarf im Folgejahr](BEISPIELWERK.md#kapazitätsbedarf-im-folgejahr) summiert je Anlage Rezept- und Wechselzeiten für einen eigenen Auftragsmix. Er ist unabhängig vom durchgängigen [Jahresvergleich](#planung-und-kennzahlen). Eine Überschreitung der verfügbaren Zeit zeigt, wo schon die geplanten Arbeiten zu viele Stunden erfordern. Unterhalb von 100 % können fehlende Personen, Material oder Freigaben weiterhin Aufträge verzögern.
+
 ## Modellstand V6
 
 Das [Upgrade](../../apps/web/src/app/lean-or-leave/site-builder/recipe-upgrade.ts) läuft beim Erzeugen der Besuchervorlage oder auf ausdrückliche Auswahl beim Anlegen einer Variante. Die Quelle bleibt unverändert. Ein erneuter Aufruf auf einem V6-Stand hat keine Wirkung. Ein älterer Stand bleibt beim Öffnen unverändert. Unbekannte Zuordnungen oder eigene Abweichungen werden nicht pauschal zusammengelegt. Die V5-Beschreibungen weiter unten gelten für Bestandswerke.
@@ -68,9 +93,9 @@ Die Stammdatenansicht prüft CSV oder das erste Blatt einer XLSX-Datei vor der �
 
 ### Interaktiver Besucherzugang
 
-Unter `/lean-or-leave/beispiel` erhält jeder Tab eine neue [Beispielkarte](../../apps/web/src/app/lean-or-leave/site-builder/campus.ts) samt Auftragsplan. Der Besucherzugang ignoriert Projektkennungen. Er liest weder Datenbankprojekte noch den Browserentwurf oder lokale Grundrisse. Änderungen gelten im Arbeitsspeicher bis zum Zurücksetzen oder Neuladen. Für eine Vorführung auf einem angemeldeten Gerät ein separates privates Browserfenster verwenden. Der Link beendet keine bestehende Anmeldung.
+Unter `/lean-or-leave/beispiel` erzeugt jeder Tab [Das Werk](../../apps/web/src/app/lean-or-leave/site-builder/werk-v7.ts) samt Beispielaufträgen aus der mitgelieferten Vorlage. `#prozesse` öffnet die Funktionsblöcke, `#basis` den Basisfall und `#campus` die bisherige Campus-Vorlage. Der Besucherzugang ignoriert Projektkennungen. Er liest weder Datenbankprojekte noch den Browserentwurf oder lokale Grundrisse. Änderungen gelten im Arbeitsspeicher bis zum Zurücksetzen oder Neuladen. Für eine Vorführung auf einem angemeldeten Gerät ein separates privates Browserfenster verwenden. Der Link beendet keine bestehende Anmeldung.
 
-Ein leerer Browser startet auch im privaten Builder mit der Vorlage. Gespeicherte Projekte und Entwürfe behalten ihre Daten. Das vorige Wochenmodell bleibt als „Werk 07 · Referenzwoche V4“ verfügbar.
+Gespeicherte Projekte und private Entwürfe behalten ihre Daten. Das vorige Wochenmodell bleibt als „Werk 07 · Referenzwoche V4“ verfügbar.
 
 ### Lesbare Demo für Kollegen
 
@@ -232,7 +257,7 @@ Ein einzelner Versuch zeigt den Einfluss einer geänderten Regel auf diesen Batc
 
 ## Zielbild für die nächsten Iterationen
 
-Die folgenden Abschnitte beschreiben das längerfristige Zielbild. Es umfasst frei kombinierbare Abläufe innerhalb einer Anlage, Fehlerverteilungen, durchgängige Bestandsführung und Monte-Carlo-Vergleiche. Der aktuelle Umfang steht unter [Werkswoche](#werkswoche) und [Einzelbatch](#ein-batch-vom-mischer-bis-zur-film-line).
+Die folgenden Abschnitte beschreiben das längerfristige Zielbild. Es umfasst frei kombinierbare Abläufe über mehrere Lose, Fehlerverteilungen, durchgängige Bestandsführung und Monte-Carlo-Vergleiche. Den aktuellen Umfang beschreiben [Prozessmodelle in V7](#prozessmodelle-in-v7), [Werkswoche](#werkswoche) und [Einzelbatch](#ein-batch-vom-mischer-bis-zur-film-line).
 
 ## Zwei Sichten und ein gemeinsamer Bezug
 

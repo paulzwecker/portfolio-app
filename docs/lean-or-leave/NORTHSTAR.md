@@ -2,7 +2,7 @@
 
 **Eine Produktionsplanerin kann ihr Werk selbst nachbauen und abschätzen, wie eine einzelne Prozessänderung die freigegebene Gutmenge pro Jahr beeinflusst.** Sie sieht, wie unsicher die Schätzung ist, welche Ressourcen die Änderung bindet und wo der nächste Engpass entsteht. Sie kann die Wirkung bis zur betroffenen Rolle, einer fehlenden Meldung und den zugrunde liegenden Annahmen verfolgen.
 
-[Roadmap und nächste Rückmeldung](ROADMAP.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architekturentwurf](ARCHITEKTUR.md)
+[Roadmap und nächste Rückmeldung](ROADMAP.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md)
 
 ## Wie wir den digitalen Zwilling aufbauen
 
@@ -12,10 +12,11 @@
 flowchart TD
     A["V4 · Beispielwerk"] --> B["V5 · Reale Werksstruktur"]
     B --> C["V6 · Ausführbares Produktionsmodell"]
-    C --> D["V7 · Kalibrierung mit historischen Daten"]
-    D --> E{"Ausreichende Übereinstimmung?"}
+    C --> D["V7 · Abläufe modellieren und gegenprüfen"]
+    D --> L["Mit Schichtprotokollen kalibrieren"]
+    L --> E{"Ausreichende Übereinstimmung?"}
     E -->|Nein| F["Abweichungen untersuchen"]
-    F --> C
+    F --> D
     E -->|Ja| G["V8 · Prozessverbesserungen untersuchen"]
     G --> H["V9 · Monte-Carlo-Simulation"]
     H --> I["V10 · Optimierung und Business Cases"]
@@ -25,6 +26,12 @@ flowchart TD
 ```
 
 **Was als Validierung zählt.** Vor der Kalibrierung vereinbaren wir mit Produktion und Planung, welche Abweichungen für Gutfläche, Termintreue, Wartezeiten und Bestände entscheidungsrelevant sind. Eine zweite, zurückgehaltene Periode dient der unabhängigen Prüfung. Stimmt die Gesamtmenge, während im Modell andere Lose warten, untersuchen wir die Ursache. Erst wenn die Gegenprobe trägt, vergleichen wir Maßnahmen. Nach der Umsetzung messen wir die tatsächliche Wirkung erneut.
+
+## Die Entscheidung für V7
+
+**Wann bringt eine zusätzliche Person eine Rolle früher zum Versand und wann steigt damit auch die Gutfläche der Woche?** Im [Beispielwerk](BEISPIELWERK.md#das-werk--v7) zeigt der Detailablauf, bei welcher Besetzung die Tapeline starten kann. In der separaten Referenzwoche beseitigen zwei Springer je Schicht die simulierte Wartezeit auf Personal. Die freigegebene Fläche bleibt gleich. Dieser Unterschied ist ein Anlass, die nächste Warteursache am Los zu prüfen.
+
+Die Werkskarte bleibt auf jeder Detailstufe der räumliche Bezug. Im Prozesseditor bündelt die Planerin Tätigkeiten frei, etwa zu „Harzherstellung › Vorbereitung › Temperieren“. Ein gemeinsamer Ablauf entscheidet nach Material, Produkt oder verfügbarer Besetzung über den nächsten Schritt. Eine zusätzliche Ebene soll den Ausschnitt verständlicher machen und das Rechenergebnis unverändert lassen.
 
 ## Von der Kundenzusage zum belastbaren Wochenplan
 
@@ -121,8 +128,9 @@ flowchart TD
 | Planung und Wiedergabe         | [Aufträge](../../apps/web/src/app/lean-or-leave/site-builder/week-planner.tsx) und [Werkskarte](../../apps/web/src/app/lean-or-leave/site-builder/week-map.tsx) zeigen Auftrag, Schicht und Belegung im selben Lauf.                 | Wartung, individuelle Pausen und die Tourenplanung bleiben offen.                                                                 |
 | Vergleich und Werksvalidierung | [Wochenendversuch](BEISPIELWERK.md#wochenendversuch) mit demselben Auftragsplan und verschiedenen Dienstzeiten.                                                                                                                      | Persönliche Abnahme, reale Vergleichswochen und Streuung der Ergebnisse stehen aus.                                               |
 | V6.1 bis V6.5                  | [Stufenrezepte, Wechselmatrix, fixierbare Woche, unterstützende Prozesse und 52-Wochen-Vergleich](ROADMAP.md#v61-bis-v65) mit synthetischen Eingangsdaten.                                                                           |
+| V7 · Prozess und Engpass       | [Ausführbare Funktionsblöcke und Zustandsautomaten](ARCHITEKTUR.md#prozessmodelle-in-v7) sowie [Referenzwoche und Folgejahresbedarf](BEISPIELWERK.md#referenzwoche).                                                                 | [Abgleich mit Schichtprotokollen](ROADMAP.md#abgleich-mit-schichtprotokollen) für mehrere Lose steht aus.                         |
 
-**Wie modular ist das Modell?** Karte, qualifizierte Lieferpaare, Materialstamm und Rezepte werden in beiden Simulationen wiederverwendet. Die Werkswoche setzt eine konkrete Prepreg-Folge mit zwei Filmen voraus. Ein frei zusammengesetztes Fließdiagramm ist damit noch kein ausführbares Maschinenmodell. Wir verfeinern zuerst den Prozess, dessen Annahmen die beobachtete Entscheidung am stärksten beeinflussen.
+**Wie modular ist das Modell?** Das Detailmodell führt frei verbundene Bausteine für einen Durchlauf aus. Der Wochenkalender koordiniert viele Lose entlang der Prepreg-Folge mit zwei Filmen und berücksichtigt auf Wunsch auch die Besetzung bei der Probenentnahme. Das Kapazitätsbudget für das Folgejahr prüft die gebuchten Anlagenstunden. Alle drei Auswertungen beantworten unterschiedliche Fragen. Eine verkürzte Tätigkeit im Einzelversuch begründet für sich allein keine höhere Jahresmenge.
 
 Das Prepreg-Werk ist das erste Beispiel. Kampagne, Sandbox und Challenge bleiben als Spiel nutzbar. Neue Anlagentypen folgen konkreten Anwendungsfällen. Die Anbindung von MES oder ERP, automatische Optimierung und ein laufend synchronisierter digitaler Zwilling sind spätere Entscheidungen. Bis zum fachlichen Abgleich sind Ergebnisse Modellversuche.
 

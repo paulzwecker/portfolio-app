@@ -54,6 +54,8 @@ import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { WeekDashboard } from "./week-dashboard";
+import type { WorkflowFocus } from "./process-studio";
+import { baselineV7Study } from "./baseline-v7";
 import { Process } from "./process";
 
 import { ProjectLibrary } from "./project-library";
@@ -196,13 +198,18 @@ function Editor({
   activate,
 }: EditorProps) {
   const [first] = useState(() => {
-    if (visitor) return { site: sample(), error: false };
+    if (visitor) {
+      if (window.location.hash === "#campus")
+        return { site: sample(), error: false };
+      const { site, plan, options } = baselineV7Study();
+      return { site, error: false, base: { plan, options } };
+    }
     return project ? { site: project.document.site, error: false } : initial();
   });
   // Pin demand before visitor edits. Removing a line must not silently erase orders.
   const [study, saveStudy] = useState<Scenario | undefined>(() =>
     visitor
-      ? {
+      ? ("base" in first && first.base) || {
           plan: weekPlan(planningRoutes(first.site).routes),
           options: standardWeek(),
         }
@@ -219,8 +226,18 @@ function Editor({
   const [single, onSingle] = useState(
     () => window.location.hash === "#simulation",
   );
+  const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
+    window.location.hash === "#prozesse" ? {} : undefined,
+  );
+  const [baseCase, studyBase] = useState(
+    () => window.location.hash === "#basis",
+  );
   const [tab, go] = useState(() =>
-    standalone || single || window.location.hash === "#werkwoche" ? 5 : 0,
+    standalone || single || window.location.hash === "#werkwoche" || baseCase
+      ? 5
+      : workflow
+        ? 1
+        : 0,
   );
   const [selected, select] = useState<string | undefined>(() =>
     !visitor && !sheet() && site.assets.some((a) => a.id === "M3")
@@ -229,7 +246,14 @@ function Editor({
   );
   useEffect(() => {
     function navigate() {
-      if (["#simulation", "#werkwoche"].includes(window.location.hash)) {
+      if (window.location.hash === "#prozesse") {
+        focusFlow({});
+        go(1);
+      }
+      if (
+        ["#simulation", "#werkwoche", "#basis"].includes(window.location.hash)
+      ) {
+        studyBase(window.location.hash === "#basis");
         onSingle(window.location.hash === "#simulation");
         go(5);
       }
@@ -275,7 +299,9 @@ function Editor({
     menu(false);
     arm(undefined);
     if (narrow()) toggle(false);
+    if (t === 5) studyBase(false);
     if (t === 1) {
+      focusFlow(undefined);
       jump(undefined);
       focusProduct(undefined);
     }
@@ -496,7 +522,7 @@ function Editor({
           </div>
           <div>
             <small>Lean or Leave</small>
-            <h1>Site Builder</h1>
+            <h1>{visitor ? site.name : "Site Builder"}</h1>
           </div>
         </div>
         <nav aria-label="Planungsbereiche">
@@ -579,7 +605,26 @@ function Editor({
       {visitor ? (
         <div className="sb-visitor">
           <strong>Besucherzugang</strong>
-          <span>Änderungen gelten nur in diesem Tab und bis zum Neuladen.</span>
+          <div className="v7-shortcuts">
+            <span>Nur im Tab · Beispieldaten</span>
+            <button
+              onClick={() => {
+                show(1);
+                focusFlow({});
+              }}
+            >
+              Funktionsblöcke öffnen
+            </button>
+            <button
+              onClick={() => {
+                show(5);
+                onSingle(false);
+                studyBase(true);
+              }}
+            >
+              Basisfall V7
+            </button>
+          </div>
           <button
             aria-label="Beispiel zurücksetzen"
             onClick={() =>
@@ -778,6 +823,10 @@ function Editor({
                 key={asset?.id ?? "site"}
               >
                 <Inspector
+                  onBlock={(modelId, blockId) => {
+                    show(1);
+                    focusFlow({ modelId, blockId });
+                  }}
                   asset={asset}
                   site={site}
                   onClose={() => pick()}
@@ -796,6 +845,9 @@ function Editor({
         )}
         {tab === 1 && (
           <Process
+            workflow={workflow}
+            study={study}
+            key={workflow ? "blocks" : "main"}
             site={site}
             onChange={edit}
             initialProduct={initialProduct}
@@ -828,6 +880,8 @@ function Editor({
         )}
         {tab === 5 && (
           <WeekDashboard
+            basis={baseCase}
+            openBasis={studyBase}
             study={study}
             visitor={visitor}
             onStudy={project || visitor ? saveStudy : undefined}
@@ -893,6 +947,12 @@ function Editor({
               Verschiebst du eine ausgewählte Halle, folgen vollständig
               eingeschlossene Anlagen. Prüfe am Abholplatz von M3, wie viele
               Stellplätze für ein Los mit 1.000 kg Harz benötigt werden.
+            </p>
+            <p>
+              <b>Funktionsblöcke</b> · Öffne die Gruppen bis zur einzelnen
+              Tätigkeit. Im Modell kannst du Übergänge bearbeiten, in der
+              Engpassanalyse die Besetzung ändern und vom Zeitverlauf zum
+              Baustein springen.
             </p>
             <p>
               <b>Prozesse</b> · Wähle einen Arbeitsgang und ordne

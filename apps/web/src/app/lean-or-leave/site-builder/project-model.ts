@@ -120,6 +120,7 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
   compare("Material", a.materials ?? [], b.materials ?? []);
   compare("Produkt", a.products, b.products);
   compare("Personal", a.people, b.people);
+  compare("Prozessmodell", a.workflows ?? [], b.workflows ?? []);
   if (!same(before.study, after.study))
     lines.push("Wochenplan oder Versuchsparameter geändert");
   return lines;

@@ -1,10 +1,33 @@
 # ROADMAP für Lean or Leave
 
-[Produktziel](NORTHSTAR.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
+[Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
+
+## V7 · Das Werk
+
+**22. Dezember 2026 · Lokaler Modellstand.** Die [Besuchervorlage](BEISPIELWERK.md#das-werk--v7) verbindet Werkskarte, Prozesseditor und zwei nachprüfbare Fragen. Wann hilft eine zusätzliche Person im Ablauf einer Rolle? Ändert sich bei denselben Aufträgen auch die Gutfläche der Woche?
+
+1. **Eine Rolle untersuchen.** Auf der Karte M2 wählen und einen verknüpften Baustein öffnen. Unter „Modelle“ eine Kopie anlegen. Den Ofenpfad und die Besetzung einzeln ändern. In der Engpassanalyse die Warteursache öffnen und zum Baustein zurückspringen. Eine reine Umgruppierung muss den Lauf unverändert lassen.
+2. **Die Werkswoche gegenprüfen.** Unter „Basisfall V7“ die Basis mit einem und zwei Springern vergleichen. Über „Woche erkunden“ die Wartezeit am Los prüfen. Wann verschwindet das Warten, obwohl die Gutfläche gleich bleibt?
+3. **Den Folgejahresbedarf prüfen.** Ein und dann zwei H2-Lose je Woche von M2 auf M1 verlagern. Den ersten rechnerisch ausreichenden Stand und die freie Kapazität der übrigen Anlagen prüfen. Die tatsächliche Einplanbarkeit bleibt offen.
+
+[Prozessläufe](../../apps/web/src/app/lean-or-leave/site-builder/process-v7.test.ts), [Proben im Schichtwechsel](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-week.test.ts) und [Basisfall](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7.test.ts) prüfen die Regeln mit Beispieldaten. Die fachliche Abnahme und der Vergleich mit Betriebsdaten stehen aus.
+
+### Abgleich mit Schichtprotokollen
+
+Als Nächstes einen freigegebenen, anonymisierten Auftrag bis zur letzten Rolle nachstellen. Identische Los- und Rollenkennungen über die Stationen hinweg erhalten. Die Protokolle bleiben außerhalb des Besucherbeispiels.
+
+| Prüfziel             | Benötigte Aufzeichnungen                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Engpass und Personal | Startbestand, Materialbereitstellung, Beginn und Ende je Tätigkeit, Schichtstärke, Qualifikation, tatsächliche Besetzung, Wechsel und Wartegrund.                |
+| Freigabeverzug       | Probenentnahme, Versand und Eingang von Probe und Meldung, Messbeginn, Befund, Sperre und Freigabe mit Zeitstempeln.                                             |
+| OTIF und OEE         | Zugesagte Menge, Toleranz und Termin, Übergabe oder Kundenankunft, geplante Betriebszeit, produktspezifisches Referenztempo, Stillstand, Gutmenge und Ausschuss. |
+| Kapazität            | Eigener Auftragsstand für das Folgejahr, freigegebene Alternativwege, Chargengrößen, Wechselreihenfolge und nutzbare Anlagenstunden nach Wartung.                |
+
+Vorab die Messpunkte und tolerierbaren Abweichungen vereinbaren. In einer ersten Woche die früheste unerklärte Abweichung suchen. Die angepassten Regeln anschließend an einer zurückgehaltenen Woche ohne Nachjustieren prüfen. Neben den Summen müssen die betroffenen Lose und Warteursachen stimmen.
 
 ## V6.1 bis V6.5
 
-**22. Dezember 2026 · Ziel der Testfahrt.** Lässt sich eine Änderung am Werk mit derselben Nachfrage vergleichen und bis zum betroffenen Los erklären? Die [Besuchervorlage](BEISPIELWERK.md) startet mit V6. Bestehende Werke bleiben im bisherigen Modell. Bei einer neuen Variante kann die Umstellung bewusst gewählt werden.
+**22. Dezember 2026 · Ziel der Testfahrt.** Lässt sich eine Änderung am Werk mit derselben Nachfrage vergleichen und bis zum betroffenen Los erklären? Der [Prepreg-Campus](BEISPIELWERK.md#prepreg-campus-07) verwendet V6. Bestehende Werke bleiben im bisherigen Modell. Bei einer neuen Variante kann die Umstellung bewusst gewählt werden.
 
 | Schritt                        | Was jetzt möglich ist                                                                                                                                  | Aufgabe zum Prüfen                                                                                                                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -14,9 +37,7 @@
 | V6.4 · Unterstützende Prozesse | Wareneingang, Ofen, Creelen, Bereitstellung und Nacharbeit                                                                                             | Einen Ofenplatz sperren oder den Umspulbedarf verändern. Wartezeit, Schichtbelegung und freien Personaleinsatz vergleichen.                                                            |
 | V6.5 · Wirkung                 | Durchgehender Ereigniskalender und [Szenarienvergleich](../../apps/web/src/app/lean-or-leave/site-builder/horizon.ts) über eine oder 52 Wochen         | Unter „Simulation → Woche & Jahr“ die Basis merken. Nur eine Einstellung ändern. Gutfläche, Direktverkauf, OTIF, Slitter-OEE und offene Lose gemeinsam lesen.                          |
 
-**Nächster Schritt · V7.** Einen anonymisierten Weg mit Zeitstempeln von der Anlieferung bis zur letzten Rollenfreigabe nachstellen. Startbestand, echte Prüfintervalle, Schichtbelegung, Reste, Anfahrverluste und Störungen erfassen. Abweichungen an einer zweiten Woche prüfen. Vorher sind die Ergebnisse Szenarien unter Annahmen.
-
-**Danach.** V8 vergleicht validierte Prozessalternativen samt Resteverwendung und Nacharbeit. V9 verwendet gepaarte Zufallsfolgen für Messzeiten, Fehler, Lieferverzüge und Unsicherheit. V10 schlägt aus dem langfristigen Auftragsbestand verfügbarkeits- und risikogerechte Wochenpläne vor und optimiert Längen und Füllmengen. Der Mensch gibt den Vorschlag frei. Die [Planungslogik im Northstar](NORTHSTAR.md#von-der-kundenzusage-zum-belastbaren-wochenplan) bleibt dafür maßgeblich.
+**Nach der Validierung von V7** vergleicht V8 Prozessalternativen samt Resteverwendung und Nacharbeit. V9 verwendet gepaarte Zufallsfolgen für Messzeiten, Fehler, Lieferverzüge und Unsicherheit. V10 schlägt aus dem langfristigen Auftragsbestand verfügbarkeits- und risikogerechte Wochenpläne vor und optimiert Längen und Füllmengen. Der Mensch gibt den Vorschlag frei. Die [Planungslogik im Northstar](NORTHSTAR.md#von-der-kundenzusage-zum-belastbaren-wochenplan) bleibt dafür maßgeblich.
 
 ## Frühere Schritte
 
@@ -24,7 +45,7 @@
 
 ## Interaktives Beispielwerk · 22. Dezember 2026
 
-[Prepreg-Campus 07](BEISPIELWERK.md) zeigt zehn Gebäude, elf Anlagen und 33 zugeordnete Materialplätze. Die Besucherversion startet ohne Anmeldung. [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/campus.test.ts) prüfen jeden internen Weg. Der [Wochenvergleich](../../apps/web/src/app/lean-or-leave/site-builder/campus-week.test.ts) trennt geschnittene und freigegebene Fläche sowie den Direktverkauf. Auf Desktop und Mobilgeräten bleiben Änderungen im Besuchertab und der private Entwurf unverändert.
+[Prepreg-Campus 07](BEISPIELWERK.md#prepreg-campus-07) zeigt zehn Gebäude, elf Anlagen und 33 zugeordnete Materialplätze. Die Besucherversion startet ohne Anmeldung. [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/campus.test.ts) prüfen jeden internen Weg. Der [Wochenvergleich](../../apps/web/src/app/lean-or-leave/site-builder/campus-week.test.ts) trennt geschnittene und freigegebene Fläche sowie den Direktverkauf. Auf Desktop und Mobilgeräten bleiben Änderungen im Besuchertab und der private Entwurf unverändert.
 
 Für die nächste Prüfung im Werk einen anonymisierten Auftrag vom Mischende bis zur Freigabe der letzten Rolle verfolgen. Zeitpunkte für Bereitstellung, Labor und Freigabe mit dem Modell vergleichen. Bei Abweichungen die erste unerklärte Wartezeit untersuchen.
 
@@ -140,6 +161,7 @@ Zunächst den größten Unterschied zwischen Modell und Werk an einem konkreten 
 | 21.12.2026, Vorschau 2 | [Editorabläufe](../../apps/web/e2e/site-builder-editors.spec.ts) und [Materialprüfungen](../../apps/web/src/app/lean-or-leave/site-builder/materials.test.ts) für die gemeinsame Werksdatei.                              | Gewünscht waren einfache Modelle vor dem Ausbau der Simulation. Persönliche Abnahme offen. Eigene Flüsse sind editierbar. Erste Ablaufregeln und Zeitverlauf ab Vorschau 3. Monte Carlo bleibt offen. |
 | 21.12.2026, Vorschau 3 | [Ende-zu-Ende-Tests](../../apps/web/e2e/site-builder-simulation.spec.ts) und [Verpackung](../../apps/web/src/app/lean-or-leave/site-builder/packaging.test.ts) für Zeitverlauf, Abholung und Labor.                       | Rezeptausgang als veränderbare Abfüllung hinzugefügt. Persönliche Abnahme der Übergaberegeln und Abgleich mit dem Werk offen.                                                                         |
 | 21.12.2026, V4         | [Werkswoche](#werkswoche-in-v4) mit vier Meilensteinen vom konkurrierenden Los bis zum Kalendervergleich.                                                                                                                 | Der gewünschte Umfang wurde von drei Harzlosen auf die Produktionswoche bis zu den Slit Tapes erweitert. Persönliche Abnahme und Kalibrierung stehen aus.                                             |
+| 22.12.2026, V7         | [Detailablauf und Zeitvergleich](BEISPIELWERK.md#eine-rolle-verfolgen) lokal gerechnet. 38 Tests für Ablauf, Editoraufteilung, Schichtteam und Basisfall bestanden.                                                       | Die Versuchswoche reagiert auf feste Zeiten des ausgewählten Wegs. Schichtprotokolle und fachliche Abnahme fehlen.                                                                                    |
 
 **Integration von V4** · [PR #172](https://github.com/paulzwecker/portfolio-app/pull/172) enthält die Editorgrundlagen. [PR #173](https://github.com/paulzwecker/portfolio-app/pull/173) verbindet Einzelbatch und Werkswoche. Die 170 lokalen Tests für Builder, Spiel und Zugriff prüfen unter anderem das sofortige Freiwerden eines Auftauplatzes, den Materialverbrauch am Wochenendstopp und die [Herkunft der Gutrollen](../../apps/web/src/app/lean-or-leave/site-builder/week-engine.test.ts). Die [Browsertests](../../apps/web/e2e/site-builder-week.spec.ts) prüfen Szenarien, Navigation und das Wiederöffnen einer Studie. Die [Ergebnisse der Beispielwoche](BEISPIELWERK.md#wochenendversuch) erklären die zusätzliche Gutmenge mit zwei Losen. Als Nächstes den Ablauf dieser Lose mit den realen Freigaberegeln vergleichen.
 

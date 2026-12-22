@@ -26,14 +26,14 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   function toggle(
     label: string,
-    key: "production24" | "lab24" | "logistics24" | "bypass",
+    key: "production24" | "lab24" | "logistics24" | "bypass" | "sampleStaff",
   ) {
     return (
       <label className="wsetting-toggle">
         {label}
         <input
           type="checkbox"
-          checked={o[key]}
+          checked={!!o[key]}
           onChange={(e) => set({ [key]: e.target.checked })}
         />
       </label>
@@ -185,6 +185,12 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
       <Group label="Labor und Personal" icon={FlaskConical}>
+        {toggle("Proben mit Schichtteam besetzen", "sampleStaff")}
+        <p>
+          Die Entnahme reserviert qualifizierte Kräfte. Steht die Linie
+          gleichzeitig zum Wechsel an, hat die Probe Vorrang. Die Probe darf an
+          der Schichtgrenze übergeben werden.
+        </p>
         <Field
           label="Prüfplätze je Labor"
           integer

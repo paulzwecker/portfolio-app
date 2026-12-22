@@ -5,7 +5,7 @@ test("support processes inherit material data and change rework demand in the li
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-or-leave/beispiel#campus");
   await button("Prozesse").click();
   await button("Unterstützende Prozesse").click();
   const panel = page.getByRole("region", { name: "Unterstützende Prozesse" });

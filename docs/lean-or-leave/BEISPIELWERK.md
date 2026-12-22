@@ -1,10 +1,53 @@
-# Prepreg-Campus 07 und die Referenzwoche von Werk 07
+# Das Werk und die früheren Beispielwerke
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
 
+## Das Werk · V7
+
+Für den Besucherzugang unter `/lean-or-leave/beispiel` ist [Das Werk](../../apps/web/src/app/lean-or-leave/site-builder/werk-v7.ts) vorgesehen. Jeder Tab beginnt mit denselben Beispieldaten. Neuladen oder „Zurücksetzen“ verwirft die Änderungen. Die Links enthalten weder einen privaten Projektstand noch die Versuche im Tab.
+
+Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepreg-campus-07). Für H1-A Carbon dürfen nur M1 und M2 die beiden Filmseiten beliefern. Damit bleiben 70 interne Wege. Eine weitere Person ist für M1 qualifiziert. In der Basis kommen keine zusätzlichen Umspulaufträge aus dem Bestand hinzu.
+
+### Produkt und Besetzung wechseln
+
+Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.
+
+### Eine Rolle verfolgen
+
+Unter „Funktionsblöcke öffnen“ (`#prozesse`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon und das Qualifikationsprofil der Frühschicht beibehalten.
+
+1. **Ofen prüfen.** Unter „Gesamtwerk › Harzherstellung › Vorbereitung › Temperieren“ die Entscheidung öffnen. In der „Engpassanalyse“ zwischen „Ofen nötig“ und „Bereits temperiert“ wechseln. Bei maximal vier Personen sinkt die Laufzeit im Beispiel von 49 h 25 min auf 41 h 05 min. Unter „Lauf“ den gewählten Weg prüfen.
+2. **Personal prüfen.** Auf „Nach Material“ zurückstellen. Bei zwei Personen bleibt die Tapeline stehen, weil drei benötigt werden. Mit drei Personen endet der Lauf nach 50 h 18 min, mit vier nach 49 h 25 min. Die Grenze gilt für gleichzeitig eingesetzte Personen. Dieses Einzelmodell behält dasselbe Qualifikationsprofil über den gesamten Lauf.
+3. **Freigabe prüfen.** „Verdacht“ wählen und die Entscheidung nach dem Schneiden öffnen. Die Rolle endet gesperrt. Ein kürzerer Lauf bis zur Sperre ist kein zusätzlicher Versand.
+4. **Eine Dauer in der Woche prüfen.** „Unauffällig“ wählen und eine Modellkopie anlegen. Unter „Harz herstellen“ den Zustand „Produktion“ von 430 auf 490 Minuten verlängern. Dieser Schritt dauert damit insgesamt 565 statt 505 Minuten. Zwei Aufträge nutzen den betroffenen Weg. In der Engpassanalyse sinkt die Zahl der pünktlichen Aufträge im gesamten Werk von 21 auf 19 und die Gutfläche von 64.000 auf 63.000 m². Der [Wochenvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt nur ausgewählte Zeitänderungen.
+
+### Referenzwoche
+
+„Basisfall V7“ (`#basis`) rechnet mit einem [synthetischen Auftragsprogramm](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7.ts). „Woche erkunden“ öffnet eine Versuchskopie zur Losverfolgung. Der Lauf beginnt Montag um 06 Uhr ohne laufende Lose. Die 25 Aufträge umfassen 32 volle Chargen, mit bis zu vier Losen als Kampagnenziel. Sie sind 96 Stunden nach Produktionsfreigabe fällig, spätestens am folgenden Montag um 06 Uhr. Zwei Fahrzeuge und ein Laborplatz stehen bereit. Die Probenentnahme bindet qualifiziertes Schichtpersonal.
+
+| Versuch bei gleichem Bedarf | Aufträge im Ziel | Freigegebene Slit Tapes | Warten auf Personal |
+| --------------------------- | ---------------: | ----------------------: | ------------------: |
+| Basis                       |        21 von 25 |               64.000 m² |             165 min |
+| Ein Springer je Schicht     |        21 von 25 |               64.000 m² |             165 min |
+| Zwei Springer je Schicht    |        21 von 25 |               64.000 m² |               0 min |
+| Ein Fahrzeug                |        18 von 25 |               60.000 m² |             145 min |
+| Alle Dienste 24/7           |        24 von 25 |               72.000 m² |             165 min |
+
+**OTIF im Werk** ergibt in der Basis 84 %. Alle Lose eines Auftrags müssen rechtzeitig freigegeben sein, bei Direktverkauf an den Versand übergeben. Die Gesamtmenge muss innerhalb von ±10 % liegen. Die Ankunft beim Kunden bleibt offen. Wartezeiten zählen je Tätigkeit, auch wenn sie sich überschneiden. Zwei Springer verkürzen das Warten hier ohne zusätzliche Gutfläche.
+
+**OEE-Schätzung** je Linie ergibt sich aus der freigegebenen Bahnlänge je Produkt geteilt durch dessen Rezepttempo. Die Summe dieser Idealzeiten wird durch 8.640 geplante Minuten geteilt. Auf F2 zählen beide Filmseiten mit zusammen 68.000 m und 3.727,3 Idealminuten (43,1 %). Auf T2 zählen 34.000 m einmal je Masterrolle mit 3.277,3 Idealminuten (37,9 %). Die Freigabe dient als Näherung für Qualität. Bei 24/7 steigt der Nenner auf 10.080 Minuten.
+
+### Kapazitätsbedarf im Folgejahr
+
+Der Plan wiederholt den Basisbedarf 52-mal. Jede Woche kommen auf M2 sechs Lose H2-A Carbon und ein Los H3-A Carbon hinzu. Je Harz zusammengefasst ergeben vier H1-, zehn H2- und sechs H3-Chargen pro Woche jährlich 531.440 Rezeptminuten. Die gerichteten Wechsel einschließlich der Wochenübergänge kosten weitere 24.335 Minuten. Bei 52 × 168 Stunden verfügbarer Zeit braucht M2 **106,0 %** der Kapazität. Es fehlen 526,9 Stunden. M2 hat den höchsten Bedarf relativ zur verfügbaren Zeit.
+
+Ein H2-Los pro Woche auf M1 zu verlagern senkt M2 auf 100,9 %, zwei auf 95,8 %. Die Folgestufen behalten denselben Bedarf. Diese Rechnung prüft die Stunden der Hauptanlagen ohne Warteschlangen, Personal und Störungen. Die Versuche zur Referenzwoche ändern diesen Plan nicht. Der durchgängige [Jahresversuch](#jahresversuch) nutzt einen eigenen Auftragsbestand und Ereigniskalender.
+
+Die [Rechenproben](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7.test.ts) prüfen diese Modellannahmen. Für betriebliche Aussagen fehlt der [Abgleich mit Schichtprotokollen](ROADMAP.md#abgleich-mit-schichtprotokollen).
+
 ## Prepreg-Campus 07
 
-[Beispielwerk testen](https://portfolio-research-omega.vercel.app/lean-or-leave/beispiel) öffnet direkt die Karte. „Halle wählen“ vergrößert ein Gebäude. Unter „Simulation“ stehen 15 Aufträge mit 32 Chargen bereit. Besucher können alles im Tab ausprobieren. Beim Neuladen oder Zurücksetzen beginnt die Woche wieder mit den ursprünglichen Annahmen.
+Die bisherige Vorlage lässt sich unter `/lean-or-leave/beispiel#campus` oder als „Prepreg-Campus · Beispielwoche“ im privaten Builder öffnen. Die folgenden Versuche verwenden deren 15 Aufträge mit 32 Chargen.
 
 Das Gelände misst 800 × 500 m. In den fünf Produktionshallen stehen M3, M1 und M2, Linie 1, Linie 2 und die Umspuler U1 und U2. Dazu kommen zwei Trockenlager, ein Freezer mit Auftaufläche, der Versand und ein Labor. Jede der elf Anlagen hat eine Bereitstellfläche, einen Abholplatz und einen Kanban-Platz.
 

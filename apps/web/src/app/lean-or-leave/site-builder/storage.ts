@@ -1,3 +1,4 @@
+import { isProcessGraph } from "./process-v7";
 import { validSupport } from "./support";
 import { validProvenance } from "./intake-provenance";
 import { validFlow } from "./flows";
@@ -219,6 +220,22 @@ function validate(site: Site) {
       "Anlagenrezept",
     );
   check(validMaterials(site), "Materialstamm");
+  check(
+    site.weekProfile === undefined || site.weekProfile === "v7",
+    "Wochenprofil",
+  );
+  if (site.workflows !== undefined) {
+    check(
+      Array.isArray(site.workflows) && site.workflows.length <= 64,
+      "Prozessmodelle",
+    );
+    for (const entry of index(site.workflows, "Prozessmodelle").values())
+      check(
+        (entry.routeId === undefined || label(entry.routeId)) &&
+          isProcessGraph(entry.graph),
+        "Funktionsblöcke",
+      );
+  }
   check(
     site.assets.every((a) => validProvenance(a.provenance, "asset")) &&
       (site.materials ?? []).every((m) =>

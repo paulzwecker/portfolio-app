@@ -153,14 +153,15 @@ export function validOptions(o: unknown): o is WeekOptions {
     shape(
       o,
       [...flags, ...capacity, ...times, "crewBonus", "packaging", "width"],
-      [...storage, "fasterAsset"],
+      [...storage, "fasterAsset", "sampleStaff"],
     ) &&
-    (!Object.hasOwn(o, "fasterAsset") || typeof o.fasterAsset === "string") &&
+    (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
+    (o.sampleStaff === undefined || typeof o.sampleStaff === "boolean") &&
     flags.every((key) => typeof o[key] === "boolean") &&
     capacity.every((key) => integer(o[key], 1, 200)) &&
     times.every((key) => integer(o[key], 0, 1_000_000)) &&
     storage.every(
-      (key) => !Object.hasOwn(o, key) || integer(o[key], 1, 1_000_000),
+      (key) => o[key] === undefined || integer(o[key], 1, 1_000_000),
     ) &&
     integer(o.crewBonus, 0, 30) &&
     o.width === 1 &&

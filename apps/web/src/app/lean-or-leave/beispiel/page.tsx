@@ -4,8 +4,8 @@ import { Builder } from "../site-builder/builder";
 export const metadata = {
   ...linkPreview(
     "lean-or-leave",
-    "Beispielwerk · Lean or Leave",
-    "Erkunde zehn Hallen, ändere die Produktionsplanung und simuliere eine Woche im Prepreg-Werk. Ohne Anmeldung.",
+    "Das Werk · Lean or Leave",
+    "Erkunde Das Werk, verfolge eine Charge und prüfe Engpässe im Beispielbetrieb. Ohne Anmeldung.",
     "/lean-or-leave/beispiel",
   ),
   robots: { index: false, follow: false },
