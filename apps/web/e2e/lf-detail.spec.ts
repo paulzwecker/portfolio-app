@@ -59,8 +59,8 @@ function played(clip: Locator, first: number, last: number) {
   );
 }
 
-// The decoded image must remain on screen after the motion ends. A heading
-// alone can change halfway through a shot, while the car is still moving.
+// The film must hold the exact cue underneath the still. A heading alone
+// can change halfway through a shot, while the car is still moving.
 async function parked(
   page: Page,
   frame: number,
@@ -87,6 +87,27 @@ async function parked(
     "opacity",
     surface === "photo" ? "0" : "1",
   );
+}
+
+async function sharpStill(page: Page) {
+  const layer = page.locator('article[data-current="true"] [data-still]');
+  await expect(layer).toHaveCSS("opacity", "1");
+  const stacking = (element: Locator) =>
+    element.evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await stacking(layer)).toBeGreaterThan(
+    await stacking(tour(page).locator("..")),
+  );
+  const photo = layer.locator("img");
+  await expect(photo).toBeInViewport();
+  expect(
+    await photo.evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThanOrEqual(2560);
+  // The crop must not shift as the film gives way to the photo.
+  const box = (await photo.boundingBox())!;
+  const film = (await tour(page).boundingBox())!;
+  for (const key of ["x", "y", "width", "height"] as const) {
+    expect(box[key]).toBeCloseTo(film[key], 0);
+  }
 }
 
 async function gesture(page: Page, mobile: boolean, direction: 1 | -1) {
@@ -215,6 +236,7 @@ test("one wheel notch or swipe plays a full shot, holds the frame and exits into
   const clip = tour(page);
   await expect(clip).toHaveAttribute("src", expected.movie);
   await parked(page, cue.hero);
+  await sharpStill(page);
   await checkFormat(clip, expected);
 
   const stops = [
@@ -225,9 +247,13 @@ test("one wheel notch or swipe plays a full shot, holds the frame and exits into
     [cue.exit, "Ihr Weg zu LF Detail."],
   ] as const;
   let previous = cue.hero;
-  for (const [frame, name] of stops) {
+  for (const [index, [frame, name]] of stops.entries()) {
+    const departing = page.locator("article img").nth(index).locator("..");
     await gesture(page, isMobile, 1);
+    await expect(page.locator("article [data-still]")).toHaveCount(0);
+    await expect(departing).toHaveCSS("opacity", "0");
     await parked(page, frame);
+    if (frame !== cue.exit) await sharpStill(page);
     await expect(page.getByRole("heading", { name })).toBeInViewport();
     expect(await played(clip, previous, frame), name).toBe(true);
     previous = frame;
@@ -236,6 +262,64 @@ test("one wheel notch or swipe plays a full shot, holds the frame and exits into
   expect([...requests]).toEqual([expected.movie]);
   await page.keyboard.press("End");
   await expect(page.getByRole("link", { name: "Alle Apps" })).toBeInViewport();
+});
+
+test("a missing still leaves the paused film visible and the next stop sharp", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/politur.*.webp*", (route) => route.abort());
+  await page.goto("/lf-detail#lackpolitur");
+  await parked(page, cue.polish);
+  const photo = page.locator('article[data-current="true"] img');
+  await expect(photo).toHaveJSProperty("complete", true);
+  await expect(photo).toHaveJSProperty("naturalWidth", 0);
+  await expect(photo.locator("..")).toHaveCSS("opacity", "0");
+  await gesture(page, isMobile, 1);
+  await parked(page, cue.ceramic);
+  await sharpStill(page);
+});
+
+test("a late engine photo cannot cover the moving shot to the cabin", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/motor.*.webp*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const engine = page.locator('article img[src*="motor."]');
+  try {
+    await page.goto("/lf-detail#trockeneis", { waitUntil: "domcontentloaded" });
+    await parked(page, cue.engine);
+    await expect(engine).toHaveJSProperty("complete", false);
+    await expect(engine.locator("..")).toHaveCSS("opacity", "0");
+    await gesture(page, isMobile, 1);
+  } finally {
+    release();
+  }
+  await engine.evaluate((img: HTMLImageElement) => img.decode());
+  await expect
+    .poll(() =>
+      tour(page).evaluate((v: HTMLVideoElement) =>
+        v.paused ? 0 : v.currentTime,
+      ),
+    )
+    .toBeGreaterThan((cue.engine + 8) / fps);
+  expect(await page.locator("article [data-still]").count()).toBe(0);
+  expect(
+    await engine.evaluate(
+      (img) => getComputedStyle(img.parentElement!).opacity,
+    ),
+  ).toBe("0");
+  await parked(page, cue.cabin);
+  await sharpStill(page);
 });
 
 test("wheel momentum is consumed by one transition without a photo flash", async ({
@@ -322,7 +406,7 @@ for (const clip of [
   });
 }
 
-test("a fresh visit plays the arrival and holds the last decoded frame", async ({
+test("a fresh visit plays the arrival and holds the sharp hero image", async ({
   page,
   isMobile,
 }) => {
@@ -330,6 +414,7 @@ test("a fresh visit plays the arrival and holds the last decoded frame", async (
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail");
   await parked(page, cue.hero);
+  await sharpStill(page);
   const arrival = await tour(page).evaluate((v: HTMLVideoElement) => [
     v.played.start(0),
     v.played.end(0),
@@ -407,10 +492,13 @@ test("a direct link skips the arrival and one reverse gesture closes the door", 
   await expect(clip).not.toHaveAttribute("data-play-started");
   const reverse = page.locator('div[aria-hidden="true"] > span > video');
   await expect(reverse).not.toHaveAttribute("src");
+  await sharpStill(page);
   expect([...requests]).toEqual([expected.movie]);
   await gesture(page, isMobile, -1);
   await expect(reverse).toHaveAttribute("src", expected.reverseMovie);
+  await expect(page.locator("article [data-still]")).toHaveCount(0);
   await parked(page, cue.engine);
+  await sharpStill(page);
   expect([...requests]).toEqual([expected.movie, expected.reverseMovie]);
   await checkFormat(reverse, expected);
   expect(
@@ -578,6 +666,27 @@ for (const [visit, from, to] of [
     ).toBe(true);
   });
 }
+
+test("a late film restores a missing cockpit photo without starting playback", async ({
+  page,
+  isMobile,
+}) => {
+  const { movie } = isMobile ? mobile : desktop;
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/interieur.*.webp*", (route) => route.abort());
+  await page.route("**" + movie, async (route) => {
+    try {
+      await page.locator("[data-enhanced]:not([data-film])").waitFor();
+    } finally {
+      await route.continue();
+    }
+  });
+  await page.goto("/lf-detail#innenraum", { waitUntil: "domcontentloaded" });
+  await parked(page, cue.cabin);
+  const photo = page.locator('article[data-current="true"] img');
+  await expect(photo).toHaveJSProperty("naturalWidth", 0);
+  await expect(photo.locator("..")).toHaveCSS("opacity", "0");
+});
 
 test("blocked autoplay leaves the hero visible and scrolling available", async ({
   page,
