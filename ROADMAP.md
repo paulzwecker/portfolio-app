@@ -16,7 +16,7 @@
 
 **LF Detail** · [V15](docs/architecture/personal-universe.md#web-routing) integriert den V14-Film mit 365 Bildern und fünf passenden Standbildern. Die Vorwärtsfahrt lädt 7,26 MB in Full HD oder 3,16 MB in der mobilen Ansicht. Die Rückfahrt wird erst bei Bedarf geladen. Vorwärts- und Rückwärtsfilm wurden gegen die Einzelbilder des Masters geprüft. Als Nächstes den Wechsel zwischen Cockpit und Motorraum auf einem echten Smartphone abnehmen. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen.
 
-**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). In der ersten Vorschau prüfen wir Werkskarte, produktabhängige Lieferungen und die Besetzung der Frühschicht.
+**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). V5 verbindet die Werksaufnahme mit privaten Projektständen. Als Nächstes eine Variante getrennt vom Ausgangsstand prüfen und die Demo aus Sicht eines Kollegen abnehmen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

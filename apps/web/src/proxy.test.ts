@@ -90,6 +90,7 @@ describe("deployment access boundary", () => {
       for (const path of [
         "/",
         "/lean-or-leave",
+        "/lean-or-leave/demo",
         "/stud-finder",
         "/lf-detail",
         "/lf-detail/911-v14.mp4",
@@ -115,6 +116,10 @@ describe("deployment access boundary", () => {
     "/?portfolio=id",
     "/plants",
     "/api/plants/analyze",
+    "/api/lean-or-leave/demo",
+    "/api/lean-or-leave/projects",
+    "/lean-or-leave/site-builder",
+    "/lean-or-leave/demo/private",
     "/research",
     "/stud-finder/feature",
     "/stud-finder/unknown",
@@ -197,6 +202,17 @@ describe("deployment access boundary", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("only exempts the exact public demo POST", async () => {
+    const post = async (path: string) =>
+      proxy(
+        new NextRequest(origin + "/api/lean-or-leave/" + path, {
+          method: "POST",
+        }),
+      );
+    expect((await post("demo")).headers.get("x-middleware-next")).toBe("1");
+    for (const path of ["demo/extra", "projects", "projects/123/share"])
+      expect((await post(path)).status).toBe(401);
+  });
   it("keeps plant photos behind the gate and opens the authenticated calendar", async () => {
     const access = await proxy(
       new NextRequest(origin + "/plants", { headers: { authorization } }),

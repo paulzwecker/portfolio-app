@@ -26575,6 +26575,548 @@
         "title": "KPIObservationItem",
         "type": "object"
       },
+      "LeanAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "multipleOf": 5.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "mixer",
+              "film",
+              "tape",
+              "slitter",
+              "rewinder",
+              "hall",
+              "wall",
+              "road",
+              "freezer",
+              "cold",
+              "rack",
+              "buffer",
+              "lab",
+              "inbound",
+              "outbound",
+              "kanban",
+              "room"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "width": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "multipleOf": 5.0,
+            "title": "Width",
+            "type": "integer"
+          },
+          "x": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "multipleOf": 5.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "multipleOf": 5.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "LeanAsset",
+        "type": "object"
+      },
+      "LeanCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/LeanDocument"
+          },
+          "kind": {
+            "enum": [
+              "work",
+              "draft",
+              "variant"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "name",
+          "document",
+          "kind"
+        ],
+        "title": "LeanCreate",
+        "type": "object"
+      },
+      "LeanDemo": {
+        "additionalProperties": false,
+        "description": "No identifiers, labels, raw coordinates, inputs, recipes or free text.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/LeanAsset"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "baseline_area": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Area"
+          },
+          "baseline_on_time": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline On Time"
+          },
+          "completed": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed"
+          },
+          "lots": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lots"
+          },
+          "materials": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Materials",
+            "type": "integer"
+          },
+          "on_time": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Time"
+          },
+          "orders": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders"
+          },
+          "people": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "People",
+            "type": "integer"
+          },
+          "products": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Products",
+            "type": "integer"
+          },
+          "quality": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Quality",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assets",
+          "people",
+          "products",
+          "materials",
+          "quality"
+        ],
+        "title": "LeanDemo",
+        "type": "object"
+      },
+      "LeanDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "additionalProperties": true,
+            "title": "Site",
+            "type": "object"
+          },
+          "study": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeanStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "site"
+        ],
+        "title": "LeanDocument",
+        "type": "object"
+      },
+      "LeanProject": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/LeanDocument"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "work",
+              "draft",
+              "variant"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "work_id": {
+            "format": "uuid",
+            "title": "Work Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_id",
+          "parent_id",
+          "kind",
+          "name",
+          "revision",
+          "updated_at",
+          "shared",
+          "document"
+        ],
+        "title": "LeanProject",
+        "type": "object"
+      },
+      "LeanPublish": {
+        "additionalProperties": false,
+        "properties": {
+          "demo": {
+            "$ref": "#/components/schemas/LeanDemo"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "demo"
+        ],
+        "title": "LeanPublish",
+        "type": "object"
+      },
+      "LeanSave": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/LeanDocument"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "name",
+          "document"
+        ],
+        "title": "LeanSave",
+        "type": "object"
+      },
+      "LeanStudy": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "plan": {
+            "additionalProperties": true,
+            "title": "Plan",
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan",
+          "options"
+        ],
+        "title": "LeanStudy",
+        "type": "object"
+      },
+      "LeanSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "work",
+              "draft",
+              "variant"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "work_id": {
+            "format": "uuid",
+            "title": "Work Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_id",
+          "parent_id",
+          "kind",
+          "name",
+          "revision",
+          "updated_at",
+          "shared"
+        ],
+        "title": "LeanSummary",
+        "type": "object"
+      },
+      "LeanToken": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "LeanToken",
+        "type": "object"
+      },
+      "LeanVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Label",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "label",
+          "created_at"
+        ],
+        "title": "LeanVersion",
+        "type": "object"
+      },
       "LedgerAcceptCreate": {
         "additionalProperties": false,
         "properties": {
@@ -60362,6 +60904,391 @@
         "summary": "Post Investment Thesis Revision",
         "tags": [
           "Portfolio research"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/demo": {
+      "post": {
+        "operationId": "read_lean_demo_v1_lean_or_leave_demo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeanToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanDemo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Lean Demo",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/projects": {
+      "get": {
+        "operationId": "list_lean_projects_v1_lean_or_leave_projects_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeanSummary"
+                  },
+                  "title": "Response List Lean Projects V1 Lean Or Leave Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Lean Projects",
+        "tags": [
+          "Lean or Leave"
+        ]
+      },
+      "post": {
+        "operationId": "create_lean_project_v1_lean_or_leave_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeanCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Lean Project",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/projects/{project_id}": {
+      "get": {
+        "operationId": "read_lean_project_v1_lean_or_leave_projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Lean Project",
+        "tags": [
+          "Lean or Leave"
+        ]
+      },
+      "put": {
+        "operationId": "save_lean_project_v1_lean_or_leave_projects__project_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeanSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Lean Project",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/projects/{project_id}/share": {
+      "delete": {
+        "operationId": "revoke_lean_demo_v1_lean_or_leave_projects__project_id__share_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Lean Demo",
+        "tags": [
+          "Lean or Leave"
+        ]
+      },
+      "post": {
+        "operationId": "publish_lean_demo_v1_lean_or_leave_projects__project_id__share_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeanPublish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Lean Demo",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/projects/{project_id}/versions": {
+      "get": {
+        "operationId": "list_lean_versions_v1_lean_or_leave_projects__project_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeanVersion"
+                  },
+                  "title": "Response List Lean Versions V1 Lean Or Leave Projects  Project Id  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Lean Versions",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/projects/{project_id}/versions/{revision}": {
+      "get": {
+        "operationId": "read_lean_version_v1_lean_or_leave_projects__project_id__versions__revision__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeanProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Lean Version",
+        "tags": [
+          "Lean or Leave"
         ]
       }
     },

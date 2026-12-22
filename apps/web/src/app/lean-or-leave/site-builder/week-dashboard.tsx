@@ -33,7 +33,15 @@ import type {
 } from "./week-model";
 import "./week-dashboard.css";
 
+import {
+  compatible,
+  type Scenario,
+  type ProjectDocument,
+} from "./project-model";
 type Props = {
+  study?: Scenario;
+  onStudy?: (study?: Scenario) => void;
+  onCopy: (doc: ProjectDocument) => void;
   site: Site;
   onProcess: (productId?: string) => void;
   onLocate: (id: string) => void;
@@ -75,6 +83,9 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mo · Folgewoche" : clock(at));
 
 export function WeekDashboard({
+  study,
+  onStudy,
+  onCopy,
   site,
   onProcess,
   onLocate,
@@ -82,7 +93,7 @@ export function WeekDashboard({
   onSingle,
 }: Props) {
   const [example] = useState(weekExample);
-  const [source, choose] = useState("example");
+  const [source, choose] = useState(onStudy ? "site" : "example");
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
   const [error, warn] = useState("");
@@ -98,7 +109,16 @@ export function WeekDashboard({
   const scroll = useRef<HTMLDivElement>(null);
   const [saved, save] = useState<
     Record<string, { plan: WeekPlan; options: WeekOptions; own?: WeekOptions }>
-  >({});
+  >(
+    study
+      ? {
+          site: {
+            ...study,
+            own: isPreset(study.options) ? undefined : study.options,
+          },
+        }
+      : {},
+  );
   const preset = saved[source];
   const plan = useMemo(
     () => preset?.plan ?? weekPlan(routes),
@@ -106,6 +126,7 @@ export function WeekDashboard({
   );
   const options = preset?.options ?? scenarios[0].options;
   function set(plan: WeekPlan, options: WeekOptions) {
+    if (source === "site") onStudy?.({ plan, options });
     save((prev) => ({
       ...prev,
       [source]: {
@@ -160,6 +181,7 @@ export function WeekDashboard({
       );
     }
   }
+  const stale = source === "site" && study && !compatible(site, study);
   if (single)
     return (
       <div className="ww-single">
@@ -261,11 +283,11 @@ export function WeekDashboard({
             sind Annahmen, die mit Werksdaten abgeglichen werden müssen.
           </p>
           <p>
-            Versuche gelten bis zum Verlassen der Simulation. Exportiere den
-            Stand für spätere Vergleiche. Die JSON-Datei enthält das Werksmodell
-            einschließlich Freitext, pseudonymisierte Schichtdaten, die Planung
-            und gewählte Variante. Import und Simulation verändern das Werk im
-            Builder nicht.
+            Im Datenbankprojekt werden Änderungen bei „Mein Werk“ automatisch
+            gespeichert. Andere Versuche kannst du als eigenes Projekt
+            übernehmen. Die JSON-Datei enthält das Werksmodell einschließlich
+            Freitext, pseudonymisierte Schichtdaten, die Planung und gewählte
+            Variante. Import und Simulation verändern das Werk im Builder nicht.
           </p>
         </details>
         {error && (
@@ -273,12 +295,47 @@ export function WeekDashboard({
             {error}
           </p>
         )}
-        {routes.length ? (
-          <WeekRun
-            key={source + "-" + revision}
-            own={preset?.own}
-            {...{ site: current, routes, plan, options, tab, navigate, set }}
-          />
+        {stale ? (
+          <section className="ww-card ww-empty">
+            <h3>Gespeicherte Planung prüfen</h3>
+            <p>
+              Eine Route oder Anlage fehlt. Du kannst die Karte korrigieren oder
+              den alten Plan durch den Standardplan ersetzen. Sichere bei Bedarf
+              zuerst eine Version.
+            </p>
+            <button onClick={() => onProcess()}>Prozesse öffnen</button>
+            {routes.length > 0 && (
+              <button onClick={() => set(weekPlan(routes), standardWeek())}>
+                Standardplan übernehmen
+              </button>
+            )}
+          </section>
+        ) : routes.length ? (
+          <>
+            <div className="ww-db">
+              {source === "site" &&
+                onStudy &&
+                (study ? (
+                  <span>Plan &amp; Versuch im Projekt</span>
+                ) : (
+                  <button onClick={() => set(plan, options)}>
+                    Wochenplan sichern
+                  </button>
+                ))}
+              <button
+                onClick={() =>
+                  onCopy({ site: current, study: { plan, options } })
+                }
+              >
+                Versuch als Kopie sichern
+              </button>
+            </div>
+            <WeekRun
+              key={source + "-" + revision}
+              own={preset?.own}
+              {...{ site: current, routes, plan, options, tab, navigate, set }}
+            />
+          </>
         ) : (
           <section className="ww-card ww-empty">
             <TriangleAlert size={20} />

@@ -1981,6 +1981,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Lean Demo */
+        post: operations["read_lean_demo_v1_lean_or_leave_demo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lean Projects */
+        get: operations["list_lean_projects_v1_lean_or_leave_projects_get"];
+        put?: never;
+        /** Create Lean Project */
+        post: operations["create_lean_project_v1_lean_or_leave_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Lean Project */
+        get: operations["read_lean_project_v1_lean_or_leave_projects__project_id__get"];
+        /** Save Lean Project */
+        put: operations["save_lean_project_v1_lean_or_leave_projects__project_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/projects/{project_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Lean Demo */
+        post: operations["publish_lean_demo_v1_lean_or_leave_projects__project_id__share_post"];
+        /** Revoke Lean Demo */
+        delete: operations["revoke_lean_demo_v1_lean_or_leave_projects__project_id__share_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/projects/{project_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lean Versions */
+        get: operations["list_lean_versions_v1_lean_or_leave_projects__project_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/projects/{project_id}/versions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Lean Version */
+        get: operations["read_lean_version_v1_lean_or_leave_projects__project_id__versions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/listings/{listing_id}/corporate-actions": {
         parameters: {
             query?: never;
@@ -11656,6 +11761,180 @@ export interface components {
              * @enum {string}
              */
             value_qualifier: "EQ" | "APPROX" | "GT" | "GTE" | "LT" | "LTE";
+        };
+        /** LeanAsset */
+        LeanAsset: {
+            /** Height */
+            height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "wall" | "road" | "freezer" | "cold" | "rack" | "buffer" | "lab" | "inbound" | "outbound" | "kanban" | "room";
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** LeanCreate */
+        LeanCreate: {
+            document: components["schemas"]["LeanDocument"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "work" | "draft" | "variant";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /**
+         * LeanDemo
+         * @description No identifiers, labels, raw coordinates, inputs, recipes or free text.
+         */
+        LeanDemo: {
+            /** Area */
+            area?: number | null;
+            /** Assets */
+            assets: components["schemas"]["LeanAsset"][];
+            /** Baseline Area */
+            baseline_area?: number | null;
+            /** Baseline On Time */
+            baseline_on_time?: number | null;
+            /** Completed */
+            completed?: number | null;
+            /** Lots */
+            lots?: number | null;
+            /** Materials */
+            materials: number;
+            /** On Time */
+            on_time?: number | null;
+            /** Orders */
+            orders?: number | null;
+            /** People */
+            people: number;
+            /** Products */
+            products: number;
+            /** Quality */
+            quality: number;
+        };
+        /** LeanDocument */
+        LeanDocument: {
+            /** Site */
+            site: {
+                [key: string]: unknown;
+            };
+            study?: components["schemas"]["LeanStudy"] | null;
+        };
+        /** LeanProject */
+        LeanProject: {
+            document: components["schemas"]["LeanDocument"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "work" | "draft" | "variant";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Revision */
+            revision: number;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Work Id
+             * Format: uuid
+             */
+            work_id: string;
+        };
+        /** LeanPublish */
+        LeanPublish: {
+            demo: components["schemas"]["LeanDemo"];
+            /** Revision */
+            revision: number;
+        };
+        /** LeanSave */
+        LeanSave: {
+            document: components["schemas"]["LeanDocument"];
+            /** Label */
+            label?: string | null;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+        };
+        /** LeanStudy */
+        LeanStudy: {
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            };
+        };
+        /** LeanSummary */
+        LeanSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "work" | "draft" | "variant";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Revision */
+            revision: number;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Work Id
+             * Format: uuid
+             */
+            work_id: string;
+        };
+        /** LeanToken */
+        LeanToken: {
+            /** Token */
+            token: string;
+        };
+        /** LeanVersion */
+        LeanVersion: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Label */
+            label: string;
+            /** Revision */
+            revision: number;
         };
         /** LedgerAcceptCreate */
         LedgerAcceptCreate: {
@@ -24189,6 +24468,285 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_lean_demo_v1_lean_or_leave_demo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeanToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanDemo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lean_projects_v1_lean_or_leave_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanSummary"][];
+                };
+            };
+        };
+    };
+    create_lean_project_v1_lean_or_leave_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_lean_project_v1_lean_or_leave_projects__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_lean_project_v1_lean_or_leave_projects__project_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeanSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_lean_demo_v1_lean_or_leave_projects__project_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeanPublish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanToken"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_lean_demo_v1_lean_or_leave_projects__project_id__share_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lean_versions_v1_lean_or_leave_projects__project_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanVersion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_lean_version_v1_lean_or_leave_projects__project_id__versions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanProject"];
                 };
             };
             /** @description Validation Error */

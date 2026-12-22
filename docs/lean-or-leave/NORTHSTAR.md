@@ -4,6 +4,28 @@
 
 [Roadmap und nächste Rückmeldung](ROADMAP.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architekturentwurf](ARCHITEKTUR.md)
 
+## Wie wir den digitalen Zwilling aufbauen
+
+**Reale Struktur nachbauen → validieren → belastbare Aussagen gewinnen.** Wir beginnen mit einer Entscheidung, einer Produktfamilie und einem überschaubaren Abschnitt des Werks. Für die erste Vorführung verwenden wir verfremdete Daten. Jeder Modellstand soll zeigen, was bereits belegt ist und was wir noch an einer Schicht prüfen müssen.
+
+```mermaid
+flowchart TD
+    A["V4 · Beispielwerk"] --> B["V5 · Reale Werksstruktur"]
+    B --> C["V6 · Ausführbares Produktionsmodell"]
+    C --> D["V7 · Kalibrierung mit historischen Daten"]
+    D --> E{"Ausreichende Übereinstimmung?"}
+    E -->|Nein| F["Abweichungen untersuchen"]
+    F --> C
+    E -->|Ja| G["V8 · Prozessverbesserungen untersuchen"]
+    G --> H["V9 · Monte-Carlo-Simulation"]
+    H --> I["V10 · Optimierung und Business Cases"]
+    I --> J["Maßnahme im Werk umsetzen"]
+    J --> K["Prognose mit Realität vergleichen"]
+    K --> D
+```
+
+**Was als Validierung zählt.** Vor der Kalibrierung vereinbaren wir mit Produktion und Planung, welche Abweichungen für Gutfläche, Termintreue, Wartezeiten und Bestände entscheidungsrelevant sind. Eine zweite, zurückgehaltene Periode dient der unabhängigen Prüfung. Stimmt die Gesamtmenge, während im Modell andere Lose warten, untersuchen wir die Ursache. Erst wenn die Gegenprobe trägt, vergleichen wir Maßnahmen. Nach der Umsetzung messen wir die tatsächliche Wirkung erneut.
+
 ## Die Entscheidung für V4
 
 **Wie viel zusätzliche Slit-Tape-Fläche gibt das Werk in einer Woche frei, wenn es die drei bisher ruhenden Schichten am Wochenende besetzt?** Wir beginnen mit der Produktion. Danach prüfen wir getrennt, welchen Beitrag Labor und Logistik leisten. Entscheidend ist, ob rechtzeitig mehr verkaufsfähiges Material verfügbar ist. Ein schnellerer Harztransport kann zum Beispiel lediglich die Warteschlange auf der Auftaufläche vergrößern.

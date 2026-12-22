@@ -37,6 +37,7 @@ def test_postgresql_migration_roundtrip() -> None:
     schema = f"test_{uuid4().hex}"
     engine = create_engine(
         url,
+        execution_options={"schema_translate_map": {"lean_or_leave": f"{schema}_lean"}},
         connect_args={"connect_timeout": 3, "options": "-c statement_timeout=3000"},
         hide_parameters=True,
     )
@@ -107,5 +108,6 @@ def test_postgresql_migration_roundtrip() -> None:
         if created_schema:
             with engine.begin() as cleanup:
                 # The identifier is generated locally above, never provided by a caller.
+                cleanup.execute(text(f'DROP SCHEMA IF EXISTS "{schema}_lean" CASCADE'))
                 cleanup.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         engine.dispose()

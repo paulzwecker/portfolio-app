@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -22,6 +23,8 @@ import {
   Upload,
   RotateCcw,
   CheckCheck,
+  Database,
+  ClipboardCheck,
   ChevronDown,
   ArrowLeft,
   X,
@@ -49,6 +52,17 @@ import { MachinesEditor } from "./machines-editor";
 import { WeekDashboard } from "./week-dashboard";
 import { Process } from "./process";
 
+import { ProjectLibrary } from "./project-library";
+import { useCloud, readCloud, describe } from "./project-api";
+import {
+  codedSite,
+  type Project,
+  type ProjectDocument,
+  type Scenario,
+} from "./project-model";
+import { Intake } from "./intake-panel";
+import { intakeSummary } from "./intake-summary";
+import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
 type Confirmation = { title: string; description: string; apply: () => void };
 const nav = [
@@ -64,9 +78,12 @@ const sheet = () => window.matchMedia("(max-width: 720px)").matches;
 const subscribe = () => () => {};
 function initial() {
   try {
-    return { site: readProject() ?? exampleSite(), error: false };
+    return {
+      site: readProject() ?? withExampleSources(exampleSite()),
+      error: false,
+    };
   } catch {
-    return { site: exampleSite(), error: true };
+    return { site: withExampleSources(exampleSite()), error: true };
   }
 }
 
@@ -77,18 +94,94 @@ export function Builder({ standalone = false }: { standalone?: boolean }) {
     () => false,
   );
   return ready ? (
-    <Editor standalone={standalone} />
+    <Workspace standalone={standalone} />
   ) : (
     <div className="sb-loading">Werk wird geladen …</div>
   );
 }
-function Editor({ standalone }: { standalone: boolean }) {
-  const [first] = useState(initial);
+function Workspace({ standalone }: { standalone: boolean }) {
+  const [id] = useState(() =>
+    new URL(location.href).searchParams.get("projekt"),
+  );
+  const [loaded, set] = useState<
+    { project?: Project; key: number } | undefined
+  >(() => (id ? undefined : { key: 0 }));
+  const [failure, warn] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    void readCloud(id)
+      .then((project) => {
+        if (alive) set({ project, key: 0 });
+      })
+      .catch((e) => {
+        if (alive) warn(describe(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, attempt]);
+  function activate(project?: Project) {
+    const url = new URL(location.href);
+    if (project) url.searchParams.set("projekt", project.id);
+    else url.searchParams.delete("projekt");
+    window.history.replaceState(null, "", url);
+    set((prev) => ({ project, key: (prev?.key ?? 0) + 1 }));
+  }
+  if (!loaded)
+    return (
+      <div className="sb-loading lp-retry">
+        {failure ? (
+          <>
+            <p role="alert">{failure}</p>
+            <button
+              onClick={() => {
+                warn("");
+                retry((n) => n + 1);
+              }}
+            >
+              Erneut versuchen
+            </button>
+            <button onClick={() => activate()}>Lokalen Entwurf öffnen</button>
+          </>
+        ) : (
+          "Werk wird geladen …"
+        )}
+      </div>
+    );
+  return (
+    <Editor
+      standalone={standalone}
+      key={loaded.key}
+      project={loaded.project}
+      activate={activate}
+    />
+  );
+}
+function Editor({
+  standalone,
+  project,
+  activate,
+}: {
+  standalone: boolean;
+  project?: Project;
+  activate: (p?: Project) => void;
+}) {
+  const [first] = useState(() =>
+    project ? { site: project.document.site, error: false } : initial(),
+  );
+  const [study, saveStudy] = useState<Scenario | undefined>(
+    project?.document.study,
+  );
+  const [library, open] = useState<{ selected?: ProjectDocument }>();
   const [{ past, site, future }, set] = useState<Snapshot>({
     past: [],
     site: first.site,
     future: [],
   });
+  const cloud = useCloud(project, site, study);
+  const progress = useMemo(() => intakeSummary(site).percent, [site]);
   const [single, onSingle] = useState(
     () => window.location.hash === "#simulation",
   );
@@ -159,7 +252,7 @@ function Editor({ standalone }: { standalone: boolean }) {
     if (next === site) return;
     set((s) => ({
       past: [...s.past.slice(-49), s.site],
-      site: next,
+      site: project ? codedSite(next) : pruneEvidence(next),
       future: [],
     }));
   }
@@ -239,7 +332,14 @@ function Editor({ standalone }: { standalone: boolean }) {
       return;
     }
     const { id, name } = createAsset(asset.kind, site.assets);
-    const copy = { ...free, id, name, recipes: undefined };
+    const copy = {
+      ...free,
+      id,
+      name,
+      recipes: undefined,
+      groupId: undefined,
+      provenance: undefined,
+    };
     edit({ ...site, assets: [...site.assets, copy] });
     if (isMachine(copy)) chooseMachine(id);
     find(copy);
@@ -287,7 +387,11 @@ function Editor({ standalone }: { standalone: boolean }) {
     }
   }
   useEffect(() => {
-    if (first.error || (site === first.site && !past.length && !future.length))
+    if (
+      project ||
+      first.error ||
+      (site === first.site && !past.length && !future.length)
+    )
       return;
     let message = "";
     try {
@@ -296,7 +400,7 @@ function Editor({ standalone }: { standalone: boolean }) {
       message = "Nicht gespeichert. Bitte als Datei exportieren.";
     }
     if (message !== warning) queueMicrotask(() => warn(message));
-  }, [site, first, past, future, warning]);
+  }, [site, first, past, future, warning, project]);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => notify(""), 4500);
@@ -377,10 +481,18 @@ function Editor({ standalone }: { standalone: boolean }) {
         <div className="sb-actions">
           <span
             className="sb-save"
-            title={warning || "Änderungen werden lokal im Browser gespeichert"}
+            title={
+              project
+                ? cloud.status
+                : warning || "Änderungen werden lokal im Browser gespeichert"
+            }
           >
-            {warning ? <TriangleAlert size={16} /> : <CheckCheck size={16} />}
-            {warning ? "Ungesichert" : "Lokal"}
+            {warning || cloud.error ? (
+              <TriangleAlert size={16} />
+            ) : (
+              <CheckCheck size={16} />
+            )}
+            {warning ? "Ungesichert" : cloud.status}
           </span>
           <button
             className="sb-icon"
@@ -412,6 +524,44 @@ function Editor({ standalone }: { standalone: boolean }) {
           </button>
         </div>
       </header>
+      <div className="lp-strip">
+        <button
+          aria-label="Werke und Varianten"
+          onClick={() => {
+            menu(false);
+            open({});
+          }}
+        >
+          <Database size={15} />
+          Werke &amp; Varianten
+        </button>
+        <strong title={cloud.info?.name ?? site.name}>
+          {cloud.info?.name ?? site.name}
+        </strong>
+        {project && <small aria-live="polite">{cloud.status}</small>}
+        <button
+          className="lp-progress"
+          aria-pressed={tab === 6}
+          aria-label="Werksaufnahme"
+          onClick={() => show(6)}
+        >
+          <ClipboardCheck size={15} />
+          Werksaufnahme <b>{progress} %</b>
+        </button>
+      </div>
+      {cloud.error && (
+        <button className="sb-warning" onClick={() => open({})}>
+          Ungesichert · {describe(cloud.error)} · Optionen öffnen
+        </button>
+      )}
+      {library && (
+        <ProjectLibrary
+          selected={library.selected}
+          cloud={cloud}
+          activate={activate}
+          close={() => open(undefined)}
+        />
+      )}
       {file && (
         <>
           <button
@@ -422,36 +572,54 @@ function Editor({ standalone }: { standalone: boolean }) {
           <div className="sb-pop">
             <strong>{site.name}</strong>
             <p>
-              {warning ||
-                "Automatisch in diesem Browser gespeichert. Für eine Kopie als JSON exportieren."}
+              {project
+                ? "Private Datenbank · " + cloud.status
+                : warning ||
+                  "Automatisch in diesem Browser gespeichert. Für eine Kopie als JSON exportieren."}
             </p>
+            <button
+              onClick={() => {
+                menu(false);
+                open({});
+              }}
+            >
+              <Database size={16} />
+              Werke &amp; Varianten
+            </button>
             <button onClick={download}>
               <Download size={16} />
               Exportieren
             </button>
-            <button
-              onClick={() => {
-                menu(false);
-                picker.current?.click();
-              }}
-            >
-              <Upload size={16} />
-              Importieren
-            </button>
-            <button
-              onClick={() => replace(emptySite(), "Leeres Werk anlegen?")}
-            >
-              <FilePlus2 size={16} />
-              Neues Werk
-            </button>
-            <button
-              onClick={() =>
-                replace(exampleSite(), "Beispiel wiederherstellen?")
-              }
-            >
-              <RotateCcw size={16} />
-              Beispiel zurücksetzen
-            </button>
+            {!project && (
+              <>
+                <button
+                  onClick={() => {
+                    menu(false);
+                    picker.current?.click();
+                  }}
+                >
+                  <Upload size={16} />
+                  Importieren
+                </button>
+                <button
+                  onClick={() => replace(emptySite(), "Leeres Werk anlegen?")}
+                >
+                  <FilePlus2 size={16} />
+                  Neues Werk
+                </button>
+                <button
+                  onClick={() =>
+                    replace(
+                      withExampleSources(exampleSite()),
+                      "Beispiel wiederherstellen?",
+                    )
+                  }
+                >
+                  <RotateCcw size={16} />
+                  Beispiel zurücksetzen
+                </button>
+              </>
+            )}
             <button
               onClick={() => {
                 menu(false);
@@ -507,7 +675,8 @@ function Editor({ standalone }: { standalone: boolean }) {
               </>
             )}
             <Canvas
-              key={focus.key}
+              key={(project?.work_id ?? "local") + ":" + focus.key}
+              planKey={project?.work_id ?? "local"}
               focus={focus.asset}
               site={site}
               asset={asset}
@@ -555,7 +724,7 @@ function Editor({ standalone }: { standalone: boolean }) {
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
           />
         )}
-        {tab === 2 && <Team site={site} onChange={edit} />}
+        {tab === 2 && <Team coded={!!project} site={site} onChange={edit} />}
         {tab === 3 && (
           <MachinesEditor
             machineId={machineId}
@@ -566,8 +735,14 @@ function Editor({ standalone }: { standalone: boolean }) {
           />
         )}
         {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
+        {tab === 6 && (
+          <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
+        )}
         {tab === 5 && (
           <WeekDashboard
+            study={study}
+            onStudy={project ? saveStudy : undefined}
+            onCopy={(selected) => open({ selected })}
             single={single}
             onSingle={onSingle}
             site={site}
@@ -645,13 +820,14 @@ function Editor({ standalone }: { standalone: boolean }) {
               <b>Simulation</b> · Spiele die Werkswoche ab, bearbeite Aufträge
               und vergleiche die Schichtmodelle A bis C. Wähle „Einzelbatch“ und
               vergleiche am Beispiel Comet vier und fünf Abholplätze. Springe im
-              Zeitverlauf zu einer Aktivität. Die Versuchsparameter gelten bis
-              zum Verlassen der Simulation.
+              Zeitverlauf zu einer Aktivität. Im Datenbankprojekt speichert
+              „Mein Werk“ auch Änderungen an Plan und Versuch.
             </p>
             <p>
-              Alle Daten sind Beispiele. Der Builder verändert den Spielstand
-              nicht. Nutze für Personen Kürzel. Exporte enthalten das gesamte
-              Werk.
+              <b>Werke &amp; Varianten</b> · Übernimm den lokalen Entwurf oder
+              beginne mit einem neuen Werk. Unter „Werksaufnahme“ prüfst du
+              offene Angaben. Nutze ausschließlich freigegebene Beispieldaten.
+              Exporte enthalten das gesamte Werk.
             </p>
           </>
         )}

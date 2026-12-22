@@ -138,6 +138,7 @@ type SymbolProps = {
   view: Size;
   active: boolean;
   ports: boolean;
+  underlay?: boolean;
   onChoose: () => void;
 };
 export function AssetSymbol({
@@ -146,6 +147,7 @@ export function AssetSymbol({
   view,
   active,
   ports,
+  underlay,
   onChoose,
 }: SymbolProps) {
   const { x, y } = project(a, c, view),
@@ -213,6 +215,7 @@ export function AssetSymbol({
             width={w}
             height={h}
             fill="#fffcf6"
+            fillOpacity={underlay ? 0.08 : 1}
             stroke={active ? "var(--orange)" : "#73847b"}
             strokeWidth={active ? 3 : 1.8}
           />

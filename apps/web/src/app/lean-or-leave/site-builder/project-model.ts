@@ -1,0 +1,142 @@
+import type { Site } from "./model";
+import { pruneEvidence } from "./intake-provenance";
+import { parseProject } from "./storage";
+import type { WeekPlan, WeekOptions } from "./week-model";
+import { validOptions, validPlan } from "./week-study";
+import { weekRoutes } from "./week-routes";
+
+export type Scenario = { plan: WeekPlan; options: WeekOptions };
+export type ProjectDocument = { site: Site; study?: Scenario };
+export type ProjectKind = "work" | "draft" | "variant";
+export type ProjectInfo = {
+  id: string;
+  work_id: string;
+  parent_id: string | null;
+  kind: ProjectKind;
+  name: string;
+  revision: number;
+  updated_at: string;
+  shared: boolean;
+};
+export type Project = ProjectInfo & { document: ProjectDocument };
+export type Version = { revision: number; label: string; created_at: string };
+export const projectKinds = {
+  work: "Werk",
+  draft: "Entwurf",
+  variant: "Variante",
+} as const;
+export const isId = (s: unknown): s is string =>
+  typeof s === "string" &&
+  /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+export const isVersion = (v: unknown): v is number =>
+  Number.isSafeInteger(v) && Number(v) > 0;
+export const isToken = (v: unknown): v is string =>
+  typeof v === "string" && /^[A-Za-z0-9_-]{43}$/.test(v);
+export function isInfo(v: unknown): v is ProjectInfo {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    isId(v.work_id) &&
+    (v.parent_id === null || isId(v.parent_id)) &&
+    typeof v.name === "string" &&
+    typeof v.kind === "string" &&
+    Object.hasOwn(projectKinds, v.kind) &&
+    isVersion(v.revision) &&
+    typeof v.updated_at === "string" &&
+    typeof v.shared === "boolean"
+  );
+}
+// Codes already assigned to an operator stay stable across edits and removals.
+// The system never needs a mapping from these codes to actual people.
+export function codedSite(site: Site): Site {
+  const allowed = (id: string) => /^P[0-9]{3,8}$/.test(id);
+  const taken = new Set(
+    site.people.filter((p) => allowed(p.id)).map((p) => p.id),
+  );
+  let index = 1;
+  const people = site.people.map((p) => {
+    let id = p.id;
+    if (!allowed(id)) {
+      do {
+        id = "P" + String(index++).padStart(3, "0");
+      } while (taken.has(id));
+      taken.add(id);
+    }
+    return { id, name: id, skills: p.skills, shift: p.shift };
+  });
+  return pruneEvidence({ ...site, people });
+}
+// Keep outdated plans while the owner repairs a route. Never silently change
+// the order mix or reproduce a study against a different plant.
+export function compatible(site: Site, study: Scenario) {
+  const routes = new Set(weekRoutes(site).routes.map((r) => r.id));
+  return (
+    validPlan(study.plan, routes) &&
+    (!study.options.fasterAsset ||
+      site.assets.some((a) => a.id === study.options.fasterAsset))
+  );
+}
+export function normalizeDocument(data: unknown): ProjectDocument {
+  if (!isRecord(data) || !isRecord(data.site))
+    throw new Error("Werksdaten fehlen.");
+  const site = codedSite(parseProject(JSON.stringify(data.site)));
+  const v = data.study;
+  if (v == null) return { site };
+  if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
+    throw new Error("Wochenplan prüfen.");
+  return { site, study: { plan: v.plan, options: v.options } };
+}
+export function asProject(data: unknown): Project {
+  if (!isInfo(data) || !("document" in data))
+    throw new Error("Fehlender Projektstand.");
+  return { ...data, document: normalizeDocument(data.document) };
+}
+
+export function differences(before: ProjectDocument, after: ProjectDocument) {
+  const lines: string[] = [];
+  function compare(
+    label: string,
+    left: { id: string; name: string }[],
+    right: { id: string; name: string }[],
+  ) {
+    const map = new Map(left.map((x) => [x.id, x]));
+    for (const entry of right) {
+      const old = map.get(entry.id);
+      if (!old) lines.push(label + " · " + entry.name + " hinzugefügt");
+      else if (!same(old, entry))
+        lines.push(label + " · " + entry.name + " geändert");
+      map.delete(entry.id);
+    }
+    for (const entry of map.values())
+      lines.push(label + " · " + entry.name + " entfernt");
+  }
+  const a = before.site,
+    b = after.site;
+  if (a.name !== b.name || a.width !== b.width || a.height !== b.height)
+    lines.push("Werksname oder Abmessungen geändert");
+  compare("Werkskarte", a.assets, b.assets);
+  compare("Material", a.materials ?? [], b.materials ?? []);
+  compare("Produkt", a.products, b.products);
+  compare("Personal", a.people, b.people);
+  if (!same(before.study, after.study))
+    lines.push("Wochenplan oder Versuchsparameter geändert");
+  return lines;
+}
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a))
+    return (
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => same(item, b[i]))
+    );
+  if (!isRecord(a) || !isRecord(b)) return false;
+  const ak = Object.keys(a).filter((k) => a[k] !== undefined),
+    bk = Object.keys(b).filter((k) => b[k] !== undefined);
+  return (
+    ak.length === bk.length &&
+    ak.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
+  );
+}

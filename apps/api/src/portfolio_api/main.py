@@ -18,11 +18,14 @@ from portfolio_api.clerk_session import (
 )
 from portfolio_api.data_universe_read_auth import authorize_data_universe_read
 from portfolio_api.database import create_database_engine
+from portfolio_api.database_write_target import LEAN_WRITE_OPERATION
 from portfolio_api.domain.routes import router
 from portfolio_api.earnings_comparison import router as earnings_comparison_router
 from portfolio_api.earnings_decision_routes import router as earnings_decision_router
 from portfolio_api.health import HealthResponse, LivenessResponse, check_readiness
 from portfolio_api.investor_agent_worker import investor_agent_worker
+from portfolio_api.lean_sites import DEMO_PATH
+from portfolio_api.lean_sites import router as lean_router
 from portfolio_api.migrations import expected_heads
 from portfolio_api.plants import router as plants_router
 from portfolio_api.settings import Settings
@@ -42,12 +45,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             write_operation_kind="application",
         )
         application.state.database_engine = engine
-        application.state.migration_heads = expected_heads()
+        lean_writer: Engine | None = None
         try:
+            application.state.migration_heads = expected_heads()
             prepare_owner_binding(configured_settings, engine)
+            lean_writer = create_database_engine(
+                configured_settings, write_operation=LEAN_WRITE_OPERATION
+            )
+            application.state.lean_writer = lean_writer
             async with investor_agent_worker(configured_settings):
                 yield
         finally:
+            if lean_writer is not None and lean_writer is not engine:
+                lean_writer.dispose()
             if engine is not None:
                 engine.dispose()
 
@@ -67,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(earnings_decision_router, dependencies=financial_access)
     application.include_router(earnings_comparison_router, dependencies=financial_access)
     application.include_router(plants_router)
+    application.include_router(lean_router)
     application.get(VISITOR_PATH, dependencies=financial_access)(visitor_portfolio)
     application.state.visitor_cache = VisitorCache()
     application.include_router(tabs, dependencies=financial_access)
@@ -113,7 +124,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # token and bound portfolio checks below still apply. No URL selects a depot.
         publication = is_research_path(request.url.path)
         tab = publication or is_tab_path(request.url.path)
-        if request.url.path == VISITOR_PATH or tab:
+        if request.url.path == DEMO_PATH:
+            # One frozen, redacted projection by capability. Require the same
+            # server token below as for private requests outside development.
+            if (
+                request.method != "POST"
+                or request.url.query
+                or "authorization" in request.headers
+                or (
+                    configured_settings.app_env != "development"
+                    and len(request.headers.getlist("x-api-access-token")) != 1
+                )
+            ):
+                return JSONResponse(
+                    {"detail": "Demo not found."},
+                    status_code=404,
+                    headers={"Cache-Control": "no-store"},
+                )
+        elif request.url.path == VISITOR_PATH or tab:
             target = configured_settings.portfolio_visitor_id
             if (
                 request.method != "GET"

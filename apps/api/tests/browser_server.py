@@ -145,6 +145,7 @@ def fixture_read_engine(url: URL, schema: str, settings: Settings) -> Engine:
         raise SystemExit("Read-only browser access requires a test-owned schema")
     reader = create_engine(
         url,
+        execution_options={"schema_translate_map": {"lean_or_leave": f"{schema}_lean"}},
         pool_size=2,
         max_overflow=2,
         connect_args={
@@ -399,6 +400,7 @@ def main(argv: list[str] | None = None) -> None:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
     engine = create_engine(
         url,
+        execution_options={"schema_translate_map": {"lean_or_leave": f"{schema}_lean"}},
         connect_args={
             "connect_timeout": 3,
             "options": f"-c search_path={schema} -c statement_timeout=5000",
@@ -535,6 +537,7 @@ def main(argv: list[str] | None = None) -> None:
             reader.dispose()
         engine.dispose()
         with admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}_lean" CASCADE'))
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()
         print("Removed the test-owned browser schema.")

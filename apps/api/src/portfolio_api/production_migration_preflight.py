@@ -20,10 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from alembic import command as alembic_command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.util.exc import CommandError
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData, inspect, select, text
 from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -34,6 +35,8 @@ from portfolio_api.database_write_target import (
     verify_database_read_target,
 )
 from portfolio_api.domain import models as _models  # noqa: F401 -- register mapped tables
+from portfolio_api.lean_schema import metadata as lean_metadata
+from portfolio_api.lean_schema import projects
 from portfolio_api.migrations import expected_heads
 from portfolio_api.settings import Settings
 
@@ -65,7 +68,10 @@ EXECUTION_RELEASE = SchemaRelease(PRODUCTION_BASE_REVISION, RELEASE_HEAD, ADDITI
 ISSUER_STATEMENT_RELEASE = SchemaRelease("cb219bd7a6e4", "59a2c6e7d840", frozenset())
 WORKSPACE_RELEASE = SchemaRelease("59a2c6e7d840", "72f08a4d39cb", frozenset({"model_review_turns"}))
 MANDATE_RELEASE = SchemaRelease("72f08a4d39cb", "8313a0c6d9e2", frozenset({"investment_mandates"}))
+# Only tables added to public belong in the existing inventory comparison.
+LEAN_RELEASE = SchemaRelease("8313a0c6d9e2", "a152c9d74e60", frozenset())
 SCHEMA_RELEASES = {
+    "lean-or-leave": LEAN_RELEASE,
     "execution": EXECUTION_RELEASE,
     "issuer-statements": ISSUER_STATEMENT_RELEASE,
     "mandate": MANDATE_RELEASE,
@@ -467,6 +473,8 @@ def run_fresh_bootstrap_preflight(*, release: SchemaRelease = EXECUTION_RELEASE)
             raise ProductionMigrationPreflightError(
                 "fresh_bootstrap_target_already_has_migration_state"
             )
+        if release == LEAN_RELEASE:
+            _check_lean_target(engine)
         relations = _user_relations(engine)
         if relations:
             raise ProductionMigrationPreflightError("fresh_bootstrap_target_contains_relations")
@@ -531,6 +539,8 @@ def run_fresh_bootstrap_schema_check(
         with engine.connect() as connection:
             try:
                 _check_mapped_alembic_metadata(connection)
+                if release == LEAN_RELEASE:
+                    _check_lean_schema(connection, require_empty=True)
             finally:
                 connection.rollback()
         return {
@@ -561,6 +571,8 @@ def run_readonly_preflight(*, release: SchemaRelease = EXECUTION_RELEASE) -> dic
         required_migration = migration_required(current, expected_heads(), release=release)
         inventory, fingerprint, total_rows = _database_inventory(engine)
         if required_migration:
+            if release == LEAN_RELEASE:
+                _check_lean_target(engine)
             _verify_recovery(settings, current, inventory)
         if settings.database_url is None:
             raise ProductionMigrationPreflightError("production_readonly_database_url_missing")
@@ -610,7 +622,14 @@ def run_readonly_schema_check(
             try:
                 _check_mapped_alembic_metadata(connection)
                 _check_earnings_triggers(connection)
-                if release in (ISSUER_STATEMENT_RELEASE, WORKSPACE_RELEASE, MANDATE_RELEASE):
+                if release == LEAN_RELEASE:
+                    _check_lean_schema(connection, require_empty=prior_inventory is not None)
+                if release in (
+                    ISSUER_STATEMENT_RELEASE,
+                    WORKSPACE_RELEASE,
+                    MANDATE_RELEASE,
+                    LEAN_RELEASE,
+                ):
                     _check_issuer_statement_periods(connection)
             finally:
                 connection.rollback()
@@ -646,6 +665,8 @@ def run_migration_preflight(*, release: SchemaRelease = EXECUTION_RELEASE) -> di
         current = _current_heads(engine)
         if not migration_required(current, expected_heads(), release=release):
             raise ProductionMigrationPreflightError("production_schema_changed_since_review")
+        if release == LEAN_RELEASE:
+            _check_lean_target(engine)
         inventory, fingerprint, _ = _database_inventory(engine)
         _verify_recovery(settings, current, inventory)
         expected = migration_confirmation(
@@ -690,6 +711,61 @@ def _check_issuer_statement_periods(connection: Connection) -> None:
         != {"ANNUAL", "HALF_YEAR", "QUARTERLY", "INSTANT"}
     ):
         raise ProductionMigrationPreflightError("reported_statement_period_constraint_mismatch")
+
+
+def _check_lean_target(engine: Engine) -> None:
+    """Never adopt an existing namespace, even if it appears empty."""
+    with engine.connect() as connection:
+        schema = connection.schema_for_object(projects)
+        if not schema or inspect(connection).has_schema(schema):
+            raise ProductionMigrationPreflightError("lean_schema_name_unavailable")
+        if not connection.scalar(
+            text("SELECT has_database_privilege(current_database(), 'CREATE')")
+        ):
+            raise ProductionMigrationPreflightError("lean_schema_create_denied")
+
+
+def _check_lean_schema(connection: Connection, *, require_empty: bool) -> None:
+    """Compare only the isolated site schema, leaving the public check unchanged."""
+    schema = connection.schema_for_object(projects)
+    if not schema:
+        raise ProductionMigrationPreflightError("lean_schema_name_unavailable")
+    expected = MetaData(schema=schema)
+    for table in lean_metadata.sorted_tables:
+        table.to_metadata(expected, schema=schema)
+    migration = MigrationContext.configure(
+        connection,
+        opts={
+            "include_schemas": True,
+            "include_name": lambda name, kind, _: kind != "schema" or name == schema,
+            "compare_type": True,
+        },
+    )
+    if compare_metadata(migration, expected):
+        raise ProductionMigrationPreflightError("lean_schema_metadata_drift")
+    trigger = connection.scalar(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_trigger AS t
+                JOIN pg_catalog.pg_class AS c ON c.oid = t.tgrelid
+                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                JOIN pg_catalog.pg_proc AS f ON f.oid = t.tgfoid
+                WHERE n.nspname = :schema AND c.relname = 'versions'
+                AND f.pronamespace = n.oid AND f.proname = 'reject_version_change'
+                AND t.tgname = 'immutable_lean_version'
+                AND t.tgtype = 27 AND t.tgenabled IN ('O', 'A')
+                AND t.tgqual IS NULL AND t.tgattr = ''::int2vector
+            )
+        """),
+        {"schema": schema},
+    )
+    if not trigger:
+        raise ProductionMigrationPreflightError("lean_version_trigger_missing")
+    for table in expected.sorted_tables:
+        # Verify read access even when the owner has already started working.
+        exists = connection.scalar(select(select(1).select_from(table).exists()))
+        if exists and require_empty:
+            raise ProductionMigrationPreflightError("lean_schema_not_empty")
 
 
 def _check_mapped_alembic_metadata(connection: Connection) -> None:

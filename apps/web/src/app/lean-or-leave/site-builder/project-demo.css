@@ -1,0 +1,163 @@
+.ld-page {
+  min-height: 100dvh;
+  background: #f3efe4;
+  padding: clamp(12px, 4vw, 48px);
+  color: #163d3c;
+  display: grid;
+  place-items: center;
+}
+.ldemo {
+  box-sizing: border-box;
+  max-width: 810px;
+  width: 100%;
+  margin: auto;
+  background: white;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #d5e0dc;
+  padding: clamp(16px, 3vw, 34px);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  color: #153735;
+  container-type: inline-size;
+}
+.ldemo header,
+.ldemo header span,
+.ldemo h3,
+.ldemo .ld-result,
+.ldemo .ld-result strong,
+.ldemo .ld-legend,
+.ldemo .ld-legend button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ldemo header {
+  justify-content: space-between;
+  font-weight: 750;
+  color: #00665d;
+}
+.ldemo header svg {
+  color: #e3542c;
+}
+.ldemo small,
+.ldemo footer {
+  color: #566d69;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  font-weight: 550;
+}
+.ldemo h2 {
+  margin: 28px 0 10px;
+  font-size: clamp(23px, 5cqw, 38px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.13;
+  color: #123c3a;
+}
+.ldemo h3 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 680;
+  justify-content: space-between;
+}
+.ldemo p {
+  margin: 0;
+  color: #526966;
+}
+.ldemo section {
+  margin: 23px 0;
+}
+.ldemo .ld-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  background: #064c48;
+  color: #c5e0d9;
+  border-radius: 14px;
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12px;
+}
+.ldemo .ld-numbers b {
+  display: block;
+  color: white;
+  font-size: 24px;
+}
+.ldemo .ld-numbers div:last-child b {
+  color: #ffb798;
+}
+.ldemo svg[role="img"] {
+  width: 100%;
+  display: block;
+  max-height: 370px;
+  background-color: #f3f6f2;
+  background-image: radial-gradient(#bed1cc 0.75px, transparent 0.75px);
+  background-size: 12px 12px;
+  border-radius: 10px;
+}
+.ldemo .ld-legend {
+  margin-top: 12px;
+  gap: 4px;
+}
+.ldemo .ld-legend button {
+  background: white;
+  border: 1px solid #dce5df;
+  border-radius: 20px;
+  padding: 5px 8px;
+  cursor: pointer;
+  font: 550 12px system-ui;
+  color: #26413e;
+}
+.ldemo .ld-legend button[aria-pressed="true"] {
+  background: #e2f5ef;
+  border-color: #03746a;
+}
+.ldemo .ld-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.ldemo .ld-bar {
+  margin: 14px 0;
+}
+.ldemo .ld-bar b {
+  float: right;
+}
+.ldemo .ld-bar div {
+  margin-top: 4px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #eff2ed;
+}
+.ldemo .ld-bar i {
+  display: block;
+  height: 12px;
+  background: #00766b;
+}
+.ldemo .ld-bar + .ld-bar i {
+  background: #ff754e;
+}
+.ldemo .ld-result {
+  background: #f7f2e7;
+  border-radius: 10px;
+  padding: 14px;
+  justify-content: space-between;
+}
+.ldemo .ld-result b {
+  font-size: 18px;
+}
+.ldemo .ld-result strong {
+  display: inline-flex;
+}
+.ldemo footer {
+  border-top: 1px solid #e6ece9;
+  padding-top: 14px;
+}
+@container (max-width:465px) {
+  .ldemo .ld-numbers {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

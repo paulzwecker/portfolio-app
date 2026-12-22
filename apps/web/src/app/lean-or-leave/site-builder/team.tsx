@@ -34,6 +34,7 @@ function toggle(person: Person, id: string): Person {
 }
 
 function Profile({
+  coded,
   initial,
   machines,
   exists,
@@ -41,6 +42,7 @@ function Profile({
   remove,
   cancel,
 }: {
+  coded: boolean;
   initial: Person;
   machines: Asset[];
   exists: boolean;
@@ -93,8 +95,9 @@ function Profile({
         ) : (
           <>
             <label>
-              Name oder Kürzel
+              {coded ? "Teamkürzel" : "Name oder Kürzel"}
               <input
+                readOnly={coded}
                 value={person.name}
                 maxLength={60}
                 required
@@ -163,9 +166,11 @@ function Profile({
 }
 
 export function Team({
+  coded = false,
   site,
   onChange,
 }: {
+  coded?: boolean;
   site: Site;
   onChange: (site: Site) => void;
 }) {
@@ -204,7 +209,13 @@ export function Team({
           type="button"
           className="sbt-primary"
           aria-label="Person hinzufügen"
-          onClick={() => setProfile({ id: uid(), name: "", shift, skills: [] })}
+          onClick={() => {
+            let n = 1;
+            const ids = new Set(site.people.map((p) => p.id));
+            while (ids.has("P" + String(n).padStart(3, "0"))) n++;
+            const id = coded ? "P" + String(n).padStart(3, "0") : uid();
+            setProfile({ id, name: coded ? id : "", shift, skills: [] });
+          }}
         >
           <UserPlus size={17} /> <span>Person hinzufügen</span>
         </button>
@@ -368,6 +379,7 @@ export function Team({
       )}
       {profile && (
         <Profile
+          coded={coded}
           initial={profile}
           machines={machines}
           exists={site.people.some(({ id }) => id === profile.id)}

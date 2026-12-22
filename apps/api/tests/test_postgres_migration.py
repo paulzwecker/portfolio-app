@@ -1074,6 +1074,21 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
     finally:
         source_engine.dispose()
 
+    # This legacy utility explicitly supports only single-schema databases.
+    # It must refuse a partial archive of a multi-app installation.
+    multi_schema_check = schema_check(source, target)
+    assert multi_schema_check["status"] == "BLOCKED"
+    assert multi_schema_check["blockers"] == [
+        {"code": "source_has_additional_user_schemas", "schemas": ["lean_or_leave"]}
+    ]
+    # Retain the single-schema backup/restore rehearsal on this disposable,
+    # newly provisioned test source only. Never change the utility's guard.
+    with source_engine.begin() as connection:
+        assert source_url.database.startswith("m14b1_")
+        assert source_url.database.endswith("_source_test")
+        assert connection.scalar(text("SELECT count(*) FROM lean_or_leave.projects")) == 0
+        connection.execute(text("DROP SCHEMA lean_or_leave CASCADE"))
+    source_engine.dispose()
     empty_schema_check = schema_check(source, target)
     assert empty_schema_check["status"] == "EMPTY_TARGET_COMPATIBLE_FOR_FULL_RESTORE"
     assert empty_schema_check["data_only_restore_compatible"] is False
