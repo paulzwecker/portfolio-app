@@ -6,7 +6,11 @@ isolated database. No production restore, new service, migration, scheduler or
 provider change. This procedure is prepared; **no production backup exists from
 this work**. The owner must authorize the actual destination and rehearsal target.
 
-## Current evidence and gates
+## Scope at the Lean or Leave V5 head
+
+Use the recovery tools at the revision matching the archive. From `a152c9d74e60` onward a complete archive includes the two private `lean_or_leave` tables alongside the Portfolio tables in `public`. The two schemas share one PostgreSQL snapshot and one atomic restore. The empty target must allow schema creation. The initial target must have no existing user objects or additional schemas. Verify both qualified table fingerprints and the immutable version trigger along with the earnings checks. Access evidence and the RLS guard cover both schemas. Treat the archive as confidential. It includes private drafts, named versions and published projections. Review any previously revoked links after recovery and before restoring public traffic.
+
+## Historical evidence and gates
 
 Read-only verification on November 14 resolved project `blue-pond-96398788`, primary
 branch `br-square-butterfly-bacw0rn5`, endpoint `ep-floral-cake-bae16liy`, database
