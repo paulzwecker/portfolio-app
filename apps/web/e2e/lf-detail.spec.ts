@@ -686,6 +686,17 @@ test("scrolling up from below the process restores the cabin on re-entry", async
   await expect(reverse).toHaveAttribute("src", reverseMovie);
 });
 
+// Video seeking can issue further range requests once the fallback is gone.
+// Release them all together, including any that arrive later.
+async function delayFilm(page: Page, movie: string) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route("**" + movie, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return resolve;
+}
+
 for (const [visit, from, to] of [
   ["start", cue.hero, cue.polish],
   ["photo navigation", cue.polish, cue.ceramic],
@@ -697,14 +708,7 @@ for (const [visit, from, to] of [
   }) => {
     const { movie } = isMobile ? mobile : desktop;
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    let release!: () => void;
-    const delayed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route("**" + movie, async (route) => {
-      await delayed;
-      await route.continue();
-    });
+    const release = await delayFilm(page, movie);
 
     const backwards = to < from;
     const clip = tour(page);
@@ -759,14 +763,16 @@ test("a late film restores a missing cockpit photo without starting playback", a
   const { movie } = isMobile ? mobile : desktop;
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route("**/interieur.*.webp*", (route) => route.abort());
-  await page.route("**" + movie, async (route) => {
-    try {
-      await page.locator("[data-enhanced]:not([data-film])").waitFor();
-    } finally {
-      await route.continue();
-    }
-  });
-  await page.goto("/lf-detail#innenraum", { waitUntil: "domcontentloaded" });
+  const release = await delayFilm(page, movie);
+  try {
+    await page.goto("/lf-detail#innenraum", { waitUntil: "domcontentloaded" });
+    await expect(tour(page)).toHaveAttribute("src", movie);
+    await expect(
+      page.locator("[data-enhanced]:not([data-film])"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
   await parked(page, cue.cabin);
   const photo = page.locator('article[data-current="true"] img');
   await expect(photo).toHaveJSProperty("naturalWidth", 0);
