@@ -43,6 +43,7 @@ export type SamplePlan = {
   feedback: number;
 };
 export type Material = {
+  provenance?: import("./intake-provenance").Provenance;
   id: string;
   name: string;
   container: string;
@@ -74,6 +75,8 @@ export type Recipe = {
   phases: Step["phases"];
 };
 export type Asset = Box & {
+  groupId?: string;
+  provenance?: import("./intake-provenance").Provenance;
   id: string;
   name: string;
   kind: Kind;

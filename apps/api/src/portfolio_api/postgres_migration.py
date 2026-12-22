@@ -47,6 +47,9 @@ from portfolio_api.migrations import expected_heads
 FORMAT_VERSION = 1
 EXPECTED_POSTGRES_MAJOR = 18
 APP_SCHEMA = "public"
+LEAN_SCHEMA = "lean_or_leave"
+LEAN_TABLES = frozenset({"projects", "versions"})
+LEAN_RELATIONS = frozenset(f"{LEAN_SCHEMA}.{table}" for table in LEAN_TABLES)
 ALLOWED_SCHEMA_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 
 # These immutable definitions are seeded by Alembic and must already match on
@@ -63,6 +66,7 @@ METADATA_TABLES = frozenset({"alembic_version"})
 EXCLUDED_ARCHIVE_TABLES = TRANSIENT_TABLES
 
 TABLE_GROUPS: dict[str, tuple[str, ...]] = {
+    LEAN_SCHEMA: tuple(sorted(LEAN_RELATIONS)),
     "identity_and_lifecycle": (
         "companies",
         "securities",
@@ -657,15 +661,43 @@ def _schema_tables(connection: psycopg.Connection[Any], schema: str) -> list[str
         (schema,),
     ).fetchall()
     tables = [str(row[0]) for row in rows]
-    unknown = sorted(set(tables) - set(TABLE_GROUP_BY_NAME) - METADATA_TABLES)
+    registered = set(TABLE_GROUP_BY_NAME) - LEAN_RELATIONS
+    unknown = sorted(set(tables) - registered - METADATA_TABLES)
     if unknown:
         raise MigrationToolError(
             "The schema contains unclassified tables; review the inventory before migration."
         )
-    missing = sorted(set(TABLE_GROUP_BY_NAME) - set(tables))
+    missing = sorted(registered - set(tables))
     if missing:
         raise MigrationToolError("The schema is missing tables from the current Alembic head.")
+    if schema == APP_SCHEMA:
+        # The new migration and its data belong to the same recovery point as
+        # public. Inspect the catalog too: information_schema can hide tables
+        # the source role lacks permission to read.
+        relations = connection.execute(
+            """
+            SELECT c.relname, c.relkind::text, has_table_privilege(c.oid, 'SELECT'),
+                   c.relrowsecurity, c.relforcerowsecurity
+              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = %s AND c.relkind IN ('r','p','v','m','f','S')
+            """,
+            (LEAN_SCHEMA,),
+        ).fetchall()
+        if {row[0] for row in relations} != LEAN_TABLES or any(
+            row[1] != "r" or not row[2] or row[3] or row[4] for row in relations
+        ):
+            raise MigrationToolError(
+                "Lean or Leave recovery requires exactly both readable tables without RLS."
+            )
+        tables.extend(sorted(LEAN_RELATIONS))
     return tables
+
+
+def _relation(schema: str, table: str) -> tuple[str, str]:
+    # Map only our own manifest keys, never split arbitrary dotted identifiers.
+    if schema == APP_SCHEMA and table in LEAN_RELATIONS:
+        return LEAN_SCHEMA, table.removeprefix(LEAN_SCHEMA + ".")
+    return schema, table
 
 
 def _primary_key_columns(connection: psycopg.Connection[Any], schema: str, table: str) -> list[str]:
@@ -731,6 +763,7 @@ def _json_from_postgres(value: str) -> Any:
 def _row_stream(
     connection: psycopg.Connection[Any], schema: str, table: str
 ) -> Iterator[tuple[tuple[Any, ...], bytes]]:
+    schema, table = _relation(schema, table)
     pk = _primary_key_columns(connection, schema, table)
     selection = [sql.Identifier(column) for column in pk]
     query = sql.SQL(
@@ -822,7 +855,7 @@ def _normalize_index_definition(index_name: str, definition: str) -> str:
     return definition.removesuffix(restored) + source
 
 
-def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[str, Any]:
+def _single_schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[str, Any]:
     tables = connection.execute(
         """
         SELECT c.relname, c.relkind::text, c.relpersistence::text
@@ -949,6 +982,17 @@ def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[
         "extensions": extensions,
         "views": views,
     }
+
+
+def schema_descriptor(connection: psycopg.Connection[Any], schema: str) -> dict[str, Any]:
+    descriptor = _single_schema_descriptor(connection, schema)
+    if schema == APP_SCHEMA:
+        # Keep legacy public names intact and namespace Lean objects in both
+        # the fingerprint and the readable schema-difference report.
+        for section, rows in _single_schema_descriptor(connection, LEAN_SCHEMA).items():
+            if section != "extensions":
+                descriptor[section].extend((f"{LEAN_SCHEMA}.{row[0]}", *row[1:]) for row in rows)
+    return descriptor
 
 
 def schema_fingerprint(connection: psycopg.Connection[Any], schema: str) -> str:
@@ -1158,9 +1202,10 @@ def _table_report(
     tables = _schema_tables(connection, schema)
     report: dict[str, Any] = {}
     for table in tables:
+        namespace, name = _relation(schema, table)
         row = connection.execute(
             sql.SQL("SELECT count(*) FROM {}.{}").format(
-                sql.Identifier(schema), sql.Identifier(table)
+                sql.Identifier(namespace), sql.Identifier(name)
             )
         ).fetchone()
         row_count = int(_required_row(row, "Could not count a database table.")[0])
@@ -1168,7 +1213,7 @@ def _table_report(
             "group": TABLE_GROUP_BY_NAME.get(table, "migration_metadata"),
             "classification": _table_classification(table),
             "rows": row_count,
-            **_table_size(connection, schema, table),
+            **_table_size(connection, namespace, name),
         }
         if with_fingerprints and table not in TRANSIENT_TABLES:
             entry.update(table_fingerprint(connection, schema, table))
@@ -1201,6 +1246,17 @@ def _identity_and_schema(
             "Database Alembic revision does not match the checked-in migration head."
         )
     tables = _schema_tables(connection, endpoint.schema)
+    additional = _additional_user_schemas(connection, endpoint.schema)
+    keys = _foreign_key_status(connection, endpoint.schema)
+    if endpoint.schema == APP_SCHEMA:
+        additional.remove(LEAN_SCHEMA)
+        lean_keys = _foreign_key_status(connection, LEAN_SCHEMA)
+        for key in ("total", "unvalidated"):
+            keys[key] += lean_keys[key]
+        foreign_key_cycles.extend(
+            [f"{LEAN_SCHEMA}.{name}" for name in cycle]
+            for cycle in _foreign_key_cycles(connection, LEAN_SCHEMA)
+        )
     if not set(Base.metadata.tables).issubset(set(tables)):
         raise MigrationToolError("Database tables do not match the application model registry.")
     large_object_count = int(
@@ -1216,8 +1272,8 @@ def _identity_and_schema(
             "table_count": len(tables),
             "schema_fingerprint": schema_fingerprint(connection, endpoint.schema),
             "extensions": extension_inventory(connection),
-            "additional_user_schemas": _additional_user_schemas(connection, endpoint.schema),
-            "foreign_keys": _foreign_key_status(connection, endpoint.schema),
+            "additional_user_schemas": additional,
+            "foreign_keys": keys,
             "foreign_key_cycles": foreign_key_cycles,
             "data_only_restore_compatible": not foreign_key_cycles,
             "large_object_count": large_object_count,
@@ -1339,6 +1395,12 @@ def schema_check(source: DatabaseEndpoint, target: DatabaseEndpoint) -> dict[str
                         "schemas": source_identity["additional_user_schemas"],
                     }
                 )
+            if (
+                target_objects
+                and target.schema == APP_SCHEMA
+                and LEAN_SCHEMA in target_extra_schemas
+            ):
+                target_extra_schemas.remove(LEAN_SCHEMA)
             if target_extra_schemas:
                 blockers.append(
                     {
@@ -1347,6 +1409,8 @@ def schema_check(source: DatabaseEndpoint, target: DatabaseEndpoint) -> dict[str
                     }
                 )
             if target_objects == 0:
+                if target.schema == APP_SCHEMA and not _can_create_schema(target_connection):
+                    blockers.append({"code": "target_database_create_missing"})
                 if not privileges["schema_usage"] or not privileges["schema_create"]:
                     blockers.append(
                         {
@@ -1372,16 +1436,14 @@ def schema_check(source: DatabaseEndpoint, target: DatabaseEndpoint) -> dict[str
                 target_connection, target.schema
             )
             target_identity["foreign_keys"] = _foreign_key_status(target_connection, target.schema)
-            target_identity["additional_user_schemas"] = _additional_user_schemas(
-                target_connection, target.schema
-            )
+            target_identity["additional_user_schemas"] = target_extra_schemas
             target_identity["table_count"] = len(
                 target_connection.execute(
                     """
                     SELECT table_name FROM information_schema.tables
-                     WHERE table_schema = %s AND table_type = 'BASE TABLE'
+                     WHERE table_schema IN (%s, %s) AND table_type = 'BASE TABLE'
                     """,
-                    (target.schema,),
+                    (target.schema, LEAN_SCHEMA if target.schema == APP_SCHEMA else target.schema),
                 ).fetchall()
             )
             if source_fingerprint != target_fingerprint:
@@ -1994,6 +2056,9 @@ def _run_pg_dump_to_file(
     schema: str,
     output: Path,
 ) -> None:
+    # One database-wide snapshot includes both the public and Lean objects. Do
+    # not filter away unexpected schemas: the TOC must reject them before the
+    # caller publishes this temporary archive, or restores it in one transaction.
     prefix, environment = _tool_prefix(endpoint, "pg_dump")
     excluded = [
         f"--exclude-table-data={schema}.{table}" for table in sorted(EXCLUDED_ARCHIVE_TABLES)
@@ -2058,7 +2123,21 @@ _EARNINGS_GUARD_TRIGGERS = {
 }
 
 
-def _verify_earnings_guard_sql(endpoint: DatabaseEndpoint, archive: Path) -> None:
+_LEAN_GUARD_FUNCTION = "reject_version_change()"
+_LEAN_GUARD_TRIGGERS = {"versions": "immutable_lean_version"}
+
+
+def _verify_guard_sql(endpoint: DatabaseEndpoint, archive: Path, *, lean: bool) -> None:
+    schema = LEAN_SCHEMA if lean else _validate_schema_name(endpoint.schema)
+    signature = _LEAN_GUARD_FUNCTION if lean else _EARNINGS_GUARD_FUNCTION
+    triggers = _LEAN_GUARD_TRIGGERS if lean else _EARNINGS_GUARD_TRIGGERS
+    # PostgreSQL 18 renders the Lean function's pinned search path in this form.
+    configuration = r"SET search_path TO 'pg_catalog'\s+" if lean else ""
+    message = (
+        "Lean or Leave versions are immutable"
+        if lean
+        else "Frozen earnings research records are immutable"
+    )
     # Render only these entries without connecting to PostgreSQL or reading application rows.
     rendered = _run_tool_capture(
         endpoint,
@@ -2069,32 +2148,32 @@ def _verify_earnings_guard_sql(endpoint: DatabaseEndpoint, archive: Path) -> Non
             "--no-acl",
             "--no-comments",
             "--schema",
-            endpoint.schema,
+            schema,
             "--function",
-            _EARNINGS_GUARD_FUNCTION,
-            *(f"--trigger={table} {name}" for table, name in _EARNINGS_GUARD_TRIGGERS.items()),
+            signature,
+            *(f"--trigger={table} {name}" for table, name in triggers.items()),
             "--file=-",
         ],
         stdin_file=archive,
     ).decode("utf-8")
-    schema = _validate_schema_name(endpoint.schema)
     schema_identifier = rf'(?:{re.escape(schema)}|"{re.escape(schema)}")'
-    function = rf"{schema_identifier}\.{re.escape(_EARNINGS_GUARD_FUNCTION)}"
+    function = rf"{schema_identifier}\.{re.escape(signature)}"
     statements = [
         rf"CREATE FUNCTION {function} RETURNS trigger\s+LANGUAGE plpgsql\s+"
+        rf"{configuration}"
         r"AS (?P<quote>\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$)\s*BEGIN\s+"
-        r"RAISE EXCEPTION 'Frozen earnings research records are immutable';\s*END\s*"
+        rf"RAISE EXCEPTION '{message}';\s*END\s*"
         r"(?P=quote);",
         *(
             rf"CREATE TRIGGER {name} BEFORE DELETE OR UPDATE ON {schema_identifier}\.{table}"
             rf" FOR EACH ROW EXECUTE FUNCTION {function};"
-            for table, name in _EARNINGS_GUARD_TRIGGERS.items()
+            for table, name in triggers.items()
         ),
     ]
     for statement in statements:
         rendered, count = re.subn(rf"^{statement}$", "", rendered, flags=re.MULTILINE)
         if count != 1:
-            raise MigrationToolError("Backup earnings immutability definition differs.")
+            raise MigrationToolError("Backup immutability definition differs.")
 
     # Any extra clause, action or executable statement in the selected entries blocks restore.
     setup = {
@@ -2116,7 +2195,7 @@ def _verify_earnings_guard_sql(endpoint: DatabaseEndpoint, archive: Path) -> Non
             r"\\(?:un)?restrict [A-Za-z0-9]+|SET client_encoding = '[A-Z0-9_]+';", line
         ):
             continue
-        raise MigrationToolError("Backup earnings immutability entries contain unexpected SQL.")
+        raise MigrationToolError("Backup immutability entries contain unexpected SQL.")
 
 
 def _archive_toc(
@@ -2141,12 +2220,31 @@ def _archive_toc(
     guard_tables = expected_schema_tables.intersection(_EARNINGS_GUARD_TRIGGERS)
     if guard_tables and guard_tables != set(_EARNINGS_GUARD_TRIGGERS):
         raise MigrationToolError("Backup earnings immutability table inventory is incomplete.")
+    lean = bool(LEAN_RELATIONS & (expected_schema_tables | expected_data_tables))
+    if lean and (
+        endpoint.schema != APP_SCHEMA
+        or not LEAN_RELATIONS.issubset(expected_schema_tables)
+        or not LEAN_RELATIONS.issubset(expected_data_tables)
+    ):
+        raise MigrationToolError("Backup Lean table inventory is incomplete.")
+    if any(
+        "." in name and name not in LEAN_RELATIONS
+        for name in expected_schema_tables | expected_data_tables
+    ):
+        raise MigrationToolError("Backup has unexpected qualified table names.")
     expected_guards: set[tuple[str, ...]] = set()
     if guard_tables:
-        expected_guards = {
-            ("FUNCTION", _EARNINGS_GUARD_FUNCTION),
-            *(("TRIGGER", table, trigger) for table, trigger in _EARNINGS_GUARD_TRIGGERS.items()),
-        }
+        expected_guards.add(("FUNCTION", endpoint.schema, _EARNINGS_GUARD_FUNCTION))
+        expected_guards.update(
+            ("TRIGGER", endpoint.schema, table, name)
+            for table, name in _EARNINGS_GUARD_TRIGGERS.items()
+        )
+    if lean:
+        expected_guards.add(("FUNCTION", LEAN_SCHEMA, _LEAN_GUARD_FUNCTION))
+        expected_guards.update(
+            ("TRIGGER", LEAN_SCHEMA, table, name) for table, name in _LEAN_GUARD_TRIGGERS.items()
+        )
+    lean_schema_seen = False
     seen_guards: set[tuple[str, ...]] = set()
     kinds: list[str] = []
     schema_tables: set[str] = set()
@@ -2171,9 +2269,24 @@ def _archive_toc(
                 kind = "SEQUENCE SET"
             elif len(words) > 4 and words[3] == "OWNED" and words[4] == "BY":
                 kind = "SEQUENCE OWNED BY"
+        if kind == "SCHEMA":
+            if not lean or lean_schema_seen or len(words) != 6 or words[3:5] != ["-", LEAN_SCHEMA]:
+                raise MigrationToolError("Backup contains an unapproved or duplicate schema.")
+            lean_schema_seen = True
+            kinds.append(kind)
+            continue
+
+        offset = 2 + len(kind.split())
+        if len(words) < offset + 2:
+            raise MigrationToolError("Backup archive has an incomplete table-of-contents entry.")
+        object_schema, relation_name = words[offset : offset + 2]
+        if object_schema != endpoint.schema and not (lean and object_schema == LEAN_SCHEMA):
+            raise MigrationToolError(
+                f"Backup object {kind} is outside the selected schema: {object_schema}."
+            )
         if kind in {"FUNCTION", "TRIGGER"}:
-            # pg_restore --list uses unqualified function signatures and table/trigger pairs.
-            key = (kind, *words[4 : 6 if kind == "TRIGGER" else 5])
+            # Include the schema and every field except the trailing owner.
+            key = (kind, *words[offset:-1])
             if key not in expected_guards or key in seen_guards:
                 raise MigrationToolError("Backup has an unapproved or duplicate executable object.")
             seen_guards.add(key)
@@ -2181,32 +2294,30 @@ def _archive_toc(
             raise MigrationToolError(
                 f"Backup archive contains an unclassified object kind: {kind}."
             )
-        if kind in {"TABLE DATA", "FK CONSTRAINT"}:
-            object_schema, relation_name = words[4], words[5]
-            if kind == "TABLE DATA":
-                data_tables.add(str(relation_name))
-        elif kind == "SEQUENCE SET":
-            object_schema, relation_name = words[4], words[5]
-            sequences.add(str(relation_name))
-        elif kind == "SEQUENCE OWNED BY":
-            if len(words) < 7:
+        elif kind in {"TABLE", "TABLE DATA", "CONSTRAINT", "FK CONSTRAINT"}:
+            if object_schema == LEAN_SCHEMA:
+                if not lean or relation_name not in LEAN_TABLES:
+                    raise MigrationToolError("Backup has an unapproved Lean relation.")
+                relation_name = f"{LEAN_SCHEMA}.{relation_name}"
+            elif "." in relation_name:
+                raise MigrationToolError("Backup table name cannot contain a schema separator.")
+            if relation_name not in expected_schema_tables:
                 raise MigrationToolError(
-                    "Backup archive has an incomplete sequence ownership entry."
+                    "Backup archive table definitions do not match its manifest."
                 )
-            object_schema, relation_name = words[5], words[6]
-            sequences.add(str(relation_name))
-        elif kind == "SEQUENCE":
-            object_schema, relation_name = words[3], words[4]
-            sequences.add(str(relation_name))
-        else:
-            object_schema, relation_name = words[3], words[4]
-            if kind == "TABLE":
-                schema_tables.add(str(relation_name))
-        if object_schema != endpoint.schema:
-            raise MigrationToolError(
-                f"Backup object {kind} is outside the selected schema: {object_schema}."
-            )
+            if kind in {"TABLE", "TABLE DATA"}:
+                inventory = schema_tables if kind == "TABLE" else data_tables
+                if relation_name in inventory:
+                    raise MigrationToolError("Backup has a duplicate table or data entry.")
+                inventory.add(relation_name)
+        elif object_schema == LEAN_SCHEMA:
+            # The Lean tables use UUIDs and constraint-backed indexes only.
+            raise MigrationToolError("Backup has an unapproved Lean relation.")
+        elif kind.startswith("SEQUENCE"):
+            sequences.add(relation_name)
         kinds.append(kind)
+    if lean and not lean_schema_seen:
+        raise MigrationToolError("Backup is missing the Lean schema definition.")
     if not schema_tables or not data_tables:
         raise MigrationToolError("Backup archive is missing its schema or data entries.")
     if schema_tables != expected_schema_tables:
@@ -2216,9 +2327,11 @@ def _archive_toc(
     if sequences != expected_sequences:
         raise MigrationToolError("Backup archive sequences do not match its manifest.")
     if seen_guards != expected_guards:
-        raise MigrationToolError("Backup is missing a required earnings immutability object.")
-    if seen_guards:
-        _verify_earnings_guard_sql(endpoint, archive)
+        raise MigrationToolError("Backup is missing a required immutability object.")
+    if guard_tables:
+        _verify_guard_sql(endpoint, archive, lean=False)
+    if lean:
+        _verify_guard_sql(endpoint, archive, lean=True)
     return {
         "kinds": kinds,
         "schema_tables": sorted(schema_tables),
@@ -2482,6 +2595,13 @@ def _manifest_for_archive(archive: Path) -> dict[str, Any]:
     return manifest
 
 
+def _can_create_schema(connection: psycopg.Connection[Any]) -> bool:
+    row = connection.execute(
+        "SELECT has_database_privilege(current_database(), 'CREATE')"
+    ).fetchone()
+    return bool(row and row[0])
+
+
 def _assert_target_isolated(target: DatabaseEndpoint) -> dict[str, Any]:
     if target.schema != APP_SCHEMA and not target.test_target:
         raise MigrationToolError(
@@ -2510,6 +2630,8 @@ def _assert_target_isolated(target: DatabaseEndpoint) -> dict[str, Any]:
                 raise MigrationToolError(
                     "The selected role needs USAGE and CREATE on the empty target schema."
                 )
+            if target.schema == APP_SCHEMA and not _can_create_schema(connection):
+                raise MigrationToolError("The target database role needs CREATE for Lean or Leave.")
             identity["public_object_count"] = object_count
             identity["restore_privileges"] = privileges
             identity["extensions"] = extension_inventory(connection)
@@ -2650,6 +2772,11 @@ def restore(
         raise MigrationToolError(
             "Restore confirmation did not match the live target endpoint and database."
         )
+    if target.schema == APP_SCHEMA and (
+        source_identity.get("alembic_heads") != _exact_expected_heads()
+        or not LEAN_RELATIONS.issubset(manifest.get("data_tables", {}))
+    ):
+        raise MigrationToolError("Restore requires a complete archive at the current Alembic head.")
     target_identity = _assert_target_isolated(target)
     if target_identity["postgres_major"] != source_identity.get("postgres_major"):
         raise MigrationToolError("Archive and target PostgreSQL major versions differ.")

@@ -492,6 +492,14 @@ For future migrations on a database with accepted application data, use the
 recovery-first procedure below. The first-activation exception is not reusable for
 an existing database, even if its application tables currently contain zero rows.
 
+## Lean or Leave project storage
+
+The [reviewed V5 workflow](../.github/workflows/lean-sites-migration.yml) is manual and pinned to the single transition `8313a0c6d9e2` → `a152c9d74e60`. Apply the coordinated procedure below with these revisions, the exact reviewed main SHA and `--release lean-or-leave`. The existing deployment gates must remain in force. Stop on any unexpected active writer, concurrent release, target discrepancy or schema collision.
+
+After freezing, verify a fresh populated Neon branch with its own direct compute. Supply their IDs to the protected workflow. It compares inventories and the actual migration graph before permitting one scoped migration. Retain the applying run's digest for any interrupted verification. Verify the original public inventory, both empty tables in `lean_or_leave`, the immutable-version trigger and the new head before a separate attestation PR. Check the actual runtime role for schema USAGE, SELECT/INSERT/UPDATE on projects, and SELECT/INSERT on versions. Preserve the recovery branch and the prior deployment for the release handoff. No sample works, users or links are inserted by migration.
+
+For recovery use the entire database, including `lean_or_leave`. The [encrypted recovery procedure](encrypted-production-recovery.md) includes both application schemas in one snapshot. Restore older archives with the tools from the matching revision. A rollback must keep both schemas together and account for writes since the recovery point. Do not downgrade populated project tables. After activation check the private listing as the owner, denial as a visitor, and rejection of an unknown demo token. Use synthetic data for creation and sharing tests in isolation.
+
 ## Existing data-bearing database: coordinated schema migration
 
 For the execution review and challenge release, use the

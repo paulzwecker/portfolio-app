@@ -1,0 +1,246 @@
+import { visitorBackend, workspaceAccess } from "@/lib/server-access";
+import {
+  asProject,
+  isId,
+  isInfo,
+  isRecord,
+  isToken,
+  isVersion,
+  normalizeDocument,
+  projectKinds,
+} from "@/app/lean-or-leave/site-builder/project-model";
+import {
+  makeDemo,
+  parseDemo,
+} from "@/app/lean-or-leave/site-builder/project-demo";
+
+type Context = { params: Promise<{ path: string[] }> };
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+};
+const fail = (status: number) =>
+  Response.json({ error: "Anfrage fehlgeschlagen." }, { status, headers });
+const limit = 3_500_000;
+async function json(
+  message: Request | Response,
+  max: number,
+): Promise<unknown> {
+  const reader = message.body?.getReader();
+  if (!reader) throw Error();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let s = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return JSON.parse(s + decoder.decode());
+    max -= value.byteLength;
+    if (max < 0) {
+      await reader.cancel();
+      throw RangeError();
+    }
+    s += decoder.decode(value, { stream: true });
+  }
+}
+function allowed(method: string, p: string[]) {
+  const [root, id, verb, revision] = p;
+  if (p.length === 1)
+    return root === "demo"
+      ? method === "POST"
+      : root === "projects" && ["GET", "POST"].includes(method);
+  if (root !== "projects" || !isId(id)) return false;
+  if (p.length === 2) return ["GET", "PUT"].includes(method);
+  if (verb === "share")
+    return p.length === 3 && ["POST", "DELETE"].includes(method);
+  return (
+    method === "GET" &&
+    verb === "versions" &&
+    (p.length === 3 || (p.length === 4 && /^[1-9]\d{0,9}$/.test(revision)))
+  );
+}
+function payload(method: string, p: string[], input: unknown) {
+  if (!isRecord(input)) throw Error();
+  if (p[0] === "demo") {
+    if (!isToken(input.token)) throw Error();
+    return { token: input.token };
+  }
+  if (p[2] === "share") {
+    if (
+      !isVersion(input.revision) ||
+      typeof input.layout !== "boolean" ||
+      typeof input.metrics !== "boolean"
+    )
+      throw Error();
+    return {
+      revision: input.revision,
+      layout: input.layout,
+      metrics: input.metrics,
+    };
+  }
+  if (typeof input.name !== "string" || !input.name.trim()) throw Error();
+  const contents = {
+    name: input.name.trim(),
+    document: normalizeDocument(input.document),
+  };
+  if (method === "POST") {
+    if (
+      typeof input.kind !== "string" ||
+      !Object.hasOwn(projectKinds, input.kind) ||
+      (input.kind === "work" ? input.parent_id != null : !isId(input.parent_id))
+    )
+      throw Error();
+    return { ...contents, kind: input.kind, parent_id: input.parent_id };
+  }
+  if (!isVersion(input.revision)) throw Error();
+  return { ...contents, revision: input.revision, label: input.label };
+}
+function checked(p: string[], method: string, v: unknown) {
+  if (p[0] === "demo") return parseDemo(v);
+  if (p[2] === "share") {
+    if (method === "POST" && isRecord(v) && isToken(v.token))
+      return { token: v.token };
+    throw Error();
+  }
+  if (p[2] === "versions" && p.length === 3) {
+    if (
+      Array.isArray(v) &&
+      v.every(
+        (item) =>
+          isRecord(item) &&
+          isVersion(item.revision) &&
+          typeof item.label === "string" &&
+          typeof item.created_at === "string",
+      )
+    )
+      return v;
+  } else if (p.length === 1 && method === "GET") {
+    if (Array.isArray(v) && v.every(isInfo)) return v;
+  } else if (method === "PUT") {
+    if (isInfo(v) && v.id === p[1]) return v;
+  } else {
+    const data = asProject(v);
+    if (
+      (!p[1] || data.id === p[1]) &&
+      (!p[3] || data.revision === Number(p[3]))
+    )
+      return data;
+  }
+  throw Error();
+}
+async function handle(request: Request, { params }: Context) {
+  const { path: p } = await params;
+  const { method } = request;
+  if (!allowed(method, p)) return fail(404);
+  const demo = p[0] === "demo";
+  const access = demo ? undefined : await workspaceAccess(request);
+  if (access instanceof Response) return access;
+  if (method !== "GET") {
+    const source = new URL(request.url);
+    if (
+      request.headers.get("origin") !==
+      source.protocol + "//" + (request.headers.get("host") ?? source.host)
+    )
+      return fail(403);
+    if (
+      method !== "DELETE" &&
+      request.headers
+        .get("content-type")
+        ?.split(";", 1)[0]
+        .trim()
+        .toLowerCase() !== "application/json"
+    )
+      return fail(415);
+  }
+  if (
+    !demo &&
+    process.env.VERCEL_ENV &&
+    process.env.VERCEL_ENV !== "production" &&
+    (!access?.authorization || process.env.VERCEL_ENV !== "preview")
+  )
+    return fail(503);
+  let body: ReturnType<typeof payload> | undefined;
+  if (method === "POST" || method === "PUT") {
+    try {
+      body = payload(
+        method,
+        p,
+        await json(request, demo || p[2] === "share" ? 512 : limit),
+      );
+    } catch (e) {
+      return fail(e instanceof RangeError ? 413 : 422);
+    }
+  }
+  try {
+    const visitor = demo ? visitorBackend() : undefined;
+    const root = visitor
+      ? new URL("../lean-or-leave/", visitor.url)
+      : access?.baseUrl
+        ? new URL("v1/lean-or-leave/", access.baseUrl.replace(/\/$/, "") + "/")
+        : undefined;
+    const token = visitor?.apiToken ?? access?.apiToken;
+    if (
+      !root ||
+      !["https:", "http:"].includes(root.protocol) ||
+      (process.env.NODE_ENV === "production" &&
+        (!token || root.protocol !== "https:"))
+    )
+      return fail(503);
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(20000),
+    ]);
+    const call = (parts: string[], verb: string, data?: unknown) =>
+      fetch(new URL(parts.join("/"), root), {
+        method: verb,
+        signal,
+        redirect: "error",
+        cache: "no-store",
+        headers: {
+          ...(data ? { "Content-Type": "application/json" } : {}),
+          ...(token ? { "X-API-Access-Token": token } : {}),
+          ...(access?.authorization
+            ? { Authorization: access.authorization }
+            : {}),
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+    const reject = (r: Response) =>
+      fail(
+        [401, 403, 404, 409, 413, 422, 503].includes(r.status) ? r.status : 502,
+      );
+    let outgoing: unknown = body;
+    if (body && "layout" in body) {
+      const read = await call(p.slice(0, 2), "GET");
+      if (!read.ok) return reject(read);
+      const project = asProject(await json(read, limit + 2048));
+      if (project.id !== p[1] || project.revision !== body.revision)
+        return fail(409);
+      outgoing = {
+        revision: project.revision,
+        demo: parseDemo(
+          makeDemo(
+            project.document,
+            body.layout === true,
+            body.metrics === true,
+          ),
+        ),
+      };
+    }
+    const res = await call(p, method, outgoing);
+    if (!res.ok) return reject(res);
+    if (method === "DELETE" && res.status === 204)
+      return new Response(null, { status: 204, headers });
+    const value = checked(p, method, await json(res, limit + 2048));
+    if (
+      method === "PUT" &&
+      (!body ||
+        !("revision" in body) ||
+        !isInfo(value) ||
+        value.revision !== Number(body.revision) + 1)
+    )
+      return fail(502);
+    return Response.json(value, { headers });
+  } catch {
+    return fail(502);
+  }
+}
+export { handle as GET, handle as POST, handle as PUT, handle as DELETE };

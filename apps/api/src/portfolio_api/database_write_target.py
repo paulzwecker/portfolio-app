@@ -36,6 +36,11 @@ AuditSink = Callable[[Mapping[str, Any]], None]
 _API_BASE = "https://console.neon.tech/api/v2"
 _AUDIT_INFO_KEY = "portfolio_database_write_target_guard"
 _OPERATION_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,79}$")
+LEAN_WRITE_OPERATION = "lean_or_leave_owner"
+_LEAN_PRIVILEGES = {
+    "projects": frozenset({"SELECT", "INSERT", "UPDATE"}),
+    "versions": frozenset({"SELECT", "INSERT"}),
+}
 MANDATE_WRITE_OPERATION = "reviewer_investment_mandate"
 INVESTOR_AGENT_WRITE_OPERATION = "investor_agent_run"
 EXECUTION_REVIEW_WRITE_OPERATION = "execution_review"
@@ -93,6 +98,12 @@ def _write_permission_scope(
     operation: str, operation_kind: WriteOperationKind
 ) -> dict[str, frozenset[str]] | None:
     """Exact operation ID gates least-privilege checks; other writers remain unchanged."""
+    if operation == LEAN_WRITE_OPERATION:
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Lean or Leave requires application scope."
+            )
+        return _LEAN_PRIVILEGES
     if operation == "issuer_reported_fundamentals":
         if operation_kind != "ingestion":
             raise DatabaseWriteTargetError("write_permission_scope_mismatch", "Expected ingestion.")
@@ -958,6 +969,19 @@ def validate_database_write_target(
                 "production_requires_primary_branch",
                 "Production writes must target the Neon project primary branch.",
             )
+        # Clerk owner verification and server-token authentication are performed
+        # on each request. The matching writer only accepts the two site tables.
+        scoped_lean_owner = (
+            settings.app_env == "production"
+            and operation_kind == "application"
+            and operation == LEAN_WRITE_OPERATION
+            and settings.api_access_token is not None
+            and bool(settings.clerk_owner_user_id)
+            and bool(settings.clerk_owner_portfolio_id)
+            and bool(settings.clerk_issuer)
+            and bool(settings.clerk_jwt_key)
+            and bool(settings.clerk_allowed_origins)
+        )
         scoped_review = (
             settings.app_env == "production"
             and operation_kind == "application"
@@ -1018,6 +1042,7 @@ def validate_database_write_target(
         if not (
             settings.database_production_writes_authorized
             or scoped_review
+            or scoped_lean_owner
             or scoped_reviewer_publication
             or scheduled_drafts
             or scoped_execution_review
@@ -1391,6 +1416,7 @@ def _read_live_identity(
             )
             missing_owned_objects = tuple(str(row[0]) for row in cursor.fetchall())
         else:
+            table_schema: str | None = None
             if required_write_privileges is not None:
                 if read_only or required_application_tables is not None:
                     raise DatabaseWriteTargetError(
@@ -1402,7 +1428,20 @@ def _read_live_identity(
                         "write_permission_scope_invalid",
                         "A scoped writer must require at least one table.",
                     )
-                table_names = _application_table_names(tuple(required_write_privileges))
+                if required_write_privileges is _LEAN_PRIVILEGES:
+                    from portfolio_api.lean_schema import SCHEMA, projects
+
+                    table_names = tuple(_LEAN_PRIVILEGES)
+                    table_schema = connection.schema_for_object(projects)
+                    if table_schema != SCHEMA and not (
+                        str(server_database).endswith("_test")
+                        and table_schema == f"{current_schema}_lean"
+                    ):
+                        raise DatabaseWriteTargetError(
+                            "write_permission_scope_mismatch", "Unexpected site schema."
+                        )
+                else:
+                    table_names = _application_table_names(tuple(required_write_privileges))
                 allowed_permissions = {"SELECT", "INSERT", "UPDATE", "DELETE"}
                 if any(
                     not required or not required <= allowed_permissions
@@ -1420,7 +1459,8 @@ def _read_live_identity(
                    ), resolved AS (
                        SELECT table_name,
                               to_regclass(
-                                  quote_ident(current_schema()) || '.' || quote_ident(table_name)
+                                  quote_ident(coalesce(%s::text, current_schema()::text))
+                                  || '.' || quote_ident(table_name)
                               ) AS relation
                        FROM expected
                    )
@@ -1436,7 +1476,7 @@ def _read_live_identity(
                                ELSE has_table_privilege(current_user, relation, 'DELETE') END
                    FROM resolved
                    ORDER BY table_name""",
-                (list(table_names),),
+                (list(table_names), table_schema),
             )
             absent: list[str] = []
             denied: list[str] = []
@@ -1679,6 +1719,22 @@ class DatabaseWriteTargetGuard:
         _executemany: bool,
     ) -> None:
         if _statement_may_write(statement, context):
+            if self._guard_operation == LEAN_WRITE_OPERATION:
+                from portfolio_api.lean_schema import projects, versions
+
+                # Even a verified pooled connection cannot issue raw SQL,
+                # deletes, edits to versions or mutations in another schema.
+                compiled = getattr(context, "compiled", None)
+                table = getattr(getattr(compiled, "statement", None), "table", None)
+                if not (
+                    table is projects
+                    and (context.isinsert or context.isupdate)
+                    or table is versions
+                    and context.isinsert
+                ):
+                    raise DatabaseWriteTargetError(
+                        "write_permission_scope_mismatch", "Unexpected site mutation."
+                    )
             self.verify_connection(connection)
 
 

@@ -39,6 +39,12 @@ function route(
   withClerk = false,
 ) {
   const { pathname, searchParams } = request.nextUrl;
+  if (
+    ((request.method === "GET" || request.method === "HEAD") &&
+      pathname === "/lean-or-leave/demo") ||
+    (request.method === "POST" && pathname === "/api/lean-or-leave/demo")
+  )
+    return NextResponse.next();
   const read = request.method === "GET" || request.method === "HEAD";
   const oldSelection =
     (pathname === "/" || pathname === "/portfolio") &&

@@ -22,9 +22,11 @@ from sqlalchemy.engine import URL, Engine, make_url
 
 from portfolio_api.database import Base
 from portfolio_api.domain import models
+from portfolio_api.lean_schema import metadata as lean_metadata
 from portfolio_api.migrations import alembic_config, expected_heads
 from portfolio_api.postgres_migration import (
     EXCLUDED_ARCHIVE_TABLES,
+    LEAN_RELATIONS,
     TABLE_GROUP_BY_NAME,
     TABLE_GROUPS,
     DatabaseEndpoint,
@@ -77,8 +79,28 @@ CREATE FUNCTION public.reject_earnings_capture_change() RETURNS trigger
 )
 
 
+LEAN_ARCHIVE_OBJECTS = (
+    "2615 11 SCHEMA - lean_or_leave fixture",
+    "1255 12 FUNCTION lean_or_leave reject_version_change() fixture",
+    "2620 13 TRIGGER lean_or_leave versions immutable_lean_version fixture",
+)
+LEAN_ARCHIVE_SQL = """CREATE FUNCTION lean_or_leave.reject_version_change() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$ BEGIN
+          RAISE EXCEPTION 'Lean or Leave versions are immutable';
+        END $$;
+CREATE TRIGGER immutable_lean_version BEFORE DELETE OR UPDATE ON lean_or_leave.versions FOR EACH ROW EXECUTE FUNCTION lean_or_leave.reject_version_change();"""  # noqa: E501
+
+
 def _inspect_test_archive(
-    monkeypatch: pytest.MonkeyPatch, objects: tuple[str, ...], ddl: str, *, legacy: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    objects: tuple[str, ...],
+    ddl: str,
+    *,
+    legacy: bool = False,
+    lean_objects: tuple[str, ...] | None = None,
+    lean_ddl: str = LEAN_ARCHIVE_SQL,
 ) -> None:
     tables = (
         {"prior_table"}
@@ -90,6 +112,14 @@ def _inspect_test_archive(
         for table in tables
         for kind in ("TABLE", "TABLE DATA")
     ]
+    if lean_objects is not None:
+        tables.update(LEAN_RELATIONS)
+        entries.extend(lean_objects)
+        entries.extend(
+            f"0 19 {kind} lean_or_leave {table} fixture"
+            for table in ("projects", "versions")
+            for kind in ("TABLE", "TABLE DATA")
+        )
     toc = "\n".join(f"{n}; {entry}" for n, entry in enumerate([*entries, *objects], 1)).encode()
     url = make_url("postgresql://fixture@localhost/fixture_test")
     endpoint = DatabaseEndpoint(
@@ -101,6 +131,8 @@ def _inspect_test_archive(
         if arguments == ["--list"]:
             return toc
         assert not legacy and "--schema-only" in arguments and "--file=-" in arguments
+        if "lean_or_leave" in arguments or "--schema=lean_or_leave" in arguments:
+            return lean_ddl.encode()
         return ddl.encode()
 
     monkeypatch.setattr("portfolio_api.postgres_migration._run_tool_capture", inspect)
@@ -171,8 +203,65 @@ def test_recovery_rejects_changed_earnings_guard_definition(
         )
 
 
+def test_recovery_accepts_both_exact_guard_sets(monkeypatch: pytest.MonkeyPatch) -> None:
+    _inspect_test_archive(
+        monkeypatch,
+        EARNINGS_ARCHIVE_OBJECTS,
+        EARNINGS_ARCHIVE_SQL,
+        lean_objects=LEAN_ARCHIVE_OBJECTS,
+    )
+
+
+@pytest.mark.parametrize(
+    "objects",
+    [
+        LEAN_ARCHIVE_OBJECTS[1:],
+        LEAN_ARCHIVE_OBJECTS[:-1],
+        (*LEAN_ARCHIVE_OBJECTS, LEAN_ARCHIVE_OBJECTS[0]),
+        (*LEAN_ARCHIVE_OBJECTS, LEAN_ARCHIVE_OBJECTS[1]),
+        (*LEAN_ARCHIVE_OBJECTS, "2615 14 SCHEMA - unrelated_app fixture"),
+        (*LEAN_ARCHIVE_OBJECTS[:-1], LEAN_ARCHIVE_OBJECTS[-1].replace("versions", "projects")),
+        (*LEAN_ARCHIVE_OBJECTS[:-1], LEAN_ARCHIVE_OBJECTS[-1].replace("lean_or_leave", "public")),
+    ],
+)
+def test_recovery_rejects_unexpected_site_archive_objects(
+    monkeypatch: pytest.MonkeyPatch, objects: tuple[str, ...]
+) -> None:
+    with pytest.raises(MigrationToolError):
+        _inspect_test_archive(
+            monkeypatch, EARNINGS_ARCHIVE_OBJECTS, EARNINGS_ARCHIVE_SQL, lean_objects=objects
+        )
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("RAISE EXCEPTION 'Lean or Leave versions are immutable'", "RETURN NEW"),
+        ("LANGUAGE plpgsql", "LANGUAGE plpgsql SECURITY DEFINER"),
+        ("SET search_path TO 'pg_catalog'", "SET search_path TO 'public'"),
+        ("BEFORE DELETE OR UPDATE", "BEFORE UPDATE"),
+        ("ON lean_or_leave.versions", "ON lean_or_leave.projects"),
+        ("FOR EACH ROW", "FOR EACH ROW WHEN (false)"),
+        ("EXECUTE FUNCTION lean_or_leave.", "EXECUTE FUNCTION public."),
+    ],
+)
+def test_recovery_rejects_changed_site_version_guard(
+    monkeypatch: pytest.MonkeyPatch, before: str, after: str
+) -> None:
+    with pytest.raises(MigrationToolError):
+        _inspect_test_archive(
+            monkeypatch,
+            EARNINGS_ARCHIVE_OBJECTS,
+            EARNINGS_ARCHIVE_SQL,
+            lean_objects=LEAN_ARCHIVE_OBJECTS,
+            lean_ddl=LEAN_ARCHIVE_SQL.replace(before, after, 1),
+        )
+
+
 def test_every_mapped_application_table_has_a_migration_group() -> None:
     assert set(Base.metadata.tables) <= set(TABLE_GROUP_BY_NAME)
+    assert set(lean_metadata.tables) == LEAN_RELATIONS
+    assert set(lean_metadata.tables).isdisjoint(EXCLUDED_ARCHIVE_TABLES)
     assert len(TABLE_GROUP_BY_NAME) == sum(len(group) for group in TABLE_GROUPS.values())
     ledger_history = {
         "portfolio_ledger_candidates",
@@ -1071,6 +1160,24 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
             )
             connection.execute(text("SELECT nextval('public.m14b1_migration_sequence_test')"))
             connection.execute(text("SELECT nextval('public.m14b1_owned_sequence_test')"))
+            connection.execute(text("CREATE SCHEMA unrelated_app"))
+        # Only the two reviewed namespaces are in scope. Never allow a partial
+        # backup when another application is installed in this database.
+        blocked = schema_check(source, target)
+        assert blocked["status"] == "BLOCKED"
+        assert {
+            "code": "source_has_additional_user_schemas",
+            "schemas": ["unrelated_app"],
+        } in blocked["blockers"]
+        with pytest.raises(MigrationToolError):
+            backup(tmp_path / "out-of-scope.dump", source)
+        with source_engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA unrelated_app"))
+            connection.execute(text("CREATE VIEW lean_or_leave.extra AS SELECT 1 AS extra"))
+        with pytest.raises(MigrationToolError, match="Lean or Leave"):
+            schema_check(source, target)
+        with source_engine.begin() as connection:
+            connection.execute(text("DROP VIEW lean_or_leave.extra"))
     finally:
         source_engine.dispose()
 
@@ -1086,6 +1193,8 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
     manifest_text = Path(f"{archive}.manifest.json").read_text(encoding="utf-8")
     assert "never-print" not in manifest_text
     assert "Synthetic Migration Test Company" not in manifest_text
+    assert "lean_or_leave.projects" in manifest_text
+    assert "lean_or_leave.versions" in manifest_text
     assert "m14b1_migration_sequence_test" in manifest_text
     assert "m14b1_owned_sequence_test" in manifest_text
     assert verify_backup(archive)["status"] == "VALID"
@@ -1120,10 +1229,18 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
             ).one() == (False, False)
     finally:
         role_engine.dispose()
-    limited_empty_check = schema_check(source, limited_target)
-    assert limited_empty_check["status"] == "EMPTY_TARGET_COMPATIBLE_FOR_FULL_RESTORE"
+    # CREATE on public alone cannot recreate the separate site namespace.
+    blocked_create = schema_check(source, limited_target)
+    assert blocked_create["status"] == "BLOCKED"
+    assert {"code": "target_database_create_missing"} in blocked_create["blockers"]
     admin_target_engine = create_engine(target_url, hide_parameters=True)
     try:
+        with admin_target_engine.begin() as connection:
+            connection.execute(
+                text(f'GRANT CREATE ON DATABASE "{target.database}" TO "{limited_target.username}"')
+            )
+        limited_empty_check = schema_check(source, limited_target)
+        assert limited_empty_check["status"] == "EMPTY_TARGET_COMPATIBLE_FOR_FULL_RESTORE"
         with admin_target_engine.begin() as connection:
             connection.execute(
                 text(f'REVOKE CREATE ON SCHEMA public FROM "{limited_target.username}"')
@@ -1185,7 +1302,10 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
             assert ownership == ("lifecycle_events", "sequence")
     finally:
         target_engine.dispose()
-    assert reconcile(source, target)["status"] == "MATCH"
+    reconciled = reconcile(source, target)
+    assert reconciled["status"] == "MATCH"
+    assert reconciled["tables"]["lean_or_leave.projects"]["matches"]
+    assert reconciled["tables"]["lean_or_leave.versions"]["matches"]
 
     preflight = cutover_preflight(source, target, archive)
     assert preflight["status"] == "REHEARSAL_READY_FOR_SEPARATE_PRODUCTION_REVIEW"
@@ -1250,6 +1370,7 @@ def test_postgres18_backup_restore_reconcile_and_atomic_failure(
     abort_engine = create_engine(abort_url, hide_parameters=True)
     try:
         with abort_engine.connect() as connection:
+            assert connection.scalar(text("SELECT to_regnamespace('lean_or_leave')")) is None
             assert (
                 connection.execute(text("SELECT to_regclass('public.companies')")).scalar_one()
                 is None

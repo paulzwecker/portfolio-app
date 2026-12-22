@@ -1180,3 +1180,49 @@ def test_scheduler_opt_in_is_limited_to_release_drafts(monkeypatch: pytest.Monke
     check("scheduled_earnings_drafts")
     with pytest.raises(DatabaseWriteTargetError, match="production_write_not_authorized"):
         check("application_write")
+
+
+def test_lean_writer_requires_verified_owner_configuration_and_exact_operation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from portfolio_api.database_write_target import LEAN_WRITE_OPERATION
+
+    install_resolved_dns(monkeypatch)
+    unbound = remote_settings(production_authorized=False)
+    bound = unbound.model_copy(
+        update={
+            "clerk_owner_user_id": "user_owner",
+            "clerk_owner_portfolio_id": uuid4(),
+            "clerk_issuer": "https://accounts.example.org",
+            "clerk_jwt_key": "synthetic-key",
+            "clerk_allowed_origins": "https://example.org",
+        }
+    )
+
+    def verify(
+        settings: Settings, operation: str, identity: LiveDatabaseIdentity
+    ) -> dict[str, Any]:
+        return validate_database_write_target(
+            settings=settings,
+            url=make_url(REMOTE_URL),
+            identity=identity,
+            operation=operation,
+            operation_kind="application",
+            neon_target=neon_target(),
+        )
+
+    assert verify(bound, LEAN_WRITE_OPERATION, remote_identity())["environment"] == "production"
+    assert _write_permission_scope(LEAN_WRITE_OPERATION, "application") == {
+        "projects": frozenset({"SELECT", "INSERT", "UPDATE"}),
+        "versions": frozenset({"SELECT", "INSERT"}),
+    }
+    with pytest.raises(DatabaseWriteTargetError, match="write_permission_scope_mismatch"):
+        _write_permission_scope(LEAN_WRITE_OPERATION, "import")
+    with pytest.raises(DatabaseWriteTargetError, match="production_write_not_authorized"):
+        verify(unbound, LEAN_WRITE_OPERATION, remote_identity())
+    with pytest.raises(DatabaseWriteTargetError, match="production_write_not_authorized"):
+        verify(bound, "api_request", remote_identity())
+    with pytest.raises(DatabaseWriteTargetError, match="insufficient_table_privileges"):
+        verify(
+            bound, LEAN_WRITE_OPERATION, remote_identity(missing_privileges=("versions:INSERT",))
+        )

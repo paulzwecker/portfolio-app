@@ -82,12 +82,14 @@ def access_inventory(source: pg.DatabaseEndpoint) -> dict[str, Any]:
         "relations": """
             SELECT n.nspname, c.relname, c.relkind::text, pg_get_userbyid(c.relowner),
             c.relacl::text, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c JOIN
-            pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' ORDER BY 1,2
+            pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','lean_or_leave')
+            ORDER BY 1,2
         """,
         "columns": """
-            SELECT c.relname, a.attname, a.attacl::text FROM pg_attribute a JOIN pg_class c ON
+            SELECT n.nspname, c.relname, a.attname, a.attacl::text
+            FROM pg_attribute a JOIN pg_class c ON
             c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE
-            n.nspname='public' AND a.attacl IS NOT NULL ORDER BY 1,2
+            n.nspname IN ('public','lean_or_leave') AND a.attacl IS NOT NULL ORDER BY 1,2,3
         """,
         "default_privileges": """
             SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace::text,

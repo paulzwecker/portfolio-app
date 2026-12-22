@@ -857,8 +857,11 @@ def test_downgrade_preserves_recorded_transaction_corrections(postgres_engine: E
 @pytest.mark.integration
 def test_workspace_only_adds_empty_review_history(postgres_engine: Engine) -> None:
     from portfolio_api.production_migration_preflight import (
+        LEAN_RELEASE,
         MANDATE_RELEASE,
         WORKSPACE_RELEASE,
+        _check_lean_schema,
+        _check_lean_target,
         migration_required,
     )
 
@@ -874,10 +877,28 @@ def test_workspace_only_adds_empty_review_history(postgres_engine: Engine) -> No
         command.upgrade(config, WORKSPACE_RELEASE.revision)
         assert connection.scalar(text("select count(*) from model_review_turns")) == 0
     assert migration_required(
-        _current_heads(postgres_engine), expected_heads(), release=MANDATE_RELEASE
+        _current_heads(postgres_engine), {MANDATE_RELEASE.revision}, release=MANDATE_RELEASE
     )
     with postgres_engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, MANDATE_RELEASE.revision)
         assert connection.scalar(text("select count(*) from investment_mandates")) == 0
+        schema = str(connection.scalar(text("SELECT current_schema()")))
+    assert migration_required(
+        _current_heads(postgres_engine), expected_heads(), release=LEAN_RELEASE
+    )
+    before, fingerprint, _ = _database_inventory(postgres_engine, schema=schema)
+    _check_lean_target(postgres_engine)
+    with postgres_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, LEAN_RELEASE.revision)
+    with pytest.raises(ProductionMigrationPreflightError, match="lean_schema_name_unavailable"):
+        _check_lean_target(postgres_engine)
+    after, _, _ = _database_inventory(postgres_engine, schema=schema)
+    assert before == after
+    _verify_additive_inventory(after, fingerprint, release=LEAN_RELEASE)
+    with postgres_engine.begin() as connection:
+        connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+        config.attributes["connection"] = connection
         command.check(config)
+        _check_lean_schema(connection, require_empty=True)

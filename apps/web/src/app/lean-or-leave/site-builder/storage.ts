@@ -1,3 +1,4 @@
+import { validProvenance } from "./intake-provenance";
 import { validFlow } from "./flows";
 import { validMaterials } from "./materials";
 import { validPlace } from "./places";
@@ -49,6 +50,10 @@ function refs(ids: string[], allowed: (id: string) => boolean) {
 }
 
 function checkAsset(a: Asset, site: Site) {
+  check(
+    a.groupId === undefined || (label(a.groupId) && a.groupId.length <= 128),
+    "Gruppe",
+  );
   check(typeof a.kind === "string" && Object.hasOwn(names, a.kind), "Baustein");
   check(
     inRange(a.width, 0.1) &&
@@ -194,6 +199,13 @@ function validate(site: Site) {
       "Anlagenrezept",
     );
   check(validMaterials(site), "Materialstamm");
+  check(
+    site.assets.every((a) => validProvenance(a.provenance, "asset")) &&
+      (site.materials ?? []).every((m) =>
+        validProvenance(m.provenance, "material"),
+      ),
+    "Datenherkunft",
+  );
   for (const p of site.products)
     if (p.flows !== undefined) {
       const flows = index(p.flows, "Wertstrom");

@@ -1,0 +1,314 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createAsset,
+  emptySite,
+} from "@/app/lean-or-leave/site-builder/example";
+import { GET, POST, PUT, DELETE } from "./route";
+
+const auth = vi.hoisted(() => vi.fn());
+vi.mock("@clerk/nextjs/server", () => ({ auth }));
+
+const owner = {
+  userId: "user_example",
+  sessionId: "sess_example",
+  sessionClaims: { azp: "https://site.example.test" },
+  getToken: async () => "checked-session",
+};
+const origin = owner.sessionClaims.azp;
+const upstream = vi.fn<typeof fetch>();
+const token = "D".repeat(43);
+const id = "11111111-1111-4111-8111-111111111111";
+const other = "22222222-2222-4222-8222-222222222222";
+const path = "projects/" + id;
+const share = path + "/share";
+const publication = { revision: 2, layout: true, metrics: false };
+const info = {
+  id,
+  work_id: id,
+  parent_id: null,
+  kind: "work",
+  name: "Werk Privat",
+  revision: 2,
+  updated_at: "2026-12-20T14:00:00Z",
+  shared: false,
+};
+const site = emptySite();
+site.assets.push({
+  ...createAsset("mixer", [], "private-id"),
+  name: "Privater Mischer",
+  x: 331,
+  y: 199,
+});
+site.people.push({
+  id: "staff",
+  name: "Privater Name",
+  shift: "Nacht",
+  skills: ["private-id"],
+});
+const project = { ...info, document: { site } };
+const demo = {
+  people: 1,
+  products: 0,
+  materials: 0,
+  quality: 0,
+  assets: [{ kind: "mixer", x: 40, y: 40, width: 5, height: 5 }],
+};
+
+function call(
+  route: string,
+  method: "POST" | "PUT" | "DELETE" | "GET" = "GET",
+  data?: unknown,
+  source = origin,
+  type = "application/json; charset=utf-8",
+) {
+  const headers = new Headers({
+    "Content-Type": type,
+    Authorization: "Bearer unverified",
+    Cookie: "sensitive=private",
+    "X-API-Access-Token": "unverified-service",
+  });
+  if (source) headers.set("Origin", source);
+  const request = new Request(origin + "/api/lean-or-leave/" + route, {
+    method,
+    headers,
+    body: JSON.stringify(data),
+  });
+  return { GET, POST, PUT, DELETE }[method](request, {
+    params: Promise.resolve({ path: route.split("/") }),
+  });
+}
+function environment(preview = false) {
+  vi.stubEnv("VERCEL_ENV", preview ? "preview" : "production");
+  vi.stubEnv(
+    "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+    preview ? "pk_test_example" : "pk_live_example",
+  );
+  vi.stubEnv(
+    "CLERK_SECRET_KEY",
+    preview ? "sk_test_example" : "sk_live_example",
+  );
+}
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "production");
+  environment();
+  vi.stubEnv("CLERK_ENROLLMENT_ONLY", undefined);
+  vi.stubEnv("CLERK_ALLOWED_ORIGINS", origin);
+  vi.stubEnv("CLERK_OWNER_USER_ID", owner.userId);
+  vi.stubEnv("API_BASE_URL", "https://prod-api.example.test");
+  vi.stubEnv("API_ACCESS_TOKEN", "prod-service");
+  vi.stubEnv("CLERK_PREVIEW_API_BASE_URL", "https://test-api.example.test/");
+  vi.stubEnv("CLERK_PREVIEW_API_ACCESS_TOKEN", "test-service");
+  vi.stubGlobal("fetch", upstream.mockReset());
+  auth.mockReset().mockResolvedValue(owner);
+});
+
+describe("private workspaces", () => {
+  it("verifies the owner on every private operation before reading inputs", async () => {
+    auth.mockResolvedValueOnce({ userId: null });
+    expect((await call("projects")).status).toBe(401);
+    auth.mockResolvedValue({ ...owner, userId: "user_member" });
+    expect((await call("projects", "POST", {})).status).toBe(403);
+    expect((await call(path, "PUT", {})).status).toBe(403);
+    expect((await call(share, "POST", publication)).status).toBe(403);
+    expect((await call(share, "DELETE")).status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("requires a same-origin JSON request including for public demo access", async () => {
+    expect((await call(path, "PUT", project, "")).status).toBe(403);
+    expect(
+      (await call(share, "DELETE", undefined, "https://other.example.test"))
+        .status,
+    ).toBe(403);
+    expect((await call("demo", "POST", { token }, "null")).status).toBe(403);
+    expect(
+      (await call("demo", "POST", { token }, origin, "text/plain")).status,
+    ).toBe(415);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("allows only exact resources and positive version numbers", async () => {
+    for (const route of [
+      "other",
+      "demo",
+      "projects/not-an-id",
+      path + "/share",
+      path + "/foo",
+      path + "/versions/0",
+      path + "/versions/-5",
+      path + "/versions/1/demo",
+    ])
+      expect((await call(route)).status).toBe(404);
+    expect((await call(path, "DELETE")).status).toBe(404);
+    expect((await call(path + "/versions", "POST", {})).status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "isolates API hosts and forwards only verified credentials (preview %s)",
+    async (preview) => {
+      environment(preview);
+      upstream.mockResolvedValueOnce(Response.json([info]));
+      const result = await call("projects");
+      expect(await result.json()).toEqual([info]);
+      expect(result.headers.get("cache-control")).toContain("no-store");
+      const [url, options] = upstream.mock.calls[0];
+      const env = preview ? "test" : "prod";
+      expect(String(url)).toBe(
+        "https://" + env + "-api.example.test/v1/lean-or-leave/projects",
+      );
+      expect(options).toMatchObject({
+        redirect: "error",
+        cache: "no-store",
+        method: "GET",
+      });
+      expect(options?.headers).toEqual({
+        Authorization: "Bearer checked-session",
+        "X-API-Access-Token": env + "-service",
+      });
+    },
+  );
+
+  it("never falls back to production when a preview connection is absent", async () => {
+    environment(true);
+    vi.stubEnv("CLERK_PREVIEW_API_ACCESS_TOKEN", undefined);
+    expect((await call("projects")).status).toBe(503);
+    expect((await call("demo", "POST", { token })).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("normalizes staff to codes and checks document and parent before forwarding", async () => {
+    const create = { name: " Werk Privat ", kind: "work", document: { site } };
+    for (const bad of [
+      { ...create, kind: "variant" },
+      { ...create, parent_id: id },
+      { ...create, document: { site: {} } },
+    ])
+      expect((await call("projects", "POST", bad)).status).toBe(422);
+    expect(upstream).not.toHaveBeenCalled();
+    upstream.mockResolvedValueOnce(Response.json({ ...project, revision: 1 }));
+    const result = await call("projects", "POST", create);
+    expect(result.status).toBe(200);
+    const sent = JSON.parse(String(upstream.mock.calls[0][1]?.body));
+    expect(sent.document.site.people).toEqual([
+      { id: "P001", name: "P001", shift: "Nacht", skills: ["private-id"] },
+    ]);
+    expect(await result.text()).not.toContain("Privater Name");
+  });
+
+  it("rejects foreign versions and mismatched save receipts, redacts conflicts", async () => {
+    const version = path + "/versions/2";
+    upstream
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(Response.json({ ...project, id: other }))
+      .mockResolvedValueOnce(Response.json({ ...project, revision: 3 }));
+    expect((await call(version)).status).toBe(200);
+    expect((await call(version)).status).toBe(502);
+    expect((await call(version)).status).toBe(502);
+    expect((await call(path, "PUT", { ...project, revision: 0 })).status).toBe(
+      422,
+    );
+    upstream
+      .mockResolvedValueOnce(
+        Response.json({ private: "private details" }, { status: 409 }),
+      )
+      .mockResolvedValueOnce(Response.json(info))
+      .mockResolvedValueOnce(Response.json({ ...info, revision: 3 }));
+    const conflict = await call(path, "PUT", project);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.text()).not.toContain("private details");
+    expect((await call(path, "PUT", project)).status).toBe(502);
+    expect((await call(path, "PUT", project)).status).toBe(200);
+  });
+});
+
+describe("published demos", () => {
+  it("publishes only a projection rebuilt from the stored revision", async () => {
+    upstream
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(
+        Response.json({ token, document: project.document }),
+      );
+    const response = await call(share, "POST", {
+      ...publication,
+      demo: { name: "private client text" },
+    });
+    expect(await response.json()).toEqual({ token });
+    expect(upstream).toHaveBeenCalledTimes(2);
+    const [[url, read], [destination, write]] = upstream.mock.calls;
+    expect(String(url)).toBe(
+      "https://prod-api.example.test/v1/lean-or-leave/" + path,
+    );
+    expect(read?.method).toBe("GET");
+    expect(String(destination)).toBe(String(url) + "/share");
+    expect(JSON.parse(String(write?.body))).toEqual({ revision: 2, demo });
+  });
+
+  it("only sends counts without layout consent, and revokes without returning any backend body", async () => {
+    upstream
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(Response.json({ token }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(
+      (await call(share, "POST", { ...publication, layout: false })).status,
+    ).toBe(200);
+    expect(JSON.parse(String(upstream.mock.calls[1][1]?.body))).toEqual({
+      revision: 2,
+      demo: { ...demo, assets: [] },
+    });
+    expect((await call(share, "DELETE")).status).toBe(204);
+    expect(upstream.mock.calls[2][1]?.method).toBe("DELETE");
+  });
+
+  it("does not publish stale data or echo an unexpected full document as a share receipt", async () => {
+    upstream.mockResolvedValueOnce(Response.json({ ...project, revision: 3 }));
+    expect((await call(share, "POST", publication)).status).toBe(409);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    upstream
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(Response.json(project));
+    expect((await call(share, "POST", publication)).status).toBe(502);
+    expect((await call(share, "DELETE")).status).toBe(502);
+  });
+
+  it.each([false, true])(
+    "resolves visitor tokens only in a POST body and strips extra backend fields (preview %s)",
+    async (preview) => {
+      environment(preview);
+      upstream.mockResolvedValueOnce(
+        Response.json({
+          ...demo,
+          document: project.document,
+          assets: [{ ...demo.assets[0], name: "private" }],
+        }),
+      );
+      const result = await call("demo", "POST", { token, revision: 2 });
+      expect(result.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(await result.json()).toEqual(demo);
+      expect(auth).not.toHaveBeenCalled();
+      const [url, options] = upstream.mock.calls[0];
+      const env = preview ? "test" : "prod";
+      expect(String(url)).toBe(
+        "https://" + env + "-api.example.test/v1/lean-or-leave/demo",
+      );
+      expect(options?.body).toBe(JSON.stringify({ token }));
+      expect(options?.headers).toEqual({
+        "Content-Type": "application/json",
+        "X-API-Access-Token": env + "-service",
+      });
+    },
+  );
+
+  it("rejects invalid and oversized requests, redacts malformed backend data", async () => {
+    expect((await call("demo", "POST", { token: "bad" })).status).toBe(422);
+    expect(
+      (await call("demo", "POST", { token, extra: "x".repeat(512) })).status,
+    ).toBe(413);
+    expect(upstream).not.toHaveBeenCalled();
+    upstream.mockResolvedValueOnce(Response.json(project));
+    const result = await call("demo", "POST", { token });
+    expect(result.status).toBe(502);
+    expect(await result.text()).not.toContain("Privat");
+  });
+});

@@ -3,19 +3,24 @@ import os
 import shutil
 import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import DBAPIError
 from test_postgres_migration import _insert_synthetic_portfolio, migration_databases  # noqa: F401
 
 from portfolio_api import postgres_migration as pg
 from portfolio_api import recovery_bundle as recovery
-from portfolio_api.production_migration_preflight import _check_earnings_triggers
+from portfolio_api.lean_schema import projects, versions
+from portfolio_api.production_migration_preflight import (
+    _check_earnings_triggers,
+    _check_lean_schema,
+)
 
 
 def test_recovery_native_tools_are_read_only() -> None:
@@ -101,9 +106,44 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
     )
     fixture = _insert_synthetic_portfolio(migration_databases["source_url"])
     capture_id = uuid4()
+    project_id = uuid4()
+    site = {
+        "name": "Synthetic private site",
+        "assets": [],
+        "products": [],
+        "people": [],
+        "width": 500,
+        "height": 800,
+    }
+    project = {
+        "id": project_id,
+        "work_id": project_id,
+        "owner_id": "user_synthetic",
+        "parent_id": None,
+        "kind": "work",
+        "name": "Synthetic private project",
+        "revision": 3,
+        "updated_at": datetime(2026, 1, 3, tzinfo=UTC),
+        "document": {
+            "site": site,
+            "study": {"plan": {"campaign": 3}, "options": {"packaging": "recipe"}},
+        },
+        "demo_digest": "b" * 64,
+        "demo": {"assets": [], "quality": 28, "people": 0, "products": 0, "materials": 0},
+    }
+    version = {
+        "project_id": project_id,
+        "name": "Earlier synthetic project",
+        "revision": 2,
+        "created_at": datetime(2026, 1, 2, tzinfo=UTC),
+        "label": "Synthetic snapshot",
+        "document": {"site": {**site, "width": 400}},
+    }
     source_engine = create_engine(migration_databases["source_url"])
     try:
         with source_engine.begin() as connection:
+            connection.execute(projects.insert(), project)
+            connection.execute(versions.insert(), version)
             connection.execute(
                 text(
                     """INSERT INTO earnings_expectation_captures
@@ -149,6 +189,11 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
     assert (stage / "database.dump").is_file()
     access = json.loads((stage / "access.json").read_text())
     assert access["roles"] and access["relations"]
+    relations = {(row[0], row[1]) for row in access["relations"]}
+    assert {("lean_or_leave", "projects"), ("lean_or_leave", "versions")} <= relations
+    manifest = (stage / "database.dump.manifest.json").read_text()
+    assert "lean_or_leave.projects" in manifest and "lean_or_leave.versions" in manifest
+    assert "Synthetic private site" not in manifest and "Synthetic snapshot" not in manifest
     assert "rolpassword" not in (stage / "access.json").read_text()
     target = pg.endpoint_from_environment("target")
     result = pg.restore(
@@ -160,6 +205,15 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
     try:
         with restored_engine.begin() as connection:
             _check_earnings_triggers(connection)
+            _check_lean_schema(connection, require_empty=False)
+            assert dict(connection.execute(select(projects)).mappings().one()) == project
+            assert dict(connection.execute(select(versions)).mappings().one()) == version
+            for mutation in (versions.update().values(label="mutated"), versions.delete()):
+                with (
+                    pytest.raises(DBAPIError, match="Lean or Leave versions are immutable"),
+                    connection.begin_nested(),
+                ):
+                    connection.execute(mutation)
             assert connection.scalar(
                 text("SELECT snapshot FROM earnings_expectation_captures WHERE id = :id"),
                 {"id": capture_id},
@@ -175,13 +229,21 @@ def test_encrypted_recovery_roundtrip(migration_databases: dict[str, Any], tmp_p
                     connection.begin_nested(),
                 ):
                     connection.execute(text(statement), {"id": capture_id})
+            connection.execute(projects.update().values(name="Synthetic change after restore"))
+        changes = pg.reconcile(pg.endpoint_from_environment("source"), target)
+        assert changes["table_differences"] == ["lean_or_leave.projects"]
+        assert changes["tables"]["lean_or_leave.projects"]["changed_rows"] == 1
+        assert changes["tables"]["lean_or_leave.versions"]["matches"]
     finally:
         restored_engine.dispose()
     engine = create_engine(migration_databases["source_url"])
     try:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY"))
-        with pytest.raises(pg.MigrationToolError, match="RLS"):
-            recovery.access_inventory(source)
+        for table in ("public.companies", "lean_or_leave.projects", "lean_or_leave.versions"):
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
+            with pytest.raises(pg.MigrationToolError, match="RLS"):
+                recovery.access_inventory(source)
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY"))
     finally:
         engine.dispose()

@@ -9,6 +9,8 @@ import {
   Plus,
   Minus,
   Magnet,
+  Group,
+  ImagePlus,
   MapPinned,
   Warehouse,
   Ruler,
@@ -18,10 +20,14 @@ import {
   PanelLeft,
   SlidersHorizontal,
 } from "lucide-react";
+import { GroupPanel } from "./map-panel";
+import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
+import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
 import {
   clamp,
   contained,
+  envelope,
   fit,
   gridStep,
   place,
@@ -35,6 +41,7 @@ import {
 import { names, type Asset, type Site, type Point, type Kind } from "./model";
 
 type Props = {
+  planKey?: string;
   site: Site;
   asset?: Asset;
   tool?: Kind;
@@ -95,6 +102,7 @@ function frame(view: Size, site: Site, focus?: Asset) {
   return fit(prod ?? far(site), view);
 }
 export function Canvas({
+  planKey = "local",
   site,
   asset,
   focus,
@@ -121,6 +129,10 @@ export function Canvas({
   const [measuring, setMeasure] = useState(false);
   const [points, mark] = useState<Point[]>([]);
   const [ghost, preview] = useState<Asset>();
+  const [panel, setPanel] = useState<"plan" | "group">();
+  const localPlan = useMapPlan(planKey);
+  const plan = localPlan.plan;
+  const activeGroup = (ghost ?? asset)?.groupId;
   const [over, setOver] = useState(false);
   const drag = useRef<Drag | null>(null);
   const touches = useRef(new Map<number, Point>());
@@ -327,6 +339,39 @@ export function Canvas({
   }
   return (
     <section className="sb-stage" aria-label="Werkskarte">
+      {panel === "group" && (
+        <GroupPanel
+          site={site}
+          asset={asset}
+          onClose={() => setPanel(undefined)}
+          onApply={(next, id, context) => {
+            onChange(next);
+            onPick(id);
+            if (context) {
+              // Keep original and duplicate in view, including after undo.
+              const sheet = window.innerWidth <= 720;
+              const camera = fit(
+                envelope(context),
+                sheet ? { ...view, height: view.height * 0.52 } : view,
+              );
+              camera.scale = Math.min(
+                camera.scale,
+                Math.max(scale, view.width / 90),
+              );
+              if (sheet) camera.y += (view.height * 0.24) / camera.scale;
+              move(camera);
+            }
+            setPanel(undefined);
+          }}
+        />
+      )}
+      {panel === "plan" && (
+        <PlanPanel
+          site={site}
+          local={localPlan}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
       <div className="sb-strip">
         <button
           className="sb-icon sb-toggle"
@@ -349,6 +394,32 @@ export function Canvas({
           <SlidersHorizontal size={14} />
         </button>
         <div className="sb-spacer" />
+        <button
+          className="sb-icon"
+          title="Gruppen und Kopien"
+          aria-label="Gruppen und Kopien"
+          aria-pressed={!!activeGroup}
+          disabled={!site.assets.length}
+          onClick={() => {
+            resetTool();
+            setPanel("group");
+          }}
+        >
+          <Group size={17} />
+        </button>
+        <button
+          className="sb-icon"
+          title="Lokaler Grundriss"
+          aria-label="Lokaler Grundriss"
+          aria-pressed={!!plan}
+          disabled={localPlan.loading}
+          onClick={() => {
+            resetTool();
+            setPanel("plan");
+          }}
+        >
+          <ImagePlus size={17} />
+        </button>
         <button
           className="sb-icon"
           title="Karte verschieben"
@@ -469,6 +540,19 @@ export function Canvas({
                 height={site.height * scale}
                 fill="url(#sb-grid)"
               />
+              {plan && plan.opacity > 0 && (
+                <svg
+                  x={origin.x}
+                  y={origin.y}
+                  width={site.width * scale}
+                  height={site.height * scale}
+                  viewBox={"0 0 " + site.width + " " + site.height}
+                  overflow="hidden"
+                  pointerEvents="none"
+                >
+                  <PlanLayer plan={plan} />
+                </svg>
+              )}
               {all.map((a) => (
                 <AssetSymbol
                   key={a.id}
@@ -477,10 +561,32 @@ export function Canvas({
                   view={view}
                   active={a.id === (ghost?.id ?? asset?.id)}
                   ports={ports}
+                  underlay={!!plan?.opacity}
                   onChoose={() => onPick(a.id)}
                 />
               ))}
-              {!all.length && (
+              {activeGroup &&
+                all
+                  .filter((a) => a.groupId === activeGroup)
+                  .map((a) => {
+                    const p = project(a, c, view);
+                    return (
+                      <rect
+                        key={a.id}
+                        x={p.x - 3}
+                        y={p.y - 3}
+                        width={a.width * scale + 6}
+                        height={a.height * scale + 6}
+                        fill="none"
+                        stroke="var(--teal)"
+                        strokeDasharray="5 3"
+                        strokeWidth="2"
+                        rx="4"
+                        pointerEvents="none"
+                      />
+                    );
+                  })}
+              {!all.length && !plan && (
                 <text
                   x="50%"
                   y="50%"

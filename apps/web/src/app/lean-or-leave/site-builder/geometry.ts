@@ -55,25 +55,69 @@ export function contained(child: Box, hall: Box) {
     child.y + child.height <= hall.y + hall.height
   );
 }
-// A pure translation keeps the layout intact. Resizing a hall only changes its boundary.
+export function envelope(assets: Asset[]): Box {
+  const x = Math.min(...assets.map((a) => a.x));
+  const y = Math.min(...assets.map((a) => a.y));
+  return {
+    x,
+    y,
+    width: Math.max(...assets.map((a) => a.x + a.width)) - x,
+    height: Math.max(...assets.map((a) => a.y + a.height)) - y,
+  };
+}
+
+// A hall may contain part of a group. Resolve both rules before moving anything.
+export function assembly(site: Site, selection: string[]): Asset[] {
+  const members = new Set(selection);
+  const groups = new Set<string>();
+  const pending = site.assets.filter((a) => members.has(a.id));
+  for (const item of pending) {
+    const group =
+      item.groupId && !groups.has(item.groupId) ? item.groupId : undefined;
+    if (group) groups.add(group);
+    if (!group && item.kind !== "hall") continue;
+    for (const a of site.assets) {
+      if (members.has(a.id)) continue;
+      if (
+        (group && group === a.groupId) ||
+        (item.kind === "hall" && a.kind !== "hall" && contained(a, item))
+      ) {
+        pending.push(a);
+        members.add(a.id);
+      }
+    }
+  }
+  return pending;
+}
+
+// Clamp a single translation for all members. A resize only affects the selected object.
 export function replaceAsset(site: Site, old: Asset, next: Asset): Site {
   const translate =
-    old.kind === "hall" &&
+    (old.kind === "hall" || old.groupId) &&
     old.width === next.width &&
     old.height === next.height &&
     (old.x !== next.x || old.y !== next.y);
+  if (!translate)
+    return {
+      ...site,
+      assets: site.assets.map((a) => (a.id === old.id ? next : a)),
+    };
+  const members = assembly(site, [old.id]);
+  const box = envelope(members);
+  const dx = clamp(next.x - old.x, -box.x, site.width - box.x - box.width);
+  const dy = clamp(next.y - old.y, -box.y, site.height - box.y - box.height);
+  const moving = new Set(members);
   return {
     ...site,
-    assets: site.assets.map((a) => {
-      if (a.id === old.id) return next;
-      if (translate && a.kind !== "hall" && contained(a, old))
-        return {
-          ...a,
-          x: round(a.x + next.x - old.x),
-          y: round(a.y + next.y - old.y),
-        };
-      return a;
-    }),
+    assets: site.assets.map((a) =>
+      moving.has(a)
+        ? {
+            ...(a.id === old.id ? next : a),
+            x: round(a.x + dx),
+            y: round(a.y + dy),
+          }
+        : a,
+    ),
   };
 }
 export function gridStep(scale: number) {

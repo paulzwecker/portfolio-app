@@ -57,6 +57,7 @@ def postgres_engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
     engine = create_engine(
         url,
+        execution_options={"schema_translate_map": {"lean_or_leave": f"{schema}_lean"}},
         connect_args={
             "connect_timeout": 3,
             "options": f"-c search_path={schema} -c statement_timeout=5000",
@@ -72,5 +73,6 @@ def postgres_engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
     finally:
         engine.dispose()
         with admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}_lean" CASCADE'))
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()

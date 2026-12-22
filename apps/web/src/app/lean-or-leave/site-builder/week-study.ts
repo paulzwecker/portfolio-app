@@ -40,7 +40,7 @@ function integer(n: unknown, min: number, max: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 }
 
-function validPlan(p: unknown, available: Set<string>): p is WeekPlan {
+export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
   if (
     !shape(p, ["campaign", "orders"]) ||
     !integer(p.campaign, 1, 8) ||
@@ -65,7 +65,7 @@ function validPlan(p: unknown, available: Set<string>): p is WeekPlan {
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(order.id) ||
       ids.has(order.id) ||
       typeof order.routeId !== "string" ||
-      !available.has(order.routeId) ||
+      (available && !available.has(order.routeId)) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
       !integer(order.release, 0, WEEK - 1) ||
@@ -78,7 +78,7 @@ function validPlan(p: unknown, available: Set<string>): p is WeekPlan {
   return total <= MAX_BATCHES;
 }
 
-function validOptions(o: unknown): o is WeekOptions {
+export function validOptions(o: unknown): o is WeekOptions {
   const flags = ["bypass", "production24", "logistics24", "lab24"];
   const capacity = ["vehicles", "vehicleSlots", "labSlots"];
   const times = ["returnMinutes", "labMinutes", "coldMinutes"];

@@ -16,7 +16,7 @@
 
 **LF Detail** · [V16](docs/architecture/personal-universe.md#web-routing) blendet an den fünf Haltepunkten separat gerenderte Fotos mit 2.560 × 1.440 Pixeln und mehr Schärfentiefe ein. Die Kamerafahrten des V14-Films bleiben unverändert. Tests für langsame Downloads und verspätete Fotos decken beide Bildschirmformate ab. Als Nächstes den Übergang von der Bewegung zum Foto auf einem echten Smartphone abnehmen. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen.
 
-**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). In der ersten Vorschau prüfen wir Werkskarte, produktabhängige Lieferungen und die Besetzung der Frühschicht.
+**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). V5 verbindet die Werksaufnahme mit privaten Projektständen. Als Nächstes eine Variante getrennt vom Ausgangsstand prüfen und die Demo aus Sicht eines Kollegen abnehmen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
