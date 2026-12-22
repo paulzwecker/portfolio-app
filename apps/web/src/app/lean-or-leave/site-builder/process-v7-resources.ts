@@ -1,0 +1,191 @@
+import { isMachine, type Person, type Site } from "./model";
+import { acceptsMaterial } from "./places";
+import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
+
+type Reservation =
+  { crew: string[]; minutes: number } | { wait: string; blockers?: string[] };
+type Stock = {
+  initial: number;
+  loads: (string | undefined)[];
+  inbound: Map<ProcessBlock, string | undefined>;
+};
+
+// Local to one process instance. Material places track individual load units.
+// Initial occupancy has no unit-level breakdown. Incoming is a capacity test,
+// not an actual inbound shipment. Machine capacity is a speed or mass, not slots.
+export function processResources(
+  site: Site,
+  graph: ProcessGraph,
+  options: ProcessOptions,
+) {
+  const shift = options.shift ?? "Früh";
+  const people = site.people.filter((p) => p.shift === shift);
+  const helpers = options.extraPeople ?? 0;
+  const limit =
+    Math.min(options.crewLimit ?? people.length, people.length) + helpers;
+  const occupied = new Map<string, ProcessBlock>();
+  const stations = new Map(site.assets.map((a) => [a.id, a]));
+  const names = new Map(site.assets.map((a) => [a.id, a.name]));
+  const materials = new Map(site.materials?.map((m) => [m.id, m.name]));
+  const slots = new Map<string, number>();
+  const stock = new Map<string, Stock>();
+  for (const a of site.assets) {
+    const used = a.place?.occupied ?? 0;
+    slots.set(a.id, isMachine(a) ? 1 : Math.max(1, a.capacity) - used);
+    if (a.place)
+      stock.set(a.id, { initial: used, loads: [], inbound: new Map() });
+  }
+  for (const r of graph.resources ?? []) {
+    slots.set(r.id, r.capacity);
+    names.set(r.id, r.name);
+  }
+  function change(id: string, delta: number) {
+    slots.set(id, slots.get(id)! + delta);
+  }
+  const busy = new Map<string, Set<ProcessBlock>>();
+  const workers: Person[] = [...people].sort(
+    (a, b) => a.skills.length - b.skills.length,
+  );
+  const staff = new Map(site.people.map((p) => [p.id, p]));
+  const synthetic = new Set<string>();
+  for (let n = 1; synthetic.size < helpers; n++) {
+    const id = "Springer " + n;
+    if (staff.has(id)) continue;
+    synthetic.add(id);
+  }
+
+  function skill(b: ProcessBlock) {
+    const a = stations.get(b.assetId ?? "");
+    return b.skillId || (a && isMachine(a) ? a.id : undefined);
+  }
+
+  function available(b: ProcessBlock) {
+    const id = skill(b);
+    const relief = [...synthetic].filter((id) => !occupied.has(id));
+    const free = limit - occupied.size - relief.length;
+    if (!free) return relief;
+    const regular = workers
+      .filter((p) => !occupied.has(p.id) && (!id || p.skills.includes(id)))
+      .slice(0, free)
+      .map((p) => p.id);
+    return [...regular, ...relief];
+  }
+
+  function soleMaterial(id: string) {
+    const place = stations.get(id)?.place;
+    if ((place?.materialIds?.length ?? 0) <= 1) return place?.materialId;
+  }
+
+  function reserve(b: ProcessBlock): Reservation {
+    const asset = b.assetId;
+    const source = b.kind === "transport" ? stock.get(b.from!) : undefined;
+    const destination = b.kind === "transport" ? stock.get(b.to!) : undefined;
+    const label = names.get(asset ?? "") ?? asset;
+    const place = destination && stations.get(b.to!)?.place;
+    const matches = (m?: string) =>
+      b.materialId
+        ? m === b.materialId
+        : !m || !place?.materialId || acceptsMaterial(place, m);
+    const slot = source?.loads.findIndex(matches) ?? -1;
+    const pickup = slot >= 0 ? source!.loads[slot] : soleMaterial(b.from!);
+    if (
+      source &&
+      slot < 0 &&
+      (!source.initial || !matches(pickup ?? b.materialId))
+    ) {
+      const expected = [...source.inbound].filter(([, m]) => matches(m));
+      return {
+        wait: "Keine passende Ladung an " + names.get(b.from!) + ".",
+        blockers: expected.map(([x]) => x.id),
+      };
+    }
+    if (destination && !slots.get(b.to!))
+      return { wait: "Zielplatz " + names.get(b.to!) + " voll." };
+    if (asset && !slots.get(asset) && !(asset === b.from && source)) {
+      const users = busy.get(asset);
+      return {
+        blockers: users ? [...users].map((x) => x.id) : [],
+        wait:
+          label +
+          (users?.size ? " belegt durch " + [...users][0].name : " voll") +
+          ".",
+      };
+    }
+    const candidates = b.people || b.times?.length ? available(b) : [];
+    const matrix = b.times?.length
+      ? b.times
+      : [{ people: b.people ?? 0, minutes: b.minutes ?? 0 }];
+    const choice = matrix
+      .filter((r) => r.people <= candidates.length)
+      .sort((a, z) => a.minutes - z.minutes || a.people - z.people)[0];
+    if (!choice) {
+      const need = Math.min(...matrix.map((r) => r.people));
+      const qualification = skill(b);
+      const cap = limit - occupied.size < need;
+      const blockers = new Set<ProcessBlock>();
+      for (const [id, owner] of occupied) {
+        if (
+          cap ||
+          !qualification ||
+          synthetic.has(id) ||
+          staff.get(id)?.skills.includes(qualification)
+        )
+          blockers.add(owner);
+      }
+      const [first] = blockers;
+      return {
+        blockers: [...blockers].map((owner) => owner.id),
+        wait:
+          (cap
+            ? "Personalgrenze"
+            : qualification
+              ? "Qualifikation " + names.get(qualification)
+              : "Personal") +
+          " · " +
+          candidates.length +
+          " von " +
+          need +
+          " frei" +
+          (first ? " · gebunden bei " + first.name : ""),
+      };
+    }
+
+    // Commit personnel, pickup, staging space and equipment as one transaction.
+    const crew = candidates.slice(0, choice.people);
+    for (const id of crew) occupied.set(id, b);
+    if (source) {
+      if (slot >= 0) source.loads.splice(slot, 1);
+      else source.initial--;
+      change(b.from!, 1);
+    }
+    if (destination) {
+      change(b.to!, -1);
+      destination.inbound.set(b, b.materialId || pickup || soleMaterial(b.to!));
+    }
+    if (asset && !(asset === b.to && destination)) {
+      change(asset, -1);
+      if (!busy.has(asset)) busy.set(asset, new Set());
+      busy.get(asset)!.add(b);
+    }
+    return { crew, minutes: choice.minutes };
+  }
+  function release(b: ProcessBlock, crew: string[]) {
+    for (const id of crew) occupied.delete(id);
+    const destination = b.kind === "transport" ? stock.get(b.to!) : undefined;
+    if (destination) {
+      destination.loads.push(destination.inbound.get(b));
+      destination.inbound.delete(b);
+    }
+    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+    if (b.kind === "transport")
+      return (
+        (materials.get(b.materialId ?? "") ?? "Ladung") +
+        " · " +
+        names.get(b.from!) +
+        " → " +
+        names.get(b.to!)
+      );
+    return "";
+  }
+  return { reserve, release, available };
+}

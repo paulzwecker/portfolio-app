@@ -1,3 +1,4 @@
+import { BaselineV7 } from "./baseline-v7-panel";
 import { HorizonComparison } from "./horizon-comparison";
 import { SupportResults } from "./support-results";
 import { useMemo, useRef, useState } from "react";
@@ -43,6 +44,8 @@ import {
   type ProjectDocument,
 } from "./project-model";
 type Props = {
+  basis: boolean;
+  openBasis: (visible: boolean) => void;
   study?: Scenario;
   onStudy?: (study?: Scenario) => void;
   visitor?: boolean;
@@ -60,28 +63,34 @@ const nav = [
   ["Losverfolgung", GitFork],
   ["Woche & Jahr", ChartNoAxesCombined],
 ] as const;
-const scenarios = [
-  { name: "A · Ist-Zustand", options: standardWeek() },
-  {
-    name: "B · Produktion 24/7",
-    options: { ...standardWeek(), production24: true },
-  },
-  {
-    name: "C · Werk 24/7",
-    options: {
-      ...standardWeek(),
-      production24: true,
-      logistics24: true,
-      lab24: true,
+function presets(site: Site) {
+  const base =
+    site.weekProfile === "v7"
+      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
+      : standardWeek();
+  return [
+    { name: "A · Ist-Zustand", options: base },
+    {
+      name: "B · Produktion 24/7",
+      options: { ...base, production24: true },
     },
-  },
-];
+    {
+      name: "C · Werk 24/7",
+      options: {
+        ...base,
+        production24: true,
+        logistics24: true,
+        lab24: true,
+      },
+    },
+  ];
+}
 const equivalent = (a: WeekOptions, b: WeekOptions) =>
   (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
     (k) => a[k] === b[k],
   );
-const isPreset = (o: WeekOptions) =>
-  scenarios.some((s) => equivalent(s.options, o));
+const isPreset = (site: Site, o: WeekOptions) =>
+  presets(site).some((s) => equivalent(s.options, o));
 const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
 const area = (n: number) => qty(n) + " m²";
 const measure = (run: WeekResult) =>
@@ -89,6 +98,8 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mo · Folgewoche" : clock(at));
 
 export function WeekDashboard({
+  basis,
+  openBasis,
   visitor = false,
   study,
   onStudy,
@@ -99,6 +110,7 @@ export function WeekDashboard({
   single,
   onSingle,
 }: Props) {
+  const [preview, setPreview] = useState<WeekStudy>();
   const [source, choose] = useState("site");
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
@@ -107,9 +119,10 @@ export function WeekDashboard({
   const current = useMemo(() => {
     if (source === "example") return withExampleSources(campusSite());
     if (source === "reference") return withExampleSources(weekExample());
+    if (source === "v7" && preview) return preview.site;
     if (source === "import" && imported) return imported.site;
     return site;
-  }, [source, imported, site]);
+  }, [source, imported, site, preview]);
   const { routes, issues } = useMemo(() => planningRoutes(current), [current]);
   const [tab, go] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -120,7 +133,7 @@ export function WeekDashboard({
       ? {
           site: {
             ...study,
-            own: isPreset(study.options) ? undefined : study.options,
+            own: isPreset(site, study.options) ? undefined : study.options,
           },
         }
       : {},
@@ -130,7 +143,7 @@ export function WeekDashboard({
     () => preset?.plan ?? weekPlan(routes),
     [preset?.plan, routes],
   );
-  const options = preset?.options ?? scenarios[0].options;
+  const options = preset?.options ?? presets(current)[0].options;
   function set(plan: WeekPlan, options: WeekOptions) {
     if (source === "site") onStudy?.({ plan, options });
     save((prev) => ({
@@ -138,7 +151,7 @@ export function WeekDashboard({
       [source]: {
         plan,
         options,
-        own: isPreset(options) ? prev[source]?.own : options,
+        own: isPreset(current, options) ? prev[source]?.own : options,
       },
     }));
   }
@@ -172,7 +185,7 @@ export function WeekDashboard({
         import: {
           plan: study.plan,
           options: study.options,
-          own: isPreset(study.options) ? undefined : study.options,
+          own: isPreset(study.site, study.options) ? undefined : study.options,
         },
       }));
       update((n) => n + 1);
@@ -189,6 +202,42 @@ export function WeekDashboard({
   }
   const comparison = tab === 4 && current.recipeVersion === 6;
   const stale = source === "site" && study && !compatible(site, study);
+  if (basis)
+    return (
+      <div className="ww">
+        <div className="ww-shell">
+          <header className="ww-head">
+            <div>
+              <small>Das Werk · Modellrechnung</small>
+              <h2>Basisfall V7</h2>
+            </div>
+            <div className="ww-tools">
+              <button onClick={() => openBasis(false)}>
+                <ArrowLeft size={16} /> Zur Werkswoche
+              </button>
+            </div>
+          </header>
+          <BaselineV7
+            site={site.weekProfile === "v7" ? site : undefined}
+            onExplore={(trial) => {
+              setPreview(trial);
+              save((prev) => ({
+                ...prev,
+                v7: {
+                  plan: trial.plan,
+                  options: trial.options,
+                  own: trial.options,
+                },
+              }));
+              choose("v7");
+              update((n) => n + 1);
+              openBasis(false);
+              navigate(0);
+            }}
+          />
+        </div>
+      </div>
+    );
   if (single)
     return (
       <div className="ww-single">
@@ -212,9 +261,28 @@ export function WeekDashboard({
                 ? "Simulation · 1 oder 52 Wochen"
                 : "Simulation · 21 Schichten"}
             </small>
-            <h2>{comparison ? "Szenarienvergleich" : "Werkswoche"}</h2>
+            <h2>
+              {comparison
+                ? "Szenarienvergleich"
+                : source === "v7"
+                  ? "V7 · Versuchskopie"
+                  : "Werkswoche"}
+            </h2>
           </div>
           <div className="ww-tools">
+            {!visitor && (
+              <button onClick={() => openBasis(true)}>Basisfall V7</button>
+            )}
+            {source === "v7" && (
+              <button
+                onClick={() => {
+                  choose("site");
+                  navigate(0);
+                }}
+              >
+                Versuch verlassen
+              </button>
+            )}
             {!visitor && (
               <>
                 <select
@@ -226,6 +294,9 @@ export function WeekDashboard({
                     navigate(0);
                   }}
                 >
+                  {preview && (
+                    <option value="v7">Das Werk · V7 Versuchskopie</option>
+                  )}
                   <option value="site">Mein Werk · {site.name}</option>
                   <option value="example">
                     Prepreg-Campus · Beispielwoche
@@ -354,7 +425,11 @@ export function WeekDashboard({
               </button>
             ) : (
               routes.length > 0 && (
-                <button onClick={() => set(weekPlan(routes), standardWeek())}>
+                <button
+                  onClick={() =>
+                    set(weekPlan(routes), presets(site)[0].options)
+                  }
+                >
                   Standardplan übernehmen
                 </button>
               )
@@ -455,7 +530,7 @@ function WeekRun({
   const [focus, focusEvent] = useState<WeekEvent>();
   const fixed = useMemo(
     () =>
-      scenarios.map((x) => ({
+      presets(site).map((x) => ({
         ...x,
         run: simulateWeek(site, plan, x.options),
       })),

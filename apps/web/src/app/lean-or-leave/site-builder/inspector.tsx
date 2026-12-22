@@ -1,3 +1,4 @@
+import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
 import { RecipeEditor } from "./recipe-editor";
 import { recipeFor } from "./recipes";
@@ -35,6 +36,7 @@ import { icons } from "./symbols";
 import "./inspector.css";
 
 type InspectorProps = {
+  onBlock?: (modelId: string, blockId: string) => void;
   site: Site;
   asset?: Asset;
   onChange: (site: Site) => void;
@@ -315,6 +317,7 @@ function SiteSize({
 function AssetFields({
   site,
   asset: a,
+  onBlock,
   onChange,
   onProcess,
   onDuplicate,
@@ -328,6 +331,27 @@ function AssetFields({
   const unit = units[a.kind];
   return (
     <>
+      {onBlock &&
+        site.workflows?.map((w) => {
+          const linked = linkedBlocks(w.graph, a.id);
+          return linked.length ? (
+            <details className="v7-links" key={w.id}>
+              <summary>
+                {linked.length} Funktionsblöcke · {w.name}
+              </summary>
+              {linked.map((b) => (
+                <button
+                  className="sbi-add"
+                  key={b.id}
+                  onClick={() => onBlock(w.id, b.id)}
+                >
+                  {b.name}
+                  <ArrowUpRight size={14} />
+                </button>
+              ))}
+            </details>
+          ) : null;
+        })}
       {isPlace(a.kind) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}

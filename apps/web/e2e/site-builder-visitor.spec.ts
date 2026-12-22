@@ -68,6 +68,7 @@ test("the public example runs in memory even in a browser with an owner draft", 
   await checkPublic();
   await open.click();
   const original = await name.inputValue();
+  expect(original).toBe("Das Werk");
   await name.fill("Besuch");
   await name.press("Enter");
   await button("Rückgängig").click();
@@ -79,12 +80,15 @@ test("the public example runs in memory even in a browser with an owner draft", 
     page.getByRole("region", { name: "Wochenergebnis" }),
   ).toBeVisible();
   const result = page.getByRole("region", { name: "Wochenergebnis" });
-  await expect(result).toContainText("52.000 m²");
-  await expect(result).toContainText("3.000 kg");
+  await expect(result).toContainText("64.000 m²");
+  await expect(result).toContainText("5.000 kg");
+  await expect(result).toContainText("21 / 25");
   await button("B · Produktion 24/7").click();
-  await expect(result).toContainText("52.000 m²");
+  await expect(result).toContainText("64.000 m²");
+  await expect(result).toContainText("22 / 25");
   await button("Labor 24/7 testen").click();
-  await expect(result).toContainText("58.000 m²");
+  await expect(result).toContainText("72.000 m²");
+  await expect(result).toContainText("24 / 25");
   await expect(page.getByLabel("Logistik 24/7")).not.toBeChecked();
   await button("C · Werk 24/7").click();
   await checkPublic();
@@ -109,7 +113,7 @@ test("visitors can inspect the slow coating grade, edit its rate and follow a di
   page,
   isMobile,
 }) => {
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-or-leave/beispiel#campus");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.getByLabel("Halle einpassen").selectOption("p3");

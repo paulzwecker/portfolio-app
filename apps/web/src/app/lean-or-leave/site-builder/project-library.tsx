@@ -1,3 +1,4 @@
+import { baselineV7Study } from "./baseline-v7";
 import { initializePlanning } from "./commitment";
 import { upgradeSite } from "./recipe-upgrade";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -278,6 +279,10 @@ export function ProjectLibrary({
   function create() {
     action(async () => {
       let doc = rescue ? cloud.document : (selected ?? cloud.document);
+      if (kind === "work" && source === "werk") {
+        const { site, plan, options } = baselineV7Study();
+        doc = { site, study: { plan, options } };
+      }
       if (kind === "work" && source === "empty")
         doc = { site: { ...emptySite(), name: title.trim() } };
       if (kind === "work" && (source === "example" || source === "reference")) {
@@ -567,6 +572,9 @@ export function ProjectLibrary({
                     {selected && !rescue
                       ? "Aktiver Wochenversuch"
                       : "Geöffnete Werkskarte"}
+                  </option>
+                  <option value="werk">
+                    Das Werk · V7 mit Funktionsblöcken
                   </option>
                   <option value="empty">Leeres Werk</option>
                   <option value="example">

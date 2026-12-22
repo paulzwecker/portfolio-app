@@ -8,7 +8,7 @@ test("the session baseline survives a tab switch and the annual worker compares 
   page.on("pageerror", (error) => errors.push(error.message));
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-or-leave/beispiel#campus");
   await button("Simulation").click();
   await button("Woche & Jahr").click();
   const week = page.getByRole("region", { name: "Wochenvergleich" });

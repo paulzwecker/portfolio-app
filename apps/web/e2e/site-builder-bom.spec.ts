@@ -4,7 +4,7 @@ test("the campus keeps batch mass separate from capacity and previews one variab
   page,
   isMobile,
 }) => {
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-or-leave/beispiel#campus");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });

@@ -1,0 +1,700 @@
+.ve-editor {
+  container: editor / inline-size;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+  overflow: clip;
+}
+.ve-editor
+  :where(
+    button,
+    label,
+    .ve-top,
+    .ve-heading,
+    .ve-target,
+    .ve-banner,
+    .ve-count,
+    .ve-count span,
+    .ve-crumbs,
+    .ve-crumbs span,
+    .ve-controls,
+    .ve-legend,
+    .ve-legend span,
+    .ve-valid,
+    .ve-tabs,
+    .ve-switch,
+    .ve-actions,
+    .ve-error
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ve-editor :where(button, select, input) {
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 100%;
+}
+.ve-editor :where(button) {
+  min-height: 32px;
+  justify-content: center;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ve-editor :where(svg:not(.ve-canvas > svg)) {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+.ve-editor :is(input:not([type="checkbox"]), select) {
+  border-radius: 7px;
+  background: var(--paper);
+  border: 1px solid #cddbd6;
+  width: 100%;
+  height: 36px;
+  padding: 5px 8px;
+  color: var(--ink);
+}
+.ve-editor .ve-button,
+.ve-editor .ve-danger,
+.ve-editor .ve-link {
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.ve-editor .ve-button {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.ve-editor .ve-danger {
+  color: #a03920;
+}
+.ve-editor .ve-link {
+  color: var(--teal);
+}
+.ve-editor button:where(:hover:not(:disabled)) {
+  color: var(--teal);
+}
+.ve-editor .ve-button:hover:not(:disabled),
+.ve-editor .ve-button[aria-pressed="true"],
+.ve-editor .ve-link:hover {
+  background: var(--soft);
+}
+.ve-editor .ve-primary,
+.ve-editor .ve-primary:hover:not(:disabled) {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+.ve-editor .ve-primary:hover:not(:disabled) {
+  filter: brightness(0.93);
+}
+.ve-editor .ve-danger:hover {
+  color: #852d1c;
+  background: #fff2eb;
+}
+.ve-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 13px 15px;
+}
+.ve-crumbs {
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1 1 270px;
+  overflow-wrap: anywhere;
+}
+.ve-crumbs button {
+  text-align: left;
+  color: var(--teal);
+  min-height: 30px;
+  font-weight: 600;
+}
+.ve-crumbs button:hover {
+  text-decoration: underline;
+}
+.ve-crumbs span:last-child button,
+.ve-crumbs > button:only-child {
+  color: var(--ink);
+}
+.ve-crumbs span svg {
+  color: var(--muted);
+  width: 13px;
+}
+.ve-controls {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ve-switch {
+  background: #f1f5f3;
+  gap: 0;
+  padding: 3px;
+  border-radius: 9px;
+}
+.ve-switch button {
+  font-size: 12px;
+  padding: 4px 10px;
+  min-height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.ve-switch button[aria-pressed="true"] {
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #15373519;
+}
+.ve-error,
+.ve-validation,
+.ve-banner {
+  padding: 10px 15px;
+  font-size: 13px;
+  background: #fff5e9;
+  color: #804322;
+  overflow-wrap: anywhere;
+}
+.ve-error,
+.ve-banner {
+  justify-content: space-between;
+}
+.ve-banner {
+  background: var(--soft);
+  color: var(--teal);
+}
+.ve-validation summary {
+  font-weight: 600;
+}
+.ve-validation summary svg {
+  display: inline;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.ve-validation ul {
+  margin: 5px 0;
+  padding-inline-start: 20px;
+  max-height: 140px;
+  overflow: auto;
+}
+.ve-validation button {
+  text-decoration: underline;
+  text-align: left;
+}
+.ve-work {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(315px, 32%, 385px);
+  border-top: 1px solid var(--line);
+  align-items: start;
+  background: #f8faf8;
+}
+.ve-model {
+  min-width: 0;
+  background: #f8faf8;
+}
+.ve-count {
+  padding: 9px 16px 0;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 35px;
+  flex-wrap: wrap;
+}
+.ve-count button {
+  color: var(--teal);
+  min-height: 25px;
+  font-size: 12px;
+}
+.ve-scene {
+  overflow: auto;
+  max-height: clamp(360px, 66dvh, 820px);
+  scrollbar-width: thin;
+}
+.ve-canvas {
+  position: relative;
+  background-image: radial-gradient(#9bb6af65 0.8px, transparent 1px);
+  background-size: 16px 16px;
+}
+.ve-canvas > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.ve-line {
+  fill: none;
+  stroke-width: 1.65;
+}
+.ve-control {
+  color: #69847e;
+}
+.ve-material {
+  color: var(--teal);
+}
+.ve-information {
+  color: #c35c1f;
+  stroke-dasharray: 4 3;
+}
+.ve-muted {
+  color: #cad6d2;
+}
+.ve-line {
+  stroke: currentColor;
+}
+.ve-marker {
+  fill: currentColor;
+}
+.ve-edge-label {
+  font-size: 11px;
+  fill: var(--ink);
+  font-weight: 600;
+}
+.ve-editor .ve-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  padding: 9px 13px;
+  border: 1px solid #c2d5ce;
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: 0 2px 3px #15373508;
+  user-select: none;
+}
+.ve-tile[data-drag="true"]:active {
+  cursor: grabbing;
+}
+.ve-tile > span,
+.ve-tile > small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ve-tile > span {
+  color: var(--teal);
+  font-weight: 600;
+}
+.ve-tile[data-kind="decision"] > span,
+.ve-tile[data-kind="message"] > span {
+  color: #a6491d;
+}
+.ve-tile span svg:last-child:not(:only-child) {
+  margin-left: auto;
+}
+.ve-tile > strong {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.23;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.ve-tile > small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ve-tile .ve-hint {
+  opacity: 0;
+}
+.ve-tile:hover .ve-hint {
+  opacity: 1;
+}
+.ve-editor .ve-tile[data-kind="group"] {
+  background: #e8f4ef;
+  border-color: #accfc0;
+  box-shadow: inset 4px 0 0 var(--teal);
+}
+.ve-editor .ve-tile[data-inactive="true"] {
+  box-shadow: none;
+  background: #eef2f0;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.ve-tile[data-inactive="true"] span {
+  color: inherit;
+}
+.ve-editor .ve-tile[data-blocked="true"] {
+  background: #fff3e9;
+  border-color: var(--orange);
+}
+.ve-editor .ve-tile:hover,
+.ve-editor .ve-tile[data-selected="true"] {
+  border-color: var(--teal);
+  box-shadow:
+    0 0 0 2px #02665f28,
+    0 5px 12px #174c4010;
+}
+.ve-legend {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  padding: 7px 8px 11px;
+  background: #f8faf8;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ve-legend span::before {
+  content: "";
+  width: 20px;
+  border-top: 2px solid #69847e;
+}
+.ve-legend span:nth-child(2)::before {
+  border-color: var(--teal);
+}
+.ve-legend span:nth-child(3)::before {
+  border-color: #c35c1f;
+  border-top-style: dashed;
+}
+.ve-legend span svg {
+  display: none;
+}
+.ve-inspector,
+.ve-panel,
+.ve-dialog form,
+.ve-box > section,
+.ve-path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ve-inspector {
+  align-self: stretch;
+  background: var(--paper);
+  border-left: 1px solid var(--line);
+  padding: 0 16px 16px;
+  min-height: 305px;
+  max-height: clamp(395px, calc(66dvh + 35px), 855px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ve-inspector > * {
+  flex-shrink: 0;
+}
+.ve-heading {
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  font-size: 14px;
+}
+.ve-heading strong {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.ve-heading button {
+  min-width: 32px;
+}
+.ve-inspector > .ve-heading {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}
+.ve-editor .ve-back {
+  display: none;
+}
+.ve-inspector p,
+.ve-dialog p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ve-editor .ve-valid {
+  color: var(--teal);
+}
+.ve-editor label {
+  flex-direction: column;
+  gap: 5px;
+  align-items: stretch;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ve-editor .ve-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  align-items: end;
+}
+.ve-editor .ve-three {
+  grid-template-columns: 1fr 1fr 32px;
+}
+.ve-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.ve-tabs {
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ve-tabs button {
+  font-size: 12.5px;
+  font-weight: 600;
+  min-height: 37px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.ve-tabs button[aria-pressed="true"] {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.ve-box {
+  border: 1px solid var(--line);
+  background: #fafbf9;
+  border-radius: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ve-editor .ve-box > summary {
+  padding: 11px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.ve-editor .ve-box > section {
+  padding: 11px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.ve-target {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ve-box summary .ve-target {
+  margin-top: 5px;
+}
+.ve-editor .ve-jump {
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ve-editor .ve-jump small,
+.ve-path > small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ve-path {
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.ve-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  box-shadow: 0 10px 55px #0e333741;
+  width: min(490px, calc(100vw - 24px));
+  max-height: calc(100dvh - 38px);
+  overflow: auto;
+}
+.ve-dialog::backdrop {
+  background: #102e2d65;
+}
+.ve-dialog form {
+  padding: 6px 18px 18px;
+  gap: 17px;
+}
+.ve-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.ve-editor .ve-kinds button {
+  gap: 9px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ve-kinds button[aria-pressed="true"] {
+  border-color: var(--teal);
+  background: var(--soft);
+  color: var(--teal);
+}
+.ve-kinds small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.ve-members {
+  overflow: auto;
+  max-height: 40dvh;
+}
+.ve-editor .ve-members label {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 9px;
+  min-height: 38px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ve-members input {
+  appearance: auto;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.ve-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 7px;
+  padding: 16px;
+  font-weight: 600;
+  color: var(--teal);
+  text-align: center;
+}
+.ve-empty span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+@container editor (max-width: 790px) {
+  .ve-work {
+    grid-template-columns: 100%;
+  }
+  .ve-inspector {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+    max-height: none;
+    min-height: 0;
+  }
+  .ve-editor .ve-back {
+    display: flex;
+    color: var(--teal);
+  }
+  .ve-scene {
+    max-height: 62dvh;
+  }
+  .ve-editor .ve-top {
+    gap: 7px;
+  }
+  .ve-crumbs {
+    flex: 1 1 100%;
+  }
+}
+@container editor (max-width: 490px) {
+  .ve-editor .ve-top,
+  .ve-editor .ve-count {
+    padding-inline: 10px;
+  }
+  .ve-editor .ve-wide {
+    display: none;
+  }
+  .ve-editor .ve-button {
+    padding: 5px 7px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .ve-controls {
+    gap: 4px;
+  }
+  .ve-switch button {
+    padding-inline: 6px;
+  }
+  .ve-editor .ve-controls .ve-button {
+    flex-grow: 1;
+  }
+  .ve-editor .ve-controls {
+    width: 100%;
+  }
+  .ve-editor .ve-inspector {
+    padding-inline: 12px;
+  }
+  .ve-editor .ve-count {
+    font-size: 11.5px;
+  }
+  .ve-legend {
+    gap: 4px 10px;
+  }
+  .ve-legend span::before {
+    width: 13px;
+  }
+  .ve-legend span {
+    gap: 4px;
+  }
+  .ve-legend span svg {
+    display: none;
+  }
+  .ve-editor .ve-kinds button {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ve-editor .ve-kinds small {
+    font-size: 11px;
+  }
+  .ve-editor .ve-dialog form {
+    padding: 3px 12px 12px;
+  }
+}
+@media (pointer: coarse) {
+  .ve-editor :is(input:not([type="checkbox"]), select) {
+    height: 42px;
+    font-size: 16px;
+  }
+  .ve-editor :is(button, .ve-box > summary, .ve-members label) {
+    min-height: 42px;
+  }
+}
+@container editor (max-width: 332px) {
+  .ve-editor
+    .ve-controls
+    .ve-button:not([aria-label="Ressourcen verwalten"])
+    svg {
+    display: none;
+  }
+  .ve-editor .ve-controls .ve-button {
+    padding-inline: 6px;
+  }
+  .ve-editor .ve-kinds {
+    grid-template-columns: 1fr;
+  }
+  .ve-editor .ve-kinds button {
+    flex-wrap: nowrap;
+    padding: 6px 9px;
+    gap: 12px;
+  }
+  .ve-editor .ve-kinds button span {
+    min-width: 0;
+  }
+}

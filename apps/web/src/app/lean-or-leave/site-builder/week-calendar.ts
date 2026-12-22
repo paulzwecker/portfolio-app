@@ -22,6 +22,7 @@ export const SUN22 = SAT22 + 1440;
 export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 type Call = () => void;
 type Task = {
+  runMinutes?: number;
   lot: WeekLot;
   at: number;
   machine: Asset;
@@ -40,11 +41,24 @@ type Active = Task & {
   started: boolean;
   processing: boolean;
 };
+type Sampling = {
+  lot: WeekLot;
+  asset: Asset;
+  people: number;
+  left: number;
+  done: Call;
+  itemId?: string;
+};
 type Deferred = { at: number; call: Call; last: boolean };
 type Service = "lab" | "logistics";
 
 export class WeekCalendar {
   now = 0;
+  private samples: Sampling[] = [];
+  sample(job: Sampling) {
+    this.samples.push(job);
+    this.lastStaff = undefined;
+  }
   private timers: Deferred[] = [];
   private queued = new Map<string, Task[]>();
   private active = new Map<string, Active>();
@@ -60,6 +74,7 @@ export class WeekCalendar {
   private byMaterial;
   private lastStaff?: {
     key: string;
+    sampling: Map<Sampling, string[]>;
     assigned: ReturnType<typeof staffing>["assigned"];
     paused: Map<string, "staff" | "closed">;
   };
@@ -76,10 +91,14 @@ export class WeekCalendar {
     this.rolls = paperRolls(site.materials ?? []);
     this.workers = site.people.slice();
     const skills = site.assets.filter(isMachine).map((a) => a.id);
+    const used = new Set(site.people.map((p) => p.id));
     for (const shift of ["Früh", "Spät", "Nacht"] as Shift[]) {
       for (let i = 0; i < options.crewBonus; i++) {
         const name = "Springer " + shift + " " + (i + 1);
-        this.workers.push({ id: name, name, skills, shift });
+        let id = name;
+        while (used.has(id)) id += "+";
+        used.add(id);
+        this.workers.push({ id, name, skills, shift });
       }
     }
     this.support.start(this, this.workers);
@@ -281,7 +300,8 @@ export class WeekCalendar {
         left: Math.max(
           1,
           minutes(
-            (recipe.phases.reduce((v, p) => v + p.minutes, 0) *
+            ((task.runMinutes ??
+              recipe.phases.reduce((v, p) => v + p.minutes, 0)) *
               (this.options.fasterAsset === id ? 90 : 100)) /
               100,
           ),
@@ -300,7 +320,29 @@ export class WeekCalendar {
     ]);
     if (this.lastStaff?.key === key) return this.lastStaff;
     const workers = this.support.workersForShift(this.workers, this.now);
-    const working: Asset[] = [];
+    let working: Asset[] = [];
+    const selected: Sampling[] = [];
+    const sampling = new Map<Sampling, string[]>();
+    const extend = (station: Asset, count: number) => {
+      const list = working.map((a) =>
+        a.id === station.id ? { ...a, crew: a.crew + count } : a,
+      );
+      if (!working.some((a) => a.id === station.id))
+        list.push({ ...station, crew: count });
+      const fit = staffing(list, workers, shift);
+      if (fit.filled < fit.required) return false;
+      working = list;
+      return true;
+    };
+    for (const job of this.samples) {
+      if (
+        job.asset.kind !== "mixer" &&
+        !this.options.production24 &&
+        this.weekend(this.now)
+      )
+        continue;
+      if (extend(job.asset, job.people)) selected.push(job);
+    }
     const paused = new Map<string, "staff" | "closed">();
     for (const [id, t] of this.active) {
       if (
@@ -311,21 +353,29 @@ export class WeekCalendar {
         paused.set(id, "closed");
         continue;
       }
-      working.push(t.machine);
-      const fit = staffing(working, workers, shift);
-      if (fit.filled < fit.required) {
-        working.pop();
+      if (!extend(t.machine, t.machine.crew)) {
         paused.set(id, "staff");
       }
     }
     const { assigned } = staffing(working, workers, shift);
-    return (this.lastStaff = { key, paused, assigned });
+    for (const job of selected)
+      sampling.set(
+        job,
+        assigned
+          .get(job.asset.id)!
+          .splice(0, job.people)
+          .map((p) => p.id),
+      );
+    return (this.lastStaff = { key, paused, assigned, sampling });
   }
   private advance() {
     const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
       Math.floor(this.now / 480) % 3
     ];
-    const { paused, assigned } = this.assignments(shift);
+    // Match all sampling and plant jobs together, including two jobs for
+    // the same station. Represent the latter by extra staffing slots.
+    const { paused, assigned, sampling } = this.assignments(shift);
+
     let until = Math.min(this.end, (Math.floor(this.now / 480) + 1) * 480);
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const [id, t] of this.active) {
@@ -368,6 +418,29 @@ export class WeekCalendar {
       until = Math.min(until, this.now + (t.setup || t.left));
     }
     for (const e of this.timers) until = Math.min(until, e.at);
+    for (const job of sampling.keys())
+      until = Math.min(until, this.now + job.left);
+    for (const job of this.samples) {
+      const crew = sampling.get(job);
+      const closed =
+        job.asset.kind !== "mixer" &&
+        !this.options.production24 &&
+        this.weekend(this.now);
+      this.log(
+        job.lot,
+        job.asset.id,
+        crew ? "sample" : closed ? "closed" : "staff",
+        crew
+          ? "Probe vorbereiten"
+          : closed
+            ? "Probe · Wochenendstopp"
+            : "Probe · Qualifikation fehlt",
+        this.now,
+        until,
+        { crew: crew ?? [], itemId: job.itemId },
+      );
+      if (crew) job.left -= until - this.now;
+    }
     for (const [id, t] of this.active) {
       const reason = paused.get(id);
       if (reason) {
@@ -414,12 +487,22 @@ export class WeekCalendar {
           if (t.lot.status === "open") t.done();
         }
       }
+      const finished = this.samples.filter((j) => !j.left);
+      if (finished.length) {
+        this.samples = this.samples.filter((j) => j.left > 0);
+        this.lastStaff = undefined;
+        for (const j of finished) if (j.lot.status === "open") j.done();
+      }
       // Finishes and releases precede expiry and new processing at a tie.
       for (;;) {
         let index = this.timers.findIndex((t) => t.at === this.now && !t.last);
         if (index < 0) index = this.timers.findIndex((t) => t.at === this.now);
         if (index < 0) break;
         this.timers.splice(index, 1)[0].call();
+      }
+      if (this.samples.some((j) => j.lot.status !== "open")) {
+        this.samples = this.samples.filter((j) => j.lot.status === "open");
+        this.lastStaff = undefined;
       }
       for (const [id, t] of this.active)
         if (t.lot.status !== "open") this.active.delete(id);

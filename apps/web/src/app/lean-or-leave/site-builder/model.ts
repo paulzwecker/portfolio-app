@@ -170,6 +170,8 @@ export type Person = {
   skills: string[];
 };
 export type Site = {
+  weekProfile?: "v7";
+  workflows?: import("./werk-process").Workflow[];
   support?: import("./support").SupportSettings;
   recipeVersion?: 6;
   name: string;

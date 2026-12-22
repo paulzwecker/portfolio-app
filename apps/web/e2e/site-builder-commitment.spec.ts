@@ -10,7 +10,7 @@ test("the planner keeps a frozen week, adjusts paired lengths and brings an awar
     await field(label).fill(value);
     await field(label).press("Enter");
   };
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-or-leave/beispiel#campus");
   await button("Simulation").click();
   await button("Aufträge").click();
   const orders = page.locator(".wplan > ol > li");

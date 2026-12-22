@@ -14,6 +14,7 @@ import {
   WEEK,
   MAX_BATCHES,
   isSale,
+  type TrialTimings,
   type ProductionRoute,
   type WeekItem,
   type WeekResult,
@@ -113,8 +114,9 @@ export function simulateWeek(
   site: Site,
   plan: WeekPlan,
   options: WeekOptions,
+  trial?: TrialTimings,
 ): WeekResult {
-  return simulatePeriod(site, [plan], options);
+  return simulatePeriod(site, [plan], options, trial);
 }
 
 // Keep the same machines, resources, outtime clocks and open WIP across weeks.
@@ -122,6 +124,7 @@ export function simulatePeriod(
   site: Site,
   plans: WeekPlan[],
   options: WeekOptions,
+  trial?: TrialTimings,
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("1 bis 52 Wochen wählen.");
@@ -243,6 +246,7 @@ export function simulatePeriod(
       );
       const full = b.outbound.capacity <= (b.outbound.place?.occupied ?? 0);
       const insufficient =
+        !options.sampleStaff &&
         !isSale(route) &&
         site.recipeVersion === 6 &&
         (
@@ -261,7 +265,7 @@ export function simulatePeriod(
         full ||
         !crewLab ||
         insufficient ||
-        (b.sample && b.sample.people > b.mixer.crew)
+        (!options.sampleStaff && b.sample && b.sample.people > b.mixer.crew)
       ) {
         lot.status = "blocked";
         lot.reason = small
@@ -343,6 +347,7 @@ export function simulatePeriod(
     length,
     width,
   }: Demand) {
+    const timings = trial?.routeId === r.id ? trial : undefined;
     const b = r.upper;
     const { mixer, freezer } = b;
     const destination = isSale(r) ? r.shipping : r.upper.thaw;
@@ -475,61 +480,77 @@ export function simulatePeriod(
       );
     }
     function inspect(asset: Asset, step: Step, done: Call, item?: WeekItem) {
-      const sample = resolvedSample(site, step);
-      const lab = sample?.labId
+      const sample =
+        timings?.samples.get(step.id) ?? resolvedSample(site, step);
+      const matchedLab = sample?.labId
         ? site.assets.find((a) => a.id === sample.labId && a.kind === "lab")
         : (b.lab ?? crewLab);
-      if (!lab) {
+      if (!matchedLab) {
         lot.reason = "Ziellabor fehlt";
         return;
       }
-      if (sample) {
-        const t = now() + minutes(sample.sampling);
-        log(lot, asset.id, "sample", "Probe vorbereiten", now(), t, {
+      const lab = matchedLab;
+      const staffed = !!sample && options.sampleStaff;
+      if (staffed) {
+        calendar.sample({
+          lot,
+          asset,
+          people: sample.people,
+          left: minutes(sample.sampling),
           itemId: item?.id,
+          done: forward,
         });
-        log(
-          lot,
-          asset.id,
-          "sample",
-          "Probe an " + lab.name,
-          t,
-          t + minutes(sample.transport),
-          { from: asset.id, to: lab.id, itemId: item?.id },
-        );
-        log(
-          lot,
-          asset.id,
-          "sample",
-          "Meldung · " + sample.channel,
-          t,
-          t + minutes(sample.notification),
-          { itemId: item?.id },
+      } else forward();
+      function forward() {
+        if (sample) {
+          const t = now() + (staffed ? 0 : minutes(sample.sampling));
+          if (!staffed)
+            log(lot, asset.id, "sample", "Probe vorbereiten", now(), t, {
+              itemId: item?.id,
+            });
+          log(
+            lot,
+            asset.id,
+            "sample",
+            "Probe an " + lab.name,
+            t,
+            t + minutes(sample.transport),
+            { from: asset.id, to: lab.id, itemId: item?.id },
+          );
+          log(
+            lot,
+            asset.id,
+            "sample",
+            "Meldung · " + sample.channel,
+            t,
+            t + minutes(sample.notification),
+            { itemId: item?.id },
+          );
+        }
+        after(
+          sample
+            ? (staffed ? 0 : sample.sampling) +
+                Math.max(sample.transport, sample.notification) +
+                sample.scheduling
+            : 0,
+          () => {
+            calendar.service(
+              lot,
+              "lab",
+              lab,
+              Math.min(options.labSlots, lab.capacity),
+              sample?.measurement ?? options.labMinutes,
+              "Prüfen · " + asset.name,
+              () =>
+                after(sample?.feedback ?? 0, () => {
+                  done();
+                }),
+              undefined,
+              item?.id,
+            );
+          },
         );
       }
-      after(
-        sample
-          ? sample.sampling +
-              Math.max(sample.transport, sample.notification) +
-              sample.scheduling
-          : 0,
-        () => {
-          calendar.service(
-            lot,
-            "lab",
-            lab,
-            Math.min(options.labSlots, lab.capacity),
-            sample?.measurement ?? options.labMinutes,
-            "Prüfen · " + asset.name,
-            () =>
-              after(sample?.feedback ?? 0, () => {
-                done();
-              }),
-            undefined,
-            item?.id,
-          );
-        },
-      );
     }
     function item(
       kind: WeekItem["kind"],
@@ -590,6 +611,7 @@ export function simulatePeriod(
         priority,
         machine: slitter,
         recipe: r.slitRecipe,
+        runMinutes: timings?.work["slit"],
         resin: r.resin,
         itemId: id,
         label: "Slit Tapes",
@@ -628,6 +650,7 @@ export function simulatePeriod(
         priority,
         machine: tape,
         recipe: r.tapeRecipe,
+        runMinutes: timings?.work["tape"],
         resin: r.resin,
         label: "Imprägnieren",
         itemId: id,
@@ -664,8 +687,12 @@ export function simulatePeriod(
               tape,
               r.tapeStep,
               () =>
-                transport(tape, slitter, mother, r.rollMove, () =>
-                  cut(r, mother),
+                transport(
+                  tape,
+                  slitter,
+                  mother,
+                  timings?.transfer.tape ?? r.rollMove,
+                  () => cut(r, mother),
                 ),
               mother,
             );
@@ -694,6 +721,7 @@ export function simulatePeriod(
           machine: film,
           resin: r.resin,
           recipe: part.filmRecipe,
+          runMinutes: timings?.work[stage],
           itemId: id,
           label: part.filmStep.name,
           begin: () => {
@@ -737,16 +765,22 @@ export function simulatePeriod(
               film,
               part.filmStep,
               () =>
-                transport(film, tape, roll, r.filmMove, () => {
-                  pair.push(id);
-                  if (pair.length === 2)
-                    after(prepared - now(), () =>
-                      impregnate(r, index, [
-                        lot.id + "-O" + index,
-                        lot.id + "-U" + index,
-                      ]),
-                    );
-                }),
+                transport(
+                  film,
+                  tape,
+                  roll,
+                  timings?.transfer[stage] ?? r.filmMove,
+                  () => {
+                    pair.push(id);
+                    if (pair.length === 2)
+                      after(prepared - now(), () =>
+                        impregnate(r, index, [
+                          lot.id + "-O" + index,
+                          lot.id + "-U" + index,
+                        ]),
+                      );
+                  },
+                ),
               roll,
             );
           },
@@ -890,6 +924,7 @@ export function simulatePeriod(
         priority,
         machine: mixer,
         recipe: b.mixRecipe,
+        runMinutes: timings?.work["mix"],
         resin: r.resin,
         label: b.mixStep.name,
         begin: () => {

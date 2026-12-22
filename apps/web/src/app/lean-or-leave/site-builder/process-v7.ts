@@ -1,0 +1,112 @@
+import type { Point, Shift } from "./model";
+
+export type ProcessGroup = {
+  id: string;
+  name: string;
+  parentId?: string;
+  position?: Point;
+};
+export type ProcessResource = { id: string; name: string; capacity: number };
+export type ProcessKind =
+  | "activity"
+  | "transport"
+  | "message"
+  | "decision"
+  | "wait"
+  | "split"
+  | "join"
+  | "event";
+export type ProcessCondition =
+  "product" | "warm" | "crew" | "signal" | "suspect";
+export type ProcessOutcome = "yes" | "no";
+
+// First state is the entry point. Empty targets finish this activity.
+// An optional signal guards entry, a condition chooses the exit transition.
+export type ProcessState = {
+  id: string;
+  name: string;
+  minutes: number;
+  signal?: string;
+  next?: string;
+  condition?: ProcessCondition;
+  value?: string;
+  otherwise?: string;
+};
+export type ProcessBlock = {
+  id: string;
+  name: string;
+  groupId?: string;
+  kind: ProcessKind;
+  minutes?: number;
+  people?: number;
+  assetId?: string;
+  skillId?: string;
+  from?: string;
+  to?: string;
+  materialId?: string;
+  signal?: string;
+  condition?: ProcessCondition;
+  value?: string;
+  times?: { people: number; minutes: number }[];
+  priority?: number;
+  position?: Point;
+  states?: ProcessState[];
+};
+export type ProcessEdge = {
+  from: string;
+  to: string;
+  when?: ProcessOutcome;
+  kind?: "material" | "information" | "control";
+  name?: string;
+};
+
+// The group tree is a projection. Execution follows edges across group boundaries.
+export type ProcessGraph = {
+  groups: ProcessGroup[];
+  blocks: ProcessBlock[];
+  edges: ProcessEdge[];
+  resources?: ProcessResource[];
+};
+export type ProcessOptions = {
+  productId?: string;
+  shift?: Shift;
+  crewLimit?: number;
+  extraPeople?: number;
+  suspect?: boolean;
+  signals?: string[];
+  warm?: boolean;
+};
+export type ProcessStatus =
+  "idle" | "ready" | "waiting" | "active" | "done" | "blocked" | "skipped";
+export type ProcessStep = {
+  blockId: string;
+  ready?: number;
+  blockedBy?: string[];
+  start?: number;
+  end?: number;
+  state: ProcessStatus;
+  wait: number;
+  reason: string;
+  crew: string[];
+  outcome?: ProcessOutcome;
+};
+export type ProcessEvent = {
+  blockId: string;
+  at: number;
+  state: ProcessStatus;
+  reason: string;
+  stateId?: string;
+  outcome?: ProcessOutcome;
+};
+export type ProcessResult = {
+  steps: ProcessStep[];
+  duration: number;
+  issues: string[];
+  complete: boolean;
+  personMinutes: number;
+  events: ProcessEvent[];
+  criticalPath: string[];
+};
+
+export { isProcessGraph, validateProcess } from "./process-v7-validation";
+export { simulateProcess } from "./process-v7-runtime";

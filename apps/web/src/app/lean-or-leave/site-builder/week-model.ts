@@ -38,6 +38,13 @@ export function productionStages(route: ProductionRoute): Asset[] {
     ? [route.upper.mixer, route.upper.freezer, route.shipping]
     : [route.upper.mixer, route.upper.film, route.tape, route.slitter];
 }
+// Explicit, temporary experiment on one qualified production route.
+export type TrialTimings = {
+  routeId: string;
+  work: Partial<Record<WeekItem["kind"] | "mix", number>>;
+  transfer: Partial<Record<"upper" | "lower" | "tape", number>>;
+  samples: Map<string, import("./model").SamplePlan>;
+};
 export type WeekOrder = {
   id: string;
   routeId: string;
@@ -70,6 +77,7 @@ export type WeekPlan = {
   commitments?: Commitment[];
 };
 export type WeekOptions = {
+  sampleStaff?: boolean;
   bypass: boolean;
   production24: boolean;
   logistics24: boolean;
