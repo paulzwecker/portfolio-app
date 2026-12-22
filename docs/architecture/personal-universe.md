@@ -166,7 +166,7 @@ personal-universe/
 | `/portfolio/overview`                                                                            | Protected holdings and performance dashboard                             |
 | `/portfolio/research`, `/portfolio/universe`, `/portfolio/company/[id]`, `/portfolio/operations` | Protected workspaces. Previous top-level addresses redirect after login. |
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
-| `/lf-detail`                                                                                     | Public German LF Detail site with a local inquiry composer               |
+| `/lf-detail`                                                                                     | Public German LF Detail site with workshop and contact options           |
 | `/lean-or-leaf`, `/lean-or-leaf/spiel`                                                           | Redirect to the corresponding new route with the same access boundary    |
 | `/lean-or-leave`                                                                                 | Public introduction to the 21-shift prepreg game                         |
 | `/lean-or-leave/spiel`                                                                           | Protected game using synthetic data and browser-local saves              |
@@ -194,7 +194,11 @@ V16 uses the same five 2560 × 1440 WebP images for the photo tour and the stops
 
 If the first frame takes longer than 2.8 seconds to decode, the tour shows photos and keeps loading the film in the background. Visitors can keep navigating. Decoding the current stop leaves the photo in place until the next gesture starts a shot. An unavailable film keeps the tour in photo mode.
 
-Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play the entire film explicitly from the first screen. The inquiry draft stays in the browser with no access to Portfolio data. No new API or credentials are needed.
+Short screens, reduced motion and reported data-saving preferences keep the photos without loading the film on scroll. Visitors can play the entire film explicitly from the first screen.
+
+V17 adds a workshop gallery and direct contact after the tour. The team introduction, labeled illustrations, [package names, prices and durations](https://lf-detail.de/leistungen#preise) and [contact details](https://lf-detail.de/kontakt) come from LF Detail. The static examples illustrate services. They do not document customer projects or reviews. Keep prices and exact package names in sync with the workshop when its offerings change.
+
+The inquiry draft stays local until a visitor opens their email app or copies the text. A telephone link opens the dialer. The [external appointment form](https://lf-detail.de/ubersicht) receives only the chosen public package name, if any. Visitors submit there and the workshop confirms separately. No Portfolio data, new API or credentials are involved.
 
 #### Lean or Leave
 

@@ -11,14 +11,15 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  MapPin,
+  Phone,
   Menu,
   Plus,
   X,
 } from "lucide-react";
 import hero from "./images/grand-tourer.webp";
-import coupe from "./images/coupe.webp";
-import { questions, services } from "./services";
+import wash from "./images/lf-ueber-uns.webp";
+import { Workshop } from "./workshop";
+import { appointment, callWorkshop, questions, services } from "./services";
 import { shots, StudioFilm, useTour } from "./studio-film";
 import { Inquiry } from "./inquiry";
 import styles from "./studio.module.css";
@@ -121,6 +122,13 @@ function Header({ count }: { count: number }) {
             </a>
             <a
               className={styles.mobile}
+              href="#werkstatt"
+              onClick={() => setOpen(false)}
+            >
+              Werkstatt <ArrowDown size={16} />
+            </a>
+            <a
+              className={styles.mobile}
               href="#fragen"
               onClick={() => setOpen(false)}
             >
@@ -131,14 +139,22 @@ function Header({ count }: { count: number }) {
         <a className={styles.desktop} href="#ablauf">
           Ablauf
         </a>
+        <a className={styles.desktop} href="#werkstatt">
+          Werkstatt
+        </a>
         <a className={styles.desktop} href="#fragen">
           Häufige Fragen
         </a>
       </nav>
-      <a className={styles.outline} href="#anfrage">
-        {count ? "Anfrage (" + count + ")" : "Anfrage erstellen"}{" "}
-        <ArrowUpRight size={17} />
-      </a>
+      <div className={styles.quickContact}>
+        <a href={callWorkshop} aria-label="LF Detail anrufen">
+          <Phone size={18} />
+        </a>
+        <a className={styles.outline} href={count ? "#entwurf" : "#anfrage"}>
+          {count ? "Anfrage (" + count + ")" : "Kontakt"}{" "}
+          <ArrowUpRight size={17} />
+        </a>
+      </div>
     </header>
   );
 }
@@ -290,39 +306,46 @@ export function DetailingStudio() {
             </h2>
             <ol>
               <li>
-                <h3>Wünsche festhalten</h3>
+                <h3>Fahrzeug gemeinsam ansehen</h3>
                 <p>
-                  Wählen Sie die Leistungen aus und beschreiben Sie, was Ihnen
-                  an Ihrem Fahrzeug wichtig ist.
+                  Bei der kostenlosen Bewertung in Karlsruhe nehmen wir uns 20
+                  Minuten für Ihr Auto und Ihre Wünsche Zeit.
                 </p>
               </li>
               <li>
-                <h3>Umfang abstimmen</h3>
+                <h3>Umfang und Preis festlegen</h3>
                 <p>
-                  Wir besprechen den Zustand, die passenden Verfahren und den
-                  Aufwand mit Ihnen.
+                  Wir zeigen Ihnen, was sich verbessern lässt und was wir
+                  erhalten würden. Den Preis kennen Sie, bevor wir beginnen.
                 </p>
               </li>
               <li>
-                <h3>Fahrzeug übergeben</h3>
+                <h3>Ihr Auto abholen</h3>
                 <p>
-                  Zum vereinbarten Termin bringen Sie Ihr Fahrzeug zu uns in die
-                  Karlsruher Oststadt.
+                  Wir dokumentieren die Arbeitsschritte und sehen uns das
+                  Ergebnis bei der Übergabe gemeinsam an.
                 </p>
               </li>
             </ol>
+            <a
+              className={styles.outline}
+              href={appointment("Fahrzeug bewerten lassen (kostenlos)")}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Bewertung anfragen <ArrowUpRight size={17} />
+            </a>
           </div>
           <figure>
             <Image
               unoptimized
-              src={coupe}
-              alt="Porsche 911 Turbo S in der Seitenansicht mit cognacfarbenem Interieur"
+              src={wash}
+              alt="Ein Aufbereiter wäscht ein Fahrzeug im Gegenlicht"
             />
-            <figcaption>
-              <MapPin size={16} /> Karlsruhe · Oststadt
-            </figcaption>
+            <figcaption>Symbolbild</figcaption>
           </figure>
         </section>
+        <Workshop />
         <section id="fragen" className={styles.faq}>
           <h2>
             Häufige <em>Fragen.</em>

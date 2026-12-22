@@ -1,6 +1,15 @@
 import { useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Share2 } from "lucide-react";
-import { services } from "./services";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Clock3,
+  Copy,
+  Mail,
+  MapPin,
+  Phone,
+} from "lucide-react";
+import { appointment, callWorkshop, email, phone, services } from "./services";
 import styles from "./studio.module.css";
 
 export function Inquiry({
@@ -50,31 +59,71 @@ export function Inquiry({
     }
   }
 
-  async function share() {
-    if (!navigator.share) {
-      showDraft();
-      return;
-    }
-    try {
-      await navigator.share({ text: draft });
-    } catch (error) {
-      if (!(error instanceof Error && error.name === "AbortError")) showDraft();
-    }
-  }
+  // URLSearchParams escapes user input. Mail clients expect %20 for spaces.
+  const message = new URLSearchParams({
+    subject: "Anfrage zur Fahrzeugaufbereitung",
+    body: draft.replaceAll("\n", "\r\n"),
+  })
+    .toString()
+    .replaceAll("+", "%20");
 
   return (
     <section id="anfrage" className={styles.inquiry}>
       <div>
-        <p className={styles.label}>Ihre Anfrage</p>
+        <p className={styles.label}>Kontakt &amp; Anfahrt</p>
         <h2>
           Was braucht <em>Ihr Fahrzeug?</em>
         </h2>
         <p>
-          Stellen Sie Ihre Anfrage zusammen und teilen Sie den Text mit LF
-          Detail. Ihre Angaben bleiben bis dahin auf diesem Gerät.
+          Rufen Sie uns an oder wählen Sie im Terminformular Ihren Wunschtermin.
+          Wir bestätigen ihn anschließend per E-Mail oder Telefon.
         </p>
+        <div className={styles.direct}>
+          <a
+            className={styles.primary}
+            href={appointment()}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Termin anfragen <ArrowUpRight size={18} />
+          </a>
+          <a href={callWorkshop}>
+            <Phone size={17} />
+            {phone}
+          </a>
+        </div>
+        <div className={styles.visit}>
+          <div>
+            <MapPin size={19} />
+            <div>
+              <a
+                href="https://www.google.com/maps/search/?api=1&query=Wolfartsweierer+Str.+42a,+76137+Karlsruhe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Wolfartsweierer Str. 42a, 76137 Karlsruhe{" "}
+                <ArrowUpRight size={15} />
+              </a>
+              <span>Zufahrt über die Einfahrt der BFT-Tankstelle.</span>
+            </div>
+          </div>
+          <div>
+            <Clock3 size={19} />
+            <div>
+              Mo–Fr 8–17 Uhr · Sa 8–14 Uhr
+              <span>An Feiertagen, Heiligabend und Silvester geschlossen.</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div className={styles.fields}>
+      <div id="entwurf" className={styles.fields}>
+        <div>
+          <h3>Per E-Mail anfragen</h3>
+          <p>
+            Hier können Sie Ihre Auswahl aus der Tour ergänzen. Das separate
+            Terminformular öffnet sich ohne diese Angaben.
+          </p>
+        </div>
         <fieldset>
           <legend>Gewünschte Leistungen</legend>
           <div>
@@ -116,27 +165,34 @@ export function Inquiry({
           <p>{draft}</p>
         </details>
         <div className={styles.actions}>
-          <button type="button" className={styles.primary} onClick={copy}>
+          <a
+            className={styles.primary}
+            href={"mailto:" + email + "?" + message}
+          >
+            E-Mail öffnen <Mail size={18} />
+          </a>
+          <button type="button" className={styles.outline} onClick={copy}>
             {copied === draft ? (
               <>
                 Text kopiert <Check size={18} />
               </>
             ) : (
               <>
-                Anfrage kopieren <Copy size={17} />
+                Kopieren <Copy size={17} />
               </>
             )}
-          </button>
-          <button type="button" className={styles.outline} onClick={share}>
-            Teilen <Share2 size={17} />
           </button>
         </div>
         <p role="status">
           {manual
             ? "Bitte markieren und kopieren Sie den Anfragetext oben."
             : copied === draft
-              ? "Kopiert. Fügen Sie den Text in Ihre Nachricht an LF Detail ein."
-              : "Der Text wird hier vorbereitet. Es erfolgt kein automatischer Versand."}
+              ? "Kopiert. Fügen Sie den Text in Ihre Nachricht an " +
+                email +
+                " ein."
+              : "Sie senden die Nachricht an " +
+                email +
+                " selbst in Ihrer E-Mail-App."}
         </p>
       </div>
     </section>

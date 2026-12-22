@@ -135,22 +135,25 @@ async function gesture(page: Page, mobile: boolean, direction: 1 | -1) {
   }
 }
 
-test("LF Detail opens from the hub, selects a service and prepares the request locally", async ({
+test("the hub arrow opens LF Detail and the email draft follows the tour selection", async ({
   page,
   isMobile,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const writes: string[] = [];
+  const unexpectedRequests: string[] = [];
   page.on("request", (request) => {
     if (
       request.method() === "POST" ||
-      new URL(request.url()).pathname.startsWith("/api/")
+      new URL(request.url()).pathname.startsWith("/api/") ||
+      request.url().includes("kein-empfaenger")
     )
-      writes.push(request.url());
+      unexpectedRequests.push(request.url());
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "LF Detail", exact: true }).click();
+  const launch = page.getByRole("link", { name: "LF Detail", exact: true });
+  await expect(launch).toHaveAttribute("href", "/lf-detail");
+  await launch.click();
   await expect(page).toHaveURL(/\/lf-detail$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Präzision",
@@ -175,22 +178,104 @@ test("LF Detail opens from the hub, selects a service and prepares the request l
     .click();
   await selectService("Innenraumpflege");
   await page.getByRole("link", { name: "Anfrage (2)" }).click();
+  await expect(page).toHaveURL(/#entwurf$/);
+  await expect(
+    page.getByRole("heading", { name: "Per E-Mail anfragen" }),
+  ).toBeInViewport();
   await expect(
     page.getByRole("checkbox", { name: "Lackpolitur" }),
   ).toBeChecked();
   const interior = page.getByRole("checkbox", { name: "Innenraumpflege" });
   await expect(interior).toBeChecked();
   await interior.uncheck();
-  await page.getByLabel("Fahrzeug", { exact: true }).fill("Coupé 1970");
+  const car = "Coupé 1970 + Cabrio";
+  const notes = "Tür & Kotflügel #2 prüfen?\n50% + Glanz &bcc=kein-empfaenger";
+  await page.getByLabel("Fahrzeug", { exact: true }).fill(car);
+  await page.getByLabel("Ihre Wünsche", { exact: true }).fill(notes);
   await page.getByText("Anfragetext ansehen").click();
   const draft = page.locator("#anfrage details p");
-  await expect(draft).toContainText("Coupé 1970");
+  await expect(draft).toContainText(car);
+  await expect(draft).toContainText(notes);
   await expect(draft).toContainText("Lackpolitur");
   await expect(draft).not.toContainText("Innenraumpflege");
-  expect(writes).toEqual([]);
+
+  // Inspect the handoff without launching a mail client or sending anything.
+  const email = page.locator('#anfrage a[href^="mailto:"][href*="body="]');
+  await expect(email).toBeVisible();
+  const mail = new URL((await email.getAttribute("href"))!);
+  expect(mail.pathname).toBe("info@lf-detail.de");
+  expect([...mail.searchParams.keys()].sort()).toEqual(["body", "subject"]);
+  expect(mail.searchParams.get("subject")).toBeTruthy();
+  expect(mail.searchParams.get("body")?.replaceAll("\r\n", "\n")).toBe(
+    await draft.textContent(),
+  );
+  await expect(
+    page.locator('a:not([href^="mailto:"])[href*="kein-empfaenger"]'),
+  ).toHaveCount(0);
+  expect(unexpectedRequests).toEqual([]);
   await page.getByRole("link", { name: "Alle Apps" }).click();
-  await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Personal Universe", level: 1 }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("visitors can call the workshop or open a general or preselected appointment request", async ({
+  page,
+}) => {
+  await page.goto("/lf-detail#anfrage");
+  await expect(
+    page.locator('#anfrage a[href="tel:+4915156381222"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator('#anfrage a[href="https://lf-detail.de/ubersicht"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator(
+      '#ablauf a[href="https://lf-detail.de/ubersicht?paket=Fahrzeug%20bewerten%20lassen%20(kostenlos)"]',
+    ),
+  ).toBeVisible();
+});
+
+test("the workshop gallery links each example to its own appointment package", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/lf-detail#start");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+  if (isMobile) await nav.getByRole("button", { name: "Menü" }).click();
+  await nav.getByRole("link", { name: "Werkstatt" }).click();
+  await expect(page).toHaveURL(/#werkstatt$/);
+  await expect(
+    page.locator("#werkstatt h2").filter({ hasText: "Luca & Felix" }),
+  ).toBeInViewport();
+
+  const packages = [
+    "High-End-Aufbereitung",
+    "Basic Keramikversiegelung",
+    "Motorraumreinigung mit Trockeneis",
+    "Innenreinigung mit Heißdampf",
+  ];
+  const booking = page.getByRole("link", { name: "Paket anfragen" });
+  const checkPackage = async (name: string) => {
+    const caption = page.locator("#werkstatt figcaption");
+    await expect(caption).toBeVisible();
+    await expect(caption).toHaveText(
+      name === packages[2] ? "Beispielbild · KI-generiert" : "Beispielbild",
+    );
+    await expect(booking).toHaveAttribute(
+      "href",
+      "https://lf-detail.de/ubersicht?paket=" + encodeURIComponent(name),
+    );
+  };
+  await checkPackage(packages[0]);
+  for (const name of packages.slice(1)) {
+    await page.getByRole("button", { name: "Nächstes Beispiel" }).click();
+    await checkPackage(name);
+  }
+  await page.getByRole("button", { name: "Vorheriges Beispiel" }).click();
+  await checkPackage(packages[2]);
 });
 
 test("direct links keep both directions of the tour accessible with reduced motion", async ({

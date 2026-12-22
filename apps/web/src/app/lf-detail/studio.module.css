@@ -33,6 +33,7 @@
 }
 .site :where(a, button, summary) svg {
   flex: none;
+  pointer-events: none;
   stroke-width: 1.55;
 }
 .site a:hover,
@@ -96,10 +97,23 @@
   align-items: center;
   padding: 0 var(--gutter);
   font-size: 14px;
-  background: linear-gradient(to bottom, #060606f2, #060606c4 48%, transparent);
+  background: linear-gradient(to bottom, #060606f2, #060606c9);
+  backdrop-filter: blur(12px);
 }
-.header > .outline {
+.quickContact {
   justify-self: end;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.quickContact a:first-child {
+  width: 44px;
+  height: 44px;
+  color: var(--gold);
+  border-radius: 50%;
+}
+.quickContact a:first-child:hover {
+  background: #ffffff19;
 }
 .logo {
   justify-self: start;
@@ -542,22 +556,149 @@
   letter-spacing: -0.024em;
   margin-bottom: 8px;
 }
-.process figure {
+.process .outline {
+  margin-top: 12px;
+}
+.process figure,
+.showcase figure {
   position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #151413;
+}
+.process figure img,
+.showcase figure img {
+  width: 100%;
+  object-fit: cover;
 }
 .process figure img {
-  width: 100%;
+  height: clamp(450px, 47vw, 840px);
+  object-position: center 54%;
 }
-.process figcaption {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
+.process figcaption,
+.showcase figcaption {
+  position: absolute;
+  bottom: 20px;
+  left: 22px;
+  border-radius: 6px;
+  background: #0c0b09bd;
+  color: var(--ivory);
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.workshop,
+.inquiry,
+.faq {
+  scroll-margin-top: var(--bar);
+}
+.workshop {
+  padding: clamp(42px, 5vw, 102px) var(--gutter);
+  border-top: 1px solid var(--line);
+  background: radial-gradient(ellipse at 18% 80%, #231a14, transparent 62%);
+}
+.team,
+.showcase {
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
   align-items: center;
-  margin-top: 14px;
-  color: var(--smoke);
+  gap: 6vw;
 }
-.process figcaption svg {
+.site .team h2 {
+  font-size: clamp(56px, 6vw, 112px);
+}
+.textLink {
   color: var(--gold);
+  font-size: 14px;
+  margin-top: 10px;
+  min-height: 34px;
+}
+.textLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.showcase {
+  margin-top: clamp(32px, 4vw, 82px);
+}
+.showcase figure img {
+  touch-action: pan-y pinch-zoom;
+  aspect-ratio: 1.55;
+}
+.galleryControls {
+  position: absolute;
+  bottom: 18px;
+  right: 20px;
+  display: flex;
+  gap: 9px;
+}
+.galleryControls button {
+  touch-action: manipulation;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid #ffffff73;
+  background: #100e0cd9;
+}
+.galleryControls button:hover {
+  background: #0a0807;
+  border-color: var(--gold);
+}
+.position,
+.price,
+.price span,
+.pricingNote,
+.direct {
+  display: flex;
+  align-items: center;
+}
+.position {
+  gap: 16px;
+  color: var(--gold);
+  font-size: 14px;
+}
+.position span {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--smoke);
+  border-right: 1px solid #ffffff54;
+  padding-right: 16px;
+}
+.package h3,
+.fields h3 {
+  font-size: clamp(32px, 3.3vw, 68px);
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  margin: 20px 0 16px;
+}
+.price {
+  gap: 22px;
+  margin: 24px 0;
+}
+.price strong {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.price span {
+  color: var(--smoke);
+  font-size: 14px;
+  gap: 8px;
+}
+.pricingNote {
+  gap: 22px;
+  justify-content: space-between;
+  color: var(--smoke);
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.pricingNote a {
+  flex: none;
+  color: var(--ivory);
+  min-height: 36px;
 }
 .faq details {
   border-top: 1px solid var(--line);
@@ -598,7 +739,49 @@
 .inquiry h2 + p {
   margin-top: 26px;
 }
+.direct {
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 26px 0;
+}
+.direct a:last-child {
+  min-height: 44px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.visit {
+  font-size: 15px;
+}
+.visit > div {
+  padding: 20px 0;
+  display: flex;
+  border-top: 1px solid var(--line);
+  gap: 14px;
+}
+.visit svg,
+.direct a:last-child svg {
+  flex: none;
+  color: var(--gold);
+}
+.visit > div > svg {
+  margin-top: 2px;
+}
+.visit span {
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--smoke);
+}
+.fields h3 {
+  font-size: 30px;
+  margin: 0 0 12px;
+}
+.site .fields h3 + p {
+  font-size: 14px;
+  max-width: 56ch;
+}
 .fields {
+  scroll-margin-top: calc(var(--bar) + 32px);
   display: grid;
   gap: 22px;
   min-width: 0;
@@ -719,6 +902,28 @@
     display: flex;
     gap: 18px;
   }
+  .team,
+  .showcase {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .team {
+    gap: 18px;
+  }
+  .site .team .label + h2 {
+    margin-top: 14px;
+  }
+  .showcase figure img {
+    aspect-ratio: 1.75;
+  }
+  .process figure img {
+    height: min(80vw, 440px);
+  }
+  .pricingNote {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .header .desktop {
     display: none;
   }
@@ -728,7 +933,7 @@
   .header nav {
     order: 1;
   }
-  .header > .outline {
+  .quickContact {
     margin-left: auto;
   }
   .dropdown {
@@ -875,7 +1080,44 @@
 }
 @media (max-width: 590px) {
   .header {
-    gap: 12px;
+    gap: 10px;
+  }
+  .quickContact {
+    gap: 2px;
+  }
+  .workshop {
+    padding-block: 28px 48px;
+  }
+  .showcase {
+    margin-top: 18px;
+    gap: 20px;
+  }
+  .team {
+    gap: 14px;
+  }
+  .site .showcase p:not(.label),
+  .site .team p:not(.label) {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .package h3 {
+    margin: 14px 0 12px;
+  }
+  .price {
+    margin: 16px 0;
+  }
+  .galleryControls {
+    bottom: 12px;
+    right: 12px;
+  }
+  .showcase figcaption,
+  .process figcaption {
+    font-size: 11px;
+    bottom: 14px;
+    left: 14px;
+  }
+  .direct {
+    gap: 8px 16px;
   }
   .header nav button {
     min-width: 30px;
@@ -893,8 +1135,16 @@
   .logo svg {
     width: 41px;
   }
+  .fields {
+    gap: 16px;
+    scroll-margin-top: calc(var(--bar) + 22px);
+  }
   .fields fieldset > div {
+    gap: 7px;
     grid-template-columns: 1fr;
+  }
+  .fields fieldset label {
+    padding-block: 10px;
   }
   .actions {
     display: grid;
@@ -909,6 +1159,25 @@
   }
 }
 @media (max-width: 374px) {
+  .header {
+    gap: 4px;
+  }
+  .header .logo {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .site .team h2 {
+    font-size: 47px;
+  }
+  .position {
+    font-size: 13px;
+    gap: 10px;
+  }
+  .showcase figcaption {
+    left: 10px;
+    font-size: 10px;
+    padding: 5px 7px;
+  }
   .play span + span {
     display: none;
   }
