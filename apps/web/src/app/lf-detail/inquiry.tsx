@@ -3,13 +3,14 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  Clock3,
+  Navigation,
   Copy,
   Mail,
   MapPin,
   Phone,
 } from "lucide-react";
 import { appointment, callWorkshop, email, phone, services } from "./services";
+import { address, directions } from "./visit";
 import styles from "./studio.module.css";
 
 export function Inquiry({
@@ -96,23 +97,17 @@ export function Inquiry({
           <div>
             <MapPin size={19} />
             <div>
-              <a
-                href="https://www.google.com/maps/search/?api=1&query=Wolfartsweierer+Str.+42a,+76137+Karlsruhe"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Wolfartsweierer Str. 42a, 76137 Karlsruhe{" "}
-                <ArrowUpRight size={15} />
+              <a href="#anfahrt">
+                {address} <ArrowUpRight size={15} />
               </a>
-              <span>Zufahrt über die Einfahrt der BFT-Tankstelle.</span>
+              <span>Öffnungszeiten und Karte ansehen</span>
             </div>
           </div>
           <div>
-            <Clock3 size={19} />
-            <div>
-              Mo–Fr 8–17 Uhr · Sa 8–14 Uhr
-              <span>An Feiertagen, Heiligabend und Silvester geschlossen.</span>
-            </div>
+            <Navigation size={19} />
+            <a href={directions} target="_blank" rel="noopener noreferrer">
+              Route in Google Maps starten <ArrowUpRight size={15} />
+            </a>
           </div>
         </div>
       </div>

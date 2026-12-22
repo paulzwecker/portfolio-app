@@ -237,6 +237,71 @@ test("visitors can call the workshop or open a general or preselected appointmen
   ).toBeVisible();
 });
 
+test("the header shows local hours and the map loads only on request", async ({
+  page,
+  baseURL,
+}) => {
+  const address = "Wolfartsweierer Str. 42a, 76137 Karlsruhe";
+  const origin = new URL(baseURL!).origin;
+  const maps: URL[] = [];
+  await page.route(
+    (url) => url.origin !== origin,
+    (route) => route.abort(),
+  );
+  await page.route("https://maps.google.com/**", (route) => {
+    maps.push(new URL(route.request().url()));
+    return route.fulfill({
+      contentType: "text/html",
+      body: "<p>Testkarte</p>",
+    });
+  });
+  await page.clock.setFixedTime(new Date("2026-12-22T11:00:00Z"));
+  await page.goto("/lf-detail#start");
+  const logo = page.locator('header a[href="#start"] img');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("src", /\/lf-logo\..*png/);
+  await expect(logo).toHaveJSProperty("naturalWidth", 378);
+  const hours = page.locator('header a[href="#anfahrt"]:visible');
+  await expect(hours).toHaveAccessibleName(/Jetzt geöffnet · bis 17 Uhr/);
+  await hours.click();
+  await expect(page).toHaveURL(/#anfahrt$/);
+  const visit = page.locator("#anfahrt");
+  await expect(visit.getByRole("heading")).toBeInViewport();
+  await expect(visit.locator("ol li time")).toHaveText([
+    /^Mo/,
+    /^Di/,
+    /^Mi/,
+    /^Do/,
+    /^Fr/,
+    /^Sa/,
+    /^So/,
+  ]);
+  const today = visit.locator('li[aria-current="date"]');
+  await expect(today.locator("time")).toHaveAttribute("datetime", "2026-12-22");
+  await expect(today).toContainText("8–17");
+  await expect(
+    visit.locator('a[href="https://www.oelwechselstation.de"]'),
+  ).toBeVisible();
+  const directions = visit.getByRole("link", {
+    name: "Route zu LF Detail in Google Maps starten",
+  });
+  const route = new URL((await directions.getAttribute("href"))!);
+  expect(route.origin + route.pathname).toBe(
+    "https://www.google.com/maps/dir/",
+  );
+  expect(route.searchParams.get("dir_action")).toBe("navigate");
+  expect(route.searchParams.get("destination")).toBe(address);
+
+  await expect(visit.locator("iframe")).toHaveCount(0);
+  expect(maps).toHaveLength(0);
+  await visit.getByRole("button", { name: "Google Maps laden" }).click();
+  await expect(
+    visit.frameLocator("iframe").getByText("Testkarte"),
+  ).toBeVisible();
+  expect(maps).toHaveLength(1);
+  expect(maps[0].searchParams.get("q")).toBe(address);
+});
+
 test("the workshop gallery links each example to its own appointment package", async ({
   page,
   isMobile,

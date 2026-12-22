@@ -198,6 +198,8 @@ Short screens, reduced motion and reported data-saving preferences keep the phot
 
 V17 adds a workshop gallery and direct contact after the tour. The team introduction, labeled illustrations, [package names, prices and durations](https://lf-detail.de/leistungen#preise) and [contact details](https://lf-detail.de/kontakt) come from LF Detail. The static examples illustrate services. They do not document customer projects or reviews. Keep prices and exact package names in sync with the workshop when its offerings change.
 
+V17.1 pairs the workshop’s gold octopus with the white LF wordmark. The footer shows the original logo. The opening indicator and weekly schedule use Karlsruhe local time and account for public holidays in Baden-Württemberg, Christmas Eve and New Year’s Eve. They reflect published hours, with no live feed for exceptional closures. The illustrated map opens directions to the workshop. The embedded Google map loads only on an explicit click. An adjacent link opens the neighboring oil change station.
+
 The inquiry draft stays local until a visitor opens their email app or copies the text. A telephone link opens the dialer. The [external appointment form](https://lf-detail.de/ubersicht) receives only the chosen public package name, if any. Visitors submit there and the workshop confirms separately. No Portfolio data, new API or credentials are involved.
 
 #### Lean or Leave

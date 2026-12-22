@@ -17,6 +17,8 @@ import {
   X,
 } from "lucide-react";
 import hero from "./images/grand-tourer.webp";
+import logo from "./images/lf-logo.png";
+import { HeaderHours, Visit } from "./visit";
 import wash from "./images/lf-ueber-uns.webp";
 import { Workshop } from "./workshop";
 import { appointment, callWorkshop, questions, services } from "./services";
@@ -37,23 +39,32 @@ const scenes = [
   ...services,
 ];
 
-function Logo() {
+function Logo({ original = false }: { original?: boolean }) {
   return (
     <a
       className={styles.logo}
       href="#start"
       aria-label="LF Detail – zum Anfang"
     >
-      <svg
-        viewBox="0 0 66 32"
-        width="56"
-        aria-hidden="true"
-        fill="currentColor"
-      >
-        <path d="M12 1H22L12.5 24H30L27 31H0Z" />
-        <path d="M32 1H66L63 8H29ZM27 13H56L53 20H34L29.5 31H19.5Z" />
-      </svg>
-      Detail
+      {original ? (
+        <Image src={logo} unoptimized alt="LF Detail" />
+      ) : (
+        <>
+          <span className={styles.signet}>
+            <Image unoptimized src={logo} alt="" loading="eager" />
+          </span>
+          <svg
+            viewBox="0 0 66 32"
+            width="56"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path d="M12 1H22L12.5 24H30L27 31H0Z" />
+            <path d="M32 1H66L63 8H29ZM27 13H56L53 20H34L29.5 31H19.5Z" />
+          </svg>
+          Detail
+        </>
+      )}
     </a>
   );
 }
@@ -85,7 +96,10 @@ function Header({ count }: { count: number }) {
 
   return (
     <header className={styles.header}>
-      <Logo />
+      <div className={styles.brand}>
+        <Logo />
+        <HeaderHours />
+      </div>
       <nav aria-label="Hauptnavigation">
         <div ref={menu}>
           <button
@@ -133,6 +147,13 @@ function Header({ count }: { count: number }) {
               onClick={() => setOpen(false)}
             >
               Häufige Fragen <ArrowDown size={16} />
+            </a>
+            <a
+              className={styles.mobile}
+              href="#anfahrt"
+              onClick={() => setOpen(false)}
+            >
+              Anfahrt &amp; Öffnungszeiten <ArrowDown size={16} />
             </a>
           </div>
         </div>
@@ -363,9 +384,10 @@ export function DetailingStudio() {
           </div>
         </section>
         <Inquiry selected={selected} toggle={toggle} />
+        <Visit />
       </main>
       <footer className={styles.footer}>
-        <Logo />
+        <Logo original />
         <span>
           Karlsruhe · Oststadt
           <br />
