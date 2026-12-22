@@ -11,7 +11,7 @@ export function signInReturn(value: string | string[] | undefined): string {
   const url = new URL(value, "https://local.invalid");
   if (
     url.origin !== "https://local.invalid" ||
-    !/^\/(?:portfolio(?:\/[a-zA-Z0-9_-]+)*|plants|lean-or-lea(?:ve|f)\/spiel|stud-finder\/feature|research|operations|universe|company\/[a-zA-Z0-9_-]+)?$/.test(
+    !/^\/(?:portfolio(?:\/[a-zA-Z0-9_-]+)*|plants|lean-or-lea(?:ve|f)\/spiel|research|operations|universe|company\/[a-zA-Z0-9_-]+)?$/.test(
       url.pathname,
     )
   )

@@ -66,9 +66,9 @@ and measured total cost may justify a separately reviewed isolation boundary.
                                   |
              +--------------------+-------------------+
              |                    |                   |
-       /portfolio           /stud-finder        /<new-app>
+       /portfolio             /plants           /<new-app>
              |                    |                   |
-        Portfolio UI         StudFinder UI        App-specific UI
+        Portfolio UI         Blattwerk UI         App-specific UI
              +--------------------+-------------------+
                                   |
                    Authenticated server-side proxy
@@ -112,7 +112,8 @@ personal-universe/
 │   │       │   ├── page.tsx                  # App Hub at /
 │   │       │   ├── (platform)/               # Shared account/settings/auth flows
 │   │       │   ├── portfolio/                # Portfolio routes
-│   │       │   ├── stud-finder/              # Reserved routes
+│   │       │   ├── hub/                      # App illustrations, fonts and layout selector
+│   │       │   ├── plants/                   # Blattwerk care calendar
 │   │       │   ├── <app-id>/
 │   │       │   └── api/                      # Trusted same-origin API proxy
 │   │       ├── features/
@@ -157,7 +158,7 @@ personal-universe/
 
 | Route                                                                                            | Responsibility                                                           |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `/`                                                                                              | Public app cards and optional account menu                               |
+| `/`                                                                                              | Public app grid or list and optional account menu                        |
 | `/sign-in`, `/sign-up`, `/private`                                                               | Clerk entry, registration and private workspace notice                   |
 | `/portfolio`                                                                                     | Existing public Portfolio Research landing page                          |
 | `/plants`                                                                                        | Protected [Blattwerk care calendar and photo journal](../plants.md)      |
@@ -169,18 +170,21 @@ personal-universe/
 | `/lean-or-leaf`, `/lean-or-leaf/spiel`                                                           | Redirect to the corresponding new route with the same access boundary    |
 | `/lean-or-leave`                                                                                 | Public introduction to the 21-shift prepreg game                         |
 | `/lean-or-leave/spiel`                                                                           | Protected game using synthetic data and browser-local saves              |
-| `/stud-finder`                                                                                   | Public StudFinder placeholder                                            |
-| `/stud-finder/feature`                                                                           | Protected placeholder                                                    |
+| `/stud-finder`, `/stud-finder/feature`                                                           | Retired bookmarks redirect to `/` for GET and HEAD                       |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub and app landing routes share no Portfolio workspace shell. A portfolio selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript. LF Detail uses silent web renditions of the V14 Porsche 911 Turbo S film. The only public film paths accept `GET` and `HEAD`.
+The hub presents four links with local illustrations and an optional list layout. Both views use the same links and work without storage. The browser remembers the layout under `personal-universe-app-view` independently of the appearance setting. The lock on Blattwerk identifies the private workspace. The retired app has no pages or sign-in return targets.
+
+The hub and app landing routes share no Portfolio workspace shell. The Portfolio Research card opens the public tour. A legacy `?portfolio=` selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript.
+
+LF Detail uses silent web renditions of the V14 Porsche 911 Turbo S film. The only public film paths accept `GET` and `HEAD`.
 
 | Layout                         | Forward                         | Reverse, on demand                   |
 | ------------------------------ | ------------------------------- | ------------------------------------ |
 | Desktop, 1920 × 1080           | `/lf-detail/911-v14.mp4`        | `/lf-detail/911-v14-back.mp4`        |
 | Narrow or portrait, 1280 × 720 | `/lf-detail/911-v14-mobile.mp4` | `/lf-detail/911-v14-mobile-back.mp4` |
 
-The player selects the smaller pair at up to 740 CSS pixels wide or an aspect ratio at or below 9:10. Resizing does not switch streams during playback. Each file has 365 frames at 24 fps and supports range requests. The Blender project, web model and lossless master stay private. The hub cover and process section share a side view from the film.
+The player selects the smaller pair at up to 740 CSS pixels wide or an aspect ratio at or below 9:10. Resizing does not switch streams during playback. Each file has 365 frames at 24 fps and supports range requests. The Blender project, web model and lossless master stay private.
 
 One wheel gesture, vertical swipe or navigation key plays one complete camera move at the rendered pace. The player pauses on zero-based keyframes 46 (arrival), 86 (polished front lid), 134 (water beads), 195 (illustrative rear service compartment) and 277 (cockpit). The photos use these same views and crops. Direct links skip the arrival. The first backward gesture requests the corresponding reverse film and maps frame `n` to `364 - n`. The reverse image stays visible while the primary player seeks to the destination. If the reverse clip fails, the primary timeline can still step back to the previous stop. After the last stop the door closes, the coupé drives away and normal scrolling resumes.
 

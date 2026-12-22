@@ -45,6 +45,9 @@ function route(
     searchParams.has("portfolio");
 
   if (read && !oldSelection) {
+    // Let old bookmarks return to the hub without asking for a login.
+    if (pathname === "/stud-finder" || pathname === "/stud-finder/feature")
+      return NextResponse.redirect(new URL("/", request.url));
     if (pathname === "/lean-or-leaf") {
       const target = request.nextUrl.clone();
       target.pathname = "/lean-or-leave";
@@ -59,7 +62,6 @@ function route(
       (withClerk &&
         (/^\/sign-(?:in|up)(?:\/|$)/.test(pathname) ||
           pathname === "/private")) ||
-      pathname === "/stud-finder" ||
       pathname === "/lf-detail" ||
       pathname === "/lean-or-leave" ||
       landingAssets.has(pathname)
