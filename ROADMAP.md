@@ -2,7 +2,7 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 21. Dezember 2026 · Phase 1 in #130 gemergt · Booking 2.8 vom Investor für den nächsten Schritt abgenommen · 3.1 mit ASML und Adyen**
+**Stand 22. Dezember 2026 · Phase 1 in #130 gemergt · Booking 2.8 vom Investor für den nächsten Schritt abgenommen · 3.1 mit ASML und Adyen**
 
 **[Strategie aus 4.1](docs/portfolio-dashboard.md#investment-strategy)** · [PR #145](https://github.com/paulzwecker/portfolio-app/pull/145) und [PR #146](https://github.com/paulzwecker/portfolio-app/pull/146) sind gemergt. Unternehmensthesen und Thesis Breakers teilen sich ein [Investment Paper](docs/investment-thesis.md#investment-papers). Der Modellreview liefert einen Textvorschlag. Die Veröffentlichung einer neuen Paper-Version bleibt eine eigene Entscheidung. Die Portfoliostrategie bleibt im eigenen Tab und als Kontext für den Review erhalten.
 
@@ -12,7 +12,7 @@
 
 **[Gemeinsame Anmeldung](docs/clerk.md)** · Die Korrektur aus [#166](https://github.com/paulzwecker/portfolio-app/pull/166) ist produktiv. Der Eigentümer hat bestätigt, dass die Bestände nach der Anmeldung wieder sichtbar sind. Andere Konten erhalten keinen Zugang zum privaten Depot.
 
-**App-Navigation** · Der [App Hub](docs/architecture/personal-universe.md#web-routing) verlinkt LF Detail und Lean or Leave. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Die gemeinsame Vorschau auf dem Handy prüfen.
+**App-Navigation** · Im [App Hub](docs/architecture/personal-universe.md#web-routing) sind Portfolio Research, LF Detail, Lean or Leave und Blattwerk als illustrierte Karten oder Liste erreichbar. Die Karte öffnet die Kurzbeschreibung mit animiertem Titelbild. Der Pfeil führt direkt zur App. StudFinder-Lesezeichen führen zur Startseite. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Nach dem Merge die Ziele der vier Apps auf der veröffentlichten Startseite prüfen.
 
 **LF Detail** · [V16](docs/architecture/personal-universe.md#web-routing) blendet an den fünf Haltepunkten separat gerenderte Fotos mit 2.560 × 1.440 Pixeln und mehr Schärfentiefe ein. Die Kamerafahrten des V14-Films bleiben unverändert. Tests für langsame Downloads und verspätete Fotos decken beide Bildschirmformate ab. Als Nächstes den Übergang von der Bewegung zum Foto auf einem echten Smartphone abnehmen. Der direkte Versand bleibt bis zur Bestätigung des Werkstattkontakts offen.
 
@@ -134,6 +134,8 @@
 | 21.12.2026 | App Hub · [Unternehmensanalysen](docs/clerk.md#company-and-research-publication). Sieben Ansichten, Modellannahmen und freigegebene Papers. [Datenbanktests](apps/api/tests/test_visitor_research.py) und [Besucherpfade](apps/web/e2e/production-access.spec.ts) mit Testdaten. | Nach Freigabe die ausgewählten Versionen aktivieren und Kurse, Bewertungsgrundlagen und Texte mit dem Original abgleichen.                                                   |
 
 **20.12.2026 · [P0 und 3.1](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Booking 2.8 abgenommen, Zielwarnung mit aktuellem Bestand geprüft. Lokale Modellvorschau für ASML und Wiedervorlage für Adyen belegt. Nach Freigabe beide Fälle im Betrieb prüfen. Anschließend die Revisionswege für 3.2 vergleichen.
+
+**22.12.2026 · [App Hub](apps/web/e2e/navigation.spec.ts)** · Kurzvorschau, Direktlink, Wischgeste und Fokus nach dem Schließen auf Desktop und Mobilgeräten lokal geprüft. [Zugriffstests](apps/web/e2e/production-access.spec.ts) für die alten Lesezeichen und die geschützten Bereiche. Veröffentlichung von [PR #176](https://github.com/paulzwecker/portfolio-app/pull/176) nach grünen Prüfungen freigegeben. Danach Gastansicht und privaten Einstieg prüfen.
 
 Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbleibende Lücke und nächsten Schritt festhalten. Private Depotdaten und Zugangsdaten bleiben außerhalb des Repos. Lange Prüfprotokolle auslagern. Am Phasenende die Bewertung in der NORTHSTAR mit dem neuen Nachweis abgleichen.
 

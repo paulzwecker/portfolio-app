@@ -68,6 +68,18 @@ it.each(["GET", "POST"])(
 );
 
 describe("deployment access boundary", () => {
+  it.each(["/stud-finder", "/stud-finder/feature"])(
+    "returns old bookmarks at %s to the hub without forwarding parameters",
+    async (path) => {
+      for (const method of ["GET", "HEAD"]) {
+        const result = await proxy(
+          new NextRequest(origin + path + "?portfolio=old", { method }),
+        );
+        expect(result.status).toBe(307);
+        expect(result.headers.get("location")).toBe(origin + "/");
+      }
+    },
+  );
   it("keeps the previous public game link working", async () => {
     const response = await proxy(
       new NextRequest(origin + "/lean-or-leaf?start=1"),
@@ -91,7 +103,6 @@ describe("deployment access boundary", () => {
         "/",
         "/lean-or-leave",
         "/lean-or-leave/demo",
-        "/stud-finder",
         "/lf-detail",
         "/lf-detail/911-v14.mp4",
         "/lf-detail/911-v14-back.mp4",
@@ -121,7 +132,6 @@ describe("deployment access boundary", () => {
     "/lean-or-leave/site-builder",
     "/lean-or-leave/demo/private",
     "/research",
-    "/stud-finder/feature",
     "/stud-finder/unknown",
     "/lean-or-leave/spiel",
     "/lf-detail/unknown",
@@ -154,6 +164,7 @@ describe("deployment access boundary", () => {
     "/portfolio",
     "/lean-or-leave",
     "/stud-finder",
+    "/stud-finder/feature",
     "/lf-detail",
     "/lf-detail/911-v14.mp4",
     "/lf-detail/911-v14-back.mp4",
@@ -191,16 +202,15 @@ describe("deployment access boundary", () => {
     },
   );
 
-  it.each([
-    "/portfolio/overview",
-    "/lean-or-leave/spiel",
-    "/stud-finder/feature",
-  ])("allows authenticated requests to %s", async (path) => {
-    const response = await proxy(
-      new NextRequest(origin + path, { headers: { authorization } }),
-    );
-    expect(response.headers.get("x-middleware-next")).toBe("1");
-  });
+  it.each(["/portfolio/overview", "/lean-or-leave/spiel"])(
+    "allows authenticated requests to %s",
+    async (path) => {
+      const response = await proxy(
+        new NextRequest(origin + path, { headers: { authorization } }),
+      );
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
 
   it("only exempts the exact public demo POST", async () => {
     const post = async (path: string) =>

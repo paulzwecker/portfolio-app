@@ -683,6 +683,7 @@ describe("Clerk activation", () => {
     "/%2fother",
     "/api/health",
     "/sign-up",
+    "/stud-finder/feature",
     "/../api/health",
   ])("discards unsafe return value %s", (value) => {
     expect(signInReturn(value)).toBe("/");
