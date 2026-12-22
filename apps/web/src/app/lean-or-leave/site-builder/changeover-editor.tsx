@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { changeoverRows, validChangeovers } from "./changeovers";
+import { MatrixEditor, type MatrixProps } from "./changeover-matrix";
 import type { Asset, Changeover, Site } from "./model";
 import "./changeovers.css";
 
@@ -23,7 +24,18 @@ const format = new Intl.NumberFormat("de-DE", {
   maximumSignificantDigits: 12,
 }).format;
 
-export function ChangeoverEditor({
+export function ChangeoverEditor(props: MatrixProps) {
+  return props.site.recipeVersion === 6 ? (
+    <MatrixEditor key={props.asset.id} {...props} />
+  ) : (
+    <LegacyEditor
+      {...props}
+      onChange={(changeovers) => props.onChange({ changeovers })}
+    />
+  );
+}
+
+function LegacyEditor({
   asset,
   site,
   onChange,

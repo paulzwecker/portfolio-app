@@ -1,4 +1,5 @@
 "use client";
+import { HorizonSession } from "./horizon-comparison";
 import {
   useCallback,
   useEffect,
@@ -112,12 +113,9 @@ function Visitor() {
   const [version, reset] = useState(0);
   // Remount to discard the entire history, active experiments and any dialogs.
   return (
-    <Editor
-      key={version}
-      standalone={false}
-      visitor
-      onReset={() => reset((n) => n + 1)}
-    />
+    <HorizonSession key={version}>
+      <Editor standalone={false} visitor onReset={() => reset((n) => n + 1)} />
+    </HorizonSession>
   );
 }
 function Workspace({ standalone }: { standalone: boolean }) {
@@ -172,12 +170,13 @@ function Workspace({ standalone }: { standalone: boolean }) {
       </div>
     );
   return (
-    <Editor
-      standalone={standalone}
-      key={loaded.key}
-      project={loaded.project}
-      activate={activate}
-    />
+    <HorizonSession key={loaded.key}>
+      <Editor
+        standalone={standalone}
+        project={loaded.project}
+        activate={activate}
+      />
+    </HorizonSession>
   );
 }
 type EditorProps = { standalone: boolean } & (
@@ -239,6 +238,7 @@ function Editor({
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
   const [initialProduct, focusProduct] = useState<string>();
+  const [recipeKey, focusRecipe] = useState<string>();
   const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
   const [palette, toggle] = useState(() => !narrow());
@@ -270,6 +270,7 @@ function Editor({
     [site.assets],
   );
   function show(t: number) {
+    focusRecipe(undefined);
     go(t);
     menu(false);
     arm(undefined);
@@ -798,6 +799,11 @@ function Editor({
             site={site}
             onChange={edit}
             initialProduct={initialProduct}
+            onOpenRecipe={(assetId, key) => {
+              show(3);
+              chooseMachine(assetId);
+              focusRecipe(key);
+            }}
             initialAsset={stepAsset}
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
           />
@@ -806,7 +812,11 @@ function Editor({
         {tab === 3 && (
           <MachinesEditor
             machineId={machineId}
-            onSelect={chooseMachine}
+            initialRecipe={recipeKey}
+            onSelect={(id) => {
+              focusRecipe(undefined);
+              chooseMachine(id);
+            }}
             site={site}
             onChange={edit}
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
@@ -885,12 +895,13 @@ function Editor({
               Stellplätze für ein Los mit 1.000 kg Harz benötigt werden.
             </p>
             <p>
-              <b>Prozesse</b> · Wähle einen Arbeitsgang und hinterlege pro
-              Produkt dessen Materialien, Phasen und zulässige Anlagenpaare.
-              Öffne „Wertstrom“, um Material und Informationen zwischen
-              Stationen oder Rollen zu verfolgen. Für Nacharbeit kannst du eine
-              Anlage außer einem Mischer wählen. Unter „Probe“ siehst du die
-              parallelen Wege der Probe und der Meldung.
+              <b>Prozesse</b> · Wähle einen Arbeitsgang und ordne
+              Ausgangsmaterial, Anlagen und Lieferwege zu. Die Stückliste zeigt
+              das wirksame Rezept der gewählten Anlage. Öffne „Wertstrom“, um
+              Material und Informationen zwischen Stationen oder Rollen zu
+              verfolgen. Für Nacharbeit kannst du eine Anlage außer einem
+              Mischer wählen. Unter „Probe“ siehst du die parallelen Wege der
+              Probe und der Meldung.
             </p>
             <p>
               <b>Anlagen</b> · Lege Anlagen an und pflege Produktfreigaben,
@@ -899,8 +910,8 @@ function Editor({
             </p>
             <p>
               <b>Materialien</b> · Definiere Gebinde, Lagerbedingungen und
-              Zeitgrenzen. Wähle das Material anschließend in Stücklisten und
-              auf Stellflächen aus.
+              Zeitgrenzen sowie Prüfpläne. Wähle das Material anschließend in
+              Stücklisten und auf Stellflächen aus.
             </p>
             <p>
               <b>Personal</b> · Prüfe die Besetzung der Frühschicht.

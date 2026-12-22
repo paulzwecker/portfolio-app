@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { legacyCampus } from "./campus";
+import { upgradeSite } from "./recipe-upgrade";
+import { weekRoutes } from "./week-routes";
 import { exampleSite } from "./example";
 import { saveMaterial, materialUses, removeMaterial } from "./materials";
 import { capacityCheck, batchContainers } from "./places";
@@ -140,4 +143,29 @@ describe("plant material balances", () => {
     site.products[0].steps[0].sample!.labId = "M3";
     invalid();
   });
+});
+
+it("keeps the matrix independent of a resin display name before and after the V6 upgrade", () => {
+  const old = legacyCampus();
+  const named = saveMaterial(old, {
+    ...old.materials!.find((m) => m.id === "h1")!,
+    name: "Alpha",
+  });
+  const site = upgradeSite(named);
+  const h1 = site.materials!.find((m) => m.id === "h1")!;
+  expect(h1.resinSystem).toBe("H1");
+  const h4 = site.materials!.find((m) => m.id === "h4")!;
+  const renamed = saveMaterial(saveMaterial(site, { ...h4, name: "Titan" }), {
+    ...h1,
+    name: "Neue Bezeichnung",
+  });
+  const { routes, sales } = weekRoutes(parseProject(JSON.stringify(renamed)));
+  expect(sales[0].resin).toBe("H4");
+  expect(routes.find((r) => r.upper.material.id === "h1")!.resin).toBe("H1");
+  const changed = saveMaterial(site, { ...h1, resinSystem: "Alpha" });
+  expect(
+    weekRoutes(changed).routes.find((r) => r.upper.material.id === "h1")!.resin,
+  ).toBe("Alpha");
+  h1.resinSystem = " ";
+  expect(() => parseProject(JSON.stringify(site))).toThrow(/Materialstamm/);
 });

@@ -45,8 +45,30 @@ export type WeekOrder = {
   release: number;
   due: number;
   priority: number;
+  target?: number;
+  tolerance?: number;
+  filmM?: number;
+  tapeM?: number;
+  commitmentId?: string;
 };
-export type WeekPlan = { orders: WeekOrder[]; campaign: number };
+// Long-term demand is a commercial commitment, with no machine allocation.
+export type Commitment = {
+  id: string;
+  productId: string;
+  week: number;
+  target: number;
+  tolerance: number;
+  priority: number;
+  due: number;
+};
+export type WeekPlan = {
+  orders: WeekOrder[];
+  campaign: number;
+  campaigns?: Record<string, number>;
+  frozen?: boolean;
+  seed?: number;
+  commitments?: Commitment[];
+};
 export type WeekOptions = {
   bypass: boolean;
   production24: boolean;
@@ -114,6 +136,7 @@ export type WeekItem = {
   expires: number;
 };
 export type WeekLot = {
+  lengthM?: number;
   id: string;
   orderId: string;
   routeId: string;
@@ -139,6 +162,9 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  paperChanges?: number;
+  remainders?: import("./material-balance").Remainder[];
+  support?: import("./support-runtime").SupportSummary;
   lots: WeekLot[];
   events: WeekEvent[];
   area: number;

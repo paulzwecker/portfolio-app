@@ -388,7 +388,9 @@ function AssetFields({
               <Field
                 label={
                   a.kind === "mixer"
-                    ? "Nutzmenge je Batch"
+                    ? site.recipeVersion === 6
+                      ? "Maximale Batchgröße"
+                      : "Nutzmenge je Batch"
                     : machine
                       ? "Nenntempo"
                       : "Kapazität"
@@ -433,11 +435,7 @@ function AssetFields({
             label="Wechselmatrix"
             count={a.changeovers?.length ?? 0}
           >
-            <ChangeoverEditor
-              site={site}
-              asset={a}
-              onChange={(changeovers) => edit({ changeovers })}
-            />
+            <ChangeoverEditor site={site} asset={a} onChange={edit} />
           </Group>
           <LinkedPlaces site={site} asset={a} onFind={onFind} />
         </>

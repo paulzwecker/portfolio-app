@@ -16,7 +16,7 @@
 
 **LF Detail** · [V18.1](docs/architecture/personal-universe.md#web-routing) zeigt mobil Preise, Dauer, Anruf, Route und Öffnungszeiten vor der optionalen Porsche-Tour. Der Film läuft unabhängig vom Scrollen. Browserprüfungen decken den mobilen Einstieg mit und ohne Film sowie die bestehende Desktop-Tour ab. Vor Freigabe den Einstieg auf einem echten Handy prüfen. Die Anfrage bleibt in der Mail-App oder im offiziellen Terminformular. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean or Leave** · Für den Site Builder gelten ein eigener [Northstar](docs/lean-or-leave/NORTHSTAR.md) und eine [Roadmap mit Testaufgaben](docs/lean-or-leave/ROADMAP.md). Der [Prepreg-Campus](docs/lean-or-leave/BEISPIELWERK.md) ist eine interaktive Besuchervorlage neben den privaten V5-Projekten. Lokal geprüft sind 72 interne Wege, H4-Direktverkauf und der Laborvergleich mit 15 Aufträgen. Als Nächstes einen freigegebenen, anonymisierten Materialweg mit den tatsächlichen Freigabezeiten abgleichen.
+**Lean or Leave** · Der [Northstar](docs/lean-or-leave/NORTHSTAR.md) verbindet Kundenaufträge und Wochenplanung. [V6.1 bis V6.5](docs/lean-or-leave/ROADMAP.md#v61-bis-v65) ergänzt Rezepte je Produktionsstufe, Wechselmatrizen, Materialprüfungen, unterstützende Prozesse und den Wochen- und Jahresvergleich. Nächster Schritt ist der Abgleich mit einem anonymisierten Fertigungsverlauf.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

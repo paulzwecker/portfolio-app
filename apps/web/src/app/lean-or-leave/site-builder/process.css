@@ -626,3 +626,40 @@
   padding-inline: 6px;
   flex-wrap: wrap;
 }
+.sbp-effective,
+.sbp-effective > label,
+.sbp-effective-card {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.sbp-effective > label {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbp-effective > label select {
+  width: 100%;
+  min-width: 0;
+}
+.sbp-effective-card {
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.sbp-effective-card > strong {
+  color: var(--teal);
+}
+.sbp-effective-card > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.sbp-effective-card b {
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

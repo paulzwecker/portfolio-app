@@ -1,4 +1,12 @@
-import { uid, type Asset, type Product, type Site, type Step } from "./model";
+import {
+  bindRecipe,
+  recipeUses,
+  uid,
+  type Asset,
+  type Product,
+  type Site,
+  type Step,
+} from "./model";
 
 export type Connection = Product["links"][number];
 
@@ -147,19 +155,21 @@ export function duplicateProduct(site: Site, source: Product, name: string) {
     source.steps.map((s, i) => [s.id, product.steps[i].id]),
   );
   const assets = site.assets.map((a) => {
-    const local = a.recipes?.filter((r) => r.productId === source.id);
-    if (!local?.length) return a;
-    return {
-      ...a,
-      recipes: [
-        ...(a.recipes ?? []),
-        ...local.map((r) => ({
-          ...structuredClone(r),
+    if (!a.recipes) return a;
+    const recipes = a.recipes.flatMap((r) => {
+      const uses = recipeUses(r);
+      const extra = uses
+        .filter((u) => u.productId === source.id)
+        .map((u) => ({
           productId: product.id,
-          stepId: stepIds.get(r.stepId)!,
-        })),
-      ],
-    };
+          stepId: stepIds.get(u.stepId)!,
+        }));
+      if (!extra.length) return [r];
+      if (site.recipeVersion === 6 && (a.kind === "mixer" || a.kind === "film"))
+        return [bindRecipe(r, [...uses, ...extra])];
+      return [r, bindRecipe(structuredClone(r), extra)];
+    });
+    return { ...a, recipes };
   });
   return { ...site, assets, products: [...site.products, product] };
 }

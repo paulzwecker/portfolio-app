@@ -42,7 +42,23 @@ export type SamplePlan = {
   measurement: number;
   feedback: number;
 };
+type SampleValues = Pick<SamplePlan, "people" | "sampling" | "measurement">;
+// Only process-specific deviations are stored next to the transport and messages.
+export type SampleWorkflow = Omit<SamplePlan, keyof SampleValues> &
+  Partial<SampleValues>;
+export type Inspection = SampleValues & {
+  method: string;
+  quantity: number;
+  unit: string;
+  frequency: "lot" | "roll" | "amount" | "lotOrAmount";
+  interval?: number;
+  intervalUnit?: string;
+};
 export type Material = {
+  minRest?: number;
+  resinSystem?: string;
+  spoolLengthM?: number;
+  inspection?: Inspection;
   provenance?: import("./intake-provenance").Provenance;
   id: string;
   name: string;
@@ -67,7 +83,19 @@ export type Place = {
 export type Packaging =
   | { kind: "drums"; kgPerDrum: number; drumsPerPallet: number }
   | { kind: "moulds"; kgPerBox: number };
+export type WebReference = {
+  lengthM: number;
+  widthM: number;
+  minM: number;
+  maxM: number;
+  rolls: number;
+};
+export type BomBasis = "m" | "m2" | "roll";
+export type RecipeUse = { productId: string; stepId: string };
 export type Recipe = {
+  bottomPaperId?: string;
+  alsoFor?: RecipeUse[];
+  web?: WebReference;
   speedMPerMinute?: number;
   packaging?: Packaging;
   productId: string;
@@ -87,19 +115,28 @@ export type Asset = Box & {
   parts: Part[];
   place?: Place;
   changeovers?: Changeover[];
+  changeEvents?: import("./changeovers").ChangeEvents;
   recipes?: Recipe[];
   ports: Port[];
 };
 export type Step = {
+  bottom?: boolean;
+  outputMaterialId?: string;
   id: string;
   name: string;
   kind: MachineKind;
   machines: string[];
-  inputs: { materialId?: string; name: string; amount: number; unit: string }[];
+  inputs: {
+    materialId?: string;
+    name: string;
+    amount: number;
+    unit: string;
+    basis?: BomBasis;
+  }[];
   phases: { name: string; minutes: number }[];
   rework: string[];
   position?: Point;
-  sample?: SamplePlan;
+  sample?: SampleWorkflow;
 };
 export type Endpoint = { assetId: string } | { role: string };
 export type Flow = {
@@ -133,6 +170,8 @@ export type Person = {
   skills: string[];
 };
 export type Site = {
+  support?: import("./support").SupportSettings;
+  recipeVersion?: 6;
   name: string;
   width: number;
   height: number;
@@ -236,16 +275,50 @@ export function withoutAsset(site: Site, id: string): Site {
   };
 }
 
-// A recipe override has no meaning once the corresponding machine approval is removed.
+export function recipeUses(r: Recipe): RecipeUse[] {
+  return [{ productId: r.productId, stepId: r.stepId }, ...(r.alsoFor ?? [])];
+}
+
+export function bindRecipe(
+  recipe: Recipe,
+  [first, ...others]: RecipeUse[],
+): Recipe {
+  const next = { ...recipe, ...first };
+  if (others.length) next.alsoFor = others;
+  else delete next.alsoFor;
+  return next;
+}
+
+// Keep the shared definition while any qualified consumer remains. A changed
+// output gets a separate recipe, even when it used to be the primary reference.
 export function setProducts(site: Site, products: Product[]): Site {
+  const find = (list: Product[], use: RecipeUse) =>
+    list
+      .find((p) => p.id === use.productId)
+      ?.steps.find((s) => s.id === use.stepId);
   const assets = site.assets.map((a) => {
     if (!a.recipes?.length) return a;
-    const recipes = a.recipes.filter((r) =>
-      products
-        .find((p) => p.id === r.productId)
-        ?.steps.some((s) => s.id === r.stepId && s.machines.includes(a.id)),
-    );
-    return recipes.length === a.recipes.length ? a : { ...a, recipes };
+    let changed = false;
+    const recipes = a.recipes.flatMap((r) => {
+      const kept: RecipeUse[] = [];
+      const split: Recipe[] = [];
+      for (const use of recipeUses(r)) {
+        const step = find(products, use);
+        if (!step?.machines.includes(a.id)) {
+          changed = true;
+          continue;
+        }
+        if (
+          r.alsoFor?.length &&
+          find(site.products, use)?.outputMaterialId !== step.outputMaterialId
+        ) {
+          split.push(bindRecipe(r, [use]));
+          changed = true;
+        } else kept.push(use);
+      }
+      return kept.length ? [bindRecipe(r, kept), ...split] : split;
+    });
+    return changed ? { ...a, recipes } : a;
   });
   return { ...site, products, assets };
 }

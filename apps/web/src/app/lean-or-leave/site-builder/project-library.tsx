@@ -1,3 +1,5 @@
+import { initializePlanning } from "./commitment";
+import { upgradeSite } from "./recipe-upgrade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -228,6 +230,7 @@ export function ProjectLibrary({
   );
   const rescue = dirty && !!error;
   const kind = rescue ? "draft" : requestedKind;
+  const [upgrade, setUpgrade] = useState(false);
   const [source, choose] = useState("current");
   const [busy, run] = useState(false);
   const [reload, tick] = useState(0);
@@ -286,6 +289,22 @@ export function ProjectLibrary({
           study: {
             plan: weekPlan(planningRoutes(site).routes),
             options: standardWeek(),
+          },
+        };
+      }
+      if (
+        kind === "variant" &&
+        upgrade &&
+        !rescue &&
+        doc.site.recipeVersion !== 6
+      ) {
+        const site = upgradeSite(doc.site);
+        doc = {
+          ...doc,
+          site,
+          study: doc.study && {
+            ...doc.study,
+            plan: initializePlanning(site, doc.study.plan),
           },
         };
       }
@@ -565,6 +584,28 @@ export function ProjectLibrary({
                 Ausgangsstand bleibt erhalten.
               </p>
             )}
+            {kind === "variant" &&
+              !rescue &&
+              (selected ?? cloud.document).site.recipeVersion !== 6 && (
+                <section className="lp-tint">
+                  <label
+                    style={{ display: "flex", alignItems: "center", gap: 8 }}
+                  >
+                    <input
+                      style={{ width: 18 }}
+                      type="checkbox"
+                      checked={upgrade}
+                      onChange={(e) => setUpgrade(e.target.checked)}
+                    />
+                    V6 · Gemeinsame Rezepte und Prüfpläne
+                  </label>
+                  <p>
+                    Identische Rezepte zusammenführen und die unveränderten
+                    Beispielstücklisten ergänzen. Eigene Abweichungen bleiben
+                    erhalten. Nur die neue Variante wird umgestellt.
+                  </p>
+                </section>
+              )}
             <section className="lp-tint">
               <strong>
                 <ShieldCheck size={17} /> Private Datenbank

@@ -1,4 +1,15 @@
-import type { SamplePlan, Site } from "./model";
+import {
+  initialResinSystem,
+  matrixSystems,
+  mixerOutputs,
+} from "./materials-resin";
+import type {
+  Inspection,
+  SamplePlan,
+  SampleWorkflow,
+  Site,
+  Step,
+} from "./model";
 
 export function exampleSample(labId?: string): SamplePlan {
   return {
@@ -57,4 +68,192 @@ export function validSamplePlan(
       return Number.isInteger(n) && n >= min && n <= max;
     })
   );
+}
+
+export const inspectionKeys = ["people", "sampling", "measurement"] as const;
+
+export const frequencies = {
+  lot: "Je Los",
+  roll: "Je Rolle",
+  amount: "Je Menge",
+  lotOrAmount: "Je Los oder Menge",
+} as const;
+
+export function byAmount(frequency: Inspection["frequency"]) {
+  return frequency === "amount" || frequency === "lotOrAmount";
+}
+
+export function inspectionFrequency(plan: Inspection) {
+  if (!byAmount(plan.frequency)) return frequencies[plan.frequency];
+  const prefix = plan.frequency === "amount" ? "Alle" : "Je Los oder alle";
+  return (
+    prefix +
+    " " +
+    plan.interval?.toLocaleString("de-DE") +
+    " " +
+    plan.intervalUnit
+  );
+}
+
+export function validInspection(plan: Inspection) {
+  const size = (n: unknown) => typeof n === "number" && n > 0 && n <= 1_000_000;
+  const text = (s: unknown) => typeof s === "string" && s.trim().length > 0;
+  return (
+    !!plan &&
+    !Array.isArray(plan) &&
+    text(plan.method) &&
+    text(plan.unit) &&
+    size(plan.quantity) &&
+    typeof plan.frequency === "string" &&
+    Object.hasOwn(frequencies, plan.frequency) &&
+    (byAmount(plan.frequency)
+      ? size(plan.interval) && text(plan.intervalUnit)
+      : plan.interval === undefined && plan.intervalUnit === undefined) &&
+    inspectionKeys.every((key) => {
+      const [min, max] = sampleLimits[key];
+      return (
+        Number.isInteger(plan[key]) && plan[key] >= min && plan[key] <= max
+      );
+    })
+  );
+}
+
+export function exampleInspection(step?: Step): Inspection {
+  const web = step && step.kind !== "mixer";
+  return {
+    method: !step
+      ? "Wareneingangsprüfung"
+      : web
+        ? "Rollenprüfung"
+        : "Harzprüfung",
+    quantity: 1,
+    unit: "Probe",
+    frequency: "lot",
+    people: step?.sample?.people ?? 1,
+    sampling: step?.sample?.sampling ?? 5,
+    measurement: step?.sample?.measurement ?? 30,
+  };
+}
+
+export function sampleMaterial(site: Site, step: Step) {
+  return site.recipeVersion === 6 && step.outputMaterialId
+    ? site.materials?.find((m) => m.id === step.outputMaterialId)
+    : undefined;
+}
+
+// Engine and editor always resolve the same values. A process retains ownership
+// of where the sample goes, who is notified and what happens after the result.
+export function resolvedSample(site: Site, step: Step): SamplePlan | undefined {
+  const sample = step.sample;
+  if (!sample) return;
+  const plan = sampleMaterial(site, step)?.inspection;
+  const people = sample.people ?? plan?.people;
+  const sampling = sample.sampling ?? plan?.sampling;
+  const measurement = sample.measurement ?? plan?.measurement;
+  if (
+    people === undefined ||
+    sampling === undefined ||
+    measurement === undefined
+  )
+    return;
+  return { ...sample, people, sampling, measurement };
+}
+
+export function validStoredSample(site: Site, step: Step): boolean {
+  const sample = step.sample;
+  if (sample === undefined) return true;
+  return (
+    !!sample &&
+    typeof sample === "object" &&
+    !Array.isArray(sample) &&
+    inspectionKeys.every((key) => sample[key] !== null) &&
+    validSamplePlan(resolvedSample(site, step), site)
+  );
+}
+
+export function applyMaterialDefaults(sample: SampleWorkflow): SampleWorkflow {
+  const next = { ...sample };
+  for (const key of inspectionKeys) delete next[key];
+  return next;
+}
+
+// Attach a first material plan without losing previously recorded exceptions.
+export function inheritMatching(
+  sample: SampleWorkflow,
+  inspection: Inspection,
+) {
+  const next = { ...sample };
+  for (const key of inspectionKeys)
+    if (next[key] === inspection[key]) delete next[key];
+  return next;
+}
+
+export function withStepOutput(
+  site: Site,
+  step: Step,
+  outputMaterialId?: string,
+): Step {
+  const next = { ...step, outputMaterialId };
+  if (!step.sample || outputMaterialId === step.outputMaterialId) return next;
+  const before = sampleMaterial(site, step)?.inspection;
+  const after = sampleMaterial(site, next)?.inspection;
+  if (before && !after) next.sample = resolvedSample(site, step);
+  if (!before && after) next.sample = inheritMatching(step.sample, after);
+  return next;
+}
+
+// Run only at the explicit V6 copy boundary. Derive defaults from the first
+// recorded operation for each output, never alter user-edited material plans.
+export function withMaterialPlans(site: Site): Site {
+  const defaults = new Map<string, Inspection>();
+  const incoming = new Set<string>();
+  for (const product of site.products) {
+    for (const step of product.steps) {
+      if (step.kind === "mixer") {
+        for (const input of step.inputs)
+          if (input.materialId) incoming.add(input.materialId);
+      }
+      if (
+        step.outputMaterialId &&
+        step.sample &&
+        !defaults.has(step.outputMaterialId)
+      )
+        defaults.set(step.outputMaterialId, exampleInspection(step));
+    }
+  }
+  for (const asset of site.assets)
+    if (asset.kind === "mixer")
+      for (const recipe of asset.recipes ?? [])
+        for (const input of recipe.inputs)
+          if (input.materialId) incoming.add(input.materialId);
+  for (const id of incoming)
+    if (!defaults.has(id)) defaults.set(id, exampleInspection());
+  const outputs = mixerOutputs(site);
+  const systems = matrixSystems(site);
+  const materials = site.materials?.map((original) => {
+    const material =
+      outputs.has(original.id) && !original.resinSystem
+        ? { ...original, resinSystem: initialResinSystem(original, systems) }
+        : original;
+    const inspection = defaults.get(material.id);
+    if (!inspection || material.inspection) {
+      defaults.delete(material.id);
+      return material;
+    }
+    return { ...material, inspection };
+  });
+  return {
+    ...site,
+    materials,
+    products: site.products.map((product) => ({
+      ...product,
+      steps: product.steps.map((step) => {
+        const plan =
+          step.outputMaterialId && defaults.get(step.outputMaterialId);
+        return plan && step.sample
+          ? { ...step, sample: inheritMatching(step.sample, plan) }
+          : step;
+      }),
+    })),
+  };
 }

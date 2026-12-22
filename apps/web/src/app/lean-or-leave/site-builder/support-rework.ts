@@ -1,0 +1,317 @@
+import type { Asset, Material, Person, Site, Step } from "./model";
+import type { SupportSettings } from "./support";
+import type { SupportSummary } from "./support-runtime";
+import { resolvedSample } from "./sample-plan";
+import { staffing } from "./staffing";
+import type { WeekCalendar } from "./week-calendar";
+import type { WeekLot } from "./week-model";
+
+const shifts = ["Früh", "Spät", "Nacht"] as const;
+const SHIFT = 480;
+const DAY = SHIFT * 3;
+type Request = { machine: Asset; material: Material; step: Step };
+type Slot = { start: number; end: number; crew: string[] };
+type Rework = SupportSettings["rework"];
+
+export function reworkPaths(site: Site, source: Rework["source"]) {
+  const paths: Request[] = [];
+  for (const product of site.products)
+    for (const step of product.steps) {
+      if (step.kind !== "tape" && step.kind !== "slitter") continue;
+      if (source !== "both" && source !== step.kind) continue;
+      const material = site.materials?.find(
+        (m) => m.id === step.outputMaterialId,
+      );
+      if (!material) continue;
+      for (const machine of site.assets) {
+        if (machine.kind === "rewinder" && step.rework.includes(machine.id))
+          paths.push({ machine, material, step });
+      }
+    }
+  return paths;
+}
+
+// Independent orders from existing stock. Never add their metres to the new
+// customer orders. The rework queue shares the site's lab and vehicle pools.
+export class ReworkSchedule {
+  private reserved = new Map<number, Set<string>>();
+  private windows = new Map<string, Slot[]>();
+  private jobs: Request[] = [];
+  private stock?: Asset;
+
+  constructor(
+    private site: Site,
+    private config: Rework,
+    private totals: SupportSummary,
+    private calendar: WeekCalendar,
+    workers: Person[],
+  ) {
+    const { end, options } = calendar;
+    const paths = reworkPaths(site, config.source);
+    const daily = config.enabled ? config.daily : 0;
+    this.totals.reworkPlanned = daily * Math.ceil(end / DAY);
+    this.stock =
+      site.assets.find((a) => a.kind === "freezer") ??
+      site.assets.find((a) => a.kind === "room");
+    const machines = new Map<string, Asset>();
+    const shiftCounts = new Map<string, number>();
+    const used = new Map<string, number>();
+    const grouped = ["tape", "slitter"]
+      .map((k) => paths.filter((p) => p.step.kind === k))
+      .filter((a) => a.length);
+    // Keep the planned shift blocks fixed for the full horizon. A late roll
+    // waits until the next block rather than taking a production worker.
+    for (let i = 0; i < daily && grouped.length; i++) {
+      const group = grouped[i % grouped.length];
+      const job = group[Math.floor(i / grouped.length) % group.length];
+      const { machine } = job;
+      const minutes =
+        config.processing +
+        (resolvedSample(site, job.step)?.sampling ??
+          job.material.inspection?.sampling ??
+          0);
+      if (minutes > SHIFT) {
+        const warning =
+          "Nacharbeit · Umspulen und Probenentnahme müssen in eine Schicht passen.";
+        if (!calendar.result.issues.includes(warning))
+          calendar.result.issues.push(warning);
+        continue;
+      }
+      this.jobs.push(job);
+      machines.set(machine.id, machine);
+      let load = used.get(machine.id) ?? SHIFT;
+      if (load + minutes > SHIFT) {
+        shiftCounts.set(machine.id, (shiftCounts.get(machine.id) ?? 0) + 1);
+        load = 0;
+      }
+      used.set(machine.id, load + minutes);
+    }
+    const rewind = new Set(
+      site.assets.filter((a) => a.kind === "rewinder").map((a) => a.id),
+    );
+    const cross = site.people.filter(
+      (p) =>
+        p.skills.some((id) => rewind.has(id)) &&
+        p.skills.some((id) => !rewind.has(id)),
+    );
+    for (let i = 0; i * SHIFT < end; i++) {
+      const start = i * SHIFT;
+      if (!options.production24 && calendar.weekend(start)) continue;
+      const shift = shifts[i % 3];
+      const stations = [...machines.values()].filter(
+        (m) => (i + 3 - config.firstShift) % 3 < shiftCounts.get(m.id)!,
+      );
+      const ids = new Set<string>();
+      if (stations.length) {
+        const { assigned } = staffing(stations, workers, shift);
+        for (const station of stations) {
+          const crew = assigned.get(station.id)!.map((person) => person.id);
+          if (crew.length !== station.crew) {
+            totals.reworkMissing++;
+            continue;
+          }
+          crew.forEach((id) => ids.add(id));
+          const slots = this.windows.get(station.id) ?? [];
+          slots.push({ start, end: start + SHIFT, crew });
+          this.windows.set(station.id, slots);
+          totals.reworkShifts++;
+          totals.reworkPersonHours += (crew.length * SHIFT) / 60;
+        }
+        this.reserved.set(i, ids);
+      }
+      totals.freePersonHours +=
+        (cross.filter((p) => p.shift === shift && !ids.has(p.id)).length *
+          SHIFT) /
+        60;
+    }
+    if (!daily) return;
+    if (!paths.length || !this.stock) {
+      calendar.result.issues.push(
+        "Nacharbeit braucht einen freigegebenen Umspuler, ein Rollenmaterial und ein Lager.",
+      );
+      return;
+    }
+    if (!this.jobs.length) return;
+    if (totals.reworkMissing)
+      calendar.result.issues.push(
+        "Für eingeplante Umspulschichten fehlen qualifizierte Personen.",
+      );
+    const day = (index: number) => {
+      if (index * DAY >= end) return;
+      calendar.at(index * DAY + config.order, () => {
+        this.jobs.forEach((job, i) => this.request(job, index * daily + i + 1));
+      });
+      if ((index + 1) * DAY < end)
+        calendar.at((index + 1) * DAY, () => day(index + 1));
+    };
+    day(0);
+  }
+
+  private available?: { shift: number; team: Person[]; people: Person[] };
+  workers(team: Person[], now: number) {
+    const shift = Math.floor(now / SHIFT);
+    const reserved = this.reserved.get(shift);
+    if (!reserved?.size) return team;
+    if (this.available?.shift !== shift || this.available.team !== team)
+      this.available = {
+        shift,
+        team,
+        people: team.filter((p) => !reserved.has(p.id)),
+      };
+    return this.available.people;
+  }
+
+  private request(job: Request, index: number) {
+    const { machine, material, step } = job;
+    const { calendar: cal, config, totals } = this;
+    const frozen =
+      Math.floor((index * config.frozen) / 100) >
+      Math.floor(((index - 1) * config.frozen) / 100);
+    const stock = frozen
+      ? this.stock!
+      : (this.site.assets.find((a) => a.kind === "room") ?? this.stock!);
+    const sample = resolvedSample(this.site, step);
+    const lab = this.site.assets.find(
+      (a) => a.kind === "lab" && (!sample?.labId || sample.labId === a.id),
+    );
+    const people = sample?.people ?? material.inspection?.people ?? 1;
+    if (!lab || people > machine.crew) {
+      const reason =
+        "Nacharbeit · Ziellabor oder Besetzung für die Probenahme prüfen.";
+      if (!cal.result.issues.includes(reason)) cal.result.issues.push(reason);
+      return;
+    }
+    const lot: WeekLot = {
+      id: "NA." + index,
+      orderId: "NA." + index,
+      routeId: "",
+      product: material.name,
+      kg: 0,
+      packs: "",
+      units: [],
+      items: [],
+      area: 0,
+      plannedArea: 0,
+      usedKg: 0,
+      status: "open",
+      reason: "Nacharbeitsauftrag",
+    };
+    const transfer = (
+      from: Asset,
+      to: Asset,
+      duration: number,
+      done: () => void,
+    ) =>
+      cal.service(
+        lot,
+        "logistics",
+        from,
+        cal.options.vehicles,
+        duration,
+        "Nacharbeit · " + from.name + " → " + to.name,
+        done,
+        {
+          from: from.id,
+          to: to.id,
+          units: 1,
+          depart: () => {},
+        },
+      );
+    const store = () =>
+      transfer(machine, stock, config.outbound, () => {
+        totals.reworkCompleted++;
+        lot.status = "complete";
+        lot.end = cal.now;
+      });
+    const inspect = () => {
+      if (sample) {
+        cal.log(
+          lot,
+          machine.id,
+          "sample",
+          "Nacharbeit · Probe an " + lab.name,
+          cal.now,
+          cal.now + sample.transport,
+          { from: machine.id, to: lab.id },
+        );
+        cal.log(
+          lot,
+          machine.id,
+          "sample",
+          "Nacharbeit · Meldung " + sample.channel,
+          cal.now,
+          cal.now + sample.notification,
+        );
+      }
+      const transit =
+        Math.max(sample?.transport ?? 0, sample?.notification ?? 0) +
+        (sample?.scheduling ?? 0);
+      cal.at(cal.now + transit, () =>
+        cal.service(
+          lot,
+          "lab",
+          lab,
+          Math.min(cal.options.labSlots, lab.capacity),
+          sample?.measurement ??
+            material.inspection?.measurement ??
+            cal.options.labMinutes,
+          "Nacharbeit prüfen · " + material.name,
+          () => cal.at(cal.now + (sample?.feedback ?? 0), store),
+        ),
+      );
+    };
+    transfer(stock, machine, config.inbound, () => {
+      const ready = cal.now + (frozen ? Math.ceil(material.thaw * 60) : 0);
+      if (ready > cal.now)
+        cal.log(
+          lot,
+          machine.id,
+          "wait",
+          "Nacharbeit · Auftauen",
+          cal.now,
+          ready,
+        );
+      cal.at(ready, () => {
+        const duration =
+          config.processing +
+          (sample?.sampling ?? material.inspection?.sampling ?? 0);
+        // The setup and sample must fit into one booked shift, no automatic overtime.
+        const window = this.windows
+          .get(machine.id)
+          ?.find((w) => Math.max(w.start, ready) + duration <= w.end);
+        if (!window) {
+          cal.log(
+            lot,
+            machine.id,
+            "wait",
+            "Keine freie Umspulschicht",
+            ready,
+            cal.end,
+          );
+          return;
+        }
+        const start = Math.max(window.start, ready);
+        const end = start + duration;
+        window.start = end;
+        cal.log(
+          lot,
+          machine.id,
+          "wait",
+          "Warten auf Umspulschicht",
+          ready,
+          start,
+        );
+        cal.log(
+          lot,
+          machine.id,
+          "work",
+          "Nacharbeit · " + material.name,
+          start,
+          end,
+          { crew: window.crew },
+        );
+        cal.at(end, inspect);
+      });
+    });
+  }
+}

@@ -1,0 +1,132 @@
+import { annualPlans } from "./commitment";
+import { simulatePeriod } from "./week-engine";
+import { SAT22, SUN22 } from "./week-calendar";
+import { WEEK, type WeekResult } from "./week-model";
+import { weekRoutes } from "./week-routes";
+import type { WeekStudy } from "./week-study";
+
+export type HorizonInput = { baseline: WeekStudy; variant: WeekStudy };
+export type HorizonResult = ReturnType<typeof compareHorizon>;
+export type HorizonMetrics = ReturnType<typeof summarizeHorizon>;
+export type YearMessage =
+  { comparing: true } | { error: string } | { result: HorizonResult };
+
+const ratio = (x: number, y: number) => (y > 0 ? (100 * x) / y : undefined);
+
+// Express mixed gauges and products as nominal machine minutes before
+// aggregation. An untested roll at cutoff is pending, never inferred scrap.
+export function summarizeHorizon(
+  { site, options }: WeekStudy,
+  run: WeekResult,
+  weeks: number,
+) {
+  const slitters = new Map(
+    site.assets
+      .filter((a) => a.kind === "slitter")
+      .map((a) => [a.id, a.capacity]),
+  );
+  const widths = new Map(
+    weekRoutes(site).routes.map((r) => [
+      r.id,
+      r.tapeRecipe.web?.widthM ?? options.width,
+    ]),
+  );
+  const scheduled =
+    slitters.size * weeks * (WEEK - (options.production24 ? 0 : SUN22 - SAT22));
+  const worked = run.events.reduce(
+    (sum, e) =>
+      e.kind === "work" && slitters.has(e.assetId)
+        ? sum + e.end - e.start
+        : sum,
+    0,
+  );
+  let cut = 0,
+    released = 0,
+    pending = 0;
+  let valid = scheduled > 0;
+  const buckets = Array<number>(weeks === 1 ? 7 : weeks).fill(0);
+  const step = weeks === 1 ? 1440 : WEEK;
+  for (const lot of run.lots) {
+    const width = widths.get(lot.routeId);
+    for (const item of lot.items) {
+      if (item.kind !== "slit") continue;
+      const speed = slitters.get(item.assetId);
+      if (!speed || !width) valid = false;
+      const ideal = speed && width ? item.area / (speed * width) : 0;
+      cut += ideal;
+      if (item.release !== undefined) {
+        released += ideal;
+        // Exact cutoff completions belong to the shift that just ended.
+        const index = Math.max(0, Math.ceil(item.release / step) - 1);
+        buckets[index] += item.area;
+      } else if (lot.status === "open") pending += ideal;
+    }
+  }
+  valid =
+    valid &&
+    worked <= scheduled &&
+    cut <= worked + 1e-6 &&
+    Number.isFinite(cut);
+  const support = run.support;
+  const names = new Map(site.materials?.map((m) => [m.id, m.name]));
+  return {
+    area: run.area,
+    sale: run.saleKg,
+    deliveries: run.onTime,
+    orders: run.totalOrders,
+    otif: ratio(run.onTime, run.totalOrders),
+    setupHours: run.setup / 60,
+    paperChanges: run.paperChanges,
+    remainders: (run.remainders ?? []).map((r) => ({
+      ...r,
+      key: JSON.stringify([r.materialId, r.unit]),
+      name: names.get(r.materialId) ?? r.materialId,
+    })),
+    open: run.lots.filter((l) => l.status === "open").length,
+    loss: run.lots.filter((l) => l.status === "expired").length,
+    blocked: run.lots.filter((l) => l.status === "blocked").length,
+    rework: support?.enabled ? support.reworkCompleted : undefined,
+    scheduled,
+    worked,
+    availability: ratio(worked, scheduled),
+    performance: valid ? ratio(cut, worked) : undefined,
+    quality: valid ? ratio(released, cut) : undefined,
+    oee: valid ? ratio(released, scheduled) : undefined,
+    upper: valid ? ratio(released + pending, scheduled) : undefined,
+    buckets,
+    issues: run.issues.slice(0, 3),
+  };
+}
+
+// Annual demand is drawn exactly once, using the baseline's qualification map
+// and seed. Both runs keep the same customer orders and original first week.
+export function compareHorizon(
+  { baseline, variant }: HorizonInput,
+  weeks: 1 | 52,
+  comparing?: () => void,
+) {
+  const plans =
+    weeks === 1
+      ? [baseline.plan]
+      : annualPlans(baseline.site, baseline.plan, weeks);
+  if (plans.length !== weeks)
+    throw Error("Der Auftragsbestand deckt den gewählten Zeitraum nicht ab.");
+  const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
+  const a = summarizeHorizon(baseline, baselineRun, weeks);
+  const identical =
+    baseline.site === variant.site &&
+    JSON.stringify(baseline.options) === JSON.stringify(variant.options) &&
+    baseline.plan.campaign === variant.plan.campaign &&
+    JSON.stringify(baseline.plan.campaigns) ===
+      JSON.stringify(variant.plan.campaigns);
+  if (identical) return { a, b: a, weeks };
+  comparing?.();
+  const adjusted = plans.map((plan) => ({
+    ...plan,
+    campaign: variant.plan.campaign,
+    campaigns: variant.plan.campaigns,
+  }));
+  const variantRun = simulatePeriod(variant.site, adjusted, variant.options);
+  const b = summarizeHorizon(variant, variantRun, weeks);
+  return { a, b, weeks };
+}
