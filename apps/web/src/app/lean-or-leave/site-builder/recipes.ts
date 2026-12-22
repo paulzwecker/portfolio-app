@@ -3,9 +3,28 @@ import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
 export function recipeFor(asset: Asset, productId: string, stepId: string) {
-  return asset.recipes?.find(
+  const recipe = asset.recipes?.find(
     (r) => r.productId === productId && r.stepId === stepId,
   );
+  return recipe?.speedMPerMinute ? timedRecipe(recipe) : recipe;
+}
+
+// Roll recipes use the web length once, including when both films feed a tape.
+// All handling and cleaning phases remain independent of nominal web speed.
+export function webLength(recipe: Recipe) {
+  return recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
+}
+
+export function timedRecipe(recipe: Recipe): Recipe {
+  const length = webLength(recipe);
+  const rate = recipe.speedMPerMinute;
+  if (!rate || !length) return recipe;
+  return {
+    ...recipe,
+    phases: recipe.phases.map((p) =>
+      p.name === "Produktion" ? { ...p, minutes: length / rate } : p,
+    ),
+  };
 }
 
 // Create a snapshot. Later changes to batch size or the process template must
@@ -59,6 +78,17 @@ export function validRecipes(
       !recipe.phases.every(
         (p: Recipe["phases"][number]) => label(p?.name) && positive(p.minutes),
       )
+    )
+      return false;
+    if (
+      recipe.speedMPerMinute !== undefined &&
+      (!["film", "tape", "slitter", "rewinder"].includes(asset.kind) ||
+        !positive(recipe.speedMPerMinute) ||
+        recipe.phases.filter(
+          (p: Recipe["phases"][number]) => p.name === "Produktion",
+        ).length !== 1 ||
+        !positive(webLength(recipe)) ||
+        !positive(webLength(recipe)! / recipe.speedMPerMinute))
     )
       return false;
     const product = site.products.find((p) => p.id === recipe.productId);

@@ -345,9 +345,11 @@ export function Materials({
 }
 
 export function Phases({
+  timed,
   step,
   update,
 }: {
+  timed?: boolean;
   step: Step;
   update: (s: Step) => void;
 }) {
@@ -370,20 +372,36 @@ export function Phases({
       )}
       {phases.map((p, i) => (
         <div key={i} className="sbp-row sbp-phase">
-          <Field
-            label={"Phase " + (i + 1)}
-            value={p.name}
-            save={(name) =>
-              update({ ...step, phases: change(phases, i, { ...p, name }) })
-            }
-          />
-          <Quantity
-            label={"Minuten " + p.name}
-            value={p.minutes}
-            save={(minutes) =>
-              update({ ...step, phases: change(phases, i, { ...p, minutes }) })
-            }
-          />
+          {timed && p.name === "Produktion" ? (
+            <>
+              <span>Produktion</span>
+              <span>
+                {p.minutes.toLocaleString("de-DE", {
+                  maximumFractionDigits: 2,
+                })}
+              </span>
+            </>
+          ) : (
+            <>
+              <Field
+                label={"Phase " + (i + 1)}
+                value={p.name}
+                save={(name) =>
+                  update({ ...step, phases: change(phases, i, { ...p, name }) })
+                }
+              />
+              <Quantity
+                label={"Minuten " + p.name}
+                value={p.minutes}
+                save={(minutes) =>
+                  update({
+                    ...step,
+                    phases: change(phases, i, { ...p, minutes }),
+                  })
+                }
+              />
+            </>
+          )}
           <IconButton
             title={p.name + " früher"}
             disabled={i === 0}
@@ -400,6 +418,7 @@ export function Phases({
           </IconButton>
           <IconButton
             title={p.name + " entfernen"}
+            disabled={timed && p.name === "Produktion"}
             onClick={() =>
               update({ ...step, phases: phases.filter((_, idx) => idx !== i) })
             }

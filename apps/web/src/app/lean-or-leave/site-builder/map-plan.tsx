@@ -54,11 +54,12 @@ function validPlan(p: Plan) {
   );
 }
 
-export function useMapPlan(key: string) {
+export function useMapPlan(key: string | null) {
   const [plan, setPlan] = useState<Plan>();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (key === null) return;
     let active = true;
     localPlan(key)
       .then((value) => {
@@ -77,11 +78,12 @@ export function useMapPlan(key: string) {
     };
   }, [key]);
   async function save(next: Plan | null) {
+    if (key === null) return;
     await localPlan(key, next);
     setPlan(next ?? undefined);
     setFailed(false);
   }
-  return { plan, save, loading, failed };
+  return { plan: key === null ? undefined : plan, save, loading, failed };
 }
 
 async function raster(file: File) {

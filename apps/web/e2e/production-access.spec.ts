@@ -526,6 +526,7 @@ test("public link previews work without JavaScript, cookies or workspace credent
     ["/portfolio/visitor", "portfolio", "Portfolio Research"],
     ["/lf-detail", "lf-detail", "LF Detail"],
     ["/lean-or-leave", "lean-or-leave", "Lean or Leave"],
+    ["/lean-or-leave/beispiel", "lean-or-leave", "Lean or Leave"],
     ["/lean-or-leave/demo", "lean-or-leave", "Lean or Leave"],
   ];
   const checked = new Set<string>();

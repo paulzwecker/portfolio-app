@@ -56,6 +56,7 @@ export type Material = {
   outtime?: number;
 };
 export type Place = {
+  materialIds?: string[];
   materialId?: string;
   machineId?: string;
   material: string;
@@ -67,6 +68,7 @@ export type Packaging =
   | { kind: "drums"; kgPerDrum: number; drumsPerPallet: number }
   | { kind: "moulds"; kgPerBox: number };
 export type Recipe = {
+  speedMPerMinute?: number;
   packaging?: Packaging;
   productId: string;
   stepId: string;
@@ -116,6 +118,7 @@ export type Flow = {
   | { kind: "information"; channel: "analog" | "digital" }
 );
 export type Product = {
+  shippingId?: string;
   flows?: Flow[];
   id: string;
   name: string;
@@ -204,6 +207,7 @@ export function withoutAsset(site: Site, id: string): Site {
       ),
     products: site.products.map((p) => ({
       ...p,
+      ...(p.shippingId === id ? { shippingId: undefined } : {}),
       ...(p.flows
         ? {
             flows: p.flows.filter(

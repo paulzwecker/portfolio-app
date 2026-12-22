@@ -218,3 +218,12 @@
     font-size: 16px;
   }
 }
+.sbma-qualifications summary {
+  cursor: pointer;
+  font-size: 15px;
+}
+.sbma-qualifications summary svg {
+  display: inline;
+  margin: 0 4px;
+  vertical-align: text-bottom;
+}

@@ -16,8 +16,10 @@ import {
 import { BatchSimulation } from "./batch-simulation";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
-import { weekExample, weekRoutes } from "./week-routes";
-import { standardWeek, weekPlan } from "./week-defaults";
+import { campusSite } from "./campus";
+import { withExampleSources } from "./intake-provenance";
+import { weekExample } from "./week-routes";
+import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
@@ -41,7 +43,8 @@ import {
 type Props = {
   study?: Scenario;
   onStudy?: (study?: Scenario) => void;
-  onCopy: (doc: ProjectDocument) => void;
+  visitor?: boolean;
+  onCopy?: (doc: ProjectDocument) => void;
   site: Site;
   onProcess: (productId?: string) => void;
   onLocate: (id: string) => void;
@@ -83,6 +86,7 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mo · Folgewoche" : clock(at));
 
 export function WeekDashboard({
+  visitor = false,
   study,
   onStudy,
   onCopy,
@@ -92,19 +96,18 @@ export function WeekDashboard({
   single,
   onSingle,
 }: Props) {
-  const [example] = useState(weekExample);
-  const [source, choose] = useState(onStudy ? "site" : "example");
+  const [source, choose] = useState("site");
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
   const [error, warn] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const current =
-    source === "example"
-      ? example
-      : source === "import" && imported
-        ? imported.site
-        : site;
-  const { routes, issues } = useMemo(() => weekRoutes(current), [current]);
+  const current = useMemo(() => {
+    if (source === "example") return withExampleSources(campusSite());
+    if (source === "reference") return withExampleSources(weekExample());
+    if (source === "import" && imported) return imported.site;
+    return site;
+  }, [source, imported, site]);
+  const { routes, issues } = useMemo(() => planningRoutes(current), [current]);
   const [tab, go] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   const [saved, save] = useState<
@@ -204,46 +207,55 @@ export function WeekDashboard({
             <h2>Werkswoche</h2>
           </div>
           <div className="ww-tools">
-            <select
-              aria-label="Werksmodell"
-              value={source}
-              onChange={(e) => {
-                choose(e.target.value);
-                warn("");
-                navigate(0);
-              }}
-            >
-              <option value="example">Werk 07 · Beispielwoche</option>
-              <option value="site">Mein Werk · {site.name}</option>
-              {imported && (
-                <option value="import">Import · {imported.site.name}</option>
-              )}
-            </select>
-            <button
-              title="Versuchsdatei importieren"
-              aria-label="Versuchsdatei importieren"
-              onClick={() => input.current?.click()}
-            >
-              <FileUp size={17} />
-            </button>
-            <input
-              type="file"
-              accept=".json,application/json"
-              hidden
-              ref={input}
-              onChange={(e) => {
-                void load(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <button
-              title="Versuch exportieren"
-              aria-label="Versuch exportieren"
-              onClick={exportFile}
-              disabled={!routes.length}
-            >
-              <Download size={17} />
-            </button>
+            {!visitor && (
+              <>
+                <select
+                  aria-label="Werksmodell"
+                  value={source}
+                  onChange={(e) => {
+                    choose(e.target.value);
+                    warn("");
+                    navigate(0);
+                  }}
+                >
+                  <option value="site">Mein Werk · {site.name}</option>
+                  <option value="example">
+                    Prepreg-Campus · Beispielwoche
+                  </option>
+                  <option value="reference">Werk 07 · Referenzwoche V4</option>
+                  {imported && (
+                    <option value="import">
+                      Import · {imported.site.name}
+                    </option>
+                  )}
+                </select>
+                <button
+                  title="Versuchsdatei importieren"
+                  aria-label="Versuchsdatei importieren"
+                  onClick={() => input.current?.click()}
+                >
+                  <FileUp size={17} />
+                </button>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  ref={input}
+                  onChange={(e) => {
+                    void load(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  title="Versuch exportieren"
+                  aria-label="Versuch exportieren"
+                  onClick={exportFile}
+                  disabled={!routes.length}
+                >
+                  <Download size={17} />
+                </button>
+              </>
+            )}
             <button onClick={() => onSingle(true)}>
               Einzelbatch <ArrowRight size={14} />
             </button>
@@ -258,8 +270,10 @@ export function WeekDashboard({
           <p>
             Mo 06:00 bis zum nächsten Montag um 06:00. Start ohne laufende Lose.
             Die Karte zeigt die simulierte Zeit. Die Kennzahlen gelten für die
-            gesamte Woche. Die Beispielwoche verwendet eigene Wege und Rezepte.
-            „Mein Werk“ verwendet den Entwurf im Builder.
+            gesamte Woche.{" "}
+            {visitor
+              ? "Deine Änderungen gelten nur bis zum Zurücksetzen oder Neuladen."
+              : "„Mein Werk“ verwendet den Entwurf im Builder. Die Beispielwochen verwenden eigene Wege und Rezepte."}
           </p>
           <p>
             Harz für beide Filme je Paar aus einem Los. Fasern, Papier und Kerne
@@ -271,10 +285,11 @@ export function WeekDashboard({
           <p>
             Schichten wechseln alle acht Stunden. Rüstzeiten aus der Matrix
             kommen beim Loswechsel zu den Rezeptphasen hinzu. Abholung und
-            Auslagerung teilen Fahrzeuge. Nachfolgende Rollentransporte haben
-            eigene Laufzeiten. Die gesamte Ladefläche eines Loses wird vor der
-            Fahrt reserviert. Nach der letzten Harzentnahme verlassen Restmengen
-            die Auftaufläche.
+            Auslagerung teilen Fahrzeuge. Die Logistikschicht steuert diese
+            Fahrten. Bereitstellung, Rollen- und Probentransporte haben feste
+            Laufzeiten. Die gesamte Ladefläche eines Loses wird vor der Fahrt
+            reserviert. Nach der letzten Harzentnahme verlassen Restmengen die
+            Auftaufläche.
           </p>
           <p>
             Prüfungen enden hier mit Freigabe. Die Simulation enthält keine
@@ -282,13 +297,23 @@ export function WeekDashboard({
             Los bleiben bereits freigegebene Slit Tapes erhalten. Die Zeiten
             sind Annahmen, die mit Werksdaten abgeglichen werden müssen.
           </p>
-          <p>
-            Im Datenbankprojekt werden Änderungen bei „Mein Werk“ automatisch
-            gespeichert. Andere Versuche kannst du als eigenes Projekt
-            übernehmen. Die JSON-Datei enthält das Werksmodell einschließlich
-            Freitext, pseudonymisierte Schichtdaten, die Planung und gewählte
-            Variante. Import und Simulation verändern das Werk im Builder nicht.
-          </p>
+          {routes.some((r) => "shipping" in r) && (
+            <p>
+              Direktverkauf belegt Mischer, Labor, Freezer und Logistik. Das
+              Harz geht ohne Auftauen aus dem Freezer in den Versand und zählt
+              separat in kg. Die Slit-Tape-Fläche bleibt davon getrennt.
+            </p>
+          )}
+          {!visitor && (
+            <p>
+              Im Datenbankprojekt werden Änderungen bei „Mein Werk“ automatisch
+              gespeichert. Andere Versuche kannst du als eigenes Projekt
+              übernehmen. Die JSON-Datei enthält das Werksmodell einschließlich
+              Freitext, pseudonymisierte Schichtdaten, die Planung und gewählte
+              Variante. Import und Simulation verändern das Werk im Builder
+              nicht.
+            </p>
+          )}
         </details>
         {error && (
           <p role="alert" className="ww-alert">
@@ -299,9 +324,12 @@ export function WeekDashboard({
           <section className="ww-card ww-empty">
             <h3>Gespeicherte Planung prüfen</h3>
             <p>
-              Eine Route oder Anlage fehlt. Du kannst die Karte korrigieren oder
-              den alten Plan durch den Standardplan ersetzen. Sichere bei Bedarf
-              zuerst eine Version.
+              Eine Route oder Anlage fehlt. Korrigiere das Modell oder erzeuge
+              einen neuen Plan für die verfügbaren Routen. Dabei können Aufträge
+              entfallen.{" "}
+              {visitor
+                ? "Zurücksetzen lädt das ursprüngliche Beispiel."
+                : "Sichere bei Bedarf zuerst eine Version."}
             </p>
             <button onClick={() => onProcess()}>Prozesse öffnen</button>
             {routes.length > 0 && (
@@ -312,24 +340,26 @@ export function WeekDashboard({
           </section>
         ) : routes.length ? (
           <>
-            <div className="ww-db">
-              {source === "site" &&
-                onStudy &&
-                (study ? (
-                  <span>Plan &amp; Versuch im Projekt</span>
-                ) : (
-                  <button onClick={() => set(plan, options)}>
-                    Wochenplan sichern
-                  </button>
-                ))}
-              <button
-                onClick={() =>
-                  onCopy({ site: current, study: { plan, options } })
-                }
-              >
-                Versuch als Kopie sichern
-              </button>
-            </div>
+            {!visitor && onCopy && (
+              <div className="ww-db">
+                {source === "site" &&
+                  onStudy &&
+                  (study ? (
+                    <span>Plan &amp; Versuch im Projekt</span>
+                  ) : (
+                    <button onClick={() => set(plan, options)}>
+                      Wochenplan sichern
+                    </button>
+                  ))}
+                <button
+                  onClick={() =>
+                    onCopy({ site: current, study: { plan, options } })
+                  }
+                >
+                  Versuch als Kopie sichern
+                </button>
+              </div>
+            )}
             <WeekRun
               key={source + "-" + revision}
               own={preset?.own}
@@ -347,9 +377,11 @@ export function WeekDashboard({
             {issues.slice(0, 5).map((x) => (
               <p key={x}>{x}</p>
             ))}
-            <button onClick={() => choose("example")}>
-              Beispielwoche öffnen
-            </button>
+            {!visitor && (
+              <button onClick={() => choose("example")}>
+                Beispielwoche öffnen
+              </button>
+            )}
             {source === "site" && (
               <button onClick={() => onProcess()}>Prozesse öffnen</button>
             )}
@@ -362,7 +394,7 @@ export function WeekDashboard({
 
 type RunProps = {
   site: Site;
-  routes: ReturnType<typeof weekRoutes>["routes"];
+  routes: ReturnType<typeof planningRoutes>["routes"];
   plan: WeekPlan;
   options: WeekOptions;
   own?: WeekOptions;
@@ -408,6 +440,16 @@ function WeekRun({
   );
   const base = fixed[0].run;
   const delta = custom.area - base.area;
+  const cut = custom.lots.flatMap((l) =>
+    l.items.filter((i) => i.kind === "slit"),
+  );
+  const cutArea = cut.reduce((n, item) => n + item.area, 0);
+  const pending = custom.lots
+    .filter((l) => l.status === "open")
+    .flatMap((l) =>
+      l.items.filter((i) => i.kind === "slit" && i.release === undefined),
+    )
+    .reduce((n, item) => n + item.area, 0);
   function change(o: WeekOptions) {
     set(plan, o);
   }
@@ -430,12 +472,16 @@ function WeekRun({
         next = { lab24: true };
       else next = { production24: true };
       why = "Die betroffene Schicht am Wochenende besetzen.";
-    } else if (machine?.kind === "room") {
+    } else if (
+      machine?.kind === "room" &&
+      !site.products.some((p) => p.shippingId === machine.id)
+    ) {
       next = { thawSlots: (options.thawSlots ?? machine.capacity) + 1 };
       why = "Einen zusätzlichen Auftauplatz testen.";
     } else if (
       machine?.kind === "freezer" &&
-      !event.label.includes("Fahrzeug")
+      !event.label.includes("Fahrzeug") &&
+      !event.label.includes("Labor")
     ) {
       next = { freezerSlots: (options.freezerSlots ?? machine.capacity) + 1 };
       why = "Einen zusätzlichen Freezerplatz testen.";
@@ -478,19 +524,36 @@ function WeekRun({
       </nav>
       <div className="ww-kpis" aria-label="Wochenergebnis" role="region">
         <div>
-          <span>Gutmenge · Slit Tapes</span>
+          <span>Slit Tapes · freigegeben</span>
           <strong>{area(custom.area)}</strong>
-          <small>{area(custom.plannedArea)} geplant</small>
-        </div>
-        <div>
-          <span>Zum Ist-Zustand</span>
-          <strong>{signed(delta)} m²</strong>
           <small>
-            {base.area
-              ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
-              : "Basis ohne Ausbringung"}
+            {area(custom.plannedArea)} geplant
+            {custom.plannedSaleKg > 0 &&
+              selected !== fixed[0] &&
+              " · " + signed(delta) + " m² zu A"}
           </small>
         </div>
+        {custom.plannedSaleKg > 0 ? (
+          <div>
+            <span>Harz · Direktverkauf</span>
+            <strong>{qty(custom.saleKg)} kg</strong>
+            <small>
+              {qty(custom.plannedSaleKg)} kg geplant
+              {selected !== fixed[0] &&
+                " · " + signed(custom.saleKg - base.saleKg) + " kg zu A"}
+            </small>
+          </div>
+        ) : (
+          <div>
+            <span>Zum Ist-Zustand</span>
+            <strong>{signed(delta)} m²</strong>
+            <small>
+              {base.area
+                ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
+                : "Basis ohne Ausbringung"}
+            </small>
+          </div>
+        )}
         <div>
           <span>Termintreue</span>
           <strong>
@@ -537,6 +600,29 @@ function WeekRun({
           {selected ? "Eigener Versuch" : "Eigener Versuch · aktiv"}
         </button>
       </div>
+      {pending > 0 && (tab === 0 || tab === 2) && (
+        <div className="ww-lab">
+          <FlaskConical size={18} />
+          <span>
+            Von <b>{area(cutArea)}</b> geschnittener Fläche warten am Montag um
+            06:00 noch <b>{area(pending)}</b> auf Freigabe.
+          </span>
+          {!options.lab24 && (
+            <button
+              onClick={() => {
+                suggest({
+                  why: "Nur die Laborpause am Wochenende entfällt. Alle übrigen Einstellungen bleiben gleich.",
+                  previous: options,
+                });
+                change({ ...options, lab24: true });
+                navigate(2);
+              }}
+            >
+              Labor 24/7 testen <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
+      )}
       {custom.issues.length > 0 && (
         <div className="ww-alert">{custom.issues.slice(0, 4).join(" ")}</div>
       )}
@@ -592,6 +678,10 @@ function WeekRun({
                 <p>
                   Vorher {area(reference.area)} · jetzt {area(custom.area)} ·
                   Differenz {signed(custom.area - reference.area)} m²
+                  {custom.plannedSaleKg > 0 &&
+                    " · Direktverkauf " +
+                      signed(custom.saleKg - reference.saleKg) +
+                      " kg"}
                 </p>
                 <button
                   onClick={() => {
@@ -688,7 +778,12 @@ function Comparison({
   const base = fixed[0].run;
   const rows = isOwn ? [...fixed, { name: "Eigener Versuch", run }] : fixed;
   const deltas = run.lots
-    .map((l, i) => ({ l, d: l.area - base.lots[i].area }))
+    .map((l, i) => ({
+      l,
+      d: l.plannedSaleKg
+        ? (l.saleKg ?? 0) - (base.lots[i]?.saleKg ?? 0)
+        : l.area - (base.lots[i]?.area ?? 0),
+    }))
     .filter((x) => x.d)
     .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
   const bars = rows.map(({ run }) => {
@@ -724,6 +819,7 @@ function Comparison({
                 <th>Variante</th>
                 <th>Gutmenge</th>
                 <th>Zu A</th>
+                {run.plannedSaleKg > 0 && <th>Direktverkauf</th>}
                 <th>Pünktlich</th>
                 <th>Wechsel</th>
               </tr>
@@ -734,6 +830,7 @@ function Comparison({
                   <th>{s.name}</th>
                   <td>{area(s.run.area)}</td>
                   <td>{signed(s.run.area - base.area)}</td>
+                  {run.plannedSaleKg > 0 && <td>{qty(s.run.saleKg)} kg</td>}
                   <td>
                     {s.run.onTime}/{s.run.totalOrders}
                   </td>
@@ -792,7 +889,9 @@ function Comparison({
             <button key={l.id} onClick={() => inspect(l.id, l.start ?? 0)}>
               <b>{l.id}</b>
               <span>{l.product}</span>
-              <span>{signed(d)} m²</span>
+              <span>
+                {signed(d)} {l.plannedSaleKg ? "kg" : "m²"}
+              </span>
               <small>Los öffnen</small>
               <ArrowRight size={14} />
             </button>

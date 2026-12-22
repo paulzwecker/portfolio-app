@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { legacyDraft } from "./site-builder-legacy";
+
+test.beforeEach(legacyDraft);
 
 test("edit the plant without changing the game, save, undo and reload", async ({
   page,

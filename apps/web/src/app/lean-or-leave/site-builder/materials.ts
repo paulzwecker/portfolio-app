@@ -1,3 +1,4 @@
+import { acceptsMaterial } from "./places";
 import { uid, type Material, type Site, type Step } from "./model";
 
 export function blankMaterial(): Material {
@@ -26,7 +27,7 @@ export function materialUses(site: Site, id: string): string[] {
       if (contains(s)) uses.push(p.name + " · " + s.name);
   }
   for (const a of site.assets) {
-    if (a.place?.materialId === id) uses.push(a.name + " · Materialplatz");
+    if (acceptsMaterial(a.place, id)) uses.push(a.name + " · Materialplatz");
     for (const r of a.recipes ?? [])
       if (contains(r)) uses.push(a.name + " · " + r.name);
   }

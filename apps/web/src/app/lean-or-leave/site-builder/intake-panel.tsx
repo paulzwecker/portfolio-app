@@ -298,7 +298,7 @@ export function Intake({ site, onChange, onLocate, onOpen }: Props) {
           <div>
             <span>Fertigungswege</span>
             <strong>{summary.routes}</strong>
-            <small>bis zum Slitter</small>
+            <small>bis Slitter oder Versand</small>
           </div>
           <button onClick={() => go("check")}>
             <span>Prüfhinweise</span>

@@ -16,7 +16,12 @@ import {
   type Place,
 } from "./model";
 import { packBatch, qty } from "./packaging";
-import { batchContainers, capacityCheck, defaultPlace } from "./places";
+import {
+  acceptsMaterial,
+  batchContainers,
+  capacityCheck,
+  defaultPlace,
+} from "./places";
 
 type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
 const slots = (n: number) => n + (n === 1 ? " Platz" : " Plätze");
@@ -74,8 +79,10 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
           <span>
             {a.name} · {names[a.kind]}
             <small>
-              {a.place?.material || "Material offen"} · {a.place?.occupied} /{" "}
-              {a.capacity} belegt
+              {a.place?.materialIds?.length
+                ? a.place.materialIds.length + " Materialien"
+                : a.place?.material || "Material offen"}{" "}
+              · {a.place?.occupied} / {a.capacity} belegt
             </small>
           </span>
           <ArrowUpRight size={16} />
@@ -105,7 +112,12 @@ export function PlaceEditor({
   const batch = mixerPickup
     ? batchContainers(machine.capacity, m.quantity)
     : undefined;
-  const options = mixerPickup ? packedBatches(site, machine, a.id, m) : [];
+  const allowed = (site.materials ?? []).filter((x) =>
+    acceptsMaterial(p, x.id),
+  );
+  const options = mixerPickup
+    ? allowed.flatMap((x) => packedBatches(site, machine, a.id, x))
+    : [];
   return (
     <>
       <Group icon={Boxes} label="Materialplatz" expanded>
@@ -129,7 +141,20 @@ export function PlaceEditor({
             value={p.materialId ?? ""}
             onChange={(e) => {
               const next = site.materials?.find((m) => m.id === e.target.value);
-              set({ materialId: next?.id, material: next?.name ?? "" });
+              const ids =
+                next && p.materialIds
+                  ? [
+                      next.id,
+                      ...p.materialIds.filter(
+                        (id) => id !== next.id && id !== p.materialId,
+                      ),
+                    ]
+                  : undefined;
+              set({
+                materialId: next?.id,
+                material: next?.name ?? "",
+                materialIds: ids,
+              });
             }}
           >
             <option value="">Offen oder Freitext</option>
@@ -171,6 +196,31 @@ export function PlaceEditor({
               hier auswählen.
             </p>
           </>
+        )}
+        {m && a.kind !== "kanban" && (
+          <details className="sbi-allowed">
+            <summary>Weitere Materialien · {allowed.length - 1}</summary>
+            <p>Alle Freigaben teilen sich die Kapazität dieses Platzes.</p>
+            {site.materials
+              ?.filter((x) => x.id !== m.id)
+              .map((x) => (
+                <label key={x.id}>
+                  <input
+                    type="checkbox"
+                    checked={acceptsMaterial(p, x.id)}
+                    onChange={(event) => {
+                      const ids = p.materialIds ?? [m.id];
+                      set({
+                        materialIds: event.target.checked
+                          ? [...ids, x.id]
+                          : ids.filter((id) => id !== x.id),
+                      });
+                    }}
+                  />{" "}
+                  {x.name}
+                </label>
+              ))}
+          </details>
         )}
         <div className="sbi-pair">
           <Field

@@ -38,12 +38,13 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
   const [routeId, chooseRoute] = useState("");
   const product =
     source.products.find((p) => p.id === productId) ?? source.products[0];
-  const { routes, issues } = useMemo(
+  const { routes, deliveries, issues } = useMemo(
     () =>
       product
         ? batchRoutes(source, product)
         : {
             routes: [],
+            deliveries: [],
             issues: ["Lege zuerst ein Produkt mit Mischer und Film Line an."],
           },
     [source, product],
@@ -116,14 +117,26 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
             route={route}
             onLocate={demo ? undefined : onLocate}
           />
+        ) : deliveries.length ? (
+          <div className="bsim-panel bsim-empty">
+            <PackageOpen size={25} />
+            <h3>Direktverkauf in der Werkswoche</h3>
+            <p>
+              Dieses Harz geht nach der Laborfreigabe vom Freezer in den
+              Versand. Wähle in der Werkswoche unter „Aufträge“ eine Charge des
+              Produkts, um den Weg bis zur Übergabe zu verfolgen.
+            </p>
+          </div>
         ) : (
           <div className="bsim-panel bsim-empty">
             <TriangleAlert size={25} />
             <h3>Keine ausführbare Route</h3>
             <p>
               Für den ersten Lauf braucht das Harz einen durchgehenden
-              Materialfluss vom Mischer über Abholplatz, Freezer und
-              Auftaufläche zur Film Line.
+              Materialfluss vom Mischer über Abholplatz und Freezer{" "}
+              {product?.shippingId
+                ? "in den Versand."
+                : "über die Auftaufläche zur Film Line."}
             </p>
             <ul>
               {issues.slice(0, 6).map((issue) => (

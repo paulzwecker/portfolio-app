@@ -77,6 +77,7 @@ function route(
           pathname === "/private")) ||
       pathname === "/lf-detail" ||
       pathname === "/lean-or-leave" ||
+      pathname === "/lean-or-leave/beispiel" ||
       landingAssets.has(pathname)
     ) {
       return NextResponse.next();

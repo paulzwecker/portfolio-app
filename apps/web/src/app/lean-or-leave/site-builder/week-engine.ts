@@ -5,6 +5,8 @@ import { WeekCalendar, minutes } from "./week-calendar";
 import {
   WEEK,
   MAX_BATCHES,
+  isSale,
+  type ProductionRoute,
   type WeekItem,
   type WeekResult,
   type WeekOrder,
@@ -17,7 +19,7 @@ import {
 type Call = () => void;
 type Demand = {
   lot: WeekLot;
-  route: WeekRoute;
+  route: ProductionRoute;
   order: WeekOrder;
   pairs: number;
   rolls: number;
@@ -27,20 +29,7 @@ type Hold = { asset: Asset; since: number; lot: WeekLot };
 const until = (m: Material) =>
   m.outtime === undefined ? Infinity : m.outtime * 60;
 
-function materialDemand(
-  order: WeekOrder,
-  route: WeekRoute,
-  opt: WeekOptions,
-  index: number,
-): Demand {
-  const { upper: b, lower } = route;
-  const size =
-    opt.packaging === "recipe"
-      ? b.mixRecipe.packaging
-      : opt.packaging === "drums"
-        ? drumPacking
-        : mouldPacking;
-  const packed = packBatch(b.kg, b.material.quantity, size);
+function filmDemand(route: WeekRoute) {
   const length = route.slitRecipe.inputs.find(
     (i) => i.materialId === route.rollMaterial.id,
   )!.amount;
@@ -51,7 +40,30 @@ function materialDemand(
     metres(route.lowerMaterial),
   );
   const rolls = Math.floor(pairLength / length + 1e-9);
-  const pairs = Math.floor(b.kg / (b.demand + lower.demand) + 1e-9);
+  const pairs = Math.floor(
+    route.upper.kg / (route.upper.demand + route.lower.demand) + 1e-9,
+  );
+  return { pairs, rolls, length };
+}
+
+function materialDemand(
+  order: WeekOrder,
+  route: ProductionRoute,
+  opt: WeekOptions,
+  index: number,
+): Demand {
+  const b = route.upper;
+  const size =
+    opt.packaging === "recipe"
+      ? b.mixRecipe.packaging
+      : opt.packaging === "drums"
+        ? drumPacking
+        : mouldPacking;
+  const packed = packBatch(b.kg, b.material.quantity, size);
+  const sale = isSale(route);
+  const { pairs, rolls, length } = sale
+    ? { pairs: 0, rolls: 0, length: 0 }
+    : filmDemand(route);
   const id = order.id + "-" + (index + 1);
   const lot: WeekLot = {
     id,
@@ -64,21 +76,25 @@ function materialDemand(
     items: [],
     area: 0,
     plannedArea: 0,
+    ...(sale ? { plannedSaleKg: b.kg, saleKg: 0 } : {}),
     usedKg: 0,
     status: "open",
     reason: "Auftrag wartet auf Freigabe",
   };
   if (
     !Number.isSafeInteger(packed.slots) ||
+    packed.slots < 1 ||
     packed.slots > 200 ||
-    pairs * rolls > 160 ||
-    !Number.isSafeInteger(pairs * rolls) ||
-    rolls < 1 ||
-    pairs < 1
+    (!sale &&
+      (pairs * rolls > 160 ||
+        !Number.isSafeInteger(pairs * rolls) ||
+        rolls < 1 ||
+        pairs < 1))
   ) {
     lot.status = "blocked";
-    lot.reason =
-      "Rezept prüfen. Ein Los benötigt 1–200 Ladeeinheiten und 1–160 vollständige Mutterrollen.";
+    lot.reason = sale
+      ? "Abfüllung prüfen. Ein Los benötigt 1–200 Ladeeinheiten."
+      : "Rezept prüfen. Ein Los benötigt 1–200 Ladeeinheiten und 1–160 vollständige Mutterrollen.";
   } else {
     const perSlot =
       size?.kind === "drums"
@@ -107,6 +123,8 @@ export function simulateWeek(
     lots: [],
     area: 0,
     plannedArea: 0,
+    plannedSaleKg: 0,
+    saleKg: 0,
     onTime: 0,
     totalOrders: plan.orders.length,
     issues: [],
@@ -114,7 +132,8 @@ export function simulateWeek(
     peak: Object.create(null),
     setup: 0,
   };
-  const { routes } = weekRoutes(site);
+  const { routes, sales } = weekRoutes(site);
+  const choices = [...routes, ...sales];
   const calendar = new WeekCalendar(site, options, result, plan.campaign);
   const pending: { need: Hold; allocate: Call }[] = [];
   const held: Hold[] = [];
@@ -157,7 +176,7 @@ export function simulateWeek(
     return result;
   }
   for (const order of plan.orders) {
-    const route = routes.find((r) => r.id === order.routeId);
+    const route = choices.find((r) => r.id === order.routeId);
     if (!route) {
       result.issues.push(
         "Auftrag " + order.id + " hat keine freigegebene Route.",
@@ -166,15 +185,19 @@ export function simulateWeek(
     }
     const b = route.upper;
     result.capacity[b.freezer.id] = options.freezerSlots ?? b.freezer.capacity;
-    result.capacity[b.thaw.id] = options.thawSlots ?? b.thaw.capacity;
+    const destination = isSale(route) ? route.shipping : route.upper.thaw;
+    result.capacity[destination.id] = isSale(route)
+      ? destination.capacity
+      : (options.thawSlots ?? destination.capacity);
     for (let i = 0; i < order.batches; i++) {
       const demand = materialDemand(order, route, options, i);
       const { lot } = demand;
       demands.push(demand);
       result.lots.push(lot);
       result.plannedArea += lot.plannedArea;
+      result.plannedSaleKg += lot.plannedSaleKg ?? 0;
       if (lot.status === "blocked") continue;
-      const small = [b.freezer, b.thaw].find(
+      const small = [b.freezer, destination].find(
         (a) => lot.units.length > result.capacity[a.id],
       );
       const full = b.outbound.capacity <= (b.outbound.place?.occupied ?? 0);
@@ -244,7 +267,9 @@ export function simulateWeek(
     log(
       lot,
       asset.id,
-      asset.kind === "freezer" ? "storage" : "thaw",
+      asset.kind === "freezer" || lot.plannedSaleKg !== undefined
+        ? "storage"
+        : "thaw",
       "Reserviert · " + lot.units.length + " Plätze",
       reservation.since,
       now(),
@@ -255,8 +280,8 @@ export function simulateWeek(
 
   function schedule({ lot, order, route: r, pairs, rolls, length }: Demand) {
     const b = r.upper;
-    const { mixer, film, freezer, thaw } = b;
-    const { tape, slitter } = r;
+    const { mixer, freezer } = b;
+    const destination = isSale(r) ? r.shipping : r.upper.thaw;
     const { priority } = order;
     const n = lot.units.length;
     let released = 0,
@@ -297,7 +322,7 @@ export function simulateWeek(
         asset = need.asset;
       }
       release(lot, freezer);
-      release(lot, thaw);
+      release(lot, destination);
       if (index !== -1 && now() < WEEK) assign();
       log(lot, asset.id, "loss", reason, at, at + 1);
     }
@@ -321,9 +346,9 @@ export function simulateWeek(
           "Outtime des Harzloses überschritten",
           lot.units.some((u) => u.frozen === undefined)
             ? b.outbound
-            : lot.ready === undefined
-              ? thaw
-              : film,
+            : lot.ready === undefined || isSale(r)
+              ? destination
+              : r.upper.film,
         );
         return;
       }
@@ -441,7 +466,8 @@ export function simulateWeek(
       );
       after(travel, done);
     }
-    function cut(mother: WeekItem) {
+    function cut(r: WeekRoute, mother: WeekItem) {
+      const { slitter } = r;
       const id = mother.id + "-S";
       calendar.enqueue({
         lot,
@@ -477,7 +503,8 @@ export function simulateWeek(
         },
       });
     }
-    function impregnate(index: number, parents: string[]) {
+    function impregnate(r: WeekRoute, index: number, parents: string[]) {
+      const { tape, slitter } = r;
       const id = lot.id + "-T" + index;
       calendar.enqueue({
         lot,
@@ -502,14 +529,18 @@ export function simulateWeek(
               tape,
               r.tapeStep,
               () =>
-                transport(tape, slitter, mother, r.rollMove, () => cut(mother)),
+                transport(tape, slitter, mother, r.rollMove, () =>
+                  cut(r, mother),
+                ),
               mother,
             );
           }
         },
       });
     }
-    function makePair(index: number) {
+    function makePair(r: WeekRoute, index: number) {
+      const { tape } = r;
+      const { film, thaw } = r.upper;
       const pair: string[] = [];
       for (const stage of ["upper", "lower"] as const) {
         const part = r[stage];
@@ -555,7 +586,7 @@ export function simulateWeek(
                 transport(film, tape, roll, r.filmMove, () => {
                   pair.push(id);
                   if (pair.length === 2)
-                    impregnate(index, [
+                    impregnate(r, index, [
                       lot.id + "-O" + index,
                       lot.id + "-U" + index,
                     ]);
@@ -566,22 +597,27 @@ export function simulateWeek(
         });
       }
     }
-    function filmGate() {
+    function releaseGate() {
       if (lot.ready === undefined || lot.labEnd === undefined) return;
       log(
         lot,
-        film.id,
+        isSale(r) ? freezer.id : r.upper.film.id,
         "wait",
         "Harz bereit · Laborfreigabe fehlt",
         lot.ready,
         now(),
       );
-      lot.reason = "Filmaufträge bereit";
-      for (let i = 1; i <= pairs; i++) makePair(i);
+      if (isSale(r)) {
+        lot.reason = "Freigegeben · Versand wartet auf Abholung";
+        occupy(lot, destination, () => transfer(false));
+      } else {
+        lot.reason = "Filmaufträge bereit";
+        for (let i = 1; i <= pairs; i++) makePair(r, i);
+      }
     }
     function transfer(inbound: boolean) {
       const from = inbound ? b.outbound : freezer;
-      const to = inbound ? freezer : thaw;
+      const to = inbound ? freezer : destination;
       const per = Math.min(
         options.vehicleSlots,
         inbound ? from.capacity - (from.place?.occupied ?? 0) : n,
@@ -605,11 +641,35 @@ export function simulateWeek(
             if (arrived !== n) return;
             if (inbound) {
               lot.expires = undefined;
-              lot.reason = "Im Freezer · Auftauplatz benötigt";
-              after(options.coldMinutes, () =>
-                occupy(lot, thaw, () => transfer(false)),
-              );
+              lot.reason = isSale(r)
+                ? "Im Freezer · Direktverkauf"
+                : "Im Freezer · Auftauplatz benötigt";
+              after(options.coldMinutes, () => {
+                if (isSale(r)) {
+                  lot.ready = now();
+                  lot.reason = "Im Freezer · Warten auf Laborfreigabe";
+                  releaseGate();
+                } else {
+                  occupy(lot, destination, () => transfer(false));
+                }
+              });
+            } else if (isSale(r)) {
+              // The customer handover is a full-lot event. Pallets on earlier
+              // trips remain at dispatch until the final pallet arrives.
+              for (const unit of lot.units) {
+                unit.usedKg = unit.kg;
+                unit.consumed = now();
+              }
+              lot.saleKg = lot.usedKg = lot.kg;
+              lot.end = now();
+              lot.status = "complete";
+              lot.reason =
+                "Direktverkauf · vollständiges Los an " +
+                destination.name +
+                " übergeben";
+              release(lot, destination);
             } else {
+              const { thaw, film, feed } = r.upper;
               lot.reason = "Auftauen und Bereitstellen";
               const delay = (b.material.thaw + b.material.warm) * 60;
               after(delay, () => {
@@ -619,13 +679,13 @@ export function simulateWeek(
                   "move",
                   "Zur Film Line",
                   now(),
-                  now() + minutes(b.feed),
+                  now() + minutes(feed),
                   { from: thaw.id, to: film.id, units: n },
                 );
-                after(b.feed, () => {
+                after(feed, () => {
                   lot.ready = now();
                   lot.reason = "Warten auf Laborfreigabe";
-                  filmGate();
+                  releaseGate();
                 });
               });
             }
@@ -677,7 +737,7 @@ export function simulateWeek(
           checkAge();
           qc(mixer, b.mixStep, () => {
             lot.labEnd = now();
-            filmGate();
+            releaseGate();
           });
           after(b.unload, () => occupy(lot, freezer, () => transfer(true)));
         },
@@ -715,6 +775,7 @@ export function simulateWeek(
           .length +
         " Schneidaufträge freigegeben";
     result.area += lot.area;
+    result.saleKg += lot.saleKg ?? 0;
   }
   for (const order of plan.orders) {
     const lots = result.lots.filter((l) => l.orderId === order.id);

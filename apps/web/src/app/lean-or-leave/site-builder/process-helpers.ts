@@ -33,6 +33,7 @@ export function copyProduct(product: Product, name: string): Product {
   return {
     id: uid(),
     name,
+    ...(product.shippingId ? { shippingId: product.shippingId } : {}),
     ...(product.flows
       ? {
           flows: product.flows.map((f) => ({

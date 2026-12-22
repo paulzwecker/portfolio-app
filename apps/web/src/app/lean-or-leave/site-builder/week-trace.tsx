@@ -16,13 +16,15 @@ import {
   type WeekItem,
   type WeekLot,
   type WeekResult,
-  type WeekRoute,
+  isSale,
+  productionStages,
+  type ProductionRoute,
 } from "./week-model";
 import "./week-trace.css";
 
 type TraceProps = {
   run: WeekResult;
-  routes: WeekRoute[];
+  routes: ProductionRoute[];
   lotId: string;
   initialEvent?: WeekEvent;
   select: (id: string) => void;
@@ -59,16 +61,14 @@ export function WeekTrace({
   if (!lot) return <p>Für die Losverfolgung fehlt ein ausführbarer Auftrag.</p>;
   const route = routes.find((r) => r.id === lot.routeId);
   const a = route?.upper;
+  const stages = route ? productionStages(route) : [];
   const labels = new Map<string, string>();
   for (const asset of [
-    a?.mixer,
+    ...stages,
     a?.outbound,
     a?.freezer,
-    a?.thaw,
-    a?.film,
     a?.lab,
-    route?.tape,
-    route?.slitter,
+    route && !isSale(route) ? route.upper.thaw : undefined,
   ])
     if (asset) labels.set(asset.id, asset.name);
   const events = run.events.filter((e) => e.lotId === lot.id);
@@ -98,24 +98,39 @@ export function WeekTrace({
             {lot.id} · {lot.product}
           </h4>
           <p>
-            {a &&
-              route &&
-              [a.mixer, a.film, route.tape, route.slitter]
-                .map((m) => m.name)
-                .join(" → ")}{" "}
-            · {status[lot.status]}
+            {stages.map((m) => m.name).join(" → ")} · {status[lot.status]}
           </p>
           <div className="wtrace-values">
-            <div>
-              <small>Freigegeben</small>
-              <strong>{qty(lot.area)} m²</strong>
-              <small>von {qty(lot.plannedArea)} m²</small>
-            </div>
-            <div>
-              <small>Harz eingesetzt</small>
-              <strong>{qty(lot.usedKg)} kg</strong>
-              <small>von {qty(lot.kg)} kg geplant</small>
-            </div>
+            {lot.saleKg !== undefined ? (
+              <>
+                <div>
+                  <small>Direktverkauf</small>
+                  <strong>{qty(lot.saleKg)} kg</strong>
+                  <small>von {qty(lot.kg)} kg übergeben</small>
+                </div>
+                <div>
+                  <small>Laborfreigabe</small>
+                  <strong>{stamp(lot.labEnd)}</strong>
+                  <small>
+                    Übergabe ·{" "}
+                    {stamp(lot.status === "complete" ? lot.end : undefined)}
+                  </small>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <small>Freigegeben</small>
+                  <strong>{qty(lot.area)} m²</strong>
+                  <small>von {qty(lot.plannedArea)} m²</small>
+                </div>
+                <div>
+                  <small>Harz eingesetzt</small>
+                  <strong>{qty(lot.usedKg)} kg</strong>
+                  <small>von {qty(lot.kg)} kg geplant</small>
+                </div>
+              </>
+            )}
             <div>
               <small>Rest im Los</small>
               <strong>
@@ -316,6 +331,7 @@ function History({
   name: EventProps["name"];
   jump: TraceProps["jump"];
 }) {
+  const direct = lot.saleKg !== undefined;
   const [itemId, pick] = useState("");
   const index = new Map(lot.items.map((i) => [i.id, i]));
   const item =
@@ -410,6 +426,12 @@ function History({
                 : "Outtime endet " + clock(item.expires)}
           </p>
         </>
+      ) : direct ? (
+        <p>
+          Nach Laborfreigabe und Mindestlagerzeit gehen die Ladeeinheiten direkt
+          aus dem Freezer in den Versand. Das gesamte Los zählt bei Ankunft der
+          letzten Ladeeinheit als übergeben.
+        </p>
       ) : (
         <p>
           Noch kein Film hergestellt. Die Ladeeinheiten sind unten aufgeführt.
@@ -422,7 +444,8 @@ function History({
         </summary>
         <p>
           Die Outtime beginnt am Mischende ({stamp(lot.batchEnd)}) und pausiert
-          im Freezer. Markierte Zeilen gehören zum gewählten Erzeugnis.
+          im Freezer.{" "}
+          {item && "Markierte Zeilen gehören zum gewählten Erzeugnis."}
         </p>
         <div className="wtrace-units">
           {lot.units.map((u) => {
@@ -440,7 +463,7 @@ function History({
                   {u.slots === 1 ? "Platz" : "Plätze"}
                 </span>
                 <span>
-                  <small>Entnommen</small>
+                  <small>{direct ? "Übergeben" : "Entnommen"}</small>
                   {qty(u.usedKg)} kg
                 </span>
                 <span>
@@ -456,7 +479,7 @@ function History({
                   {stamp(u.exit)}
                 </span>
                 <span>
-                  <small>Auftaufläche</small>
+                  <small>{direct ? "Versand" : "Auftaufläche"}</small>
                   {stamp(u.arrived)}
                 </span>
                 <span>

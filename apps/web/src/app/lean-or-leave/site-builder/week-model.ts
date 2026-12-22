@@ -1,5 +1,5 @@
 import type { Asset, Material, Recipe, Step } from "./model";
-import type { BatchRoute } from "./batch-routes";
+import type { BatchRoute, ResinRoute } from "./batch-routes";
 export const WEEK = 7 * 24 * 60;
 export const MAX_BATCHES = 48;
 export type WeekRoute = {
@@ -20,6 +20,24 @@ export type WeekRoute = {
   rollMaterial: Material;
   slitMaterial: Material;
 };
+// Direct deliveries share the entire resin path through the freezer.
+// Only a laminate route has a film pair, a Tape Line and a Slitter.
+export type SaleRoute = {
+  kind: "sale";
+  id: string;
+  resin: string;
+  upper: ResinRoute;
+  shipping: Asset;
+};
+export type ProductionRoute = WeekRoute | SaleRoute;
+export function isSale(route: ProductionRoute): route is SaleRoute {
+  return "kind" in route && route.kind === "sale";
+}
+export function productionStages(route: ProductionRoute): Asset[] {
+  return isSale(route)
+    ? [route.upper.mixer, route.upper.freezer, route.shipping]
+    : [route.upper.mixer, route.upper.film, route.tape, route.slitter];
+}
 export type WeekOrder = {
   id: string;
   routeId: string;
@@ -113,6 +131,8 @@ export type WeekLot = {
   end?: number;
   expires?: number;
   plannedArea: number;
+  plannedSaleKg?: number;
+  saleKg?: number;
   area: number;
   usedKg: number;
   status: "open" | "complete" | "expired" | "blocked";
@@ -123,6 +143,8 @@ export type WeekResult = {
   events: WeekEvent[];
   area: number;
   plannedArea: number;
+  plannedSaleKg: number;
+  saleKg: number;
   onTime: number;
   totalOrders: number;
   capacity: Record<string, number>;

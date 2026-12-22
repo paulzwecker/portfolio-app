@@ -6,7 +6,7 @@ import {
   type WeekOptions,
   type WeekPlan,
 } from "./week-model";
-import { weekRoutes } from "./week-routes";
+import { planningRoutes } from "./week-defaults";
 
 export type WeekStudy = { site: Site; plan: WeekPlan; options: WeekOptions };
 export const MAX_STUDY_BYTES = 2_000_000;
@@ -139,7 +139,7 @@ export function parseStudy(text: string): WeekStudy {
     !site.assets.some((a) => isMachine(a) && a.id === fasterAsset)
   )
     throw new Error("Unbekannte Anlage in den Versuchsparametern.");
-  const available = new Set(weekRoutes(site).routes.map((r) => r.id));
+  const available = new Set(planningRoutes(site).routes.map((r) => r.id));
   if (!validPlan(data.plan, available))
     throw new Error(
       "Wochenplan, Termine und freigegebene Routen prüfen. Maximal " +

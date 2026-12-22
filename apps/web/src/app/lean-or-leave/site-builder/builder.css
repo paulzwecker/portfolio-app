@@ -891,3 +891,49 @@
     display: inline;
   }
 }
+.sb-hall-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 0 9px;
+  border-left: 1px solid var(--line);
+}
+.sb-hall-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.sb-hall-picker:focus-within {
+  outline: 2px solid var(--teal);
+}
+.sb-week-start {
+  position: absolute;
+  bottom: 14%;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #335550;
+  pointer-events: none;
+}
+.sb-week-start button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--teal);
+  color: white;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 7px;
+  padding: 0 16px;
+  pointer-events: auto;
+}

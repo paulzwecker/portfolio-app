@@ -241,6 +241,21 @@ describe("Clerk activation", () => {
     }
   });
 
+  it("only opens the example builder to visitors and other signed-in users", async () => {
+    const example = "/lean-or-leave/beispiel";
+    for (const userId of [null, "user_member", "user_owner"]) {
+      auth.mockResolvedValue({ ...owner, userId });
+      expect((await visit(example)).status).toBe(200);
+      if (userId === "user_owner") continue;
+      expect((await visit(example + "/private")).status).toBe(307);
+      expect((await visit("/lean-or-leave/site-builder")).status).toBe(307);
+      expect((await visit(example, "POST")).status).toBe(userId ? 403 : 401);
+      expect((await visit("/api/lean-or-leave/projects")).status).toBe(
+        userId ? 403 : 401,
+      );
+    }
+  });
+
   it("keeps visitor companies listing-specific and rejects foreign fields, links and selectors", async () => {
     auth.mockResolvedValue(owner);
     const issuer = "a".repeat(20),

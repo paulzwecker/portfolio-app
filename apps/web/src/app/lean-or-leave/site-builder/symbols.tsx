@@ -172,6 +172,8 @@ export function AssetSymbol({
     Math.max(9, w / Math.max(3, label.length * 0.65)),
     Math.max(8, h * 0.55),
   );
+  const compactName = a.name.split(" · ").at(-1) ?? a.name;
+  const badgeHeight = h < 60 ? 15 : w > 150 ? 23 : 19;
   const title = names[a.kind] + " · " + a.name;
   const sw = active ? 2 : 1.15;
   const handle = active && w > 8 && h > 8;
@@ -257,16 +259,16 @@ export function AssetSymbol({
             <>
               <rect
                 width={Math.min(w, Math.max(65, a.name.length * 7 + 27))}
-                height={w > 150 ? 23 : 19}
-                y={w > 150 ? -23 : -19}
+                height={badgeHeight}
+                y={-badgeHeight}
                 fill={active ? "#ae3c1b" : "#244945"}
                 rx="3"
               />
               <text
                 x="8"
-                y={w > 150 ? -7 : -6}
+                y={-badgeHeight / 2 + 3.5}
                 fill="white"
-                fontSize={w > 150 ? 12 : 10}
+                fontSize={badgeHeight > 19 ? 12 : 10}
                 fontWeight="650"
               >
                 {a.name.slice(0, Math.floor((w - 10) / 7))}
@@ -293,15 +295,23 @@ export function AssetSymbol({
               <text
                 x={w / 2}
                 y={h / 2 + (h > 30 ? 11 : 3)}
-                fontSize={Math.min(11, Math.max(9, w / 7))}
+                fontSize={Math.min(
+                  11,
+                  Math.max(8, (w - 4) / (compactName.length * 0.56)),
+                )}
+                {...(compactName.length * 5 > w - 4
+                  ? {
+                      textLength: w - 5,
+                      lengthAdjust: "spacingAndGlyphs" as const,
+                    }
+                  : {})}
                 fontWeight="bold"
                 textAnchor="middle"
                 fill="#fff"
               >
-                {a.name
-                  .split(" · ")
-                  .at(-1)
-                  ?.slice(0, Math.floor(w / 6))}
+                {compactName.length > w / 3.5
+                  ? compactName.slice(0, Math.floor(w / 3.5) - 1) + "…"
+                  : compactName}
               </text>
             </>
           )}

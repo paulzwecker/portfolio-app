@@ -102,6 +102,12 @@ function checkProduct(
   assets: Map<string, Asset>,
   site: Site,
 ) {
+  check(
+    product.shippingId === undefined ||
+      (label(product.shippingId) &&
+        assets.get(product.shippingId)?.kind === "room"),
+    "Versandbereich",
+  );
   const steps = index(product.steps, "Arbeitsgänge");
   for (const s of steps.values()) {
     check(

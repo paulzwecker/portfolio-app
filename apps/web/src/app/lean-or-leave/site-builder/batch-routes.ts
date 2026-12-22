@@ -8,29 +8,33 @@ import type {
   Step,
 } from "./model";
 import { copyRecipe, recipeFor } from "./recipes";
+import { acceptsMaterial } from "./places";
 
-export type BatchRoute = {
+export type ResinRoute = {
   id: string;
   product: Product;
   mixer: Asset;
   outbound: Asset;
   freezer: Asset;
-  thaw: Asset;
-  film: Asset;
   material: Material;
   mixStep: Step;
-  filmStep: Step;
   mixRecipe: Recipe;
-  filmRecipe: Recipe;
   kg: number;
-  demand: number;
   sample?: SamplePlan;
   lab?: Asset;
   unload: number;
   inbound: number;
   outboundMinutes: number;
+};
+export type BatchRoute = ResinRoute & {
+  thaw: Asset;
+  film: Asset;
+  filmStep: Step;
+  filmRecipe: Recipe;
+  demand: number;
   feed: number;
 };
+type Delivery = { upper: ResinRoute; shipping: Asset };
 
 type Leg = {
   id: string;
@@ -77,8 +81,11 @@ function hasPhases(r: Recipe) {
 export function batchRoutes(
   site: Site,
   product: Product,
-): { routes: BatchRoute[]; issues: string[] } {
+): { routes: BatchRoute[]; deliveries: Delivery[]; issues: string[] } {
   const routes: BatchRoute[] = [];
+  const deliveries: Delivery[] = [];
+  // A missing film step alone never makes a resin lot sellable.
+  const direct = product.shippingId !== undefined;
   const issues = new Set<string>();
   const assets = new Map(site.assets.map((a) => [a.id, a]));
   const steps = new Map(product.steps.map((s) => [s.id, s]));
@@ -141,23 +148,37 @@ export function batchRoutes(
   function resolve(path: Leg[], material: Material) {
     const [ab, frozen, room, line] = path;
     const mixer = ab.from,
-      outbound = ab.to,
-      film = line.to;
-    const options = approved.get(pair(mixer.id, film.id));
-    if (!options) {
-      issues.add(
-        `Unter „Prozesse“ die Anlagen und den Lieferweg ${mixer.name} → ${film.name} für dieses Produkt freigeben.`,
-      );
-      return;
+      outbound = ab.to;
+    let options: { mixStep: Step; filmStep?: Step }[];
+    if (direct) {
+      if (room.to.id !== product.shippingId) return;
+      const [mixStep] = product.steps;
+      if (
+        product.steps.length !== 1 ||
+        mixStep?.kind !== "mixer" ||
+        !mixStep.machines.includes(mixer.id)
+      ) {
+        issues.add(
+          `Für den Direktverkauf nur einen Mischschritt anlegen und ${mixer.name} dafür freigeben.`,
+        );
+        return;
+      }
+      options = [{ mixStep }];
+    } else {
+      options = approved.get(pair(mixer.id, line.to.id)) ?? [];
+      if (!options.length) {
+        issues.add(
+          `Unter „Prozesse“ die Anlagen und den Lieferweg ${mixer.name} → ${line.to.name} für dieses Produkt freigeben.`,
+        );
+        return;
+      }
     }
     for (const { mixStep, filmStep } of options) {
       if (--budget < 0) return;
       const mixRecipe = recipe(mixer, mixStep);
-      const filmRecipe = recipe(film, filmStep);
-      if (!hasPhases(mixRecipe) || !hasPhases(filmRecipe)) {
-        const invalid = !hasPhases(mixRecipe) ? mixRecipe : filmRecipe;
+      if (!hasPhases(mixRecipe)) {
         issues.add(
-          `Für „${invalid.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,
+          `Für „${mixRecipe.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,
         );
         continue;
       }
@@ -171,6 +192,47 @@ export function batchRoutes(
       if (kg > mixer.capacity) {
         issues.add(
           `„${mixRecipe.name}“ überschreitet die Nutzmenge von ${mixer.name}. Rezept oder Nutzmenge anpassen.`,
+        );
+        continue;
+      }
+      const sample = mixStep.sample;
+      const lab = sample?.labId ? assets.get(sample.labId) : undefined;
+      if (sample && lab?.kind !== "lab") {
+        issues.add(
+          `Für „${mixStep.name}“ unter „Probe“ ein Ziellabor wählen oder den Probenablauf entfernen.`,
+        );
+        continue;
+      }
+      const upper: ResinRoute = {
+        id: JSON.stringify([
+          product.id,
+          mixStep.id,
+          filmStep?.id ?? null,
+          ...path.map((e) => e.id),
+        ]),
+        product,
+        mixer,
+        outbound,
+        freezer: frozen.to,
+        material,
+        mixStep,
+        mixRecipe,
+        kg,
+        sample,
+        lab,
+        unload: ab.minutes ?? 0,
+        inbound: frozen.minutes ?? 60,
+        outboundMinutes: room.minutes ?? 60,
+      };
+      if (!filmStep) {
+        deliveries.push({ upper, shipping: room.to });
+        continue;
+      }
+      const film = line.to;
+      const filmRecipe = recipe(film, filmStep);
+      if (!hasPhases(filmRecipe)) {
+        issues.add(
+          `Für „${filmRecipe.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,
         );
         continue;
       }
@@ -190,46 +252,20 @@ export function batchRoutes(
         );
         continue;
       }
-      const sample = mixStep.sample;
-      const lab = sample?.labId ? assets.get(sample.labId) : undefined;
-      if (sample && lab?.kind !== "lab") {
-        issues.add(
-          `Für „${mixStep.name}“ unter „Probe“ ein Ziellabor wählen oder den Probenablauf entfernen.`,
-        );
-        continue;
-      }
       routes.push({
-        id: JSON.stringify([
-          product.id,
-          mixStep.id,
-          filmStep.id,
-          ...path.map((e) => e.id),
-        ]),
-        product,
-        mixer,
-        outbound,
-        freezer: frozen.to,
+        ...upper,
         thaw: room.to,
         film,
-        material,
-        mixStep,
         filmStep,
-        mixRecipe,
         filmRecipe,
-        kg,
         demand,
-        sample,
-        lab,
-        unload: ab.minutes ?? 0,
-        inbound: frozen.minutes ?? 60,
-        outboundMinutes: room.minutes ?? 60,
         feed: line.minutes ?? 0,
       });
     }
   }
 
   function extend(path: Leg[], material: Material) {
-    if (path.length === 4) return resolve(path, material);
+    if (path.length === (direct ? 3 : 4)) return resolve(path, material);
     const at = path[path.length - 1].to;
     let found = false;
     for (const leg of legs.get(at.id) ?? []) {
@@ -240,7 +276,7 @@ export function batchRoutes(
     }
     if (!found)
       issues.add(
-        `Im Wertstrom „${material.name}“ von ${at.name} zur nächsten Station führen (${targets[path.length]}).`,
+        `Im Wertstrom „${material.name}“ von ${at.name} zur nächsten Station führen (${direct && path.length === 2 ? "Versand" : targets[path.length]}).`,
       );
   }
 
@@ -268,7 +304,7 @@ export function batchRoutes(
         );
       } else if (
         ab.place?.machineId !== first.from.id ||
-        ab.place.materialId !== material.id
+        !acceptsMaterial(ab.place, material.id)
       ) {
         issues.add(
           `Auf der Werkskarte ${ab.name} der Anlage ${first.from.name} und dem Material „${material.name}“ zuordnen.`,
@@ -278,7 +314,11 @@ export function batchRoutes(
       }
     }
   }
-  if (!started)
+  if (direct && !deliveries.length && !issues.size)
+    issues.add(
+      "Im Wertstrom das Verkaufsharz vom Mischer über Abholplatz und Freezer zum gewählten Versandbereich führen.",
+    );
+  if (!direct && !started)
     issues.add(
       "Im Wertstrom ein Harz vom Mischer über Abholplatz, Freezer und Raumtemperatur zur Film Line führen.",
     );
@@ -286,5 +326,5 @@ export function batchRoutes(
     issues.add(
       "Die Suche wurde wegen zu vieler Varianten begrenzt. Parallele Wege im Wertstrom prüfen.",
     );
-  return { routes, issues: [...issues] };
+  return { routes, deliveries, issues: [...issues] };
 }

@@ -1,12 +1,59 @@
-# Werk 07 als Beispiel für die Werksaufnahme
+# Prepreg-Campus 07 und die Referenzwoche von Werk 07
 
 [Northstar](NORTHSTAR.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITEKTUR.md)
+
+## Prepreg-Campus 07
+
+[Beispielwerk testen](https://portfolio-research-omega.vercel.app/lean-or-leave/beispiel) öffnet direkt die Karte. „Halle wählen“ vergrößert ein Gebäude. Unter „Simulation“ stehen 15 Aufträge mit 32 Chargen bereit. Besucher können alles im Tab ausprobieren. Beim Neuladen oder Zurücksetzen beginnt die Woche wieder mit den ursprünglichen Annahmen.
+
+Das Gelände misst 800 × 500 m. In den fünf Produktionshallen stehen M3, M1 und M2, Linie 1, Linie 2 und die Umspuler U1 und U2. Dazu kommen zwei Trockenlager, ein Freezer mit Auftaufläche, der Versand und ein Labor. Jede der elf Anlagen hat eine Bereitstellfläche, einen Abholplatz und einen Kanban-Platz.
+
+| Harz       | M1           | M2           | M3              | Ziel          |
+| ---------- | ------------ | ------------ | --------------- | ------------- |
+| H1 Comet   | 200 kg · 7 h | 250 kg · 7 h | 1.000 kg · 13 h | F1 oder F2    |
+| H2 Boreal  | 240 kg · 8 h | 275 kg · 8 h | 1.000 kg · 14 h | F1 oder F2    |
+| H3 Eclipse | 280 kg · 9 h | 300 kg · 9 h | 1.000 kg · 16 h | F1 oder F2    |
+| H4 Titan   | –            | –            | 1.000 kg · 17 h | Direktverkauf |
+
+Die Zykluszeiten schließen Dosieren, Herstellung, Abfüllen und die normale Reinigung ein. Pro Loswechsel kommen in der Grundbesetzung beim selben Harz 5 Minuten Rüsten und 5 Minuten Reinigen dazu. H1 → H2 dauert auf M1 und M2 zusätzlich 95 Minuten, auf M3 140, an Filmline, Tapeline und Slitter 65, 80 und 35 Minuten. Die Matrix reduziert diese Zeiten mit einer weiteren qualifizierten Person um rund 25 %. Die Zeiteinträge sind je Anlage änderbar. Die Wochenrechnung verwendet die konfigurierte Besetzung der Anlage.
+
+### Von drei internen Harzen zu zwölf Slit Tapes
+
+Die sechs Filmqualitäten A und B je Harz ergeben jeweils ein Paar aus Ober- und Unterfilm. Je Qualität gibt es Carbon und Glas. Für jede der zwölf Varianten kann jeder Mischer beide Linien beliefern. Nach der Filmline gilt ausschließlich F1 → T1 → S1 oder F2 → T2 → S2. So entstehen 72 interne Wege. Alle Geschwindigkeiten sind feste Beispielwerte in m/min.
+
+| Film | kg je 1.000 m und Seite |  F1 |  F2 | Tape Carbon | Tape Glas |
+| ---- | ----------------------: | --: | --: | ----------: | --------: |
+| H1-A |                      40 |  25 |  24 |          12 |        11 |
+| H1-B |                      50 |  22 |  23 |          10 |        12 |
+| H2-A |                      48 |  24 |  22 |          11 |        10 |
+| H2-B |                      60 |  20 |  21 |           9 |        11 |
+| H3-A |                      55 |  23 |  20 |          10 |         9 |
+| H3-B |                      65 |  10 |  10 |           8 |         9 |
+
+**Rechenprobe.** M3 füllt 1.000 kg H1 in vier Kisten zu je 250 kg. Ein Paar H1-A braucht 80 kg. Zwölf Paare ergeben 24 Mutterrollen zu 500 m und bei 1 m Nutzbreite maximal 12.000 m². Die restlichen 40 kg reichen für kein weiteres Paar. Bei H4 ergeben sich zwölf volle 80-kg-Fässer und ein Fass mit 40 kg. Je zwei Fässer teilen sich eine Palette. Sieben Paletten gehen nach Freigabe aus dem Freezer in den Versand. Die 1.000 kg zählen getrennt von der Slit-Tape-Fläche.
+
+### Laborversuch zum Vorführen
+
+Unter „Simulation“ zunächst A, dann B wählen und die Fläche ohne Freigabe ablesen. In B nur „Labor 24/7 testen“ drücken. Die Logistik behält ihre Wochenendpause. Alle Varianten verwenden denselben [Auftragsplan](../../apps/web/src/app/lean-or-leave/site-builder/week-defaults.ts) mit 81.000 m² und 3.000 kg Sollmenge, einem besetzten Laborplatz und 18 Auftauplätzen.
+
+| Stand am folgenden Montag um 06:00 | Freigegebene Slit Tapes | Direktverkauf | Aufträge pünktlich |
+| ---------------------------------- | ----------------------: | ------------: | -----------------: |
+| A · Ist-Zustand                    |               61.500 m² |      3.000 kg |           8 von 15 |
+| B · Produktion 24/7                |               58.000 m² |      3.000 kg |           8 von 15 |
+| B mit Labor 24/7                   |               79.000 m² |      3.000 kg |          10 von 15 |
+| C · Werk 24/7                      |               79.000 m² |      3.000 kg |          10 von 15 |
+
+In A sind 126 Mutterrollen geschnitten, drei warten auf Freigabe. In B sind 128 geschnitten und zwölf warten. Bei unveränderten Laborzeiten stauen sich Proben während der Pause von Samstag 22 bis Sonntag 22 Uhr. Der Gegenversuch B mit Logistik 24/7 allein bleibt bei 58.000 m². Das erklärt den Unterschied in dieser [simulierten Woche](../../apps/web/src/app/lean-or-leave/site-builder/campus-week.test.ts). Andere Aufträge, Bestände oder Termine können das Ergebnis ändern.
+
+**Grenzen.** Der Lauf beginnt ohne laufende Lose. Die Wochenrechnung steuert Fahrzeuge für den Freezer, Flächen für Tiefkühlung, Auftauen und Direktversand sowie die Abholung am Mischer. Die übrigen Materialplätze sind zugeordnet und einzeln prüfbar. Die Simulation unterstellt verfügbares Papier, Fasern und Kerne. Sie bildet noch keinen automatischen Kanban-Nachschub, keine zufällige Nacharbeit und keine Fahrt zum Kunden ab. Alle Werte sind fiktiv. Die Prüfung deckt Modelllogik und Reproduzierbarkeit ab. Für Aussagen über eine reale Fabrik fehlen gemessene Zeiten und ein Vergleich mit historischen Schichten.
+
+## Frühere Referenz · Werk 07
 
 **V4 · Werkswoche und Einzelbatch.** Die [Grundvorlage](../../apps/web/src/app/lean-or-leave/site-builder/example.ts) lässt sich lokal bearbeiten und als JSON sichern. Die [Wochenvorlage](../../apps/web/src/app/lean-or-leave/site-builder/week-routes.ts) ergänzt das Werk um weitere Abholplätze und Fertigungswege. Alle Maße, Bestände, Zeiten und Personen sind illustrative Testwerte. Die [bestehenden Spielwerte](../../apps/web/src/app/lean-or-leave/parameters.ts) bleiben unverändert.
 
 ## Produktionswege der Werkswoche
 
-Unter `/lean-or-leave/site-builder#werkwoche` die Wochenvorlage wählen. Alternativ lässt sich der aktuell bearbeitete Entwurf prüfen. Die Wochenvorlage überschreibt keine Eingaben. Wer in einer älteren Fassung nur einen ausführbaren Weg findet, kann die Lieferpaare und die Materialflüsse unter „Prozesse“ mit den folgenden vier Wegen vergleichen.
+Unter `/lean-or-leave/site-builder#werkwoche` „Werk 07 · Referenzwoche V4“ wählen. Alternativ lässt sich der aktuell bearbeitete Entwurf prüfen. Die Wochenvorlage überschreibt keine Eingaben. Wer in einer älteren Fassung nur einen ausführbaren Weg findet, kann die Lieferpaare und die Materialflüsse unter „Prozesse“ mit den folgenden vier Wegen vergleichen.
 
 | Produkt     | Mischer und Abholplatz | Abfüllung im Rezept oder Materialstamm   | Nach Freezer und Auftaufläche |
 | ----------- | ---------------------- | ---------------------------------------- | ----------------------------- |

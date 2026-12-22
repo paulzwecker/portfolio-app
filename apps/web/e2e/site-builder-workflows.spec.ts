@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { legacyDraft } from "./site-builder-legacy";
+
+test.beforeEach(legacyDraft);
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/lean-or-leave/site-builder");

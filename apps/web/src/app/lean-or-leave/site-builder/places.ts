@@ -19,6 +19,11 @@ export function defaultPlace(kind: Kind): Place {
   };
 }
 
+// A shared staging area has one capacity across its approved materials.
+export function acceptsMaterial(place: Place | undefined, id: string) {
+  return place?.materialId === id || !!place?.materialIds?.includes(id);
+}
+
 function count(n: number, max = 1_000_000) {
   return Number.isInteger(n) && n >= 0 && n <= max;
 }
@@ -29,6 +34,15 @@ export function validPlace(a: Asset, site: Site) {
     isPlace(a.kind) &&
     !!p &&
     typeof p.material === "string" &&
+    (p.materialIds === undefined ||
+      (a.kind !== "kanban" &&
+        Array.isArray(p.materialIds) &&
+        !!p.materialId &&
+        p.materialIds[0] === p.materialId &&
+        new Set(p.materialIds).size === p.materialIds.length &&
+        p.materialIds.every((id) =>
+          site.materials?.some((m) => m.id === id),
+        ))) &&
     count(p.occupied, a.capacity) &&
     count(p.incoming) &&
     (a.kind === "kanban"
