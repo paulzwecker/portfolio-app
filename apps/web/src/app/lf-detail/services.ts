@@ -3,6 +3,14 @@ import coating from "./images/keramik.webp";
 import engine from "./images/motor.webp";
 import interior from "./images/interieur.webp";
 
+export const phone = "+49 151 56381222";
+export const callWorkshop = "tel:" + phone.replaceAll(" ", "");
+export const email = "info@lf-detail.de";
+export function appointment(packageName?: string) {
+  const url = "https://lf-detail.de/ubersicht";
+  return packageName ? url + "?paket=" + encodeURIComponent(packageName) : url;
+}
+
 export const services = [
   {
     id: "lackpolitur",
@@ -53,10 +61,10 @@ export const questions = [
   ],
   [
     "Was kostet die Aufbereitung und wie lange dauert sie?",
-    "Das hängt von Fahrzeuggröße, Zustand und gewünschtem Umfang ab. Nennen Sie uns Modell und Baujahr und beschreiben Sie die betroffenen Stellen. Damit können wir Aufwand und Zeitbedarf besser einschätzen.",
+    "Größe, Zustand und gewünschte Arbeiten bestimmen den Aufwand. Bei der kostenlosen Fahrzeugbewertung nehmen wir uns 20 Minuten Zeit für Ihr Auto. Den genauen Preis erfahren Sie vor Beginn der Arbeiten.",
   ],
   [
     "Wo finde ich LF Detail?",
-    "Unsere Werkstatt liegt in der Karlsruher Oststadt. Bitte stimmen Sie einen Termin ab, bevor Sie Ihr Fahrzeug vorbeibringen.",
+    "Wir sind in der Wolfartsweierer Str. 42a in Karlsruhe, zwischen Subway und der Tankstelle. Nutzen Sie die Einfahrt der Tankstelle und vereinbaren Sie vor Ihrem Besuch einen Termin.",
   ],
 ];

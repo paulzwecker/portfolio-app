@@ -135,22 +135,25 @@ async function gesture(page: Page, mobile: boolean, direction: 1 | -1) {
   }
 }
 
-test("LF Detail opens from the hub, selects a service and prepares the request locally", async ({
+test("the hub arrow opens LF Detail and the email draft follows the tour selection", async ({
   page,
   isMobile,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const writes: string[] = [];
+  const unexpectedRequests: string[] = [];
   page.on("request", (request) => {
     if (
       request.method() === "POST" ||
-      new URL(request.url()).pathname.startsWith("/api/")
+      new URL(request.url()).pathname.startsWith("/api/") ||
+      request.url().includes("kein-empfaenger")
     )
-      writes.push(request.url());
+      unexpectedRequests.push(request.url());
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "LF Detail", exact: true }).click();
+  const launch = page.getByRole("link", { name: "LF Detail", exact: true });
+  await expect(launch).toHaveAttribute("href", "/lf-detail");
+  await launch.click();
   await expect(page).toHaveURL(/\/lf-detail$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Präzision",
@@ -175,22 +178,169 @@ test("LF Detail opens from the hub, selects a service and prepares the request l
     .click();
   await selectService("Innenraumpflege");
   await page.getByRole("link", { name: "Anfrage (2)" }).click();
+  await expect(page).toHaveURL(/#entwurf$/);
+  await expect(
+    page.getByRole("heading", { name: "Per E-Mail anfragen" }),
+  ).toBeInViewport();
   await expect(
     page.getByRole("checkbox", { name: "Lackpolitur" }),
   ).toBeChecked();
   const interior = page.getByRole("checkbox", { name: "Innenraumpflege" });
   await expect(interior).toBeChecked();
   await interior.uncheck();
-  await page.getByLabel("Fahrzeug", { exact: true }).fill("Coupé 1970");
+  const car = "Coupé 1970 + Cabrio";
+  const notes = "Tür & Kotflügel #2 prüfen?\n50% + Glanz &bcc=kein-empfaenger";
+  await page.getByLabel("Fahrzeug", { exact: true }).fill(car);
+  await page.getByLabel("Ihre Wünsche", { exact: true }).fill(notes);
   await page.getByText("Anfragetext ansehen").click();
   const draft = page.locator("#anfrage details p");
-  await expect(draft).toContainText("Coupé 1970");
+  await expect(draft).toContainText(car);
+  await expect(draft).toContainText(notes);
   await expect(draft).toContainText("Lackpolitur");
   await expect(draft).not.toContainText("Innenraumpflege");
-  expect(writes).toEqual([]);
+
+  // Inspect the handoff without launching a mail client or sending anything.
+  const email = page.locator('#anfrage a[href^="mailto:"][href*="body="]');
+  await expect(email).toBeVisible();
+  const mail = new URL((await email.getAttribute("href"))!);
+  expect(mail.pathname).toBe("info@lf-detail.de");
+  expect([...mail.searchParams.keys()].sort()).toEqual(["body", "subject"]);
+  expect(mail.searchParams.get("subject")).toBeTruthy();
+  expect(mail.searchParams.get("body")?.replaceAll("\r\n", "\n")).toBe(
+    await draft.textContent(),
+  );
+  await expect(
+    page.locator('a:not([href^="mailto:"])[href*="kein-empfaenger"]'),
+  ).toHaveCount(0);
+  expect(unexpectedRequests).toEqual([]);
   await page.getByRole("link", { name: "Alle Apps" }).click();
-  await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Personal Universe", level: 1 }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("visitors can call the workshop or open a general or preselected appointment request", async ({
+  page,
+}) => {
+  await page.goto("/lf-detail#anfrage");
+  await expect(
+    page.locator('#anfrage a[href="tel:+4915156381222"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator('#anfrage a[href="https://lf-detail.de/ubersicht"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator(
+      '#ablauf a[href="https://lf-detail.de/ubersicht?paket=Fahrzeug%20bewerten%20lassen%20(kostenlos)"]',
+    ),
+  ).toBeVisible();
+});
+
+test("the header shows local hours and the map loads only on request", async ({
+  page,
+  baseURL,
+}) => {
+  const address = "Wolfartsweierer Str. 42a, 76137 Karlsruhe";
+  const origin = new URL(baseURL!).origin;
+  const maps: URL[] = [];
+  await page.route(
+    (url) => url.origin !== origin,
+    (route) => route.abort(),
+  );
+  await page.route("https://maps.google.com/**", (route) => {
+    maps.push(new URL(route.request().url()));
+    return route.fulfill({
+      contentType: "text/html",
+      body: "<p>Testkarte</p>",
+    });
+  });
+  await page.clock.setFixedTime(new Date("2026-12-22T11:00:00Z"));
+  await page.goto("/lf-detail#start");
+  const logo = page.locator('header a[href="#start"] img');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("src", /\/lf-logo\..*png/);
+  await expect(logo).toHaveJSProperty("naturalWidth", 378);
+  const hours = page.locator('header a[href="#anfahrt"]:visible');
+  await expect(hours).toHaveAccessibleName(/Jetzt geöffnet · bis 17 Uhr/);
+  await hours.click();
+  await expect(page).toHaveURL(/#anfahrt$/);
+  const visit = page.locator("#anfahrt");
+  await expect(visit.getByRole("heading")).toBeInViewport();
+  await expect(visit.locator("ol li time")).toHaveText([
+    /^Mo/,
+    /^Di/,
+    /^Mi/,
+    /^Do/,
+    /^Fr/,
+    /^Sa/,
+    /^So/,
+  ]);
+  const today = visit.locator('li[aria-current="date"]');
+  await expect(today.locator("time")).toHaveAttribute("datetime", "2026-12-22");
+  await expect(today).toContainText("8–17");
+  await expect(
+    visit.locator('a[href="https://www.oelwechselstation.de"]'),
+  ).toBeVisible();
+  const directions = visit.getByRole("link", {
+    name: "Route zu LF Detail in Google Maps starten",
+  });
+  const route = new URL((await directions.getAttribute("href"))!);
+  expect(route.origin + route.pathname).toBe(
+    "https://www.google.com/maps/dir/",
+  );
+  expect(route.searchParams.get("dir_action")).toBe("navigate");
+  expect(route.searchParams.get("destination")).toBe(address);
+
+  await expect(visit.locator("iframe")).toHaveCount(0);
+  expect(maps).toHaveLength(0);
+  await visit.getByRole("button", { name: "Google Maps laden" }).click();
+  await expect(
+    visit.frameLocator("iframe").getByText("Testkarte"),
+  ).toBeVisible();
+  expect(maps).toHaveLength(1);
+  expect(maps[0].searchParams.get("q")).toBe(address);
+});
+
+test("the workshop gallery links each example to its own appointment package", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/lf-detail#start");
+  await expect(page.locator("[data-enhanced]")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+  if (isMobile) await nav.getByRole("button", { name: "Menü" }).click();
+  await nav.getByRole("link", { name: "Werkstatt" }).click();
+  await expect(page).toHaveURL(/#werkstatt$/);
+  await expect(
+    page.locator("#werkstatt h2").filter({ hasText: "Luca & Felix" }),
+  ).toBeInViewport();
+
+  const packages = [
+    "High-End-Aufbereitung",
+    "Basic Keramikversiegelung",
+    "Motorraumreinigung mit Trockeneis",
+    "Innenreinigung mit Heißdampf",
+  ];
+  const booking = page.getByRole("link", { name: "Paket anfragen" });
+  const checkPackage = async (name: string) => {
+    const caption = page.locator("#werkstatt figcaption");
+    await expect(caption).toBeVisible();
+    await expect(caption).toHaveText(
+      name === packages[2] ? "Beispielbild · KI-generiert" : "Beispielbild",
+    );
+    await expect(booking).toHaveAttribute(
+      "href",
+      "https://lf-detail.de/ubersicht?paket=" + encodeURIComponent(name),
+    );
+  };
+  await checkPackage(packages[0]);
+  for (const name of packages.slice(1)) {
+    await page.getByRole("button", { name: "Nächstes Beispiel" }).click();
+    await checkPackage(name);
+  }
+  await page.getByRole("button", { name: "Vorheriges Beispiel" }).click();
+  await checkPackage(packages[2]);
 });
 
 test("direct links keep both directions of the tour accessible with reduced motion", async ({
@@ -601,6 +751,17 @@ test("scrolling up from below the process restores the cabin on re-entry", async
   await expect(reverse).toHaveAttribute("src", reverseMovie);
 });
 
+// Video seeking can issue further range requests once the fallback is gone.
+// Release them all together, including any that arrive later.
+async function delayFilm(page: Page, movie: string) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route("**" + movie, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return resolve;
+}
+
 for (const [visit, from, to] of [
   ["start", cue.hero, cue.polish],
   ["photo navigation", cue.polish, cue.ceramic],
@@ -612,14 +773,7 @@ for (const [visit, from, to] of [
   }) => {
     const { movie } = isMobile ? mobile : desktop;
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    let release!: () => void;
-    const delayed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route("**" + movie, async (route) => {
-      await delayed;
-      await route.continue();
-    });
+    const release = await delayFilm(page, movie);
 
     const backwards = to < from;
     const clip = tour(page);
@@ -674,14 +828,16 @@ test("a late film restores a missing cockpit photo without starting playback", a
   const { movie } = isMobile ? mobile : desktop;
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route("**/interieur.*.webp*", (route) => route.abort());
-  await page.route("**" + movie, async (route) => {
-    try {
-      await page.locator("[data-enhanced]:not([data-film])").waitFor();
-    } finally {
-      await route.continue();
-    }
-  });
-  await page.goto("/lf-detail#innenraum", { waitUntil: "domcontentloaded" });
+  const release = await delayFilm(page, movie);
+  try {
+    await page.goto("/lf-detail#innenraum", { waitUntil: "domcontentloaded" });
+    await expect(tour(page)).toHaveAttribute("src", movie);
+    await expect(
+      page.locator("[data-enhanced]:not([data-film])"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
   await parked(page, cue.cabin);
   const photo = page.locator('article[data-current="true"] img');
   await expect(photo).toHaveJSProperty("naturalWidth", 0);
