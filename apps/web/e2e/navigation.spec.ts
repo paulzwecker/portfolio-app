@@ -13,7 +13,9 @@ test("the app hub lists the four apps without mounting Portfolio navigation", as
     page.getByRole("combobox", { name: "Search companies and listings" }),
   ).toHaveCount(0);
   const apps = page.getByRole("main").getByRole("link");
-  await expect(apps.getByRole("heading")).toHaveText([
+  await expect(
+    page.getByRole("main").getByRole("heading", { level: 3 }),
+  ).toHaveText([
     "Portfolio Research",
     "LF Detail",
     "Lean or Leave",
@@ -38,10 +40,90 @@ test("the app hub lists the four apps without mounting Portfolio navigation", as
   await page
     .getByRole("link", { name: "Portfolio Research", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(page).toHaveURL(/\/portfolio\/visitor$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("app hub previews match every direct link and return focus when closed", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    /light|dark/,
+  );
+  const items = [
+    ["Portfolio Research", "/portfolio/visitor", "Visitor view"],
+    ["LF Detail", "/lf-detail", "Karlsruhe"],
+    ["Lean or Leave", "/lean-or-leave", "21 shifts"],
+    ["Blattwerk", "/plants", "Owner only"],
+  ];
+  for (const [name, href, detail] of items) {
+    const trigger = page.getByRole("button", { name, exact: true });
+    const direct = page.getByRole("link", { name, exact: true });
+    await expect(direct).toHaveAttribute("href", href);
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(detail);
+    await expect(dialog).toHaveAccessibleDescription(/.{40}/);
+    const launch = dialog.getByRole("link", { name: "Open App" });
+    await expect(launch).toHaveAttribute("href", href);
+    await expect(launch).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("app hub artwork opens the sheet and the same app is reachable from list view", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    /light|dark/,
+  );
+  const cover = page
+    .getByRole("listitem")
+    .filter({ hasText: "LF Detail" })
+    .locator("img");
+  const rect = await cover.boundingBox();
+  if (!rect) throw new Error("Missing LF Detail cover");
+  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  const dialog = page.getByRole("dialog", { name: "LF Detail" });
+  await expect(dialog).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Open workspace" }).first(),
-  ).toHaveAttribute("href", "/portfolio/overview");
+    dialog.getByRole("button", { name: "Close preview" }),
+  ).toBeFocused();
+  if (isMobile) {
+    const hero = await dialog.locator("figure").boundingBox();
+    if (!hero) throw new Error("Missing preview cover");
+    const x = hero.x + hero.width / 2,
+      y = hero.y + 25;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 105, { steps: 5 });
+    await page.mouse.up();
+  } else await page.mouse.click(10, 10);
+  await expect(dialog).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByTitle("List view").click();
+  const button = page.getByRole("button", { name: "LF Detail", exact: true });
+  await button.click();
+  await expect(dialog).toBeVisible();
+  expect(
+    await dialog.evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  await dialog.getByRole("button", { name: "Close preview" }).click();
+  await expect(button).toBeFocused();
+  await button.click();
+  await dialog.getByRole("link", { name: "Open App" }).click();
+  await expect(page).toHaveURL(/\/lf-detail$/);
 });
 
 test("the app layout switches with the keyboard and persists independently of appearance", async ({

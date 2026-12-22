@@ -173,9 +173,11 @@ personal-universe/
 | `/stud-finder`, `/stud-finder/feature`                                                           | Retired bookmarks redirect to `/` for GET and HEAD                       |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
-The hub presents four links with local illustrations and an optional list layout. Both views use the same links and work without storage. The browser remembers the layout under `personal-universe-app-view` independently of the appearance setting. The lock on Blattwerk identifies the private workspace. The retired app has no pages or sign-in return targets.
+The hub presents four illustrated cards with an optional list layout. The card opens a native dialog with a short introduction and an Open App link. The arrow is a separate direct link to the same destination and works before JavaScript loads. On narrow screens the preview opens at the bottom and can be swiped down from its image. Closing it returns focus to the card. The cover transition respects reduced motion.
 
-The hub and app landing routes share no Portfolio workspace shell. The Portfolio Research card opens the public tour. A legacy `?portfolio=` selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript.
+Both views work without storage. The browser remembers the layout under `personal-universe-app-view` independently of the appearance setting. The lock on Blattwerk identifies the private workspace. The retired app has no pages or sign-in return targets.
+
+The hub and app landing routes share no Portfolio workspace shell. Both Portfolio Research actions open `/portfolio/visitor` by default. The server selects `/portfolio/overview` only for the verified owner. The workspace still enforces access independently. The public tour remains at `/portfolio`. A legacy `?portfolio=` selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript.
 
 LF Detail uses silent web renditions of the V14 Porsche 911 Turbo S film. The only public film paths accept `GET` and `HEAD`.
 

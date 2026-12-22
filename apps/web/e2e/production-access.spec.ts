@@ -206,7 +206,7 @@ test("the public landing page and its assets open without credentials", async ({
   expect(page.headers.get("content-type")).toContain("text/html");
   const hub = await page.text();
   for (const route of [
-    "/portfolio",
+    "/portfolio/visitor",
     "/lf-detail",
     "/lean-or-leave",
     "/plants",
