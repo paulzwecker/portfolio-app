@@ -5,7 +5,7 @@ import leather from "./images/lst-leder-detail.webp";
 import finish from "./images/lst-aussen-detail.webp";
 import engine from "./images/lf-trockeneis-motorraum.webp";
 import cabin from "./images/lf-galerie-cockpit.webp";
-import { appointment } from "./services";
+import { type OfferId, offers } from "./offers";
 import styles from "./studio.module.css";
 
 // Illustrations and package details from lf-detail.de/leistungen, not client cases.
@@ -13,49 +13,42 @@ const examples = [
   {
     image: leather,
     alt: "Cognacfarbene Ledersitze eines Klassikers im Seitenlicht",
-    name: "High-End-Aufbereitung",
+    id: "pflege" as const,
     title: "Lack und Leder",
     description:
       "Was soll wieder glänzen, was seine Patina behalten? Wir stimmen die mehrstufige Politur auf den Lack ab und pflegen Leder und Kunststoff im Innenraum.",
-    price: "ab 399 €",
-    time: "ca. 1 Arbeitstag",
   },
   {
     image: finish,
     alt: "Wassertropfen auf einer dunklen Motorhaube unter Lichtstreifen",
-    name: "Basic Keramikversiegelung",
+    id: "keramik" as const,
     title: "Schutz für den Lack",
     description:
       "Nach der Handwäsche prüfen wir den Lack und polieren ihn in einem Durchgang. Auf der versiegelten Oberfläche perlt Wasser leichter ab.",
-    price: "699 €",
-    time: "ca. 1 Arbeitstag",
   },
   {
     image: engine,
     alt: "Illustration einer Trockeneisreinigung, links gereinigter Motor, rechts noch verschmutzt",
     generated: true,
-    name: "Motorraumreinigung mit Trockeneis",
+    id: "motor" as const,
     title: "Bis in die Winkel",
     description:
       "Ölreste sitzen oft dort, wo man mit einem Tuch kaum hinkommt. Mit Trockeneis reinigen wir geeignete Stellen im Motorraum ohne Demontage, Wasser oder Reinigungsmittel.",
-    price: "150 €",
-    time: "ca. 1 Stunde",
   },
   {
     image: cabin,
     alt: "Dunkles Cockpit mit Lenkrad, Armaturen und Mittelkonsole",
-    name: "Innenreinigung mit Heißdampf",
+    id: "dampf" as const,
     title: "Frische im Innenraum",
     description:
       "In Fugen und an Sitznähten sammelt sich mit der Zeit Schmutz. An geeigneten Stellen lösen wir ihn mit Heißdampf, ganz ohne chemische Reinigungsmittel.",
-    price: "ab 149 €",
-    time: "ca. 2 Stunden",
   },
 ];
 
-export function Workshop() {
+export function Workshop({ choose }: { choose: (id: OfferId) => void }) {
   const [index, setIndex] = useState(0);
   const example = examples[index];
+  const { packageName, price, time } = offers[example.id];
   const touchStart = useRef<React.Touch | null>(null);
   function step(direction: number) {
     setIndex(
@@ -95,7 +88,7 @@ export function Workshop() {
         <figure>
           <Image
             unoptimized
-            key={example.name}
+            key={packageName}
             src={example.image}
             alt={example.alt}
             onTouchStart={({ touches }) => {
@@ -138,7 +131,7 @@ export function Workshop() {
                 {String(index + 1).padStart(2, "0")} /{" "}
                 {String(examples.length).padStart(2, "0")}
               </span>
-              {example.name}
+              {packageName}
             </div>
             <h3>
               {example.title}
@@ -146,17 +139,16 @@ export function Workshop() {
             </h3>
             <p>{example.description}</p>
             <div className={styles.price}>
-              <strong>{example.price}</strong>
+              <strong>{price}</strong>
               <span>
                 <Clock3 size={16} />
-                {example.time}
+                {time}
               </span>
             </div>
           </div>
           <a
-            href={appointment(example.name)}
-            target="_blank"
-            rel="noopener noreferrer"
+            href="#entwurf"
+            onClick={() => choose(example.id)}
             className={styles.primary}
           >
             Paket anfragen <ArrowUpRight size={18} />

@@ -204,7 +204,9 @@ V17 adds a workshop gallery and direct contact after the tour. The team introduc
 
 V17.1 pairs the workshop’s gold octopus with the white LF wordmark. The footer shows the original logo. The opening indicator and weekly schedule use Karlsruhe local time and account for public holidays in Baden-Württemberg, Christmas Eve and New Year’s Eve. They reflect published hours, with no live feed for exceptional closures. The illustrated map opens directions to the workshop. The embedded Google map loads only on an explicit click. An adjacent link opens the neighboring oil change station.
 
-The inquiry draft stays local until a visitor opens their email app or copies the text. A telephone link opens the dialer. The [external appointment form](https://lf-detail.de/ubersicht) receives only the chosen public package name, if any. Visitors submit there and the workshop confirms separately. No Portfolio data, new API or credentials are involved.
+V18 adds an offer finder to the first screen and navigation. The four paths lead to high-end care, a free assessment for classics, basic cleaning before sale or lease return preparation. The finder, workshop packages, tour selections and directions link to one editable inquiry. Changing the goal keeps selections and entered data. Only active fields enter the draft. The return date is specific to lease returns. Company and vehicle count require the fleet option. Prices and package names come from a single local catalog.
+
+The inquiry stays in memory. Visitors can open their mail client with a plain-text draft, copy the text or save a local unsent EML file with up to three JPEG, PNG or WebP originals (10 MB total, including any embedded metadata). Sending requires an explicit action in a compatible mail client. The alternative [workshop form](https://lf-detail.de/ubersicht) receives only the public package name in its URL. Visitors can paste the draft and submit there. No upload service, inquiry API or Portfolio data is involved.
 
 #### Lean or Leave
 

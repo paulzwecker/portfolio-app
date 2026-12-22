@@ -1,0 +1,145 @@
+.intro,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.intro h3 {
+  margin: 0;
+}
+.intro span {
+  font-size: 12px;
+  color: var(--smoke);
+}
+.plan {
+  background: linear-gradient(112deg, #30261d, #1b1916);
+  border: 1px solid #ebc49b4d;
+  border-radius: 14px;
+}
+.plan label {
+  display: flex;
+  position: relative;
+  align-items: center;
+}
+.plan select {
+  padding: 15px 44px 12px 18px;
+  font-weight: 500;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  background: transparent;
+}
+.plan option {
+  background: #151412;
+}
+.plan svg {
+  position: absolute;
+  right: 16px;
+  pointer-events: none;
+  color: var(--gold);
+}
+.plan > div {
+  padding: 0 18px 16px;
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--smoke);
+}
+.plan strong {
+  color: var(--gold);
+  font-weight: 500;
+}
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.row label:only-child,
+.row label:nth-child(3) {
+  grid-column: 1/-1;
+}
+.row input {
+  padding: 11px 12px;
+  display: block;
+  border: 1px solid #ffffff44;
+  border-radius: 10px;
+  background: #0002;
+  min-height: 48px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  margin-top: 7px;
+  font-size: 16px;
+  color: var(--ivory);
+}
+.business {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.services > summary,
+.preview > summary {
+  min-height: 40px;
+}
+.services > summary svg {
+  margin-left: auto;
+}
+.tools:has(details[open]) {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.alternative {
+  display: grid;
+  justify-items: start;
+  font-size: 13px;
+  color: var(--smoke);
+  line-height: 1.6;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.alternative a {
+  color: var(--ivory);
+  min-height: 40px;
+  text-align: left;
+}
+@media (max-width: 540px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .plan select {
+    font-size: 17px;
+  }
+}
+
+.hint {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--smoke);
+}
+.hint a {
+  display: inline;
+  color: var(--gold);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+.alternative,
+.row input,
+.business,
+.plan select {
+  scroll-margin-top: calc(var(--bar) + 18px);
+}
+@media (min-width: 901px) {
+  .row input {
+    padding-inline: 10px;
+  }
+}
