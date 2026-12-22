@@ -4,13 +4,17 @@ import styles from "./studio.module.css";
 
 // Select one pair for the visit. Resizing must not restart a shot or
 // download another rendition. The breakpoint matches the portrait layout.
+export function mobileFilms() {
+  return {
+    forward: "/lf-detail/911-v14-mobile.mp4",
+    reverse: "/lf-detail/911-v14-mobile-back.mp4",
+  };
+}
+
 function tourFilms() {
   return window.matchMedia("(max-width: 740px), (max-aspect-ratio: 9/10)")
     .matches
-    ? {
-        forward: "/lf-detail/911-v14-mobile.mp4",
-        reverse: "/lf-detail/911-v14-mobile-back.mp4",
-      }
+    ? mobileFilms()
     : {
         forward: "/lf-detail/911-v14.mp4",
         reverse: "/lf-detail/911-v14-back.mp4",
@@ -70,7 +74,7 @@ function compose(layer: HTMLElement, frame: number) {
   return (cue === undefined ? progress >= 0.5 : frame >= cue) ? i : i - 1;
 }
 
-export function useTour() {
+export function useTour(active: boolean) {
   const story = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const filmRef = useRef<HTMLVideoElement>(null);
@@ -82,6 +86,7 @@ export function useTour() {
   const getFilms = useCallback(() => (selected.current ??= tourFilms()), []);
 
   useEffect(() => {
+    if (!active) return;
     const track = story.current!;
     const container = stage.current!;
     const video = filmRef.current!;
@@ -346,6 +351,9 @@ export function useTour() {
       cinematic = enabled;
       if (cinematic) {
         track.dataset.film = "loading";
+        video.defaultMuted = true;
+        video.muted = true;
+        video.playsInline = true;
         video.src = getFilms().forward;
         // Keep loading behind the current photo. A late decode alone
         // must never start the arrival or replace the photo while reading.
@@ -544,7 +552,7 @@ export function useTour() {
       window.clearTimeout(posterTimeout);
       observer.disconnect();
     };
-  }, [getFilms]);
+  }, [active, getFilms]);
 
   return { index, filmRef, reverseRef, story, stage, getFilms };
 }
@@ -558,6 +566,9 @@ export function StudioFilm({ getFilms }: { getFilms: typeof tourFilms }) {
     const video = player.current!;
     setFailed(false);
     dialog.current!.showModal();
+    video.defaultMuted = true;
+    video.muted = true;
+    video.playsInline = true;
     video.src = getFilms().forward;
     // Keep native controls available if the browser blocks playback.
     void video.play().catch(() => {
@@ -607,8 +618,8 @@ export function StudioFilm({ getFilms }: { getFilms: typeof tourFilms }) {
         />
         {failed && (
           <p role="status">
-            Der Film konnte nicht geladen werden. Die Fototour bleibt auf der
-            Seite verfügbar.
+            Der Film konnte nicht geladen werden. Sie können alle Leistungen und
+            Preise auch ohne Film ansehen.
           </p>
         )}
       </dialog>
