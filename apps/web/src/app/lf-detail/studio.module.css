@@ -202,6 +202,13 @@
 .story[data-film] .image {
   opacity: 0;
 }
+.story[data-film] .image {
+  transition-duration: 70ms;
+}
+.story[data-film] article[data-current="true"] .image[data-still] {
+  opacity: 1;
+  transition-duration: 180ms;
+}
 .story[data-film] .motion {
   opacity: 1;
 }
@@ -267,7 +274,7 @@
   display: none;
   opacity: 0;
 }
-/* Match the fallback photo to its video cue when a slow stream catches up. */
+/* Use the exact same framing for the film and each high-resolution still. */
 .image,
 .motion {
   isolation: isolate;
@@ -281,6 +288,8 @@
 }
 .story[data-enhanced] .motion {
   display: flex;
+  /* Keep the video opaque under the dissolving still, above the stage backdrop. */
+  z-index: -2;
 }
 /* Use the opening studio shot even before hydration.
    Keep the photographs for compact screens, reduced motion and scriptless visits. */
