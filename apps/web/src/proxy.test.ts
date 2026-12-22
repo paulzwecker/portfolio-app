@@ -92,8 +92,10 @@ describe("deployment access boundary", () => {
         "/lean-or-leave",
         "/stud-finder",
         "/lf-detail",
-        "/lf-detail/911-v3.mp4",
-        "/lf-detail/911-v3-back.mp4",
+        "/lf-detail/911-v14.mp4",
+        "/lf-detail/911-v14-back.mp4",
+        "/lf-detail/911-v14-mobile.mp4",
+        "/lf-detail/911-v14-mobile-back.mp4",
         "/landing/landing.css",
       ]) {
         expect(
@@ -123,6 +125,11 @@ describe("deployment access boundary", () => {
     "/lf-detail/gt-vi.mp4",
     "/lf-detail/gt-vii.mp4",
     "/lf-detail/gt-vii-back.mp4",
+    "/lf-detail/911-v3.mp4",
+    "/lf-detail/911-v3-back.mp4",
+    "/lf-detail/911-v14.blend",
+    "/lf-detail/911-v14.glb",
+    "/lf-detail/911-v14.mkv",
     "/lf-detail/911-v3.blend",
     "/lf-detail/911-v3.glb",
     "/lf-detail/911-studio.html",
@@ -143,8 +150,10 @@ describe("deployment access boundary", () => {
     "/lean-or-leave",
     "/stud-finder",
     "/lf-detail",
-    "/lf-detail/911-v3.mp4",
-    "/lf-detail/911-v3-back.mp4",
+    "/lf-detail/911-v14.mp4",
+    "/lf-detail/911-v14-back.mp4",
+    "/lf-detail/911-v14-mobile.mp4",
+    "/lf-detail/911-v14-mobile-back.mp4",
     "/lf-detail/gt-vi.mp4",
   ])("keeps writes to %s behind the gate", async (path) => {
     expect(

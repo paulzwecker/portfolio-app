@@ -19,7 +19,7 @@ import {
 import hero from "./images/grand-tourer.webp";
 import coupe from "./images/coupe.webp";
 import { questions, services } from "./services";
-import { StudioFilm, useTour } from "./studio-film";
+import { shots, StudioFilm, useTour } from "./studio-film";
 import { Inquiry } from "./inquiry";
 import styles from "./studio.module.css";
 
@@ -146,7 +146,7 @@ function Header({ count }: { count: number }) {
 type Selection = { selected: string[]; toggle: (id: string) => void };
 
 function Tour({ selected, toggle }: Selection) {
-  const { index, filmRef, reverseRef, story, stage } = useTour();
+  const { index, filmRef, reverseRef, story, stage, getFilms } = useTour();
   const previous = scenes.at(index - 1)!;
   const next = scenes[index + 1];
   return (
@@ -172,14 +172,11 @@ function Tour({ selected, toggle }: Selection) {
               className={i === 0 ? styles.hero : styles.service}
               data-current={i === index}
             >
-              <div className={styles.image}>
-                <Image
-                  src={image}
-                  alt={alt}
-                  fill
-                  unoptimized
-                  preload={i === 0}
-                />
+              <div
+                className={styles.image}
+                style={{ "--detail": shots[i].detail } as React.CSSProperties}
+              >
+                <Image src={image} alt={alt} unoptimized preload={i === 0} />
               </div>
               <div className={styles.copy}>
                 <p className={styles.label}>{area}</p>
@@ -203,7 +200,7 @@ function Tour({ selected, toggle }: Selection) {
                     <a className={styles.primary} href="#lackpolitur">
                       Leistungen entdecken <ArrowDown size={18} />
                     </a>
-                    <StudioFilm />
+                    <StudioFilm getFilms={getFilms} />
                   </div>
                 ) : (
                   <button

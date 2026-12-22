@@ -1,9 +1,63 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-const movie = "/lf-detail/911-v3.mp4";
-const reverseMovie = "/lf-detail/911-v3-back.mp4";
+const desktop = {
+  movie: "/lf-detail/911-v14.mp4",
+  reverseMovie: "/lf-detail/911-v14-back.mp4",
+  width: 1920,
+  height: 1080,
+};
+const mobile = {
+  movie: "/lf-detail/911-v14-mobile.mp4",
+  reverseMovie: "/lf-detail/911-v14-mobile-back.mp4",
+  width: 1280,
+  height: 720,
+};
 const fps = 24;
+const cue = {
+  hero: 46,
+  polish: 86,
+  ceramic: 134,
+  engine: 195,
+  cabin: 277,
+  exit: 364,
+};
 const tour = (page: Page) => page.locator('div[aria-hidden="true"] > video');
+
+// Range requests may repeat, but a single visit should not fetch both sizes.
+function movieRequests(page: Page) {
+  const paths = new Set<string>();
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(".mp4")) paths.add(path);
+  });
+  return paths;
+}
+
+async function checkFormat(clip: Locator, expected: typeof desktop) {
+  const { width, height, duration } = await clip.evaluate(
+    (v: HTMLVideoElement) => ({
+      width: v.videoWidth,
+      height: v.videoHeight,
+      duration: v.duration,
+    }),
+  );
+  expect([width, height]).toEqual([expected.width, expected.height]);
+  expect(duration).toBeCloseTo((cue.exit + 1) / fps, 2);
+}
+
+// A seek alone would reach the cue. Check the played interval, allowing a
+// frame at either end for rounding of the seek and pause times.
+function played(clip: Locator, first: number, last: number) {
+  return clip.evaluate(
+    (v: HTMLVideoElement, { from, to }) => {
+      for (let i = 0; i < v.played.length; i++) {
+        if (v.played.start(i) <= from && v.played.end(i) >= to) return true;
+      }
+      return false;
+    },
+    { from: (first + 1) / fps, to: (last - 1) / fps },
+  );
+}
 
 // The decoded image must remain on screen after the motion ends. A heading
 // alone can change halfway through a shot, while the car is still moving.
@@ -27,7 +81,7 @@ async function parked(
       ),
     )
     .toBe(frame);
-  if (frame === 341) return; // After the drive-away the process section takes over.
+  if (frame === cue.exit) return; // After the drive-away the process section takes over.
   await expect(clip).toBeInViewport();
   await expect(clip.locator("..")).toHaveCSS(
     "opacity",
@@ -64,6 +118,8 @@ test("LF Detail opens from the hub, selects a service and prepares the request l
   page,
   isMobile,
 }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const writes: string[] = [];
   page.on("request", (request) => {
     if (
@@ -113,15 +169,13 @@ test("LF Detail opens from the hub, selects a service and prepares the request l
   expect(writes).toEqual([]);
   await page.getByRole("link", { name: "Alle Apps" }).click();
   await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("direct links keep both directions of the tour accessible with reduced motion", async ({
   page,
 }) => {
-  const media: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().endsWith(".mp4")) media.push(request.url());
-  });
+  const media = movieRequests(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/lf-detail#trockeneis");
   await expect(page.locator("[data-enhanced]")).toBeVisible();
@@ -140,7 +194,7 @@ test("direct links keep both directions of the tour accessible with reduced moti
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
-  expect(media).toEqual([]);
+  expect(media.size).toBe(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -152,48 +206,34 @@ test("one wheel notch or swipe plays a full shot, holds the frame and exits into
   page,
   isMobile,
 }) => {
-  const reverseRequests: string[] = [];
-  page.on("request", (r) => {
-    if (r.url().endsWith(reverseMovie)) reverseRequests.push(r.url());
-  });
+  const expected = isMobile ? mobile : desktop;
+  const requests = movieRequests(page);
   // This case runs the entire tour in real time, including the drive-away.
   test.slow();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#start");
   const clip = tour(page);
-  await expect(clip).toHaveAttribute("src", movie);
-  await parked(page, 46);
-  await expect
-    .poll(() => clip.evaluate((v: HTMLVideoElement) => v.duration))
-    .toBeCloseTo(342 / fps, 2);
+  await expect(clip).toHaveAttribute("src", expected.movie);
+  await parked(page, cue.hero);
+  await checkFormat(clip, expected);
 
   const stops = [
-    [86, "Lackpolitur"],
-    [111, "Keramikversiegelung"],
-    [172, "Trockeneisreinigung"],
-    [254, "Innenraumpflege"],
-    [341, "Ihr Weg zu LF Detail."],
+    [cue.polish, "Lackpolitur"],
+    [cue.ceramic, "Keramikversiegelung"],
+    [cue.engine, "Trockeneisreinigung"],
+    [cue.cabin, "Innenraumpflege"],
+    [cue.exit, "Ihr Weg zu LF Detail."],
   ] as const;
-  let previous = 46;
+  let previous = cue.hero;
   for (const [frame, name] of stops) {
     await gesture(page, isMobile, 1);
     await parked(page, frame);
     await expect(page.getByRole("heading", { name })).toBeInViewport();
-    // Reject a jump straight to the cue, even if the final frame is correct.
-    const played = await clip.evaluate(
-      (v: HTMLVideoElement, { from, to }) => {
-        for (let i = 0; i < v.played.length; i++) {
-          if (v.played.start(i) <= from && v.played.end(i) >= to) return true;
-        }
-        return false;
-      },
-      { from: (previous + 1) / fps, to: (frame - 1) / fps },
-    );
-    expect(played, name).toBe(true);
+    expect(await played(clip, previous, frame), name).toBe(true);
     previous = frame;
   }
 
-  expect(reverseRequests).toEqual([]);
+  expect([...requests]).toEqual([expected.movie]);
   await page.keyboard.press("End");
   await expect(page.getByRole("link", { name: "Alle Apps" })).toBeInViewport();
 });
@@ -203,7 +243,7 @@ test("wheel momentum is consumed by one transition without a photo flash", async
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#keramikversiegelung");
-  await parked(page, 111);
+  await parked(page, cue.ceramic);
   const clip = tour(page);
   const stop = await clip.evaluateHandle((v) => {
     let hidden = false;
@@ -226,14 +266,14 @@ test("wheel momentum is consumed by one transition without a photo flash", async
     };
   });
 
-  await parked(page, 172);
+  await parked(page, cue.engine);
   expect(await stop.evaluate((finish) => finish())).toBe(false);
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeInViewport();
   await page.mouse.move(260, 550);
   await page.mouse.wheel(0, 60);
-  await parked(page, 254);
+  await parked(page, cue.cabin);
 });
 
 test("keyboard and arrow links advance by one scene without taking space from buttons", async ({
@@ -241,26 +281,31 @@ test("keyboard and arrow links advance by one scene without taking space from bu
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#lackpolitur");
-  await parked(page, 86);
+  await parked(page, cue.polish);
   await page.keyboard.press("ArrowDown");
-  await parked(page, 111);
+  await parked(page, cue.ceramic);
   await page.keyboard.press("PageUp");
-  await parked(page, 86);
+  await parked(page, cue.polish);
   await page
     .getByRole("link", { name: "Weiter zu Keramikversiegelung" })
     .click();
-  await parked(page, 111);
+  await parked(page, cue.ceramic);
   const add = page.getByRole("button", { name: "Zur Anfrage hinzufügen" });
   await add.press("Space");
   await expect(
     page.getByRole("button", { name: "In der Anfrage" }),
   ).toBeInViewport();
-  await parked(page, 111);
+  await parked(page, cue.ceramic);
   await page.getByRole("link", { name: "Zurück zu Lackpolitur" }).click();
-  await parked(page, 86);
+  await parked(page, cue.polish);
 });
 
-for (const clip of [movie, reverseMovie]) {
+for (const clip of [
+  desktop.movie,
+  desktop.reverseMovie,
+  mobile.movie,
+  mobile.reverseMovie,
+]) {
   test(`${clip} supports small range requests when seeking`, async ({
     request,
   }) => {
@@ -279,16 +324,19 @@ for (const clip of [movie, reverseMovie]) {
 
 test("a fresh visit plays the arrival and holds the last decoded frame", async ({
   page,
+  isMobile,
 }) => {
+  const requests = movieRequests(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail");
-  await parked(page, 46);
+  await parked(page, cue.hero);
   const arrival = await tour(page).evaluate((v: HTMLVideoElement) => [
     v.played.start(0),
     v.played.end(0),
   ]);
   expect(arrival[0]).toBeCloseTo(0, 1);
-  expect(arrival[1]).toBeGreaterThan(45 / fps);
+  expect(arrival[1]).toBeGreaterThan((cue.hero - 1) / fps);
+  expect([...requests]).toEqual([(isMobile ? mobile : desktop).movie]);
 });
 
 test("a wheel gesture during the arrival continues through the first service", async ({
@@ -307,7 +355,7 @@ test("a wheel gesture during the arrival continues through the first service", a
     );
   });
   await page.goto("/lf-detail");
-  await parked(page, 86);
+  await parked(page, cue.polish);
   await expect(
     page.getByRole("heading", { name: "Lackpolitur" }),
   ).toBeVisible();
@@ -328,55 +376,92 @@ test("a direct link survives a lost seek before the first frame", async ({
   });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#innenraum");
-  await parked(page, 254);
+  await parked(page, cue.cabin);
 });
 
 test("a direct link skips the arrival and one reverse gesture closes the door", async ({
   page,
   isMobile,
 }) => {
+  const expected = isMobile ? mobile : desktop;
+  const requests = movieRequests(page);
+  // Some browser builds include the initial paused seek in video.played.
+  // An actual arrival, even if subsequently interrupted, emits a play event.
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "play",
+      (event) => {
+        if (event.target instanceof HTMLVideoElement)
+          event.target.dataset.playStarted = "true";
+      },
+      true,
+    );
+  });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#innenraum");
-  await parked(page, 254);
+  await parked(page, cue.cabin);
   await expect(
     page.getByRole("heading", { name: "Innenraumpflege" }),
   ).toBeInViewport();
   const clip = tour(page);
-  expect(await clip.evaluate((v: HTMLVideoElement) => v.played.length)).toBe(0);
+  await expect(clip).not.toHaveAttribute("data-play-started");
   const reverse = page.locator('div[aria-hidden="true"] > span > video');
   await expect(reverse).not.toHaveAttribute("src");
+  expect([...requests]).toEqual([expected.movie]);
   await gesture(page, isMobile, -1);
-  await expect(reverse).toHaveAttribute("src", reverseMovie);
-  await parked(page, 172);
-  // A full reverse shot plays from 341-254 to 341-172. The primary
-  // is cued behind it and must only be revealed when playback finishes.
+  await expect(reverse).toHaveAttribute("src", expected.reverseMovie);
+  await parked(page, cue.engine);
+  expect([...requests]).toEqual([expected.movie, expected.reverseMovie]);
+  await checkFormat(reverse, expected);
   expect(
-    await reverse.evaluate((v: HTMLVideoElement, rate) => {
-      for (let i = 0; i < v.played.length; i++) {
-        if (v.played.start(i) <= 88 / rate && v.played.end(i) >= 168 / rate)
-          return true;
-      }
-      return false;
-    }, fps),
+    await played(reverse, cue.exit - cue.cabin, cue.exit - cue.engine),
   ).toBe(true);
+
+  // A paused decoder can report the right time but still show the cabin.
+  // Compare small samples from the decoded video and its matching photo.
+  await expect
+    .poll(() =>
+      clip.evaluate(async (video: HTMLVideoElement) => {
+        const photo = document.querySelector<HTMLImageElement>(
+          'article[data-current="true"] img',
+        )!;
+        await photo.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 36;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+        const sample = (source: CanvasImageSource) => {
+          ctx.drawImage(source, 0, 0, 64, 36);
+          return ctx.getImageData(0, 0, 64, 36).data;
+        };
+        const frame = sample(video);
+        const still = sample(photo);
+        return (
+          frame.reduce((sum, value, i) => sum + Math.abs(value - still[i]), 0) /
+          frame.length
+        );
+      }),
+    )
+    .toBeLessThan(9);
 });
 
 test("a failed reverse film falls back to the original timeline", async ({
   page,
   isMobile,
 }) => {
+  const { reverseMovie } = isMobile ? mobile : desktop;
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route("**" + reverseMovie, (route) => route.abort());
   await page.goto("/lf-detail#innenraum");
-  await parked(page, 254);
+  await parked(page, cue.cabin);
   const failed = page.waitForEvent("requestfailed", (r) =>
     r.url().endsWith(reverseMovie),
   );
   await gesture(page, isMobile, -1);
   await failed;
-  await parked(page, 172);
+  await parked(page, cue.engine);
   await gesture(page, isMobile, 1);
-  await parked(page, 254);
+  await parked(page, cue.cabin);
 });
 
 test("one gesture back from a direct process link returns to the cabin", async ({
@@ -390,12 +475,12 @@ test("one gesture back from a direct process link returns to the cabin", async (
     .poll(() => tour(page).evaluate((v: HTMLVideoElement) => v.readyState))
     .toBeGreaterThanOrEqual(2);
   await gesture(page, isMobile, -1);
-  await parked(page, 254);
+  await parked(page, cue.cabin);
   await expect(
     page.getByRole("heading", { name: "Innenraumpflege" }),
   ).toBeVisible();
   await gesture(page, isMobile, -1);
-  await parked(page, 172);
+  await parked(page, cue.engine);
   await expect(
     page.getByRole("heading", { name: "Trockeneisreinigung" }),
   ).toBeVisible();
@@ -403,10 +488,12 @@ test("one gesture back from a direct process link returns to the cabin", async (
 
 test("scrolling up from below the process restores the cabin on re-entry", async ({
   page,
+  isMobile,
 }) => {
+  const { reverseMovie } = isMobile ? mobile : desktop;
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail#ablauf");
-  await parked(page, 341);
+  await parked(page, cue.exit);
   await page.evaluate(() => window.scrollBy(0, window.innerHeight * 0.6));
   await expect(page.locator("#ablauf h2")).not.toBeInViewport();
   // Native wheel scrolling starts below the sticky section and ends with
@@ -418,7 +505,7 @@ test("scrolling up from below the process restores the cabin on re-entry", async
         section.getBoundingClientRect().top - window.innerHeight * 0.6,
     );
   await page.mouse.wheel(0, delta);
-  await parked(page, 254);
+  await parked(page, cue.cabin);
   await expect(
     page.getByRole("heading", { name: "Innenraumpflege" }),
   ).toBeInViewport();
@@ -426,11 +513,16 @@ test("scrolling up from below the process restores the cabin on re-entry", async
   await expect(reverse).toHaveAttribute("src", reverseMovie);
 });
 
-for (const visit of ["start", "photo navigation", "deep link"] as const) {
+for (const [visit, from, to] of [
+  ["start", cue.hero, cue.polish],
+  ["photo navigation", cue.polish, cue.ceramic],
+  ["deep link", cue.cabin, cue.engine],
+] as const) {
   test(`a delayed film resumes only on the next gesture after ${visit}`, async ({
     page,
     isMobile,
   }) => {
+    const { movie } = isMobile ? mobile : desktop;
     await page.emulateMedia({ reducedMotion: "no-preference" });
     let release!: () => void;
     const delayed = new Promise<void>((resolve) => {
@@ -441,9 +533,7 @@ for (const visit of ["start", "photo navigation", "deep link"] as const) {
       await route.continue();
     });
 
-    const backwards = visit === "deep link";
-    const from = backwards ? 254 : visit === "start" ? 46 : 86;
-    const to = backwards ? 172 : visit === "start" ? 86 : 111;
+    const backwards = to < from;
     const clip = tour(page);
     try {
       await page.goto(backwards ? "/lf-detail#innenraum" : "/lf-detail", {
@@ -483,7 +573,7 @@ for (const visit of ["start", "photo navigation", "deep link"] as const) {
           }
           return false;
         },
-        (backwards ? 341 - middle : middle) / fps,
+        (backwards ? cue.exit - middle : middle) / fps,
       ),
     ).toBe(true);
   });
@@ -498,21 +588,41 @@ test("blocked autoplay leaves the hero visible and scrolling available", async (
       Promise.reject(new DOMException("Gesture required", "NotAllowedError"));
   });
   await page.goto("/lf-detail");
-  await parked(page, 46);
+  await parked(page, cue.hero);
   await page.getByRole("link", { name: "Leistungen entdecken" }).click();
-  await parked(page, 86);
+  await parked(page, cue.polish);
   await expect(
     page.getByRole("heading", { name: "Lackpolitur" }),
   ).toBeInViewport();
 });
 
-test("data saving keeps the tour photo-only until the film is explicitly requested", async ({
+test("rotation selects the size on first use and the cinema reuses it", async ({
   page,
 }) => {
-  const movies: string[] = [];
-  page.on("request", (r) => {
-    if (r.url().endsWith(".mp4")) movies.push(r.url());
-  });
+  const requests = movieRequests(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/lf-detail#start");
+  await expect(tour(page)).not.toHaveAttribute("src");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await parked(page, cue.hero);
+  await checkFormat(tour(page), mobile);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(tour(page)).not.toHaveAttribute("src");
+  await page.getByRole("button", { name: "3D-Film ansehen" }).click();
+  const player = page.getByRole("dialog").locator("video");
+  await expect(player).toHaveAttribute("src", mobile.movie);
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0);
+  expect([...requests]).toEqual([mobile.movie]);
+});
+
+test("data saving keeps the tour photo-only until the film is explicitly requested", async ({
+  page,
+  isMobile,
+}) => {
+  const requests = movieRequests(page);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "connection", {
       value: { saveData: true },
@@ -521,10 +631,11 @@ test("data saving keeps the tour photo-only until the film is explicitly request
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/lf-detail");
   await expect(page.locator("[data-enhanced]")).toBeVisible();
-  expect(movies).toEqual([]);
+  expect(requests.size).toBe(0);
   await page.getByRole("button", { name: "3D-Film ansehen" }).click();
-  await expect.poll(() => movies.length).toBeGreaterThan(0);
-  expect(movies.every((url) => url.endsWith(movie))).toBe(true);
+  await expect
+    .poll(() => [...requests])
+    .toEqual([(isMobile ? mobile : desktop).movie]);
 });
 
 test("the film can be played explicitly and dismissed with the keyboard", async ({

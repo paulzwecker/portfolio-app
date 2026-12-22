@@ -210,58 +210,8 @@
   opacity: 0;
 }
 .image {
-  transition: opacity 160ms ease-in-out;
-  position: absolute;
-  inset: 0;
   z-index: -1;
-}
-.image img {
-  object-fit: cover;
-  object-position: 55% 50%;
-  mask-image: linear-gradient(90deg, transparent 0%, black 53%);
-}
-.image::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(
-      90deg,
-      #030303 0%,
-      #030303dd 25%,
-      #03030391 38%,
-      #03030300 64%
-    ),
-    linear-gradient(
-      0deg,
-      #060606ce,
-      transparent 24%,
-      transparent 77%,
-      #02020273
-    );
-}
-.hero .image {
-  left: auto;
-  top: 50%;
-  bottom: auto;
-  width: min(75%, 177svh);
-  height: auto;
-  aspect-ratio: 16/9;
-  translate: 0 -50%;
-  mask-image: linear-gradient(transparent, black 14%, black 85%, transparent);
-}
-.hero .image img {
-  object-position: 19% 50%;
-  mask-image: linear-gradient(90deg, transparent, black 27%);
-}
-.hero .image::after {
-  background: linear-gradient(
-    0deg,
-    #030303bf,
-    transparent 20%,
-    transparent 76%,
-    #03030385
-  );
+  display: flex;
 }
 .copy {
   position: relative;
@@ -298,7 +248,7 @@
   font-size: 1.07em;
 }
 .service h2 {
-  max-width: 48vw;
+  max-width: 39vw;
   font-size: clamp(56px, 6.1vw, 122px);
   margin-top: 24px;
 }
@@ -315,10 +265,14 @@
 }
 .motion {
   display: none;
+  opacity: 0;
+}
+/* Match the fallback photo to its video cue when a slow stream catches up. */
+.image,
+.motion {
   isolation: isolate;
   align-items: center;
   justify-content: flex-end;
-  opacity: 0;
   transition: opacity 160ms ease-in-out;
   position: absolute;
   pointer-events: none;
@@ -328,7 +282,7 @@
 .story[data-enhanced] .motion {
   display: flex;
 }
-/* Use the empty studio from the first rendered frame even before hydration.
+/* Use the opening studio shot even before hydration.
    Keep the photographs for compact screens, reduced motion and scriptless visits. */
 @media (min-height: 640px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .story:not([data-enhanced]) .hero {
@@ -358,6 +312,7 @@
 .motion[data-reverse] > video {
   opacity: 0;
 }
+.image::after,
 .motion::after {
   content: "";
   position: absolute;
@@ -372,22 +327,30 @@
     ),
     linear-gradient(0deg, #030303aa, transparent 17%);
 }
+.image img,
+.image::before,
 .motion video,
 .motion::before {
-  width: min(75%, 177svh);
+  width: min(72%, 177svh);
   aspect-ratio: 16/9;
-  will-change: transform;
+  height: auto;
   transform-origin: 65% 50%;
   transform: scale(calc(1 + 0.43 * var(--detail, 0)));
   max-width: none;
   flex: none;
 }
+.motion video,
+.motion::before {
+  will-change: transform;
+}
 /* Move one translucent edge with the footage. Masking both video surfaces
    makes the browser repaint the entire crop during the camera move. */
+.image::before,
 .motion::before {
   content: "";
   position: absolute;
   z-index: 1;
+  outline: 2px solid #030303;
   background:
     linear-gradient(to right, #030303, #030303cc 13%, transparent 31%),
     linear-gradient(#030303, transparent 15%, transparent 84%, #030303);
@@ -416,7 +379,7 @@
   border-color: currentColor;
 }
 .cinema {
-  width: min(96vw, 145svh, 1280px);
+  width: min(96vw, 150svh, 1920px);
   margin: auto;
   padding: 0;
   border: 1px solid var(--line);
@@ -795,13 +758,16 @@
     --bar: 76px;
     --gutter: 6vw;
   }
+  .image,
   .story .motion {
     justify-content: center;
-    top: 44svh;
+    top: 44%;
   }
   .story:not([data-enhanced]) .motion {
+    top: 44svh;
     height: 56svh;
   }
+  .image::after,
   .motion::after {
     background: linear-gradient(
       0deg,
@@ -811,14 +777,17 @@
       #030303
     );
   }
+  .image img,
+  .image::before,
   .motion video,
   .motion::before {
-    width: min(112%, 69svh);
-    transform-origin: 70% 50%;
+    width: min(110%, 69svh);
+    transform-origin: center;
     transform: scale(
-      calc(1.14 + 0.42 * var(--detail, 0) - 0.14 * var(--wide, 0))
+      calc(1.1 + 0.42 * var(--detail, 0) - 0.1 * var(--wide, 0))
     );
   }
+  .image::before,
   .motion::before {
     background:
       linear-gradient(90deg, #030303, transparent 9%, transparent 92%, #030303),
@@ -830,46 +799,6 @@
   }
   .story article {
     align-items: flex-start;
-  }
-  .image,
-  .hero .image {
-    inset: auto 0 0;
-    height: 55%;
-    translate: none;
-    mask-image: none;
-    transform-origin: center;
-  }
-  .image img,
-  .hero .image img {
-    mask-image: none;
-    object-position: 64% 50%;
-  }
-  .hero .image {
-    top: 72svh;
-    bottom: auto;
-    left: 46%;
-    width: min(128%, 79svh);
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      black 9%,
-      black 92%,
-      transparent
-    );
-    height: auto;
-    translate: -50% -50%;
-  }
-  .image::after,
-  .hero .image::after {
-    background: linear-gradient(
-      to bottom,
-      #030303 0%,
-      #030303b3 9%,
-      transparent 29%,
-      transparent 73%,
-      #030303e8 98%,
-      #030303 100%
-    );
   }
   .copy {
     padding-top: calc(var(--bar) + clamp(22px, 4svh, 65px));
@@ -1014,25 +943,22 @@
     font-size: 15px;
     margin: 15px 0 18px;
   }
-  .image {
-    height: 51%;
-  }
   .story[data-enhanced] .controls {
     bottom: 10px;
   }
-  .hero .image {
-    top: 74svh;
-    width: min(128%, 60svh);
-  }
+  .image,
   .story .motion {
-    top: 49svh;
+    top: 49%;
   }
   .story:not([data-enhanced]) .motion {
+    top: 49svh;
     height: 51svh;
   }
+  .image img,
+  .image::before,
   .motion video,
   .motion::before {
-    width: min(112%, 52svh);
+    width: min(110%, 53svh);
   }
 }
 @media (max-height: 639px) {
@@ -1081,21 +1007,21 @@
     font-size: 13px;
     padding: 0 16px;
   }
-  .hero .image,
   .image {
-    inset: 0 0 0 15%;
-    aspect-ratio: auto;
-    width: auto;
-    height: 100%;
-    translate: none;
+    inset: 0;
+    justify-content: flex-end;
   }
   .image img,
-  .hero .image img {
-    mask-image: linear-gradient(to right, transparent, black 42%);
-    object-position: 15% 50%;
+  .image::before {
+    width: 76%;
+    transform: none;
   }
-  .image::after,
-  .hero .image::after {
+  .image::before {
+    background:
+      linear-gradient(to right, #030303, transparent 31%),
+      linear-gradient(#030303, transparent 15%, transparent 84%, #030303);
+  }
+  .image::after {
     background: linear-gradient(90deg, #030303, transparent 58%);
   }
 }
