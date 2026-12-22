@@ -1,23 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import styles from "./studio.module.css";
 
-const film = "/lf-detail/911-v3.mp4";
-const reverseFilm = "/lf-detail/911-v3-back.mp4";
+// Select one pair for the visit. Resizing must not restart a shot or
+// download another rendition. The breakpoint matches the portrait layout.
+function tourFilms() {
+  return window.matchMedia("(max-width: 740px), (max-aspect-ratio: 9/10)")
+    .matches
+    ? {
+        forward: "/lf-detail/911-v14-mobile.mp4",
+        reverse: "/lf-detail/911-v14-mobile-back.mp4",
+      }
+    : {
+        forward: "/lf-detail/911-v14.mp4",
+        reverse: "/lf-detail/911-v14-back.mp4",
+      };
+}
+
 const fps = 24;
-// Keep rounded media clocks (up to 100 ms) inside the five-frame hold.
+// Allow for rounded media clocks when testing a seek.
 const cueTolerance = 1.5;
 
-// Zero-based cues in the encoded film. Each stop sits in the middle of
-// five identical frames so a late pause stays on the same image.
-// The drive-away hands scrolling back to the process section.
-const shots = [
+// V14 has 365 distinct timeline positions. Each stop is a keyframe in
+// both directions and the source of the corresponding fallback photo.
+export const shots = [
   { frame: 46, detail: 0 },
-  { frame: 86, detail: 0.65 },
-  { frame: 111, detail: 0.5 },
-  { frame: 172, detail: 0.35, captionFrame: 137 },
-  { frame: 254, detail: 0.4, captionFrame: 212 },
-  { frame: 341, detail: 0, captionFrame: 302 },
+  { frame: 86, detail: 0.36 },
+  { frame: 134, detail: 0.28 },
+  { frame: 195, detail: 0.08, captionFrame: 162 },
+  { frame: 277, detail: 0.08, captionFrame: 236 },
+  { frame: 364, detail: 0, captionFrame: 316 },
 ];
 const exit = shots.length - 1;
 const lastStop = exit - 1;
@@ -64,6 +76,10 @@ export function useTour() {
   const filmRef = useRef<HTMLVideoElement>(null);
   const reverseRef = useRef<HTMLVideoElement>(null);
   const [index, setIndex] = useState(0);
+  // A phone can start in compact landscape mode and rotate before its
+  // first request. Share the first actual selection with the cinema.
+  const selected = useRef<ReturnType<typeof tourFilms> | null>(null);
+  const getFilms = useCallback(() => (selected.current ??= tourFilms()), []);
 
   useEffect(() => {
     const track = story.current!;
@@ -149,16 +165,11 @@ export function useTour() {
           ? video.currentTime * fps
           : shots[goal].frame;
       const end = shots[to].frame;
-      // Pause one frame into the hold and settle on its center. That
-      // leaves three frames of tolerance for a busy browser compositor.
-      const pauseAt = to === exit ? end : end + Math.sign(from - end);
-      const duration = Math.abs(end - from) / fps;
-      const seconds = entering
-        ? duration
-        : Math.min(2.4, Math.max(1.2, duration));
+      // Play at the rendered pace, including the longer orbit and departure.
+      // There are no duplicate hold frames. park() seeks to the exact cue.
+      const seconds = Math.abs(end - from) / fps;
       const backwards = end < from;
       const player = backwards ? reverse : video;
-      const rate = duration / seconds;
       stop();
       entering = arrival;
       goal = to;
@@ -201,7 +212,7 @@ export function useTour() {
         )
           showFilm();
         if (manual) {
-          const distance = (Math.max(0, now - progressAt) * rate * fps) / 1000;
+          const distance = (Math.max(0, now - progressAt) * fps) / 1000;
           if (distance >= Math.abs(end - frame)) return finish();
           if (video.readyState >= 1 && !video.seeking) {
             seek(video, Math.round(frame + (backwards ? -distance : distance)));
@@ -209,22 +220,22 @@ export function useTour() {
         } else if (backwards) {
           const current = finalFrame - reverse.currentTime * fps;
           if (!reverse.seeking && reverse.readyState >= 2 && current < frame) {
-            if (current <= pauseAt) return finish();
-            // The very first reverse frame covers the primary. Decode the
-            // destination behind it, ready for a cut on the identical frame.
+            if (current <= end) return finish();
+            // Let park() seek the primary once, at the end of the shot.
+            // On WebKit an early hidden seek can advance its clock while
+            // leaving the old picture painted. reveal() waits for seeked.
             if (!reversing) {
               reversing = true;
               layer.dataset.reverse = "true";
               showFilm();
-              reverse.playbackRate = rate;
-              seek(video, end);
+              reverse.playbackRate = 1;
             }
             frame = current;
             progressAt = now;
           } else if (reverse.error || now - progressAt > 1250) {
             fallback();
           }
-        } else if (video.currentTime * fps >= pauseAt) {
+        } else if (video.currentTime * fps >= end) {
           return finish();
         }
         const shown = backwards && !manual ? frame : video.currentTime * fps;
@@ -244,11 +255,11 @@ export function useTour() {
       );
       if (backwards) {
         if (reverse.error) return fallback();
-        if (!reverse.hasAttribute("src")) reverse.src = reverseFilm;
+        if (!reverse.hasAttribute("src")) reverse.src = getFilms().reverse;
         seek(reverse, finalFrame - from);
       }
       // Keep the reverse start near its matching still until the first paint.
-      player.playbackRate = backwards ? 0.25 : rate;
+      player.playbackRate = backwards ? 0.25 : 1;
       void player.play().catch(fallback);
     }
 
@@ -260,6 +271,9 @@ export function useTour() {
     }
 
     function nearest(y = position()) {
+      // While navigating away Next can briefly hide the route. A zero-height
+      // stage has no scroll position, so keep its last valid cue.
+      if (!Number.isFinite(y)) return goal;
       // The top of #ablauf leaves only the header's height of the tour visible.
       // An upward gesture from a direct link should reverse the departure too.
       if (cinematic && y >= exit - 0.25) return exit;
@@ -304,7 +318,7 @@ export function useTour() {
       cinematic = enabled;
       if (cinematic) {
         track.dataset.film = "loading";
-        video.src = film;
+        video.src = getFilms().forward;
         // Keep loading behind the current photo. A late decode alone
         // must never start the arrival or replace the photo while reading.
         posterTimeout = window.setTimeout(() => {
@@ -502,12 +516,12 @@ export function useTour() {
       window.clearTimeout(posterTimeout);
       observer.disconnect();
     };
-  }, []);
+  }, [getFilms]);
 
-  return { index, filmRef, reverseRef, story, stage };
+  return { index, filmRef, reverseRef, story, stage, getFilms };
 }
 
-export function StudioFilm() {
+export function StudioFilm({ getFilms }: { getFilms: typeof tourFilms }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
@@ -516,7 +530,7 @@ export function StudioFilm() {
     const video = player.current!;
     setFailed(false);
     dialog.current!.showModal();
-    video.src = film;
+    video.src = getFilms().forward;
     // Keep native controls available if the browser blocks playback.
     void video.play().catch(() => {
       if (video.error) setFailed(true);
