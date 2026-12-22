@@ -87,7 +87,7 @@ export function useTour() {
     const video = filmRef.current!;
     const reverse = reverseRef.current!;
     const layer = video.parentElement!;
-    const dialog = container.querySelector("dialog")!;
+    const dialogOpen = () => document.querySelector("dialog[open]");
     const stops = Array.from(
       track.querySelectorAll<HTMLElement>(":scope > span"),
     );
@@ -311,7 +311,7 @@ export function useTour() {
     function sync() {
       // Preserve direct links, native scrolling below the tour, browser
       // history and keyboard/scrollbar jumps without playing intervening clips.
-      if (compact.matches || dialog.open) return;
+      if (compact.matches || dialogOpen()) return;
       const y = position();
       if (goal === exit) {
         if (animation && Math.abs(y - lastStop) < 0.01) return;
@@ -385,7 +385,7 @@ export function useTour() {
       if (
         !canAnimate() ||
         (window.visualViewport?.scale ?? 1) > 1.01 ||
-        dialog.open ||
+        dialogOpen() ||
         document.querySelector("#menue:not([hidden])")
       )
         return false;

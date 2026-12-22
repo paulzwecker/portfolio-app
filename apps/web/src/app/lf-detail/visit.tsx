@@ -7,7 +7,6 @@ import {
   X,
 } from "lucide-react";
 import { getOpeningHours } from "./opening-hours";
-import { appointment } from "./services";
 import styles from "./studio.module.css";
 
 const street = "Wolfartsweierer Str. 42a";
@@ -201,12 +200,7 @@ export function Visit() {
           Zwischen Subway und der Tankstelle. Bitte nutzen Sie die Einfahrt der
           Tankstelle.
         </p>
-        <a
-          className={styles.primary}
-          href={appointment()}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <a className={styles.primary} href="#entwurf">
           Termin anfragen <ArrowUpRight size={17} />
         </a>
       </div>

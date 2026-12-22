@@ -1,0 +1,39 @@
+.photos {
+  min-width: 0;
+  color: var(--smoke);
+  font-size: 14px;
+}
+.photos > summary {
+  color: var(--gold);
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 40px;
+}
+.photos > div {
+  display: grid;
+  gap: 12px;
+  line-height: 1.55;
+  padding: 8px 0;
+}
+.photos input {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+}
+.photos input::file-selector-button,
+.photos button {
+  min-height: 44px;
+  color: var(--ivory);
+  border: 1px solid var(--line);
+  padding: 7px 14px;
+  border-radius: 22px;
+  cursor: pointer;
+  background: transparent;
+}
+.photos input::file-selector-button {
+  margin-right: 10px;
+}
+.photos button {
+  color: var(--gold);
+  justify-self: start;
+}

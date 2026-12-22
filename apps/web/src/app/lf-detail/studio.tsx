@@ -21,8 +21,10 @@ import logo from "./images/lf-logo.png";
 import { HeaderHours, Visit } from "./visit";
 import wash from "./images/lf-ueber-uns.webp";
 import { Workshop } from "./workshop";
-import { appointment, callWorkshop, questions, services } from "./services";
+import { callWorkshop, questions, services } from "./services";
 import { shots, StudioFilm, useTour } from "./studio-film";
+import { Finder } from "./finder";
+import { type OfferId } from "./offers";
 import { Inquiry } from "./inquiry";
 import styles from "./studio.module.css";
 
@@ -34,7 +36,7 @@ const scenes = [
     image: hero,
     alt: "Graphitfarbener Porsche 911 Turbo S im warmen Streiflicht",
     description:
-      "Fahrzeugaufbereitung für Premiumfahrzeuge, Sportwagen und Oldtimer.",
+      "Fahrzeugaufbereitung in Karlsruhe. Mit besonderer Leidenschaft für Sportwagen und Klassiker.",
   },
   ...services,
 ];
@@ -69,7 +71,9 @@ function Logo({ original = false }: { original?: boolean }) {
   );
 }
 
-function Header({ count }: { count: number }) {
+type FindOffer = { findOffer: () => void };
+
+function Header({ count, findOffer }: { count: number } & FindOffer) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -117,6 +121,18 @@ function Header({ count }: { count: number }) {
             </span>
           </button>
           <div className={styles.dropdown} id="menue" hidden={!open}>
+            <button
+              type="button"
+              className={styles.findInMenu}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setOpen(false);
+                toggle.current?.focus();
+                findOffer();
+              }}
+            >
+              Angebote &amp; Preise <ArrowRight size={16} />
+            </button>
             {services.map((service) => (
               <a
                 key={service.id}
@@ -182,7 +198,7 @@ function Header({ count }: { count: number }) {
 
 type Selection = { selected: string[]; toggle: (id: string) => void };
 
-function Tour({ selected, toggle }: Selection) {
+function Tour({ selected, toggle, findOffer }: Selection & FindOffer) {
   const { index, filmRef, reverseRef, story, stage, getFilms } = useTour();
   const previous = scenes.at(index - 1)!;
   const next = scenes[index + 1];
@@ -239,12 +255,23 @@ function Tour({ selected, toggle }: Selection) {
                 )}
                 <p className={styles.summary}>{description}</p>
                 {i === 0 ? (
-                  <div className={styles.heroActions}>
-                    <a className={styles.primary} href="#lackpolitur">
-                      Leistungen entdecken <ArrowDown size={18} />
-                    </a>
-                    <StudioFilm getFilms={getFilms} />
-                  </div>
+                  <>
+                    <div className={styles.heroActions}>
+                      <a className={styles.primary} href="#lackpolitur">
+                        Leistungen entdecken <ArrowDown size={18} />
+                      </a>
+                      <StudioFilm getFilms={getFilms} />
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.findOffer}
+                      aria-haspopup="dialog"
+                      onClick={findOffer}
+                    >
+                      Angebote für Pflege, Verkauf &amp; Leasing{" "}
+                      <ArrowRight size={17} />
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -307,6 +334,11 @@ function Tour({ selected, toggle }: Selection) {
 
 export function DetailingStudio() {
   const [selected, setSelected] = useState<string[]>([]);
+  const [offer, choose] = useState<OfferId>("beratung");
+  const dialog = useRef<HTMLDialogElement>(null);
+  function findOffer() {
+    dialog.current?.showModal();
+  }
   function toggle(id: string) {
     setSelected((current) =>
       current.includes(id)
@@ -316,9 +348,10 @@ export function DetailingStudio() {
   }
   return (
     <div lang="de" className={styles.site}>
-      <Header count={selected.length} />
+      <Header count={selected.length} findOffer={findOffer} />
+      <Finder dialog={dialog} choose={choose} />
       <main>
-        <Tour selected={selected} toggle={toggle} />
+        <Tour selected={selected} toggle={toggle} findOffer={findOffer} />
         <section id="ablauf" className={styles.process}>
           <div>
             <p className={styles.label}>Ablauf</p>
@@ -350,9 +383,8 @@ export function DetailingStudio() {
             </ol>
             <a
               className={styles.outline}
-              href={appointment("Fahrzeug bewerten lassen (kostenlos)")}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#entwurf"
+              onClick={() => choose("bewertung")}
             >
               Bewertung anfragen <ArrowUpRight size={17} />
             </a>
@@ -366,7 +398,7 @@ export function DetailingStudio() {
             <figcaption>Symbolbild</figcaption>
           </figure>
         </section>
-        <Workshop />
+        <Workshop choose={choose} />
         <section id="fragen" className={styles.faq}>
           <h2>
             Häufige <em>Fragen.</em>
@@ -383,7 +415,12 @@ export function DetailingStudio() {
             ))}
           </div>
         </section>
-        <Inquiry selected={selected} toggle={toggle} />
+        <Inquiry
+          selected={selected}
+          toggle={toggle}
+          offer={offer}
+          choose={choose}
+        />
         <Visit />
       </main>
       <footer className={styles.footer}>
