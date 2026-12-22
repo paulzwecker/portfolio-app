@@ -22,7 +22,7 @@ const fps = 24;
 const cueTolerance = 1.5;
 
 // V14 has 365 distinct timeline positions. Each stop is a keyframe in
-// both directions and the source of the corresponding fallback photo.
+// both directions. Each still is a separate render at that camera position.
 export const shots = [
   { frame: 46, detail: 0 },
   { frame: 86, detail: 0.36 },
@@ -91,6 +91,10 @@ export function useTour() {
     const stops = Array.from(
       track.querySelectorAll<HTMLElement>(":scope > span"),
     );
+    const photos = container.querySelectorAll<HTMLImageElement>(
+      ":scope > article img",
+    );
+    let still: HTMLElement | null = null;
     const process = document.getElementById("ablauf")!;
     const compact = window.matchMedia("(max-height: 639px)");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -108,6 +112,8 @@ export function useTour() {
     let timeout = 0;
 
     function stop() {
+      if (still) delete still.dataset.still;
+      still = null;
       cancelAnimationFrame(animation);
       animation = 0;
       entering = false;
@@ -125,10 +131,19 @@ export function useTour() {
     function reveal() {
       // A seek may briefly lower readyState. Leave the last painted frame
       // visible, including when a transition ends or changes direction.
-      if (track.dataset.film && !video.seeking && video.readyState >= 2) {
-        if (!reversing) delete layer.dataset.reverse;
-        if (track.dataset.film === "loading") showFilm();
-      }
+      if (!cinematic || video.seeking || video.readyState < 2) return;
+      if (!reversing) delete layer.dataset.reverse;
+      // A late film must not replace a photo while someone is reading.
+      // If the photo failed too, recover with the parked frame.
+      const photo = photos[goal];
+      if (
+        track.dataset.film === "loading" ||
+        (!track.dataset.film &&
+          !animation &&
+          photo?.complete &&
+          !photo.naturalWidth)
+      )
+        showFilm();
     }
 
     function showInitialFrame() {
@@ -147,9 +162,22 @@ export function useTour() {
       }
       const frame = shots[to].frame;
       setIndex(compose(layer, frame));
-      // Keep exactly this decoded frame on screen until the next gesture.
+      // Keep the parked video underneath, including if the photo fails.
       seek(video, frame);
       reveal();
+      const photo = photos[to];
+      if (!photo) return;
+      const photoLayer = photo.parentElement!;
+      still = photoLayer;
+      void photo.decode().then(
+        () => {
+          // A new gesture, navigation or teardown invalidates this stop.
+          if (still === photoLayer) photoLayer.dataset.still = "true";
+        },
+        () => {
+          if (still === photoLayer) reveal();
+        },
+      );
     }
 
     function finish() {

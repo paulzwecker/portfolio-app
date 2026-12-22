@@ -176,7 +176,13 @@ function Tour({ selected, toggle }: Selection) {
                 className={styles.image}
                 style={{ "--detail": shots[i].detail } as React.CSSProperties}
               >
-                <Image src={image} alt={alt} unoptimized preload={i === 0} />
+                <Image
+                  src={image}
+                  alt={alt}
+                  unoptimized
+                  preload={i === 0}
+                  fetchPriority={i === 0 ? undefined : "low"}
+                />
               </div>
               <div className={styles.copy}>
                 <p className={styles.label}>{area}</p>
