@@ -23,6 +23,7 @@ import wash from "./images/lf-ueber-uns.webp";
 import { Workshop } from "./workshop";
 import { callWorkshop, questions, services } from "./services";
 import { shots, StudioFilm, useTour } from "./studio-film";
+import { MobileStart, switchView, useStudioView } from "./mobile-start";
 import { Finder } from "./finder";
 import { type OfferId } from "./offers";
 import { Inquiry } from "./inquiry";
@@ -73,7 +74,11 @@ function Logo({ original = false }: { original?: boolean }) {
 
 type FindOffer = { findOffer: () => void };
 
-function Header({ count, findOffer }: { count: number } & FindOffer) {
+function Header({
+  count,
+  findOffer,
+  tour,
+}: { count: number; tour: boolean } & FindOffer) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -184,9 +189,15 @@ function Header({ count, findOffer }: { count: number } & FindOffer) {
         </a>
       </nav>
       <div className={styles.quickContact}>
-        <a href={callWorkshop} aria-label="LF Detail anrufen">
-          <Phone size={18} />
-        </a>
+        {tour ? (
+          <a href="#start" className={styles.exitTour} onClick={switchView}>
+            <X size={15} /> Tour beenden
+          </a>
+        ) : (
+          <a href={callWorkshop} aria-label="LF Detail anrufen">
+            <Phone size={18} />
+          </a>
+        )}
         <a className={styles.outline} href={count ? "#entwurf" : "#anfrage"}>
           {count ? "Anfrage (" + count + ")" : "Kontakt"}{" "}
           <ArrowUpRight size={17} />
@@ -198,13 +209,20 @@ function Header({ count, findOffer }: { count: number } & FindOffer) {
 
 type Selection = { selected: string[]; toggle: (id: string) => void };
 
-function Tour({ selected, toggle, findOffer }: Selection & FindOffer) {
-  const { index, filmRef, reverseRef, story, stage, getFilms } = useTour();
+function Tour({
+  selected,
+  toggle,
+  findOffer,
+  active,
+}: Selection & FindOffer & { active: boolean }) {
+  const { index, filmRef, reverseRef, story, stage, getFilms } =
+    useTour(active);
   const previous = scenes.at(index - 1)!;
   const next = scenes[index + 1];
   return (
     <div
       ref={story}
+      data-initial={!active || undefined}
       className={styles.story}
       style={{ "--count": scenes.length } as React.CSSProperties}
     >
@@ -240,7 +258,7 @@ function Tour({ selected, toggle, findOffer }: Selection & FindOffer) {
               <div className={styles.copy}>
                 <p className={styles.label}>{area}</p>
                 {i === 0 ? (
-                  <h1>
+                  <h1 tabIndex={-1}>
                     Präzision
                     <br />
                     <em>im Detail.</em>
@@ -257,20 +275,19 @@ function Tour({ selected, toggle, findOffer }: Selection & FindOffer) {
                 {i === 0 ? (
                   <>
                     <div className={styles.heroActions}>
-                      <a className={styles.primary} href="#lackpolitur">
-                        Leistungen entdecken <ArrowDown size={18} />
-                      </a>
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        aria-haspopup="dialog"
+                        onClick={findOffer}
+                      >
+                        Angebote &amp; Preise <ArrowRight size={18} />
+                      </button>
                       <StudioFilm getFilms={getFilms} />
                     </div>
-                    <button
-                      type="button"
-                      className={styles.findOffer}
-                      aria-haspopup="dialog"
-                      onClick={findOffer}
-                    >
-                      Angebote für Pflege, Verkauf &amp; Leasing{" "}
-                      <ArrowRight size={17} />
-                    </button>
+                    <a className={styles.findOffer} href="#lackpolitur">
+                      Leistungen entdecken <ArrowDown size={17} />
+                    </a>
                   </>
                 ) : (
                   <button
@@ -333,6 +350,7 @@ function Tour({ selected, toggle, findOffer }: Selection & FindOffer) {
 }
 
 export function DetailingStudio() {
+  const view = useStudioView();
   const [selected, setSelected] = useState<string[]>([]);
   const [offer, choose] = useState<OfferId>("beratung");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -348,10 +366,23 @@ export function DetailingStudio() {
   }
   return (
     <div lang="de" className={styles.site}>
-      <Header count={selected.length} findOffer={findOffer} />
-      <Finder dialog={dialog} choose={choose} />
+      <Header
+        count={selected.length}
+        findOffer={findOffer}
+        tour={view === "tour"}
+      />
+      <Finder dialog={dialog} choose={choose} quick={view === "quick"} />
       <main>
-        <Tour selected={selected} toggle={toggle} findOffer={findOffer} />
+        {view === "quick" ? (
+          <MobileStart findOffer={findOffer} choose={choose} />
+        ) : (
+          <Tour
+            active={view !== null}
+            selected={selected}
+            toggle={toggle}
+            findOffer={findOffer}
+          />
+        )}
         <section id="ablauf" className={styles.process}>
           <div>
             <p className={styles.label}>Ablauf</p>

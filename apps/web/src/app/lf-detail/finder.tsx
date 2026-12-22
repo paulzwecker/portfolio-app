@@ -45,7 +45,9 @@ const paths = [
 export function Finder({
   dialog,
   choose,
+  quick,
 }: {
+  quick: boolean;
   dialog: React.RefObject<HTMLDialogElement | null>;
   choose: (id: OfferId) => void;
 }) {
@@ -82,6 +84,11 @@ export function Finder({
           </p>
           <p>Beispielbilder · Preise inkl. MwSt.</p>
         </div>
+        {quick && (
+          <a className={s.servicesLink} href="#leistungen" onClick={close}>
+            Einzelne Leistungen und Preise <ArrowRight size={16} />
+          </a>
+        )}
         <div className={s.list}>
           {paths.map(({ id, icon: Icon, image, note }) => (
             <a

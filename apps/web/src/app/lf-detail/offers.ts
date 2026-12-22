@@ -3,6 +3,11 @@
 const assessment = "Fahrzeug bewerten lassen (kostenlos)";
 const evaluation = { price: "Kostenlos", time: "20 Min." };
 const highEnd = "High-End-Aufbereitung";
+const basic = {
+  packageName: "Basisreinigung",
+  price: "ab 149 €",
+  time: "ca. 2 Stunden",
+};
 
 export const offers = {
   beratung: {
@@ -30,9 +35,7 @@ export const offers = {
   },
   verkauf: {
     title: "Verkauf vorbereiten",
-    packageName: "Basisreinigung",
-    price: "ab 149 €",
-    time: "ca. 2 Stunden",
+    ...basic,
     description:
       "Vor dem Fototermin oder der Besichtigung reinigen wir den Innenraum und waschen Ihr Auto von Hand.",
   },
@@ -50,6 +53,11 @@ export const offers = {
     ...evaluation,
     description:
       "Wir sehen uns Ihr Fahrzeug gemeinsam in Karlsruhe an und besprechen die nächsten Schritte und den Preis.",
+  },
+  basis: {
+    title: basic.packageName,
+    ...basic,
+    description: "Wir waschen Ihr Auto von Hand und reinigen den Innenraum.",
   },
   keramik: {
     title: "Basic Keramikversiegelung",

@@ -64,9 +64,7 @@ export function HeaderHours() {
       <span className={styles.signFull}>
         {hours?.status ?? "Öffnungszeiten"}
       </span>
-      <span className={styles.signShort}>
-        {hours ? (hours.open ? hours.status : "Geschlossen") : "Zeiten"}
-      </span>
+      <span className={styles.signShort}>{hours?.short ?? "Zeiten"}</span>
     </a>
   );
 }

@@ -76,7 +76,12 @@ export function getOpeningHours(now: Date) {
   });
 
   if (hour >= 8 && hour < close) {
-    return { open: true, status: `Jetzt geöffnet · bis ${close} Uhr`, days };
+    return {
+      open: true,
+      short: `Geöffnet bis ${close} Uhr`,
+      status: `Jetzt geöffnet · bis ${close} Uhr`,
+      days,
+    };
   }
   let offset = hour < 8 ? 0 : 1;
   while (!schedule(today + offset * dayMs).close) offset++;
@@ -86,5 +91,10 @@ export function getOpeningHours(now: Date) {
       : offset === 1
         ? "morgen"
         : weekdays[(weekday + offset) % 7] + ".";
-  return { open: false, status: `Geschlossen · öffnet ${next} um 8 Uhr`, days };
+  return {
+    open: false,
+    short: `Öffnet ${next} um 8 Uhr`,
+    status: `Geschlossen · öffnet ${next} um 8 Uhr`,
+    days,
+  };
 }
