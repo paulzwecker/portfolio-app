@@ -28,7 +28,9 @@ it("links only the verified owner to the private portfolio and keeps IDs off the
     owner,
   ]) {
     auth.mockResolvedValue(session);
-    const html = renderToStaticMarkup(await AppHub());
+    const html = renderToStaticMarkup(
+      await AppHub({ searchParams: Promise.resolve({}) }),
+    );
     expect(html).toContain(
       session === owner
         ? 'href="/portfolio/overview"'

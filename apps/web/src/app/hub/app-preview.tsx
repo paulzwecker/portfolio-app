@@ -2,6 +2,8 @@
 
 import { ArrowUpRight, LockKeyhole, X } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { ShareApp } from "./share-app";
 import {
   useLayoutEffect,
   useRef,
@@ -14,6 +16,7 @@ import styles from "./app-preview.module.css";
 type Props = {
   app: HubApp;
   href: string;
+  shared: boolean;
   detail: string;
   cover: RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
@@ -86,7 +89,15 @@ function transition(
   return animations;
 }
 
-export function AppPreview({ app, href, detail, cover, onDismiss }: Props) {
+export function AppPreview({
+  app,
+  href,
+  shared,
+  detail,
+  cover,
+  onDismiss,
+}: Props) {
+  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const closing = useRef(false);
   const gesture = useRef<{ id: number; top: number } | null>(null);
@@ -110,6 +121,7 @@ export function AppPreview({ app, href, detail, cover, onDismiss }: Props) {
     if (node.open) {
       node.close();
       onDismiss();
+      if (shared) router.replace("/", { scroll: false });
     }
   }
 
@@ -206,9 +218,12 @@ export function AppPreview({ app, href, detail, cover, onDismiss }: Props) {
           </div>
           <h2 id={app.id + "-title"}>{app.name}</h2>
           <p id={app.id + "-description"}>{app.description}</p>
-          <a className={styles.enter} href={href}>
-            Open App <ArrowUpRight size={20} aria-hidden="true" />
-          </a>
+          <div className={styles.actions}>
+            <a className={styles.enter} href={href}>
+              Open App <ArrowUpRight size={20} aria-hidden="true" />
+            </a>
+            <ShareApp app={app} />
+          </div>
         </div>
       </div>
       <div

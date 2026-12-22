@@ -513,3 +513,93 @@ test("public company research stays read only across listings, views and direct 
   await expect(page.getByText(/couldn’t be loaded/)).toBeVisible();
   expect(privateRequests).toEqual([]);
 });
+
+test("public link previews work without JavaScript, cookies or workspace credentials", async ({
+  baseURL,
+  page,
+}) => {
+  const origin = "https://portfolio-research-omega.vercel.app";
+  const routes = [
+    ["/", "hub", "Personal Universe"],
+    ["/?app=blattwerk", "plants", "Blattwerk"],
+    ["/portfolio", "portfolio", "Portfolio Research"],
+    ["/portfolio/visitor", "portfolio", "Portfolio Research"],
+    ["/lf-detail", "lf-detail", "LF Detail"],
+    ["/lean-or-leave", "lean-or-leave", "Lean or Leave"],
+    ["/lean-or-leave/demo", "lean-or-leave", "Lean or Leave"],
+  ];
+  const checked = new Set<string>();
+  for (const [path, id, title] of routes) {
+    const url = new URL(path, baseURL);
+    url.searchParams.set("from", "not-for-sharing");
+    const response = await fetch(url, {
+      headers: { "User-Agent": "WhatsApp/2.26" },
+      redirect: "manual",
+    });
+    expect(response.status, path).toBe(200);
+    const head = (await response.text()).split("</head>")[0];
+    const tags = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const entries = Array.from(doc.head.querySelectorAll("meta")).map(
+        (meta) => [meta.getAttribute("property") ?? meta.name, meta.content],
+      );
+      return {
+        meta: Object.fromEntries(entries),
+        icons: Array.from(
+          doc.head.querySelectorAll(
+            'link[rel="icon"], link[rel="apple-touch-icon"]',
+          ),
+          (icon) => icon.getAttribute("href"),
+        ),
+        canonical: doc.head
+          .querySelector('link[rel="canonical"]')
+          ?.getAttribute("href"),
+      };
+    }, head);
+    const root = "/brand/" + id + "/";
+    expect(tags.canonical).toBe(origin + path);
+    expect(tags.meta["og:url"]).toBe(tags.canonical);
+    expect(tags.meta["og:title"]).toContain(title);
+    expect(tags.meta["og:description"].length).toBeGreaterThan(30);
+    expect(tags.meta["og:image"]).toBe(origin + root + "share.jpg");
+    expect(tags.meta["og:image:alt"]).toContain(title);
+    expect(tags.meta["twitter:card"]).toBe("summary_large_image");
+    for (const field of ["title", "description", "image", "image:alt"]) {
+      expect(tags.meta["twitter:" + field]).toBe(tags.meta["og:" + field]);
+    }
+    expect(tags.icons).toEqual([
+      root + "icon.png",
+      root + "icon.svg",
+      root + "apple-touch-icon.png",
+    ]);
+    if (checked.has(id)) continue;
+    checked.add(id);
+    for (const [file, type] of [
+      ["icon.svg", "image/svg+xml"],
+      ["icon.png", "image/png"],
+      ["apple-touch-icon.png", "image/png"],
+      ["share.jpg", "image/jpeg"],
+    ]) {
+      const res = await fetch(new URL(root + file, baseURL), {
+        redirect: "manual",
+      });
+      expect(res.status, root + file).toBe(200);
+      expect(res.headers.get("content-type")).toContain(type);
+      if (file === "share.jpg") {
+        const size = await page.evaluate(
+          async (data) => {
+            const image = new Image();
+            image.src = "data:image/jpeg;base64," + data;
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+          },
+          Buffer.from(await res.arrayBuffer()).toString("base64"),
+        );
+        expect(size).toEqual([1200, 630]);
+      }
+    }
+  }
+  expect(
+    (await fetch(new URL("/favicon.ico", baseURL), { method: "HEAD" })).status,
+  ).toBe(200);
+});

@@ -1,6 +1,9 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import { identity } from "@/lib/identity";
+import { appIcons } from "@/lib/app-metadata";
 import "./globals.css";
+
+export const metadata = { icons: appIcons("hub") };
 
 export default function RootLayout({
   children,
