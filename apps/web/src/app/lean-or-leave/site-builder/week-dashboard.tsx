@@ -1,3 +1,5 @@
+import { HorizonComparison } from "./horizon-comparison";
+import { SupportResults } from "./support-results";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -56,6 +58,7 @@ const nav = [
   ["Aufträge", CalendarDays],
   ["Experimente", FlaskConical],
   ["Losverfolgung", GitFork],
+  ["Woche & Jahr", ChartNoAxesCombined],
 ] as const;
 const scenarios = [
   { name: "A · Ist-Zustand", options: standardWeek() },
@@ -184,6 +187,7 @@ export function WeekDashboard({
       );
     }
   }
+  const comparison = tab === 4 && current.recipeVersion === 6;
   const stale = source === "site" && study && !compatible(site, study);
   if (single)
     return (
@@ -203,8 +207,12 @@ export function WeekDashboard({
       <div className="ww-shell">
         <header className="ww-head">
           <div>
-            <small>Simulation · 21 Schichten</small>
-            <h2>Werkswoche</h2>
+            <small>
+              {comparison
+                ? "Simulation · 1 oder 52 Wochen"
+                : "Simulation · 21 Schichten"}
+            </small>
+            <h2>{comparison ? "Szenarienvergleich" : "Werkswoche"}</h2>
           </div>
           <div className="ww-tools">
             {!visitor && (
@@ -268,34 +276,42 @@ export function WeekDashboard({
             · Annahmen und Speicherung
           </summary>
           <p>
-            Mo 06:00 bis zum nächsten Montag um 06:00. Start ohne laufende Lose.
-            Die Karte zeigt die simulierte Zeit. Die Kennzahlen gelten für die
-            gesamte Woche.{" "}
+            {comparison
+              ? "Eine Woche läuft von Montag 06:00 bis Montag 06:00. Im Jahreslauf bleiben Arbeit, Material und offene Aufträge über den Wochenwechsel erhalten."
+              : "Mo 06:00 bis zum nächsten Montag um 06:00. Die Karte zeigt die simulierte Zeit. Die Kennzahlen gelten für die gesamte Woche."}{" "}
+            Start ohne laufende Lose.{" "}
             {visitor
               ? "Deine Änderungen gelten nur bis zum Zurücksetzen oder Neuladen."
               : "„Mein Werk“ verwendet den Entwurf im Builder. Die Beispielwochen verwenden eigene Wege und Rezepte."}
           </p>
           <p>
-            Harz für beide Filme je Paar aus einem Los. Fasern, Papier und Kerne
-            gelten als verfügbar. Die Tapeline braucht beide freigegebenen
-            Filme. Die Mutterrollenlänge stammt aus der Schneidstückliste. Die
-            Fläche entspricht der freigegebenen Länge bei 1 m Nutzbreite ohne
-            Randabzug.
+            Harz für beide Filme je Paar aus einem Los. Papier, Kerne und Fasern
+            sind auf Lager.{" "}
+            {current.recipeVersion === 6 &&
+              "Bei aktivierten Unterstützungsprozessen können Wareneingang, Ofen, Transporte und Creelen den Start verzögern."}{" "}
+            Die Tapeline braucht beide freigegebenen Filme. In V6 bestimmt das
+            Tape-Rezept Anzahl, Länge und Breite der Mutterrollen je
+            Referenzlauf. Die Schneidstückliste muss zur Länge passen. Ältere
+            Rezepte verwenden die Länge der Schneidstückliste und 1 m
+            Nutzbreite. Die Fläche enthält keinen Randabzug.
           </p>
           <p>
             Schichten wechseln alle acht Stunden. Rüstzeiten aus der Matrix
             kommen beim Loswechsel zu den Rezeptphasen hinzu. Abholung und
             Auslagerung teilen Fahrzeuge. Die Logistikschicht steuert diese
-            Fahrten. Bereitstellung, Rollen- und Probentransporte haben feste
+            Fahrten. Rollen- und Probentransporte im Hauptprozess haben feste
             Laufzeiten. Die gesamte Ladefläche eines Loses wird vor der Fahrt
             reserviert. Nach der letzten Harzentnahme verlassen Restmengen die
             Auftaufläche.
           </p>
           <p>
-            Prüfungen enden hier mit Freigabe. Die Simulation enthält keine
-            zufälligen Ausfälle, Wartung oder Nacharbeit. Bei einem abgelaufenen
-            Los bleiben bereits freigegebene Slit Tapes erhalten. Die Zeiten
-            sind Annahmen, die mit Werksdaten abgeglichen werden müssen.
+            Prüfungen enden hier mit Freigabe. Zufällige Störungen und Wartung
+            sind nicht modelliert.{" "}
+            {current.recipeVersion === 6 &&
+              "Umspulaufträge aus dem Bestand können Personal, Fahrzeuge und Labor binden. Sie erzeugen keine zusätzliche Gutfläche."}{" "}
+            Bei einem abgelaufenen Los bleiben bereits freigegebene Slit Tapes
+            erhalten. Die Zeiten sind Annahmen, die mit Werksdaten abgeglichen
+            werden müssen.
           </p>
           {routes.some((r) => "shipping" in r) && (
             <p>
@@ -332,10 +348,16 @@ export function WeekDashboard({
                 : "Sichere bei Bedarf zuerst eine Version."}
             </p>
             <button onClick={() => onProcess()}>Prozesse öffnen</button>
-            {routes.length > 0 && (
-              <button onClick={() => set(weekPlan(routes), standardWeek())}>
-                Standardplan übernehmen
+            {plan.frozen ? (
+              <button onClick={() => set({ ...plan, frozen: false }, options)}>
+                Wochenplan entsperren
               </button>
+            ) : (
+              routes.length > 0 && (
+                <button onClick={() => set(weekPlan(routes), standardWeek())}>
+                  Standardplan übernehmen
+                </button>
+              )
             )}
           </section>
         ) : routes.length ? (
@@ -363,7 +385,16 @@ export function WeekDashboard({
             <WeekRun
               key={source + "-" + revision}
               own={preset?.own}
-              {...{ site: current, routes, plan, options, tab, navigate, set }}
+              {...{
+                site: current,
+                routes,
+                plan,
+                options,
+                tab,
+                navigate,
+                set,
+                source,
+              }}
             />
           </>
         ) : (
@@ -393,6 +424,7 @@ export function WeekDashboard({
 }
 
 type RunProps = {
+  source: string;
   site: Site;
   routes: ReturnType<typeof planningRoutes>["routes"];
   plan: WeekPlan;
@@ -403,6 +435,7 @@ type RunProps = {
   set: (p: WeekPlan, o: WeekOptions) => void;
 };
 function WeekRun({
+  source,
   site,
   routes,
   plan,
@@ -450,6 +483,13 @@ function WeekRun({
       l.items.filter((i) => i.kind === "slit" && i.release === undefined),
     )
     .reduce((n, item) => n + item.area, 0);
+  const labStop =
+    site.recipeVersion === 6 &&
+    custom.events.some(
+      (e) =>
+        e.kind === "closed" &&
+        site.assets.some((a) => a.kind === "lab" && a.id === e.assetId),
+    );
   function change(o: WeekOptions) {
     set(plan, o);
   }
@@ -511,67 +551,19 @@ function WeekRun({
   return (
     <>
       <nav className="ww-tabs" aria-label="Werkswoche">
-        {nav.map(([title, Icon], i) => (
-          <button
-            key={title}
-            aria-pressed={tab === i}
-            onClick={() => navigate(i)}
-          >
-            <Icon size={16} />
-            {title}
-          </button>
-        ))}
+        {nav
+          .slice(0, site.recipeVersion === 6 ? 5 : 4)
+          .map(([title, Icon], i) => (
+            <button
+              key={title}
+              aria-pressed={tab === i}
+              onClick={() => navigate(i)}
+            >
+              <Icon size={16} />
+              {title}
+            </button>
+          ))}
       </nav>
-      <div className="ww-kpis" aria-label="Wochenergebnis" role="region">
-        <div>
-          <span>Slit Tapes · freigegeben</span>
-          <strong>{area(custom.area)}</strong>
-          <small>
-            {area(custom.plannedArea)} geplant
-            {custom.plannedSaleKg > 0 &&
-              selected !== fixed[0] &&
-              " · " + signed(delta) + " m² zu A"}
-          </small>
-        </div>
-        {custom.plannedSaleKg > 0 ? (
-          <div>
-            <span>Harz · Direktverkauf</span>
-            <strong>{qty(custom.saleKg)} kg</strong>
-            <small>
-              {qty(custom.plannedSaleKg)} kg geplant
-              {selected !== fixed[0] &&
-                " · " + signed(custom.saleKg - base.saleKg) + " kg zu A"}
-            </small>
-          </div>
-        ) : (
-          <div>
-            <span>Zum Ist-Zustand</span>
-            <strong>{signed(delta)} m²</strong>
-            <small>
-              {base.area
-                ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
-                : "Basis ohne Ausbringung"}
-            </small>
-          </div>
-        )}
-        <div>
-          <span>Termintreue</span>
-          <strong>
-            {custom.onTime} / {custom.totalOrders}
-          </strong>
-          <small>Aufträge pünktlich</small>
-        </div>
-        <div>
-          <span>Abgeschlossene Lose</span>
-          <strong>
-            {measure(custom)} / {custom.lots.length}
-          </strong>
-          <small>
-            {custom.lots.filter((l) => l.status === "expired").length} mit
-            Outtime-Verlust
-          </small>
-        </div>
-      </div>
       <div
         className="ww-scenarios"
         role="group"
@@ -600,122 +592,239 @@ function WeekRun({
           {selected ? "Eigener Versuch" : "Eigener Versuch · aktiv"}
         </button>
       </div>
-      {pending > 0 && (tab === 0 || tab === 2) && (
-        <div className="ww-lab">
-          <FlaskConical size={18} />
-          <span>
-            Von <b>{area(cutArea)}</b> geschnittener Fläche warten am Montag um
-            06:00 noch <b>{area(pending)}</b> auf Freigabe.
-          </span>
-          {!options.lab24 && (
-            <button
-              onClick={() => {
-                suggest({
-                  why: "Nur die Laborpause am Wochenende entfällt. Alle übrigen Einstellungen bleiben gleich.",
-                  previous: options,
-                });
-                change({ ...options, lab24: true });
-                navigate(2);
-              }}
-            >
-              Labor 24/7 testen <ArrowRight size={14} />
-            </button>
-          )}
-        </div>
-      )}
-      {custom.issues.length > 0 && (
-        <div className="ww-alert">{custom.issues.slice(0, 4).join(" ")}</div>
-      )}
-      {custom.lots.some((l) => l.status === "blocked") && (
-        <div className="ww-alert">
-          {custom.lots.filter((l) => l.status === "blocked").length} blockierte
-          Lose · {custom.lots.find((l) => l.status === "blocked")?.reason}{" "}
-          <button
-            onClick={() =>
-              inspect(custom.lots.find((l) => l.status === "blocked")!.id, 0)
-            }
-          >
-            Los prüfen
-          </button>
-        </div>
-      )}
-      {tab === 0 && (
-        <>
-          <WeekMap
-            site={site}
-            run={custom}
-            minute={minute}
-            seek={seek}
-            initialStation={station}
-          />
-          <Activity
-            run={custom}
-            site={site}
-            minute={minute}
-            inspect={inspect}
-          />
-        </>
-      )}
-      {tab === 1 && (
-        <WeekPlanner
-          routes={routes}
+      {tab === 4 && site.recipeVersion === 6 ? (
+        <HorizonComparison
+          site={site}
           plan={plan}
-          run={custom}
-          onChange={(p) => {
-            set(p, options);
-            suggest(undefined);
-          }}
-          inspect={inspect}
+          options={options}
+          source={source}
         />
-      )}
-      {tab === 2 && (
-        <div className="ww-experiment">
-          <WeekSettings options={options} onChange={change} site={site} />
-          <div className="ww-results">
-            {proposal && reference && (
-              <div className="ww-proposal">
-                <strong>{proposal.why}</strong>
-                <p>
-                  Vorher {area(reference.area)} · jetzt {area(custom.area)} ·
-                  Differenz {signed(custom.area - reference.area)} m²
-                  {custom.plannedSaleKg > 0 &&
-                    " · Direktverkauf " +
-                      signed(custom.saleKg - reference.saleKg) +
-                      " kg"}
-                </p>
-                <button
-                  onClick={() => {
-                    change(proposal.previous);
-                    suggest(undefined);
-                  }}
-                >
-                  Ausgangswerte wiederherstellen
-                </button>
+      ) : (
+        <>
+          <div className="ww-kpis" aria-label="Wochenergebnis" role="region">
+            <div>
+              <span>Slit Tapes · freigegeben</span>
+              <strong>{area(custom.area)}</strong>
+              <small>
+                {area(custom.plannedArea)} geplant
+                {custom.plannedSaleKg > 0 &&
+                  selected !== fixed[0] &&
+                  " · " + signed(delta) + " m² zu A"}
+              </small>
+            </div>
+            {custom.plannedSaleKg > 0 ? (
+              <div>
+                <span>Harz · Direktverkauf</span>
+                <strong>{qty(custom.saleKg)} kg</strong>
+                <small>
+                  {qty(custom.plannedSaleKg)} kg geplant
+                  {selected !== fixed[0] &&
+                    " · " + signed(custom.saleKg - base.saleKg) + " kg zu A"}
+                </small>
+              </div>
+            ) : (
+              <div>
+                <span>Zum Ist-Zustand</span>
+                <strong>{signed(delta)} m²</strong>
+                <small>
+                  {base.area
+                    ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
+                    : "Basis ohne Ausbringung"}
+                </small>
               </div>
             )}
-            <Comparison
-              fixed={fixed}
+            <div>
+              <span>Termintreue</span>
+              <strong>
+                {custom.onTime} / {custom.totalOrders}
+              </strong>
+              <small>Aufträge pünktlich</small>
+            </div>
+            <div>
+              <span>Abgeschlossene Lose</span>
+              <strong>
+                {measure(custom)} / {custom.lots.length}
+              </strong>
+              <small>
+                {custom.lots.filter((l) => l.status === "expired").length} mit
+                Outtime-Verlust
+              </small>
+            </div>
+          </div>
+          {(pending > 0 || labStop) && (tab === 0 || tab === 2) && (
+            <div className="ww-lab">
+              <FlaskConical size={18} />
+              <span>
+                {pending > 0 ? (
+                  <>
+                    Von <b>{area(cutArea)}</b> geschnittener Fläche warten am
+                    Montag um 06:00 noch <b>{area(pending)}</b> auf Freigabe.
+                  </>
+                ) : (
+                  "Am Wochenende warten Proben, während das Labor geschlossen ist."
+                )}
+              </span>
+              {!options.lab24 && (
+                <button
+                  onClick={() => {
+                    suggest({
+                      why: "Nur die Laborpause am Wochenende entfällt. Alle übrigen Einstellungen bleiben gleich.",
+                      previous: options,
+                    });
+                    change({ ...options, lab24: true });
+                    navigate(2);
+                  }}
+                >
+                  Labor 24/7 testen <ArrowRight size={14} />
+                </button>
+              )}
+            </div>
+          )}
+          {custom.issues.length > 0 && (
+            <div className="ww-alert">
+              {custom.issues.slice(0, 4).join(" ")}
+            </div>
+          )}
+          {custom.lots.some((l) => l.status === "blocked") && (
+            <div className="ww-alert">
+              {custom.lots.filter((l) => l.status === "blocked").length}{" "}
+              blockierte Lose ·{" "}
+              {custom.lots.find((l) => l.status === "blocked")?.reason}{" "}
+              <button
+                onClick={() =>
+                  inspect(
+                    custom.lots.find((l) => l.status === "blocked")!.id,
+                    0,
+                  )
+                }
+              >
+                Los prüfen
+              </button>
+            </div>
+          )}
+          {tab === 0 && (
+            <>
+              <WeekMap
+                site={site}
+                run={custom}
+                minute={minute}
+                seek={seek}
+                initialStation={station}
+              />
+              <Activity
+                run={custom}
+                site={site}
+                minute={minute}
+                inspect={inspect}
+              />
+              {custom.support && <SupportResults summary={custom.support} />}
+              {custom.remainders && (
+                <details className="ww-balance">
+                  <summary>
+                    Materialreste · {custom.paperChanges ?? 0} Papierwechsel
+                  </summary>
+                  <p>
+                    Je Rest entscheidet die Mindestmenge aus dem Materialstamm.
+                    Verwertbare Reste bleiben als Bestand ausgewiesen. Sie
+                    werden noch keinem Folgeauftrag zugeteilt.
+                  </p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Material</th>
+                        <th>Verwertbar</th>
+                        <th>Entsorgt</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {custom.remainders.map((r) => (
+                        <tr key={r.materialId + r.unit}>
+                          <td>
+                            {site.materials?.find((m) => m.id === r.materialId)
+                              ?.name ?? r.materialId}
+                          </td>
+                          <td>
+                            {qty(r.kept)} {r.unit}
+                          </td>
+                          <td>
+                            {qty(r.scrap)} {r.unit}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              )}
+            </>
+          )}
+          {tab === 1 && (
+            <WeekPlanner
+              routes={routes}
+              plan={plan}
               run={custom}
-              isOwn={!selected}
+              onChange={(p) => {
+                set(p, options);
+                suggest(undefined);
+              }}
               inspect={inspect}
             />
-          </div>
-        </div>
-      )}
-      {tab === 3 && id && (
-        <WeekTrace
-          run={custom}
-          routes={routes}
-          lotId={id}
-          initialEvent={focus}
-          select={select}
-          jump={(t, assetId) => {
-            locate(assetId);
-            seek(t);
-            navigate(0);
-          }}
-          experiment={test}
-        />
+          )}
+          {tab === 2 && (
+            <div className="ww-experiment">
+              <WeekSettings options={options} onChange={change} site={site} />
+              <div className="ww-results">
+                {site.recipeVersion === 6 && (
+                  <button className="ww-year" onClick={() => navigate(4)}>
+                    Ausbringung, OTIF und OEE vergleichen{" "}
+                    <ArrowRight size={16} />
+                  </button>
+                )}
+                {proposal && reference && (
+                  <div className="ww-proposal">
+                    <strong>{proposal.why}</strong>
+                    <p>
+                      Vorher {area(reference.area)} · jetzt {area(custom.area)}{" "}
+                      · Differenz {signed(custom.area - reference.area)} m²
+                      {custom.plannedSaleKg > 0 &&
+                        " · Direktverkauf " +
+                          signed(custom.saleKg - reference.saleKg) +
+                          " kg"}
+                    </p>
+                    <button
+                      onClick={() => {
+                        change(proposal.previous);
+                        suggest(undefined);
+                      }}
+                    >
+                      Ausgangswerte wiederherstellen
+                    </button>
+                  </div>
+                )}
+                <Comparison
+                  fixed={fixed}
+                  run={custom}
+                  isOwn={!selected}
+                  inspect={inspect}
+                />
+              </div>
+            </div>
+          )}
+          {tab === 3 && id && (
+            <WeekTrace
+              run={custom}
+              routes={routes}
+              lotId={id}
+              initialEvent={focus}
+              select={select}
+              jump={(t, assetId) => {
+                locate(assetId);
+                seek(t);
+                navigate(0);
+              }}
+              experiment={test}
+            />
+          )}
+        </>
       )}
     </>
   );
@@ -732,6 +841,7 @@ function Activity({
   minute: number;
   inspect: (id: string, t: number, event?: WeekEvent) => void;
 }) {
+  const customerLots = new Set(run.lots.map((l) => l.id));
   const active = run.events.filter(
     (e) =>
       e.start <= minute &&
@@ -746,12 +856,16 @@ function Activity({
       </h3>
       {active.length ? (
         active.slice(0, 12).map((e, i) => (
-          <button key={i} onClick={() => inspect(e.lotId, minute, e)}>
-            <b>{e.lotId}</b>
+          <button
+            disabled={!customerLots.has(e.lotId)}
+            key={i}
+            onClick={() => inspect(e.lotId, minute, e)}
+          >
+            <b>{customerLots.has(e.lotId) ? e.lotId : "Nacharbeit"}</b>
             <span>{site.assets.find((a) => a.id === e.assetId)?.name}</span>
             <span>{e.label}</span>
             <small>bis {stamp(e.end)}</small>
-            <ArrowRight size={14} />
+            {customerLots.has(e.lotId) && <ArrowRight size={14} />}
           </button>
         ))
       ) : (
@@ -791,11 +905,14 @@ function Comparison({
     for (const l of run.lots)
       for (const item of l.items)
         if (item.kind === "slit" && item.release !== undefined)
-          daily[Math.min(6, Math.floor(item.release / 1440))] += item.area;
+          daily[Math.min(6, Math.max(0, Math.ceil(item.release / 1440) - 1))] +=
+            item.area;
     return daily;
   });
   const max = Math.max(1, ...bars.flat());
+  const customerLots = new Set(run.lots.map((l) => l.id));
   const wait = run.events
+    .filter((e) => customerLots.has(e.lotId))
     .filter((e) => ["blocked", "wait", "closed", "staff"].includes(e.kind))
     .sort((a, b) => b.end - b.start - (a.end - a.start));
   const distinct = wait
@@ -910,7 +1027,7 @@ function Comparison({
             <span>{duration(e.end - e.start)}</span>
             <span>{e.label}</span>
             <small>{clock(e.start)}</small>
-            <ArrowRight size={14} />
+            {customerLots.has(e.lotId) && <ArrowRight size={14} />}
           </button>
         ))}
       </section>

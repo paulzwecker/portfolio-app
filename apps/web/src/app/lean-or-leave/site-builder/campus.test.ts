@@ -130,7 +130,15 @@ describe("Prepreg campus", () => {
       seen.add(product.id + mixer.id + film.id);
       const [kg, time] = lots[r.resin][Number(mixer.id[1]) - 1];
       expect(r.upper.kg).toBeCloseTo(kg);
-      expect(hours(mixRecipe)).toBe(time);
+      expect(hours(mixRecipe)).toBeCloseTo(
+        time + (mixer.id === "M3" ? 45 : 25) / 60,
+      );
+      expect(
+        r.upper.filmRecipe.inputs.some((i) => i.materialId === "paper"),
+      ).toBe(true);
+      expect(
+        r.lower.filmRecipe.inputs.some((i) => i.materialId === "paper-lower"),
+      ).toBe(true);
       expect(mixRecipe.packaging?.kind).toBe("moulds");
       expect(material.id).toBe(code.slice(0, 2));
       expect(r.lower.mixer).toBe(mixer);
@@ -199,7 +207,7 @@ describe("Prepreg campus", () => {
     expect(sale.upper.material.id).toBe("h4");
     expect(sale.upper.mixer.id).toBe("M3");
     expect(sale.upper.mixRecipe.packaging?.kind).toBe("drums");
-    expect(hours(sale.upper.mixRecipe)).toBe(17);
+    expect(hours(sale.upper.mixRecipe)).toBe(17.75);
     expect(sale.shipping.id).toBe("ship");
     const first = routes.find(
       (r) => r.upper.mixer.id === "M3" && r.upper.product.id === "h1-a-c",

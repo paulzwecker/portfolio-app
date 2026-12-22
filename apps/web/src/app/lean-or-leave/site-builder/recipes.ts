@@ -1,17 +1,28 @@
-import type { Asset, Recipe, Site, Step } from "./model";
+import {
+  recipeUses,
+  type Asset,
+  type Recipe,
+  type Site,
+  type Step,
+} from "./model";
+import { validBom } from "./bom";
 import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
-export function recipeFor(asset: Asset, productId: string, stepId: string) {
-  const recipe = asset.recipes?.find(
-    (r) => r.productId === productId && r.stepId === stepId,
+export function storedRecipe(asset: Asset, productId: string, stepId: string) {
+  return asset.recipes?.find((r) =>
+    recipeUses(r).some((u) => u.productId === productId && u.stepId === stepId),
   );
+}
+export function recipeFor(asset: Asset, productId: string, stepId: string) {
+  const recipe = storedRecipe(asset, productId, stepId);
   return recipe?.speedMPerMinute ? timedRecipe(recipe) : recipe;
 }
 
 // Roll recipes use the web length once, including when both films feed a tape.
 // All handling and cleaning phases remain independent of nominal web speed.
 export function webLength(recipe: Recipe) {
+  if (recipe.web) return recipe.web.lengthM * recipe.web.rolls;
   return recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
 }
 
@@ -67,6 +78,13 @@ export function validRecipes(
       !label(recipe?.name) ||
       !label(recipe.productId) ||
       !label(recipe.stepId) ||
+      (recipe.bottomPaperId !== undefined &&
+        (asset.kind !== "film" ||
+          !site.materials?.some(
+            (m) =>
+              m.id === recipe.bottomPaperId &&
+              m.unit.trim().toLowerCase() === "m",
+          ))) ||
       (recipe.packaging !== undefined &&
         (asset.kind !== "mixer" || !validPackaging(recipe.packaging))) ||
       !Array.isArray(recipe.inputs) ||
@@ -91,13 +109,39 @@ export function validRecipes(
         !positive(webLength(recipe)! / recipe.speedMPerMinute))
     )
       return false;
-    const product = site.products.find((p) => p.id === recipe.productId);
-    const step = product?.steps.find((s) => s.id === recipe.stepId);
-    if (!step || asset.kind !== step.kind || !step.machines.includes(asset.id))
+    if (
+      (recipe.web !== undefined && site.recipeVersion !== 6) ||
+      !validBom(recipe, asset)
+    )
       return false;
-    const key = JSON.stringify([recipe.productId, recipe.stepId]);
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (
+      recipe.alsoFor !== undefined &&
+      (site.recipeVersion !== 6 ||
+        !Array.isArray(recipe.alsoFor) ||
+        !recipe.alsoFor.every(
+          (u: unknown) =>
+            !!u &&
+            typeof u === "object" &&
+            "productId" in u &&
+            "stepId" in u &&
+            label(u.productId) &&
+            label(u.stepId),
+        ))
+    )
+      return false;
+    for (const use of recipeUses(recipe)) {
+      const product = site.products.find((p) => p.id === use.productId);
+      const step = product?.steps.find((s) => s.id === use.stepId);
+      if (
+        !step ||
+        asset.kind !== step.kind ||
+        !step.machines.includes(asset.id)
+      )
+        return false;
+      const key = JSON.stringify([use.productId, use.stepId]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
   }
   return true;
 }

@@ -47,7 +47,11 @@ import {
   type Connection,
 } from "./process-helpers";
 import { ValueStream } from "./value-stream";
+import { StageRecipe, type OpenRecipe } from "./stage-recipe";
+import { qty } from "./packaging";
+import { recipeFor } from "./recipes";
 import { SampleFlow } from "./sample-flow";
+import { SupportEditor } from "./support-editor";
 import "./process.css";
 
 const icons = {
@@ -239,20 +243,28 @@ export function Materials({
   step,
   assets,
   materials,
+  note,
+  extra,
   update,
 }: {
   step: Step;
   assets?: Asset[];
   materials?: Material[];
+  note?: ReactNode;
+  extra?: (index: number) => ReactNode;
   update: (s: Step) => void;
 }) {
   const { inputs } = step;
   return (
     <>
-      <p className="sbp-note">
-        {step.kind === "mixer" ? "Beispielrezeptur" : "Materialbedarf pro Los"}{" "}
-        für „{step.name}“
-      </p>
+      {note ?? (
+        <p className="sbp-note">
+          {step.kind === "mixer"
+            ? "Beispielrezeptur"
+            : "Materialbedarf pro Los"}{" "}
+          für „{step.name}“
+        </p>
+      )}
       {inputs.length > 0 && (
         <div className="sbp-row sbp-label">
           <span>Material</span>
@@ -316,6 +328,7 @@ export function Materials({
             >
               <X />
             </IconButton>
+            {extra?.(i)}
           </div>
         );
       })}
@@ -624,6 +637,7 @@ function Routes({
 }
 
 type ProcessProps = {
+  onOpenRecipe: OpenRecipe;
   site: Site;
   onChange: (site: Site) => void;
   initialAsset?: string;
@@ -639,6 +653,28 @@ type Action =
   | "Neuer Arbeitsgang";
 
 export function Process(props: ProcessProps) {
+  const [support, showSupport] = useState(false);
+  if (props.site.recipeVersion !== 6) return <MainProcesses {...props} />;
+  return (
+    <div className="sbu-shell">
+      <nav className="sbu-tabs" aria-label="Prozessarten">
+        <button aria-pressed={!support} onClick={() => showSupport(false)}>
+          Hauptprozesse
+        </button>
+        <button aria-pressed={support} onClick={() => showSupport(true)}>
+          Unterstützende Prozesse
+        </button>
+      </nav>
+      {support ? (
+        <SupportEditor site={props.site} onChange={props.onChange} />
+      ) : (
+        <MainProcesses {...props} />
+      )}
+    </div>
+  );
+}
+
+function MainProcesses(props: ProcessProps) {
   if (props.site.products.length) return <Editor {...props} />;
   return (
     <div className="sbp-process">
@@ -669,6 +705,7 @@ function Editor({
   onChange,
   initialAsset,
   initialProduct,
+  onOpenRecipe,
   onLocate,
 }: ProcessProps) {
   const matches = (s: Step) =>
@@ -940,6 +977,7 @@ function Editor({
         <div className="sbp-scroll" ref={scroll}>
           {step ? (
             <Graph
+              site={site}
               product={product}
               selected={step.id}
               linking={linking}
@@ -1017,13 +1055,26 @@ function Editor({
             ))}
           </div>
           <div key={product.id + "-" + step.id} className="sbp-details">
-            {tab === "Stückliste" && (
-              <Materials
+            {(tab === "Stückliste" || tab === "Phasen") && (
+              <StageRecipe
+                site={site}
+                product={product}
                 step={step}
                 update={update}
-                assets={site.assets}
-                materials={site.materials}
-              />
+                phases={tab === "Phasen"}
+                onOpen={onOpenRecipe}
+              >
+                {tab === "Phasen" ? (
+                  <Phases step={step} update={update} />
+                ) : (
+                  <Materials
+                    step={step}
+                    update={update}
+                    assets={site.assets}
+                    materials={site.materials}
+                  />
+                )}
+              </StageRecipe>
             )}
             {tab === "Probe" && (
               <SampleFlow
@@ -1032,7 +1083,7 @@ function Editor({
                 onChange={(sample) => update({ ...step, sample })}
               />
             )}
-            {tab === "Phasen" && <Phases step={step} update={update} />}
+
             {tab === "Anlagen" && (
               <Machines
                 product={product}
@@ -1139,6 +1190,7 @@ function Editor({
 }
 
 function Graph({
+  site,
   product,
   selected,
   linking,
@@ -1152,6 +1204,7 @@ function Graph({
   onSelect: (id: string) => void;
   onUpdate: (s: Step) => void;
   machineNames: Map<string, string>;
+  site: Site;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState(0);
@@ -1216,6 +1269,20 @@ function Graph({
         const label =
           s.machines.map((id) => machineNames.get(id)).join(" · ") ||
           "Anlage fehlt";
+        const values =
+          site.recipeVersion === 6
+            ? site.assets
+                .filter((a) => s.machines.includes(a.id))
+                .map((a) => recipeFor(a, product.id, s.id) ?? s)
+            : [];
+        const times = values.map((v) =>
+          v.phases.reduce((n, p) => n + p.minutes, 0),
+        );
+        const first = values[0] ?? s;
+        const span =
+          new Set(times).size > 1
+            ? qty(Math.min(...times)) + "–" + qty(Math.max(...times)) + " min"
+            : duration({ ...s, phases: first.phases });
         const move = !compact && !linking;
         return (
           <button
@@ -1310,9 +1377,9 @@ function Graph({
             {move && <Move />}
             <span className="sbp-tags">
               <PackageOpen />
-              {s.inputs.length}
+              {first.inputs.length}
               <Clock3 />
-              {duration(s)}
+              {span}
               {!!s.rework.length && (
                 <>
                   <RotateCcw />

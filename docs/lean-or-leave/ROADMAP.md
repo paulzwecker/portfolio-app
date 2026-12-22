@@ -2,6 +2,24 @@
 
 [Produktziel](NORTHSTAR.md) · [Beispielwerk 07](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## V6.1 bis V6.5
+
+**22. Dezember 2026 · Ziel der Testfahrt.** Lässt sich eine Änderung am Werk mit derselben Nachfrage vergleichen und bis zum betroffenen Los erklären? Die [Besuchervorlage](BEISPIELWERK.md) startet mit V6. Bestehende Werke bleiben im bisherigen Modell. Bei einer neuen Variante kann die Umstellung bewusst gewählt werden.
+
+| Schritt                        | Was jetzt möglich ist                                                                                                                                  | Aufgabe zum Prüfen                                                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V6.1 · Rezept und Material     | [Gemeinsam genutzte Rezepte](../../apps/web/src/app/lean-or-leave/site-builder/recipe-upgrade.ts), variable Stücklisten und materialbezogene Prüfpläne | H1 auf M1 ändern und das gleiche Rezept für Glas und Carbon prüfen. Auf M2 bleibt die eigene Batchgröße bestehen. Im Prozess eine abweichende Prüfzeit setzen und wieder zurücknehmen. |
+| V6.2 · Wechsel                 | Gerichtete Matrix je Anlage, Tätigkeit und Besetzung                                                                                                   | H1 → H2 mit H2 → H1 vergleichen. Personal umstellen und Papierwechsel zwischen Ober- und Unterfilm in der Losverfolgung prüfen.                                                        |
+| V6.3 · Planung                 | Langfristige Zusagen ohne Maschinenbindung, Kampagnen und fixierbare Woche                                                                             | Auftrag vorziehen, Längen und Restmengen prüfen, Woche fixieren. Die Zusage darf im Jahr nur einmal zählen.                                                                            |
+| V6.4 · Unterstützende Prozesse | Wareneingang, Ofen, Creelen, Bereitstellung und Nacharbeit                                                                                             | Einen Ofenplatz sperren oder den Umspulbedarf verändern. Wartezeit, Schichtbelegung und freien Personaleinsatz vergleichen.                                                            |
+| V6.5 · Wirkung                 | Durchgehender Ereigniskalender und [Szenarienvergleich](../../apps/web/src/app/lean-or-leave/site-builder/horizon.ts) über eine oder 52 Wochen         | Unter „Simulation → Woche & Jahr“ die Basis merken. Nur eine Einstellung ändern. Gutfläche, Direktverkauf, OTIF, Slitter-OEE und offene Lose gemeinsam lesen.                          |
+
+**Nächster Schritt · V7.** Einen anonymisierten Weg mit Zeitstempeln von der Anlieferung bis zur letzten Rollenfreigabe nachstellen. Startbestand, echte Prüfintervalle, Schichtbelegung, Reste, Anfahrverluste und Störungen erfassen. Abweichungen an einer zweiten Woche prüfen. Vorher sind die Ergebnisse Szenarien unter Annahmen.
+
+**Danach.** V8 vergleicht validierte Prozessalternativen samt Resteverwendung und Nacharbeit. V9 verwendet gepaarte Zufallsfolgen für Messzeiten, Fehler, Lieferverzüge und Unsicherheit. V10 schlägt aus dem langfristigen Auftragsbestand verfügbarkeits- und risikogerechte Wochenpläne vor und optimiert Längen und Füllmengen. Der Mensch gibt den Vorschlag frei. Die [Planungslogik im Northstar](NORTHSTAR.md#von-der-kundenzusage-zum-belastbaren-wochenplan) bleibt dafür maßgeblich.
+
+## Frühere Schritte
+
 **22. Dezember 2026 · V5 · Werksaufnahme und Projektstände.** Wir wollen im Gespräch am selben Modell zeigen, wo die Datenlage noch offen ist und wie sich eine einzelne Änderung auswirkt. Der [Weg zum validierten Zwilling](NORTHSTAR.md#wie-wir-den-digitalen-zwilling-aufbauen) führt anschließend über ausführbare Abläufe und den Vergleich mit realen Schichten.
 
 ## Interaktives Beispielwerk · 22. Dezember 2026
@@ -18,7 +36,7 @@ Für die nächste Prüfung im Werk einen anonymisierten Auftrag vom Mischende bi
 4. **Eine Hypothese prüfen.** Eine benannte Version „Ausgangslage“ sichern. Eine Variante „Mehr Auftauplätze“ anlegen. Unter „Simulation“ in „Mein Werk“ nur die Anzahl der Plätze ändern. Variante erneut öffnen und am betroffenen Los erklären, warum sich die Gutfläche ändert oder gleich bleibt.
 5. **Ergebnisse zeigen.** Vorschau unter „Teilen“ ansehen, die simulierten Kennzahlen bei Bedarf zuschalten und den Link in einem abgemeldeten Browser prüfen. Danach den Link widerrufen und erneut öffnen. Keine Rohdaten versenden.
 
-**Nächste Rückmeldung für V6.** Einen abgegrenzten Materialweg mit den Beteiligten nachgehen. Welche tatsächlich beobachtete Wartezeit kann das Modell noch nicht erklären? Eine fehlende Regel ergänzen und dasselbe Los erneut prüfen. Dokumentationsgrad, technische Ausführbarkeit und fachliche Validierung bleiben getrennt.
+**Rückmeldung aus V5.** Einen abgegrenzten Materialweg mit den Beteiligten nachgehen. Welche tatsächlich beobachtete Wartezeit kann das Modell noch nicht erklären? Eine fehlende Regel ergänzen und dasselbe Los erneut prüfen. Dokumentationsgrad, technische Ausführbarkeit und fachliche Validierung bleiben getrennt.
 
 **Stand 21. Dezember 2026 · V4.** Die Werkswoche verbindet Material und Ressourcen, Werkskarte, Auftragsplanung und Experimente. Der [Einzelbatch](../../apps/web/src/app/lean-or-leave/site-builder/batch-engine.ts) bleibt für kleine Rechenproben erhalten. Das Spiel hat weiterhin einen eigenen Zustand.
 

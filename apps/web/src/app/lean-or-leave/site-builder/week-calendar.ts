@@ -1,3 +1,5 @@
+import { SupportRuntime } from "./support-runtime";
+import { recordRest } from "./material-balance";
 import {
   isMachine,
   type Asset,
@@ -5,6 +7,7 @@ import {
   type Recipe,
   type Shift,
 } from "./model";
+import { changeTime, paperRolls, type LastRun } from "./changeover-time";
 import { staffing } from "./staffing";
 import {
   WEEK,
@@ -45,22 +48,32 @@ export class WeekCalendar {
   private timers: Deferred[] = [];
   private queued = new Map<string, Task[]>();
   private active = new Map<string, Active>();
-  private previous = new Map<
-    string,
-    { resin: string; count: number; lotId: string }
-  >();
+  private previous = new Map<string, LastRun & { count: number }>();
+  private rolls: Map<string, number>;
   private workers: Site["people"];
   private available = new Map<string, number>();
   private services: { lot: WeekLot; tryStart: () => boolean; stop: Call }[] =
     [];
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
+  readonly support: SupportRuntime;
+  private byMaterial;
+  private lastStaff?: {
+    key: string;
+    assigned: ReturnType<typeof staffing>["assigned"];
+    paused: Map<string, "staff" | "closed">;
+  };
   constructor(
     site: Site,
     readonly options: WeekOptions,
     readonly result: WeekResult,
     private campaign: number,
+    readonly end: number = WEEK,
+    private campaigns: Record<string, number> = {},
   ) {
+    this.byMaterial = new Map(site.materials?.map((m) => [m.id, m]));
+    this.support = new SupportRuntime(site);
+    this.rolls = paperRolls(site.materials ?? []);
     this.workers = site.people.slice();
     const skills = site.assets.filter(isMachine).map((a) => a.id);
     for (const shift of ["Früh", "Spät", "Nacht"] as Shift[]) {
@@ -69,9 +82,10 @@ export class WeekCalendar {
         this.workers.push({ id: name, name, skills, shift });
       }
     }
+    this.support.start(this, this.workers);
   }
   at(at: number, call: Call, last = false) {
-    if (at <= WEEK) this.timers.push({ at, call, last });
+    if (at <= this.end) this.timers.push({ at, call, last });
   }
   log(
     lot: WeekLot,
@@ -82,14 +96,14 @@ export class WeekCalendar {
     end: number,
     extra: Partial<WeekEvent> = {},
   ) {
-    if (start >= WEEK || start >= end) return;
+    if (start >= this.end || start >= end) return;
     const event = {
       assetId,
       kind,
       lotId: lot.id,
       label,
       start,
-      end: Math.min(WEEK, end),
+      end: Math.min(this.end, end),
       ...extra,
     };
     const key = JSON.stringify([
@@ -110,7 +124,11 @@ export class WeekCalendar {
     this.result.events.push(event);
   }
   weekend(t: number) {
-    return t >= SAT22 && t < SUN22;
+    return t % WEEK >= SAT22 && t % WEEK < SUN22;
+  }
+  private nextStop(time: number) {
+    const stop = time - (time % WEEK) + SAT22;
+    return time >= stop ? stop + WEEK : stop;
   }
   // FCFS reservations are made only when a request is actually ready.
   // A job that crosses the scheduled stop resumes at the next staffed minute.
@@ -132,23 +150,27 @@ export class WeekCalendar {
     const wait = kind === "lab" ? "Prüfplatz belegt" : "Fahrzeug belegt";
     const stop = () => {
       const end = lot.end ?? this.now;
-      if (!open && queued < SUN22 && end > SAT22) {
-        this.log(lot, asset.id, "wait", wait, queued, Math.min(end, SAT22), {
-          itemId,
-        });
+      for (let cursor = queued; cursor < end;) {
+        const closed = !open && this.weekend(cursor);
+        const next = open
+          ? end
+          : Math.min(
+              end,
+              closed ? cursor - (cursor % WEEK) + SUN22 : this.nextStop(cursor),
+            );
         this.log(
           lot,
           asset.id,
-          "closed",
-          (kind === "lab" ? "Labor" : "Logistik") + " im Wochenendstopp",
-          Math.max(queued, SAT22),
-          Math.min(end, SUN22),
+          closed ? "closed" : "wait",
+          closed
+            ? (kind === "lab" ? "Labor" : "Logistik") + " im Wochenendstopp"
+            : wait,
+          cursor,
+          next,
           { itemId },
         );
-        this.log(lot, asset.id, "wait", wait, Math.max(queued, SUN22), end, {
-          itemId,
-        });
-      } else this.log(lot, asset.id, "wait", wait, queued, end, { itemId });
+        cursor = next;
+      }
     };
     const tryStart = () => {
       if (!open && this.weekend(this.now)) return false;
@@ -180,20 +202,25 @@ export class WeekCalendar {
           );
           time += length;
         };
-        if (!open && time <= SAT22 && time + n > SAT22) {
-          const part = SAT22 - time;
-          segment(part);
-          n -= part;
-          this.log(
-            lot,
-            asset.id,
-            "closed",
-            "Wochenendstopp · " + pool,
-            time,
-            SUN22,
-            { itemId },
-          );
-          time = SUN22;
+        while (!open && n > 0 && time < this.end) {
+          if (!this.weekend(time)) {
+            const part = Math.min(n, this.nextStop(time) - time);
+            segment(part);
+            n -= part;
+          }
+          if (n > 0) {
+            const restart = time - (time % WEEK) + SUN22;
+            this.log(
+              lot,
+              asset.id,
+              "closed",
+              "Wochenendstopp · " + pool,
+              time,
+              restart,
+              { itemId },
+            );
+            time = restart;
+          }
         }
         segment(n);
       };
@@ -221,8 +248,11 @@ export class WeekCalendar {
   private choose(id: string, queue: Task[]) {
     const prior = this.previous.get(id);
     queue.sort((a, b) => a.priority - b.priority || a.at - b.at);
-    if (!prior || queue[0].machine.kind !== "mixer") return queue[0];
-    const same = prior.count < this.campaign;
+    const cap =
+      this.campaigns[id] ??
+      (queue[0].machine.kind === "mixer" ? this.campaign : undefined);
+    if (!prior || !cap) return queue[0];
+    const same = prior.count < cap;
     return (
       queue.find(
         (t) =>
@@ -236,7 +266,7 @@ export class WeekCalendar {
       if (!q.length || this.active.has(id) || this.held.has(id)) continue;
       const task = this.choose(id, q);
       q.splice(q.indexOf(task), 1);
-      const { machine, recipe, lot, resin } = task;
+      const { machine, recipe, lot } = task;
       this.log(
         lot,
         id,
@@ -246,29 +276,6 @@ export class WeekCalendar {
         this.now,
         { itemId: task.itemId },
       );
-      const prior = this.previous.get(id);
-      const change = prior && prior.lotId !== lot.id;
-      const rule = change
-        ? machine.changeovers?.find(
-            (x) =>
-              x.from === prior.resin &&
-              x.to === resin &&
-              x.people === machine.crew,
-          )
-        : undefined;
-      const setup = rule ? minutes(rule.cleaning + rule.setup) : 0;
-      if (change && !rule) {
-        const note =
-          machine.name +
-          " · " +
-          prior.resin +
-          " → " +
-          resin +
-          " ohne Matrixwert für " +
-          machine.crew +
-          " Personen. Nur Rezeptzeiten berücksichtigt.";
-        if (!this.result.issues.includes(note)) this.result.issues.push(note);
-      }
       this.active.set(id, {
         ...task,
         left: Math.max(
@@ -279,17 +286,20 @@ export class WeekCalendar {
               100,
           ),
         ),
-        setup,
+        setup: 0,
         started: false,
         processing: false,
-        transition: rule ? rule.from + " → " + rule.to : "",
+        transition: "",
       });
     }
   }
-  private advance() {
-    const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
-      Math.floor(this.now / 480) % 3
-    ];
+  private assignments(shift: Shift) {
+    const key = JSON.stringify([
+      Math.floor(this.now / 480),
+      ...this.active.keys(),
+    ]);
+    if (this.lastStaff?.key === key) return this.lastStaff;
+    const workers = this.support.workersForShift(this.workers, this.now);
     const working: Asset[] = [];
     const paused = new Map<string, "staff" | "closed">();
     for (const [id, t] of this.active) {
@@ -302,23 +312,51 @@ export class WeekCalendar {
         continue;
       }
       working.push(t.machine);
-      const fit = staffing(working, this.workers, shift);
+      const fit = staffing(working, workers, shift);
       if (fit.filled < fit.required) {
         working.pop();
         paused.set(id, "staff");
       }
     }
-    const { assigned } = staffing(working, this.workers, shift);
-    let until = Math.min(WEEK, (Math.floor(this.now / 480) + 1) * 480);
+    const { assigned } = staffing(working, workers, shift);
+    return (this.lastStaff = { key, paused, assigned });
+  }
+  private advance() {
+    const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
+      Math.floor(this.now / 480) % 3
+    ];
+    const { paused, assigned } = this.assignments(shift);
+    let until = Math.min(this.end, (Math.floor(this.now / 480) + 1) * 480);
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const [id, t] of this.active) {
       if (paused.has(id)) continue;
       if (!t.started) {
         t.started = true;
         const prior = this.previous.get(id);
+        const change = changeTime(t, prior, this.now, this.rolls);
+        if (this.result.remainders)
+          this.result.paperChanges =
+            (this.result.paperChanges ?? 0) + change.paperChanges;
+        if (change.offcutM > 0 && prior?.paper && this.result.remainders) {
+          const material = this.byMaterial.get(prior.paper.id);
+          if (material)
+            recordRest(this.result.remainders, material, change.offcutM, "m");
+        }
+        const stock = change.next.paper;
+        if (stock && this.result.remainders) {
+          const material = this.byMaterial.get(stock.id);
+          if (material && stock.left + 1e-8 < (material.minRest ?? 0)) {
+            recordRest(this.result.remainders, material, stock.left, "m");
+            stock.left = 0;
+          }
+        }
+        t.setup = change.setup;
+        t.transition = change.transition;
+        for (const issue of change.issues)
+          if (!this.result.issues.includes(issue))
+            this.result.issues.push(issue);
         this.previous.set(id, {
-          resin: t.resin,
-          lotId: t.lot.id,
+          ...change.next,
           count: prior?.resin === t.resin ? prior.count + 1 : 1,
         });
         if (t.machine.kind === "mixer") t.lot.start = this.now;
@@ -351,7 +389,7 @@ export class WeekCalendar {
         t.lot,
         id,
         change ? "setup" : "work",
-        change ? "Loswechsel " + t.transition : t.label,
+        change ? t.transition : t.label,
         this.now,
         until,
         {
@@ -370,6 +408,8 @@ export class WeekCalendar {
     for (;;) {
       for (const [id, t] of this.active) {
         if (!t.left) {
+          const prior = this.previous.get(id);
+          if (prior) prior.ended = this.now;
           this.active.delete(id);
           if (t.lot.status === "open") t.done();
         }
@@ -392,14 +432,14 @@ export class WeekCalendar {
       }
       for (let i = 0; i < this.services.length;) {
         const entry = this.services[i];
-        if (entry.lot.status !== "open" || this.now === WEEK) entry.stop();
+        if (entry.lot.status !== "open" || this.now === this.end) entry.stop();
         else if (!entry.tryStart()) {
           i++;
           continue;
         }
         this.services.splice(i, 1);
       }
-      if (this.now === WEEK) break;
+      if (this.now === this.end) break;
       if (this.timers.some((t) => t.at === this.now)) continue;
       this.dispatch();
       this.advance();
@@ -412,7 +452,7 @@ export class WeekCalendar {
           "wait",
           t.machine.name + " belegt · " + t.label,
           t.at,
-          WEEK,
+          this.end,
           { itemId: t.itemId },
         );
   }

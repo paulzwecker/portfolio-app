@@ -292,7 +292,9 @@ function Station({
     ? pct + " %"
     : capacity !== undefined
       ? status.slots + " / " + capacity
-      : label;
+      : a.kind === "rewinder" && status.main?.kind === "work"
+        ? "Nacharbeit"
+        : label;
   const title = names[a.kind] + " · " + a.name + " · " + state;
   const c = heat ? stationColor(pct) : color;
   const bg = heat ? c : status.main ? c : "#e0e8e4";
@@ -466,9 +468,15 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
   );
   const controls = station ? states.get(station.id) : undefined;
   const selected = controls?.main;
-  const lot = selected
-    ? run.lots.find((l) => l.id === selected.lotId)
-    : undefined;
+  const lots = useMemo(
+    () => new Map(run.lots.map((l) => [l.id, l])),
+    [run.lots],
+  );
+  const lot = selected ? lots.get(selected.lotId) : undefined;
+  const eventLabel = (e: WeekEvent) =>
+    lots.has(e.lotId) || e.label.includes("Nacharbeit")
+      ? e.label
+      : "Nacharbeit · " + e.label;
   const stationNext = station
     ? events.get(station.id)?.find((e) => e.start > t && e.start < WEEK)
     : undefined;
@@ -578,7 +586,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                   to={center(to)}
                   fraction={(t - e.start) / (e.end - e.start)}
                   sample={e.kind === "sample"}
-                  label={e.label + " · " + e.lotId}
+                  label={eventLabel(e) + " · " + e.lotId}
                 />
               )
             );
@@ -712,10 +720,13 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                 </option>
               ))}
             </select>
-            <strong style={{ color: status[1] }}>{status[0]}</strong>
+            <strong style={{ color: status[1] }}>
+              {selected?.kind === "work" && !lot ? "Nacharbeit" : status[0]}
+            </strong>
             {isMachine(station) && (
               <span>
-                {utilization.get(station.id)} % der Woche in Produktion
+                {utilization.get(station.id)} % der Woche in{" "}
+                {station.kind === "rewinder" ? "Nacharbeit" : "Produktion"}
               </span>
             )}
             {limit !== undefined && (
@@ -731,7 +742,8 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                   {selected.label} · {selected.lotId}
                 </b>
                 <span>
-                  {lot?.product} {selected.itemId && " · " + selected.itemId}
+                  {lot?.product ?? "Nacharbeit aus dem Rollenbestand"}{" "}
+                  {selected.itemId && " · " + selected.itemId}
                 </span>
                 <span>
                   {clock(selected.start)} – {clock(selected.end)} ·{" "}
@@ -751,7 +763,9 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                     {controls.active
                       .filter((e) => e !== selected)
                       .slice(0, 3)
-                      .map((e) => e.lotId)
+                      .map((e) =>
+                        lots.has(e.lotId) ? e.lotId : "Nacharbeit " + e.lotId,
+                      )
                       .join(", ")}
                     {controls.active.length > 4 && " …"}
                   </span>
@@ -762,7 +776,8 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
             )}
             {stationNext && (
               <button onClick={() => jump(stationNext.start)}>
-                Weiter zu {clock(stationNext.start)} · {stationNext.label} →
+                Weiter zu {clock(stationNext.start)} · {eventLabel(stationNext)}{" "}
+                →
               </button>
             )}
           </div>
@@ -773,7 +788,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
         {moves.length
           ? moves
               .slice(0, 3)
-              .map((e) => e.label + " (" + e.lotId + ")")
+              .map((e) => eventLabel(e) + " (" + e.lotId + ")")
               .join(" · ")
           : "Keine Bewegung"}
       </footer>

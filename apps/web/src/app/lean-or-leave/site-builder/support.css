@@ -1,0 +1,245 @@
+.sbu-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.sbu-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.sbu-tabs button,
+.sbu-grid nav button {
+  padding: 10px 12px;
+  min-height: 40px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.3;
+}
+.sbu-tabs button {
+  border-bottom: 3px solid transparent;
+}
+.sbu-tabs button[aria-pressed="true"] {
+  border-bottom-color: var(--orange);
+  color: var(--teal);
+}
+.sbu-tabs button:hover,
+.sbu-grid nav button:hover,
+.sbu-grid nav button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--teal);
+}
+.sbu {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  background: #f8f7f3;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sbu-inner {
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: 24px;
+}
+.sbu-inner header,
+.sbu-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sbu-inner h2 {
+  font-size: 22px;
+  font-weight: 680;
+}
+.sbu-title h3 {
+  font-size: 18px;
+  font-weight: 680;
+}
+.sbu-inner h4 {
+  margin: 20px 0 0;
+  font-weight: 650;
+  font-size: 14px;
+}
+.sbu p,
+.sbu-results p {
+  margin: 6px 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.sbu-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--teal);
+}
+.sbu-switch input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+}
+.sbu-grid {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 18px;
+}
+.sbu-grid nav {
+  display: grid;
+  gap: 5px;
+}
+.sbu-grid nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border-radius: 8px;
+}
+.sbu-grid nav button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.sbu-grid article,
+.sbu-results {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.sbu-chain {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+  gap: 8px;
+  color: var(--teal);
+}
+.sbu-chain li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sbu-chain li span {
+  border-radius: 8px;
+  background: var(--soft);
+  padding: 8px 10px;
+  font-weight: 620;
+}
+.sbu-chain li:first-child span,
+.sbu-chain li:last-child span,
+.sbu .sbu-off {
+  background: var(--sand);
+  color: var(--ink);
+}
+.sbu .sbu-off {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.sbu-fields,
+.sbu-totals {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  margin: 20px 0;
+}
+.sbu-fields label {
+  align-self: end;
+}
+.sbu-results {
+  margin: 14px 0;
+  padding: 14px;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sbu-results summary {
+  font-weight: 650;
+  color: var(--teal);
+}
+.sbu-results strong {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+}
+.sbu-totals {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.sbu-log {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sbu-log li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.sbu-log time {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 100px;
+}
+@media (max-width: 700px) {
+  .sbu-inner {
+    padding: 12px;
+  }
+  .sbu-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .sbu-grid nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .sbu-grid nav button,
+  .sbu-tabs button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .sbu-grid article,
+  .sbu-results {
+    padding: 12px;
+  }
+  .sbu-tabs {
+    padding: 0 4px;
+  }
+  .sbu-inner h2 {
+    font-size: 19px;
+  }
+  .sbu-chain {
+    gap: 4px;
+    margin: 12px 0;
+  }
+  .sbu-chain li {
+    gap: 4px;
+  }
+  .sbu-chain li span {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .sbu-fields,
+  .sbu-totals {
+    gap: 8px;
+    margin: 14px 0;
+  }
+}

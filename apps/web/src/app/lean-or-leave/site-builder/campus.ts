@@ -1,3 +1,4 @@
+import { upgradeSite } from "./recipe-upgrade";
 import { campusProgram } from "./campus-products";
 import { createAsset } from "./example";
 import {
@@ -59,6 +60,10 @@ function operators(machines: Asset[]) {
 }
 
 export function campusSite(): Site {
+  return upgradeSite(legacyCampus());
+}
+
+export function legacyCampus(): Site {
   const assets: Asset[] = [];
   function add(
     id: string,

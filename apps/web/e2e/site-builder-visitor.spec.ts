@@ -79,12 +79,12 @@ test("the public example runs in memory even in a browser with an owner draft", 
     page.getByRole("region", { name: "Wochenergebnis" }),
   ).toBeVisible();
   const result = page.getByRole("region", { name: "Wochenergebnis" });
-  await expect(result).toContainText("61.500 m²");
+  await expect(result).toContainText("52.000 m²");
   await expect(result).toContainText("3.000 kg");
   await button("B · Produktion 24/7").click();
-  await expect(result).toContainText("58.000 m²");
+  await expect(result).toContainText("52.000 m²");
   await button("Labor 24/7 testen").click();
-  await expect(result).toContainText("79.000 m²");
+  await expect(result).toContainText("58.000 m²");
   await expect(page.getByLabel("Logistik 24/7")).not.toBeChecked();
   await button("C · Werk 24/7").click();
   await checkPublic();

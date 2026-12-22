@@ -1,3 +1,5 @@
+import { filmPaper } from "./material-balance";
+import { resolvedSample } from "./sample-plan";
 import type {
   Asset,
   Material,
@@ -175,6 +177,15 @@ export function batchRoutes(
     }
     for (const { mixStep, filmStep } of options) {
       if (--budget < 0) return;
+      if (
+        mixStep.outputMaterialId &&
+        mixStep.outputMaterialId !== material.id
+      ) {
+        issues.add(
+          "Das Ausgangsmaterial am Mischer und den Harztransport abgleichen.",
+        );
+        continue;
+      }
       const mixRecipe = recipe(mixer, mixStep);
       if (!hasPhases(mixRecipe)) {
         issues.add(
@@ -195,7 +206,7 @@ export function batchRoutes(
         );
         continue;
       }
-      const sample = mixStep.sample;
+      const sample = resolvedSample(site, mixStep);
       const lab = sample?.labId ? assets.get(sample.labId) : undefined;
       if (sample && lab?.kind !== "lab") {
         issues.add(
@@ -229,7 +240,7 @@ export function batchRoutes(
         continue;
       }
       const film = line.to;
-      const filmRecipe = recipe(film, filmStep);
+      const filmRecipe = filmPaper(site, filmStep, recipe(film, filmStep));
       if (!hasPhases(filmRecipe)) {
         issues.add(
           `Für „${filmRecipe.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,

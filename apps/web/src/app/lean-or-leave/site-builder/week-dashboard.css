@@ -552,3 +552,60 @@
     grid-column: 2;
   }
 }
+.ww-tabs {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.ww-tabs button {
+  white-space: nowrap;
+}
+.ww-balance,
+.ww-year {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font-size: 13px;
+}
+.ww-balance summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.ww-balance table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.ww-balance th,
+.ww-balance td {
+  text-align: right;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.ww-balance th:first-child,
+.ww-balance td:first-child {
+  text-align: left;
+}
+.ww-year {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+  background: #e2f5ee;
+  color: #006359;
+  font-weight: 650;
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+@media (max-width: 570px) {
+  .ww-tabs:has(button:nth-child(5)) button {
+    font-size: 10px;
+    letter-spacing: -0.15px;
+  }
+  .ww-balance {
+    padding: 10px;
+    font-size: 12px;
+  }
+}
