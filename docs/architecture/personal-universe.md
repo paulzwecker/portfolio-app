@@ -175,6 +175,10 @@ personal-universe/
 
 The hub presents four illustrated cards with an optional list layout. The card opens a native dialog with a short introduction and an Open App link. The arrow is a separate direct link to the same destination and works before JavaScript loads. On narrow screens the preview opens at the bottom and can be swiped down from its image. Closing it returns focus to the card. The cover transition respects reduced motion.
 
+The Share button in each preview uses the device share menu or copies a fixed [public URL](../../apps/web/src/lib/app-links.ts). If clipboard access is unavailable the link can be selected manually. Cancelling the native menu leaves the clipboard unchanged. Portfolio Research always shares the visitor view. `/?app=blattwerk` opens only the public introduction in the hub. The calendar at `/plants` stays protected.
+
+The hub and apps have their own tab and touch icons. [Server-rendered metadata](../../apps/web/src/lib/app-metadata.ts) and the static [Portfolio tour](../../apps/web/public/landing/index.html) reference 1200 × 630 JPEG cards made from the hub illustrations. Only the exact brand files and fallback favicon are public for GET and HEAD. Canonical and Open Graph URLs use the production domain. Cards never include account details, live data, project identifiers or the fragment needed to open a shared factory study.
+
 Both views work without storage. The browser remembers the layout under `personal-universe-app-view` independently of the appearance setting. The lock on Blattwerk identifies the private workspace. The retired app has no pages or sign-in return targets.
 
 The hub and app landing routes share no Portfolio workspace shell. Both Portfolio Research actions open `/portfolio/visitor` by default. The server selects `/portfolio/overview` only for the verified owner. The workspace still enforces access independently. The public tour remains at `/portfolio`. A legacy `?portfolio=` selection on `/` or `/portfolio` opens the protected overview. Legacy dashboard fragments on `/portfolio` require JavaScript.

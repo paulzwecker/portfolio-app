@@ -109,6 +109,12 @@ describe("deployment access boundary", () => {
         "/lf-detail/911-v14-mobile.mp4",
         "/lf-detail/911-v14-mobile-back.mp4",
         "/landing/landing.css",
+        "/favicon.ico",
+        "/brand/hub/icon.svg",
+        "/brand/lf-detail/icon.png",
+        "/brand/lean-or-leave/apple-touch-icon.png",
+        "/brand/portfolio/share.jpg",
+        "/brand/plants/share.jpg",
       ]) {
         expect(
           (await proxy(new NextRequest(origin + path, { method }))).headers.get(
@@ -153,6 +159,9 @@ describe("deployment access boundary", () => {
     "/lean-or-leaf/unknown",
     "/api/research/portfolios",
     "/landing/unlisted.json",
+    "/brand/plants/private.jpg",
+    "/brand/other/share.jpg",
+    "/brand/hub/share.jpg/private",
   ])("challenges %s without credentials", async (path) => {
     const response = await proxy(new NextRequest(origin + path));
     expect(response.status).toBe(401);
@@ -171,6 +180,8 @@ describe("deployment access boundary", () => {
     "/lf-detail/911-v14-mobile.mp4",
     "/lf-detail/911-v14-mobile-back.mp4",
     "/lf-detail/gt-vi.mp4",
+    "/brand/hub/share.jpg",
+    "/favicon.ico",
   ])("keeps writes to %s behind the gate", async (path) => {
     expect(
       (await proxy(new NextRequest(origin + path, { method: "POST" }))).status,

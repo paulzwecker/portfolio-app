@@ -1,3 +1,4 @@
+import { linkPreview } from "@/lib/app-metadata";
 import {
   PortfolioScreen,
   type PublishedTab,
@@ -40,7 +41,11 @@ import {
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Visitor view · Portfolio Research",
+  ...linkPreview(
+    "portfolio",
+    "Portfolio Research · Visitor view",
+    "Explore the portfolio, read the investment cases and see how growth, margins and reinvestment shape each estimate of fair value.",
+  ),
   robots: { index: false, follow: false },
 };
 

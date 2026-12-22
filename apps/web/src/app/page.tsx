@@ -1,6 +1,7 @@
 import Image from "next/image";
 import localFont from "next/font/local";
 import { auth } from "@clerk/nextjs/server";
+import { linkPreview, plantPreview } from "@/lib/app-metadata";
 import { identity, workspaceRole } from "@/lib/identity";
 import { Account } from "@/components/app/account";
 import { ThemeSelector } from "@/components/app/theme-selector";
@@ -22,13 +23,20 @@ const instrumentSerif = localFont({
   adjustFontFallback: "Times New Roman",
 });
 
-export const metadata = {
-  title: "Personal Universe · App Hub",
-  description:
-    "Explore Portfolio Research, LF Detail, Lean or Leave and Blattwerk.",
-};
+type Props = { searchParams: Promise<{ app?: string | string[] }> };
 
-export default async function AppHub() {
+const hubPreview = linkPreview(
+  "hub",
+  "Personal Universe · App Hub",
+  "Explore Portfolio Research, visit the LF Detail studio, run a factory in Lean or Leave or meet Blattwerk, a journal for your plants.",
+);
+
+export async function generateMetadata({ searchParams }: Props) {
+  return (await searchParams).app === "blattwerk" ? plantPreview : hubPreview;
+}
+
+export default async function AppHub({ searchParams }: Props) {
+  const previewPlants = (await searchParams).app === "blattwerk";
   const config = identity();
   const owner =
     config.mode === "clerk" &&
@@ -89,7 +97,7 @@ export default async function AppHub() {
           </h2>
           <ViewSelector />
         </div>
-        <AppGallery owner={owner} />
+        <AppGallery owner={owner} previewPlants={previewPlants} />
       </main>
     </div>
   );

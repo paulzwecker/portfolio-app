@@ -1469,3 +1469,81 @@ test("mobile navigation has direct destinations and an accessible full menu", as
     "false",
   );
 });
+
+test("app hub shares fixed public links without forwarding the current URL", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", {
+      value: async (data: ShareData) => {
+        sessionStorage.setItem("shared", JSON.stringify(data));
+      },
+    });
+  });
+  await page.goto("/?from=private#plants");
+  const apps = [
+    ["Portfolio Research", "/portfolio/visitor"],
+    ["LF Detail", "/lf-detail"],
+    ["Lean or Leave", "/lean-or-leave"],
+    ["Blattwerk", "/?app=blattwerk"],
+  ];
+  for (const [name, path] of apps) {
+    await page.getByRole("button", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name });
+    const button = dialog.getByRole("button", { name: "Share " + name });
+    await expect(button).toBeInViewport();
+    await button.click();
+    expect(
+      await page.evaluate(() => JSON.parse(sessionStorage.getItem("shared")!)),
+    ).toEqual({
+      title: name,
+      url: "https://portfolio-research-omega.vercel.app" + path,
+    });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test("app hub shares the Blattwerk introduction without opening the calendar", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          if (sessionStorage.getItem("copied"))
+            throw new Error("Permission denied");
+          sessionStorage.setItem("copied", value);
+        },
+      },
+    });
+  });
+  const calendarRequests: string[] = [];
+  page.on("request", (r) => {
+    if (/^\/(?:api\/)?plants(?:\/|$)/.test(new URL(r.url()).pathname))
+      calendarRequests.push(r.url());
+  });
+  await page.goto("/?app=blattwerk");
+  const dialog = page.getByRole("dialog", { name: "Blattwerk" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open App" })).toHaveAttribute(
+    "href",
+    "/plants",
+  );
+  const share = dialog.getByRole("button", { name: "Share Blattwerk" });
+  const publicUrl =
+    "https://portfolio-research-omega.vercel.app/?app=blattwerk";
+  await share.click();
+  await expect(dialog.getByRole("status")).toHaveText("Link copied");
+  expect(await page.evaluate(() => sessionStorage.getItem("copied"))).toBe(
+    publicUrl,
+  );
+  await share.click();
+  await expect(dialog.getByLabel("Copy public link")).toHaveValue(publicUrl);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle(/Personal Universe/);
+  expect(calendarRequests).toEqual([]);
+});

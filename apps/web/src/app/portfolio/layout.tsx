@@ -1,3 +1,4 @@
+import { appIcons } from "@/lib/app-metadata";
 import { Account } from "@/components/app/account";
 import { OwnerArea } from "@/components/app/owner-area";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import Link from "next/link";
 import { WorkspaceShell } from "@/components/app/workspace-shell";
 export const metadata: Metadata = {
   title: "Portfolio Research",
+  icons: appIcons("portfolio"),
   description:
     "An equity research and portfolio management workspace for long-term ownership.",
 };
