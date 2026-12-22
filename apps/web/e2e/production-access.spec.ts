@@ -206,10 +206,10 @@ test("the public landing page and its assets open without credentials", async ({
   expect(page.headers.get("content-type")).toContain("text/html");
   const hub = await page.text();
   for (const route of [
-    "/portfolio",
+    "/portfolio/visitor",
     "/lf-detail",
     "/lean-or-leave",
-    "/stud-finder",
+    "/plants",
   ]) {
     expect(hub).toContain('href="' + route + '"');
   }
@@ -221,9 +221,14 @@ test("the public landing page and its assets open without credentials", async ({
   const factory = await fetch(new URL("/lean-or-leave", baseURL));
   expect(factory.status).toBe(200);
   expect(await factory.text()).toContain('href="/lean-or-leave/spiel"');
-  const stud = await fetch(new URL("/stud-finder", baseURL));
-  expect(stud.status).toBe(200);
-  expect(await stud.text()).toContain("StudFinder");
+  expect(hub).not.toContain("stud-finder");
+  for (const path of ["/stud-finder", "/stud-finder/feature"]) {
+    const retired = await fetch(new URL(path, baseURL), { redirect: "manual" });
+    expect(retired.status).toBe(307);
+    expect(new URL(retired.headers.get("location")!, baseURL).pathname).toBe(
+      "/",
+    );
+  }
   const files = readdirSync(new URL("../public/landing/", import.meta.url));
   for (const asset of files) {
     const response = await fetch(new URL(`/landing/${asset}`, baseURL), {
@@ -245,7 +250,6 @@ test("production access rejects absent and incorrect credentials on pages and pr
     "/portfolio/overview",
     "/portfolio/research",
     "/portfolio?portfolio=selected",
-    "/stud-finder/feature",
     "/lean-or-leave/spiel",
     "/?portfolio=selected",
     "/landing/unlisted.json",
