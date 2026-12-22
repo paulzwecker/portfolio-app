@@ -65,6 +65,6 @@ export const questions = [
   ],
   [
     "Wo finde ich LF Detail?",
-    "Wir sind in der Wolfartsweierer Str. 42a in Karlsruhe, zwischen Subway und der BFT-Tankstelle. Nutzen Sie die Einfahrt der Tankstelle und vereinbaren Sie vor Ihrem Besuch einen Termin.",
+    "Wir sind in der Wolfartsweierer Str. 42a in Karlsruhe, zwischen Subway und der Tankstelle. Nutzen Sie die Einfahrt der Tankstelle und vereinbaren Sie vor Ihrem Besuch einen Termin.",
   ],
 ];

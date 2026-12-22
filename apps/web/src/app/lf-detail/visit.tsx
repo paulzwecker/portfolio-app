@@ -181,7 +181,7 @@ export function Visit() {
       <div className={styles.arrival}>
         <p className={styles.label}>Anfahrt &amp; Öffnungszeiten</p>
         <h2 id="visitTitle">
-          Karlsruhe <em>Oststadt.</em>
+          So finden <em>Sie uns.</em>
         </h2>
       </div>
       <div className={styles.routeCopy}>
@@ -198,8 +198,8 @@ export function Visit() {
           <ArrowUpRight size={15} />
         </a>
         <p>
-          Zwischen Subway und der BFT-Tankstelle. Bitte nutzen Sie die Einfahrt
-          der Tankstelle.
+          Zwischen Subway und der Tankstelle. Bitte nutzen Sie die Einfahrt der
+          Tankstelle.
         </p>
         <a
           className={styles.primary}

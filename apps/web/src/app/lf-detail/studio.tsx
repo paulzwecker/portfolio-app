@@ -30,7 +30,7 @@ const scenes = [
   {
     id: "start",
     name: "LF Detail",
-    area: "Karlsruhe · Oststadt",
+    area: "76137 Karlsruhe",
     image: hero,
     alt: "Graphitfarbener Porsche 911 Turbo S im warmen Streiflicht",
     description:
@@ -389,7 +389,7 @@ export function DetailingStudio() {
       <footer className={styles.footer}>
         <Logo original />
         <span>
-          Karlsruhe · Oststadt
+          76137 Karlsruhe
           <br />
           <small>Konzept mit 3D-Visualisierungen</small>
         </span>
