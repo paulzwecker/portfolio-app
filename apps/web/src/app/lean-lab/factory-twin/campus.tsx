@@ -210,7 +210,8 @@ function Details() {
         <circle cx="11" cy="-47" r="17" fill="url(#ft-glow)" />
       </g>
       <clipPath id="ft-exit">
-        <rect x="-68" y="106" width="510" height="360" />
+        {/* The near jamb hides the truck until it crosses the open door. */}
+        <path d="M-78 124 -31 101 -31 40H440V460H-78Z" />
       </clipPath>
     </defs>
   );
@@ -354,7 +355,7 @@ function Forklift() {
   return (
     <g transform={point(0, 202)}>
       <g className={s.drive}>
-        <g transform="scale(1.16)">
+        <g transform="scale(1.1)">
           <ellipse
             cx="2"
             cy="0"
@@ -369,6 +370,7 @@ function Forklift() {
             <use href="#ft-wheel" x="7" y="-6" />
           </g>
           <g transform="translate(-10 5)">
+            <Box x={-23} y={-20} z={17} w={14} d={20} h={10} paint />
             <g transform={front}>
               <path
                 d="M-23 -7V-27H-9V-15H15V-9H21V-3H-22Z"
@@ -388,20 +390,19 @@ function Forklift() {
                 strokeWidth="3"
               />
               <path
-                d="M0 -16v-10l7 1 3 6H5"
+                d="M-2 -16v-11l7 3 6 -2"
                 stroke="#f1f3f5"
                 strokeWidth="5"
                 fill="none"
               />
-              <circle cy="-34" cx="1" r="4.4" fill="#ffdfc5" />
-              <path d="M-4 -35H7" stroke="#ff6542" strokeWidth="3" />
+              <circle cy="-32" cx="0" r="4.4" fill="#ffdfc5" />
+              <path d="M-5 -33q1 -9 10 -3l2 3Z" fill="#ff6542" />
               <use href="#ft-wheel" x="-14" y="-5" />
               <use href="#ft-wheel" x="13" y="-5" />
               <path d="M21 -4V-51" stroke="#0a111a" strokeWidth="5" />
               <path d="M21 -4V-51" stroke="#bec5cb" strokeWidth="1" />
               <path d="M21 -6h27" stroke="#20252c" strokeWidth="3" />
             </g>
-            <Box x={-23} y={-20} z={17} w={14} d={20} h={10} paint />
             <path d="M35 -14v-37M41 -6v-45" stroke="#141922" strokeWidth="3" />
             <Box x={-12} y={-20} w={25} d={20} h={4} z={43} paint />
             <circle cx="6" cy="-56" r="3" fill="#ffb074" />
