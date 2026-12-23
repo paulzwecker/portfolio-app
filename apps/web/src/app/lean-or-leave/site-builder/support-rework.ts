@@ -1,7 +1,7 @@
 import type { Asset, Material, Person, Site, Step } from "./model";
 import type { SupportSettings } from "./support";
 import type { SupportSummary } from "./support-runtime";
-import { resolvedSample } from "./sample-plan";
+import { activeProductionSample } from "./sample-plan";
 import { staffing } from "./staffing";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot } from "./week-model";
@@ -12,6 +12,15 @@ const DAY = SHIFT * 3;
 type Request = { machine: Asset; material: Material; step: Step };
 type Slot = { start: number; end: number; crew: string[] };
 type Rework = SupportSettings["rework"];
+
+function collectionTime(site: Site, job: Request) {
+  if (job.material.inspection?.trigger === "receipt") return 0;
+  return (
+    activeProductionSample(site, job.step)?.sampling ??
+    job.material.inspection?.sampling ??
+    0
+  );
+}
 
 export function reworkPaths(site: Site, source: Rework["source"]) {
   const paths: Request[] = [];
@@ -65,11 +74,7 @@ export class ReworkSchedule {
       const group = grouped[i % grouped.length];
       const job = group[Math.floor(i / grouped.length) % group.length];
       const { machine } = job;
-      const minutes =
-        config.processing +
-        (resolvedSample(site, job.step)?.sampling ??
-          job.material.inspection?.sampling ??
-          0);
+      const minutes = config.processing + collectionTime(site, job);
       if (minutes > SHIFT) {
         const warning =
           "Rework · Rewinding and sample collection must fit in one shift.";
@@ -91,6 +96,7 @@ export class ReworkSchedule {
     );
     const cross = site.people.filter(
       (p) =>
+        !p.assignment &&
         p.skills.some((id) => rewind.has(id)) &&
         p.skills.some((id) => !rewind.has(id)),
     );
@@ -170,12 +176,13 @@ export class ReworkSchedule {
     const stock = frozen
       ? this.stock!
       : (this.site.assets.find((a) => a.kind === "room") ?? this.stock!);
-    const sample = resolvedSample(this.site, step);
+    const sample = activeProductionSample(this.site, step);
     const lab = this.site.assets.find(
       (a) => a.kind === "lab" && (!sample?.labId || sample.labId === a.id),
     );
     const people = sample?.people ?? material.inspection?.people ?? 1;
-    if (!lab || people > machine.crew) {
+    const test = material.inspection?.trigger !== "receipt";
+    if (test && (!lab || people > machine.crew)) {
       const reason = "Rework · Check the destination lab or sampling crew.";
       if (!cal.result.issues.includes(reason)) cal.result.issues.push(reason);
       return;
@@ -223,6 +230,7 @@ export class ReworkSchedule {
         lot.end = cal.now;
       });
     const inspect = () => {
+      if (!test || !lab) return store();
       if (sample) {
         cal.log(
           lot,
@@ -264,9 +272,7 @@ export class ReworkSchedule {
       if (ready > cal.now)
         cal.log(lot, machine.id, "wait", "Rework · Thaw", cal.now, ready);
       cal.at(ready, () => {
-        const duration =
-          config.processing +
-          (sample?.sampling ?? material.inspection?.sampling ?? 0);
+        const duration = config.processing + collectionTime(this.site, job);
         // The setup and sample must fit into one booked shift, no automatic overtime.
         const window = this.windows
           .get(machine.id)

@@ -52,70 +52,81 @@
 .control[data-paused="false"] + svg {
   --moving: running;
 }
+.drive,
+.cargo,
+.spoke,
+.shutter {
+  animation-duration: 13.2s;
+  animation-delay: var(--phase);
+  animation-iteration-count: infinite;
+}
 .drive {
-  animation: drive 10s cubic-bezier(0.27, 0.18, 0.73, 0.82) -2.48s infinite;
+  animation-name: drive;
 }
 .cargo {
-  animation: cargo 10s linear -2.48s infinite;
+  animation-name: cargo;
+  animation-timing-function: linear;
 }
 .spoke {
-  transform-box: fill-box;
-  transform-origin: center 350%;
-  animation: spin 10s cubic-bezier(0.27, 0.18, 0.73, 0.82) -2.48s infinite;
+  transform-origin: 0 0;
+  animation-name: spin;
+}
+.drive,
+.spoke {
+  animation-timing-function: cubic-bezier(0.12, 0.17, 0.8, 0.85);
 }
 .flash {
   animation: flash 1s linear infinite alternate;
 }
-.ping {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: ping 2.8s ease-out infinite;
-}
-.signals g:nth-child(2) .ping {
-  animation-delay: -0.8s;
-}
-.signals g:nth-child(3) .ping {
-  animation-delay: -1.6s;
-}
 .flow {
   animation: flow 1s linear infinite;
 }
+.shutter {
+  transform-box: fill-box;
+  transform-origin: top;
+  animation-name: shutter;
+}
 @keyframes drive {
   0%,
-  2%,
-  98%,
   100% {
-    transform: translate(36px, 18px);
+    transform: translate(-82px, -41px);
   }
-  47%,
+  44%,
   53% {
-    transform: translate(384px, 192px);
+    transform: translate(var(--travel), var(--drop));
   }
 }
 @keyframes cargo {
   0%,
-  48% {
+  46%,
+  100% {
     opacity: 1;
   }
   50%,
-  96% {
+  98% {
     opacity: 0;
-  }
-  98%,
-  100% {
-    opacity: 1;
   }
 }
 @keyframes spin {
   0%,
-  2%,
-  98%,
   100% {
     transform: rotate(0);
   }
-  47%,
+  44%,
   53% {
-    transform: rotate(1980deg);
+    transform: rotate(1640deg);
+  }
+}
+@keyframes shutter {
+  0%,
+  20%,
+  74%,
+  100% {
+    transform: scaleY(0.07);
+  }
+  30%,
+  64% {
+    transform: scaleY(1);
   }
 }
 @keyframes flash {
@@ -133,40 +144,11 @@
     stroke-dashoffset: -24;
   }
 }
-@keyframes ping {
-  0% {
-    opacity: 1;
-    transform: scale(0.6);
-  }
-  75%,
-  100% {
-    opacity: 0;
-    transform: scale(2.4);
-  }
-}
 @media (max-width: 640px) {
   .control {
     padding: 0 12px;
     right: 2%;
     bottom: -1%;
     font-size: 11px;
-  }
-}
-
-.shutter {
-  transform-box: fill-box;
-  transform-origin: top;
-  animation: shutter 10s ease-in-out -2.48s infinite;
-}
-@keyframes shutter {
-  0%,
-  28%,
-  72%,
-  100% {
-    transform: scaleY(0);
-  }
-  33%,
-  67% {
-    transform: scaleY(1);
   }
 }

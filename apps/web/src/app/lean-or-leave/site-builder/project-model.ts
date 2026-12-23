@@ -64,7 +64,13 @@ export function codedSite(site: Site): Site {
       } while (taken.has(id));
       taken.add(id);
     }
-    return { id, name: id, skills: p.skills, shift: p.shift };
+    return {
+      id,
+      name: id,
+      skills: p.skills,
+      shift: p.shift,
+      ...(p.assignment ? { assignment: p.assignment } : {}),
+    };
   });
   return pruneEvidence({ ...site, people });
 }

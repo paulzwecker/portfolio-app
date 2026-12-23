@@ -53,7 +53,7 @@ export function validPlace(a: Asset, site: Site) {
   );
 }
 
-// One load unit occupies one slot. Incoming is a what-if value, not stock.
+// Occupied and incoming are slot counts. Trial receipts do not add stock.
 export function capacityCheck(capacity: number, p: Place) {
   const free = capacity - p.occupied;
   return {

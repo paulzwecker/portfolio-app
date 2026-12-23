@@ -11,6 +11,7 @@ test("edit individual times and trigger settings without changing other crews or
   async function pick(id: string) {
     if (isMobile) await page.getByLabel("Select equipment").selectOption(id);
     else await button(id).click();
+    await page.getByRole("tab", { name: "Changeover matrix" }).click();
   }
   await pick("M1");
   const crew = page.getByLabel("Changeover crew");

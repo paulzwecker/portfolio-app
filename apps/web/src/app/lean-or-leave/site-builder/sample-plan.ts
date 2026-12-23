@@ -74,6 +74,7 @@ export const inspectionKeys = ["people", "sampling", "measurement"] as const;
 
 export const frequencies = {
   lot: "Per lot",
+  order: "Per order",
   roll: "Per roll",
   amount: "By quantity",
   lotOrAmount: "Per lot or quantity",
@@ -104,6 +105,10 @@ export function validInspection(plan: Inspection) {
     text(plan.method) &&
     text(plan.unit) &&
     size(plan.quantity) &&
+    (plan.trigger === undefined ||
+      plan.trigger === "production" ||
+      (plan.trigger === "receipt" &&
+        (plan.frequency === "lot" || plan.frequency === "order"))) &&
     typeof plan.frequency === "string" &&
     Object.hasOwn(frequencies, plan.frequency) &&
     (byAmount(plan.frequency)
@@ -157,6 +162,13 @@ export function resolvedSample(site: Site, step: Step): SamplePlan | undefined {
   )
     return;
   return { ...sample, people, sampling, measurement };
+}
+
+// Keep the stored workflow editable and valid even while a material is tested
+// only at receipt. Execution and generated flows use this active view.
+export function activeProductionSample(site: Site, step: Step) {
+  if (sampleMaterial(site, step)?.inspection?.trigger === "receipt") return;
+  return resolvedSample(site, step);
 }
 
 export function validStoredSample(site: Site, step: Step): boolean {

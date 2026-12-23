@@ -1,3 +1,4 @@
+import { activeProductionSample } from "./sample-plan";
 import type { Asset, Endpoint, Flow, Product, Site } from "./model";
 
 export function canExchange(a: Asset) {
@@ -47,10 +48,10 @@ export function validFlow(f: Flow, site: Site): boolean {
 }
 export type StreamItem = { flow: Flow; sampleStepId?: string };
 // Sample times live in the step. The map only projects them to its authorized stations.
-export function streamItems(p: Product): StreamItem[] {
+export function streamItems(p: Product, site: Site): StreamItem[] {
   const items: StreamItem[] = (p.flows ?? []).map((flow) => ({ flow }));
   for (const s of p.steps) {
-    const plan = s.sample;
+    const plan = activeProductionSample(site, s);
     if (!plan?.labId) continue;
     const lab = { assetId: plan.labId };
     for (const assetId of s.machines) {

@@ -87,7 +87,12 @@ export function SupportEditor({
   }
   const inputIds = mixerInputIds(site);
   const materials = site.materials ?? [];
-  const incoming = materials.filter((m) => inputIds.has(m.id) && m.inspection);
+  const incoming = materials.filter(
+    (m) =>
+      inputIds.has(m.id) &&
+      m.inspection &&
+      m.inspection.trigger !== "production",
+  );
   const hot = materials.filter((m) => inputIds.has(m.id) && m.warm > 0);
   const spools = materials.filter((m) => m.spoolLengthM);
   const rewind = [
@@ -168,9 +173,9 @@ export function SupportEditor({
               <>
                 <p>
                   Each mixer raw material follows its test plan under Materials.
-                  One delivery lot supplies several batches. Release requires
-                  both the sample and the notification. Incoming inspection has
-                  its own testing stations and staff.
+                  Test once per order or per delivery lot shared across batches.
+                  Release requires both the sample and the notification.
+                  Incoming inspection has its own testing stations and staff.
                 </p>
                 <div className="sbu-fields">
                   {number(
@@ -210,9 +215,12 @@ export function SupportEditor({
                 {incoming.length ? (
                   incoming.map((m) => (
                     <p key={m.id}>
-                      {m.name} · {m.inspection!.people} people ·{" "}
-                      {m.inspection!.sampling} min collection ·{" "}
-                      {m.inspection!.measurement} min testing
+                      {m.name} ·{" "}
+                      {m.inspection!.frequency === "order"
+                        ? "Per order"
+                        : "Per delivery lot"}{" "}
+                      · {m.inspection!.people} people · {m.inspection!.sampling}{" "}
+                      min collection · {m.inspection!.measurement} min testing
                     </p>
                   ))
                 ) : (

@@ -23,6 +23,7 @@ function fixture() {
 describe("versioned week studies", () => {
   it("recreates the week using only the snapshot and anonymous crew codes", () => {
     const study = fixture();
+    study.site.people[0].assignment = study.site.people[0].skills[0];
     study.site.people[0].name = "Private name";
     study.site.people[0].id = "personal identifier";
     const original = structuredClone(study);
@@ -38,6 +39,7 @@ describe("versioned week studies", () => {
       name: "P001",
       skills: study.site.people[0].skills,
       shift: study.site.people[0].shift,
+      assignment: study.site.people[0].assignment,
     });
     expect(serializeStudy(loaded)).toEqual(json);
     const a = simulateWeek(study.site, study.plan, study.options);

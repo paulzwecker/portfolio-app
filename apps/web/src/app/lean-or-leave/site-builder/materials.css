@@ -8,125 +8,152 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.sbm header,
-.sbm-intro,
-.sbm-intro label,
-.sbm button,
-.sbm h2,
-.sbm-line strong,
+.sbm > header,
+.sbm > header button,
+.sbm > header h2,
+.sbm-dialog header,
+.sbm-dialog button,
 .sbm-chips,
 .sbm-dialog footer {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.sbm header,
-.sbm-intro,
+.sbm > header,
+.sbm-dialog header,
 .sbm-dialog footer {
   justify-content: space-between;
   flex-wrap: wrap;
 }
-.sbm h2,
-.sbm h3 {
+.sbm > header {
+  margin-bottom: 16px;
+}
+.sbm > header h2,
+.sbm-dialog h3 {
   font-size: clamp(18px, 2vw, 24px);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
-.sbm h2 span {
+.sbm > header h2 span {
   padding: 3px 8px;
   color: var(--action);
   border-radius: 12px;
   background: var(--soft);
   font-size: 13px;
 }
-.sbm button {
+.sbm > header button,
+.sbm-dialog button {
   justify-content: center;
   min-height: 40px;
   padding: 0 12px;
   font-weight: 600;
   border-radius: 8px;
 }
-.sbm button:hover:not(:disabled) {
+.sbm-dialog button:hover:not(:disabled) {
   background: var(--soft);
 }
-.sbm button.sbm-primary {
+.sbm > header button.sbm-primary,
+.sbm-dialog button.sbm-primary {
   background: var(--action);
   color: var(--paper);
   margin-left: auto;
 }
-.sbm button.sbm-primary:hover:not(:disabled) {
+.sbm > header button.sbm-primary:hover,
+.sbm-dialog button.sbm-primary:hover:not(:disabled) {
   background: var(--ink);
 }
-.sbm-intro {
-  margin: 16px 0;
-  color: var(--muted);
+.sbm-help {
   font-size: 13px;
+  color: var(--muted);
+  margin: 12px 0;
 }
-.sbm-intro label,
-.sbm-fields input {
+.sbm-table {
+  margin-top: 14px;
+}
+.sbm-table tbody tr {
+  cursor: pointer;
+}
+.sbm-table td {
+  padding: 9px 8px;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  min-width: 68px;
+  white-space: nowrap;
+}
+.sbm-table td.sbm-text {
+  text-align: left;
+  white-space: normal;
+  min-width: 110px;
+}
+.sbm-table td.sbm-pinned,
+.sbm-table td.sbm-summary {
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+}
+.sbm-table td.sbm-pinned {
+  position: sticky;
+  left: 0;
+  min-width: clamp(135px, 16vw, 225px);
+  box-shadow: 1px 0 var(--line);
+}
+.sbm-table .sbm-open {
+  width: 100%;
+  display: block;
+  padding: 10px;
+  text-align: left;
+  outline-offset: -3px;
+  min-height: 44px;
+  line-height: 1.35;
+}
+.sbm-table .sbm-open strong {
+  font-weight: 600;
+}
+.sbm-table small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.sbm-table .sbm-open small {
+  margin-top: 3px;
+}
+.sbm-table small.sbm-test,
+.sbm-dialog summary {
+  color: var(--action);
+}
+.sbm-table small.sbm-hazards {
+  color: var(--signal);
+}
+.sbm-fields :is(input, select) {
   border-radius: 8px;
   border: 1px solid var(--line);
   padding: 0 10px;
   min-height: 40px;
+  min-width: 0;
   width: 100%;
   color: var(--ink);
-}
-.sbm-intro label {
-  max-width: 320px;
-}
-.sbm-intro input {
-  width: 100%;
-  min-height: 36px;
-}
-.sbm-list {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.sbm .sbm-line {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.55fr)
-    80px 84px 76px 18px;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 18px;
-  width: 100%;
-  text-align: left;
+  background: var(--paper);
   font-size: 14px;
-  font-weight: 450;
-  border-radius: 0;
-  border-top: 1px solid var(--line);
 }
-.sbm .sbm-heading {
-  background: var(--canvas);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-  border: 0;
+.sbm-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
 }
-.sbm-line svg,
-.sbm-dialog summary {
+.sbm-slot output {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
   color: var(--action);
-}
-.sbm-line:focus-visible {
-  outline-offset: -2px;
-}
-.sbm-line small {
-  display: none;
-  color: var(--muted);
-  font-size: 12px;
-}
-.sbm-storage small {
-  display: block;
-  color: var(--signal);
-}
-.sbm-list p {
-  padding: 24px;
-  color: var(--muted);
-  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
 }
 .sbm-dialog {
+  overflow-wrap: anywhere;
   width: min(580px, 96vw);
   max-width: 96vw;
   max-height: 94dvh;
@@ -228,47 +255,9 @@
   border-color: var(--action);
   color: var(--action);
 }
-@media (max-width: 850px) {
-  .sbm .sbm-heading {
-    display: none;
-  }
-  .sbm .sbm-line:not(.sbm-heading) {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) 18px;
-    gap: 4px 8px;
-    padding: 13px;
-    font-size: 13px;
-  }
-  .sbm-list > button:nth-child(2) {
-    border-top: 0;
-  }
-  .sbm-line strong,
-  .sbm-line span:nth-child(2),
-  .sbm-line .sbm-storage {
-    grid-column: 1 / 4;
-  }
-  .sbm-line strong {
-    font-size: 15px;
-  }
-  .sbm-line > span:nth-child(4) {
-    grid-column: 1;
-  }
-  .sbm-line > svg {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .sbm-line small {
-    display: block;
-  }
-  .sbm-storage {
-    margin-bottom: 5px;
-    color: var(--muted);
-  }
-  .sbm-intro label {
-    max-width: none;
-  }
-}
 @media (max-width: 490px) {
-  .sbm button.sbm-primary {
+  .sbm > header button.sbm-primary,
+  .sbm-dialog button.sbm-primary {
     padding: 0 9px;
     font-size: 13px;
   }
@@ -288,16 +277,11 @@
   .sbm-fields label {
     font-size: 12px;
   }
-  .sbm-fields input {
+  .sbm-fields :is(input, select) {
     font-size: 16px;
   }
 }
 
-.sbm-line small.sbm-test {
-  display: block;
-  color: var(--action);
-  font-weight: 500;
-}
 .sbm-plan {
   align-self: start;
   min-width: 0;
@@ -330,7 +314,7 @@
   margin-top: 12px;
   font-size: 13px;
 }
-.sbm-enable input {
+.sbm-plan .sbm-enable input {
   width: 16px;
   min-height: 16px;
   accent-color: var(--action);

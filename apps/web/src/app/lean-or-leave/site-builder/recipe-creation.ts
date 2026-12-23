@@ -1,0 +1,152 @@
+import { withBom } from "./bom";
+import {
+  isMachine,
+  recipeUses,
+  uid,
+  type Asset,
+  type Material,
+  type Recipe,
+  type RecipeUse,
+  type Site,
+  type Step,
+} from "./model";
+import { copyRecipe, storedRecipe, validRecipes } from "./recipes";
+import { scaledRecipe } from "./recipe-scaling";
+
+export function availableOperations(site: Site, machine: Asset) {
+  return site.products.flatMap((product) =>
+    product.steps
+      .filter(
+        (step) =>
+          step.kind === machine.kind &&
+          !storedRecipe(machine, product.id, step.id),
+      )
+      .map((step) => ({ product, step })),
+  );
+}
+
+export function transferableRecipes(site: Site, machine: Asset) {
+  return site.assets.flatMap((source) => {
+    if (source.kind !== machine.kind || source.id === machine.id) return [];
+    return (source.recipes ?? []).flatMap((recipe) => {
+      const uses = recipeUses(recipe).filter(
+        (u) => !storedRecipe(machine, u.productId, u.stepId),
+      );
+      if (!uses.length) return [];
+      return [{ source, recipe, uses }];
+    });
+  });
+}
+
+// Installing an explicit choice is one undoable edit. It grants equipment
+// approval for the selected operations, never any new supply-route pair.
+function install(site: Site, machine: Asset, recipe: Recipe) {
+  const uses = recipeUses(recipe);
+  const products = site.products.map((p) => {
+    const ids = uses.filter((u) => u.productId === p.id).map((u) => u.stepId);
+    if (!ids.length) return p;
+    return {
+      ...p,
+      steps: p.steps.map((s) =>
+        !ids.includes(s.id) || s.machines.includes(machine.id)
+          ? s
+          : { ...s, machines: [...s.machines, machine.id] },
+      ),
+    };
+  });
+  const recipes = [...(machine.recipes ?? []), recipe];
+  const next = {
+    ...site,
+    products,
+    assets: site.assets.map((a) =>
+      a.id === machine.id ? { ...a, recipes } : a,
+    ),
+  };
+  if (!validRecipes(recipes, machine, next))
+    throw new Error("Check the operation, materials and production settings.");
+  return { site: next, recipe };
+}
+
+export function qualifyRecipe(
+  site: Site,
+  machine: Asset,
+  source: Asset,
+  recipe: Recipe,
+) {
+  const transfer = transferableRecipes(site, machine).find(
+    (t) => t.source === source && t.recipe === recipe,
+  );
+  if (!transfer)
+    throw new Error("No unassigned operations remain for this recipe.");
+  return install(
+    site,
+    machine,
+    scaledRecipe(source, machine, recipe, transfer.uses),
+  );
+}
+
+type Creation = { name: string } & (
+  | { operation: RecipeUse }
+  | { outputId: string; minutes: number; inputs: Step["inputs"] }
+);
+
+export function createRecipe(site: Site, machine: Asset, draft: Creation) {
+  const name = draft.name.trim();
+  if (!name || !isMachine(machine)) throw new Error("Enter a recipe name.");
+  const finish = (base: Site, recipe: Recipe) =>
+    install(
+      base,
+      machine,
+      site.recipeVersion === 6 ? withBom(recipe, machine) : recipe,
+    );
+  if ("operation" in draft) {
+    const row = availableOperations(site, machine).find(
+      ({ product, step }) =>
+        product.id === draft.operation.productId &&
+        step.id === draft.operation.stepId,
+    );
+    if (!row)
+      throw new Error("Choose an operation without a recipe on this machine.");
+    const { product, step } = row;
+    const template = copyRecipe(machine, product.id, {
+      ...step,
+      machines: [machine.id],
+    });
+    return finish(site, { ...template, name });
+  }
+  const output = site.materials?.find((m) => m.id === draft.outputId);
+  if (!output) throw new Error("Choose an output material.");
+  if (!Number.isFinite(draft.minutes) || draft.minutes <= 0)
+    throw new Error("Enter a positive production time.");
+  // A recipe always belongs to an operation. Create the smallest editable
+  // process for a new product. Its material flows are added in Processes.
+  const id = uid();
+  const step: Step = {
+    id: uid(),
+    name,
+    kind: machine.kind,
+    outputMaterialId: output.id,
+    inputs: draft.inputs,
+    phases: [{ name: "Production", minutes: draft.minutes }],
+    machines: [machine.id],
+    rework: [],
+  };
+  const product = { id, name, steps: [step], links: [] };
+  const recipe = {
+    name,
+    productId: id,
+    stepId: step.id,
+    inputs: step.inputs,
+    phases: step.phases,
+  };
+  return finish({ ...site, products: [...site.products, product] }, recipe);
+}
+
+export function inputFromMaterial(material: Material) {
+  return {
+    materialId: material.id,
+    name: material.name,
+    amount: 1,
+    unit: material.unit,
+  };
+}

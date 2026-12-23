@@ -886,6 +886,10 @@ function Editor({
                   onDuplicate={duplicate}
                   onFind={find}
                   onRemove={remove}
+                  onEquipment={() => {
+                    show(3);
+                    chooseMachine(asset?.id);
+                  }}
                   onProcess={() => {
                     show(1);
                     jump(asset?.id);
@@ -928,7 +932,9 @@ function Editor({
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
           />
         )}
-        {tab === 4 && <MaterialsEditor site={site} onChange={edit} />}
+        {tab === 4 && (
+          <MaterialsEditor site={site} study={study} onChange={edit} />
+        )}
         {!visitor && tab === 6 && (
           <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
         )}

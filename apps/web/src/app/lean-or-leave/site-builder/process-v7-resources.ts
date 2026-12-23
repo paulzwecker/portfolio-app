@@ -1,4 +1,5 @@
 import { isMachine, type Person, type Site } from "./model";
+import { canStaff } from "./staffing";
 import { acceptsMaterial } from "./places";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
 
@@ -54,18 +55,27 @@ export function processResources(
     synthetic.add(id);
   }
 
-  function skill(b: ProcessBlock) {
+  function stationFor(b: ProcessBlock) {
     const a = stations.get(b.assetId ?? "");
-    return b.skillId || (a && isMachine(a) ? a.id : undefined);
+    return a && isMachine(a) ? a.id : b.skillId;
   }
 
   function available(b: ProcessBlock) {
-    const id = skill(b);
+    const station = stationFor(b);
+    const skill = b.skillId || station;
     const relief = [...synthetic].filter((id) => !occupied.has(id));
     const free = limit - occupied.size - relief.length;
     if (!free) return relief;
     const regular = workers
-      .filter((p) => !occupied.has(p.id) && (!id || p.skills.includes(id)))
+      .filter(
+        (p) => !occupied.has(p.id) && (!skill || canStaff(p, skill, station)),
+      )
+      // Prioritise the assigned operator at their station. For general
+      // tasks without a machine requirement use flexible people first.
+      .sort(
+        (a, b) =>
+          Number(b.assignment === station) - Number(a.assignment === station),
+      )
       .slice(0, free)
       .map((p) => p.id);
     return [...regular, ...relief];
@@ -120,15 +130,17 @@ export function processResources(
       .sort((a, z) => a.minutes - z.minutes || a.people - z.people)[0];
     if (!choice) {
       const need = Math.min(...matrix.map((r) => r.people));
-      const qualification = skill(b);
+      const station = stationFor(b);
+      const qualification = b.skillId || station;
       const cap = limit - occupied.size < need;
       const blockers = new Set<ProcessBlock>();
       for (const [id, owner] of occupied) {
+        const worker = staff.get(id);
         if (
           cap ||
           !qualification ||
           synthetic.has(id) ||
-          staff.get(id)?.skills.includes(qualification)
+          (worker && canStaff(worker, qualification, station))
         )
           blockers.add(owner);
       }

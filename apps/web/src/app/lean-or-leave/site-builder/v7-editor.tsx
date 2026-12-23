@@ -45,6 +45,7 @@ import {
   StateMachine,
 } from "./v7-editor-fields";
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
+import { ReuseProcess } from "./reuse-process";
 import "./v7-editor.css";
 
 type Tab = "Block" | "Transitions" | "States";
@@ -55,6 +56,7 @@ type Props = {
   steps?: ProcessStep[];
   onLocate?: (id: string) => void;
   initialBlockId?: string;
+  productId?: string;
 };
 
 export function V7Editor({
@@ -64,11 +66,13 @@ export function V7Editor({
   steps,
   onLocate,
   initialBlockId,
+  productId,
 }: Props) {
   const { groups, blocks, edges } = model;
   const [level, setLevel] = useState(
     blocks.find((b) => b.id === initialBlockId)?.groupId,
   );
+  const [reuse, setReuse] = useState(false);
   const [picked, pick] = useState(initialBlockId);
   const [tab, setTab] = useState<Tab>("Block");
   const [resources, setResources] = useState(false);
@@ -172,7 +176,16 @@ export function V7Editor({
           },
         );
       }
-      onChange({ ...model, blocks: [...blocks, item], edges: next });
+      const updated = { ...model, blocks: [...blocks, item], edges: next };
+      if (block && !inserting && data.has("after")) {
+        const linked = linkBlocks(updated, block, id);
+        if (typeof linked === "string") {
+          warn(linked);
+          popup.current?.close();
+          return;
+        }
+        onChange(linked);
+      } else onChange(updated);
       pick(id);
       setTab("Block");
       setResources(false);
@@ -339,6 +352,14 @@ export function V7Editor({
           >
             <Group />
             Group
+          </button>
+          <button
+            type="button"
+            className="ve-button"
+            disabled={!!start || blocks.length >= 512}
+            onClick={() => setReuse(true)}
+          >
+            <Layers /> Reuse
           </button>
           <button
             type="button"
@@ -642,6 +663,28 @@ export function V7Editor({
           )}
         </aside>
       </div>
+      {reuse && (
+        <ReuseProcess
+          site={site}
+          product={site.products.find((p) => p.id === productId)}
+          target={model}
+          parent={parent}
+          selected={block}
+          onClose={() => setReuse(false)}
+          onApply={(graph, id) => {
+            const added = graph.blocks.find((b) => b.id === id)!;
+            onChange(graph);
+            setLevel(added.groupId);
+            pick(id);
+            setTab("Block");
+            setResources(false);
+            setRun(false);
+            setReuse(false);
+            warn("");
+            focusPane(true);
+          }}
+        />
+      )}
       <dialog
         ref={popup}
         className="ve-dialog"
@@ -726,6 +769,24 @@ export function V7Editor({
                 );
               })}
             </div>
+          )}
+          {creating === "block" && block && !inserting && (
+            <label className="ve-after">
+              <input
+                key={block.id}
+                type="checkbox"
+                name="after"
+                disabled={
+                  edges.length >= 1024 ||
+                  (block.kind === "decision" &&
+                    edges.filter((e) => e.from === block.id).length >= 2)
+                }
+                defaultChecked={
+                  edges.length < 1024 && !edges.some((e) => e.from === block.id)
+                }
+              />
+              Connect after {block.name}
+            </label>
           )}
           <div className="ve-actions">
             <button

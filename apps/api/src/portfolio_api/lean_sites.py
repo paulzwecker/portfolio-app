@@ -60,6 +60,7 @@ class _Operator(_Model):
     name: str
     shift: Literal["Früh", "Spät", "Nacht"]
     skills: list[str]
+    assignment: str | None = None
 
 
 class LeanDocument(_Model):
@@ -81,11 +82,22 @@ class LeanDocument(_Model):
             )
         ):
             raise ValueError("Invalid site")
+        machines = {
+            asset["id"]
+            for asset in self.site["assets"]
+            if isinstance(asset, dict)
+            and isinstance(asset.get("id"), str)
+            and asset.get("kind") in ("mixer", "film", "tape", "slitter", "rewinder")
+        }
         codes: set[str] = set()
         for row in self.site["people"]:
             person = _Operator.model_validate(row)
             if person.name != person.id or person.id in codes:
                 raise ValueError("Anonymous operator codes required")
+            if "assignment" in row and (
+                person.assignment not in person.skills or person.assignment not in machines
+            ):
+                raise ValueError("An operator can only be assigned to qualified equipment")
             codes.add(person.id)
         # Reject JSON values that PostgreSQL JSONB cannot store.
         serialized = json.dumps(self.model_dump(), allow_nan=False, ensure_ascii=False).encode()

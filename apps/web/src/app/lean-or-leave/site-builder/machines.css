@@ -267,3 +267,105 @@
   font-size: 13px;
   padding: 2px 9px;
 }
+
+.sbma-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  background: var(--canvas);
+  border-radius: 11px;
+}
+.sbma-tabs [role="tab"] {
+  flex: 1;
+  min-height: 40px;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.sbma-tabs [aria-selected="true"] {
+  color: var(--action);
+  background: var(--paper);
+  box-shadow: 0 1px 5px #06182816;
+}
+.sbma-panel:not([hidden]),
+.sbr-create {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.sbma-grid .sbi-group {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+.sbma-grid .sbi-group summary {
+  padding: 12px 0 0;
+}
+.sbma-grid .sbi-group > div {
+  padding: 12px 0 0;
+}
+.sbr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sbr-create .sbr-actions {
+  justify-content: flex-end;
+}
+.sbr-material {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.sbr-material button {
+  min-height: 38px;
+}
+.sbr-create .sbr-transfer {
+  display: grid;
+  gap: 6px;
+  color: var(--action);
+  background: var(--soft);
+}
+.sbma-panel .sbr-fields .sbp-row {
+  grid-template-columns:
+    minmax(0, 1fr) clamp(68px, 17%, 132px) clamp(52px, 12%, 84px)
+    36px;
+  gap: 8px;
+}
+.sbma-panel {
+  container-type: inline-size;
+}
+@container (max-width:410px) {
+  .sbr-material {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sbma-panel .sbr-fields .sbp-row {
+    grid-template-columns: minmax(0, 1fr) 64px 36px;
+  }
+  .sbma-panel .sbr-fields .sbp-row.sbp-label {
+    display: none;
+  }
+  .sbma-panel .sbp-row .sbp-material {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 520px) {
+  .sbma-tabs [role="tab"] {
+    font-size: 12px;
+  }
+  .sbma-tabs svg {
+    display: none;
+  }
+}
+.sbma-editor aside .sbma-heading h2 {
+  font-size: 16px;
+  white-space: nowrap;
+}
+@media (max-width: 350px) {
+  .sbma-editor aside .sbma-heading h2 {
+    font-size: 15px;
+  }
+}

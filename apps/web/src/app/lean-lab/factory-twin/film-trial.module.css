@@ -42,8 +42,6 @@
 }
 .bars {
   position: relative;
-  display: flex;
-  gap: clamp(1px, 0.34cqi, 3px);
   height: clamp(60px, 13cqi, 85px);
   border-bottom: 1px solid var(--line);
   background: repeating-linear-gradient(
@@ -55,31 +53,18 @@
 }
 .annotation {
   position: absolute;
-  right: 4%;
+  right: 2%;
   top: 0;
   text-align: right;
-  font-size: 12px;
+  font-size: clamp(10px, 2.1cqi, 12px);
+  text-shadow: 1px 1px 4px var(--surface);
   color: var(--muted);
-}
-.annotation[data-left="true"] {
-  left: 4%;
-  right: auto;
-  text-align: left;
 }
 .annotation b {
   display: block;
   color: var(--ink);
   font-size: clamp(13px, 3cqi, 18px);
   letter-spacing: -0.035em;
-}
-.bars i {
-  flex: 1;
-  background: linear-gradient(
-    var(--accent),
-    color-mix(in srgb, var(--accent) 45%, transparent)
-  );
-  border-radius: 5px 5px 0 0;
-  transform-origin: bottom;
 }
 .axis {
   position: relative;
@@ -105,8 +90,8 @@
 }
 .controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px clamp(14px, 4cqi, 30px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px clamp(12px, 3cqi, 25px);
   margin: 18px 0 12px;
 }
 .controls label {
@@ -169,6 +154,12 @@
 }
 .legend b {
   margin-right: auto;
+}
+.legend small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
 }
 .legend span {
   color: var(--muted);
@@ -273,17 +264,11 @@
 .notes p + p {
   margin-top: 7px;
 }
-@container (max-width: 450px) {
+
+@container (max-width: 520px) {
   .controls {
-    grid-template-columns: 1.15fr 1fr;
-  }
-  .controls label:last-child {
-    grid-column: 1/-1;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  .controls label:last-child input {
-    grid-column: 1/-1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 22px;
   }
 }
 @container (max-width: 345px) {
@@ -306,9 +291,6 @@
   }
 }
 @container (max-width: 260px) {
-  .annotation {
-    display: none;
-  }
   .results dt {
     min-height: 2.7em;
   }
@@ -317,9 +299,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .bars i {
-    transition: transform 160ms ease-out;
-  }
   .events i {
     transition:
       left 160ms ease-out,
@@ -342,4 +321,100 @@
 .results .delta {
   display: block;
   min-height: 16px;
+}
+
+.curve {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.controls label > span {
+  font-size: clamp(12px, 2.14cqi, 13px);
+}
+.events i {
+  min-width: 1px;
+}
+.change {
+  box-shadow: inset -0.5px 0 var(--surface);
+}
+.reserve {
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+.stock {
+  height: 54px;
+  background: var(--inset);
+  position: relative;
+}
+
+@container (max-width:525px) {
+  .controls label > span {
+    font-size: 13px;
+  }
+}
+
+.creel {
+  background: light-dark(#a93418, #ffc8b5);
+  box-shadow: inset -0.5px 0 var(--surface);
+}
+@container (max-width:481px) {
+  .legend b {
+    width: 100%;
+  }
+  .legend {
+    gap: 7px 12px;
+  }
+  .legend span {
+    font-size: 11px;
+  }
+}
+@container (max-width:330px) {
+  .legend {
+    column-gap: 9px;
+  }
+  .legend span {
+    gap: 4px;
+  }
+  .legend span i {
+    width: 9px;
+    height: 9px;
+  }
+}
+@container (max-width: 310px) {
+  .annotation {
+    font-size: 10px;
+    right: 1%;
+    line-height: 1.13;
+  }
+  .annotation b {
+    font-size: 12px;
+  }
+  .legend span {
+    font-size: 10px;
+  }
+  .controls {
+    gap: 4px 12px;
+  }
+  .controls label > span {
+    font-size: 12px;
+  }
+}
+.headline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.headline strong {
+  color: var(--strong);
+  font-size: 14px;
+  font-weight: 650;
+}
+@container (max-width:350px) {
+  .headline strong,
+  .headline b {
+    font-size: 12px;
+  }
 }

@@ -2,8 +2,38 @@ import type { Asset, Person, Shift } from "./model";
 
 type Station = Pick<Asset, "id" | "crew">;
 
-// Snapshot at full load. Use augmenting paths so a multi-skilled operator can
-// move to another station instead of blocking a colleague's only assignment.
+export function qualification(person: Person, station: string) {
+  if (person.assignment === station) return "Assigned";
+  return person.skills.includes(station) ? "Qualified" : "Not qualified";
+}
+
+export function cycleQualification(person: Person, station: string): Person {
+  switch (qualification(person, station)) {
+    case "Not qualified":
+      return { ...person, skills: [...person.skills, station] };
+    case "Qualified":
+      // A person can be assigned to only one machine per shift. Moving
+      // them leaves their qualification on the previous machine intact.
+      return { ...person, assignment: station };
+    case "Assigned":
+      return {
+        ...person,
+        assignment: undefined,
+        skills: person.skills.filter((id) => id !== station),
+      };
+  }
+}
+
+export function canStaff(person: Person, skill: string, station = skill) {
+  return (
+    (!person.assignment || person.assignment === station) &&
+    person.skills.includes(skill)
+  );
+}
+
+// Reserve explicit assignments first, even when their machine is idle.
+// Augmenting paths can still move a flexible operator to another station
+// instead of blocking a colleague's only assignment.
 export function staffing(stations: Station[], team: Person[], shift: Shift) {
   const people = team.filter((person) => person.shift === shift);
   const assigned = new Map(stations.map(({ id }) => [id, [] as Person[]]));
@@ -11,7 +41,7 @@ export function staffing(stations: Station[], team: Person[], shift: Shift) {
 
   function place(person: Person, visited: Set<string>): boolean {
     const choices = stations.filter(
-      ({ id }) => person.skills.includes(id) && !visited.has(id),
+      ({ id }) => !visited.has(id) && canStaff(person, id),
     );
     for (const { id, crew } of choices) {
       const current = assigned.get(id)!;
@@ -25,7 +55,9 @@ export function staffing(stations: Station[], team: Person[], shift: Shift) {
       if (visited.has(id)) continue;
       visited.add(id);
       const current = assigned.get(id)!;
-      const index = current.findIndex((other) => place(other, visited));
+      const index = current.findIndex(
+        (other) => !other.assignment && place(other, visited),
+      );
       if (index >= 0) {
         current[index] = person;
         return true;
@@ -34,15 +66,20 @@ export function staffing(stations: Station[], team: Person[], shift: Shift) {
     return false;
   }
 
+  const reserve: Person[] = [];
   const available: Person[] = [];
   for (const person of people) {
-    if (!place(person, new Set())) available.push(person);
+    if (person.assignment && !place(person, new Set())) reserve.push(person);
+  }
+  for (const person of people) {
+    if (!person.assignment && !place(person, new Set())) available.push(person);
   }
   return {
     people,
     assigned,
     available,
-    filled: people.length - available.length,
+    reserve,
+    filled: people.length - available.length - reserve.length,
     required,
     shift,
   };

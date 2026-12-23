@@ -82,6 +82,7 @@ export class SupportRuntime {
     string,
     { id: string; left: number; ready: number }
   >();
+  private ordersTested = new Map<string, number>();
   private receipts = new Map<string, { left: number; ready: number }>();
   private rework?: ReworkSchedule;
   private end = WEEK;
@@ -153,10 +154,16 @@ export class SupportRuntime {
     this.event(id, "Supply", end - s.travel, end);
     return end;
   }
-  private receipt(m: Material, at: number, lotId: string) {
+  private receipt(m: Material, at: number, lotId: string, orderId: string) {
     const s = this.settings.intake;
     const plan = m.inspection;
-    if (!s.enabled || !plan) return at;
+    if (!s.enabled || !plan || plan.trigger === "production") return at;
+    const orderKey =
+      plan.frequency === "order" ? JSON.stringify([m.id, orderId]) : undefined;
+    if (orderKey) {
+      const ready = this.ordersTested.get(orderKey);
+      if (ready !== undefined) return Math.max(at, ready);
+    }
     const last = this.receipts.get(m.id);
     if (last && last.left > 0) {
       last.left--;
@@ -180,11 +187,17 @@ export class SupportRuntime {
     this.totals.intakeTests++;
     this.event(lotId, "Incoming inspection · " + m.name, start, end);
     const ready = end + s.feedback;
-    this.receipts.set(m.id, { left: s.batchesPerLot - 1, ready });
+    if (orderKey) this.ordersTested.set(orderKey, ready);
+    else this.receipts.set(m.id, { left: s.batchesPerLot - 1, ready });
     return ready;
   }
 
-  prepareMixer(recipe: Recipe, requested: number, lotId: string) {
+  prepareMixer(
+    recipe: Recipe,
+    requested: number,
+    lotId: string,
+    orderId = lotId,
+  ) {
     if (!this.settings.enabled) return requested;
     const s = this.settings.oven;
     const release = requested - s.lead;
@@ -193,7 +206,7 @@ export class SupportRuntime {
     for (const id of ids) {
       const material = id && this.materials.get(id);
       if (!material) continue;
-      const verified = this.receipt(material, release, lotId);
+      const verified = this.receipt(material, release, lotId, orderId);
       if (verified > this.end) return verified;
       if (s.enabled && material.warm > 0) {
         const slot = earliest(this.oven);

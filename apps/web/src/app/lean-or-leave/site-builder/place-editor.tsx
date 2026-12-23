@@ -6,6 +6,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { Field, Group } from "./fields";
+import { containersPerSlot } from "./material-policy";
 import { mass } from "./batch-routes";
 import {
   isMachine,
@@ -101,6 +102,7 @@ export function PlaceEditor({
   const set = (patch: Partial<Place>) =>
     onChange({ place: { ...p, ...patch } });
   const m = site.materials?.find((m) => m.id === p.materialId);
+  const perSlot = m ? containersPerSlot(m) : 1;
   const machine = site.assets.find((x) => x.id === p.machineId);
   const { free, missing, remaining, replenish } = capacityCheck(a.capacity, p);
   const minimum = Math.max(1, p.occupied, (p.reorderAt ?? -1) + 1);
@@ -111,6 +113,7 @@ export function PlaceEditor({
   const batch = mixerPickup
     ? batchContainers(machine.capacity, m.quantity)
     : undefined;
+  const batchSlots = batch ? Math.ceil(batch / perSlot) : 0;
   const allowed = (site.materials ?? []).filter((x) =>
     acceptsMaterial(p, x.id),
   );
@@ -168,7 +171,7 @@ export function PlaceEditor({
           <p>
             {options.length > 0 && "Material default · "}
             {m.container} · {m.quantity.toLocaleString("en-GB")} {m.unit} per
-            container
+            container · {perSlot} per slot
           </p>
         ) : (
           <>
@@ -243,7 +246,7 @@ export function PlaceEditor({
           <>
             <Field
               label="Reorder level"
-              unit="Container"
+              unit="slots"
               min={0}
               max={a.capacity - 1}
               integer
@@ -262,7 +265,7 @@ export function PlaceEditor({
       <Group icon={PackageCheck} label="Check capacity" expanded>
         <Field
           label="Next receipt"
-          unit={mixerPickup ? "slots" : "Container"}
+          unit="slots"
           min={0}
           max={1_000_000}
           integer
@@ -273,9 +276,10 @@ export function PlaceEditor({
           <button
             type="button"
             className="sbi-add"
-            onClick={() => set({ incoming: batch })}
+            onClick={() => set({ incoming: batchSlots })}
           >
             Prepare full batch · {batch} Container
+            {perSlot > 1 ? " · " + slots(batchSlots) : ""}
           </button>
         )}
         {options.map(({ product, recipe, kg, packed }) => (
@@ -319,9 +323,15 @@ export function PlaceEditor({
           )}
         </div>
         <p>
-          {options.length > 0
-            ? "A slot holds one standard container or one pallet or crate from the recipe."
-            : "One container occupies one slot."}{" "}
+          {m && (
+            <>
+              Each standard slot holds {perSlot}{" "}
+              {perSlot === 1 ? "container" : "containers"} (
+              {qty(m.quantity * perSlot)} {m.unit}).{" "}
+            </>
+          )}
+          {options.length > 0 &&
+            "Recipe pallets and crates use their own packing rules."}{" "}
           This test leaves inventory unchanged.
         </p>
         {machine && (

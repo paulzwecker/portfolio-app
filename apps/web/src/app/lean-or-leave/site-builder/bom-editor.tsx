@@ -200,6 +200,7 @@ export function BomEditor(props: Props) {
       )}
       <div className="sbp-process sbr-fields">
         <Materials
+          add={false}
           step={{ ...step, inputs: rows }}
           materials={site.materials}
           note={

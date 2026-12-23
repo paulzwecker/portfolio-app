@@ -1,4 +1,8 @@
-import { shiftName } from "./model";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "@/components/features/portfolio/portfolio-table";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -6,7 +10,7 @@ import {
   CircleCheck,
   Moon,
   Pencil,
-  Search,
+  Pin,
   Sun,
   Sunrise,
   Trash2,
@@ -15,23 +19,86 @@ import {
 } from "lucide-react";
 import {
   isMachine,
+  names,
+  shiftName,
   uid,
   type Asset,
   type Person,
   type Shift,
   type Site,
 } from "./model";
-import { staffing } from "./staffing";
+import { cycleQualification, qualification, staffing } from "./staffing";
+import "./plant-table.css";
 import "./team.css";
 
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 const shiftIcons = { Früh: Sunrise, Spät: Sun, Nacht: Moon };
 
-function toggle(person: Person, id: string): Person {
-  const skills = person.skills.includes(id)
-    ? person.skills.filter((skill) => skill !== id)
-    : [...person.skills, id];
-  return { ...person, skills };
+function SkillMark({ state }: { state: ReturnType<typeof qualification> }) {
+  return (
+    <i
+      aria-hidden="true"
+      className={`sbt-mark ${state === "Assigned" ? "sbt-assigned" : state === "Qualified" ? "sbt-skilled" : ""}`}
+    >
+      {state === "Assigned" ? (
+        <Pin />
+      ) : state === "Qualified" ? (
+        <Check />
+      ) : null}
+    </i>
+  );
+}
+
+function SkillControl({
+  person,
+  asset,
+  update,
+  showName = false,
+}: {
+  person: Person;
+  asset: Asset;
+  update: (next: Person) => void;
+  showName?: boolean;
+}) {
+  const state = qualification(person, asset.id);
+  const action =
+    state === "Assigned"
+      ? "Remove assignment and qualification"
+      : state === "Qualified"
+        ? "Assign to this machine"
+        : "Add qualification";
+  return (
+    <button
+      type="button"
+      aria-label={`${person.name} · ${asset.name} · ${state}`}
+      aria-pressed={state !== "Not qualified"}
+      title={action}
+      onClick={() => update(cycleQualification(person, asset.id))}
+    >
+      <SkillMark state={state} />
+      {showName && asset.name}
+    </button>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="sbt-legend">
+      <b>Click to cycle</b>
+      <span>
+        <SkillMark state="Qualified" />
+        Qualified
+      </span>
+      <span>
+        <SkillMark state="Assigned" />
+        Assigned
+      </span>
+      <span>
+        <SkillMark state="Not qualified" />
+        Clear
+      </span>
+    </div>
+  );
 }
 
 function Profile({
@@ -124,20 +191,30 @@ function Profile({
             </label>
             {machines.length > 0 && (
               <fieldset>
-                <legend>Qualifications</legend>
+                <legend>Qualifications and assignment</legend>
+                <Legend />
                 <div className="sbt-skills">
                   {machines.map((asset) => (
-                    <button
-                      type="button"
+                    <SkillControl
                       key={asset.id}
-                      aria-pressed={person.skills.includes(asset.id)}
-                      onClick={() => setPerson(toggle(person, asset.id))}
-                    >
-                      {person.skills.includes(asset.id) && <Check size={14} />}
-                      {asset.name}
-                    </button>
+                      asset={asset}
+                      person={person}
+                      update={setPerson}
+                      showName
+                    />
                   ))}
                 </div>
+                {person.assignment && (
+                  <button
+                    type="button"
+                    className="sbt-release"
+                    onClick={() =>
+                      setPerson({ ...person, assignment: undefined })
+                    }
+                  >
+                    Unassign and keep skills
+                  </button>
+                )}
               </fieldset>
             )}
             <div className="sbt-row">
@@ -175,30 +252,60 @@ export function Team({
   onChange: (site: Site) => void;
 }) {
   const [shift, setShift] = useState<Shift>("Früh");
-  const [search, setSearch] = useState("");
   const [profile, setProfile] = useState<Person | null>(null);
   const machines = site.assets.filter(isMachine);
   const coverage = shifts.map((current) =>
     staffing(machines, site.people, current),
   );
-  const { people, assigned, required, filled, available } =
+  const { people, assigned, required, filled, reserve, available } =
     coverage[shifts.indexOf(shift)];
   const gaps = machines.flatMap(({ id, name, crew }) => {
     const missing = crew - assigned.get(id)!.length;
     return missing > 0 ? [`${name} (−${missing})`] : [];
   });
-  const visible = people.filter((person) =>
-    person.name.toLowerCase().includes(search.trim().toLowerCase()),
+  const placement = new Map<string, string>();
+  for (const { id, name } of machines) {
+    for (const p of assigned.get(id)!) {
+      placement.set(p.id, (p.assignment ? "Assigned" : "Auto") + " · " + name);
+    }
+  }
+  for (const p of reserve) {
+    placement.set(
+      p.id,
+      "Reserve · " + machines.find((a) => a.id === p.assignment)?.name,
+    );
+  }
+  const station = new Map(machines.map((m) => ["station." + m.id, m]));
+  const columns: TableColumn<Person>[] = [
+    { id: "person", label: "Person", kind: "text", read: (p) => p.name },
+    {
+      id: "skills",
+      label: "Skills",
+      kind: "number",
+      read: (p) => String(p.skills.length),
+    },
+    ...Array.from(station, ([id, m]): TableColumn<Person> => ({
+      id,
+      label: m.name,
+      kind: "category",
+      group: m.kind,
+      title: `${names[m.kind]} · ${assigned.get(m.id)!.length} of ${m.crew} roles covered`,
+      read: (p) => qualification(p, m.id),
+      sortValue: (p) =>
+        p.assignment === m.id ? "1" : p.skills.includes(m.id) ? "2" : "3",
+    })),
+  ];
+  const controls = usePortfolioTable(
+    "factory-twin:people:" + shift,
+    columns.map((c) => c.id),
+    "person",
+    "ascending",
   );
   function update(person: Person) {
     const next = site.people.some(({ id }) => id === person.id)
       ? site.people.map((item) => (item.id === person.id ? person : item))
       : [person, ...site.people];
     onChange({ ...site, people: next });
-  }
-  function selectShift(next: Shift) {
-    setShift(next);
-    setSearch("");
   }
 
   return (
@@ -228,7 +335,7 @@ export function Team({
               type="button"
               key={label}
               aria-pressed={shift === label}
-              onClick={() => selectShift(label)}
+              onClick={() => setShift(label)}
             >
               <span>
                 <Icon size={16} />{" "}
@@ -268,117 +375,79 @@ export function Team({
                 : "All positions can be staffed"}
           </strong>
           {available.length > 0 && (
-            <span>
-              {" "}
-              ·{" "}
-              {available.length <= 2
-                ? available.map(({ name }) => name).join(" and ")
-                : `${available.length} people`}{" "}
-              unassigned
-            </span>
+            <span> · {available.length} unassigned</span>
           )}
+          {reserve.length > 0 && <span> · {reserve.length} in reserve</span>}
           <p>
-            Suggested staffing if all machines run at once. Each person counts
-            only once.
+            Assign one machine per person. Qualified people fill open roles
+            automatically. Extra assignments stay in reserve for that machine.
           </p>
         </div>
       </div>
-      <div className="sbt-row sbt-controls">
-        <label>
-          <Search size={16} />
-          <input
-            type="search"
-            aria-label="Find a person on this shift"
-            placeholder="Find a person"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <div className="sbt-legend">
-          <span>
-            <i className="sbt-mark sbt-assigned">
-              <Check />
-            </i>{" "}
-            Assigned
-          </span>
-          <span>
-            <i className="sbt-mark sbt-skilled">
-              <Check />
-            </i>{" "}
-            Qualified
-          </span>
-          <span>
-            <i className="sbt-mark" /> No approval
-          </span>
-        </div>
+      <Legend />
+      <div className="sbt-table sbt-sheet">
+        <PortfolioTable
+          controls={controls}
+          columns={columns}
+          rows={people}
+          pinned="person"
+          dense
+          groups={[
+            ["Overview", undefined],
+            ...Array.from(
+              new Set(machines.map((m) => m.kind)),
+              (kind) => [names[kind], kind] as const,
+            ),
+          ]}
+          searchLabel="Filter people"
+          searchValues={(p) => [
+            p.name,
+            placement.get(p.id) ?? "Unassigned",
+            ...p.skills.map((id) => station.get("station." + id)?.name),
+          ]}
+          tableLabel={`Qualifications for the ${shiftName[shift]} shift`}
+          paginationLabel="people"
+          empty="No one is assigned to this shift yet."
+          noMatches="No people match your filters."
+          renderRow={(person, displayed) => (
+            <tr key={person.id}>
+              {displayed.map(({ id }) => {
+                if (id === "person")
+                  return (
+                    <th scope="row" key={id}>
+                      <button
+                        type="button"
+                        aria-label={`${person.name} · Edit profile and shift`}
+                        onClick={() => setProfile(person)}
+                      >
+                        <span>
+                          {person.name}
+                          <small>
+                            {placement.get(person.id) ?? "Unassigned"}
+                          </small>
+                        </span>
+                        <Pencil size={13} />
+                      </button>
+                    </th>
+                  );
+                return (
+                  <td key={id}>
+                    {id === "skills" ? (
+                      person.skills.length
+                    ) : (
+                      <SkillControl
+                        asset={station.get(id)!}
+                        person={person}
+                        update={update}
+                      />
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          )}
+        />
       </div>
-      {visible.length ? (
-        <div className="sbt-sheet">
-          <table
-            aria-label={`Qualifications for the ${shiftName[shift]} shift`}
-          >
-            <thead>
-              <tr>
-                <th scope="col">
-                  Person <small>· {visible.length}</small>
-                </th>
-                {machines.map(({ id, name, crew }) => (
-                  <th scope="col" key={id} title={name}>
-                    {name}
-                    <small data-gap={assigned.get(id)!.length < crew}>
-                      {assigned.get(id)!.length} / {crew}
-                    </small>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((person) => (
-                <tr key={person.id}>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      aria-label={`${person.name} · Edit profile and shift`}
-                      onClick={() => setProfile(person)}
-                    >
-                      {person.name}
-                      <Pencil size={14} />
-                    </button>
-                  </th>
-                  {machines.map(({ id, name }) => {
-                    const active = assigned.get(id)!.includes(person);
-                    const skilled = person.skills.includes(id);
-                    return (
-                      <td key={id}>
-                        <button
-                          type="button"
-                          title={`${person.name} · ${name} · ${skilled ? "Remove qualification" : "Add qualification"}`}
-                          aria-label={`${person.name} qualified for ${name}${active ? ", assigned" : ""}`}
-                          aria-pressed={skilled}
-                          onClick={() => update(toggle(person, id))}
-                        >
-                          <i
-                            className={`sbt-mark ${active ? "sbt-assigned" : skilled ? "sbt-skilled" : ""}`}
-                          >
-                            {skilled && <Check />}
-                          </i>
-                          <span>{name}</span>
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="sbt-empty">
-          {people.length
-            ? "No matches on this shift."
-            : "No one is assigned to this shift yet."}
-        </p>
-      )}
       {profile && (
         <Profile
           coded={coded}
@@ -387,7 +456,7 @@ export function Team({
           exists={site.people.some(({ id }) => id === profile.id)}
           save={(person) => {
             update(person);
-            selectShift(person.shift);
+            setShift(person.shift);
             setProfile(null);
           }}
           cancel={() => setProfile(null)}

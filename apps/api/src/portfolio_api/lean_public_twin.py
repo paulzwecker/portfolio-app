@@ -78,16 +78,17 @@ _assets = _list(
 _materials = _list(
     _object(
         "id name container quantity unit storage thaw warm outtime minRest resinSystem "
-        "spoolLengthM",
+        "spoolLengthM materialType containersPerSlot deliveryLeadDays",
         hazards=_strings,
         inspection=_object(
-            "method quantity unit frequency interval intervalUnit people sampling measurement"
+            "method quantity unit trigger frequency interval intervalUnit "
+            "people sampling measurement"
         ),
     )
 )
 _workflows = _list(
     _object(
-        "id name routeId",
+        "id name routeId productId",
         graph=_object(
             "",
             groups=_list(_object("id name parentId", position=_position)),
@@ -160,10 +161,21 @@ def public_twin(document: Fields) -> Fields:
         assets=_assets,
         materials=_materials,
         products=products,
-        people=_list(_object("id name shift", skills=_strings)),
+        people=_list(_object("id name shift assignment", skills=_strings)),
         workflows=_workflows,
         support=_support,
     )(document["site"])
+    # Message blocks may be copied from product flows. Keep machine references
+    # and replace free-form recipients with the same role codes as their flows.
+    asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}
+    for model in site.get("workflows", []):
+        graph = model.get("graph", {})
+        locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
+        for block in graph.get("blocks", []):
+            if block.get("kind") == "message":
+                for field in ("from", "to"):
+                    if field in block and block[field] not in locations:
+                        block[field] = role(block[field])
     if document.get("study") is None:
         return {"site": site}
 

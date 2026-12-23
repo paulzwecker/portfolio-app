@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Box,
   FlaskConical,
-  Gauge,
   GitBranch,
   Move,
   PackageCheck,
@@ -14,118 +13,6 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import styles from "./experiments.module.css";
-
-type Load = { m1: number; m2: number };
-
-export function CapacityTrial({ runs }: { runs: Load[] }) {
-  const [moved, setMoved] = useState(0);
-  const { m1, m2 } = runs[moved];
-  return (
-    <>
-      <div className={styles.row}>
-        <h3>Annual capacity</h3>
-        <button
-          type="button"
-          className={styles.reset}
-          onClick={() => setMoved(0)}
-          aria-label="Reset capacity"
-        >
-          <RotateCcw size={17} />
-        </button>
-      </div>
-      <div className={styles.meters}>
-        {[m2, m1].map((load, i) => {
-          const baseline = i ? runs[0].m1 : runs[0].m2;
-          return (
-            <div
-              key={i}
-              className={styles.meter}
-              role="img"
-              aria-label={`Mixer ${2 - i} · ${load.toFixed(1)}% booked`}
-            >
-              <svg viewBox="0 0 180 106" aria-hidden="true">
-                <path
-                  d="M17 92a73 73 0 0 1 146 0"
-                  stroke="var(--line)"
-                  strokeWidth="13"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  d="M17 92a73 73 0 0 1 146 0"
-                  pathLength="120"
-                  stroke={load > 100 ? "var(--accent)" : "var(--ink)"}
-                  className={styles.gauge}
-                  style={{ strokeDasharray: `${load} 120` }}
-                  strokeWidth="13"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  d="M142 62l22 -13"
-                  stroke="var(--strong)"
-                  strokeWidth="2"
-                />
-                <text
-                  x="90"
-                  y="69"
-                  fill="var(--ink)"
-                  textAnchor="middle"
-                  fontSize="26"
-                  fontWeight="650"
-                  letterSpacing="-1.3"
-                >
-                  {load.toFixed(1)}%
-                </text>
-                <text
-                  x="90"
-                  y="89"
-                  fill="var(--muted)"
-                  textAnchor="middle"
-                  fontSize="13"
-                >
-                  Mixer {2 - i}
-                </text>
-              </svg>
-              <span>
-                {load > 100
-                  ? "Over capacity"
-                  : load === baseline
-                    ? "Available"
-                    : "Within capacity"}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <label className={styles.range}>
-        <span>
-          Weekly H2 lots moved <b>{moved}</b>
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={runs.length - 1}
-          value={moved}
-          onChange={(e) => setMoved(e.currentTarget.valueAsNumber)}
-          aria-label="Weekly H2 lots moved from Mixer 2 to Mixer 1"
-          aria-valuetext={`${moved} moved. Mixer 2 at ${m2.toFixed(1)}%. Mixer 1 at ${m1.toFixed(1)}%.`}
-        />
-        <small>
-          <span>Mixer 2</span>
-          <ArrowRight aria-hidden="true" size={16} />
-          <span>Mixer 1</span>
-        </small>
-      </label>
-      <p className={styles.result} role="status">
-        <Gauge size={18} />
-        {m2 > 100
-          ? "Mixer 2 needs more hours than it has. Move another lot to Mixer 1."
-          : `Both mixers are within capacity. Mixer ${m1 > m2 ? 1 : 2} now has the higher load.`}
-      </p>
-    </>
-  );
-}
 
 type Point = { x: number; y: number };
 const start = [

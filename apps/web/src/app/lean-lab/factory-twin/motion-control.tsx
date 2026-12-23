@@ -31,7 +31,7 @@ export function MotionControl() {
         <Pause size={14} fill="currentColor" />
       )}
       <span>
-        01<span aria-hidden="true"> → </span>02
+        01<span aria-hidden="true"> → </span>04
       </span>
     </button>
   );

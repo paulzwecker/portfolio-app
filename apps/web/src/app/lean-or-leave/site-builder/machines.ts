@@ -1,5 +1,12 @@
 import { contained } from "./geometry";
-import { isMachine, setProducts, type Asset, type Site } from "./model";
+import {
+  isMachine,
+  setProducts,
+  type Asset,
+  type Site,
+  type Product,
+  type Step,
+} from "./model";
 import { assignMachines } from "./process-helpers";
 
 // Candidate origins at obstacle edges also find tight gaps without a grid scan.
@@ -87,4 +94,31 @@ export function assignQualification(
     site,
     site.products.map((p) => (p === product ? updated : p)),
   );
+}
+
+// Apply a material group together so a shared source recipe remains shared.
+export function qualifyGroup(
+  site: Site,
+  machine: Asset,
+  group: { product: Product; step: Step }[],
+  approved: boolean,
+) {
+  const products = site.products.map((product) => {
+    const steps = group.filter((g) => g.product === product).map((g) => g.step);
+    return steps.reduce((next, step) => {
+      if (
+        step.kind !== machine.kind ||
+        step.machines.includes(machine.id) === approved
+      )
+        return next;
+      return assignMachines(
+        next,
+        step,
+        approved
+          ? [...step.machines, machine.id]
+          : step.machines.filter((id) => id !== machine.id),
+      );
+    }, product);
+  });
+  return setProducts(site, products);
 }

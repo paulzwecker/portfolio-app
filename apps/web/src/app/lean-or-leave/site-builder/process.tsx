@@ -47,9 +47,9 @@ import {
   mixerProjection,
   type Connection,
 } from "./process-helpers";
+import { OperationFlows } from "./operation-flows";
 import { ValueStream } from "./value-stream";
 import { StageRecipe, type OpenRecipe } from "./stage-recipe";
-import { qty } from "./packaging";
 import { recipeFor } from "./recipes";
 import { SampleFlow } from "./sample-flow";
 import { ProcessStudio, type WorkflowFocus } from "./process-studio";
@@ -68,6 +68,7 @@ const tabs = [
   "Phases",
   "Equipment",
   "Delivery routes",
+  "Flows",
   "Sample",
 ] as const;
 type Tab = (typeof tabs)[number];
@@ -180,13 +181,15 @@ function change<T>(arr: T[], index: number, value: T) {
 function toggle(ids: string[], id: string) {
   return ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
 }
+const minuteLabel = (n: number) =>
+  n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 function duration(step: Step) {
   const minutes = step.phases.reduce((sum, p) => sum + p.minutes, 0);
   return minutes === 0
     ? "open"
     : minutes % 60 === 0
       ? minutes / 60 + " h"
-      : minutes.toLocaleString("en-GB") + " min";
+      : minuteLabel(minutes) + " min";
 }
 
 function mass(value: number) {
@@ -247,6 +250,7 @@ export function Materials({
   materials,
   note,
   extra,
+  add,
   update,
 }: {
   step: Step;
@@ -254,6 +258,7 @@ export function Materials({
   materials?: Material[];
   note?: ReactNode;
   extra?: (index: number) => ReactNode;
+  add?: ReactNode;
   update: (s: Step) => void;
 }) {
   const { inputs } = step;
@@ -334,24 +339,26 @@ export function Materials({
           </div>
         );
       })}
-      <button
-        className="sbp-add"
-        onClick={() =>
-          update({
-            ...step,
-            inputs: [
-              ...inputs,
-              {
-                name: "Material " + (inputs.length + 1),
-                amount: 1,
-                unit: "kg",
-              },
-            ],
-          })
-        }
-      >
-        <Plus /> Add material
-      </button>
+      {add ?? (
+        <button
+          className="sbp-add"
+          onClick={() =>
+            update({
+              ...step,
+              inputs: [
+                ...inputs,
+                {
+                  name: "Material " + (inputs.length + 1),
+                  amount: 1,
+                  unit: "kg",
+                },
+              ],
+            })
+          }
+        >
+          <Plus /> Add material
+        </button>
+      )}
       {assets && step.kind === "mixer" && (
         <MixerPreview step={step} assets={assets} />
       )}
@@ -650,16 +657,25 @@ type Action =
 
 export function Process(props: ProcessProps) {
   const [mode, setMode] = useState(props.workflow ? "blocks" : "main");
+  const [productId, pickProduct] = useState(props.initialProduct);
+  const [focus, focusModel] = useState(props.workflow);
+  const [step, remember] = useState<string>();
+  function openProduct(id: string) {
+    pickProduct(id);
+    focusModel(undefined);
+    remember(undefined);
+  }
+  function blocks(id?: string) {
+    if (id) openProduct(id);
+    setMode("blocks");
+  }
   return (
     <div className="sbu-shell">
       <nav className="sbu-tabs" aria-label="Process types">
         <button aria-pressed={mode === "main"} onClick={() => setMode("main")}>
-          Core processes
+          Product route
         </button>
-        <button
-          aria-pressed={mode === "blocks"}
-          onClick={() => setMode("blocks")}
-        >
+        <button aria-pressed={mode === "blocks"} onClick={() => blocks()}>
           Function blocks
         </button>
         {props.site.recipeVersion === 6 && (
@@ -672,17 +688,41 @@ export function Process(props: ProcessProps) {
         )}
       </nav>
       {mode === "blocks" ? (
-        <ProcessStudio {...props} />
+        <ProcessStudio
+          {...props}
+          workflow={focus}
+          initialProduct={productId}
+          onSelect={(w, id) => {
+            focusModel({ modelId: w });
+            if (id && id !== productId) {
+              pickProduct(id);
+              remember(undefined);
+            }
+          }}
+        />
       ) : mode === "support" && props.site.recipeVersion === 6 ? (
         <SupportEditor site={props.site} onChange={props.onChange} />
       ) : (
-        <MainProcesses {...props} />
+        <MainProcesses
+          {...props}
+          initialProduct={productId}
+          onProduct={openProduct}
+          detail={blocks}
+          initialStep={step}
+          onStep={remember}
+        />
       )}
     </div>
   );
 }
 
-function MainProcesses(props: ProcessProps) {
+type RouteProps = ProcessProps & {
+  onProduct: (id: string) => void;
+  detail: (product: string) => void;
+  initialStep?: string;
+  onStep: (id: string) => void;
+};
+function MainProcesses(props: RouteProps) {
   if (props.site.products.length) return <Editor {...props} />;
   return (
     <div className="sbp-process">
@@ -715,7 +755,11 @@ function Editor({
   initialProduct,
   onOpenRecipe,
   onLocate,
-}: ProcessProps) {
+  onProduct,
+  detail,
+  initialStep,
+  onStep,
+}: RouteProps) {
   const matches = (s: Step) =>
     !!initialAsset &&
     (s.machines.includes(initialAsset) || s.rework.includes(initialAsset));
@@ -728,6 +772,7 @@ function Editor({
   const [stepId, setStepId] = useState(() => {
     const machine = site.assets.find((a) => a.id === initialAsset);
     return (
+      initialStep ??
       product.steps.find(matches)?.id ??
       product.steps.find((s) => s.kind === machine?.kind)?.id
     );
@@ -770,6 +815,7 @@ function Editor({
   }
   function selectProduct(id: string) {
     setProductId(id);
+    onProduct(id);
     setStepId(undefined);
     setShow(false);
     setLinking(false);
@@ -780,6 +826,7 @@ function Editor({
   function select(id: string, section: Tab = tab) {
     setTab(section);
     setStepId(id);
+    onStep(id);
     setShow(true);
     setLinking(false);
     setNotice("");
@@ -948,6 +995,9 @@ function Editor({
             <button className="sv-open" onClick={() => setStream(true)}>
               <GitBranch /> Value stream
             </button>
+            <button onClick={() => detail(product.id)}>
+              <Layers3 /> Model this product
+            </button>
             <span className="sv-count">
               {product.steps.length} steps · {product.links.length} routes
             </span>
@@ -974,6 +1024,12 @@ function Editor({
               </button>
             )}
           </div>
+        )}
+        {step && !linking && (
+          <p className="sbp-guide">
+            Select an operation to edit its equipment and flows. Use{" "}
+            <b>Model this product</b> to add decisions and test a sequence.
+          </p>
         )}
         <div className="sbp-scroll" ref={scroll}>
           {step ? (
@@ -1073,6 +1129,19 @@ function Editor({
                   />
                 )}
               </StageRecipe>
+            )}
+            {tab === "Flows" && (
+              <OperationFlows
+                site={site}
+                product={product}
+                step={step}
+                save={save}
+                sample={() => select(step.id, "Sample")}
+                stream={(id) => {
+                  setStationKey("asset:" + id);
+                  setStream(true);
+                }}
+              />
             )}
             {tab === "Sample" && (
               <SampleFlow
@@ -1278,8 +1347,11 @@ function Graph({
         );
         const first = values[0] ?? s;
         const span =
-          new Set(times).size > 1
-            ? qty(Math.min(...times)) + "–" + qty(Math.max(...times)) + " min"
+          new Set(times.map(minuteLabel)).size > 1
+            ? minuteLabel(Math.min(...times)) +
+              "–" +
+              minuteLabel(Math.max(...times)) +
+              " min"
             : duration({ ...s, phases: first.phases });
         const move = !compact && !linking;
         return (

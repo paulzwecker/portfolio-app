@@ -1,0 +1,55 @@
+/* Portfolio tables use --muted for surfaces. In the rest of the plant
+   --muted describes secondary text. Bridge those tokens only here. */
+.sb .sbt-table {
+  min-width: 0;
+  --muted: var(--canvas);
+  --muted-foreground: light-dark(#5b6370, #bec6d2);
+  --primary: var(--action);
+  --primary-foreground: var(--paper);
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --border: var(--line);
+  --input: var(--rule);
+  --ring: var(--action);
+  --accent: var(--soft);
+  --accent-foreground: var(--action);
+}
+
+/* Restore the shared table's utility styles after the builder-wide reset.
+   Body cells are owned by the respective editor. */
+.sb .sbt-table :is(button, input, select, p, h3):not(tbody *) {
+  font: revert-layer;
+  color: revert-layer;
+  letter-spacing: revert-layer;
+  margin: revert-layer;
+  padding: revert-layer;
+  min-width: revert-layer;
+  border: revert-layer;
+  background: revert-layer;
+}
+.sb .sbt-table [role="region"] {
+  max-height: max(300px, 55dvh);
+  scroll-padding: 68px 0 0 110px;
+}
+.sb .sbt-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.sb .sbt-table thead th:first-child {
+  z-index: 2;
+}
+.sb .sbt-table th > div > span {
+  max-width: 11rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sb .sbt-table tbody tr:not(:last-child) > :is(th, td) {
+  border-bottom: 1px solid var(--line);
+}
+.sb .sbt-table tbody tr:is(:hover, :focus-within) > :is(th, td) {
+  background: var(--soft);
+}

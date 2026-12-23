@@ -81,6 +81,28 @@ describe("V7 · Recipe, Struktur and People", () => {
     },
   );
 
+  it("uses the assigned operator at the selected machine and reserves them from other machines", () => {
+    const plant = campusSite();
+    const operator = {
+      ...plant.people[0],
+      skills: ["M1", "M2"],
+      assignment: "M1",
+    };
+    const station = graph([
+      block("Mix", { assetId: "M1", people: 1, minutes: 5 }),
+    ]);
+    plant.people = [{ ...plant.people[1], skills: ["M1"] }, operator];
+    expect(step(simulateProcess(plant, station), "Mix").crew).toEqual([
+      operator.id,
+    ]);
+    station.blocks[0].assetId = "M2";
+    expect(simulateProcess(plant, station).complete).toBe(false);
+    // A custom skill requirement cannot bypass an assignment to M1.
+    plant.people = [operator];
+    station.blocks[0].skillId = "M1";
+    expect(simulateProcess(plant, station).complete).toBe(false);
+  });
+
   it("selects the fastest feasible matrix row and checks free crew at a decision", () => {
     const model = graph(
       [

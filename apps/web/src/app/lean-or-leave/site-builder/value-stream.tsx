@@ -59,7 +59,7 @@ export function ValueStream({
 }: Props) {
   const [dialog, open] = useState<{ flow: Flow; existing: boolean }>();
   const [filter, show] = useState<"all" | Flow["kind"]>("all");
-  const items = streamItems(product);
+  const items = streamItems(product, site);
   const assets = site.assets.filter(canExchange);
   const ends = new Map<string, Endpoint>();
   for (const a of assets)

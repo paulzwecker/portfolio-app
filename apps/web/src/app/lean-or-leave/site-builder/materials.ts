@@ -1,3 +1,4 @@
+import { materialTypes } from "./material-policy";
 import {
   initialResinSystem,
   matrixSystems,
@@ -37,6 +38,10 @@ export function materialUses(site: Site, id: string): string[] {
       if (contains(s) || s.outputMaterialId === id)
         uses.push(p.name + " · " + s.name);
   }
+  for (const workflow of site.workflows ?? [])
+    for (const block of workflow.graph.blocks)
+      if (block.materialId === id)
+        uses.push(workflow.name + " · Process block · " + block.name);
   for (const a of site.assets) {
     if (acceptsMaterial(a.place, id))
       uses.push(a.name + " · Material location");
@@ -119,6 +124,17 @@ export function validMaterials(site: Site): boolean {
       !label(m.name) ||
       catalog.has(m.id) ||
       names.has(m.name.trim().toLowerCase()) ||
+      (m.materialType !== undefined &&
+        (typeof m.materialType !== "string" ||
+          !Object.hasOwn(materialTypes, m.materialType))) ||
+      (m.containersPerSlot !== undefined &&
+        (!Number.isInteger(m.containersPerSlot) ||
+          m.containersPerSlot < 1 ||
+          m.containersPerSlot > 1_000_000)) ||
+      (m.deliveryLeadDays !== undefined &&
+        (!Number.isInteger(m.deliveryLeadDays) ||
+          m.deliveryLeadDays < 0 ||
+          m.deliveryLeadDays > 365)) ||
       !label(m.container) ||
       !label(m.unit) ||
       !size(m.quantity) ||
