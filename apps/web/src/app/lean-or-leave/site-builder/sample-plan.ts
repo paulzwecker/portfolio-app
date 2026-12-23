@@ -85,7 +85,7 @@ export function byAmount(frequency: Inspection["frequency"]) {
 
 export function inspectionFrequency(plan: Inspection) {
   if (!byAmount(plan.frequency)) return frequencies[plan.frequency];
-  const prefix = plan.frequency === "amount" ? "All" : "Per lot or every";
+  const prefix = plan.frequency === "amount" ? "Every" : "Per lot or every";
   return (
     prefix +
     " " +

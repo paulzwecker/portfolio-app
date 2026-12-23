@@ -1,4 +1,5 @@
 import {
+  isProductionPhase,
   recipeUses,
   type Asset,
   type Recipe,
@@ -33,7 +34,7 @@ export function timedRecipe(recipe: Recipe): Recipe {
   return {
     ...recipe,
     phases: recipe.phases.map((p) =>
-      p.name === "Production" ? { ...p, minutes: length / rate } : p,
+      isProductionPhase(p) ? { ...p, minutes: length / rate } : p,
     ),
   };
 }
@@ -102,9 +103,7 @@ export function validRecipes(
       recipe.speedMPerMinute !== undefined &&
       (!["film", "tape", "slitter", "rewinder"].includes(asset.kind) ||
         !positive(recipe.speedMPerMinute) ||
-        recipe.phases.filter(
-          (p: Recipe["phases"][number]) => p.name === "Production",
-        ).length !== 1 ||
+        recipe.phases.filter(isProductionPhase).length !== 1 ||
         !positive(webLength(recipe)) ||
         !positive(webLength(recipe)! / recipe.speedMPerMinute))
     )

@@ -10,7 +10,7 @@ import {
   separateRecipe,
   recipeUseKey,
 } from "./recipe-groups";
-import { bindRecipe } from "./model";
+import { bindRecipe, isProductionPhase } from "./model";
 import { Field } from "./fields";
 import type {
   Asset,
@@ -200,10 +200,7 @@ export function RecipeEditor({
   const length = webLength(template);
   const update = ({ inputs, phases }: Step) => {
     const next = { ...template, inputs, phases };
-    if (
-      !webLength(next) ||
-      phases.filter((p) => p.name === "Production").length !== 1
-    )
+    if (!webLength(next) || phases.filter(isProductionPhase).length !== 1)
       delete next.speedMPerMinute;
     save(timedRecipe(next));
   };
@@ -365,8 +362,7 @@ export function RecipeEditor({
           )}
           {asset.kind !== "mixer" &&
             length &&
-            template.phases.filter((p) => p.name === "Production").length ===
-              1 && (
+            template.phases.filter(isProductionPhase).length === 1 && (
               <div className="sbi-card">
                 {recipe.speedMPerMinute ? (
                   <>

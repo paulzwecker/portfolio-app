@@ -6,7 +6,7 @@
 
 **23. Dezember 2026** · Lean Lab trennt Spiel und Simulation. Factory Twin zeigt zuerst die Wirkung einer Entscheidung. Danach erklären Werkskarte, Anlagen, Personal und Prozessmodell, welche Annahmen das Ergebnis bestimmen. Ein zusätzlicher Operator verkürzt im Beispiel keine Wartezeit. Zwei zusätzliche Operatoren je Schicht sparen 165 Minuten Wartezeit, bei unverändert 21 von 25 termingerechten Aufträgen.
 
-Die [Veröffentlichung](ARCHITEKTUR.md#interaktiver-besucherzugang) behält ein gemeinsames Werk und trennt private Bearbeitung und öffentliche Nutzung. Der lokale Test gegen PostgreSQL prüft konkurrierende Erststände, veraltete Revisionen, getrennte Eigentümer und den Schutz der veröffentlichten Kopie. Bestehende Projekte bleiben im Archiv. Die folgenden Versionsabschnitte beschreiben frühere Bedienwege.
+Die [Veröffentlichung](ARCHITEKTUR.md#interaktiver-besucherzugang) behält ein gemeinsames Werk und trennt private Bearbeitung und öffentliche Nutzung. Der lokale Test gegen PostgreSQL prüft konkurrierende Erststände, veraltete Revisionen, getrennte Eigentümer und den Schutz der veröffentlichten Kopie. Bestehende Projekte bleiben im Archiv. Die deutschen Vorlagen aus V5 bis V7 ließen sich lokal mit allen Produktionswegen laden. Das V7-Beispiel reproduzierte 21 von 25 Aufträgen, 64.000 m² und die OEE-Werte beider Linien. Die folgenden Versionsabschnitte beschreiben frühere Bedienwege.
 
 Als Nächstes den Modellstand an einem anonymisierten Auftrag mit Schichtprotokollen prüfen. Statistische Unsicherheitsrechnung und automatische Optimierung bleiben Entwicklungsziele.
 

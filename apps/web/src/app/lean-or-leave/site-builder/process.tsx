@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  isProductionPhase,
   isMachine,
   setProducts,
   type Material,
@@ -384,7 +385,7 @@ export function Phases({
       )}
       {phases.map((p, i) => (
         <div key={i} className="sbp-row sbp-phase">
-          {timed && p.name === "Production" ? (
+          {timed && isProductionPhase(p) ? (
             <>
               <span>Production</span>
               <span>
@@ -430,7 +431,7 @@ export function Phases({
           </IconButton>
           <IconButton
             title={p.name + " · Remove"}
-            disabled={timed && p.name === "Production"}
+            disabled={timed && isProductionPhase(p)}
             onClick={() =>
               update({ ...step, phases: phases.filter((_, idx) => idx !== i) })
             }
@@ -1177,7 +1178,7 @@ function Editor({
               Cancel
             </button>
             <button className="sbp-primary" type="submit">
-              {action.endsWith("· Remove") ? "Remove" : "Apply"}
+              {action.startsWith("Remove ") ? "Remove" : "Apply"}
             </button>
           </div>
         </form>

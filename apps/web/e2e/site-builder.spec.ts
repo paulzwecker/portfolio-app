@@ -23,11 +23,14 @@ test("edit the plant without changing the game, save, undo and reload", async ({
     await field.press("Enter");
   };
   const rect = mixer.locator("rect").first();
-  const initial = await rect.boundingBox();
+  // Measure the actual machine geometry, excluding the transient touch/focus stroke.
+  const width = () =>
+    rect.evaluate((node) => (node as SVGRectElement).getBBox().width);
+  const initial = await width();
   await edit("Usable quantity per batch", "600");
-  expect((await rect.boundingBox())!.width).toBeCloseTo(initial!.width);
+  expect(await width()).toBeCloseTo(initial);
   await edit("Width", "14");
-  expect((await rect.boundingBox())!.width).toBeGreaterThan(initial!.width);
+  expect(await width()).toBeGreaterThan(initial);
   await button("Undo").click();
   await expect(input("Width")).toHaveValue("11");
   await button("Redo").click();

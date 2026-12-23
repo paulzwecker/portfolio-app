@@ -1,3 +1,4 @@
+import { SessionBoundary } from "@/components/app/session-boundary";
 import { auth } from "@clerk/nextjs/server";
 import { identity, workspaceRole } from "@/lib/identity";
 import { visitorBackend } from "@/lib/server-access";
@@ -20,16 +21,20 @@ export default async function PlantPage({
   searchParams: Promise<{ view?: string }>;
 }) {
   const config = identity();
-  const owner =
-    (await searchParams).view !== "published" &&
-    config.mode === "clerk" &&
-    !config.enrollmentOnly &&
-    workspaceRole(config, await auth({ acceptsToken: "session_token" })) ===
-      "owner";
+  const publicView = (await searchParams).view === "published";
+  if (!publicView && config.mode === "clerk" && !config.enrollmentOnly) {
+    const session = await auth({ acceptsToken: "session_token" });
+    if (session.userId && workspaceRole(config, session) === "owner") {
+      return (
+        <SessionBoundary expectedUser={session.userId}>
+          <FactoryTwin owner connected />
+        </SessionBoundary>
+      );
+    }
+  }
   return (
     <FactoryTwin
-      key={owner ? "owner" : "guest"}
-      owner={owner}
+      owner={false}
       connected={
         (config.mode === "clerk" && !!visitorBackend()) ||
         process.env.VERCEL_ENV === "production"

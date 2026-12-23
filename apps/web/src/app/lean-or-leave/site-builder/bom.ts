@@ -1,3 +1,4 @@
+import { isProductionPhase } from "./model";
 import { campusProgram } from "./campus-products";
 import { createAsset } from "./example";
 import { parameters, record } from "./intake-provenance";
@@ -104,6 +105,31 @@ function originalProgram() {
   return { assets, ...campusProgram(assets) };
 }
 
+// Only the explicitly recognised names of the original German campus
+// qualify for the same upgrade as an untouched English template.
+function templateLabel(value: string) {
+  const aliases: Record<string, string> = {
+    Basisharz: "Base resin",
+    Additiv: "Additive",
+    Trägerpapier: "Backing paper",
+    Kohlefaser: "Carbon fibre",
+    Glasfaser: "Glass fibre",
+    Wickelkern: "Roll core",
+    Schmalkern: "Narrow core",
+    Dosieren: "Dispense",
+    Produktion: "Production",
+    Abfüllen: "Fill containers",
+    Reinigung: "Cleaning",
+  };
+  return Object.hasOwn(aliases, value)
+    ? aliases[value]
+    : value
+        .replace(/^Härter (H[1-4])$/, "Hardener $1")
+        .replace(/^Harz (H[1-4])$/, "Resin $1")
+        .replace(/^Oberfilm (H[1-3]-[AB])$/, "Top film $1")
+        .replace(/^Unterfilm (H[1-3]-[AB])$/, "Bottom film $1");
+}
+
 function unchanged(inputs: Input[], original?: Input[]) {
   return (
     original &&
@@ -112,9 +138,9 @@ function unchanged(inputs: Input[], original?: Input[]) {
       const o = original[index];
       return (
         i.materialId === o.materialId &&
-        i.name === o.name &&
+        templateLabel(i.name) === o.name &&
         i.amount === o.amount &&
-        i.unit === o.unit &&
+        (i.unit === o.unit || (i.unit === "Stk" && o.unit === "pcs")) &&
         i.basis === undefined
       );
     })
@@ -134,13 +160,15 @@ function cycle(
     phases.length !== original.length ||
     !phases.every(
       (p, i) =>
-        p.name === original[i].name && p.minutes === original[i].minutes,
+        templateLabel(p.name) === original[i].name &&
+        p.minutes === original[i].minutes,
     )
   )
     return phases;
-  const cleaning = phases.find((p) => p.name === "Cleaning")?.minutes ?? 0;
+  const cleaning =
+    phases.find((p) => templateLabel(p.name) === "Cleaning")?.minutes ?? 0;
   return phases.map((p) =>
-    p.name === "Production" ? { ...p, minutes: p.minutes + cleaning } : p,
+    isProductionPhase(p) ? { ...p, minutes: p.minutes + cleaning } : p,
   );
 }
 
@@ -152,7 +180,7 @@ export function upgradeBoms(site: Site): Site {
   const materials = (site.materials ?? []).map((m) =>
     campus &&
     ["c", "g"].includes(m.id) &&
-    m.container === "Spool" &&
+    (m.container === "Spool" || m.container === "Spule") &&
     m.spoolLengthM === undefined
       ? { ...m, spoolLengthM: 3500 }
       : m,

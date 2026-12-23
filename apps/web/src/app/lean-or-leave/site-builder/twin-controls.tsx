@@ -167,7 +167,7 @@ export function TwinControls({
             <p>
               Anyone with the plant link will see revision {revision} of{" "}
               <strong>{saved.site.name}</strong>. Future edits stay private
-              until you publish again.
+              until you publish again. Temporary experiments are excluded.
             </p>
             <p>
               This includes the layout, object names and IDs, recipes,

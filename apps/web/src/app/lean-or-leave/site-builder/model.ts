@@ -330,3 +330,9 @@ export function setProducts(site: Site, products: Product[]): Site {
   });
   return { ...site, products, assets };
 }
+
+// Earlier documents stored these phase names as the key for speed calculations.
+// Preserve the saved spelling, including when recalculating a timed recipe.
+export function isProductionPhase(phase: { name: string }) {
+  return phase.name === "Production" || phase.name === "Produktion";
+}

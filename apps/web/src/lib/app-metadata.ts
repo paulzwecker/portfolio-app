@@ -44,7 +44,10 @@ export function shareTags(
     width: 1200,
     height: 630,
     type: "image/jpeg",
-    alt: imageAlt[id],
+    alt:
+      id === "lean-or-leave" && path !== sharePaths[id]
+        ? "Factory Twin. A factory lit up against the mountains."
+        : imageAlt[id],
   };
   return {
     icons: appIcons(id),

@@ -334,6 +334,12 @@ export function WeekDashboard({
             </button>
           </div>
         </header>
+        {source === "v7" && (
+          <p className="ww-notes">
+            This experiment is temporary. Changes here leave the plant’s
+            production week untouched.
+          </p>
+        )}
         <details className="ww-notes">
           <summary>
             <Info size={14} />{" "}

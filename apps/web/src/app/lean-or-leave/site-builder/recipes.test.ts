@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { campusSite } from "./campus";
 import { exampleSite } from "./example";
 import type { Packaging } from "./model";
-import { copyRecipe, recipeFor, validRecipes } from "./recipes";
+import {
+  copyRecipe,
+  recipeFor,
+  validRecipes,
+  timedRecipe,
+  webLength,
+} from "./recipes";
 import { parseProject } from "./storage";
 
 describe("plant recipes", () => {
@@ -114,4 +121,22 @@ describe("plant recipes", () => {
     step.machines = [];
     expect(validRecipes([recipe], m1, site)).toBe(false);
   });
+});
+
+it("opens saved German production phases and recalculates time without renaming them", () => {
+  const site = campusSite();
+  const machine = site.assets.find((a) => a.id === "F1")!;
+  const recipe = machine.recipes![0];
+  const phase = recipe.phases.find((p) => p.name === "Production")!;
+  phase.name = "Produktion";
+  const loaded = parseProject(JSON.stringify(site)).assets.find(
+    (a) => a.id === "F1",
+  )!.recipes![0];
+  expect(loaded).toEqual(recipe);
+  const updated = timedRecipe({ ...loaded, speedMPerMinute: 12 });
+  expect(
+    updated.phases.find((p) => p.name === "Produktion")?.minutes,
+  ).toBeCloseTo(webLength(loaded)! / 12);
+  recipe.phases.push({ ...phase, name: "Production" });
+  expect(() => parseProject(JSON.stringify(site))).toThrow(/Equipment recipe/);
 });
