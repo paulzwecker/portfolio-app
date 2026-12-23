@@ -88,6 +88,10 @@ def match_year_one(
         or base.fiscal_period != "FY"
         or not source
         or source.company_id != model.company_id
+        or source.revision_context != "ORIGINAL"
+        or source.fiscal_year != base.fiscal_year
+        or source.period_end != base.period_end
+        or source.currency != model.model_currency
         or not source.filed_at
         or source.filed_at > revision.effective_at
         or source.value != target
@@ -236,10 +240,11 @@ def review_year(
             )
         except ValidationError:
             continue
-        if state.matched and (candidate.fiscal_year == state.matched.fiscal_year) != (
-            candidate.period_end == state.matched.period_end
-        ):
-            state.matched = None
+        if state.matched:
+            same_label = candidate.fiscal_year == state.matched.fiscal_year
+            same_end = candidate.period_end == state.matched.period_end
+            if same_label != same_end:
+                state.matched = None
         if not state.suggestion:
             state.suggestion = candidate
     return state

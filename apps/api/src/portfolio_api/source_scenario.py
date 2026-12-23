@@ -33,6 +33,55 @@ class SourceScenarioInput(BaseModel):
     conversion_date: str | None = None
 
 
+def source_coordinates(inputs: SourceScenarioInput) -> dict[tuple[str, int, str], str]:
+    """Expose named inputs read directly by the reviewed source-scenario calculators."""
+    values: dict[tuple[str, int, str], str] = {}
+    for i, scenario in enumerate(("BEAR", "BASE", "BULL")):
+        column = "BCD"[i]
+        coordinates = {(0, "probability"): f"BA{7 + i}"}
+        if inputs.profile in ("P-AMD", "P-SPGI"):
+            field = "remainco_terminal_growth" if inputs.profile == "P-SPGI" else "terminal_growth"
+            coordinates[0, field] = column + "205"
+            for year, col in enumerate(("EFGHI", "JKLMN", "OPQRS")[i], 1):
+                for row, field in enumerate(
+                    (
+                        "revenue_growth",
+                        "ebit_margin",
+                        "da_to_revenue",
+                        "capex_to_revenue",
+                        "nwc_to_revenue",
+                        "tax_rate",
+                        "discount_rate",
+                    ),
+                    16,
+                ):
+                    key = f"remainco_{field}" if inputs.profile == "P-SPGI" else field
+                    coordinates[year, key] = col + str(row)
+                if inputs.profile == "P-SPGI":
+                    coordinates[year, "ciq_revenue_growth"] = column + str(29 + year)
+                    coordinates[year, "ciq_ebit_margin"] = column + str(34 + year)
+        elif inputs.profile == "P-MELI":
+            first = 332 + 30 * i
+            coordinates[0, "terminal_growth"] = column + "205"
+            for year, col in enumerate("BCDEFGHIJK", 1):
+                coordinates[year, "revenue_growth"] = col + str(first)
+                coordinates[year, "ebit_margin"] = col + str(first + 2)
+                coordinates[year, "capex_to_revenue"] = col + str(first + 8)
+                coordinates[year, "loan_capital"] = col + str(first + 14)
+                coordinates[year, "loan_growth"] = col + str(first + 12)
+        elif inputs.profile == "W-TSM":
+            coordinates[0, "terminal_growth"] = "CDE"[i] + "91"
+            for year, col in enumerate("BCDEFGHIJK", 1):
+                coordinates[year, "revenue_growth"] = col + str(32 + i)
+                coordinates[year, "ebit_margin"] = col + str(35 + i)
+                coordinates[year, "capex_to_revenue"] = col + str(39 + i)
+        for (year, field), cell in coordinates.items():
+            cells = inputs.component_cells if field.startswith("ciq_") else inputs.cells
+            if cell in cells:
+                values[scenario, year, field] = cell
+    return values
+
+
 def pv(flows: list[Decimal], terminal: Decimal, rate: Decimal) -> Decimal:
     return sum(cf / (1 + rate) ** y for y, cf in enumerate(flows, 1)) + terminal / (
         1 + rate

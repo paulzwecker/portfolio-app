@@ -28,6 +28,7 @@ OPERATION = "reviewer_model_narrative"
     "operation",
     [
         OPERATION,
+        "reviewer_source_scenario",
         INVESTOR_AGENT_WRITE_OPERATION,
         HOLDINGS_CONFIRMATION_WRITE_OPERATION,
         ACTIVITY_WRITE_OPERATION,

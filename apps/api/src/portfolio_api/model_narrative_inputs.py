@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from portfolio_api.domain import models as m
-from portfolio_api.source_scenario import SourceScenarioInput
+from portfolio_api.source_scenario import SourceScenarioInput, source_coordinates
 
 type Coordinates = tuple[str, int, str]
 type Values = dict[Coordinates, Decimal]
@@ -23,45 +23,10 @@ def _collect(
 
 
 def _source_values(inputs: SourceScenarioInput) -> Values:
-    """Expose named inputs read directly by the reviewed source-scenario calculators."""
-    values: Values = {}
-    for i, scenario in enumerate(("BEAR", "BASE", "BULL")):
-        column = "BCD"[i]
-        cells = inputs.cells
-        coordinates = {(0, "probability"): f"BA{7 + i}"}
-        if inputs.profile in ("P-AMD", "P-SPGI"):
-            field = "remainco_terminal_growth" if inputs.profile == "P-SPGI" else "terminal_growth"
-            coordinates[0, field] = column + "205"
-            for year, col in enumerate(("EFGHI", "JKLMN", "OPQRS")[i], 1):
-                for row, field in enumerate(
-                    (
-                        "revenue_growth",
-                        "ebit_margin",
-                        "da_to_revenue",
-                        "capex_to_revenue",
-                        "nwc_to_revenue",
-                        "tax_rate",
-                        "discount_rate",
-                    ),
-                    16,
-                ):
-                    key = f"remainco_{field}" if inputs.profile == "P-SPGI" else field
-                    coordinates[year, key] = col + str(row)
-        elif inputs.profile == "P-MELI":
-            first = 332 + 30 * i
-            coordinates[0, "terminal_growth"] = column + "205"
-            for year, col in enumerate("BCDEFGHIJK", 1):
-                coordinates[year, "revenue_growth"] = col + str(first)
-                coordinates[year, "loan_growth"] = col + str(first + 12)
-        elif inputs.profile == "W-TSM":
-            coordinates[0, "terminal_growth"] = "CDE"[i] + "91"
-            for year, col in enumerate("BCDEFGHIJK", 1):
-                coordinates[year, "revenue_growth"] = col + str(32 + i)
-                coordinates[year, "ebit_margin"] = col + str(35 + i)
-        for (year, field), cell in coordinates.items():
-            if cell in cells:
-                values[scenario, year, field] = cells[cell]
-    return values
+    return {
+        coord: (inputs.component_cells if coord[2].startswith("ciq_") else inputs.cells)[cell]
+        for coord, cell in source_coordinates(inputs).items()
+    }
 
 
 def revision_inputs(session: Session, model_type: str, revision_id: UUID) -> Values:

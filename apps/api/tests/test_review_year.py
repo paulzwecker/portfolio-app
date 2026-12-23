@@ -343,6 +343,19 @@ def test_match_uses_the_operating_base_and_is_pinned_only_when_saved(
         )
         periods = facts.periods
         assert match_year_one(model, periods) == link
+        original = next(p for p in periods if p.period_end.date() == end)
+        observation = original.selected_observation
+        assert observation
+        overrides: list[dict[str, object]] = [
+            {"revision_context": "COMPARATIVE_REPORTED"},
+            {"filed_at": as_of + timedelta(days=1)},
+        ]
+        for override in overrides:
+            later = observation.model_copy(update=override)
+            replaced = original.model_copy(update={"selected_observation": later})
+            assert (
+                match_year_one(model, [replaced if p is original else p for p in periods]) is None
+            )
         for period in periods:
             for changes in (
                 {"currency": "EUR"},
