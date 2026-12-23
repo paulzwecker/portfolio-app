@@ -1,87 +1,189 @@
-// A small, independent coating example. Unlike the weekly model this
-// follows individual paper changes and counts good metres as they are made.
-export const windowMinutes = 12 * 60;
+// Standalone landing-page experiment. All times are minutes. The published
+// site's recipes, stock and weekly production plan are independent of this.
+export const windowMinutes = 24 * 60;
 export const repetitions = 128;
-export const initialFilm = { typical: 20, spread: 10, length: 1000 };
-
-type Settings = typeof initialFilm;
-type Stop = { start: number; end: number; kind: "change" | "wait" };
-
-const filmSpeed = 24;
-const tapeSpeed = 11;
-const tapeChange = 12;
+export const initialFilm = {
+  median: 13,
+  spread: 12,
+  length: 1000,
+  creel: 6300,
+};
+export type FilmSettings = typeof initialFilm;
+export const speeds = { film: 24, tape: 9 };
+export const firstSet = 1500;
 const transfer = 60;
-// Ignore rounding noise when two fractional-minute events coincide.
+const mount = 12;
+const rewind = 3;
+const replaceCreel = 40;
+const minimum = 4;
 const epsilon = 1e-8;
 
-// P(X = t) for the difference between two uniforms on 0, …, spread,
-// shifted by the typical duration. Zero spread is a single fixed time.
-export function probability(t: number, { typical, spread }: Settings) {
-  const size = spread + 1;
-  return Math.max(0, size - Math.abs(t - typical)) / (size * size);
-}
+export type Stop = {
+  start: number;
+  end: number;
+  kind: "change" | "creel" | "wait";
+  label: string;
+};
 
-function minutes(stops: Stop[], kind: Stop["kind"]) {
-  return stops.reduce(
-    (sum, s) => sum + (s.kind === kind ? s.end - s.start : 0),
-    0,
-  );
-}
-
-export function filmRun({ typical, spread, length }: Settings, seed: number) {
-  // Start each trial on its own stream so changing roll length preserves
-  // the draws for every common roll across slider positions.
-  function uniform() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return Math.floor((seed / 2 ** 32) * (spread + 1));
-  }
-
-  const film: Stop[] = [];
-  const tape: Stop[] = [];
-  const arrivals: number[] = [];
-  const coating = length / filmSpeed;
-  let finish = coating;
-  for (let roll = 1; finish < windowMinutes - epsilon; roll++) {
-    // One top and one bottom roll travel together to the tape line.
-    if (roll % 2 === 0) arrivals.push(finish + transfer);
-    const change = typical + uniform() - uniform();
-    const end = Math.min(finish + change, windowMinutes);
-    film.push({ kind: "change", start: finish, end });
-    finish = end + coating;
-  }
-
-  // Keep the initial stock fixed, even when testing longer paper rolls.
-  // One 1,000 m pair is mounted and a second is ready to load.
-  let ready = 1000 / tapeSpeed;
-  tape.push({ kind: "change", start: ready, end: ready + tapeChange });
-  ready += tapeChange + 1000 / tapeSpeed;
-  for (let pair = 0; ready < windowMinutes - epsilon; pair++) {
-    const arrival = Math.min(arrivals[pair] ?? windowMinutes, windowMinutes);
-    if (arrival > ready + epsilon)
-      tape.push({ kind: "wait", start: ready, end: arrival });
-    if (arrival >= windowMinutes - epsilon) break;
-    const start = Math.max(ready, arrival);
-    const end = Math.min(start + tapeChange, windowMinutes);
-    tape.push({ kind: "change", start, end });
-    ready = end + length / tapeSpeed;
+// The two sliders specify the median and the distance from median to P90.
+// 1.28155… is the 90th percentile of the standard normal distribution.
+export function distribution({ median, spread }: FilmSettings) {
+  const scale = median - minimum;
+  const sigma = Math.log1p(spread / scale) / 1.2815515655446004;
+  const mode = scale * Math.exp(-sigma * sigma);
+  function density(x: number) {
+    return x <= 0 ? 0 : Math.exp(-0.5 * (Math.log(x / scale) / sigma) ** 2) / x;
   }
   return {
-    film,
-    tape,
-    oee: 100 * (1 - minutes(film, "change") / windowMinutes),
-    wait: minutes(tape, "wait"),
+    at: (z: number) => minimum + scale * Math.exp(sigma * z),
+    mean: minimum + scale * Math.exp((sigma * sigma) / 2),
+    height: (minutes: number) => density(minutes - minimum) / density(mode),
   };
 }
 
-export function filmTrial(settings: Settings) {
+// Use common random numbers when comparing settings. Generate on demand so
+// the number of short rolls is never limited by an arbitrary sample table.
+function normalDraw(seed: number) {
+  function uniform() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed + 0.5) / 2 ** 32;
+  }
+  return () =>
+    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform());
+}
+
+// Equal finished tapes must fit the set without a splice. A creel may
+// change inside a set, but never inside one finished tape.
+export function tapeCount(length: number) {
+  if (length <= 900) return 1;
+  return length === 1800 ? 3 : 2;
+}
+
+export function lineCapacity(settings: FilmSettings) {
+  const { length, creel } = settings;
+  const tapes = tapeCount(length);
+  const perCreel = Math.floor(creel / (length / tapes));
+  // Compare sustained minutes per matching pair. Transit and initial stock
+  // affect first delivery, not the long-run rate with concurrent transport.
+  const filmTime = 2 * (length / speeds.film + distribution(settings).mean);
+  const tapeTime =
+    length / speeds.tape +
+    mount +
+    (tapes - 1) * rewind +
+    (tapes / perCreel) * replaceCreel;
+  return {
+    film: length / filmTime,
+    tape: length / tapeTime,
+    bottleneck: filmTime > tapeTime ? "Film line" : "Tape line",
+  };
+}
+
+export function filmRun(settings: FilmSettings, seed: number) {
+  const { length, median, creel } = settings;
+  const draw = normalDraw(seed);
+  const timing = distribution(settings);
+  const film: Stop[] = [],
+    tape: Stop[] = [];
+  const buffer: { arrival: number; install: number }[] = [];
+  const coating = length / speeds.film;
+  let filmAt = 0,
+    tapeAt = 0,
+    fibre = creel;
+  let campaigns = 0;
+  function tapeStop(
+    minutes: number,
+    label: string,
+    kind: Stop["kind"] = "change",
+  ) {
+    const end = Math.min(windowMinutes, tapeAt + minutes);
+    if (end - tapeAt > epsilon) tape.push({ start: tapeAt, end, label, kind });
+    tapeAt += minutes;
+  }
+  function prepareCreel(cut: number) {
+    if (fibre >= cut) return;
+    tapeStop(replaceCreel, "Creel change", "creel");
+    fibre = creel;
+  }
+  function deliver(arrival: number, metres: number) {
+    if (arrival >= windowMinutes) return;
+    const count = tapeCount(metres);
+    const cut = metres / count;
+    for (let i = 0; i < count; i++) {
+      if (tapeAt >= windowMinutes) {
+        if (!i) buffer.push({ arrival, install: windowMinutes });
+        break;
+      }
+      prepareCreel(cut);
+      if (i === 0) {
+        if (arrival > tapeAt)
+          tapeStop(arrival - tapeAt, "Waiting for film", "wait");
+        buffer.push({ arrival, install: Math.min(tapeAt, windowMinutes) });
+        tapeStop(
+          mount,
+          arrival === 0 ? "Mount opening pair" : "Film set change",
+        );
+      } else {
+        tapeStop(rewind, "Tape roll change");
+      }
+      fibre -= cut;
+      tapeAt += cut / speeds.tape;
+    }
+  }
+  deliver(0, firstSet);
+  while (filmAt < windowMinutes - epsilon) {
+    // Use already committed supply only. Two tops then two bottoms are
+    // possible if stock covers the first delivery with two P90 changeovers.
+    const batch =
+      tapeAt - filmAt >= 3 * coating + 2 * (median + settings.spread) + transfer
+        ? 2
+        : 1;
+    if (batch === 2) campaigns++;
+    for (let i = 0; i < batch * 2; i++) {
+      filmAt += coating;
+      if (filmAt >= windowMinutes - epsilon) break;
+      const bottom = i >= batch;
+      if (bottom) deliver(filmAt + transfer, length);
+      const end = Math.min(windowMinutes, filmAt + timing.at(draw()));
+      film.push({
+        start: filmAt,
+        end,
+        kind: "change",
+        label: bottom ? "Bottom film complete" : "Top film complete",
+      });
+      filmAt = end;
+    }
+  }
+  // If the next delivery falls outside this day the crew can still
+  // replace an exhausted creel before waiting for that delivery.
+  if (tapeAt < windowMinutes) prepareCreel(length / tapeCount(length));
+  if (tapeAt < windowMinutes)
+    tapeStop(windowMinutes - tapeAt, "Waiting for film", "wait");
+  // With ideal running speed and no scrap, both OEEs reduce to availability.
+  const duration = (events: Stop[]) =>
+    events.reduce((sum, e) => sum + (e.end - e.start), 0);
+  const oee = (events: Stop[]) => 100 * (1 - duration(events) / windowMinutes);
+  return {
+    film,
+    tape,
+    buffer,
+    campaigns,
+    filmOee: oee(film),
+    tapeOee: oee(tape),
+    wait: duration(tape.filter((e) => e.kind === "wait")),
+  };
+}
+
+export function filmTrial(settings: FilmSettings) {
   const runs = Array.from({ length: repetitions }, (_, i) =>
-    filmRun(settings, 1234 + i * 7919),
+    filmRun(settings, 89891 + 55331 * i),
   );
-  const waits = runs.map((r) => r.wait).sort((a, b) => a - b);
+  const average = (key: "filmOee" | "tapeOee" | "wait") =>
+    runs.reduce((sum, r) => sum + r[key], 0) / runs.length;
   return {
     example: runs[0],
-    oee: runs.reduce((sum, r) => sum + r.oee, 0) / repetitions,
-    wait: waits.reduce((sum, wait) => sum + wait, 0) / repetitions,
-    p90: waits[Math.ceil(0.9 * repetitions) - 1],
+    filmOee: average("filmOee"),
+    tapeOee: average("tapeOee"),
+    wait: average("wait"),
+    capacity: lineCapacity(settings),
   };
 }

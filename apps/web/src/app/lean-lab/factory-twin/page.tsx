@@ -1,15 +1,12 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { linkPreview } from "@/lib/app-metadata";
-import {
-  baselineV7Study,
-  forecastLoad,
-} from "../../lean-or-leave/site-builder/baseline-v7";
+import { AnnualTrial } from "./annual-trial";
 import { labPage, Masthead } from "../masthead";
 import lab from "../lab.module.css";
 import { ChapterLinks } from "./chapter-links";
 import { Campus } from "./campus";
-import { CapacityTrial, MapTrial, ProcessTrial } from "./experiments";
+import { MapTrial, ProcessTrial } from "./experiments";
 import { FilmTrial } from "./film-trial";
 import { MixerTrial } from "./mixer-trial";
 import styles from "./twin.module.css";
@@ -22,23 +19,15 @@ export const metadata = linkPreview(
 );
 
 const plant = "/lean-lab/factory-twin/plant";
-const { site } = baselineV7Study();
-const loads = Array.from({ length: 7 }, (_, moved) => {
-  const machines = forecastLoad(site, moved);
-  return {
-    m1: machines.find((a) => a.id === "M1")!.percent,
-    m2: machines.find((a) => a.id === "M2")!.percent,
-  };
-});
 
 const chapters = [
   {
     id: "simulation",
     name: "Simulation",
-    title: "Can longer rolls slow the tape line?",
+    title: "Which line sets the pace?",
     description:
-      "Longer paper rolls mean fewer stops on the film line. But the tape line needs both a top and a bottom roll. How long will it wait for the next pair?",
-    hint: "Try 2,000 m, then narrow the time spread. Compare the averages across 128 simulated shifts.",
+      "One film line makes both rolls for each set. Can it keep the tape line running once the first set runs out?",
+    hint: "Start with the default settings. Raise the typical changeover to 30 min, then shorten it until the tape line sets the pace again.",
     link: "Open the plant baseline",
     target: "#baseline",
     trial: <FilmTrial />,
@@ -55,11 +44,11 @@ const chapters = [
   {
     id: "equipment",
     name: "Equipment",
-    title: "Where will the bottleneck move?",
+    title: "Can Mixer 2 fit the annual plan?",
     description:
-      "Mixer 2 is overbooked. Both mixers can make H2 resin. Move weekly lots to Mixer 1 and see how much capacity each machine has left.",
-    hint: "This 52-week plan includes changeovers. It assumes no breakdowns or staff delays.",
-    trial: <CapacityTrial runs={loads} />,
+      "Mixer 2 is 106% booked. Close the gap by moving qualified orders to Mixer 1 or by cutting changeover and cleaning time.",
+    hint: "Move 52 orders, one per week. Use the second slider to recover the remaining hours.",
+    trial: <AnnualTrial />,
   },
   {
     id: "people",

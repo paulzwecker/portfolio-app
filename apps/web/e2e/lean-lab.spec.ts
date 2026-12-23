@@ -88,22 +88,29 @@ test("Film rolls affect both lines and keep the sample reproducible", async ({
   await page.getByRole("button", { name: "Pause factory animation" }).click();
   const demo = page.locator("#simulation");
   const mean = demo.getByRole("status");
-  await expect(mean).toContainText("68.6%");
-  await expect(mean).toContainText("52 min");
-  await demo.getByRole("slider", { name: "Paper length" }).press("End");
-  await expect(mean).toContainText("81.4%");
-  await expect(mean).toContainText("79 min");
-  await expect(mean).toContainText("+12.8 pp");
-  await expect(mean).toContainText("+27 min");
-  await expect(demo.getByText("7 changes", { exact: true })).toBeVisible();
-  await expect(demo.getByText("4 changes", { exact: true })).toBeVisible();
+  const typical = demo.getByRole("slider", { name: "Typical changeover" });
+  await expect(mean).toContainText("Long-run limit · Tape line");
+  await expect(mean).toContainText("73.4%");
+  await expect(mean).toContainText("85.7%");
+  await expect(demo.getByText("25 changes", { exact: true })).toBeVisible();
+  await expect(demo.getByText("23 changes", { exact: true })).toBeVisible();
+  await typical.press("End");
+  await expect(mean).toContainText("Long-run limit · Film line");
+  await expect(mean).toContainText("112 min");
+  await typical.press("Home");
+  await expect(mean).toContainText("Long-run limit · Tape line");
   await demo.getByRole("slider", { name: "Time spread" }).press("Home");
-  await demo.getByRole("slider", { name: "Typical changeover" }).press("Home");
   await expect(
-    demo.getByRole("img", { name: /Every changeover takes 12 minutes/ }),
+    demo.getByRole("img", { name: /90th percentile 11 minutes/ }),
   ).toBeVisible();
+  await demo.getByRole("slider", { name: "Paper length" }).press("End");
+  await demo.getByRole("slider", { name: "Creel length" }).press("Home");
+  await expect(demo.getByText("5,000 m", { exact: true })).toBeVisible();
+  await demo.getByText("How the 24-hour model works").click();
+  await expect(demo.getByRole("img", { name: /Sets waiting/ })).toBeVisible();
   await demo.getByRole("button", { name: "Reset simulation" }).click();
-  await expect(mean).toContainText("68.6%");
+  await expect(mean).toContainText("73.4%");
+  await expect(mean).toContainText("85.7%");
 });
 
 test("Move equipment, balance workloads and trace operator and lab decisions", async ({
@@ -128,13 +135,19 @@ test("Move equipment, balance workloads and trace operator and lab decisions", a
   });
   await page.mouse.up();
   await expect(map.getByRole("status")).toContainText("80 m shorter");
-  const lots = page.getByRole("slider", { name: /Weekly H2 lots moved/ });
-  await expect(page.getByText("106.0%", { exact: true })).toBeVisible();
-  await lots.press("ArrowRight");
-  await lots.press("ArrowRight");
-  await expect(page.getByText(/Both mixers are within capacity/)).toBeVisible();
+  const annual = page.locator("#equipment");
+  const lots = annual.getByRole("slider", { name: "H2 orders to Mixer 1" });
+  const result = annual.getByRole("status");
+  await expect(result).toContainText("106.0%");
   await lots.press("End");
-  await expect(page.getByText(/Mixer 1 now has the higher load/)).toBeVisible();
+  await expect(result).toContainText("Annual plan fits");
+  for (let i = 0; i < 10; i++) await lots.press("ArrowLeft");
+  await annual
+    .getByRole("button", { name: /Set time reduction to 10%/ })
+    .click();
+  await expect(result).toContainText("16.5 min spare");
+  await annual.getByRole("button", { name: "Reset annual plan" }).click();
+  await expect(result).toContainText("526.9 h short");
   const batch = page.locator("#people");
   await expect(batch.getByRole("status")).toContainText(
     "M1 waits 3 min for the oven.",

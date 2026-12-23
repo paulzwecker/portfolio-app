@@ -1,6 +1,4 @@
 .row,
-.range span,
-.range small,
 .result,
 .key,
 .choices,
@@ -34,53 +32,11 @@
   color: var(--ink);
   background: var(--inset);
 }
-.meters {
-  display: flex;
-  justify-content: space-around;
-  gap: 12px;
-  margin: 26px 0;
-}
-.meter {
-  flex: 1;
-  max-width: 230px;
-  text-align: center;
-}
-.meter svg {
-  width: 100%;
-  height: auto;
-}
-.meter span {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.gauge {
-  transition:
-    stroke-dasharray 0.26s,
-    stroke 0.25s;
-}
-.range {
-  display: grid;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.range b,
 .metric {
   color: var(--strong);
   font-size: 21px;
   letter-spacing: -0.04em;
 }
-.range b {
-  margin-left: auto;
-}
-.range input {
-  width: 100%;
-  height: 34px;
-  cursor: pointer;
-  accent-color: var(--strong);
-}
-.range small,
 .key {
   justify-content: center;
   color: var(--muted);
@@ -336,9 +292,6 @@
   }
   .metric {
     font-size: 18px;
-  }
-  .meters {
-    gap: 4px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

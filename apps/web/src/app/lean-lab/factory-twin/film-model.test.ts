@@ -1,86 +1,115 @@
 import { describe, expect, it } from "vitest";
 import {
+  distribution,
   filmRun,
   filmTrial,
+  firstSet,
   initialFilm,
-  probability,
+  lineCapacity,
+  speeds,
+  tapeCount,
   windowMinutes,
 } from "./film-model";
 
 describe("Film and tape line demonstration", () => {
-  it("draws the selected triangular time distribution including a fixed time", () => {
-    for (const spread of [0, 1, 11]) {
-      const settings = { ...initialFilm, spread };
-      const chances = Array.from({ length: 61 }, (_, t) =>
-        probability(t, settings),
-      );
-      expect(chances.reduce((a, b) => a + b)).toBeCloseTo(1);
-      expect(chances.reduce((s, chance, t) => s + chance * t, 0)).toBeCloseTo(
-        settings.typical,
-      );
-      expect(chances[settings.typical]).toBeCloseTo(1 / (spread + 1));
-      expect(chances[settings.typical - spread - 1]).toBe(0);
-    }
+  it("calibrates a right tail to the two changeover controls", () => {
+    const curve = distribution(initialFilm);
+    expect(curve.at(0)).toBeCloseTo(13);
+    expect(curve.at(1.2815515655446004)).toBeCloseTo(25);
+    expect(curve.at(4)).toBeGreaterThan(60);
+    expect(curve.height(4)).toBe(0);
+    expect(curve.mean).toBeGreaterThan(13);
+    const wider = distribution({ ...initialFilm, spread: 28 });
+    expect(wider.at(0)).toBeCloseTo(13);
+    expect(wider.mean).toBeGreaterThan(curve.mean);
   });
-
-  it("supplies the tape line from initial stock, then waits for both film rolls and transport", () => {
-    const run = filmRun({ ...initialFilm, length: 2000, spread: 0 }, 1);
-    expect(run.tape[0].start).toBeCloseTo(1000 / 11);
-    expect(run.tape[1].kind).toBe("wait");
-    expect(run.tape[1].start).toBeCloseTo(2000 / 11 + 12);
-    expect(run.tape[1].end).toBeCloseTo((2 * 2000) / 24 + 20 + 60);
-    expect(run.tape[2].start).toBe(run.tape[1].end);
+  it("moves the sustained bottleneck in both directions with only the change time", () => {
+    const base = filmTrial(initialFilm);
+    const slow = filmTrial({ ...initialFilm, median: 30 });
+    const fast = filmTrial({ ...initialFilm, median: 8 });
+    expect(base.capacity.bottleneck).toBe("Tape line");
+    expect(base.capacity.film).toBeGreaterThan(base.capacity.tape);
+    expect(base.wait).toBeLessThan(1);
+    expect(base.example.campaigns).toBeGreaterThan(0);
+    expect(base.example.buffer.some((b) => b.install > b.arrival)).toBe(true);
+    expect(slow.capacity.bottleneck).toBe("Film line");
+    expect(slow.capacity.tape).toBe(base.capacity.tape);
+    expect(slow.capacity.film).toBeLessThan(slow.capacity.tape);
+    expect(slow.wait).toBeGreaterThan(100);
+    expect(fast.capacity.bottleneck).toBe("Tape line");
+    expect(fast.wait).toBeLessThan(2);
+    expect(fast.tapeOee).toBeGreaterThan(slow.tapeOee);
+    expect(filmTrial(initialFilm)).toEqual(base);
   });
-
-  it("clips events to the window and counts only lost production minutes", () => {
-    for (const length of [500, 1000, 2000]) {
-      for (const typical of [12, 20, 48]) {
-        const run = filmRun({ length, typical, spread: 11 }, 1234);
-        for (const line of [run.film, run.tape]) {
-          let previous = 0;
-          for (const event of line) {
-            expect(event.start).toBeGreaterThanOrEqual(previous);
-            expect(event.end).toBeGreaterThan(event.start);
-            expect(event.end).toBeLessThanOrEqual(windowMinutes);
-            previous = event.end;
+  it("changes the limiting line at the crossing of the two sustained rates", () => {
+    const shorter = lineCapacity({ ...initialFilm, median: 23 });
+    const longer = lineCapacity({ ...initialFilm, median: 24 });
+    expect(shorter.bottleneck).toBe("Tape line");
+    expect(longer.bottleneck).toBe("Film line");
+    expect(shorter.tape).toBeCloseTo(1000 / (1000 / 9 + 12 + 3 + 40 / 6));
+    expect(longer.film).toBeCloseTo(
+      1000 /
+        (2 * (1000 / 24 + distribution({ ...initialFilm, median: 24 }).mean)),
+    );
+  });
+  it("can eliminate tape starvation for the whole simulated day", () => {
+    const enough = filmTrial({
+      ...initialFilm,
+      length: 600,
+      median: 8,
+      spread: 3,
+    });
+    expect(enough.wait).toBe(0);
+    expect(enough.example.tape.some((e) => e.kind === "wait")).toBe(false);
+  });
+  it("waits after one opening pair until both new films have been made and delivered", () => {
+    const { example, capacity } = filmTrial({ ...initialFilm, length: 2000 });
+    const wait = example.tape.find((e) => e.kind === "wait")!;
+    expect(example.buffer[0]).toEqual({ arrival: 0, install: 0 });
+    expect(wait.start).toBeCloseTo(12 + firstSet / speeds.tape + 3);
+    expect(example.film[0].start).toBeCloseTo(2000 / speeds.film);
+    expect(wait.end).toBeCloseTo(example.film[0].end + 2000 / speeds.film + 60);
+    expect(example.buffer[1].install).toBe(wait.end);
+    // A late first delivery does not establish a sustained bottleneck.
+    expect(capacity.bottleneck).toBe("Tape line");
+  });
+  it("changes creels between tapes within the same pair", () => {
+    expect(tapeCount(1800)).toBe(3);
+    const short = filmTrial({ ...initialFilm, creel: 5000 });
+    const long = filmTrial({ ...initialFilm, creel: 8000 });
+    const i = short.example.tape.findIndex((e) => e.kind === "creel");
+    expect(i).toBeGreaterThan(0);
+    expect(short.example.tape[i + 1].label).toBe("Tape roll change");
+    expect(short.example.tape[i + 1].start).toBe(short.example.tape[i].end);
+    expect(short.filmOee).toBeCloseTo(long.filmOee);
+    expect(short.tapeOee).toBeLessThan(long.tapeOee);
+  });
+  it("conserves time and clips stops and buffer residence to 24 h", () => {
+    for (const length of [500, 900, 1000, 1800, 2000])
+      for (const median of [8, 30])
+        for (const spread of [3, 28]) {
+          const run = filmRun({ ...initialFilm, length, median, spread }, 1234);
+          for (const [events, oee] of [
+            [run.film, run.filmOee],
+            [run.tape, run.tapeOee],
+          ] as const) {
+            let previous = 0,
+              stops = 0;
+            for (const e of events) {
+              expect(e.start).toBeGreaterThanOrEqual(previous);
+              expect(e.end - e.start).toBeGreaterThan(1e-8);
+              expect(e.end).toBeLessThanOrEqual(windowMinutes);
+              stops += e.end - e.start;
+              previous = e.end;
+            }
+            expect(oee).toBeCloseTo(
+              (100 * (windowMinutes - stops)) / windowMinutes,
+            );
+          }
+          for (const b of run.buffer) {
+            expect(b.install).toBeGreaterThanOrEqual(b.arrival);
+            expect(b.install).toBeLessThanOrEqual(windowMinutes);
           }
         }
-        const stopped = run.film.reduce((sum, s) => sum + (s.end - s.start), 0);
-        expect(run.oee).toBeCloseTo(
-          (100 * (windowMinutes - stopped)) / windowMinutes,
-        );
-      }
-    }
-  });
-
-  it("avoids phantom changeovers and waits when exact boundaries coincide", () => {
-    for (const [typical, spread] of [
-      [13, 9],
-      [27, 7],
-      [32, 10],
-    ]) {
-      const { tape, film } = filmRun({ length: 700, typical, spread }, 1234);
-      expect([...film, ...tape].some((s) => s.end - s.start < 1e-8)).toBe(
-        false,
-      );
-    }
-  });
-
-  it("replays identical trials and responds to duration, spread and roll length", () => {
-    const baseline = filmTrial(initialFilm);
-    const fixed = filmTrial({ ...initialFilm, spread: 0 });
-    const fast = filmTrial({ ...initialFilm, typical: 12 });
-    const long = filmTrial({ ...initialFilm, length: 2000 });
-    expect(filmTrial(initialFilm)).toEqual(baseline);
-    expect(fixed.p90).toBeCloseTo(fixed.wait);
-    expect(baseline.p90).toBeGreaterThan(fixed.p90);
-    expect(fast.oee).toBeGreaterThan(baseline.oee);
-    expect(fast.wait).toBeLessThan(baseline.wait);
-    expect(long.oee).toBeGreaterThan(baseline.oee);
-    expect(long.wait).toBeGreaterThan(baseline.wait);
-    expect(long.example.film.length).toBeLessThan(baseline.example.film.length);
-    const changes = (run: typeof long) =>
-      run.example.tape.filter((s) => s.kind === "change").length;
-    expect(changes(long)).toBeLessThan(changes(baseline));
   });
 });

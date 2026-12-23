@@ -2,6 +2,12 @@
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## V10.1 · Engpässe erkennen
+
+**23. Dezember 2026** · [Factory Twin](ARCHITEKTUR.md#interaktive-beispiele-in-factory-twin) zeigt vier Hallen und den Materialfluss zwischen ihnen. Bei den Startwerten begrenzt die Tapeline den Durchsatz. Steigt der Median der Wechselzeit von 13 auf 30 Minuten, begrenzt die Filmline den Durchsatz. Die berechnete mittlere Wartezeit der Tapeline steigt von rund einer auf 112 Minuten je Tag.
+
+Die [Simulationstests](../../apps/web/src/app/lean-lab/factory-twin/film-model.test.ts) prüfen den Wechsel des Engpasses, den Startbestand und die Creel-Wechsel. Die [Jahresplanung](../../apps/web/src/app/lean-lab/factory-twin/annual-model.test.ts) prüft Verlagerung, kürzere Rüst- und Reinigungszeiten und deren Kombination. Der nächste Abgleich mit freigegebenen Schichtprotokollen betrifft Geschwindigkeiten, Wechselzeiten und Bestände.
+
 ## V9 · Interaktive Einführung
 
 **23. Dezember 2026** · [Factory Twin](ARCHITEKTUR.md#interaktive-beispiele-in-factory-twin) erklärt fünf Entscheidungen am Modell. Der Stapler fährt zwischen zwei Hallen, die Animation lässt sich pausieren. Die App folgt dem gespeicherten Hell- oder Dunkelmodus. Beim Öffnen über die Einführung erklärt ein Dialog die sechs Arbeitsbereiche. Bestehende Werke und die bewusste Veröffentlichung bleiben erhalten.

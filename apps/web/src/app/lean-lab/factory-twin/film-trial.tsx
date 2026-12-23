@@ -1,41 +1,69 @@
 "use client";
-
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import {
+  distribution,
   filmTrial,
+  firstSet,
   initialFilm,
-  probability,
   repetitions,
+  speeds,
+  tapeCount,
   windowMinutes,
+  type FilmSettings,
+  type Stop,
 } from "./film-model";
 import styles from "./film-trial.module.css";
 
-function Distribution({ settings }: { settings: typeof initialFilm }) {
-  const { typical, spread } = settings;
-  const peak = probability(typical, settings);
-  const description = spread
-    ? `Triangular distribution from ${typical - spread} to ${typical + spread} minutes, most likely at ${typical} minutes.`
-    : `Every changeover takes ${typical} minutes.`;
+function Distribution({ settings }: { settings: FilmSettings }) {
+  const { height } = distribution(settings);
+  const p90 = settings.median + settings.spread;
+  // The axis is a window onto a continuous distribution. The simulation
+  // also samples changes beyond its right edge.
+  const y = (minute: number) => 97 - 92 * height(minute);
+  const curve = Array.from(
+    { length: 301 },
+    (_, i) => (i ? "L" : "M") + i * 2 + " " + y(i / 5).toFixed(2),
+  ).join("");
   return (
-    <div role="img" aria-label={description}>
+    <div
+      role="img"
+      aria-label={`Film changeover time, median ${settings.median} minutes, 90th percentile ${p90} minutes.`}
+    >
       <div className={styles.bars}>
-        <span className={styles.annotation} data-left={typical > 30}>
-          {spread ? "Time range" : "Fixed time"}
-          <b>
-            {spread ? `${typical - spread}–${typical + spread}` : typical} min
-          </b>
-        </span>
-        {Array.from({ length: 61 }, (_, minute) => {
-          const chance = probability(minute, settings);
-          return (
-            <i
-              key={minute}
-              title={`${minute} min · ${(chance * 100).toFixed(1)}%`}
-              style={{ transform: `scaleY(${chance / peak})` }}
+        <svg
+          className={styles.curve}
+          viewBox="0 0 600 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="tailfill" x2="0" y2="1">
+              <stop stopColor="var(--accent)" stopOpacity=".44" />
+              <stop offset="1" stopColor="var(--accent)" stopOpacity=".06" />
+            </linearGradient>
+          </defs>
+          <path d={curve + "V100H0Z"} fill="url(#tailfill)" />
+          <path
+            d={curve}
+            stroke="var(--accent)"
+            strokeWidth="2.5"
+            fill="none"
+            vectorEffect="non-scaling-stroke"
+          />
+          {[settings.median, p90].map((t) => (
+            <path
+              key={t}
+              d={`M${t * 10} 98V${y(t).toFixed(2)}`}
+              strokeDasharray="3 2"
+              stroke="var(--strong)"
+              vectorEffect="non-scaling-stroke"
             />
-          );
-        })}
+          ))}
+        </svg>
+        <span className={styles.annotation}>
+          1 in 10 takes over<b>{p90} min</b>
+        </span>
       </div>
       <div className={styles.axis}>
         <span>0</span>
@@ -47,39 +75,92 @@ function Distribution({ settings }: { settings: typeof initialFilm }) {
     </div>
   );
 }
-
-function Track({
-  label,
-  stops,
-}: {
-  label: string;
-  stops: ReturnType<typeof filmTrial>["example"]["film"];
-}) {
-  const count = stops.filter((s) => s.kind === "change").length;
+function DayAxis() {
+  return (
+    <div className={styles.axis}>
+      {[0, 6, 12, 18, 24].map((h) => (
+        <span key={h}>{h} h</span>
+      ))}
+    </div>
+  );
+}
+type Example = ReturnType<typeof filmTrial>["example"];
+function BufferChart({ buffer }: { buffer: Example["buffer"] }) {
+  const events = buffer
+    .flatMap(({ arrival, install }) => [
+      { time: arrival, delta: 1 },
+      { time: install, delta: -1 },
+    ])
+    .sort((a, b) => a.time - b.time);
+  let level = 0;
+  const points: { time: number; level: number }[] = [];
+  for (const event of events) {
+    level += event.delta;
+    const last = points.at(-1);
+    if (last?.time === event.time) last.level = level;
+    else points.push({ time: event.time, level });
+  }
+  const peak = Math.max(1, ...points.map((a) => a.level));
+  const path =
+    "M0 5" +
+    points
+      .map(({ time, level }) => ` H${time} V${55 - (50 * level) / peak}`)
+      .join("") +
+    ` H${windowMinutes}`;
+  return (
+    <>
+      <div className={styles.reserve}>
+        Ready sets · 0 to {peak} · sample run
+      </div>
+      <div className={styles.stock}>
+        <svg
+          role="img"
+          aria-label="Sets waiting for installation over 24 hours"
+          viewBox={`0 0 ${windowMinutes} 60`}
+          width="100%"
+          height="100%"
+          preserveAspectRatio="none"
+        >
+          <path d={path + `V55H0Z`} fill="var(--accent)" opacity=".28" />
+          <path
+            d={path}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+      <DayAxis />
+    </>
+  );
+}
+function describe(event: Stop) {
+  return `${event.label} · ${Math.round(event.start)}–${Math.round(event.end)} min`;
+}
+function Track({ label, stops }: { label: string; stops: Stop[] }) {
+  const count = stops.filter((s) => s.kind !== "wait").length;
   return (
     <div className={styles.track}>
       <div>
         <b>{label}</b>
-        <span>{count} changes</span>
+        <span>
+          {count} {count === 1 ? "change" : "changes"}
+        </span>
       </div>
       <div
         className={styles.events}
         role="img"
-        aria-label={stops
-          .map(
-            ({ kind, start, end }) =>
-              `${kind === "change" ? "Changeover" : "Waiting for film"} from minute ${Math.round(start)} to ${Math.round(end)}`,
-          )
-          .join(". ")}
+        aria-label={label + " events. " + stops.map(describe).join(". ")}
       >
-        {stops.map(({ start, end, kind }, i) => (
+        {stops.map((e, i) => (
           <i
             key={i}
-            className={kind === "change" ? styles.change : styles.wait}
-            title={`${kind === "change" ? "Changeover" : "Waiting for film"} · ${Math.round(start)}–${Math.round(end)} min`}
+            title={describe(e)}
+            className={styles[e.kind]}
             style={{
-              left: `${(start * 100) / windowMinutes}%`,
-              width: `${((end - start) * 100) / windowMinutes}%`,
+              left: (e.start / windowMinutes) * 100 + "%",
+              width: ((e.end - e.start) / windowMinutes) * 100 + "%",
             }}
           />
         ))}
@@ -87,33 +168,29 @@ function Track({
     </div>
   );
 }
-
 const baseline = filmTrial(initialFilm);
-function difference(next: number, initial: number, digits = 0) {
-  const value = Number(next.toFixed(digits)) - Number(initial.toFixed(digits));
-  return (value > 0 ? "+" : "") + value.toFixed(digits);
-}
-
+const fmt = (n: number) => n.toLocaleString("en-GB");
 export function FilmTrial() {
   const [settings, setSettings] = useState(initialFilm);
-  const { example, oee, wait, p90 } = filmTrial(settings);
-
-  const changed =
-    settings.length !== initialFilm.length ||
-    settings.typical !== initialFilm.typical ||
-    settings.spread !== initialFilm.spread;
+  const out = filmTrial(settings);
+  const { example, capacity } = out;
+  const changed = Object.keys(settings).some(
+    (key) =>
+      settings[key as keyof FilmSettings] !==
+      initialFilm[key as keyof FilmSettings],
+  );
   function slider(
-    field: keyof typeof initialFilm,
+    field: keyof FilmSettings,
     name: string,
     min: number,
     max: number,
-    step: number,
+    step = 1,
   ) {
     const value = settings[field];
     const text =
-      field === "length"
-        ? value.toLocaleString("en-GB") + " m"
-        : (field === "spread" && value > 0 ? "±" : "") + value + " min";
+      (field === "spread" ? "+" : "") +
+      fmt(value) +
+      (field === "length" || field === "creel" ? " m" : " min");
     return (
       <label>
         <span>{name}</span>
@@ -122,21 +199,47 @@ export function FilmTrial() {
           type="range"
           min={min}
           max={max}
-          step={step}
           value={value}
-          aria-label={name}
-          aria-valuetext={text}
-          style={{
-            backgroundSize: `${(100 * (value - min)) / (max - min)}% 5px, 100% 5px`,
-          }}
+          step={step}
           onChange={(e) =>
             setSettings({ ...settings, [field]: e.currentTarget.valueAsNumber })
           }
+          aria-label={name}
+          aria-valuetext={text}
+          style={{
+            backgroundSize:
+              ((value - min) / (max - min)) * 100 + "% 5px,100% 5px",
+          }}
         />
       </label>
     );
   }
-
+  function metric(key: "filmOee" | "tapeOee" | "wait", label: string) {
+    const percent = key !== "wait",
+      digits = percent ? 1 : 0,
+      n = out[key].toFixed(digits);
+    const delta = (Number(n) - Number(baseline[key].toFixed(digits))).toFixed(
+      digits,
+    );
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd>
+          {n}
+          <small>{percent ? "%" : " min"}</small>
+          <span className={styles.delta}>
+            {changed
+              ? (Number(delta) > 0 ? "+" : "") +
+                delta +
+                (percent ? " pp" : " min")
+              : " "}
+          </span>
+        </dd>
+      </div>
+    );
+  }
+  const tapes = tapeCount(settings.length);
+  const closeRates = Math.abs(capacity.film - capacity.tape) < 0.01;
   return (
     <div className={styles.trial}>
       <div className={styles.header}>
@@ -152,91 +255,83 @@ export function FilmTrial() {
       </div>
       <Distribution settings={settings} />
       <div className={styles.controls}>
-        {slider("typical", "Typical changeover", 12, 48, 1)}
-        {slider("spread", "Time spread", 0, 11, 1)}
+        {slider("median", "Typical changeover", 8, 30)}
+        {slider("spread", "Time spread", 3, 28)}
         {slider("length", "Paper length", 500, 2000, 100)}
+        {slider("creel", "Creel length", 5000, 8000, 100)}
       </div>
       <div className={styles.legend}>
-        <b>Sample run</b>
+        <b>
+          Sample run
+          <small>
+            {tapes} × {fmt(settings.length / tapes)} m per new set
+          </small>
+        </b>
         <span>
           <i className={styles.change} />
           Changeover
         </span>
         <span>
+          <i className={styles.creel} />
+          Creel change
+        </span>
+        <span>
           <i className={styles.wait} />
-          Waiting for film
+          Film wait
         </span>
       </div>
       <Track label="Film line" stops={example.film} />
       <Track label="Tape line" stops={example.tape} />
       <div className={styles.times}>
-        <div className={styles.axis}>
-          <span>0 h</span>
-          <span>3 h</span>
-          <span>6 h</span>
-          <span>9 h</span>
-          <span>12 h</span>
-        </div>
+        <DayAxis />
       </div>
       <div className={styles.results} role="status" aria-atomic="true">
-        <b>Across {repetitions} runs</b>
-        {changed && (
-          <span className={styles.comparison}> vs. starting settings</span>
-        )}
+        <div className={styles.headline}>
+          <b>Across {repetitions} runs</b>
+          <strong>Long-run limit · {capacity.bottleneck}</strong>
+        </div>
         <dl>
-          <div>
-            <dt>Film line OEE</dt>
-            <dd>
-              {oee.toFixed(1)}
-              <small>%</small>
-              <span className={styles.delta}>
-                {changed ? difference(oee, baseline.oee, 1) + " pp" : " "}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Tape line wait</dt>
-            <dd>
-              {Math.round(wait)} <small>min</small>
-              <span className={styles.delta}>
-                {changed ? difference(wait, baseline.wait) + " min" : " "}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Wait at P90</dt>
-            <dd>
-              {Math.round(p90)} <small>min</small>
-              <span className={styles.delta}>
-                {changed ? difference(p90, baseline.p90) + " min" : " "}
-              </span>
-            </dd>
-          </div>
+          {metric("filmOee", "Film line OEE")}
+          {metric("tapeOee", "Tape line OEE")}
+          {metric("wait", "Tape line wait")}
         </dl>
+        {changed && (
+          <span className={styles.comparison}>
+            Changes vs. starting settings
+          </span>
+        )}
       </div>
       <details className={styles.notes}>
-        <summary>How the 12-hour model works</summary>
+        <summary>How the 24-hour model works</summary>
         <p>
-          Each paper roll yields one film roll at 24 m/min. Change times follow
-          a triangular distribution with the selected range. A top and bottom
-          roll travel together for 60 minutes.
+          <b>What sets the pace?</b>{" "}
+          {closeRates
+            ? `The lines are within 0.01 m/min of each other. The ${capacity.bottleneck.toLowerCase()} is slightly slower.`
+            : `The film line can supply ${capacity.film.toFixed(2)} m of paired film per minute. The tape line can use ${capacity.tape.toFixed(2)} m/min.`}{" "}
+          The lower sustained rate limits output. A late delivery can still
+          cause a wait.
         </p>
         <p>
-          The tape line starts with two 1,000 m pairs, runs at 11 m/min and
-          takes 12 minutes to change a pair. It waits when the next pair has yet
-          to arrive.
+          One {fmt(firstSet)} m set is ready to mount. Both films come from one
+          line at {speeds.film} m/min. A pair travels together for 60 min. If
+          the buffer can cover delivery with two slow changes, the line makes
+          two top rolls followed by two bottom rolls. Otherwise it alternates.
         </p>
         <p>
-          The timeline shows the first run. The same random draws repeat for
-          each setting. OEE and waiting time are averages. At least 90% of runs
-          wait no longer than the P90 value, rounded to minutes.
+          The tape line runs at {speeds.tape} m/min. Each new pair yields{" "}
+          {tapes} × {fmt(settings.length / tapes)} m. Creels can change between
+          tapes on the same pair. The counts include each mount (12 min),
+          additional tape roll change (3 min) and creel change (40 min). A creel
+          is replaced if the next tape would not fit.
         </p>
         <p>
-          In this example, the film line runs at ideal speed with no scrap. OEE
-          is the share of time spent coating, including partial rolls. The
-          plant’s reference week uses released rolls and a full production
-          schedule. Changes in OEE are shown in percentage points (pp).
+          Typical time is the median. Spread is the extra time to the 90th
+          percentile. A shifted lognormal distribution starts at 4 min and
+          extends beyond the chart. The timeline shows the first of{" "}
+          {repetitions} repeatable runs. Mean OEE assumes ideal speed and no
+          scrap. These example settings are independent of the full plant.
         </p>
+        <BufferChart buffer={example.buffer} />
       </details>
     </div>
   );
