@@ -32,11 +32,13 @@ function germanDate(value: string) {
 }
 
 export function Inquiry({
+  compact,
   selected,
   toggle,
   offer,
   choose,
 }: {
+  compact: boolean;
   selected: string[];
   toggle: (id: string) => void;
   offer: OfferId;
@@ -109,46 +111,123 @@ export function Inquiry({
     .replaceAll("+", "%20");
   const mailto = "mailto:" + email + "?" + message;
 
+  const vehicleFields = (
+    <>
+      <div className={s.row}>
+        <label>
+          Fahrzeug
+          <input
+            {...field("car")}
+            maxLength={100}
+            placeholder={
+              business ? "Modelle, falls bekannt" : "Marke, Modell und Baujahr"
+            }
+          />
+        </label>
+        <label>
+          Wunschtermin
+          <input
+            type="date"
+            {...field("date")}
+            max={leasing && due ? due : undefined}
+          />
+        </label>
+        {leasing && (
+          <label>
+            Rückgabetermin
+            <input type="date" {...field("due")} min={date || undefined} />
+          </label>
+        )}
+      </div>
+      <details className={s.services} open={selected.length > 0 || undefined}>
+        <summary>
+          Gewünschte Leistungen {names.length > 0 && "(" + names.length + ")"}
+          <ChevronDown size={17} />
+        </summary>
+        <fieldset>
+          <legend className="sr-only">Gewünschte Leistungen</legend>
+          <div>
+            {services.map((service) => (
+              <label key={service.id}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(service.id)}
+                  onChange={() => toggle(service.id)}
+                />
+                {service.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </details>
+      <label>
+        Ihre Wünsche
+        <textarea
+          {...field("notes")}
+          rows={2}
+          maxLength={700}
+          placeholder={
+            offer === "klassiker"
+              ? "Wo möchten Sie die Patina erhalten?"
+              : leasing
+                ? "Was ist bei der Rückgabe zu beachten?"
+                : "Besonderheiten wie Folierung, Tieferlegung oder empfindliche Stellen …"
+          }
+        />
+      </label>
+    </>
+  );
+
   return (
     <section id="anfrage" className={styles.inquiry}>
-      <div>
-        <p className={styles.label}>Kontakt &amp; Anfahrt</p>
-        <h2>
-          Was braucht <em>Ihr Fahrzeug?</em>
-        </h2>
-        <p>
-          Wir besprechen mit Ihnen, welche Arbeiten sich lohnen. Den Preis
-          erfahren Sie vor Beginn. Sie möchten uns Ihr Fahrzeug persönlich
-          zeigen? Für die kostenlose Bewertung in Karlsruhe nehmen wir uns 20
-          Minuten Zeit.
-        </p>
-        <div className={styles.direct}>
-          <a className={styles.primary} href="#entwurf">
-            Termin anfragen <ArrowUpRight size={18} />
-          </a>
+      {compact ? (
+        <div className={s.contact}>
+          <p className={styles.label}>Kontakt</p>
           <a href={callWorkshop}>
-            <Phone size={17} />
+            <Phone size={16} />
             {phone}
           </a>
         </div>
-        <div className={styles.visit}>
-          <div>
-            <MapPin size={19} />
-            <div>
-              <a href="#anfahrt">
-                {address} <ArrowUpRight size={15} />
-              </a>
-              <span>Öffnungszeiten und Karte ansehen</span>
-            </div>
-          </div>
-          <div>
-            <Navigation size={19} />
-            <a href={directions} target="_blank" rel="noopener noreferrer">
-              Route in Google Maps starten <ArrowUpRight size={15} />
+      ) : (
+        <div>
+          <p className={styles.label}>Kontakt &amp; Anfahrt</p>
+          <h2>
+            Was braucht <em>Ihr Fahrzeug?</em>
+          </h2>
+          <p>
+            Wir besprechen mit Ihnen, welche Arbeiten sich lohnen. Den Preis
+            erfahren Sie vor Beginn. Sie möchten uns Ihr Fahrzeug persönlich
+            zeigen? Für die kostenlose Bewertung in Karlsruhe nehmen wir uns 20
+            Minuten Zeit.
+          </p>
+          <div className={styles.direct}>
+            <a className={styles.primary} href="#entwurf">
+              Termin anfragen <ArrowUpRight size={18} />
+            </a>
+            <a href={callWorkshop}>
+              <Phone size={17} />
+              {phone}
             </a>
           </div>
+          <div className={styles.visit}>
+            <div>
+              <MapPin size={19} />
+              <div>
+                <a href="#anfahrt">
+                  {address} <ArrowUpRight size={15} />
+                </a>
+                <span>Öffnungszeiten und Karte ansehen</span>
+              </div>
+            </div>
+            <div>
+              <Navigation size={19} />
+              <a href={directions} target="_blank" rel="noopener noreferrer">
+                Route in Google Maps starten <ArrowUpRight size={15} />
+              </a>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
       <form
         id="entwurf"
         tabIndex={-1}
@@ -160,10 +239,18 @@ export function Inquiry({
         }}
       >
         <div className={s.intro}>
-          <h3 id="anfrage-heading">
-            Ihre <em>Anfrage</em>
-          </h3>
-          <span>Unverbindlich</span>
+          {compact ? (
+            <h2 id="anfrage-heading">
+              Ihre <em>Anfrage.</em>
+            </h2>
+          ) : (
+            <>
+              <h3 id="anfrage-heading">
+                Ihre <em>Anfrage</em>
+              </h3>
+              <span>Unverbindlich</span>
+            </>
+          )}
         </div>
         <div className={s.plan}>
           <label>
@@ -186,8 +273,7 @@ export function Inquiry({
           </div>
         </div>
         <div className={s.hint}>
-          Name und Kontakt genügen. Sie senden die Anfrage in Ihrer E-Mail-App.{" "}
-          <a href="#online">Ohne E-Mail-App</a>
+          Name und Kontakt genügen. <a href="#online">Ohne E-Mail-App</a>
         </div>
         <div className={s.row}>
           <label>
@@ -247,78 +333,26 @@ export function Inquiry({
             </label>
           </div>
         )}
-        <div className={s.row}>
-          <label>
-            Fahrzeug
-            <input
-              {...field("car")}
-              maxLength={100}
-              placeholder={
-                business
-                  ? "Modelle, falls bekannt"
-                  : "Marke, Modell und Baujahr"
-              }
-            />
-          </label>
-          <label>
-            Wunschtermin
-            <input
-              type="date"
-              {...field("date")}
-              max={leasing && due ? due : undefined}
-            />
-          </label>
-          {leasing && (
-            <label>
-              Rückgabetermin
-              <input type="date" {...field("due")} min={date || undefined} />
-            </label>
-          )}
-        </div>
-        <details className={s.services} open={selected.length > 0 || undefined}>
-          <summary>
-            Gewünschte Leistungen {names.length > 0 && "(" + names.length + ")"}
-            <ChevronDown size={17} />
-          </summary>
-          <fieldset>
-            <legend className="sr-only">Gewünschte Leistungen</legend>
-            <div>
-              {services.map((service) => (
-                <label key={service.id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(service.id)}
-                    onChange={() => toggle(service.id)}
-                  />
-                  {service.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </details>
-        <label>
-          Ihre Wünsche
-          <textarea
-            {...field("notes")}
-            rows={2}
-            maxLength={700}
-            placeholder={
-              offer === "klassiker"
-                ? "Wo möchten Sie die Patina erhalten?"
-                : leasing
-                  ? "Was ist bei der Rückgabe zu beachten?"
-                  : "Besonderheiten wie Folierung, Tieferlegung oder empfindliche Stellen …"
-            }
-          />
-        </label>
+        {(!compact || leasing) && vehicleFields}
         <div className={s.tools}>
+          {compact && !leasing && (
+            <details
+              className={s.vehicle}
+              open={selected.length > 0 || undefined}
+            >
+              <summary>
+                Fahrzeug &amp; Wünsche <ChevronDown size={16} />
+              </summary>
+              <div>{vehicleFields}</div>
+            </details>
+          )}
+          <PhotoDraft draft={draft} onSelection={setHasPhotos} />
           <details ref={preview} className={s.preview}>
             <summary>
               Anfragetext ansehen <ChevronDown size={16} />
             </summary>
             <p>{draft}</p>
           </details>
-          <PhotoDraft draft={draft} onSelection={setHasPhotos} />
         </div>
         <div className={styles.actions}>
           <a
@@ -353,9 +387,7 @@ export function Inquiry({
               ? "Kopiert. Fügen Sie den Text in Ihre Nachricht an " +
                 email +
                 " ein."
-              : "Ihre Angaben bleiben bis zur Übergabe auf diesem Gerät. Senden Sie den Entwurf in Ihrer E-Mail-App an " +
-                email +
-                "."}
+              : "Sie senden die Anfrage selbst in Ihrer E-Mail-App."}
         </p>
         <div className={s.alternative} id="online">
           <a
@@ -367,8 +399,7 @@ export function Inquiry({
           </a>
           <span>
             {plan.packageName && "Das Paket ist dort vorausgewählt. "}
-            Für Ihre weiteren Angaben kopieren Sie den Anfragetext und fügen ihn
-            im Terminformular unter „Nachricht hinzufügen“ ein.
+            Kopieren Sie den Anfragetext in „Nachricht hinzufügen“.
           </span>
         </div>
       </form>

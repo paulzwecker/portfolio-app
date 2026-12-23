@@ -195,8 +195,8 @@ export function Visit() {
           <ArrowUpRight size={15} />
         </a>
         <p>
-          Zwischen Subway und der Tankstelle. Bitte nutzen Sie die Einfahrt der
-          Tankstelle.
+          Zwischen Subway und der Tankstelle. Nutzen Sie die Einfahrt der
+          Tankstelle und vereinbaren Sie vorab einen Termin.
         </p>
         <a className={styles.primary} href="#entwurf">
           Termin anfragen <ArrowUpRight size={17} />

@@ -15,8 +15,7 @@ export const offers = {
     packageName: undefined,
     price: "",
     time: "",
-    description:
-      "Sagen Sie uns, was Sie an Ihrem Fahrzeug verändern oder erhalten möchten. Wir besprechen die passende Pflege mit Ihnen.",
+    description: "Wir besprechen mit Ihnen, welche Pflege zu Ihrem Auto passt.",
   },
   pflege: {
     title: "Pflegen & schützen",

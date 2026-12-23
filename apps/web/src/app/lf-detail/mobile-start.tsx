@@ -10,15 +10,15 @@ import {
   Phone,
   Play,
 } from "lucide-react";
-import hero from "./images/grand-tourer.webp";
+import finish from "./images/keramik.webp";
 import { offers, type OfferId } from "./offers";
-import { callWorkshop, services } from "./services";
+import { callWorkshop } from "./services";
 import { address, directions } from "./visit";
-import { mobileFilms, StudioFilm } from "./studio-film";
+import { mobileFilms } from "./studio-film";
 import styles from "./studio.module.css";
 import s from "./mobile-start.module.css";
 
-const phoneLayout =
+export const phoneLayout =
   "(max-width: 740px), (max-aspect-ratio: 9/10), (max-height: 639px) and (pointer: coarse)";
 
 function subscribe(update: () => void) {
@@ -43,8 +43,8 @@ export function useStudioView() {
   return useSyncExternalStore(subscribe, view, () => null);
 }
 
-// Switch only the top section. Keep selections and form input when returning.
-export function switchView(event: React.MouseEvent<HTMLAnchorElement>) {
+// Old bookmarks may still open the tour. Keep the inquiry when leaving it.
+export function exitTour(event: React.MouseEvent<HTMLAnchorElement>) {
   if (
     event.button !== 0 ||
     event.ctrlKey ||
@@ -55,8 +55,7 @@ export function switchView(event: React.MouseEvent<HTMLAnchorElement>) {
     return;
   event.preventDefault();
   const url = new URL(location.href);
-  if (view() === "quick") url.searchParams.set("tour", "1");
-  else url.searchParams.delete("tour");
+  url.searchParams.delete("tour");
   url.hash = "start";
   history.pushState(null, "", url);
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -71,8 +70,7 @@ export function switchView(event: React.MouseEvent<HTMLAnchorElement>) {
 function MobileFilm() {
   const ref = useRef<HTMLVideoElement>(null);
   const userPaused = useRef(false);
-  const [playing, setPlaying] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [frame, setFrame] = useState<"photo" | "playing" | "paused">("photo");
   useEffect(() => {
     const video = ref.current!;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -141,53 +139,46 @@ function MobileFilm() {
         preload="none"
         aria-hidden="true"
         onTimeUpdate={({ currentTarget: v }) => {
-          if (!v.paused && v.readyState >= 2 && v.currentTime > 0 && !v.ended) {
-            setPlaying(true);
-            setPaused(false);
-          }
+          if (!v.paused && v.readyState >= 2 && v.currentTime > 0 && !v.ended)
+            setFrame("playing");
         }}
-        onPause={({ currentTarget: v }) => {
-          if (!v.ended && v.currentTime > 0 && !v.error) setPaused(true);
-          setPlaying(false);
-        }}
-        onEnded={() => {
-          setPlaying(false);
-          setPaused(false);
-        }}
-        onError={() => {
-          setPlaying(false);
-          setPaused(false);
-        }}
+        onPause={({ currentTarget: v }) =>
+          setFrame(
+            userPaused.current && !v.ended && !v.error ? "paused" : "photo",
+          )
+        }
+        onWaiting={() => setFrame("photo")}
+        onEnded={() => setFrame("photo")}
+        onError={() => setFrame("photo")}
       />
       <Image
-        src={hero}
+        src={finish}
         unoptimized
         preload
-        alt="Porsche 911 Turbo S im warmen Streiflicht"
-        data-show={!playing && !paused}
+        alt="Wassertropfen perlen auf dem Lack neben dem Scheinwerfer ab"
+        data-show={frame === "photo"}
       />
-      <div className={s.videoActions}>
-        {(playing || paused) && (
-          <button
-            type="button"
-            className={s.pause}
-            aria-label={playing ? "Film pausieren" : "Film fortsetzen"}
-            onClick={() => {
-              const v = ref.current!;
-              userPaused.current = playing;
-              if (playing) v.pause();
-              else void v.play().catch(() => setPaused(false));
-            }}
-          >
-            {playing ? (
-              <Pause size={15} fill="currentColor" />
-            ) : (
-              <Play size={15} fill="currentColor" />
-            )}
-          </button>
-        )}
-        <StudioFilm getFilms={mobileFilms} />
-      </div>
+      {frame !== "photo" && (
+        <button
+          type="button"
+          className={s.pause}
+          aria-label={
+            frame === "playing" ? "Film pausieren" : "Film fortsetzen"
+          }
+          onClick={() => {
+            const v = ref.current!;
+            userPaused.current = frame === "playing";
+            if (userPaused.current) v.pause();
+            else void v.play().catch(() => setFrame("photo"));
+          }}
+        >
+          {frame === "playing" ? (
+            <Pause size={15} fill="currentColor" />
+          ) : (
+            <Play size={15} fill="currentColor" />
+          )}
+        </button>
+      )}
     </div>
   );
 }
@@ -250,10 +241,6 @@ export function MobileStart({
           <h1 tabIndex={-1}>
             Präzision <em>im Detail.</em>
           </h1>
-          <p>
-            Politur, Keramikversiegelung, Innenraumpflege und
-            Trockeneisreinigung.
-          </p>
         </div>
         <MobileFilm />
         <div className={s.local}>
@@ -266,11 +253,8 @@ export function MobileStart({
             Angebote &amp; Preise <ArrowRight size={20} />
           </button>
           <a className={s.address} href="#anfahrt">
-            <span>
-              <MapPin size={15} />
-              {address}
-            </span>
-            <small>Besuch nach Termin · Einfahrt über die Tankstelle</small>
+            <MapPin size={15} />
+            {address}
           </a>
           <div className={s.actions}>
             <a href={callWorkshop}>
@@ -323,14 +307,6 @@ export function MobileStart({
           onClick={() => choose("bewertung")}
         >
           Kostenlose Begutachtung <ArrowUpRight size={16} />
-        </a>
-        <a className={s.tour} href="?tour=1" onClick={switchView}>
-          <Image unoptimized src={services[3].image} alt="" />
-          <span>
-            <span className={styles.label}>Porsche 911</span>Interaktive Tour
-            starten
-          </span>
-          <ArrowRight size={19} />
         </a>
       </section>
     </div>

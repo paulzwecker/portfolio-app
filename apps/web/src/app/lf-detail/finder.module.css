@@ -227,10 +227,23 @@
     align-self: start;
   }
 }
-@media (max-height: 740px) {
+@media (max-width: 860px) {
   .panel:has(.servicesLink) .intro p:nth-child(3) {
     display: none;
   }
+}
+@media (max-width: 860px) and (min-height: 741px) {
+  .panel:has(.servicesLink) .list a {
+    padding-block: 20px;
+  }
+  .panel .servicesLink {
+    margin: 14px 0 8px;
+  }
+  .panel:has(.servicesLink) .intro h2 {
+    margin-top: 21px;
+  }
+}
+@media (max-height: 740px) {
   .panel:has(.servicesLink) .list a {
     padding-block: 10px;
   }

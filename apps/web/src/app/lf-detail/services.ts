@@ -52,7 +52,7 @@ export const services = [
 
 export const questions = [
   [
-    "Welche Leistung passt zu meinem Lack?",
+    "Welche Pflege braucht mein Lack?",
     "Bei feinen Kratzern oder matten Stellen kommt eine Politur infrage. Möchten Sie einen gut erhaltenen oder frisch polierten Lack schützen, ist eine Keramikversiegelung eine Option. Beides lässt sich kombinieren.",
   ],
   [
@@ -60,7 +60,7 @@ export const questions = [
     "Originaler Lack, nachlackierte Flächen und gealterte Materialien brauchen unterschiedliche Pflege. Teilen Sie uns mit, welche Stellen bereits restauriert wurden und wo Sie die Patina erhalten möchten.",
   ],
   [
-    "Mein Auto ist foliert oder tiefergelegt. Was ist wichtig?",
+    "Was gilt bei Folie oder Tieferlegung?",
     "Nennen Sie uns die Art der Folie, die betroffenen Flächen und Besonderheiten an Fahrwerk oder Frontspoiler. So können wir vorab die Zufahrt und eine geeignete Pflege mit Ihnen klären.",
   ],
   [
@@ -68,7 +68,7 @@ export const questions = [
     "Für Fotos und Besichtigungen empfiehlt sich die Basisreinigung mit Handwäsche und Innenreinigung ab 149 €. Planen Sie rund zwei Stunden ein. Ob sich eine zusätzliche Politur lohnt, besprechen wir am Fahrzeug.",
   ],
   [
-    "Kann ich mehrere Leasingfahrzeuge zusammen anfragen?",
+    "Kann ich mehrere Leasingautos anfragen?",
     "Ja. Wählen Sie bei der Anfrage „Leasing zurückgeben“ und geben Sie die Fahrzeuganzahl und den Rückgabetermin an. Wir klären den Aufwand und mögliche Termine mit Ihnen. Über die Bewertung bei der Rückgabe entscheidet der Leasinggeber.",
   ],
   [

@@ -19,11 +19,17 @@ import {
 import hero from "./images/grand-tourer.webp";
 import logo from "./images/lf-logo.png";
 import { HeaderHours, Visit } from "./visit";
+import finish from "./images/keramik.webp";
 import wash from "./images/lf-ueber-uns.webp";
 import { Workshop } from "./workshop";
 import { callWorkshop, questions, services } from "./services";
 import { shots, StudioFilm, useTour } from "./studio-film";
-import { MobileStart, switchView, useStudioView } from "./mobile-start";
+import {
+  MobileStart,
+  exitTour,
+  phoneLayout,
+  useStudioView,
+} from "./mobile-start";
 import { Finder } from "./finder";
 import { type OfferId } from "./offers";
 import { Inquiry } from "./inquiry";
@@ -190,7 +196,7 @@ function Header({
       </nav>
       <div className={styles.quickContact}>
         {tour ? (
-          <a href="#start" className={styles.exitTour} onClick={switchView}>
+          <a href="?#start" className={styles.exitTour} onClick={exitTour}>
             <X size={15} /> Tour beenden
           </a>
         ) : (
@@ -213,8 +219,9 @@ function Tour({
   selected,
   toggle,
   findOffer,
-  active,
-}: Selection & FindOffer & { active: boolean }) {
+  view,
+}: Selection & FindOffer & { view: "desktop" | "tour" | null }) {
+  const active = view !== null;
   const { index, filmRef, reverseRef, story, stage, getFilms } =
     useTour(active);
   const previous = scenes.at(index - 1)!;
@@ -247,13 +254,26 @@ function Tour({
                 className={styles.image}
                 style={{ "--detail": shots[i].detail } as React.CSSProperties}
               >
-                <Image
-                  src={image}
-                  alt={alt}
-                  unoptimized
-                  preload={i === 0}
-                  fetchPriority={i === 0 ? undefined : "low"}
-                />
+                {i === 0 && !active ? (
+                  <picture>
+                    <source media={phoneLayout} srcSet={finish.src} />
+                    <Image
+                      src={image}
+                      alt={alt}
+                      unoptimized
+                      loading="eager"
+                      fetchPriority="high"
+                    />
+                  </picture>
+                ) : (
+                  <Image
+                    src={image}
+                    alt={alt}
+                    unoptimized
+                    preload={i === 0}
+                    fetchPriority={i === 0 ? undefined : "low"}
+                  />
+                )}
               </div>
               <div className={styles.copy}>
                 <p className={styles.label}>{area}</p>
@@ -283,7 +303,7 @@ function Tour({
                       >
                         Angebote &amp; Preise <ArrowRight size={18} />
                       </button>
-                      <StudioFilm getFilms={getFilms} />
+                      {view === "desktop" && <StudioFilm getFilms={getFilms} />}
                     </div>
                     <a className={styles.findOffer} href="#lackpolitur">
                       Leistungen entdecken <ArrowDown size={17} />
@@ -377,7 +397,7 @@ export function DetailingStudio() {
           <MobileStart findOffer={findOffer} choose={choose} />
         ) : (
           <Tour
-            active={view !== null}
+            view={view}
             selected={selected}
             toggle={toggle}
             findOffer={findOffer}
@@ -393,22 +413,22 @@ export function DetailingStudio() {
               <li>
                 <h3>Fahrzeug gemeinsam ansehen</h3>
                 <p>
-                  Bei der kostenlosen Bewertung in Karlsruhe nehmen wir uns 20
-                  Minuten für Ihr Auto und Ihre Wünsche Zeit.
+                  In 20 Minuten sehen wir uns Ihr Auto an und besprechen Ihre
+                  Wünsche. Die Begutachtung ist kostenlos.
                 </p>
               </li>
               <li>
                 <h3>Umfang und Preis festlegen</h3>
                 <p>
-                  Wir zeigen Ihnen, was sich verbessern lässt und was wir
-                  erhalten würden. Den Preis kennen Sie, bevor wir beginnen.
+                  Sie entscheiden, was wir aufbereiten. Den Preis kennen Sie
+                  vorab.
                 </p>
               </li>
               <li>
                 <h3>Ihr Auto abholen</h3>
                 <p>
-                  Wir dokumentieren die Arbeitsschritte und sehen uns das
-                  Ergebnis bei der Übergabe gemeinsam an.
+                  Bei der Übergabe gehen wir die dokumentierten Arbeiten
+                  gemeinsam durch.
                 </p>
               </li>
             </ol>
@@ -447,6 +467,7 @@ export function DetailingStudio() {
           </div>
         </section>
         <Inquiry
+          compact={view === "quick"}
           selected={selected}
           toggle={toggle}
           offer={offer}
