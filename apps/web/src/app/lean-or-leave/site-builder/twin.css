@@ -13,12 +13,12 @@
   flex: none;
   padding: 6px clamp(8px, 2vw, 24px);
   border-bottom: 1px solid var(--line);
-  background: #f6faf8;
+  background: var(--canvas);
   font-size: 13px;
   color: var(--muted);
 }
 .ft-toolbar strong {
-  color: var(--teal);
+  color: var(--action);
   margin-right: 4px;
 }
 .ft-toolbar a {
@@ -30,7 +30,7 @@
 }
 .ft-dialog a,
 .ft-toolbar a {
-  color: var(--teal);
+  color: var(--action);
   text-decoration: none;
 }
 .ft-dialog a:hover,
@@ -39,25 +39,25 @@
 }
 .ft-toolbar button,
 .ft-dialog button:not(.sb-icon) {
-  background: white;
-  color: var(--teal);
+  background: var(--paper);
+  color: var(--action);
   font-weight: 600;
   min-height: 34px;
   padding: 0 10px;
-  border: 1px solid #c1d5ce;
+  border: 1px solid var(--rule);
   border-radius: 8px;
   flex-shrink: 0;
   justify-content: center;
 }
 .ft-toolbar button:hover,
 .ft-dialog button:hover {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .ft-toolbar .ft-primary,
 .ft-dialog button.ft-primary {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
 }
 .ft-dialog {
   width: min(460px, 94vw);
@@ -66,7 +66,7 @@
   padding: 24px;
   border: none;
   border-radius: 18px;
-  background: white;
+  background: var(--paper);
   color: var(--ink);
   overflow: auto;
   box-shadow: 0 24px 60px #123b3429;
@@ -103,8 +103,8 @@
   margin-bottom: 16px;
 }
 .ft-error {
-  background: #fff1e9;
-  color: #803310;
+  background: var(--alert);
+  color: var(--signal);
   padding: 8px 14px;
 }
 @media (max-width: 640px) {

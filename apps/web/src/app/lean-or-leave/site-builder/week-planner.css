@@ -15,8 +15,8 @@
 }
 .wplan :is(input, select) {
   display: block;
-  background: white;
-  border: 1px solid #c9d9d4;
+  background: var(--paper);
+  border: 1px solid var(--rule);
   color: var(--ink);
   padding: 6px 8px;
   min-height: 38px;
@@ -66,7 +66,7 @@
   letter-spacing: -0.3px;
 }
 .wplan h3 svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .wplan-add,
 .wplan-remove {
@@ -76,17 +76,17 @@
   font-weight: 650;
 }
 .wplan .wplan-add {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
 }
 .wplan .wplan-add:hover:enabled {
-  background: #0d534d;
+  background: var(--action);
 }
 .wplan .wplan-remove {
-  color: #96331b;
+  color: var(--signal);
 }
 .wplan .wplan-remove:hover:enabled {
-  background: #ffebe3;
+  background: var(--alert);
 }
 .wplan .wplan-legend {
   gap: 6px 16px;
@@ -137,7 +137,7 @@
   content: "";
   inset-inline: 0;
   height: 3px;
-  background: var(--teal);
+  background: var(--action);
 }
 .wplan li[data-target="before"]::before {
   top: -2px;
@@ -153,7 +153,7 @@
   gap: 4px;
 }
 .wplan-grip {
-  color: #758e86;
+  color: var(--muted);
   cursor: grab;
   align-self: stretch;
   display: grid;
@@ -189,10 +189,10 @@
   display: block;
   position: relative;
   background:
-    linear-gradient(to right, #dee8e3 1px, transparent 1px) left center /
+    linear-gradient(to right, var(--line) 1px, transparent 1px) left center /
       calc(100% / 7) 100%,
-    #f5f8f6;
-  border-right: 1px solid #dee8e3;
+    var(--canvas);
+  border-right: 1px solid var(--line);
   border-radius: 3px;
 }
 .wplan-chart i {
@@ -200,7 +200,7 @@
   display: block;
 }
 .wplan-window {
-  background: #ccdbd6;
+  background: var(--rule);
   border-radius: 4px;
 }
 .wplan-chart .wplan-window {
@@ -209,7 +209,7 @@
   min-width: 1px;
 }
 .wplan-run {
-  background: var(--teal);
+  background: var(--route);
   border-radius: 4px;
 }
 .wplan-chart .wplan-run {
@@ -233,10 +233,10 @@
 }
 .wplan-track small span:last-child {
   font-weight: 650;
-  color: var(--teal);
+  color: var(--action);
 }
 .wplan-track small span[data-late="true"]:last-child {
-  color: #9e3f1e;
+  color: var(--signal);
 }
 .wplan-controls {
   justify-content: flex-end;
@@ -252,11 +252,11 @@
 .wplan :is(.wplan-key, .wplan-controls) button:hover:enabled,
 .wplan .wplan-track:hover:enabled {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .wplan-detail {
   padding: 14px;
-  background: #f3f7f5;
+  background: var(--canvas);
   border-radius: 10px;
   margin-bottom: 12px;
 }
@@ -294,7 +294,7 @@
 .wplan-setup strong {
   font-size: 16px;
   font-weight: 690;
-  color: var(--teal);
+  color: var(--action);
 }
 .wplan p {
   line-height: 1.55;
@@ -319,13 +319,13 @@
   align-content: start;
   gap: 3px;
   padding: 10px;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   font-size: 12px;
   text-align: left;
 }
 .wplan-lots button:hover {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .wplan-lots button span {
   display: flex;
@@ -334,7 +334,7 @@
 }
 .wplan-lots button svg {
   margin-left: auto;
-  color: var(--teal);
+  color: var(--action);
 }
 .wplan-lots small {
   font-size: 11px;

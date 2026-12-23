@@ -37,7 +37,7 @@
   transform: rotate(180deg);
 }
 .wtrace :where(h3, h4, summary) svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .wtrace p,
 .wtrace small {
@@ -62,8 +62,8 @@
   min-height: 38px;
   text-overflow: ellipsis;
   width: 100%;
-  border: 1px solid #c9d9d4;
-  background: white;
+  border: 1px solid var(--rule);
+  background: var(--paper);
   border-radius: 8px;
 }
 .wtrace-head {
@@ -81,18 +81,18 @@
 .wtrace-cause,
 .wtrace-box {
   padding: clamp(14px, 1.5vw, 20px);
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 14px;
   min-width: 0;
 }
 .wtrace-balance {
-  background: #103e39;
+  background: var(--silver);
   color: white;
   border: 0;
 }
 .wtrace-balance :is(p, small) {
-  color: #c6ddd7;
+  color: #d8dee8;
 }
 .wtrace-values {
   margin: 18px 0 10px;
@@ -131,13 +131,13 @@
   min-height: 36px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
   justify-content: center;
 }
 .wtrace-actions button:last-child {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
 }
 .wtrace-actions button:hover {
   filter: brightness(0.93);
@@ -156,28 +156,28 @@
   gap: 6px;
 }
 .wtrace-chain svg {
-  color: var(--teal);
+  color: var(--action);
   position: absolute;
   left: -18px;
   top: calc(50% - 7px);
 }
 .wtrace-chain button {
-  background: #f4f6f3;
+  background: var(--canvas);
   padding: 10px 12px;
   text-align: left;
   border: 1px solid transparent;
 }
 .wtrace-chain button[data-chosen="true"] {
   background: var(--soft);
-  border-color: #9fcdc2;
+  border-color: var(--action);
 }
 .wtrace-chain button:hover {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .wtrace-chain button strong,
 .wtrace-units b {
   display: block;
-  color: var(--teal);
+  color: var(--action);
 }
 .wtrace-chain button small {
   font-size: 11px;
@@ -222,15 +222,15 @@
   border-radius: 0;
 }
 .wtrace-log button[data-wait="true"] {
-  background: #fff1e9;
-  color: #823d21;
+  background: var(--alert);
+  color: var(--signal);
 }
 .wtrace-log button:hover {
-  background: #eef6f3;
+  background: var(--soft);
   color: var(--ink);
 }
 .wtrace-log svg {
-  color: var(--teal);
+  color: var(--action);
 }
 @container (max-width:860px) {
   .wtrace-overview {
@@ -318,7 +318,7 @@
   }
 }
 .wtrace-related {
-  color: var(--teal);
+  color: var(--action);
   font-size: 12px;
   font-weight: 600;
   min-height: 30px;

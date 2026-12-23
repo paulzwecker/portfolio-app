@@ -214,7 +214,7 @@ On mobile the inquiry opens with the selected package and the two required conta
 
 #### Lean or Leave
 
-The public [Lean Lab](../../apps/web/src/app/lean-lab/page.tsx) hub presents two English apps. Both open a preview dialog before navigation. The Factory Twin tour uses reproducible outputs from the synthetic [reference plant](../lean-or-leave/BEISPIELWERK.md#das-werk--v7). Its examples remain independent of private data and publication.
+The public [Lean Lab](../../apps/web/src/app/lean-lab/page.tsx) hub presents two English apps. Both open a preview dialog before navigation. [Factory Twin](../lean-or-leave/ARCHITEKTUR.md#interaktive-beispiele-in-factory-twin) pairs the reference capacity plan with four short experiments in scheduling, layout, quality and roll changes. The tour stays independent of private data and publication. Both Open The Plant links select the six-tab guide.
 
 The [plant workspace](../lean-or-leave/ARCHITEKTUR.md#interaktiver-besucherzugang) renders one editor. A verified owner can save a private draft, publish its exact revision and open the public view with `?view=published`. Guests only receive an editable, in-memory copy of the last publication. Existing projects and historical sharing links stay separate under `/lean-or-leave/site-builder` and `/lean-or-leave/demo`. Old entry points redirect, preserving the game's access gate.
 

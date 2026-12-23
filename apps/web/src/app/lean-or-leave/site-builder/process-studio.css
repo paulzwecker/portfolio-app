@@ -2,7 +2,7 @@
   overflow: auto;
   min-height: 0;
   flex: 1;
-  background: #f6f5ef;
+  background: var(--canvas);
   color: var(--ink);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -36,9 +36,9 @@
 .ps-tools select,
 .ps-tools input {
   padding: 7px 10px;
-  background: white;
+  background: var(--paper);
   border-radius: 8px;
-  border: 1px solid #c7d7d1;
+  border: 1px solid var(--rule);
   min-height: 36px;
   font-size: 13px;
   font-weight: 520;
@@ -53,7 +53,7 @@
 }
 .ps-panel {
   padding: 16px;
-  background: white;
+  background: var(--paper);
   border-radius: 13px;
   border: 1px solid var(--line);
   min-width: 0;
@@ -81,7 +81,7 @@
   font-weight: 600;
   flex: 1;
   font-size: 12px;
-  color: #425c5a;
+  color: var(--muted);
 }
 .ps-settings {
   margin: 0 0 12px;
@@ -110,7 +110,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 0;
 }
@@ -121,30 +121,30 @@
   border-radius: 0 8px 8px 0;
 }
 .ps-btn {
-  color: var(--teal);
-  background: white;
+  color: var(--action);
+  background: var(--paper);
   border: 1px solid var(--line);
 }
 .ps-bar > div button[aria-pressed="true"],
 .ps-btn.ps-strong,
 .ps-btn[aria-pressed="true"] {
-  color: white;
-  background: #105b54;
-  border-color: #105b54;
+  color: var(--paper);
+  background: var(--action);
+  border-color: var(--action);
 }
 .ps-out {
-  background: #e0ede6;
-  color: var(--teal);
+  background: var(--inset);
+  color: var(--action);
   margin-left: auto;
 }
 .ps-btn:hover,
 .ps-out:hover {
-  box-shadow: 0 0 0 1px var(--teal);
+  box-shadow: 0 0 0 1px var(--action);
 }
 .ps-out[data-blocked="true"],
 .ps-alert {
-  background: #ffeadc;
-  color: #934113;
+  background: var(--alert);
+  color: var(--signal);
 }
 .ps-alert {
   padding: 12px;
@@ -152,7 +152,7 @@
 }
 .ps-link {
   background: none;
-  color: var(--teal);
+  color: var(--action);
   padding-inline: 0;
   text-align: left;
 }
@@ -224,7 +224,7 @@
 .ps-meter,
 .ps-track {
   position: relative;
-  background: #edf1ee;
+  background: var(--inset);
   height: 9px;
   border-radius: 3px;
   display: block;
@@ -233,7 +233,7 @@
 .ps-track i {
   height: 100%;
   display: block;
-  background: var(--teal);
+  background: var(--route);
   border-radius: 3px;
 }
 .ps-timeline {
@@ -256,7 +256,7 @@
   color: var(--muted);
 }
 .ps-lanes button[data-state="blocked"] {
-  color: #a44920;
+  color: var(--signal);
 }
 .ps-track {
   height: 14px;
@@ -266,10 +266,10 @@
   min-width: 3px;
 }
 .ps-track .ps-wait {
-  background: #fb8357;
+  background: var(--orange);
 }
 .ps-timeline aside {
-  background: #f5f7f5;
+  background: var(--canvas);
   border-radius: 10px;
   padding: 8px 14px;
   max-height: 460px;
@@ -299,7 +299,7 @@
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   line-height: 1.5;
-  color: var(--teal);
+  color: var(--action);
 }
 @media (max-width: 820px) {
   .ps-split,

@@ -16,7 +16,7 @@
 }
 .sbs-result {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   padding: 8px 12px;
   border-radius: 9px;
   font-size: 12px;
@@ -52,19 +52,19 @@
   display: grid;
   gap: 6px;
   align-content: start;
-  border-top: 2px solid var(--teal);
-  background: color-mix(in srgb, var(--soft), white 50%);
+  border-top: 2px solid var(--action);
+  background: color-mix(in srgb, var(--soft), var(--paper) 50%);
   font-size: 12px;
 }
 .sbs-fork > div + div {
   border-top: 2px dashed var(--orange);
-  background: color-mix(in srgb, var(--sand), white 40%);
+  background: color-mix(in srgb, var(--canvas), var(--paper) 40%);
 }
 .sbs-fork b {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbs-fork > div + div b {
-  color: #983b26;
+  color: var(--signal);
 }
 .sbs-fork .sbs-value {
   width: 100%;
@@ -86,7 +86,7 @@
 }
 .sbs-source > b,
 .sbs-source summary {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 650;
 }
 .sbs-source .sbs-row {
@@ -94,7 +94,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sbs-deviation {
-  color: #983b26;
+  color: var(--signal);
 }
 .sbs-source summary {
   cursor: pointer;

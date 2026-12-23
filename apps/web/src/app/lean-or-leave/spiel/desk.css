@@ -17,9 +17,9 @@
   margin: 0 0 14px;
   padding: 4px;
   gap: 4px;
-  background: #081621;
+  background: var(--paper);
   border-radius: 15px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--line);
 }
 .ll-game .tabbar button {
   position: relative;
@@ -35,14 +35,14 @@
 }
 .ll-game .tabbar button[aria-pressed="true"] {
   color: var(--ink);
-  background: #294556;
+  background: var(--soft);
 }
 .ll-game .tabbar button[aria-pressed="true"] svg {
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-game .tabbar i {
   position: absolute;
-  background: var(--gold);
+  background: var(--orange);
   width: 7px;
   height: 7px;
   top: 6px;
@@ -65,10 +65,10 @@
   min-width: 0;
   padding: 9px 14px 11px;
   text-align: left;
-  background: #102433;
+  background: var(--paper);
 }
 .ll-game .cells button + button {
-  border-left: 1px solid var(--edge);
+  border-left: 1px solid var(--line);
 }
 .ll-game .cells b,
 .ll-game .cells span {
@@ -86,21 +86,21 @@
   margin: 6px 0;
 }
 .ll-game .cells :is([data-status="Cleaning"], [data-status="Changeover"]) {
-  --ll-accent: var(--gold);
-  background: #352f25;
+  --ll-accent: var(--orange);
+  background: var(--soft);
 }
 .ll-game .cells :is([data-status="Cleaning"], [data-status="Changeover"]) span {
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-game
   .cells
   :is([data-status="QA hold"], [data-status="Repair"], [data-status="Stopped"])
   span,
 .ll-game .warn {
-  color: #ff9e7a;
+  color: var(--signal);
 }
 .ll-game .cells button:hover {
-  background: #20394b;
+  background: var(--inset);
 }
 .ll-game .row {
   display: flex;
@@ -113,9 +113,9 @@
   font-weight: 680;
   font-size: 14px;
   line-height: 1.28;
-  color: #e5edf1;
-  border: 1px solid #374f60;
-  background: #1f3645;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--inset);
   border-radius: 10px;
   padding: 10px;
   min-height: 43px;
@@ -132,12 +132,12 @@
 }
 .ll-game button.minor:hover,
 .ll-game .row button:hover {
-  border-color: var(--gold);
+  border-color: var(--action);
 }
 .ll-game :is(.minor, .row button)[aria-pressed="true"] {
-  background: #423b2a;
-  color: #ffe4a0;
-  border-color: var(--gold);
+  background: var(--soft);
+  color: var(--action);
+  border-color: var(--action);
 }
 .ll-game .peek {
   display: flex;
@@ -145,11 +145,11 @@
   justify-content: space-between;
   font-size: 14px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
   gap: 10px;
 }
 .ll-game .peek b {
-  color: var(--teal);
+  color: var(--positive-signal);
 }
 .ll-game .dispatchPanel .radio-log {
   margin-top: 16px;
@@ -161,7 +161,7 @@
 .ll-game .order :is(p, small),
 .ll-game .material p {
   display: block;
-  color: #abc5d4;
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.45;
   margin: 12px 0 0;
@@ -172,10 +172,10 @@
   bottom: 0;
   z-index: 4;
   margin: 16px auto 0;
-  background: #0b1c2af7;
+  background: var(--paper);
   padding: 12px 15px max(6px, env(safe-area-inset-bottom));
-  border: 1px solid var(--edge);
-  box-shadow: 0 -8px 26px #06141e40;
+  border: 1px solid var(--line);
+  box-shadow: 0 -8px 26px light-dark(#141e2e14, #070a1052);
   border-radius: 18px 18px 0 0;
 }
 .ll-game .dock .go,
@@ -193,14 +193,14 @@
 }
 .ll-game .docknote button {
   font-weight: 700;
-  color: var(--gold);
+  color: var(--action);
   min-height: 26px;
 }
 .ll-game .order {
   margin: 15px 0;
   padding: 15px 16px;
-  border: 1px solid var(--edge);
-  background: #0b1e2c;
+  border: 1px solid var(--line);
+  background: var(--paper);
   border-radius: 14px;
 }
 .ll-game .order > div,
@@ -212,10 +212,10 @@
 }
 .ll-game .order strong {
   font: 650 13px var(--mono);
-  color: var(--teal);
+  color: var(--positive-signal);
 }
 .ll-game .order strong.warn {
-  color: #ff9e7a;
+  color: var(--signal);
 }
 .ll-game .order progress {
   margin-top: 9px;
@@ -238,14 +238,14 @@
 .ll-game .chart-row svg {
   grid-column: 2/-1;
   width: 100%;
-  background: #213b4d;
+  background: var(--inset);
   height: 15px;
 }
 .ll-game .field {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  color: #c1d6e0;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 650;
   gap: 4px;
@@ -260,11 +260,11 @@
   font-weight: 550;
   min-height: 44px;
   width: 100%;
-  border: 1px solid #436073;
+  border: 1px solid var(--rule);
   border-radius: 9px;
   padding: 9px;
   color: var(--ink);
-  background: #0b1926;
+  background: var(--paper);
 }
 .ll-game .fields {
   display: grid;
@@ -282,12 +282,12 @@
 .ll-game .toggle input {
   height: 20px;
   width: 20px;
-  accent-color: var(--teal);
+  accent-color: var(--positive-signal);
   flex-shrink: 0;
 }
 .ll-game .material {
   padding: 12px 0;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
 }
 .ll-game .material summary {
   cursor: pointer;
@@ -299,7 +299,7 @@
 }
 .ll-game .material summary > span:first-child b:before {
   content: "＋ ";
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-game .material[open] summary > span:first-child b:before {
   content: "− ";
@@ -317,7 +317,7 @@
   overflow-wrap: anywhere;
 }
 .ll-game .material[open] {
-  border-color: #6f99ac;
+  border-color: var(--rule);
 }
 .ll-game dialog h2 {
   padding-right: 26px;

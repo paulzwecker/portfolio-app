@@ -1245,7 +1245,7 @@ function Graph({
             u = end.x + width / 2,
             v = end.y;
           const mid = Math.max(16, (v - y) / 2);
-          const color = link.pairs.length ? "var(--teal)" : "var(--orange)";
+          const color = link.pairs.length ? "var(--route)" : "var(--orange)";
           return (
             <g key={link.from + "-" + link.to}>
               <path

@@ -14,7 +14,7 @@
 }
 .wc-panel summary {
   font-weight: 650;
-  color: var(--teal);
+  color: var(--action);
   padding-block: 10px;
   cursor: pointer;
 }
@@ -28,14 +28,14 @@
   align-items: center;
   justify-content: center;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   padding: 8px 12px;
   min-height: 40px;
   font-weight: 650;
 }
 .wc-button[aria-pressed="true"] {
-  color: white;
-  background: var(--teal);
+  color: var(--paper);
+  background: var(--action);
 }
 .wc-campaigns > div,
 .wc-sizing > div,
@@ -55,7 +55,7 @@
 .wc-proposal {
   display: grid;
   gap: 4px;
-  background: #f7faf8;
+  background: var(--canvas);
   border-radius: 8px;
   margin-top: 10px;
   padding: 12px;
@@ -71,27 +71,27 @@
   font-variant-numeric: tabular-nums;
 }
 .wplan .wc-sizing [data-alert] {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 650;
   margin-top: 8px;
 }
 .wplan .wc-sizing [data-alert="true"] {
-  color: #943315;
+  color: var(--signal);
 }
 .wplan .sbi-control {
   display: flex;
   min-width: 0;
-  background: white;
+  background: var(--paper);
   padding-inline: 0 8px;
 }
 .wplan .sbi-control input {
   border: none;
 }
 .wplan .sbi-control:focus-within {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--action);
 }
 .wplan [role="alert"] {
-  color: #943315;
+  color: var(--signal);
   font-size: 12px;
 }
 .wplan fieldset {

@@ -233,8 +233,8 @@ export function PlanPanel({
                 y={a.y}
                 width={a.width}
                 height={a.height}
-                stroke="var(--teal)"
-                fill={a.kind === "hall" ? "none" : "var(--teal)"}
+                stroke="var(--route)"
+                fill={a.kind === "hall" ? "none" : "var(--route)"}
                 fillOpacity=".15"
                 vectorEffect="non-scaling-stroke"
               />

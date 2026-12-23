@@ -40,7 +40,7 @@
   font-weight: 600;
 }
 .sbt-team button.sbt-primary {
-  background: var(--teal);
+  background: var(--action);
   color: var(--paper);
   padding: 0 15px;
 }
@@ -70,12 +70,12 @@
   font-weight: 500;
 }
 .sbt-shifts button:hover {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .sbt-shifts button[aria-pressed="true"] {
   background: var(--soft);
-  border-color: var(--teal);
-  box-shadow: inset 0 0 0 1px var(--teal);
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .sbt-shifts b {
   font-size: 14px;
@@ -90,7 +90,7 @@
   color: var(--ink);
 }
 .sbt-shifts svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbt-meter,
 .sbt-meter span {
@@ -103,7 +103,7 @@
   margin-top: 7px;
 }
 .sbt-meter span {
-  background: var(--teal);
+  background: var(--action);
 }
 .sbt-check {
   align-items: start;
@@ -116,12 +116,12 @@
   color: var(--muted);
 }
 .sbt-check svg {
-  color: var(--teal);
+  color: var(--positive-signal);
   flex-shrink: 0;
   margin-top: 1px;
 }
 .sbt-check svg.lucide-circle-alert {
-  color: var(--orange);
+  color: var(--signal);
 }
 .sbt-controls {
   flex-wrap: wrap;
@@ -141,7 +141,7 @@
   width: 165px;
 }
 .sbt-controls label:focus-within {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .sbt-controls svg,
 .sbt-legend,
@@ -173,14 +173,14 @@
   border-radius: 4px;
 }
 .sbt-skilled {
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .sbt-assigned {
   color: var(--paper);
-  background: var(--teal);
-  border-color: var(--teal);
+  background: var(--action);
+  border-color: var(--action);
 }
 .sbt-sheet,
 .sbt-empty {
@@ -210,7 +210,7 @@
   position: sticky;
   z-index: 1;
   top: 0;
-  background: var(--sand);
+  background: var(--canvas);
   padding: 8px 3px;
   overflow-wrap: anywhere;
   min-width: 54px;
@@ -270,7 +270,7 @@
     background: var(--soft);
   }
   .sbt-sheet button:hover .sbt-mark {
-    border-color: var(--teal);
+    border-color: var(--action);
   }
   .sbt-sheet button:hover svg {
     stroke-width: 3;
@@ -339,8 +339,8 @@
   gap: 3px;
 }
 .sbt-skills button[aria-pressed="true"] {
-  border-color: var(--teal);
-  color: var(--teal);
+  border-color: var(--action);
+  color: var(--action);
   background: var(--soft);
 }
 @media (max-width: 760px) {
@@ -413,7 +413,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(51px, 1fr));
     gap: 4px;
-    background: var(--sand);
+    background: var(--canvas);
     padding: 0 8px 8px;
     border-radius: 10px;
   }

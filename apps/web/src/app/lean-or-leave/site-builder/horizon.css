@@ -20,7 +20,7 @@
 }
 .wh-heading [role="group"] {
   gap: 0;
-  background: #edf2ee;
+  background: var(--inset);
   border-radius: 9px;
   padding: 3px;
 }
@@ -30,19 +30,19 @@
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 650;
-  color: var(--teal);
+  color: var(--action);
   border-radius: 7px;
 }
 .wh-heading button[aria-pressed="true"] {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
 }
 .wh-tools button {
   background: var(--soft);
 }
 .wh-tools button:hover,
 .wh-heading button[aria-pressed="false"]:hover {
-  box-shadow: inset 0 0 0 1px var(--teal);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .wh-tools span,
 .wh-scale {
@@ -54,14 +54,14 @@
   margin: 14px 0;
   padding: 12px 14px;
   border-radius: 10px;
-  background: #edf5ef;
-  color: #194943;
+  background: var(--soft);
+  color: var(--ink);
   font-weight: 550;
 }
 .wh-summary strong {
   font-size: 20px;
   letter-spacing: -0.7px;
-  color: var(--teal);
+  color: var(--action);
 }
 .wh-running svg {
   animation: wh-turn 1s linear infinite;
@@ -88,7 +88,7 @@
 }
 .wh-comparison .ww-grid td:last-child {
   font-weight: 650;
-  color: var(--teal);
+  color: var(--action);
 }
 .wh-trend {
   padding: 10px 0 2px;
@@ -103,11 +103,11 @@
   width: 12px;
   height: 3px;
   margin-right: 5px;
-  background: #cc652e;
+  background: var(--orange);
   vertical-align: middle;
 }
 .wh-hint span:last-child::before {
-  background: var(--teal);
+  background: var(--route);
 }
 .wh-chart {
   position: relative;
@@ -129,14 +129,14 @@
 .wh-chart polyline {
   stroke-width: 2;
   fill: none;
-  stroke: #cc652e;
+  stroke: var(--orange);
   stroke-linejoin: round;
 }
 .wh-chart polyline + polyline {
-  stroke: var(--teal);
+  stroke: var(--route);
 }
 .wh-chart line {
-  stroke: #15373580;
+  stroke: var(--rule);
   stroke-width: 1;
   stroke-dasharray: 3 2;
 }
@@ -149,7 +149,7 @@
   opacity: 0.01;
 }
 .wh-chart:focus-within {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--action);
   outline-offset: 3px;
 }
 @media (max-width: 600px) {

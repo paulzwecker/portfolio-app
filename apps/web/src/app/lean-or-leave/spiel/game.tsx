@@ -1,4 +1,5 @@
 "use client";
+import { useThemeSync } from "@/components/app/theme-selector";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -123,6 +124,7 @@ function Metrics({ s }: { s: State }) {
 }
 
 export function Game() {
+  useThemeSync();
   const [s, set] = useState(() => start());
   const [custom, remember] = useState(base);
   const [best, record] = useState<number | null>(null);

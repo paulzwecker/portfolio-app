@@ -46,10 +46,10 @@ function Drawing({ kind }: { kind: Kind }) {
   if (kind === "mixer")
     return (
       <svg viewBox="0 0 64 48" width="100%" height="100%">
-        <g stroke="currentColor" strokeWidth="2" fill="#b5d8ce">
+        <g stroke="currentColor" strokeWidth="2" fill="#b7c1cc">
           <rect x="7" y="12" width="50" height="24" rx="4" />
           <circle cx="32" cy="24" r="21" />
-          <circle cx="32" cy="24" r="16.5" fill="#f3fbf9" />
+          <circle cx="32" cy="24" r="16.5" fill="#f7f8fb" />
           <path
             d="M32 24Q22 21 24 13Q34 14 32 24Q40 15 44 24Q40 32 32 24Q33 35 23 34Q22 26 32 24Z"
             fill="currentColor"
@@ -61,7 +61,7 @@ function Drawing({ kind }: { kind: Kind }) {
   if (kind === "rewinder")
     return (
       <svg viewBox="0 0 68 38" width="100%" height="100%">
-        <g stroke="currentColor" strokeWidth="2" fill="#bbdcd4">
+        <g stroke="currentColor" strokeWidth="2" fill="#c7cfd9">
           <path d="M17 7H51A12 12 0 0 1 51 31H17A12 12 0 0 1 17 7Z" />
           {[17, 51].map((x) => (
             <g key={x}>
@@ -77,13 +77,13 @@ function Drawing({ kind }: { kind: Kind }) {
   return (
     <svg viewBox={"0 0 " + end + " 44"} width="100%" height="100%">
       <g
-        fill="#c4e3db"
+        fill="#d4dbe3"
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinejoin="round"
       >
         <rect x="4" y="6" width={end - 8} height="32" rx="4" />
-        <rect x="4" y="13" width={end - 8} height="18" fill="#fffae8" />
+        <rect x="4" y="13" width={end - 8} height="18" fill="#fbfaf8" />
         {[
           5,
           end - 13,
@@ -100,7 +100,7 @@ function Drawing({ kind }: { kind: Kind }) {
               width="8"
               height="38"
               rx="2"
-              fill={i === 2 ? "#ff876a" : "#9bc7be"}
+              fill={i === 2 ? "#ff876a" : "#98abc3"}
             />
             <path d={"M" + (x + 2.6) + " 6v32"} stroke="white" opacity=".8" />
           </g>
@@ -117,20 +117,20 @@ function Drawing({ kind }: { kind: Kind }) {
             ))}
           </>
         )}
-        {kind === "tape" && <path d="M58 14h24v16H58z" fill="#67a69c" />}
+        {kind === "tape" && <path d="M58 14h24v16H58z" fill="#98a6ba" />}
       </g>
     </svg>
   );
 }
 function marker(a: Asset, selected: boolean) {
-  if (selected) return ["#ffede5", "#bd3c19", "#ff6542"];
+  if (selected) return ["#ffdfd4", "#923019", "var(--orange)"];
   if (a.kind === "inbound") return ["#cff3e9", "#09544d", "#479585"];
   if (a.kind === "outbound") return ["#ffdfc8", "#923805", "#d27a49"];
-  if (isMachine(a)) return ["#e1f1ec", "#03564e", "#719e93"];
+  if (isMachine(a)) return ["#e2e8ef", "var(--silver)", "#8392a5"];
   if (["cold", "freezer"].includes(a.kind))
     return ["#e1f1fa", "#12506d", "#83b2c5"];
   if (a.kind === "lab") return ["#eeebfe", "#514379", "#9991cb"];
-  return ["#f3edda", "#645534", "#bcae85"];
+  return ["#eeeae7", "#5e5045", "#bba99f"];
 }
 type SymbolProps = {
   a: Asset;
@@ -216,9 +216,9 @@ export function AssetSymbol({
           <rect
             width={w}
             height={h}
-            fill="#fffcf6"
+            fill="var(--paper)"
             fillOpacity={underlay ? 0.08 : 1}
-            stroke={active ? "var(--orange)" : "#73847b"}
+            stroke={active ? "var(--orange)" : "var(--technical)"}
             strokeWidth={active ? 3 : 1.8}
           />
           <rect width={w} height={h} fill="url(#sb-floor)" />
@@ -229,7 +229,7 @@ export function AssetSymbol({
                 y="3"
                 width={w - 6}
                 height={h - 6}
-                stroke="#caccc0"
+                stroke="var(--rule)"
                 fill="none"
               />
               {Array.from(
@@ -241,14 +241,14 @@ export function AssetSymbol({
                       y={0}
                       width="6"
                       height="5"
-                      fill="#92a097"
+                      fill="#909aaa"
                     />
                     <rect
                       x={28 + 64 * i}
                       y={h - 5}
                       width="6"
                       height="5"
-                      fill="#92a097"
+                      fill="#909aaa"
                     />
                   </g>
                 ),
@@ -261,7 +261,7 @@ export function AssetSymbol({
                 width={Math.min(w, Math.max(65, a.name.length * 7 + 27))}
                 height={badgeHeight}
                 y={-badgeHeight}
-                fill={active ? "#ae3c1b" : "#244945"}
+                fill={active ? "#ae3c1b" : "var(--silver)"}
                 rx="3"
               />
               <text
@@ -281,7 +281,7 @@ export function AssetSymbol({
                 width={w}
                 height={h}
                 rx={2}
-                fill={active ? "#ae3c1b" : "#245550"}
+                fill={active ? "#ae3c1b" : "var(--silver)"}
               />
               {h > 30 && (
                 <Warehouse
@@ -321,8 +321,8 @@ export function AssetSymbol({
           <rect
             width={Math.max(w, 2)}
             height={Math.max(2, h)}
-            fill={wall ? "#677d77" : "#dfdfd6"}
-            stroke={active ? outline : wall ? "#4d6661" : "#cecec1"}
+            fill={wall ? "var(--technical)" : "var(--rule)"}
+            stroke={active ? outline : wall ? "var(--silver)" : "var(--line)"}
             strokeWidth={active ? 2 : 0.7}
           />
           <rect
@@ -348,7 +348,7 @@ export function AssetSymbol({
               width={w}
               height={h}
               y={2}
-              fill="#122927"
+              fill="#17191e"
               opacity=".08"
               rx="5"
             />
@@ -404,7 +404,7 @@ export function AssetSymbol({
               {p.type === "in" ? (
                 <circle
                   r={active ? 5 : 3.6}
-                  fill="var(--teal)"
+                  fill="var(--route)"
                   stroke="white"
                   strokeWidth="1.25"
                 />

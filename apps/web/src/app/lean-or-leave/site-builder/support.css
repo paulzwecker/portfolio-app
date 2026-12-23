@@ -27,19 +27,19 @@
 }
 .sbu-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--orange);
-  color: var(--teal);
+  color: var(--action);
 }
 .sbu-tabs button:hover,
 .sbu-grid nav button:hover,
 .sbu-grid nav button[aria-pressed="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .sbu {
   overflow: auto;
   min-height: 0;
   flex: 1;
-  background: #f8f7f3;
+  background: var(--canvas);
   color: var(--ink);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -82,12 +82,12 @@
   gap: 7px;
   cursor: pointer;
   font-weight: 600;
-  color: var(--teal);
+  color: var(--action);
 }
 .sbu-switch input {
   width: 17px;
   height: 17px;
-  accent-color: var(--teal);
+  accent-color: var(--action);
 }
 .sbu-grid {
   display: grid;
@@ -124,7 +124,7 @@
   padding: 0;
   margin: 20px 0;
   gap: 8px;
-  color: var(--teal);
+  color: var(--action);
 }
 .sbu-chain li {
   display: flex;
@@ -140,7 +140,7 @@
 .sbu-chain li:first-child span,
 .sbu-chain li:last-child span,
 .sbu .sbu-off {
-  background: var(--sand);
+  background: var(--canvas);
   color: var(--ink);
 }
 .sbu .sbu-off {
@@ -166,7 +166,7 @@
 }
 .sbu-results summary {
   font-weight: 650;
-  color: var(--teal);
+  color: var(--action);
 }
 .sbu-results strong {
   display: block;

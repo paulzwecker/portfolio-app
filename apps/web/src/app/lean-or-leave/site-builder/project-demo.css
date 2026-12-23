@@ -1,8 +1,9 @@
+@import "../lean-theme.css";
 .ld-page {
   min-height: 100dvh;
-  background: #f3efe4;
+  background: var(--canvas);
   padding: clamp(12px, 4vw, 48px);
-  color: #163d3c;
+  color: var(--ink);
   display: grid;
   place-items: center;
 }
@@ -11,15 +12,15 @@
   max-width: 810px;
   width: 100%;
   margin: auto;
-  background: white;
+  background: var(--paper);
   border-radius: 20px;
   overflow: hidden;
-  border: 1px solid #d5e0dc;
+  border: 1px solid var(--line);
   padding: clamp(16px, 3vw, 34px);
   font:
     14px/1.45 system-ui,
     sans-serif;
-  color: #153735;
+  color: var(--ink);
   container-type: inline-size;
 }
 .ldemo header,
@@ -37,14 +38,14 @@
 .ldemo header {
   justify-content: space-between;
   font-weight: 750;
-  color: #00665d;
+  color: var(--action);
 }
 .ldemo header svg {
-  color: #e3542c;
+  color: var(--orange);
 }
 .ldemo small,
 .ldemo footer {
-  color: #566d69;
+  color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.03em;
   font-weight: 550;
@@ -55,7 +56,7 @@
   font-weight: 720;
   letter-spacing: -0.04em;
   line-height: 1.13;
-  color: #123c3a;
+  color: var(--ink);
 }
 .ldemo h3 {
   margin: 0 0 14px;
@@ -65,7 +66,7 @@
 }
 .ldemo p {
   margin: 0;
-  color: #526966;
+  color: var(--muted);
 }
 .ldemo section {
   margin: 23px 0;
@@ -74,8 +75,8 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
-  background: #064c48;
-  color: #c5e0d9;
+  background: var(--silver);
+  color: #d8dee8;
   border-radius: 14px;
   padding: 20px 14px;
   text-align: center;
@@ -93,8 +94,8 @@
   width: 100%;
   display: block;
   max-height: 370px;
-  background-color: #f3f6f2;
-  background-image: radial-gradient(#bed1cc 0.75px, transparent 0.75px);
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--rule) 0.75px, transparent 0.75px);
   background-size: 12px 12px;
   border-radius: 10px;
 }
@@ -103,17 +104,17 @@
   gap: 4px;
 }
 .ldemo .ld-legend button {
-  background: white;
-  border: 1px solid #dce5df;
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 20px;
   padding: 5px 8px;
   cursor: pointer;
   font: 550 12px system-ui;
-  color: #26413e;
+  color: var(--ink);
 }
 .ldemo .ld-legend button[aria-pressed="true"] {
-  background: #e2f5ef;
-  border-color: #03746a;
+  background: var(--soft);
+  border-color: var(--action);
 }
 .ldemo .ld-legend i {
   width: 9px;
@@ -130,18 +131,18 @@
   margin-top: 4px;
   border-radius: 12px;
   overflow: hidden;
-  background: #eff2ed;
+  background: var(--inset);
 }
 .ldemo .ld-bar i {
   display: block;
   height: 12px;
-  background: #00766b;
+  background: var(--action);
 }
 .ldemo .ld-bar + .ld-bar i {
-  background: #ff754e;
+  background: var(--orange);
 }
 .ldemo .ld-result {
-  background: #f7f2e7;
+  background: var(--inset);
   border-radius: 10px;
   padding: 14px;
   justify-content: space-between;
@@ -153,7 +154,7 @@
   display: inline-flex;
 }
 .ldemo footer {
-  border-top: 1px solid #e6ece9;
+  border-top: 1px solid var(--line);
   padding-top: 14px;
 }
 @container (max-width:465px) {

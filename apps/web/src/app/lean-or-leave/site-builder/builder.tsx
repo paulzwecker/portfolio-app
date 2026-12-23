@@ -1,9 +1,11 @@
 "use client";
+import { useThemeSync } from "@/components/app/theme-selector";
 import { HorizonSession } from "./horizon-comparison";
 import {
   useCallback,
   useEffect,
   useRef,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -28,6 +30,7 @@ import {
   ClipboardCheck,
   ChevronDown,
   ArrowLeft,
+  ArrowUpRight,
   X,
   HelpCircle,
   TriangleAlert,
@@ -71,12 +74,20 @@ import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
 type Confirmation = { title: string; description: string; apply: () => void };
 const nav = [
-  ["Plant map", Map],
-  ["Processes", Workflow],
-  ["People", Users],
-  ["Equipment", Cog],
-  ["Materials", Boxes],
-  ["Simulation", Play],
+  ["Plant map", Map, "Place buildings, machines and pickup points on the map."],
+  [
+    "Processes",
+    Workflow,
+    "Link tasks, decisions and flows with function blocks.",
+  ],
+  ["People", Users, "Assign operators to shifts and spot missing skills."],
+  ["Equipment", Cog, "Set recipes and changeover times for each machine."],
+  ["Materials", Boxes, "Set packaging, storage limits and quality checks."],
+  [
+    "Simulation",
+    Play,
+    "Compare shift patterns and trace late orders in a week.",
+  ],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
@@ -94,6 +105,7 @@ function initial() {
 }
 
 export function Builder() {
+  useThemeSync();
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
@@ -111,6 +123,7 @@ export function FactoryTwin({
   owner: boolean;
   connected: boolean;
 }) {
+  useThemeSync();
   const [session, start] = useState<TwinSession>();
   const [failure, warn] = useState("");
   useEffect(() => {
@@ -292,8 +305,15 @@ function Editor({
       ? "M3"
       : undefined,
   );
+  const [help, guide] = useState(
+    () => visitor && window.location.hash === "#guide",
+  );
   useEffect(() => {
     function navigate() {
+      if (visitor && window.location.hash === "#guide") {
+        guide(true);
+        return;
+      }
       if (["#prozesse", "#processes"].includes(window.location.hash)) {
         focusFlow({});
         go(1);
@@ -310,7 +330,7 @@ function Editor({
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, []);
+  }, [visitor]);
   const [initialProduct, focusProduct] = useState<string>();
   const [recipeKey, focusRecipe] = useState<string>();
   const [machineId, chooseMachine] = useState<string>();
@@ -327,7 +347,7 @@ function Editor({
   );
   const [note, notify] = useState("");
   const [confirm, ask] = useState<Confirmation>();
-  const [help, guide] = useState(false);
+  const areaLinks = useRef<HTMLElement>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const asset = site.assets.find((a) => a.id === selected);
@@ -515,7 +535,7 @@ function Editor({
     const t = setTimeout(() => notify(""), 4500);
     return () => clearTimeout(t);
   }, [note]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (confirm || help) modal.current?.showModal();
     else modal.current?.close();
   }, [confirm, help]);
@@ -545,6 +565,14 @@ function Editor({
     return () => window.removeEventListener("keydown", keys);
   }, [confirm, help, file, tool, tab, pick]);
   function dismiss() {
+    if (help && window.location.hash === "#guide") {
+      // The welcome link is a one-time entry action, not part of a shared draft.
+      window.history.replaceState(
+        null,
+        "",
+        location.pathname + location.search,
+      );
+    }
     ask(undefined);
     guide(false);
   }
@@ -570,7 +598,7 @@ function Editor({
             <h1>{visitor ? site.name : "Project archive"}</h1>
           </div>
         </div>
-        <nav aria-label="Plant areas">
+        <nav ref={areaLinks} aria-label="Plant areas">
           {nav.map(([title, Icon], i) => (
             <button
               key={title}
@@ -932,11 +960,14 @@ function Editor({
         ref={modal}
         aria-label={confirm?.title ?? "Quick guide"}
         onCancel={dismiss}
-        className="sb-dialog"
+        className={help && !confirm ? "sb-dialog sb-welcome" : "sb-dialog"}
       >
         <button className="sb-icon" onClick={dismiss} aria-label="Close">
           <X size={18} />
         </button>
+        {help && !confirm && (
+          <small className="sb-guide-name">Factory Twin</small>
+        )}
         <h2>
           {confirm?.title ?? (visitor ? "Explore the plant" : "Plan a plant")}
         </h2>
@@ -955,69 +986,56 @@ function Editor({
               </button>
             </div>
           </>
-        ) : (
+        ) : help ? (
           <>
-            {visitor && (
-              <p>
-                <b>Would a Sunday shift help?</b> Open Simulation and select “B
-                · Production 24/7”. How much output still awaits release? Test
-                round-the-clock lab coverage and compare the results.
-              </p>
-            )}
             <p>
-              <b>Plant map</b> · Drag an object onto the map or tap the object
-              and then its destination. Zoom with the wheel or pinch. Resize
-              with the orange handle. Moving a building moves all equipment
-              fully inside.
+              Choose a tab to get started.{" "}
+              {visitor
+                ? "Use the help icon to reopen this guide."
+                : "Find this guide in the Project menu."}
             </p>
-            <p>
-              <b>Function blocks</b> · Open a group to see tasks. Edit
-              transitions in the model. In bottleneck analysis, change the crew
-              size and jump from the timeline to a block.
-            </p>
-            <p>
-              <b>Processes</b> · Assign materials, equipment and routes to each
-              operation. Follow materials and information in the value stream or
-              track a sample alongside its test report.
-            </p>
-            <p>
-              <b>Equipment</b> · Manage approvals, recipes and changeover times.
-              Compare the H1 to H2 changeover on M3 with two and three
-              operators.
-            </p>
-            <p>
-              <b>Materials</b> · Set packaging, storage conditions, time limits
-              and test plans. Assign materials to bills of materials and storage
-              locations.
-            </p>
-            <p>
-              <b>People</b> · Check the early shift. Qualify an extra operator
-              for M3 and compare shift coverage.
-            </p>
-            <p>
-              <b>Simulation</b> · Run a production week, edit orders and compare
-              shift patterns. Try a single batch to see how pickup points affect
-              waiting time.
-            </p>
-            {owner ? (
-              <p>
-                <b>Private draft</b> · Save your changes before leaving. Publish
-                separately to update the public plant.
-              </p>
-            ) : visitor ? (
-              <p>
-                <b>Guest</b> · Changes stay in this tab until you reset or
-                reload.
-              </p>
-            ) : (
-              <p>
-                <b>Plants &amp; variants</b> · Open a local draft or start a new
-                plant. Check for missing inputs under Plant data. Only use
-                approved examples. Exports include the entire plant.
-              </p>
-            )}
+            <nav aria-label="Choose a plant area">
+              {nav.map(([title, Icon, description], index) => (
+                <button
+                  key={title}
+                  aria-label={title}
+                  aria-describedby={"sb-tip-" + index}
+                  onClick={() => {
+                    modal.current?.close();
+                    dismiss();
+                    show(index);
+                    areaLinks.current
+                      ?.querySelectorAll("button")
+                      [index]?.focus();
+                  }}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                  <b>{title}</b>
+                  <span id={"sb-tip-" + index}>{description}</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </button>
+              ))}
+            </nav>
+            <footer>
+              {owner ? (
+                <>
+                  <b>Private draft</b> Save your changes, then use Publish when
+                  you want to share them.
+                </>
+              ) : visitor ? (
+                <>
+                  <b>Guest mode</b> Changes stay in this tab until you reset or
+                  reload.
+                </>
+              ) : (
+                <>
+                  <b>Project archive</b> Open a draft under Plants &amp;
+                  variants. Exports include the entire plant.
+                </>
+              )}
+            </footer>
           </>
-        )}
+        ) : null}
       </dialog>
     </div>
   );

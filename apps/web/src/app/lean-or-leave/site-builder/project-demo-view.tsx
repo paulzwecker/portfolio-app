@@ -8,15 +8,15 @@ const format = (v: number) => v.toLocaleString("en-GB");
 const color = (k: Kind) =>
   (
     ({
-      mixer: "#fc754a",
-      film: "#18847f",
-      tape: "#125457",
+      mixer: "var(--orange)",
+      film: "var(--technical)",
+      tape: "var(--route)",
       slitter: "#8f4a32",
       rewinder: "#b37c3a",
       lab: "#5073a0",
       freezer: "#76b2c9",
     }) as Partial<Record<Kind, string>>
-  )[k] ?? "#97b6aa";
+  )[k] ?? "#979ead";
 export function DemoView({ demo: d }: { demo: Demo }) {
   const [active, select] = useState<Kind>();
   const kinds = Array.from(new Set(d.assets.map((a) => a.kind)));
@@ -69,7 +69,7 @@ export function DemoView({ demo: d }: { demo: Demo }) {
                   height={a.height * 0.65}
                   rx={ground ? 0 : 0.6}
                   fill={color(a.kind)}
-                  stroke={ground ? "#376967" : "white"}
+                  stroke={ground ? "var(--muted)" : "white"}
                   strokeWidth=".22"
                   fillOpacity={ground ? 0.15 : 0.98}
                   opacity={active && active !== a.kind ? 0.2 : 1}

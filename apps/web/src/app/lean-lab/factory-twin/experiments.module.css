@@ -1,0 +1,353 @@
+.row,
+.range span,
+.range small,
+.result,
+.key,
+.choices,
+.trigger,
+.decision,
+.checks,
+.checks span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.row {
+  min-height: 44px;
+}
+.row h3 {
+  font-size: clamp(18px, 1.56vw, 22px);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  margin-right: auto;
+}
+.reset {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.reset:hover {
+  color: var(--ink);
+  background: var(--inset);
+}
+.meters {
+  display: flex;
+  justify-content: space-around;
+  gap: 12px;
+  margin: 26px 0;
+}
+.meter {
+  flex: 1;
+  max-width: 230px;
+  text-align: center;
+}
+.meter svg {
+  width: 100%;
+  height: auto;
+}
+.meter span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.gauge {
+  transition:
+    stroke-dasharray 0.26s,
+    stroke 0.25s;
+}
+.range {
+  display: grid;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.range b,
+.metric {
+  color: var(--strong);
+  font-size: 21px;
+  letter-spacing: -0.04em;
+}
+.range b {
+  margin-left: auto;
+}
+.range input {
+  width: 100%;
+  height: 34px;
+  cursor: pointer;
+  accent-color: var(--strong);
+}
+.range small,
+.key {
+  justify-content: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.result {
+  font-size: 14px;
+  line-height: 1.55;
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+  margin-top: 20px;
+  align-items: baseline;
+  color: var(--muted);
+}
+.result b {
+  color: var(--ink);
+}
+.result svg {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--strong);
+}
+.map,
+.diagram {
+  --grid: #ffffff19;
+  position: relative;
+  border-radius: 17px;
+  background-color: #20262f;
+  overflow: hidden;
+  color: #fff;
+  margin: 16px 0;
+}
+.map {
+  user-select: none;
+  width: 100%;
+  aspect-ratio: 9/5;
+  min-height: 252px;
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px),
+    radial-gradient(closest-side, #353c47, transparent);
+  background-size:
+    calc(100% / 9) calc(100% / 6),
+    calc(100% / 9) calc(100% / 6),
+    100% 100%;
+  cursor: crosshair;
+}
+.map > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.map button {
+  position: absolute;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+  width: min(11%, 52px);
+  height: min(16%, 44px);
+  display: grid;
+  place-items: center;
+  font-size: clamp(12px, 1.2vw, 16px);
+  font-weight: 750;
+  border: 1px solid #fff;
+  box-shadow:
+    0 3px 0 #9ba3ae,
+    0 6px 15px #10141a85;
+  border-radius: 9px;
+  color: #12161c;
+  background: #eef0f4;
+  cursor: grab;
+}
+.map button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: #ffb19e;
+  box-shadow:
+    0 3px 0 #ad3317,
+    0 0 0 5px #ff65422b,
+    0 8px 26px #ff65424d;
+}
+.map button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.map button[data-drag="true"] {
+  cursor: grabbing;
+  box-shadow: 0 0 25px #ff6542;
+  scale: 1.04;
+}
+.choices {
+  background: var(--inset);
+  padding: 4px;
+  gap: 1px;
+  border-radius: 13px;
+}
+.choices button {
+  padding: 10px clamp(10px, 1.4vw, 20px);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 40px;
+}
+.choices button[aria-pressed="true"] {
+  color: var(--contrast);
+  background: var(--ink);
+}
+.diagram {
+  background-image: radial-gradient(#ffffff29 1px, transparent 1px);
+  background-size: 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.trigger,
+.decision,
+.branches div > div {
+  background: #353c47;
+  border: 1px solid #ffffff47;
+  padding: 10px 16px;
+  border-radius: 10px;
+  justify-content: center;
+}
+.trigger {
+  min-height: 46px;
+}
+.trigger:hover {
+  border-color: var(--accent);
+}
+.trigger span {
+  color: #ff997c;
+  font-size: 18px;
+  line-height: 1;
+}
+.decision {
+  margin-top: 32px;
+  position: relative;
+  background: #fff;
+  color: #161b22;
+  padding-inline: 20px;
+  border-radius: 30px;
+}
+.decision:before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  height: 33px;
+  width: 2px;
+  background: var(--accent);
+}
+.branches {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.branches > div {
+  position: relative;
+  text-align: center;
+  --path: #808a99;
+  color: #c4cbd6;
+}
+.branches > div[data-active="true"] {
+  --path: var(--accent);
+  color: white;
+}
+.branches > div:before {
+  content: "";
+  position: absolute;
+  height: 34px;
+  top: 15px;
+  width: calc(50% + 6px);
+  border: solid var(--path);
+  border-width: 2px 0 0 2px;
+  left: 50%;
+  border-radius: 10px 0 0;
+  transition: border-color 0.25s;
+}
+.branches > div + div:before {
+  transform: scaleX(-1);
+  left: auto;
+  right: 50%;
+}
+.branches > div[data-active="true"]:after {
+  content: "";
+  position: absolute;
+  height: 16px;
+  width: 2px;
+  background: var(--path);
+  bottom: calc(100% - 17px);
+  left: calc(100% + 5px);
+}
+.branches > div + div[data-active="true"]:after {
+  left: -7px;
+}
+.branches > div > div {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: auto;
+  max-width: 185px;
+  min-height: 50px;
+  padding: 8px 4px;
+  transition: background 0.28s;
+}
+.branches > div[data-active="true"] > div {
+  background: var(--accent);
+  color: #171a1f;
+  border-color: #ffc9b8;
+  box-shadow: 0 0 21px #ff654247;
+}
+.branches small {
+  display: inline-block;
+  position: relative;
+  margin: 22px 0 8px;
+  background: #20262f;
+  padding: 0 8px;
+}
+.checks {
+  margin-top: 16px;
+  padding: 12px;
+  font-size: 12px;
+  border: 1px dashed #ffffff47;
+  border-radius: 8px;
+}
+.checks svg {
+  width: 14px;
+  height: 14px;
+  color: #ff997c;
+}
+@media (max-width: 540px) {
+  .key {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .row h3 {
+    font-size: 17px;
+  }
+  .choices button {
+    font-size: 13px;
+  }
+  .diagram {
+    font-size: 12px;
+  }
+  .branches > div > div {
+    flex-direction: column;
+  }
+  .checks span {
+    flex-direction: column;
+  }
+  .metric {
+    font-size: 18px;
+  }
+  .meters {
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moving {
+    animation: moving 1.25s linear infinite;
+  }
+}
+@keyframes moving {
+  to {
+    stroke-dashoffset: -0.88;
+  }
+}

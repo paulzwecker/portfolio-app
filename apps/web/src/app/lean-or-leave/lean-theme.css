@@ -1,0 +1,29 @@
+/* Lean Lab uses the selected Personal Universe appearance. Keep the two
+   production line colours and other operational signals distinct from actions. */
+.ll-game,
+.sb,
+.sb-loading,
+.ld-page,
+.ldemo {
+  color-scheme: inherit;
+  --orange: #ff6542;
+  --on-orange: #17191e;
+  --silver: #353c47;
+  --technical: #626976;
+  --ink: light-dark(#242931, #f8f9fa);
+  --muted: light-dark(#5b6370, #bec6d2);
+  --line: light-dark(#dce0e6, #464e5c);
+  --rule: light-dark(#bec5cf, #636d7e);
+  --paper: light-dark(white, #222731);
+  --canvas: light-dark(#f2f4f7, #181c23);
+  --inset: light-dark(#e8ebf0, #303744);
+  --action: light-dark(#a93418, #ff997e);
+  --soft: light-dark(#fff0ea, #442e2c);
+  --signal: light-dark(#8a3221, #ffb093);
+  --alert: light-dark(#ffebe2, #4a2d28);
+  --positive-signal: light-dark(#0a7062, #7bdcc8);
+  --route: light-dark(var(--silver), #bdc9dc);
+  --primary: var(--orange);
+  --primary-foreground: var(--on-orange);
+  accent-color: var(--action);
+}

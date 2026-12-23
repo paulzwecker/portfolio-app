@@ -1,0 +1,172 @@
+.campus {
+  position: relative;
+  isolation: isolate;
+}
+.campus::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  background:
+    radial-gradient(closest-side at 52% 47%, #969ba750, transparent 95%),
+    radial-gradient(closest-side at 50% 77%, #ff654230, transparent 90%);
+  z-index: -1;
+}
+.campus > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.grid {
+  mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%);
+  mask-clip: fill-box;
+  mask-origin: fill-box;
+}
+.control {
+  position: absolute;
+  z-index: 1;
+  right: 4%;
+  bottom: 3%;
+  padding: 0 16px;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 12px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: #fff;
+  border: 1px solid #ffffff36;
+  background: #21262e;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.control:hover {
+  background: #353c47;
+}
+.control svg {
+  color: #ff8266;
+}
+.campus svg * {
+  animation-play-state: var(--moving, paused) !important;
+}
+.control[data-paused="false"] + svg {
+  --moving: running;
+}
+.drive {
+  animation: drive 10s cubic-bezier(0.27, 0.18, 0.73, 0.82) -2.48s infinite;
+}
+.cargo {
+  animation: cargo 10s linear -2.48s infinite;
+}
+.spoke {
+  transform-box: fill-box;
+  transform-origin: center 350%;
+  animation: spin 10s cubic-bezier(0.27, 0.18, 0.73, 0.82) -2.48s infinite;
+}
+.flash {
+  animation: flash 1s linear infinite alternate;
+}
+.ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ping 2.8s ease-out infinite;
+}
+.signals g:nth-child(2) .ping {
+  animation-delay: -0.8s;
+}
+.signals g:nth-child(3) .ping {
+  animation-delay: -1.6s;
+}
+.flow {
+  animation: flow 1s linear infinite;
+}
+@keyframes drive {
+  0%,
+  2%,
+  98%,
+  100% {
+    transform: translate(55px, 27.5px);
+  }
+  47%,
+  53% {
+    transform: translate(384px, 192px);
+  }
+}
+@keyframes cargo {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  50%,
+  96% {
+    opacity: 0;
+  }
+  98%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes spin {
+  0%,
+  2%,
+  98%,
+  100% {
+    transform: rotate(0);
+  }
+  47%,
+  53% {
+    transform: rotate(1980deg);
+  }
+}
+@keyframes flash {
+  0%,
+  40% {
+    opacity: 0.15;
+  }
+  55%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes ping {
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@media (max-width: 640px) {
+  .control {
+    padding: 0 12px;
+    right: 2%;
+    bottom: -1%;
+    font-size: 11px;
+  }
+}
+
+.shutter {
+  transform-box: fill-box;
+  transform-origin: top;
+  animation: shutter 10s ease-in-out -2.48s infinite;
+}
+@keyframes shutter {
+  0%,
+  28%,
+  72%,
+  100% {
+    transform: scaleY(0);
+  }
+  33%,
+  67% {
+    transform: scaleY(1);
+  }
+}
