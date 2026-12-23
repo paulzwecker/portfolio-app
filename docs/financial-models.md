@@ -26,8 +26,9 @@ five sections.
 
 A holding can have multiple models with different return definitions. In particular,
 Morningstar’s dated reviewed return and its operating DCF are separate choices.
-Source-backed, read-only methods expose their scenario inputs and original source
-cells. Native editors keep draft changes separate from accepted values.
+Source-backed methods expose the accepted inputs by source cell. Four operating
+profiles support [assumption revisions](#source-aligned-scenario-revisions).
+Native editors keep draft changes separate from accepted values.
 
 ## Relational model
 
@@ -535,4 +536,10 @@ The five additional profiles store the exact numeric source assumptions and sour
 | TSMC         | The operating model runs in TWD per ordinary share. The revision fixes the ADR ratio and dated TWD per USD rate. The USD ADR quote supplies the return entry price.                                                                                  |
 | Morningstar  | The reviewed scenario marks determine weighted fair value. The dated source return remains available alongside the assumptions. The separate operating DCF retains its own scenarios, projections, editable inputs and current-price enterprise IRR. |
 
-Extract the private five-company source archive. Run `python scripts/models/reconcile_held_models.py DIRECTORY` from the repository with the API environment loaded. Add `--database` for the rollback rehearsal. The guarded `--database --apply` mode writes the six initial revisions for five companies in one transaction after release authorization. Replay checks the existing revision digest and captured inputs. A conflicting accepted revision stops the batch. The new profiles support inspection and quote recalculation. The standard interactive assumption editor supports the original three archetypes.
+In **Valuation → Assumptions**, open **Edit accepted assumptions** for AMD, S&P Global, MercadoLibre or TSMC. Select a scenario and a driver. The inputs are percentages. The comparison lists all edits, including other scenarios. **Preview changes** runs both cases at one listing quote. An unavailable or stale quote cannot supply a current IRR. Review the three scenario values, weighted fair value and expected IRR, then enter an HTTPS evidence URL and rationale. **Accept revision** appends an immutable revision. Closing the editor discards the draft after confirmation.
+
+The API first reproduces the accepted outputs at the original price to within 0.000000000001 in output units. It then maps named changes to the existing operating method. AMD and RemainCo have five explicit years. Capital IQ has separate growth and margin paths. MercadoLibre and TSMC have ten explicit years. Changing TSMC's first growth rate updates its dependent revenue seed to preserve the starting revenue. The ADR ratio, FX basis, probability weights, share counts and terminal assumptions stay fixed. A separate imported forward CAGR has no verified recalculation rule and remains on the original revision.
+
+A reviewer must preview again after an input, price or accepted revision changes. Acceptance locks the model, checks the preview against the recalculation and saves inputs, outputs and the new revision pointer atomically. The scoped operation `reviewer_source_scenario` requires the existing reviewer identity and target checks. Morningstar's dated marks remain read-only. This direct investor path is separate from earnings proposals. It does not publish an investment paper or change the valuation method.
+
+Extract the private five-company source archive. Run `python scripts/models/reconcile_held_models.py DIRECTORY` from the repository with the API environment loaded. Add `--database` for the rollback rehearsal. The guarded `--database --apply` mode writes the six initial revisions for five companies in one transaction after release authorization. Replay checks the existing revision digest and captured inputs. A conflicting accepted revision stops the batch. The standard interactive assumption editor continues to support the original three archetypes.

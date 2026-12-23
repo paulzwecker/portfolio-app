@@ -190,7 +190,9 @@ def discuss(
         "is missing, acknowledge the gap. Import metadata is not an investment thesis. "
         "Use year_one.confirmed in model_context for the accepted revision's first forecast "
         "year. Name its fiscal end separately from the release under review. If absent or "
-        "conflicting, state that Y1 is unlinked. Never infer it from dates or a suggestion. "
+        "conflicting, state that Y1 is unlinked. A year_one.matched value is a provisional "
+        "match from annual base revenue. Cite that basis. Never infer Y1 from the import date, "
+        "the quarter under review or a guidance suggestion. "
         "Use issuer-specific KPI definitions and fiscal periods. Period evidence is dated "
         "context, not a frozen pre-release forecast. Separate as-of and retrieval dates. "
         "Do not compute surprises from it or promote quarterly operating metrics to an "
@@ -430,7 +432,10 @@ def workspace(
             and (len(cmd.note.counterargument) < 3 or len(cmd.note.falsifier) < 3)
         ):
             raise DomainError("Include the counterargument and what would change your mind.", 422)
-        if (cmd.action == "link_year") != (cmd.year_one is not None):
+        if cmd.action in {"retain", "propose"} and cmd.year_one:
+            if not context.year_one or cmd.year_one != context.year_one.matched:
+                raise DomainError("The fiscal year match changed. Reload the review.", 409)
+        elif (cmd.action == "link_year") != (cmd.year_one is not None):
             raise DomainError("Confirm the fiscal year separately.", 422)
         seen = context.year_one.confirmed if context.year_one else None
         if "year_one_recorded_at" in cmd.model_fields_set and cmd.year_one_recorded_at != (

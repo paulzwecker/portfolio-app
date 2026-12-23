@@ -204,7 +204,7 @@ Rückfragen und die Zuordnung des Geschäftsjahrs lassen den Abschluss bestehen.
 ### Abschluss und Prognosejahr
 
 1. Bei Adyen den geprüften Bericht öffnen. Ohne Änderung die Kurzbestätigung prüfen. Für einen Änderungsvorschlag bleiben Gegenargument, Widerlegungskriterium und bei aktiver Strategie der Bezug zur Strategie erforderlich.
-2. Unter **Year 1 → Link fiscal year** das Geschäftsjahr der Modellrevision mit Jahresende und Fundstelle belegen. Ein Vorschlag aus dem Ausblick muss geprüft werden. Der Quartalsbericht allein legt Y1 nicht fest. Die Umsatzdefinition nur bei nachgewiesener Übereinstimmung bestätigen.
+2. Bei **Year 1 → Matched** das Basisjahr des Modells im verlinkten Jahresbericht prüfen. Der Review speichert die Zuordnung mit der Entscheidung. Eine andere Zuordnung vor dem Speichern über **Year 1** belegen. Ohne Treffer unter **Link fiscal year** Jahresende und Fundstelle ergänzen. Ein Vorschlag aus dem Ausblick muss geprüft werden. Die Umsatzdefinition nur bei nachgewiesener Übereinstimmung bestätigen.
 3. Nach erneutem Öffnen die Zuordnung im Tabellenkopf und im Verlauf kontrollieren. Die frühere Bestätigung bleibt auch bei späterer Zuordnung sichtbar. Für den [Soll-Ist-Vergleich](earnings-expectations.md#confirm-a-review-and-identify-y1) zählen die zeitlich zulässigen Jahreswerte derselben Umsatzdefinition und Währung. Y2 und spätere Jahre bleiben relativ.
 
 Der [Integrationstest](../apps/api/tests/test_review_year.py) verwendet ein abweichendes Geschäftsjahr und synthetische Ergebnisse. Eine Freigabe am echten Modell bleibt eine Entscheidung des Investors.

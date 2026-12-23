@@ -236,6 +236,33 @@ def _write_permission_scope(
             ):
                 permissions[table] = frozenset({"SELECT", "INSERT"})
         return permissions
+    if operation == "reviewer_source_scenario":
+        if operation_kind != "application":
+            raise DatabaseWriteTargetError(
+                "write_permission_scope_mismatch", "Source review requires application scope."
+            )
+        return {
+            **{
+                name: frozenset({"SELECT"})
+                for name in (
+                    "securities",
+                    "listings",
+                    "price_observations",
+                    "market_data_batches",
+                    "external_raw_payloads",
+                    "return_methodology_definitions",
+                )
+            },
+            "financial_models": frozenset({"SELECT", "UPDATE"}),
+            **{
+                name: frozenset({"SELECT", "INSERT"})
+                for name in (
+                    "financial_model_revisions",
+                    "source_scenario_assumptions",
+                    "financial_model_outputs",
+                )
+            },
+        }
     if operation == "reviewer_model_narrative":
         if operation_kind != "application":
             raise DatabaseWriteTargetError(
@@ -996,6 +1023,7 @@ def validate_database_write_target(
                 MANDATE_WRITE_OPERATION,
                 "reviewer_earnings_publication",
                 "reviewer_model_narrative",
+                "reviewer_source_scenario",
                 INVESTOR_AGENT_WRITE_OPERATION,
                 HOLDINGS_CONFIRMATION_WRITE_OPERATION,
                 ACTIVITY_WRITE_OPERATION,
