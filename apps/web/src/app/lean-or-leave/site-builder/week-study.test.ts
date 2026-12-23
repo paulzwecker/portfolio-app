@@ -23,12 +23,12 @@ function fixture() {
 describe("versioned week studies", () => {
   it("recreates the week using only the snapshot and anonymous crew codes", () => {
     const study = fixture();
-    study.site.people[0].name = "Privater Name";
-    study.site.people[0].id = "persönliche Kennung";
+    study.site.people[0].name = "Private name";
+    study.site.people[0].id = "personal identifier";
     const original = structuredClone(study);
     const json = serializeStudy(study);
-    expect(json).not.toContain("Privater Name");
-    expect(json).not.toContain("persönliche Kennung");
+    expect(json).not.toContain("Private name");
+    expect(json).not.toContain("personal identifier");
     expect(JSON.parse(json)).toMatchObject({ schema: 4, engine: 4 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
@@ -45,7 +45,7 @@ describe("versioned week studies", () => {
     expect(a.area).toBeGreaterThan(0);
     expect(b.lots).toEqual(a.lots);
     expect(b.area).toBe(a.area);
-    loaded.site.assets[0].name = "Unabhängige Kopie";
+    loaded.site.assets[0].name = "Independent copy";
     expect(study).toEqual(original);
   });
 
@@ -62,10 +62,10 @@ describe("versioned week studies", () => {
       { ...data, site: { assets: [] } },
     ]) {
       expect(() => parseStudy(JSON.stringify(bad))).toThrow(
-        /Werk|Wochenstudie/,
+        /production week file/,
       );
     }
-    expect(() => parseStudy("ungültig")).toThrow(/JSON/);
+    expect(() => parseStudy("invalid")).toThrow(/JSON/);
     expect(() => parseStudy("ä".repeat(MAX_STUDY_BYTES / 2 + 1))).toThrow(
       /2 MB/,
     );
@@ -98,10 +98,10 @@ describe("versioned week studies", () => {
     for (const orders of invalid) {
       expect(() =>
         parseStudy(JSON.stringify({ ...data, plan: { ...data.plan, orders } })),
-      ).toThrow(/Wochenplan/);
+      ).toThrow(/weekly plan/);
     }
     data.plan.campaign = 0;
-    expect(() => parseStudy(JSON.stringify(data))).toThrow(/Wochenplan/);
+    expect(() => parseStudy(JSON.stringify(data))).toThrow(/weekly plan/);
   });
 
   it("uses the same settings contract on import and export", () => {
@@ -118,7 +118,7 @@ describe("versioned week studies", () => {
       { crewBonus: 31 },
       { thawSlots: 0 },
       { width: 2 },
-      { fasterAsset: "unbekannt" },
+      { fasterAsset: "unknown" },
       { fasterAsset: "lab" },
       { packaging: "other" },
       { unknown: 1 },
@@ -127,16 +127,16 @@ describe("versioned week studies", () => {
         parseStudy(
           JSON.stringify({ ...data, options: { ...s.options, ...invalid } }),
         ),
-      ).toThrow(/Versuchsparameter/);
+      ).toThrow(/experiment settings/);
     }
     expect(() =>
       serializeStudy({ ...s, options: { ...s.options, vehicleSlots: 0 } }),
-    ).toThrow(/Versuchsparameter/);
+    ).toThrow(/experiment settings/);
   });
 
   it("cannot reference a route removed from the attached plant", () => {
     const data = JSON.parse(serializeStudy(fixture()));
     data.site.products[0].flows = [];
-    expect(() => parseStudy(JSON.stringify(data))).toThrow(/Routen/);
+    expect(() => parseStudy(JSON.stringify(data))).toThrow(/approved routes/);
   });
 });

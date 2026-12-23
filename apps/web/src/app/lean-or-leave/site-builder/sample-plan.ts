@@ -18,7 +18,7 @@ export function exampleSample(labId?: string): SamplePlan {
     sampling: 5,
     transport: 15,
     notification: 20,
-    recipients: "Y und Z",
+    recipients: "Y and Z",
     channel: "analog",
     feedbackChannel: "analog",
     scheduling: 10,
@@ -73,10 +73,10 @@ export function validSamplePlan(
 export const inspectionKeys = ["people", "sampling", "measurement"] as const;
 
 export const frequencies = {
-  lot: "Je Los",
-  roll: "Je Rolle",
-  amount: "Je Menge",
-  lotOrAmount: "Je Los oder Menge",
+  lot: "Per lot",
+  roll: "Per roll",
+  amount: "By quantity",
+  lotOrAmount: "Per lot or quantity",
 } as const;
 
 export function byAmount(frequency: Inspection["frequency"]) {
@@ -85,11 +85,11 @@ export function byAmount(frequency: Inspection["frequency"]) {
 
 export function inspectionFrequency(plan: Inspection) {
   if (!byAmount(plan.frequency)) return frequencies[plan.frequency];
-  const prefix = plan.frequency === "amount" ? "Alle" : "Je Los oder alle";
+  const prefix = plan.frequency === "amount" ? "All" : "Per lot or every";
   return (
     prefix +
     " " +
-    plan.interval?.toLocaleString("de-DE") +
+    plan.interval?.toLocaleString("en-GB") +
     " " +
     plan.intervalUnit
   );
@@ -122,12 +122,12 @@ export function exampleInspection(step?: Step): Inspection {
   const web = step && step.kind !== "mixer";
   return {
     method: !step
-      ? "Wareneingangsprüfung"
+      ? "Incoming inspection"
       : web
-        ? "Rollenprüfung"
-        : "Harzprüfung",
+        ? "Roll inspection"
+        : "Resin inspection",
     quantity: 1,
-    unit: "Probe",
+    unit: "Sample",
     frequency: "lot",
     people: step?.sample?.people ?? 1,
     sampling: step?.sample?.sampling ?? 5,

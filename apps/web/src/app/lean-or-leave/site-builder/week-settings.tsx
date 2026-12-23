@@ -40,29 +40,29 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
     );
   }
   return (
-    <aside className="wsetting" aria-label="Versuchsparameter">
+    <aside className="wsetting" aria-label="Experiment settings">
       <h3>
         <SlidersHorizontal size={17} />
-        Versuchsparameter
+        Experiment settings
       </h3>
       <div className="wsetting-weekend">
-        {toggle("Produktion 24/7", "production24")}
-        {toggle("Labor 24/7", "lab24")}
-        {toggle("Logistik 24/7", "logistics24")}
+        {toggle("Production 24/7", "production24")}
+        {toggle("Lab 24/7", "lab24")}
+        {toggle("Logistics 24/7", "logistics24")}
         <p>
-          Bei ausgeschaltetem 24/7-Betrieb pausiert der Bereich von Samstag 22
-          Uhr bis Sonntag 22 Uhr. Mischer bleiben eingeplant.
+          When 24/7 operation is off, this area pauses from Saturday at 22:00 to
+          Sunday at 22:00. Mixers remain scheduled.
         </p>
       </div>
-      <Group label="Anlagenzeiten" icon={SlidersHorizontal}>
+      <Group label="Equipment times" icon={SlidersHorizontal}>
         <label className="sbi-field">
-          10 % kürzere Rezeptzeit
+          Reduce recipe time by 10%
           <select
-            aria-label="10 % kürzere Rezeptzeit"
+            aria-label="Reduce recipe time by 10%"
             value={o.fasterAsset ?? ""}
             onChange={(e) => set({ fasterAsset: e.target.value || undefined })}
           >
-            <option value="">Keine Änderung</option>
+            <option value="">No change</option>
             {site.assets.filter(isMachine).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -71,14 +71,14 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           </select>
         </label>
         <p>
-          Nur an der gewählten Anlage. Die Wechselmatrix und die übrigen Anlagen
-          bleiben unverändert.
+          Only the selected machine changes. The changeover matrix and other
+          equipment stay the same.
         </p>
       </Group>
-      <Group label="Logistik und Gebinde" icon={Truck}>
+      <Group label="Logistics and packaging" icon={Truck}>
         <div className="sbi-pair">
           <Field
-            label="Fahrzeuge"
+            label="Vehicles"
             integer
             min={1}
             max={200}
@@ -86,7 +86,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
             save={(vehicles) => set({ vehicles })}
           />
           <Field
-            label="Plätze je Fahrzeug"
+            label="Slots per vehicle"
             integer
             min={1}
             max={200}
@@ -95,7 +95,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           />
         </div>
         <Field
-          label="Rückfahrt"
+          label="Return trip"
           integer
           unit="min"
           min={0}
@@ -104,33 +104,33 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           save={(returnMinutes) => set({ returnMinutes })}
         />
         <label className="sbi-field">
-          Abfüllung
+          Filling
           <select
-            aria-label="Abfüllung"
+            aria-label="Filling"
             value={o.packaging}
             onChange={(e) =>
               set({ packaging: e.target.value as WeekOptions["packaging"] })
             }
           >
-            <option value="recipe">Nach Mischrezept</option>
-            <option value="drums">Fässer auf Paletten</option>
-            <option value="moulds">Gussformen in Kisten</option>
+            <option value="recipe">Use mixing recipe</option>
+            <option value="drums">Drums on pallets</option>
+            <option value="moulds">Moulds in crates</option>
           </select>
         </label>
         <p>
           {o.packaging === "recipe"
-            ? "Fehlt die Abfüllung im Rezept, gilt die Gebindegröße des Materials."
+            ? "If the recipe does not specify packaging, the material’s container size applies."
             : o.packaging === "drums"
-              ? "Für alle Lose gelten höchstens 80 kg je Fass und zwei Fässer je Palette."
-              : "Für alle Lose gelten höchstens 250 kg Harz je Kiste."}
+              ? "All lots use a maximum of 80 kg per drum and two drums per pallet."
+              : "All lots use a maximum of 250 kg of resin per crate."}
         </p>
       </Group>
-      <Group label="Lagerflächen" icon={Snowflake}>
+      <Group label="Storage areas" icon={Snowflake}>
         {freezer && (
           <>
             <div className="sbi-pair">
               <Field
-                label="Freezerplätze"
+                label="Freezer slots"
                 integer
                 min={1}
                 max={1_000_000}
@@ -139,7 +139,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
               />
               {first && (
                 <Field
-                  label="Auftauplätze"
+                  label="Thawing slots"
                   integer
                   min={1}
                   max={1_000_000}
@@ -149,12 +149,12 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
               )}
             </div>
             <p>
-              Werkwerte der ersten Route · {freezer.name} {freezer.capacity}
-              {first && ` und ${first.thaw.name} ${first.thaw.capacity}`}{" "}
-              Plätze.
+              Plant values for the first route · {freezer.name}{" "}
+              {freezer.capacity}
+              {first && ` and ${first.thaw.name} ${first.thaw.capacity}`} slots.
               {sales.length > 0
-                ? " Beim Direktverkauf gelten die Versandplätze der Werkskarte. Auftauplätze werden dafür nicht benötigt."
-                : " Geänderte Kapazitäten gelten jeweils für alle Routen."}
+                ? " Direct sales use shipping slots on the plant map and require no thawing slots."
+                : " Capacity changes apply to all routes."}
             </p>
             {capacityOverride && (
               <button
@@ -164,13 +164,13 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
                   set({ freezerSlots: undefined, thawSlots: undefined })
                 }
               >
-                Plätze aus Werkskarte übernehmen
+                Use slots from plant map
               </button>
             )}
           </>
         )}
         <Field
-          label="Verweildauer im Freezer"
+          label="Time in freezer"
           integer
           unit="min"
           min={0}
@@ -178,33 +178,30 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           value={o.coldMinutes}
           save={(coldMinutes) => set({ coldMinutes })}
         />
-        {toggle("Passende Lose vorziehen", "bypass")}
+        {toggle("Prioritise lots that fit", "bypass")}
         <p>
-          Passt das erste Los noch nicht auf die freie Fläche, dürfen kleinere
-          Lose die Warteschlange bei aktivierter Option überholen.
+          If the first lot needs more space than is available, this option lets
+          smaller lots move ahead of it.
         </p>
       </Group>
-      <Group label="Labor und Personal" icon={FlaskConical}>
-        {toggle("Proben mit Schichtteam besetzen", "sampleStaff")}
+      <Group label="Lab and people" icon={FlaskConical}>
+        {toggle("Use shift staff for sampling", "sampleStaff")}
         <p>
-          Die Entnahme reserviert qualifizierte Kräfte. Steht die Linie
-          gleichzeitig zum Wechsel an, hat die Probe Vorrang. Die Probe darf an
-          der Schichtgrenze übergeben werden.
+          Sampling reserves qualified operators. If the line is also due for a
+          changeover, the sample takes priority. The crew can hand the sample
+          over at shift change.
         </p>
         <Field
-          label="Prüfplätze je Labor"
+          label="Test stations per lab"
           integer
           min={1}
           max={200}
           value={o.labSlots}
           save={(labSlots) => set({ labSlots })}
         />
-        <p>
-          Die hinterlegte Laborkapazität begrenzt die Zahl gleichzeitiger
-          Messungen.
-        </p>
+        <p>Lab capacity limits how many tests can run at once.</p>
         <Field
-          label="Prüfdauer ohne Prüfplan"
+          label="Test duration without a test plan"
           integer
           unit="min"
           min={0}
@@ -213,7 +210,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           save={(labMinutes) => set({ labMinutes })}
         />
         <Field
-          label="Springer je Schicht"
+          label="extra staff per shift"
           integer
           min={0}
           max={30}
@@ -221,8 +218,8 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           save={(crewBonus) => set({ crewBonus })}
         />
         <p>
-          Zusätzliche Springer können in diesem Versuch an allen
-          Produktionsanlagen arbeiten.
+          Extra relief operators can work on any production machine in this
+          experiment.
         </p>
       </Group>
     </aside>

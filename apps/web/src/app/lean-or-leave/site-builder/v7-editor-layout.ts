@@ -30,7 +30,7 @@ export function hierarchy(model: ProcessGraph) {
     return (
       path(id)
         .map((g) => g.name)
-        .join(" › ") || "Gesamtwerk"
+        .join(" › ") || "Entire plant"
     );
   }
   return { path, label };

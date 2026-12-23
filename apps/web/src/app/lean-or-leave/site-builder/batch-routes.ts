@@ -47,9 +47,9 @@ type Leg = {
 };
 const kinds = ["mixer", "outbound", "freezer", "room", "film"];
 const targets = [
-  "Abholplatz",
+  "Pickup point",
   "Freezer",
-  "Auftaufläche (Raumtemperatur)",
+  "Thawing area (room temperature)",
   "Film Line",
 ];
 const positive = (n: number) => Number.isFinite(n) && n > 0;
@@ -161,7 +161,7 @@ export function batchRoutes(
         !mixStep.machines.includes(mixer.id)
       ) {
         issues.add(
-          `Für den Direktverkauf nur einen Mischschritt anlegen und ${mixer.name} dafür freigeben.`,
+          `For direct sales, add just one mixing step and approve ${mixer.name} for it.`,
         );
         return;
       }
@@ -170,7 +170,7 @@ export function batchRoutes(
       options = approved.get(pair(mixer.id, line.to.id)) ?? [];
       if (!options.length) {
         issues.add(
-          `Unter „Prozesse“ die Anlagen und den Lieferweg ${mixer.name} → ${line.to.name} für dieses Produkt freigeben.`,
+          `Under “Processes”, approve the equipment and delivery route ${mixer.name} → ${line.to.name} for this product.`,
         );
         return;
       }
@@ -181,28 +181,26 @@ export function batchRoutes(
         mixStep.outputMaterialId &&
         mixStep.outputMaterialId !== material.id
       ) {
-        issues.add(
-          "Das Ausgangsmaterial am Mischer und den Harztransport abgleichen.",
-        );
+        issues.add("Match the mixer output material to the resin transfer.");
         continue;
       }
       const mixRecipe = recipe(mixer, mixStep);
       if (!hasPhases(mixRecipe)) {
         issues.add(
-          `Für „${mixRecipe.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,
+          `For “${mixRecipe.name}”, add at least one phase with a positive duration.`,
         );
         continue;
       }
       const kg = mass(mixRecipe.inputs, mixer.capacity);
       if (!kg) {
         issues.add(
-          `Für „${mixRecipe.name}“ alle Rezeptmengen in kg eintragen.`,
+          `For “${mixRecipe.name}”, enter all recipe quantities in kg.`,
         );
         continue;
       }
       if (kg > mixer.capacity) {
         issues.add(
-          `„${mixRecipe.name}“ überschreitet die Nutzmenge von ${mixer.name}. Rezept oder Nutzmenge anpassen.`,
+          `“${mixRecipe.name}” exceeds the usable capacity of ${mixer.name}. Adjust the recipe or usable capacity.`,
         );
         continue;
       }
@@ -210,7 +208,7 @@ export function batchRoutes(
       const lab = sample?.labId ? assets.get(sample.labId) : undefined;
       if (sample && lab?.kind !== "lab") {
         issues.add(
-          `Für „${mixStep.name}“ unter „Probe“ ein Ziellabor wählen oder den Probenablauf entfernen.`,
+          `For “${mixStep.name}”, choose a destination lab under “Sample” or remove the sample flow.`,
         );
         continue;
       }
@@ -243,7 +241,7 @@ export function batchRoutes(
       const filmRecipe = filmPaper(site, filmStep, recipe(film, filmStep));
       if (!hasPhases(filmRecipe)) {
         issues.add(
-          `Für „${filmRecipe.name}“ mindestens eine Phase mit positiver Dauer eintragen.`,
+          `For “${filmRecipe.name}”, add at least one phase with a positive duration.`,
         );
         continue;
       }
@@ -253,13 +251,13 @@ export function batchRoutes(
       );
       if (!demand) {
         issues.add(
-          `„${material.name}“ im Rezept „${filmRecipe.name}“ aus dem Materialstamm wählen und die Menge in kg angeben.`,
+          `“${material.name}” in recipe “${filmRecipe.name}” must come from the material master with its quantity in kg.`,
         );
         continue;
       }
       if (demand > kg) {
         issues.add(
-          `Der Harzbedarf von „${filmRecipe.name}“ übersteigt den Batch. Die Mengen beider Rezepte prüfen.`,
+          `Resin demand for “${filmRecipe.name}” exceeds the batch. Check the quantities in both recipes.`,
         );
         continue;
       }
@@ -287,7 +285,7 @@ export function batchRoutes(
     }
     if (!found)
       issues.add(
-        `Im Wertstrom „${material.name}“ von ${at.name} zur nächsten Station führen (${direct && path.length === 2 ? "Versand" : targets[path.length]}).`,
+        `In the value stream, route “${material.name}” from ${at.name} to ${direct && path.length === 2 ? "Shipping" : targets[path.length]}.`,
       );
   }
 
@@ -303,7 +301,7 @@ export function batchRoutes(
       const ab = first.to;
       if (!material) {
         issues.add(
-          `Im Wertstrom für ${first.from.name} → ${ab.name} ein Harz aus dem Materialstamm wählen.`,
+          `In the value stream for ${first.from.name} → ${ab.name} select a resin from the material master.`,
         );
       } else if (
         !inKg(material.unit) ||
@@ -311,14 +309,14 @@ export function batchRoutes(
         !positive(material.outtime ?? 0)
       ) {
         issues.add(
-          `Für „${material.name}“ unter „Materialien“ Gebindegröße in kg und Outtime festlegen.`,
+          `For “${material.name}”, set container size in kg and outtime under “Materials”.`,
         );
       } else if (
         ab.place?.machineId !== first.from.id ||
         !acceptsMaterial(ab.place, material.id)
       ) {
         issues.add(
-          `Auf der Werkskarte ${ab.name} der Anlage ${first.from.name} und dem Material „${material.name}“ zuordnen.`,
+          `On the plant map, assign ${ab.name} to equipment ${first.from.name} and material “${material.name}”.`,
         );
       } else {
         extend([first], material);
@@ -327,15 +325,15 @@ export function batchRoutes(
   }
   if (direct && !deliveries.length && !issues.size)
     issues.add(
-      "Im Wertstrom das Verkaufsharz vom Mischer über Abholplatz und Freezer zum gewählten Versandbereich führen.",
+      "In the value stream, route the resin for sale from the mixer through pickup and the freezer to the selected shipping area.",
     );
   if (!direct && !started)
     issues.add(
-      "Im Wertstrom ein Harz vom Mischer über Abholplatz, Freezer und Raumtemperatur zur Film Line führen.",
+      "In the value stream, route a resin from the mixer through pickup, the freezer and room temperature to the film line.",
     );
   if (budget < 0)
     issues.add(
-      "Die Suche wurde wegen zu vieler Varianten begrenzt. Parallele Wege im Wertstrom prüfen.",
+      "Too many variants to search. Check parallel routes in the value stream.",
     );
   return { routes, deliveries, issues: [...issues] };
 }

@@ -49,7 +49,7 @@ export function processResources(
   const staff = new Map(site.people.map((p) => [p.id, p]));
   const synthetic = new Set<string>();
   for (let n = 1; synthetic.size < helpers; n++) {
-    const id = "Springer " + n;
+    const id = "Relief operator " + n;
     if (staff.has(id)) continue;
     synthetic.add(id);
   }
@@ -95,19 +95,19 @@ export function processResources(
     ) {
       const expected = [...source.inbound].filter(([, m]) => matches(m));
       return {
-        wait: "Keine passende Ladung an " + names.get(b.from!) + ".",
+        wait: "No matching load at " + names.get(b.from!) + ".",
         blockers: expected.map(([x]) => x.id),
       };
     }
     if (destination && !slots.get(b.to!))
-      return { wait: "Zielplatz " + names.get(b.to!) + " voll." };
+      return { wait: "Destination " + names.get(b.to!) + " full." };
     if (asset && !slots.get(asset) && !(asset === b.from && source)) {
       const users = busy.get(asset);
       return {
         blockers: users ? [...users].map((x) => x.id) : [],
         wait:
           label +
-          (users?.size ? " belegt durch " + [...users][0].name : " voll") +
+          (users?.size ? " occupied by " + [...users][0].name : " full") +
           ".",
       };
     }
@@ -137,16 +137,16 @@ export function processResources(
         blockers: [...blockers].map((owner) => owner.id),
         wait:
           (cap
-            ? "Personalgrenze"
+            ? "Staffing limit"
             : qualification
-              ? "Qualifikation " + names.get(qualification)
-              : "Personal") +
+              ? "Qualification " + names.get(qualification)
+              : "People") +
           " · " +
           candidates.length +
-          " von " +
+          " of " +
           need +
-          " frei" +
-          (first ? " · gebunden bei " + first.name : ""),
+          " free" +
+          (first ? " · assigned to " + first.name : ""),
       };
     }
 
@@ -179,7 +179,7 @@ export function processResources(
     if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
     if (b.kind === "transport")
       return (
-        (materials.get(b.materialId ?? "") ?? "Ladung") +
+        (materials.get(b.materialId ?? "") ?? "Load") +
         " · " +
         names.get(b.from!) +
         " → " +

@@ -72,7 +72,7 @@ const layers = (a: Asset) =>
   a.kind === "hall" ? 0 : a.kind === "road" ? 1 : a.kind === "wall" ? 2 : 3;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const metric = (n: number) =>
-  n.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " m";
+  n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " m";
 const far = (site: Site) => ({
   x: 0,
   y: 0,
@@ -342,7 +342,7 @@ export function Canvas({
     setHand(false);
   }
   return (
-    <section className="sb-stage" aria-label="Werkskarte">
+    <section className="sb-stage" aria-label="Plant map">
       {panel === "group" && (
         <GroupPanel
           site={site}
@@ -379,8 +379,8 @@ export function Canvas({
       <div className="sb-strip">
         <button
           className="sb-icon sb-toggle"
-          aria-label="Bausteine einblenden"
-          title="Bausteine"
+          aria-label="Show objects"
+          title="Objects"
           aria-pressed={palette}
           onClick={onPalette}
         >
@@ -389,7 +389,7 @@ export function Canvas({
         <button
           className="sb-place"
           onClick={onSite}
-          title="Werksgröße bearbeiten"
+          title="Edit plant dimensions"
         >
           <span>{site.name}</span>
           <small>
@@ -400,8 +400,8 @@ export function Canvas({
         <div className="sb-spacer" />
         <button
           className="sb-icon"
-          title="Gruppen und Kopien"
-          aria-label="Gruppen und Kopien"
+          title="Groups and copies"
+          aria-label="Groups and copies"
           aria-pressed={!!activeGroup}
           disabled={!site.assets.length}
           onClick={() => {
@@ -414,8 +414,8 @@ export function Canvas({
         {planKey !== null && (
           <button
             className="sb-icon"
-            title="Lokaler Grundriss"
-            aria-label="Lokaler Grundriss"
+            title="Local floor plan"
+            aria-label="Local floor plan"
             aria-pressed={!!plan}
             disabled={localPlan.loading}
             onClick={() => {
@@ -428,8 +428,8 @@ export function Canvas({
         )}
         <button
           className="sb-icon"
-          title="Karte verschieben"
-          aria-label="Karte verschieben"
+          title="Pan map"
+          aria-label="Pan map"
           aria-pressed={hand}
           onClick={() => {
             resetTool();
@@ -440,8 +440,8 @@ export function Canvas({
         </button>
         <button
           className="sb-icon"
-          aria-label="Luftlinie messen"
-          title="Luftlinie messen"
+          aria-label="Measure distance"
+          title="Measure distance"
           aria-pressed={measuring && !tool}
           onClick={() => {
             resetTool();
@@ -452,8 +452,8 @@ export function Canvas({
         </button>
         <button
           className="sb-icon"
-          aria-label="Am Meterraster ausrichten"
-          title={snap ? "Raster 1 m" : "Raster 0,1 m"}
+          aria-label="Snap to metre grid"
+          title={snap ? "Grid 1 m" : "Grid 0.1 m"}
           aria-pressed={snap}
           onClick={() => setSnap(!snap)}
         >
@@ -461,8 +461,8 @@ export function Canvas({
         </button>
         <button
           className="sb-icon"
-          aria-label="Übergabeplätze"
-          title="Übergabeplätze anzeigen"
+          aria-label="Transfer points"
+          title="Show transfer points"
           aria-pressed={ports}
           onClick={() => showPorts(!ports)}
         >
@@ -478,7 +478,7 @@ export function Canvas({
           width="100%"
           height="100%"
           className="sb-drawing"
-          aria-label="Grundriss"
+          aria-label="Floor plan"
           onPointerDown={down}
           onPointerMove={motion}
           onPointerUp={(e) => up(e)}
@@ -600,7 +600,7 @@ export function Canvas({
                   textAnchor="middle"
                   fontSize="13"
                 >
-                  Ersten Baustein auswählen und platzieren
+                  Select an object and place it
                 </text>
               )}
               {measuring && !tool && (
@@ -639,15 +639,15 @@ export function Canvas({
           )}
         </svg>
         <div className="sb-view">
-          <button onClick={showSite} title="Gesamtes Werk einpassen">
+          <button onClick={showSite} title="Fit entire plant">
             <MapPinned size={15} />
-            Gesamtwerk
+            Entire plant
           </button>
           {halls.length > 3 && (
             <label className="sb-hall-picker">
-              <Warehouse size={15} /> Halle wählen <ChevronDown size={14} />
+              <Warehouse size={15} /> Select building <ChevronDown size={14} />
               <select
-                aria-label="Halle einpassen"
+                aria-label="Fit building"
                 value=""
                 onChange={(event) => {
                   const hall = halls.find((h) => h.id === event.target.value);
@@ -658,7 +658,7 @@ export function Canvas({
                 }}
               >
                 <option value="" disabled>
-                  Halle wählen
+                  Select building
                 </option>
                 {halls.map((h) => (
                   <option value={h.id} key={h.id}>
@@ -674,10 +674,10 @@ export function Canvas({
                 move(fit(focusHall, view));
                 if (window.innerWidth <= 720) onPick();
               }}
-              title={focusHall.name + " einpassen"}
+              title={focusHall.name + " · Fit"}
             >
               <Warehouse size={15} />
-              Halle
+              Building
             </button>
           )}
         </div>
@@ -689,9 +689,9 @@ export function Canvas({
           tinyHalls.length > 0 &&
           site.height * scale + 260 < view.height && (
             <div className="sb-week-start">
-              <span>Wähle eine Halle oder starte die Simulation.</span>
+              <span>Select a building or run the simulation.</span>
               <button type="button" onClick={onWeek}>
-                <Play size={15} /> Werkswoche starten
+                <Play size={15} /> Run production week
               </button>
             </div>
           )}
@@ -708,16 +708,16 @@ export function Canvas({
                 " / Y " +
                 metric(ghost.y)
               : tool
-                ? names[tool] + " platzieren"
+                ? names[tool] + " · Place"
                 : measuring
                   ? points.length === 2
-                    ? "Luftlinie " + metric(distance(points[0], points[1]))
+                    ? "Distance " + metric(distance(points[0], points[1]))
                     : points.length
-                      ? "Endpunkt wählen"
-                      : "Startpunkt wählen"
-                  : "Karte verschieben"}
+                      ? "Select endpoint"
+                      : "Select starting point"
+                  : "Pan map"}
             {!ghost && (
-              <button aria-label="Werkzeug beenden" onClick={resetTool}>
+              <button aria-label="Exit tool" onClick={resetTool}>
                 <X size={16} />
               </button>
             )}
@@ -729,18 +729,18 @@ export function Canvas({
         </div>
         <div className="sb-zoom">
           <button
-            title="Verkleinern"
-            aria-label="Verkleinern"
+            title="Zoom out"
+            aria-label="Zoom out"
             onClick={() => move(zoomAt(c, view, center, 0.8))}
           >
             <Minus size={17} />
           </button>
-          <button title="Gesamtwerk einpassen" onClick={showSite}>
+          <button title="Fit plant" onClick={showSite}>
             {Math.round((100 * c.scale) / fit(far(site), view).scale)} %
           </button>
           <button
-            title="Vergrößern"
-            aria-label="Vergrößern"
+            title="Zoom in"
+            aria-label="Zoom in"
             onClick={() => move(zoomAt(c, view, center, 1.25))}
           >
             <Plus size={17} />
@@ -749,7 +749,7 @@ export function Canvas({
         <button
           className="sb-add-float"
           onClick={onPalette}
-          aria-label="Baustein hinzufügen"
+          aria-label="Add object"
         >
           <Plus size={22} />
         </button>
@@ -757,15 +757,15 @@ export function Canvas({
       <div className="sb-status">
         <span>
           <i />
-          Anlieferung
+          Delivery
         </span>
         <span>
           <i />
-          Abholung
+          Pickup
         </span>
         <span className="sb-spacer" />
-        <span>Raster {snap ? "1" : "0,1"} m</span>
-        <span>{site.assets.length} Objekte</span>
+        <span>Grid {snap ? "1" : "0.1"} m</span>
+        <span>{site.assets.length} Objects</span>
       </div>
     </section>
   );

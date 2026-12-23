@@ -256,7 +256,7 @@ describe("directed V6 matrix", () => {
     const switches = after.events.filter(
       (e) => e.assetId === film.id && e.kind === "setup",
     );
-    expect(switches.every((e) => e.label === "Filmwechsel")).toBe(true);
+    expect(switches.every((e) => e.label === "Film change")).toBe(true);
     expect(after.setup - before.setup).toBe((jobs.length - 1) * 8);
     expect(after.issues).toEqual([]);
   });

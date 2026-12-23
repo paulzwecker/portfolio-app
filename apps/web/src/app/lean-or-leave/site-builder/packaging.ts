@@ -25,7 +25,7 @@ export function validPackaging(value: unknown): value is Packaging {
 }
 
 export const qty = (n: number) =>
-  n.toLocaleString("de-DE", { maximumFractionDigits: 6 });
+  n.toLocaleString("en-GB", { maximumFractionDigits: 6 });
 
 // A crate is weighed as a whole. We do not infer a weight or count per mould.
 // Partial load units occupy a full slot. Never allocate arrays of user-supplied size.
@@ -46,31 +46,31 @@ export function packBatch(
   );
   const summary = drums
     ? qty(containers) +
-      (containers === 1 ? " Fass" : " Fässer") +
-      " auf " +
+      (containers === 1 ? " Drum" : " Drums") +
+      " on " +
       qty(slots) +
-      (slots === 1 ? " Palette" : " Paletten")
+      (slots === 1 ? " Pallet" : " Pallets")
     : box
-      ? "Gussformen in " + qty(slots) + (slots === 1 ? " Kiste" : " Kisten")
-      : qty(containers) + " Gebinde";
+      ? "Moulds in " + qty(slots) + (slots === 1 ? " Crate" : " Crates")
+      : qty(containers) + " Container";
   const detail = drums
-    ? "Bis " +
+    ? "Up to " +
       qty(size) +
-      " kg je Fass · " +
+      " kg per drum · " +
       qty(perSlot) +
-      (perSlot === 1 ? " Fass" : " Fässer") +
-      " je Palette · letztes Fass " +
+      (perSlot === 1 ? " Drum" : " Drums") +
+      " per pallet · last drum " +
       qty(lastKg) +
       " kg"
     : box
-      ? "Bis " +
+      ? "Up to " +
         qty(size) +
-        " kg netto je Kiste · letzte Kiste " +
+        " kg net per crate · last crate " +
         qty(lastKg) +
         " kg"
-      : "Bis " +
+      : "Up to " +
         qty(size) +
-        " kg je Gebinde · letztes Gebinde " +
+        " kg per container · last container " +
         qty(lastKg) +
         " kg";
   return { containers, slots, lastKg, lastSlotKg, summary, detail };

@@ -138,9 +138,9 @@ function cycle(
     )
   )
     return phases;
-  const cleaning = phases.find((p) => p.name === "Reinigung")?.minutes ?? 0;
+  const cleaning = phases.find((p) => p.name === "Cleaning")?.minutes ?? 0;
   return phases.map((p) =>
-    p.name === "Produktion" ? { ...p, minutes: p.minutes + cleaning } : p,
+    p.name === "Production" ? { ...p, minutes: p.minutes + cleaning } : p,
   );
 }
 
@@ -152,7 +152,7 @@ export function upgradeBoms(site: Site): Site {
   const materials = (site.materials ?? []).map((m) =>
     campus &&
     ["c", "g"].includes(m.id) &&
-    m.container === "Spule" &&
+    m.container === "Spool" &&
     m.spoolLengthM === undefined
       ? { ...m, spoolLengthM: 3500 }
       : m,
@@ -187,8 +187,8 @@ export function upgradeBoms(site: Site): Site {
         name: label,
         container,
         quantity,
-        unit: id === "wrap" ? "Stk" : "kg",
-        storage: "Trockenlager",
+        unit: id === "wrap" ? "pcs" : "kg",
+        storage: "Dry storage",
         hazards: [],
         thaw: 0,
         warm,
@@ -216,10 +216,10 @@ export function upgradeBoms(site: Site): Site {
           amount: Number((inputs[0].amount - (kg * 28) / 100).toPrecision(12)),
         },
         ...inputs.slice(1),
-        supply("base-b", "Basisharz B", kg / 5, "Fass", 200, 8),
-        supply("modifier", "Modifikator", kg / 20, "Sack", 25),
-        supply("filler", "Füllstoff", kg / 50, "Sack", 20),
-        supply("accelerator", "Beschleuniger", kg / 100, "Dose", 1),
+        supply("base-b", "Base resin B", kg / 5, "Drum", 200, 8),
+        supply("modifier", "Modifier", kg / 20, "Sack", 25),
+        supply("filler", "Filler", kg / 50, "Sack", 20),
+        supply("accelerator", "Accelerator", kg / 100, "Can", 1),
       ];
     }
     if (kind === "film" || kind === "tape")
@@ -227,9 +227,9 @@ export function upgradeBoms(site: Site): Site {
         ...inputs,
         supply(
           "wrap",
-          "Verpackungsfolie",
+          "Packaging film",
           kind === "film" ? 1 : 2,
-          "Packung Zuschnitte",
+          "Pack of cut sheets",
           50,
         ),
       ];

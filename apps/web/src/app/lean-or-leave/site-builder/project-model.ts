@@ -21,9 +21,9 @@ export type ProjectInfo = {
 export type Project = ProjectInfo & { document: ProjectDocument };
 export type Version = { revision: number; label: string; created_at: string };
 export const projectKinds = {
-  work: "Werk",
-  draft: "Entwurf",
-  variant: "Variante",
+  work: "Plant",
+  draft: "Draft",
+  variant: "Variant",
 } as const;
 export const isId = (s: unknown): s is string =>
   typeof s === "string" &&
@@ -80,17 +80,17 @@ export function compatible(site: Site, study: Scenario) {
 }
 export function normalizeDocument(data: unknown): ProjectDocument {
   if (!isRecord(data) || !isRecord(data.site))
-    throw new Error("Werksdaten fehlen.");
+    throw new Error("Plant data is missing.");
   const site = codedSite(parseProject(JSON.stringify(data.site)));
   const v = data.study;
   if (v == null) return { site };
   if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
-    throw new Error("Wochenplan prüfen.");
+    throw new Error("Check the weekly plan.");
   return { site, study: { plan: v.plan, options: v.options } };
 }
 export function asProject(data: unknown): Project {
   if (!isInfo(data) || !("document" in data))
-    throw new Error("Fehlender Projektstand.");
+    throw new Error("Missing project revision.");
   return { ...data, document: normalizeDocument(data.document) };
 }
 
@@ -104,25 +104,25 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
     const map = new Map(left.map((x) => [x.id, x]));
     for (const entry of right) {
       const old = map.get(entry.id);
-      if (!old) lines.push(label + " · " + entry.name + " hinzugefügt");
+      if (!old) lines.push(label + " · " + entry.name + " added");
       else if (!same(old, entry))
-        lines.push(label + " · " + entry.name + " geändert");
+        lines.push(label + " · " + entry.name + " changed");
       map.delete(entry.id);
     }
     for (const entry of map.values())
-      lines.push(label + " · " + entry.name + " entfernt");
+      lines.push(label + " · " + entry.name + " removed");
   }
   const a = before.site,
     b = after.site;
   if (a.name !== b.name || a.width !== b.width || a.height !== b.height)
-    lines.push("Werksname oder Abmessungen geändert");
-  compare("Werkskarte", a.assets, b.assets);
+    lines.push("Plant name or dimensions changed");
+  compare("Plant map", a.assets, b.assets);
   compare("Material", a.materials ?? [], b.materials ?? []);
-  compare("Produkt", a.products, b.products);
-  compare("Personal", a.people, b.people);
-  compare("Prozessmodell", a.workflows ?? [], b.workflows ?? []);
+  compare("Product", a.products, b.products);
+  compare("People", a.people, b.people);
+  compare("Process model", a.workflows ?? [], b.workflows ?? []);
   if (!same(before.study, after.study))
-    lines.push("Wochenplan oder Versuchsparameter geändert");
+    lines.push("Weekly plan or trial settings changed");
   return lines;
 }
 function same(a: unknown, b: unknown): boolean {

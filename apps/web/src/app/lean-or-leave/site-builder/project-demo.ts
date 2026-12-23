@@ -48,7 +48,7 @@ export function makeDemo(
   };
   if (results) {
     if (!study || !compatible(site, study))
-      throw Error("Kein passender Versuch gespeichert.");
+      throw Error("No matching trial saved.");
     const a = simulateWeek(site, study.plan, standardWeek()),
       b = simulateWeek(site, study.plan, study.options);
     Object.assign(demo, {

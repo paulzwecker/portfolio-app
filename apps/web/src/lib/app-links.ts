@@ -4,7 +4,7 @@ export const sharePaths = {
   hub: "/",
   portfolio: "/portfolio/visitor",
   "lf-detail": "/lf-detail",
-  "lean-or-leave": "/lean-or-leave",
+  "lean-or-leave": "/lean-lab",
   plants: "/?app=blattwerk",
 } as const;
 

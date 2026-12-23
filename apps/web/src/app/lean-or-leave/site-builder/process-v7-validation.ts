@@ -174,8 +174,7 @@ function stateIssues(b: ProcessBlock, site: Site, issues: string[]) {
   if (!b.states?.length) return;
   if (b.kind !== "activity" || b.times?.length)
     issues.push(
-      b.name +
-        " · Zustandsautomaten sind nur für Tätigkeiten ohne Zeitmatrix möglich.",
+      b.name + " · State machines require an activity without a timing matrix.",
     );
   const byId = new Map(b.states.map((s) => [s.id, s]));
   const seen = new Set<string>();
@@ -190,37 +189,33 @@ function stateIssues(b: ProcessBlock, site: Site, issues: string[]) {
   visit(b.states[0].id);
   for (const s of b.states) {
     const label = b.name + " · " + s.name + " · ";
-    if (!s.name.trim()) issues.push(b.name + " · Zustand ohne Namen.");
-    if (!seen.has(s.id)) issues.push(label + "Zustand nicht erreichbar.");
+    if (!s.name.trim()) issues.push(b.name + " · A state needs a name.");
+    if (!seen.has(s.id)) issues.push(label + "Unreachable state.");
     if (s.condition && !validCondition(s, site))
-      issues.push(label + "Bedingung unvollständig.");
+      issues.push(label + "Incomplete condition.");
     if (
       (s.next && !byId.has(s.next)) ||
       (s.otherwise && (!s.condition || !byId.has(s.otherwise)))
     )
-      issues.push(label + "Ungültiger Zustandsübergang.");
+      issues.push(label + "Invalid state transition.");
   }
 }
 
 export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   if (!isProcessGraph(graph))
-    return [
-      "Ungültiger Prozess. Bitte Gruppen, Kennungen und Wertebereiche prüfen.",
-    ];
-  if (!graph.blocks.length) return ["Füge zuerst einen Prozessbaustein hinzu."];
+    return ["Invalid process. Check groups, IDs and value ranges."];
+  if (!graph.blocks.length) return ["Add a process block first."];
   const issues: string[] = [];
   const assets = new Map(site.assets.map((a) => [a.id, a]));
   const resources = new Set(graph.resources?.map((r) => r.id));
   const materials = new Set(site.materials?.map((m) => m.id));
   for (const r of graph.resources ?? []) {
     if (assets.has(r.id))
-      issues.push(
-        r.name + " · Kennung ist bereits auf der Werkskarte vergeben.",
-      );
-    if (!r.name.trim()) issues.push("Ressource ohne Namen.");
+      issues.push(r.name + " · This ID is already in use on the plant map.");
+    if (!r.name.trim()) issues.push("A resource needs a name.");
   }
   if (graph.groups.some((g) => !g.name.trim()))
-    issues.push("Gruppe ohne Namen.");
+    issues.push("A group needs a name.");
   const next = new Map(graph.blocks.map((b) => [b.id, new Set<string>()]));
   const degree = new Map(graph.blocks.map((b) => [b.id, 0]));
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
@@ -228,18 +223,16 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   for (const edge of graph.edges) {
     const b = blocks.get(edge.from);
     if (!b || !blocks.has(edge.to)) {
-      issues.push(
-        "Eine Verbindung hat keinen gültigen Start oder kein gültiges Ziel.",
-      );
+      issues.push("A connection has an invalid source or destination.");
       continue;
     }
     const outgoing = next.get(b.id)!;
     if (outgoing.has(edge.to)) {
-      issues.push(b.name + " · Doppeltes Verbindungsziel.");
+      issues.push(b.name + " · Duplicate connection to this destination.");
       continue;
     }
     if (edge.when && b.kind !== "decision")
-      issues.push(b.name + " · Ja/Nein nur bei Entscheidungen.");
+      issues.push(b.name + " · Only decisions can have yes and no paths.");
     outgoing.add(edge.to);
     degree.set(edge.to, degree.get(edge.to)! + 1);
   }
@@ -253,25 +246,24 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   }
   if (sources.length !== graph.blocks.length)
     issues.push(
-      "Kreis im Prozess. Rücksprünge in einem Zustandsautomaten modellieren.",
+      "The process contains a loop. Use a state machine for repeated steps.",
     );
 
   for (const b of graph.blocks) {
-    if (!b.name.trim()) issues.push("Baustein ohne Namen.");
+    if (!b.name.trim()) issues.push("A block needs a name.");
     if (b.assetId && !assets.has(b.assetId) && !resources.has(b.assetId))
-      issues.push(b.name + " · Ressource fehlt.");
+      issues.push(b.name + " · Missing resource.");
     const skill = b.skillId ? assets.get(b.skillId) : undefined;
     if (b.skillId && (!skill || !isMachine(skill)))
-      issues.push(b.name + " · Qualifikation fehlt.");
+      issues.push(b.name + " · Missing qualification.");
     if (b.materialId && !materials.has(b.materialId))
-      issues.push(b.name + " · Material fehlt.");
+      issues.push(b.name + " · Missing material.");
     if (
       ["decision", "join", "split"].includes(b.kind) &&
       (b.minutes || b.people || b.assetId || b.times?.length)
     )
       issues.push(
-        b.name +
-          " · Steuerbausteine dürfen keine Ressourcen oder Zeit belegen.",
+        b.name + " · Control blocks cannot use resources or take time.",
       );
     if (b.kind === "transport") {
       if (b.materialId) {
@@ -279,33 +271,34 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
           const place = assets.get(endpoint ?? "")?.place;
           if (place?.materialId && !acceptsMaterial(place, b.materialId))
             issues.push(
-              b.name + " · Material für " + endpoint + " nicht zugelassen.",
+              b.name + " · Material for " + endpoint + " is not approved.",
             );
         }
       }
       if (!b.from || !b.to || b.from === b.to)
         issues.push(
-          b.name + " · Zwei verschiedene Orte für Start und Ziel wählen.",
+          b.name +
+            " · Choose different locations for the start and destination.",
         );
       else if ([b.from, b.to].some((p) => !assets.has(p) && !resources.has(p)))
-        issues.push(b.name + " · Transportort fehlt.");
+        issues.push(b.name + " · Missing transfer location.");
     }
     if (b.kind === "decision") {
       const edges = graph.edges.filter((e) => e.from === b.id);
       if (!validCondition(b, site))
-        issues.push(b.name + " · Entscheidungsregel unvollständig.");
+        issues.push(b.name + " · Incomplete decision rule.");
       if (
         edges.length !== 2 ||
         !edges.some((e) => e.when === "yes") ||
         !edges.some((e) => e.when === "no")
       )
-        issues.push(b.name + " · Je einen Ja- und Nein-Pfad verbinden.");
+        issues.push(b.name + " · Connect one yes path and one no path.");
     }
     if (
       b.times &&
       b.times.length !== new Set(b.times.map((row) => row.people)).size
     )
-      issues.push(b.name + " · Doppelte Besetzung in der Zeitmatrix.");
+      issues.push(b.name + " · Duplicate staffing level in the timing matrix.");
     stateIssues(b, site, issues);
   }
   return issues;

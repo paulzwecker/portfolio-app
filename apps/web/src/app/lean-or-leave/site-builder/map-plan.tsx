@@ -168,9 +168,7 @@ export function PlanPanel({
       setRatio(next.ratio);
       setFields(fitPlan(site, next.ratio));
     } catch {
-      setError(
-        "Bitte eine gültige PNG-, JPEG- oder WebP-Datei bis 12 MB auswählen.",
-      );
+      setError("Choose a valid PNG, JPEG or WebP file up to 12 MB.");
     } finally {
       setBusy(false);
     }
@@ -182,7 +180,7 @@ export function PlanPanel({
       onClose();
     } catch {
       setError(
-        "Lokaler Speicher nicht verfügbar. Prüfe freien Speicherplatz und Browser-Einstellungen.",
+        "Local storage unavailable. Check your browser settings and free space.",
       );
       setBusy(false);
     }
@@ -199,22 +197,19 @@ export function PlanPanel({
     x + width > 0 &&
     y + width * ratio > 0;
   return (
-    <MapPanel title="Lokaler Grundriss" onClose={onClose}>
+    <MapPanel title="Local floor plan" onClose={onClose}>
       <p>
-        Nur freigegebene, anonymisierte Pläne verwenden. Das Bild bleibt in
-        diesem Browser, auch nach der Abmeldung. Es wird weder hochgeladen noch
-        geteilt.
+        Use only approved, anonymised plans. The image stays in this browser
+        even after you sign out. It is never uploaded or shared.
       </p>
-      {failed && (
-        <p role="alert">Der lokale Grundriss konnte nicht geladen werden.</p>
-      )}
+      {failed && <p role="alert">Could not load the local floor plan.</p>}
       <label className="sb-map-file">
-        <span>{image ? "Bild ersetzen" : "Bild auswählen"}</span>
-        <small>PNG, JPEG oder WebP · bis 12 MB</small>
+        <span>{image ? "Replace image" : "Choose image"}</span>
+        <small>PNG, JPEG or WebP · up to 12 MB</small>
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
-          aria-label="Grundriss auswählen"
+          aria-label="Choose floor plan"
           disabled={busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -228,7 +223,7 @@ export function PlanPanel({
           <svg
             className="sb-map-preview"
             viewBox={"0 0 " + site.width + " " + site.height}
-            aria-label="Vorschau des Werkgeländes"
+            aria-label="Site preview"
           >
             {valid && <PlanLayer plan={draft} />}
             {site.assets.map((a) => (
@@ -246,13 +241,13 @@ export function PlanPanel({
             ))}
           </svg>
           <p>
-            Die Position gilt ab der linken oberen Werksecke. Die Höhe passt
-            sich der Bildbreite an.
+            Position is relative to the upper left corner of the site. Height
+            scales with image width.
           </p>
           <div className="sb-map-dimensions">
             {(["width", "x", "y"] as const).map((f) => (
               <label key={f}>
-                {f === "width" ? "Bildbreite" : f.toUpperCase()} (m)
+                {f === "width" ? "Image width" : f.toUpperCase()} (m)
                 <input
                   inputMode="decimal"
                   value={fields[f]}
@@ -266,18 +261,18 @@ export function PlanPanel({
           <div className="sb-map-count">
             <small>
               {valid &&
-                "Höhe " +
-                  (width * ratio).toLocaleString("de-DE", {
+                "Height " +
+                  (width * ratio).toLocaleString("en-GB", {
                     maximumFractionDigits: 2,
                   }) +
                   " m"}
             </small>
             <button onClick={() => setFields(fitPlan(site, ratio))}>
-              Ins Gelände einpassen
+              Fit to site
             </button>
           </div>
           <label className="sb-map-opacity">
-            Deckkraft {opacity} %
+            Opacity {opacity} %
             <input
               type="range"
               min={0}
@@ -288,7 +283,7 @@ export function PlanPanel({
           </label>
           {!valid && (
             <p role="alert">
-              Prüfe Breite und Position. Das Bild muss das Gelände überdecken.
+              Check the width and position. The image must overlap the site.
             </p>
           )}
         </>
@@ -297,11 +292,11 @@ export function PlanPanel({
       <footer>
         {(plan || failed) && (
           <button disabled={busy} onClick={() => apply(null)}>
-            Bild entfernen
+            Remove image
           </button>
         )}
         <button disabled={!valid || busy} onClick={() => apply(draft)}>
-          Lokal speichern
+          Save locally
         </button>
       </footer>
     </MapPanel>

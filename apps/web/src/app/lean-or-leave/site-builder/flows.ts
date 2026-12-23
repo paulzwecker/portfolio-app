@@ -62,7 +62,7 @@ export function streamItems(p: Product): StreamItem[] {
         kind: "material",
         from: machine,
         to: lab,
-        name: "Probentransport",
+        name: "Sample transport",
         method: "direct",
         minutes: plan.transport,
       });
@@ -71,7 +71,7 @@ export function streamItems(p: Product): StreamItem[] {
         kind: "information",
         from: machine,
         to: { role: plan.recipients },
-        name: "Probenmeldung",
+        name: "Sample notification",
         channel: plan.channel,
         minutes: plan.notification,
       });
@@ -80,7 +80,7 @@ export function streamItems(p: Product): StreamItem[] {
         kind: "information",
         from: lab,
         to: machine,
-        name: "Befund · Freigabe oder Nachprobe",
+        name: "Result · Release or resample",
         channel: plan.feedbackChannel ?? "analog",
         minutes: plan.feedback,
       });

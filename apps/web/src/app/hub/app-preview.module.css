@@ -178,6 +178,9 @@ html:has(.dialog[open]) {
   color: var(--ink);
   background: var(--well);
 }
+.enter:only-child {
+  grid-column: 1 / -1;
+}
 .enter {
   display: flex;
   justify-content: center;

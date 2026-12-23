@@ -50,7 +50,7 @@ function Modal({
     >
       <header>
         <h3>{title}</h3>
-        <button type="button" aria-label="Schließen" onClick={close}>
+        <button type="button" aria-label="Close" onClick={close}>
           <X size={17} />
         </button>
       </header>
@@ -82,7 +82,7 @@ export function EditItem({
       const updated = updateRow(site, row, edits);
       save(parseProject(JSON.stringify(updated)));
     } catch (e) {
-      warn(e instanceof Error ? e.message : "Eingaben prüfen.");
+      warn(e instanceof Error ? e.message : "Check your entries.");
     }
   }
   return (
@@ -98,14 +98,14 @@ export function EditItem({
       >
         <div className="intake-scroll">
           <p>
-            Trage je Wert die Herkunft ein. Nach einer Änderung gilt sie
-            zunächst als unbekannt. Verwende für Quellen neutrale Kürzel.
+            Record the origin of each value. When a value changes, its origin
+            resets to unknown. Use neutral codes for sources.
           </p>
           <div className="intake-values intake-headings">
             <span>Parameter</span>
-            <span>Wert</span>
-            <span>Herkunft</span>
-            <span>Quelle · optional</span>
+            <span>Value</span>
+            <span>Origin</span>
+            <span>Source · optional</span>
           </div>
           {parameters(row).map((f) => {
             const cell = get(f);
@@ -131,7 +131,7 @@ export function EditItem({
                   }
                 />
                 <select
-                  aria-label={"Herkunft " + title}
+                  aria-label={"Origin " + title}
                   data-status={cell.status}
                   value={cell.status}
                   onChange={(e) =>
@@ -145,9 +145,9 @@ export function EditItem({
                   ))}
                 </select>
                 <input
-                  aria-label={"Quelle " + title}
+                  aria-label={"Source " + title}
                   maxLength={160}
-                  placeholder="Quelle"
+                  placeholder="Source"
                   value={cell.source ?? ""}
                   onChange={(e) => patch(f, { source: e.target.value })}
                 />
@@ -156,27 +156,27 @@ export function EditItem({
           })}
           {machine ? (
             <p>
-              Koordinaten gelten nur für diese Zeile. Zum gemeinsamen
-              Verschieben die Werkskarte nutzen.
+              Coordinates apply only to this row. Use the plant map to move
+              several objects together.
             </p>
           ) : (
             <p>
-              Freie Outtime-Felder werden nicht gewertet. Eine Änderung der
-              Gebindeeinheit rechnet keine Rezeptmengen um.
+              Empty outtime fields do not count. Changing the container unit
+              leaves recipe quantities unchanged.
             </p>
           )}
         </div>
         {error && <p role="alert">{error}</p>}
         <footer>
           <button type="button" onClick={close}>
-            Abbrechen
+            Cancel
           </button>
           <button
             type="submit"
             className="intake-primary"
             disabled={!Object.keys(edits).length}
           >
-            <Check size={15} /> Übernehmen
+            <Check size={15} /> Apply
           </button>
         </footer>
       </form>
@@ -191,9 +191,7 @@ function download(catalog: Catalog) {
     new Blob([csv], { type: "text/csv;charset=utf-8" }),
   );
   a.download =
-    catalog === "asset"
-      ? "Vorlage-Werkskarte.csv"
-      : "Vorlage-Materialstamm.csv";
+    catalog === "asset" ? "Plant-map-template.csv" : "Materials-template.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -218,7 +216,7 @@ export function ImportItems({
         errors: [
           e instanceof Error && !("code" in e)
             ? e.message
-            : "Dateiformat oder Zeichensatz prüfen.",
+            : "Check the file format and character encoding.",
         ],
       });
     } finally {
@@ -226,71 +224,70 @@ export function ImportItems({
     }
   }
   const changed =
-    preview?.lines.filter((x) => x.status !== "Unverändert").length ?? 0;
+    preview?.lines.filter((x) => x.status !== "Unchanged").length ?? 0;
   return (
     <Modal
-      title={(map ? "Werkskarte" : "Materialstamm") + " importieren"}
+      title={(map ? "Plant map" : "Material master") + " · Import"}
       close={close}
     >
       <div className="intake-scroll">
         <div className="intake-row">
-          <b>1 · Tabelle vorbereiten</b>
+          <b>1 · Prepare your table</b>
           <button onClick={() => download(catalog)}>
-            <Download size={15} /> CSV-Vorlage
+            <Download size={15} /> CSV template
           </button>
         </div>
         <p>
-          Die Spalten der Vorlage beibehalten. Gleiche Namen aktualisieren
-          vorhandene Einträge. Leere Felder lassen bestehende Werte unverändert.
-          Verwende anonymisierte Angaben.
+          Keep the template columns. Matching names update existing entries.
+          Blank fields leave values unchanged. Use anonymised data.
         </p>
         <details>
-          <summary>Spalten und Einheiten</summary>
+          <summary>Columns and units</summary>
           <p>{template(catalog).split("\r")[0].replaceAll(";", " · ")}</p>
           <p>
-            Herkunft für befüllte Felder pro Zeile ·{" "}
-            {Object.values(statusLabels).join(", ")}. Ohne Angabe gelten neue
-            Werte als unbekannt.
+            Origin for all filled fields in each row ·{" "}
+            {Object.values(statusLabels).join(", ")}. New values default to
+            unknown.
           </p>
           {map && (
             <>
               <p>
-                Mischermengen in kg, Geschwindigkeiten in m/min und
-                Lagerkapazitäten in Plätzen. Für Hallen, Wände und Fahrwege
-                Kapazität und Personal leer lassen. Positionen gelten absolut je
-                Zeile.
+                Enter mixer quantities in kg, speeds in m/min and storage
+                capacity in slots. Leave capacity and people blank for
+                buildings, walls and roads. Each row uses absolute coordinates.
               </p>
-              <p>Typen · {Object.values(names).join(", ")}</p>
+              <p>Types · {Object.values(names).join(", ")}</p>
             </>
           )}
         </details>
-        <b>2 · Datei auswählen</b>
+        <b>2 · Choose a file</b>
         <p>
-          CSV in UTF-8 oder XLSX, erstes Blatt, ohne Formeln. Bis 500 Zeilen und
-          2 MB. Die Datei wird im Browser ausgewertet.
+          Upload a UTF-8 CSV or the first sheet of an XLSX workbook without
+          formulas. Up to 500 rows and 2 MB. Your browser processes the file
+          locally.
         </p>
         <label className="intake-file">
           <FileSpreadsheet size={18} />
           <input
-            aria-label="CSV oder XLSX auswählen"
+            aria-label="Choose CSV or XLSX"
             disabled={reading}
             type="file"
             accept=".csv,.xlsx"
             onChange={(e) => void inspect(e.target.files?.[0])}
           />
         </label>
-        {reading && <p role="status">Prüfe Tabelle …</p>}
+        {reading && <p role="status">Checking table…</p>}
         {preview && (
           <>
             {!!preview.errors.length && (
               <div role="alert">
-                <b>Import angehalten · {preview.errors.length} Hinweise</b>
+                <b>Import paused · {preview.errors.length} issues</b>
                 {preview.errors.map((error, i) => (
                   <div key={i}>{error}</div>
                 ))}
               </div>
             )}
-            <b>3 · Vorschau · {changed} Änderungen</b>
+            <b>3 · Preview · {changed} changes</b>
             {preview.lines.map((line) => (
               <div className="intake-diff" key={line.line}>
                 <strong>{line.name}</strong>
@@ -302,13 +299,13 @@ export function ImportItems({
         )}
       </div>
       <footer>
-        <button onClick={close}>Abbrechen</button>
+        <button onClick={close}>Cancel</button>
         <button
           className="intake-primary"
           disabled={!preview?.next || !changed}
           onClick={() => preview?.next && save(preview.next)}
         >
-          <Check size={15} /> Import übernehmen
+          <Check size={15} /> Apply import
         </button>
       </footer>
     </Modal>

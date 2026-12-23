@@ -43,7 +43,7 @@ function calendarFixture(end = WEEK, config: Partial<WeekOptions> = {}) {
   const options = { ...standardWeek(), sampleStaff: true, ...config };
   if (options.crewBonus)
     site.people.find((p) => p.shift === "Früh" && p.skills.includes("F1"))!.id =
-      "Springer Früh 1";
+      "Relief operator Early 1";
   const result = simulateWeek(site, { campaign: 1, orders: [] }, options);
   const calendar = new WeekCalendar(site, options, result, 1, end);
   const lot: WeekLot = {
@@ -91,7 +91,7 @@ function calendarFixture(end = WEEK, config: Partial<WeekOptions> = {}) {
         stepId: "upper",
         name: "Film",
         inputs: [],
-        phases: [{ name: "Lauf", minutes }],
+        phases: [{ name: "Run", minutes }],
       },
       begin: () => {},
       done: () => completions.set("work", calendar.now),
@@ -117,7 +117,7 @@ describe("V7 · Schichtteam bei der Probenentnahme", () => {
     expect(legacy).toMatchObject({ area: 52000, onTime: 5, totalOrders: 15 });
     expect(legacy.events).toHaveLength(2203);
     expect(
-      legacy.events.filter((e) => e.label === "Probe vorbereiten"),
+      legacy.events.filter((e) => e.label === "Prepare sample"),
     ).toHaveLength(103);
     expect(
       simulateWeek(site, plan, { ...options, sampleStaff: false }),
@@ -133,14 +133,14 @@ describe("V7 · Schichtteam bei der Probenentnahme", () => {
     const run = simulateWeek(study.site, study.plan, study.options);
     expect(run.issues).toEqual([]);
     exclusive(run.events, study.site);
-    const samples = run.events.filter((e) => e.label === "Probe vorbereiten");
+    const samples = run.events.filter((e) => e.label === "Prepare sample");
     expect(samples.length).toBeGreaterThan(80);
     expect(samples.every((e) => !!e.crew?.length)).toBe(true);
     const first = "A01-1-O1";
     const job = samples.find((e) => e.itemId === first)!;
     expect(job).toMatchObject({ start: 1775, end: 1780 });
     const route = run.events.find(
-      (e) => e.itemId === first && e.label.startsWith("Probe an "),
+      (e) => e.itemId === first && e.label.startsWith("Sample to "),
     );
     expect(route).toMatchObject({ start: job.end, end: job.end + 15 });
     expect(
@@ -223,14 +223,15 @@ describe("V7 · Schichtteam bei der Probenentnahme", () => {
     extra.calendar.run();
     expect(extra.completions.get("Film")).toBe(5);
     expect(new Set(extra.events[0].crew).size).toBe(5);
-    expect(extra.events[0].crew).toContain("Springer Früh 1");
+    expect(extra.events[0].crew).toContain("Relief operator Early 1");
+    expect(extra.events[0].crew).toContain("Relief operator Early 1+");
   });
 
   it("releases workers on expiry in the same shift without forwarding the lost sample", () => {
     const { site, calendar, events, completions, sample, lot } =
       calendarFixture(20);
     sample("Alt", 10, 4);
-    sample("Neu", 2, 4, "F1", { ...lot, id: "Neu" });
+    sample("New", 2, 4, "F1", { ...lot, id: "New" });
     calendar.at(
       3,
       () => {
@@ -241,7 +242,7 @@ describe("V7 · Schichtteam bei der Probenentnahme", () => {
     calendar.run();
     exclusive(events, site);
     expect(completions.has("Alt")).toBe(false);
-    expect(completions.get("Neu")).toBe(5);
+    expect(completions.get("New")).toBe(5);
   });
 
   it.each([false, true])(
@@ -253,12 +254,12 @@ describe("V7 · Schichtteam bei der Probenentnahme", () => {
       );
       calendar.at(SAT22 - 2, () => {
         sample("Film", 5);
-        sample("Harz", 5, 2, "M1");
+        sample("Resin", 5, 2, "M1");
       });
       calendar.run();
       exclusive(events, site);
       expect(completions.get("Film")).toBe((production24 ? SAT22 : SUN22) + 3);
-      expect(completions.get("Harz")).toBe(SAT22 + 3);
+      expect(completions.get("Resin")).toBe(SAT22 + 3);
       const closed = events.filter(
         (e) => e.itemId === "Film" && e.kind === "closed",
       );

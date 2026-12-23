@@ -8,6 +8,8 @@ import { accessError, legacyAccessRejection } from "@/lib/server-access";
 // API requests continue through the existing access gate.
 const landingAssets = new Set([
   "/favicon.ico",
+  "/lean-lab/twin.svg",
+  "/lean-lab/game.svg",
   ...Object.keys(sharePaths).flatMap((id) =>
     ["icon.png", "icon.svg", "apple-touch-icon.png", "share.jpg"].map(
       (file) => "/brand/" + id + "/" + file,
@@ -61,11 +63,16 @@ function route(
     // Let old bookmarks return to the hub without asking for a login.
     if (pathname === "/stud-finder" || pathname === "/stud-finder/feature")
       return NextResponse.redirect(new URL("/", request.url));
-    if (pathname === "/lean-or-leaf") {
+    if (pathname === "/lean-or-leaf" || pathname === "/lean-or-leave") {
       const target = request.nextUrl.clone();
-      target.pathname = "/lean-or-leave";
+      target.pathname = "/lean-lab";
       return NextResponse.redirect(target, 308);
     }
+    if (pathname === "/lean-or-leave/beispiel")
+      return NextResponse.redirect(
+        new URL("/lean-lab/factory-twin/plant", request.url),
+        308,
+      );
     if (pathname === "/portfolio") {
       return NextResponse.rewrite(new URL("/landing/index.html", request.url));
     }
@@ -76,8 +83,10 @@ function route(
         (/^\/sign-(?:in|up)(?:\/|$)/.test(pathname) ||
           pathname === "/private")) ||
       pathname === "/lf-detail" ||
-      pathname === "/lean-or-leave" ||
-      pathname === "/lean-or-leave/beispiel" ||
+      pathname === "/lean-lab" ||
+      pathname === "/lean-lab/factory-twin" ||
+      pathname === "/lean-lab/factory-twin/plant" ||
+      pathname === "/api/lean-or-leave/factory-twin/public" ||
       landingAssets.has(pathname)
     ) {
       return NextResponse.next();
@@ -88,8 +97,11 @@ function route(
   if (rejection) return rejection;
   if (read) {
     const target = request.nextUrl.clone();
-    if (pathname === "/lean-or-leaf/spiel") {
-      target.pathname = "/lean-or-leave/spiel";
+    if (
+      pathname === "/lean-or-leaf/spiel" ||
+      pathname === "/lean-or-leave/spiel"
+    ) {
+      target.pathname = "/lean-lab/lean-or-leave";
     } else if (oldSelection) {
       target.pathname = "/portfolio/overview";
     } else if (pathname === "/portfolio/feature") {

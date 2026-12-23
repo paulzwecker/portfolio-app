@@ -68,13 +68,13 @@ function NewMachine({
         if (asset) add(asset);
         else
           warn(
-            "Für die Grundfläche ist kein Platz frei. Vergrößere das Gelände oder lege die Anlage auf der Werkskarte an.",
+            "There is no room for this footprint. Enlarge the site or add the equipment on the plant map.",
           );
       }}
     >
-      <h2>Neue Anlage</h2>
+      <h2>New equipment</h2>
       <label className="sbi-field">
-        Anlagentyp
+        Equipment type
         <select
           value={kind}
           onChange={(e) => {
@@ -93,7 +93,7 @@ function NewMachine({
         </select>
       </label>
       <label className="sbi-field">
-        Name der Anlage
+        Equipment name
         <span className="sbi-control">
           <input
             value={name}
@@ -104,22 +104,22 @@ function NewMachine({
           />
         </span>
       </label>
-      {taken && <span role="alert">Name bereits belegt.</span>}
+      {taken && <span role="alert">This name is taken.</span>}
       {error && <span role="alert">{error}</span>}
       <p>
-        Wir suchen einen freien Platz im Werk. Die Position lässt sich
-        anschließend auf der Karte ändern.
+        The plant map will use the first available space. You can move the
+        equipment later.
       </p>
       <div className="sbi-row">
         <button type="button" onClick={cancel}>
-          Abbrechen
+          Cancel
         </button>
         <button
           className="sbma-primary"
           type="submit"
           disabled={!name.trim() || taken}
         >
-          Anlegen
+          Add
         </button>
       </div>
     </form>
@@ -141,12 +141,12 @@ function Qualifications({
     return (
       <details className="sbma-qualifications">
         <summary>
-          <ClipboardCheck size={18} /> Qualifizierte Materialien · {count}
+          <ClipboardCheck size={18} /> Approved materials · {count}
         </summary>
         {!groups.length && (
           <p>
-            Lege unter „Prozesse“ zuerst einen Arbeitsgang mit Ausgangsmaterial
-            an.
+            Start by adding an operation with an output material under
+            “Processes”.
           </p>
         )}
         <div className="sbma-options">
@@ -184,7 +184,7 @@ function Qualifications({
                   {outputLabel(site, g[0].step)}
                   {g.length > 1 && (
                     <small>
-                      {active}/{g.length} Arbeitsgänge
+                      {active}/{g.length} Operations
                     </small>
                   )}
                 </span>
@@ -194,9 +194,9 @@ function Qualifications({
         </div>
         {!!groups.length && (
           <p>
-            Die Auswahl gilt für alle Arbeitsgänge des Materials. Abwählen
-            entfernt eigene Rezepte und Lieferfreigaben. Einzelne Wege unter
-            „Prozesse“ anpassen.
+            This choice applies to every operation for this material. Clearing
+            it removes custom recipes and supply approvals. Adjust individual
+            routes under “Processes”.
           </p>
         )}
       </details>
@@ -213,8 +213,7 @@ function Qualifications({
   if (!choices.length)
     return (
       <p>
-        Lege unter „Prozesse“ einen passenden Arbeitsgang für{" "}
-        {names[machine.kind]} an.
+        Under “Processes”, add a suitable operation for {names[machine.kind]} .
       </p>
     );
   return (
@@ -229,7 +228,7 @@ function Qualifications({
                   type="checkbox"
                   checked={step[field].includes(machine.id)}
                   aria-label={
-                    (rework ? "Nacharbeit · " : "") +
+                    (rework ? "Rework · " : "") +
                     product.name +
                     " · " +
                     step.name
@@ -255,8 +254,8 @@ function Qualifications({
       ))}
       {!rework && (
         <p>
-          Beim Abwählen entfallen das eigene Rezept und die Lieferfreigaben für
-          diesen Arbeitsgang. Neue Lieferwege unter „Prozesse“ freigeben.
+          Clearing the selection removes the custom recipe and supply approvals
+          for this operation. Approve new supply routes under “Processes”.
         </p>
       )}
     </>
@@ -290,17 +289,17 @@ function MachineDetails({
               {names[machine.kind]} · {machine.name}
             </h2>
             <p>
-              {hall?.name ?? "Freifläche"} · {machine.width} × {machine.height}{" "}
+              {hall?.name ?? "Open space"} · {machine.width} × {machine.height}{" "}
               m
             </p>
           </div>
           <button className="sbma-map" onClick={() => onLocate(machine.id)}>
-            <MapPin size={16} /> Zur Karte
+            <MapPin size={16} /> Go to map
           </button>
         </div>
         <div className="sbma-fields">
           <Field
-            label="Name der Anlage"
+            label="Equipment name"
             value={machine.name}
             taken={site.assets
               .filter((a) => a.id !== machine.id)
@@ -311,9 +310,9 @@ function MachineDetails({
             label={
               mixer
                 ? site.recipeVersion === 6
-                  ? "Maximale Batchgröße"
-                  : "Nutzmenge je Batch"
-                : "Nenntempo"
+                  ? "Maximum batch size"
+                  : "Usable quantity per batch"
+                : "Rated speed"
             }
             value={machine.capacity}
             min={0.01}
@@ -322,7 +321,7 @@ function MachineDetails({
             save={(capacity) => edit({ capacity })}
           />
           <Field
-            label="Personen"
+            label="people"
             min={1}
             max={30}
             value={machine.crew}
@@ -339,7 +338,7 @@ function MachineDetails({
         ) : site.products.length > 6 ? (
           <details className="sbma-qualifications">
             <summary>
-              <ClipboardCheck size={18} /> Qualifizierte Produkte ·{" "}
+              <ClipboardCheck size={18} /> Approved products ·{" "}
               {
                 site.products.filter((p) =>
                   p.steps.some((s) => s.machines.includes(machine.id)),
@@ -351,14 +350,14 @@ function MachineDetails({
         ) : (
           <>
             <h3>
-              <ClipboardCheck size={18} /> Qualifizierte Produkte
+              <ClipboardCheck size={18} /> Approved products
             </h3>
             <Qualifications site={site} machine={machine} onChange={onChange} />
           </>
         )}
         {!mixer && (
           <details open={machine.kind === "rewinder"}>
-            <summary>Nacharbeit · {reworkCount}</summary>
+            <summary>Rework · {reworkCount}</summary>
             <Qualifications
               site={site}
               machine={machine}
@@ -370,7 +369,7 @@ function MachineDetails({
       </section>
       <section>
         <h3>
-          <BookOpen size={18} /> Rezepte & Stücklisten{" "}
+          <BookOpen size={18} /> Recipes & bills of materials{" "}
           {site.recipeVersion === 6 && (
             <span className="sbma-count">{machine.recipes?.length ?? 0}</span>
           )}
@@ -384,7 +383,7 @@ function MachineDetails({
       </section>
       <section>
         <h3>
-          <Repeat2 size={18} /> Wechselmatrix
+          <Repeat2 size={18} /> Changeover matrix
         </h3>
         <ChangeoverEditor site={site} asset={machine} onChange={edit} />
       </section>
@@ -412,7 +411,7 @@ export function MachinesEditor(props: Props) {
     <div className="sbma-editor sbi-pane">
       <aside>
         <div className="sbma-heading">
-          <h2>Anlagen · {machines.length}</h2>
+          <h2>Equipment · {machines.length}</h2>
           <button
             className="sbma-primary"
             type="button"
@@ -420,7 +419,7 @@ export function MachinesEditor(props: Props) {
             disabled={creating}
           >
             <Plus size={16} />
-            Anlage anlegen
+            Add equipment
           </button>
         </div>
         {machines.length > 0 && (
@@ -428,15 +427,15 @@ export function MachinesEditor(props: Props) {
             <label className="sbi-control">
               <Search size={16} />
               <input
-                aria-label="Anlagen suchen"
-                placeholder="Anlagen suchen"
+                aria-label="Search equipment"
+                placeholder="Search equipment"
                 value={query}
                 onChange={(e) => filter(e.target.value)}
               />
             </label>
             <label className="sbi-field">
               <select
-                aria-label="Anlage wählen"
+                aria-label="Select equipment"
                 value={machine?.id}
                 onChange={(e) => pick(e.currentTarget.value)}
                 disabled={creating}
@@ -466,7 +465,7 @@ export function MachinesEditor(props: Props) {
               </button>
             );
           })}
-          {!matches.length && query && <p>Keine Anlage gefunden.</p>}
+          {!matches.length && query && <p>No matching equipment.</p>}
         </div>
       </aside>
       <div className="sbma-content" key={creating ? "new" : machine?.id}>
@@ -483,7 +482,7 @@ export function MachinesEditor(props: Props) {
         ) : machine ? (
           <MachineDetails {...props} machine={machine} />
         ) : (
-          <p>Lege die erste Anlage für dein Werk an.</p>
+          <p>Add the first machine to your plant.</p>
         )}
       </div>
     </div>

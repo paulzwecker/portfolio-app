@@ -33,7 +33,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import "./builder.css";
-import "./visitor.css";
+import { GuestControls, TwinControls } from "./twin-controls";
+import { loadTwin, type Twin } from "./twin-api";
 import {
   type Asset,
   type Site,
@@ -55,9 +56,7 @@ import { MachinesEditor } from "./machines-editor";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { WeekDashboard } from "./week-dashboard";
 import type { WorkflowFocus } from "./process-studio";
-import { baselineV7Study } from "./baseline-v7";
 import { Process } from "./process";
-
 import { ProjectLibrary } from "./project-library";
 import { useCloud, readCloud, describe } from "./project-api";
 import {
@@ -72,11 +71,11 @@ import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type Snapshot = { past: Site[]; site: Site; future: Site[] };
 type Confirmation = { title: string; description: string; apply: () => void };
 const nav = [
-  ["Werkskarte", Map],
-  ["Prozesse", Workflow],
-  ["Personal", Users],
-  ["Anlagen", Cog],
-  ["Materialien", Boxes],
+  ["Plant map", Map],
+  ["Processes", Workflow],
+  ["People", Users],
+  ["Equipment", Cog],
+  ["Materials", Boxes],
   ["Simulation", Play],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
@@ -94,33 +93,84 @@ function initial() {
   }
 }
 
-export function Builder({
-  standalone = false,
-  visitor = false,
-}: {
-  standalone?: boolean;
-  visitor?: boolean;
-}) {
+export function Builder() {
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  if (!ready) return <div className="sb-loading">Werk wird geladen …</div>;
-  // The public route never mounts Workspace, even with a ?projekt= parameter.
-  return visitor ? <Visitor /> : <Workspace standalone={standalone} />;
+  if (!ready) return <div className="sb-loading">Loading projects…</div>;
+  return <Workspace />;
 }
 
-function Visitor() {
-  const [version, reset] = useState(0);
-  // Remount to discard the entire history, active experiments and any dialogs.
+type TwinSession = { initial: Twin; draft: ProjectDocument; key: number };
+export function FactoryTwin({
+  owner,
+  connected,
+}: {
+  owner: boolean;
+  connected: boolean;
+}) {
+  const [session, start] = useState<TwinSession>();
+  const [failure, warn] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTwin(owner, connected, controller.signal)
+      .then((initial) => {
+        if (controller.signal.aborted) return;
+        // Older campus fixtures are available only in disconnected previews.
+        if (!owner && !connected && window.location.hash === "#campus") {
+          const site = sample();
+          initial.document = {
+            site,
+            study: {
+              plan: weekPlan(planningRoutes(site).routes),
+              options: standardWeek(),
+            },
+          };
+        }
+        start({ initial, draft: initial.document, key: 0 });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) warn(describe(e));
+      });
+    return () => controller.abort();
+  }, [owner, connected]);
+  if (!session)
+    return (
+      <div className="sb-loading lp-retry">
+        {failure ? (
+          <>
+            <p role="alert">{failure}</p>
+            <button onClick={() => location.reload()}>Retry</button>
+            <a href="?view=published">Open public plant</a>
+          </>
+        ) : (
+          "Loading plant…"
+        )}
+      </div>
+    );
   return (
-    <HorizonSession key={version}>
-      <Editor standalone={false} visitor onReset={() => reset((n) => n + 1)} />
+    <HorizonSession key={session.key}>
+      <Editor
+        visitor
+        twin={session}
+        owner={owner}
+        onReset={() =>
+          start({
+            ...session,
+            draft: session.initial.document,
+            key: session.key + 1,
+          })
+        }
+        onRestore={(initial, draft) =>
+          start({ initial, draft, key: session.key + 1 })
+        }
+      />
     </HorizonSession>
   );
 }
-function Workspace({ standalone }: { standalone: boolean }) {
+function Workspace() {
   const [id] = useState(() =>
     new URL(location.href).searchParams.get("projekt"),
   );
@@ -162,58 +212,56 @@ function Workspace({ standalone }: { standalone: boolean }) {
                 retry((n) => n + 1);
               }}
             >
-              Erneut versuchen
+              Try again
             </button>
-            <button onClick={() => activate()}>Lokalen Entwurf öffnen</button>
+            <button onClick={() => activate()}>Open local draft</button>
           </>
         ) : (
-          "Werk wird geladen …"
+          "Loading plant…"
         )}
       </div>
     );
   return (
     <HorizonSession key={loaded.key}>
-      <Editor
-        standalone={standalone}
-        project={loaded.project}
-        activate={activate}
-      />
+      <Editor project={loaded.project} activate={activate} />
     </HorizonSession>
   );
 }
-type EditorProps = { standalone: boolean } & (
-  | { visitor: true; onReset: () => void; project?: never; activate?: never }
+type EditorProps =
+  | {
+      visitor: true;
+      twin: TwinSession;
+      owner: boolean;
+      onReset: () => void;
+      onRestore: (initial: Twin, draft: ProjectDocument) => void;
+      project?: never;
+      activate?: never;
+    }
   | {
       visitor?: false;
+      twin?: never;
+      owner?: never;
       onReset?: never;
+      onRestore?: never;
       project?: Project;
       activate: (p?: Project) => void;
-    }
-);
+    };
+
 function Editor({
-  standalone,
   visitor,
+  twin,
+  owner,
+  onRestore,
   onReset,
   project,
   activate,
 }: EditorProps) {
   const [first] = useState(() => {
-    if (visitor) {
-      if (window.location.hash === "#campus")
-        return { site: sample(), error: false };
-      const { site, plan, options } = baselineV7Study();
-      return { site, error: false, base: { plan, options } };
-    }
-    return project ? { site: project.document.site, error: false } : initial();
+    const draft = twin?.draft ?? project?.document;
+    return draft ? { site: draft.site, error: false } : initial();
   });
-  // Pin demand before visitor edits. Removing a line must not silently erase orders.
-  const [study, saveStudy] = useState<Scenario | undefined>(() =>
-    visitor
-      ? ("base" in first && first.base) || {
-          plan: weekPlan(planningRoutes(first.site).routes),
-          options: standardWeek(),
-        }
-      : project?.document.study,
+  const [study, saveStudy] = useState<Scenario | undefined>(
+    () => twin?.draft.study ?? project?.document.study,
   );
   const [library, open] = useState<{ selected?: ProjectDocument }>();
   const [{ past, site, future }, set] = useState<Snapshot>({
@@ -227,13 +275,13 @@ function Editor({
     () => window.location.hash === "#simulation",
   );
   const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
-    window.location.hash === "#prozesse" ? {} : undefined,
+    ["#prozesse", "#processes"].includes(window.location.hash) ? {} : undefined,
   );
-  const [baseCase, studyBase] = useState(
-    () => window.location.hash === "#basis",
+  const [baseCase, studyBase] = useState(() =>
+    ["#basis", "#baseline"].includes(window.location.hash),
   );
   const [tab, go] = useState(() =>
-    standalone || single || window.location.hash === "#werkwoche" || baseCase
+    single || ["#werkwoche", "#week"].includes(window.location.hash) || baseCase
       ? 5
       : workflow
         ? 1
@@ -246,14 +294,16 @@ function Editor({
   );
   useEffect(() => {
     function navigate() {
-      if (window.location.hash === "#prozesse") {
+      if (["#prozesse", "#processes"].includes(window.location.hash)) {
         focusFlow({});
         go(1);
       }
       if (
-        ["#simulation", "#werkwoche", "#basis"].includes(window.location.hash)
+        ["#simulation", "#werkwoche", "#basis", "#week", "#baseline"].includes(
+          window.location.hash,
+        )
       ) {
-        studyBase(window.location.hash === "#basis");
+        studyBase(["#basis", "#baseline"].includes(window.location.hash));
         onSingle(window.location.hash === "#simulation");
         go(5);
       }
@@ -272,7 +322,7 @@ function Editor({
   const [file, menu] = useState(false);
   const [warning, warn] = useState(
     first.error
-      ? "Lokaler Stand nicht lesbar. Änderungen vorerst als Datei sichern."
+      ? "Cannot read this local draft. Export your changes to a file for now."
       : "",
   );
   const [note, notify] = useState("");
@@ -316,7 +366,7 @@ function Editor({
     if (next === site) return;
     set((s) => ({
       past: [...s.past.slice(-49), s.site],
-      site: project ? codedSite(next) : pruneEvidence(next),
+      site: project || twin ? codedSite(next) : pruneEvidence(next),
       future: [],
     }));
   }
@@ -347,7 +397,7 @@ function Editor({
     ask({
       title,
       description:
-        "Dies ersetzt den lokalen Entwurf. Du kannst den Wechsel rückgängig machen. Eine dauerhafte Kopie erhältst du über „Exportieren“.",
+        "This replaces your local draft. You can undo it or export a permanent copy first.",
       apply: () => {
         edit(next);
         chooseMachine(undefined);
@@ -366,17 +416,17 @@ function Editor({
         [f.from, f.to].some((e) => "assetId" in e && e.assetId === asset.id),
       ).length;
     ask({
-      title: asset.name + " entfernen?",
+      title: asset.name + " · Remove?",
       description:
         (asset.kind === "hall"
-          ? "Der Grundriss der Halle wird entfernt. Anlagen und Wände bleiben auf der Karte."
+          ? "This removes the building outline. Equipment and walls stay on the map."
           : asset.kind === "lab"
-            ? "Zugeordnete Probenabläufe bleiben ohne Ziellabor erhalten."
+            ? "Assigned sample flows will have no destination lab."
             : asset.crew
-              ? "Freigaben, Rezepte und Qualifikationen dieser Anlage werden entfernt. Ihre Materialplätze bleiben ohne Zuordnung erhalten."
-              : "Dieses Objekt wird von der Werkskarte entfernt.") +
+              ? "This removes the equipment approvals, recipes and qualifications. Material locations will be unassigned."
+              : "This removes the object from the plant map.") +
         (count
-          ? " Damit entfallen auch alle zugehörigen Flüsse im Wertstrom (" +
+          ? " This also removes the associated value stream flows (" +
             count +
             ")."
           : ""),
@@ -390,9 +440,7 @@ function Editor({
     if (!asset) return;
     const free = freeCopyPosition(site, asset);
     if (!free) {
-      notify(
-        "Kein freier Platz in der Nähe. Bitte zuerst die Fläche vergrößern.",
-      );
+      notify("No free space nearby. Expand the plant area first.");
       return;
     }
     const { id, name } = createAsset(asset.kind, site.assets);
@@ -410,7 +458,7 @@ function Editor({
   }
   function insert(kind: Kind, p: Point, grid: number) {
     if (p.x < 0 || p.y < 0 || p.x > site.width || p.y > site.height) {
-      notify("Bitte innerhalb des Werksgeländes platzieren.");
+      notify("Place the object inside the plant boundary.");
       return;
     }
     const a = createAsset(kind, site.assets);
@@ -439,15 +487,11 @@ function Editor({
   async function upload(f?: File) {
     if (!f) return;
     try {
-      if (f.size > 8000000) throw new Error("Die Datei ist größer als 8 MB.");
+      if (f.size > 8000000) throw new Error("The file exceeds 8 MB.");
       const next = parseProject(await f.text());
-      replace(next, "„" + next.name + "“ importieren?");
+      replace(next, "“" + next.name + "” · Import?");
     } catch (e) {
-      notify(
-        e instanceof Error
-          ? e.message
-          : "Die Datei konnte nicht gelesen werden.",
-      );
+      notify(e instanceof Error ? e.message : "Unable to read the file.");
     }
   }
   useEffect(() => {
@@ -462,7 +506,7 @@ function Editor({
     try {
       saveProject(site);
     } catch {
-      message = "Nicht gespeichert. Bitte als Datei exportieren.";
+      message = "Changes could not be saved. Export a copy.";
     }
     if (message !== warning) queueMicrotask(() => warn(message));
   }, [site, first, past, future, warning, project, visitor]);
@@ -505,31 +549,32 @@ function Editor({
     guide(false);
   }
   return (
-    <div className="sb" lang="de">
+    <div className="sb" lang="en">
       <header className="sb-header">
         <div className="sb-identity">
-          {!standalone && !visitor && (
-            <a
-              href="/lean-or-leave"
-              title="Zurück zu Lean or Leave"
-              aria-label="Zurück zu Lean or Leave"
-            >
-              <ArrowLeft size={17} />
-            </a>
-          )}
+          <a
+            href={
+              visitor
+                ? "/lean-lab/factory-twin"
+                : "/lean-lab/factory-twin/plant"
+            }
+            aria-label={visitor ? "Back to Factory Twin" : "Back to the plant"}
+          >
+            <ArrowLeft size={17} />
+          </a>
           <div className="sb-logo">
             <Factory size={22} strokeWidth={2} />
           </div>
           <div>
-            <small>Lean or Leave</small>
-            <h1>{visitor ? site.name : "Site Builder"}</h1>
+            <small>Factory Twin</small>
+            <h1>{visitor ? site.name : "Project archive"}</h1>
           </div>
         </div>
-        <nav aria-label="Planungsbereiche">
+        <nav aria-label="Plant areas">
           {nav.map(([title, Icon], i) => (
             <button
               key={title}
-              aria-label={title === "Anlagen" ? "Anlageneditor" : title}
+              aria-label={title === "Equipment" ? "Equipment editor" : title}
               aria-pressed={tab === i}
               onClick={() => show(i)}
             >
@@ -537,7 +582,7 @@ function Editor({
               <span>{title}</span>
               {(i === 0 || i === 4) && (
                 <span className="sb-short">
-                  {i === 0 ? "Werk" : "Material"}
+                  {i === 0 ? "Plant" : "Material"}
                 </span>
               )}
             </button>
@@ -550,7 +595,7 @@ function Editor({
               title={
                 project
                   ? cloud.status
-                  : warning || "Änderungen werden lokal im Browser gespeichert"
+                  : warning || "Changes are saved in this browser"
               }
             >
               {warning || cloud.error ? (
@@ -558,24 +603,24 @@ function Editor({
               ) : (
                 <CheckCheck size={16} />
               )}
-              {warning ? "Ungesichert" : cloud.status}
+              {warning ? "Unsaved" : cloud.status}
             </span>
           )}
           <button
             className="sb-icon"
-            aria-label="Rückgängig"
+            aria-label="Undo"
             disabled={!past.length}
             onClick={undo}
-            title="Rückgängig"
+            title="Undo"
           >
             <Undo2 size={18} />
           </button>
           <button
             className="sb-icon"
-            aria-label="Wiederholen"
+            aria-label="Redo"
             disabled={!future.length}
             onClick={redo}
-            title="Wiederholen"
+            title="Redo"
           >
             <Redo2 size={18} />
           </button>
@@ -583,8 +628,8 @@ function Editor({
             <button
               className="sb-icon"
               onClick={() => guide(true)}
-              aria-label="Kurzanleitung"
-              title="Kurzanleitung"
+              aria-label="Quick guide"
+              title="Quick guide"
             >
               <HelpCircle size={18} />
             </button>
@@ -593,63 +638,46 @@ function Editor({
               className="sb-file"
               onClick={() => menu(!file)}
               aria-expanded={file}
-              aria-label="Projekt"
+              aria-label="Project"
             >
               <FolderOpen size={16} />
-              <span>Projekt</span>
+              <span>Project</span>
               <ChevronDown size={14} />
             </button>
           )}
         </div>
       </header>
       {visitor ? (
-        <div className="sb-visitor">
-          <strong>Besucherzugang</strong>
-          <div className="v7-shortcuts">
-            <span>Nur im Tab · Beispieldaten</span>
-            <button
-              onClick={() => {
-                show(1);
-                focusFlow({});
-              }}
-            >
-              Funktionsblöcke öffnen
-            </button>
-            <button
-              onClick={() => {
-                show(5);
-                onSingle(false);
-                studyBase(true);
-              }}
-            >
-              Basisfall V7
-            </button>
-          </div>
-          <button
-            aria-label="Beispiel zurücksetzen"
-            onClick={() =>
+        owner ? (
+          <TwinControls
+            initial={twin.initial}
+            current={cloud.document}
+            onRestore={onRestore}
+          />
+        ) : (
+          <GuestControls
+            offline={twin.initial.offline}
+            reset={() =>
               ask({
-                title: "Beispiel zurücksetzen?",
+                title: "Reset plant?",
                 description:
-                  "Alle Änderungen und Versuche in diesem Tab gehen verloren. Du startest mit dem ursprünglichen Beispielwerk.",
+                  "Discard all changes and experiments in this tab and return to the plant you opened?",
                 apply: onReset,
               })
             }
-          >
-            <RotateCcw size={15} /> Zurücksetzen
-          </button>
-        </div>
+          />
+        )
       ) : (
         <div className="lp-strip">
           <button
-            aria-label="Werke und Varianten"
+            aria-label="Plants and variants"
             onClick={() => {
               menu(false);
               open({});
             }}
           >
             <Database size={15} />
-            Werke &amp; Varianten
+            Plants &amp; variants
           </button>
           <strong title={cloud.info?.name ?? site.name}>
             {cloud.info?.name ?? site.name}
@@ -658,17 +686,17 @@ function Editor({
           <button
             className="lp-progress"
             aria-pressed={tab === 6}
-            aria-label="Werksaufnahme"
+            aria-label="Plant data"
             onClick={() => show(6)}
           >
             <ClipboardCheck size={15} />
-            Werksaufnahme <b>{progress} %</b>
+            Plant data <b>{progress} %</b>
           </button>
         </div>
       )}
       {!visitor && cloud.error && (
         <button className="sb-warning" onClick={() => open({})}>
-          Ungesichert · {describe(cloud.error)} · Optionen öffnen
+          Unsaved · {describe(cloud.error)} · Open options
         </button>
       )}
       {!visitor && library && (
@@ -684,15 +712,15 @@ function Editor({
           <button
             className="sb-backdrop"
             onClick={() => menu(false)}
-            aria-label="Menü schließen"
+            aria-label="Close menu"
           />
           <div className="sb-pop">
             <strong>{site.name}</strong>
             <p>
               {project
-                ? "Private Datenbank · " + cloud.status
+                ? "Private database · " + cloud.status
                 : warning ||
-                  "Automatisch in diesem Browser gespeichert. Für eine Kopie als JSON exportieren."}
+                  "Saved in this browser. Export a JSON file to keep a copy."}
             </p>
             <button
               onClick={() => {
@@ -701,11 +729,11 @@ function Editor({
               }}
             >
               <Database size={16} />
-              Werke &amp; Varianten
+              Plants &amp; variants
             </button>
             <button onClick={download}>
               <Download size={16} />
-              Exportieren
+              Export
             </button>
             {!project && (
               <>
@@ -716,21 +744,17 @@ function Editor({
                   }}
                 >
                   <Upload size={16} />
-                  Importieren
+                  Import
                 </button>
                 <button
-                  onClick={() => replace(emptySite(), "Leeres Werk anlegen?")}
+                  onClick={() => replace(emptySite(), "Create an empty plant?")}
                 >
                   <FilePlus2 size={16} />
-                  Neues Werk
+                  New plant
                 </button>
-                <button
-                  onClick={() =>
-                    replace(sample(), "Beispiel wiederherstellen?")
-                  }
-                >
+                <button onClick={() => replace(sample(), "Restore example?")}>
                   <RotateCcw size={16} />
-                  Beispiel zurücksetzen
+                  Reset plant
                 </button>
               </>
             )}
@@ -741,7 +765,7 @@ function Editor({
               }}
             >
               <HelpCircle size={16} />
-              Kurzanleitung
+              Quick guide
             </button>
           </div>
         </>
@@ -771,7 +795,7 @@ function Editor({
                 <button
                   className="sb-backdrop sb-mobile"
                   onClick={() => toggle(false)}
-                  aria-label="Palette ausblenden"
+                  aria-label="Hide palette"
                 />
                 <Palette
                   site={site}
@@ -819,7 +843,7 @@ function Editor({
             {(asset || showSite) && (
               <aside
                 className="sb-side"
-                aria-label="Eigenschaften"
+                aria-label="Properties"
                 key={asset?.id ?? "site"}
               >
                 <Inspector
@@ -860,7 +884,9 @@ function Editor({
             onLocate={(id) => find(site.assets.find((a) => a.id === id))}
           />
         )}
-        {tab === 2 && <Team coded={!!project} site={site} onChange={edit} />}
+        {tab === 2 && (
+          <Team coded={!!project || !!twin} site={site} onChange={edit} />
+        )}
         {tab === 3 && (
           <MachinesEditor
             machineId={machineId}
@@ -904,29 +930,28 @@ function Editor({
       )}
       <dialog
         ref={modal}
-        aria-label={confirm?.title ?? "Kurzanleitung"}
+        aria-label={confirm?.title ?? "Quick guide"}
         onCancel={dismiss}
         className="sb-dialog"
       >
-        <button className="sb-icon" onClick={dismiss} aria-label="Schließen">
+        <button className="sb-icon" onClick={dismiss} aria-label="Close">
           <X size={18} />
         </button>
         <h2>
-          {confirm?.title ??
-            (visitor ? "Das Beispielwerk erkunden" : "Ein Werk planen")}
+          {confirm?.title ?? (visitor ? "Explore the plant" : "Plan a plant")}
         </h2>
         {confirm ? (
           <>
             <p>{confirm.description}</p>
             <div>
-              <button onClick={dismiss}>Abbrechen</button>
+              <button onClick={dismiss}>Cancel</button>
               <button
                 onClick={() => {
                   confirm.apply();
                   dismiss();
                 }}
               >
-                Bestätigen
+                Confirm
               </button>
             </div>
           </>
@@ -934,67 +959,61 @@ function Editor({
           <>
             {visitor && (
               <p>
-                <b>Was bringt die Sonntagsschicht?</b> Öffne „Simulation“ und
-                wähle „B · Produktion 24/7“. Wie viel der geschnittenen Fläche
-                wartet noch auf Freigabe? Mit „Labor 24/7 testen“ änderst du nur
-                die Laborzeiten und kannst die Auswirkungen vergleichen.
+                <b>Would a Sunday shift help?</b> Open Simulation and select “B
+                · Production 24/7”. How much output still awaits release? Test
+                round-the-clock lab coverage and compare the results.
               </p>
             )}
             <p>
-              <b>Werkskarte</b> · Ziehe einen Baustein auf die Fläche oder tippe
-              erst den Baustein und dann den Zielort an. Per Mausrad oder mit
-              zwei Fingern zoomst du. Das orange Quadrat ändert die Größe.
-              Verschiebst du eine ausgewählte Halle, folgen vollständig
-              eingeschlossene Anlagen. Prüfe am Abholplatz von M3, wie viele
-              Stellplätze für ein Los mit 1.000 kg Harz benötigt werden.
+              <b>Plant map</b> · Drag an object onto the map or tap the object
+              and then its destination. Zoom with the wheel or pinch. Resize
+              with the orange handle. Moving a building moves all equipment
+              fully inside.
             </p>
             <p>
-              <b>Funktionsblöcke</b> · Öffne die Gruppen bis zur einzelnen
-              Tätigkeit. Im Modell kannst du Übergänge bearbeiten, in der
-              Engpassanalyse die Besetzung ändern und vom Zeitverlauf zum
-              Baustein springen.
+              <b>Function blocks</b> · Open a group to see tasks. Edit
+              transitions in the model. In bottleneck analysis, change the crew
+              size and jump from the timeline to a block.
             </p>
             <p>
-              <b>Prozesse</b> · Wähle einen Arbeitsgang und ordne
-              Ausgangsmaterial, Anlagen und Lieferwege zu. Die Stückliste zeigt
-              das wirksame Rezept der gewählten Anlage. Öffne „Wertstrom“, um
-              Material und Informationen zwischen Stationen oder Rollen zu
-              verfolgen. Für Nacharbeit kannst du eine Anlage außer einem
-              Mischer wählen. Unter „Probe“ siehst du die parallelen Wege der
-              Probe und der Meldung.
+              <b>Processes</b> · Assign materials, equipment and routes to each
+              operation. Follow materials and information in the value stream or
+              track a sample alongside its test report.
             </p>
             <p>
-              <b>Anlagen</b> · Lege Anlagen an und pflege Produktfreigaben,
-              Rezepte und Wechselzeiten. Vergleiche an M3 den Wechsel H1 → H2
-              mit zwei und drei Personen.
+              <b>Equipment</b> · Manage approvals, recipes and changeover times.
+              Compare the H1 to H2 changeover on M3 with two and three
+              operators.
             </p>
             <p>
-              <b>Materialien</b> · Definiere Gebinde, Lagerbedingungen und
-              Zeitgrenzen sowie Prüfpläne. Wähle das Material anschließend in
-              Stücklisten und auf Stellflächen aus.
+              <b>Materials</b> · Set packaging, storage conditions, time limits
+              and test plans. Assign materials to bills of materials and storage
+              locations.
             </p>
             <p>
-              <b>Personal</b> · Prüfe die Besetzung der Frühschicht.
-              Qualifiziere eine weitere Person an M3 und beobachte die
-              Abdeckung.
+              <b>People</b> · Check the early shift. Qualify an extra operator
+              for M3 and compare shift coverage.
             </p>
             <p>
-              <b>Simulation</b> · Spiele die Werkswoche ab, bearbeite Aufträge
-              und vergleiche die Schichtmodelle A bis C. Im „Einzelbatch“ kannst
-              du für die interne Versorgung testen, wie die Anzahl der
-              Abholplätze die Wartezeit verändert.
+              <b>Simulation</b> · Run a production week, edit orders and compare
+              shift patterns. Try a single batch to see how pickup points affect
+              waiting time.
             </p>
-            {visitor ? (
+            {owner ? (
               <p>
-                <b>Besucherzugang</b> · Bearbeite das Beispielwerk mit fiktiven
-                Daten. „Zurücksetzen“ oder Neuladen verwirft alle Änderungen.
+                <b>Private draft</b> · Save your changes before leaving. Publish
+                separately to update the public plant.
+              </p>
+            ) : visitor ? (
+              <p>
+                <b>Guest</b> · Changes stay in this tab until you reset or
+                reload.
               </p>
             ) : (
               <p>
-                <b>Werke &amp; Varianten</b> · Übernimm den lokalen Entwurf oder
-                beginne mit einem neuen Werk. Unter „Werksaufnahme“ prüfst du
-                offene Angaben. Nutze ausschließlich freigegebene Beispieldaten.
-                Exporte enthalten das gesamte Werk.
+                <b>Plants &amp; variants</b> · Open a local draft or start a new
+                plant. Check for missing inputs under Plant data. Only use
+                approved examples. Exports include the entire plant.
               </p>
             )}
           </>

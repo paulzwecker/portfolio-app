@@ -18,15 +18,15 @@ export type MatrixProps = {
 };
 
 const views = {
-  setup: "Rüsten",
-  cleaning: "Reinigen",
-  batch: "Loswechsel",
-  resin: "Harzwechsel",
-  light: "Zwischenreinigung",
-  deep: "Großreinigung",
-  film: "Filmwechsel",
-  paper: "Papierwechsel",
-  fibre: "Faserwechsel",
+  setup: "Setup",
+  cleaning: "Cleaning",
+  batch: "Lot change",
+  resin: "Resin change",
+  light: "Interim cleaning",
+  deep: "Deep cleaning",
+  film: "Film change",
+  paper: "Paper change",
+  fibre: "Fibre change",
 };
 type View = keyof typeof views;
 function cellType(view: View): Activity {
@@ -42,20 +42,21 @@ function applies(view: View, same: boolean) {
 
 const help: Record<View, string> = {
   setup:
-    "Gleiches Harz auf der Diagonale bedeutet Loswechsel. Alle anderen Felder zeigen den Harzwechsel.",
+    "The diagonal shows lot changes with the same resin. Other cells show resin changes.",
   cleaning:
-    "Bei gleichem Harz gilt die Zwischenreinigung. Beim Harzwechsel ersetzt die Großreinigung sie.",
+    "Use interim cleaning for the same resin. Deep cleaning replaces it when the resin changes.",
   batch:
-    "Rüsten bei einem neuen Los desselben Harzes. Hier änderst du die Diagonale der Rüstmatrix.",
-  resin: "Rüsten beim Wechsel des Harzsystems. Dazu kommt die Großreinigung.",
+    "Setup for a new lot of the same resin. Edit the diagonal of the setup matrix here.",
+  resin:
+    "Setup for a new resin system. Deep cleaning time is added separately.",
   light:
-    "Reinigen beim Loswechsel mit gleichem Harz. Nach einem Stillstand kann die Reinigung auch innerhalb des Loses anfallen.",
-  deep: "Reinigen beim Harzwechsel. Eine Zwischenreinigung fällt dann weg.",
-  film: "Zwischen zwei Filmrollen, auch innerhalb desselben Loses.",
+    "Cleaning between lots of the same resin. A stop may also trigger cleaning mid-lot.",
+  deep: "Cleaning on a resin change replaces interim cleaning.",
+  film: "Between film rolls, even within a lot.",
   paper:
-    "Beim Anbruch einer weiteren Papierrolle. Die Woche bündelt diese Minuten am Anfang des Filmauftrags.",
+    "When starting a fresh paper roll. The weekly model groups these minutes at the start of the film order.",
   fibre:
-    "Beim Wechsel des Fasermaterials zwischen zwei Tape-Aufträgen. Die Fasern stammen aus dem kg-Eingang des Rezepts.",
+    "When fibre changes between tape orders. The recipe specifies fibres in kg.",
 };
 
 function MinuteInput({
@@ -68,7 +69,7 @@ function MinuteInput({
   save: (v?: number) => void;
 }) {
   const [draft, setDraft] = useState<string>();
-  const current = value === undefined ? "" : String(value).replace(".", ",");
+  const current = value === undefined ? "" : String(value);
   const text = (draft ?? current).trim();
   const invalid =
     draft !== undefined && text !== "" && !/^\d{1,6}([.,]\d{1,2})?$/.test(text);
@@ -96,7 +97,7 @@ function MinuteInput({
           setDraft(undefined);
         }}
       />
-      {invalid && <span role="alert">0 bis 999999,99 min</span>}
+      {invalid && <span role="alert">0 to 999999.99 min</span>}
     </>
   );
 }
@@ -118,7 +119,7 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
   const keys = fibre
     ? source
     : [...new Set([...source, ...added])].sort((a, b) =>
-        a.localeCompare(b, "de", { numeric: true }),
+        a.localeCompare(b, "en", { numeric: true }),
       );
   // Bound the editable grid even for a sparse, imported matrix with many axes.
   const [rowPage, setRowPage] = useState(0);
@@ -179,9 +180,9 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
     <div className="sbx-matrix">
       <div className="sbi-pair">
         <label className="sbi-field">
-          Wechselart
+          Change type
           <select
-            aria-label="Wechselart"
+            aria-label="Change type"
             value={view}
             onChange={(e) => {
               chooseView(e.currentTarget.value as View);
@@ -189,9 +190,9 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
               setColumnPage(0);
             }}
           >
-            <option value="setup">Rüsten</option>
-            <option value="cleaning">Reinigen</option>
-            <optgroup label="Ausschnitte der Matrizen">
+            <option value="setup">Setup</option>
+            <option value="cleaning">Cleaning</option>
+            <optgroup label="Matrix sections">
               {(["resin", "batch", "light", "deep"] as const).map((v) => (
                 <option key={v} value={v}>
                   {views[v]}
@@ -206,16 +207,16 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
           </select>
         </label>
         <label className="sbi-field">
-          Personen
+          people
           <select
-            aria-label="Personen beim Wechsel"
+            aria-label="Changeover crew"
             value={people}
             onChange={(e) => chooseCrew(Number(e.currentTarget.value))}
           >
             {Array.from({ length: 30 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
                 {i + 1}
-                {i + 1 === asset.crew ? " · geplant" : ""}
+                {i + 1 === asset.crew ? " · planned" : ""}
               </option>
             ))}
           </select>
@@ -223,13 +224,13 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
       </div>
       <p>
         {view === "film" && asset.kind === "tape"
-          ? "Beim Wechsel des Ober- und Unterfilmpaars vor dem nächsten Tape-Auftrag."
+          ? "When replacing the top and bottom film pair before the next tape order."
           : help[view]}
       </p>
       {keys.length > 12 && (
         <div className="sbi-pair">
           <label className="sbi-field">
-            Zeilen
+            Rows
             <select
               value={rowPage < keys.length ? rowPage : 0}
               onChange={(e) => setRowPage(Number(e.currentTarget.value))}
@@ -238,7 +239,7 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
             </select>
           </label>
           <label className="sbi-field">
-            Spalten
+            Columns
             <select
               value={columnPage < keys.length ? columnPage : 0}
               onChange={(e) => setColumnPage(Number(e.currentTarget.value))}
@@ -250,12 +251,12 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
       )}
       {keys.length > 0 && (
         <div className="sbx-scroll">
-          <table className="sbx-grid" aria-label={views[view] + " in Minuten"}>
+          <table className="sbx-grid" aria-label={views[view] + " in minutes"}>
             <thead>
               <tr>
                 <th scope="col">
-                  Von ↓<br />
-                  Nach →
+                  From ↓<br />
+                  To →
                 </th>
                 {columns.map((key) => (
                   <th key={key} scope="col">
@@ -277,9 +278,9 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
                             views[view] +
                             " · " +
                             name(from) +
-                            " nach " +
+                            " to " +
                             name(to) +
-                            " in Minuten"
+                            " in minutes"
                           }
                           value={timeFor(from, to, people)}
                           save={(value) =>
@@ -294,7 +295,7 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
                           }
                         />
                       ) : (
-                        <span aria-label="nicht anwendbar">·</span>
+                        <span aria-label="not applicable">·</span>
                       )}
                     </td>
                   ))}
@@ -306,28 +307,28 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
       )}
       {keys.length > 0 && (
         <p>
-          Minuten je Wechsel · Leere Felder (–) sind offen, 0 bedeutet kein
-          Zeitbedarf.{" "}
-          {!event && "Diese Minuten fallen zusätzlich zu den Rezeptphasen an."}
+          Minutes per change · Empty cells (–) still need values. Use 0 for no
+          time.{" "}
+          {!event && "These minutes are in addition to the recipe phases."}
         </p>
       )}
       {people !== asset.crew && (
         <p>
-          Die Werkswoche verwendet die geplante Besetzung der Anlage (
-          {asset.crew}). Hier bearbeitest du nur die Zeiten für {people}.
+          The production week uses the scheduled crew for this machine (
+          {asset.crew}). Here you edit times for {people}.
         </p>
       )}
       {canCopy && (
         <button className="sbi-add" type="button" onClick={copy}>
-          <Copy size={15} /> Fehlende Zeiten von {asset.crew} Personen
-          übernehmen{keys.length > 12 && " (Ausschnitt)"}
+          <Copy size={15} /> Copy missing times from {asset.crew} people
+          {keys.length > 12 && " (section)"}
         </button>
       )}
       {event && (
         <label className="sbi-field">
-          Zeit in der Werkswoche
+          Time in production week
           <select
-            aria-label="Zeit in der Werkswoche"
+            aria-label="Time in production week"
             value={settings.mode?.[event] ?? "included"}
             onChange={(e) =>
               onChange({
@@ -338,16 +339,16 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
               })
             }
           >
-            <option value="included">Im Rezept enthalten</option>
-            <option value="extra">Zusätzlich zum Wechsel</option>
-            <option value="parallel">Parallel zum Loswechsel</option>
+            <option value="included">Included in recipe</option>
+            <option value="extra">Added to changeover</option>
+            <option value="parallel">Parallel to lot change</option>
           </select>
         </label>
       )}
       {event && settings.mode?.[event] === "parallel" && (
         <p>
-          Die längste parallele Tätigkeit oder die Summe aus Rüsten und Reinigen
-          bestimmt den Stillstand. Zusätzliche Tätigkeiten kommen danach.
+          Downtime is the longer of the longest parallel task and the total
+          setup and cleaning time. Other tasks follow.
         </p>
       )}
       {(view === "light" || view === "cleaning") && (
@@ -365,11 +366,11 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
                 })
               }
             />
-            Auch nach Stillstand zwischen Arbeitsgängen reinigen
+            Also clean after a stop between operations
           </label>
           {idle !== undefined && (
             <Field
-              label="Stillstand ab"
+              label="Minimum stop"
               min={1}
               max={10080}
               integer
@@ -383,9 +384,7 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
         </>
       )}
       {fibre ? (
-        keys.length < 2 && (
-          <p>Hinterlege zwei Fasertypen in den Rezepten der Anlage.</p>
-        )
+        keys.length < 2 && <p>Add two fibre types to the equipment recipes.</p>
       ) : (
         <form
           className="sbi-row sbx-system"
@@ -399,9 +398,9 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
         >
           <label className="sbi-control">
             <input
-              aria-label="Harzsystem ergänzen"
+              aria-label="Add resin system"
               maxLength={60}
-              placeholder="Harzsystem, z. B. H4"
+              placeholder="Resin system, e.g. H4"
               value={draft}
               onChange={(e) => setDraft(e.currentTarget.value)}
             />
@@ -410,12 +409,12 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
             type="submit"
             disabled={!draft.trim() || keys.includes(draft.trim())}
           >
-            <Plus size={16} /> Ergänzen
+            <Plus size={16} /> Add
           </button>
         </form>
       )}
       {!fibre && added.some((k) => !source.includes(k)) && (
-        <p>Ein neues Harzsystem wird mit der ersten Zeitangabe gespeichert.</p>
+        <p>The first time entry saves the new resin system.</p>
       )}
     </div>
   );

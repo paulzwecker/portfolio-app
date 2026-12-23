@@ -136,12 +136,14 @@ function resolveFilmPair(
     (upper.filmRecipe.web.lengthM !== lower.filmRecipe.web.lengthM ||
       upper.filmRecipe.web.rolls !== lower.filmRecipe.web.rolls)
   ) {
-    problem("Ober- und Unterfilm brauchen dieselbe Soll-Länge und Rollenzahl.");
+    problem(
+      "Top and bottom films must have the same target length and roll count.",
+    );
     return;
   }
   if (upper.demand + lower.demand > upper.kg + 1e-8) {
     problem(
-      "Der Harzbatch reicht nicht für ein vollständiges Filmpaar an " +
+      "There is too little resin in the batch for a full film pair on " +
         film.name +
         ".",
     );
@@ -154,7 +156,7 @@ function resolveFilmPair(
       (i) => i.unit.trim().toLowerCase() === "kg" && i.amount > 0,
     )
   ) {
-    problem("Phasen und Fasermenge in kg für " + tape.name + " prüfen.");
+    problem("Check the phases and fibre quantity in kg for " + tape.name + ".");
     return;
   }
   const films = bindings(
@@ -164,11 +166,11 @@ function resolveFilmPair(
   );
   if (!films) {
     problem(
-      "Ober- und Unterfilm in m in Stückliste und Wertstrom für " +
+      "Check both film lengths in metres in the bill of materials and value stream for " +
         film.name +
         " → " +
         tape.name +
-        " prüfen.",
+        ".",
     );
     return;
   }
@@ -180,7 +182,7 @@ function resolveFilmPair(
     films.reverse();
   if (bound.some((id, i) => id && id !== films[i].material.id)) {
     problem(
-      "Ausgangsmaterialien der Film Line mit den Eingängen der Tape Line abgleichen.",
+      "Match the film line’s output materials to the tape line’s inputs.",
     );
     return;
   }
@@ -198,7 +200,7 @@ function resolveFilmPair(
     })
   ) {
     problem(
-      "Die Filmlänge und Bahnbreite des Referenzlaufs müssen für die Tape Line ausreichen.",
+      "The reference run must provide enough film length and web width for the tape line.",
     );
     return;
   }
@@ -242,9 +244,7 @@ function resolveSlitter(
           .amount,
     ) > 1e-8
   ) {
-    problem(
-      "Die Referenzlänge je Mutterrolle und den Eingang des Slitters aufeinander abstimmen.",
-    );
+    problem("Match the reference length per master roll to the slitter input.");
     return;
   }
   const finish = outgoing(slitter).find(
@@ -256,9 +256,9 @@ function resolveSlitter(
   );
   if (!finish) {
     problem(
-      "Für " +
+      "For " +
         slitter.name +
-        " die Slit Tapes in m als Materialausgang verbinden.",
+        ", connect an output flow for slit tapes measured in metres.",
     );
     return;
   }
@@ -305,7 +305,7 @@ export function weekRoutes(site: Site): {
       cuts = product.steps.filter((s) => s.kind === "slitter");
     const bounded = () => {
       if (--budget >= 0) return false;
-      problem("Zu viele Varianten. Die Routensuche ist unvollständig.");
+      problem("Too many variants. The route search is incomplete.");
       return true;
     };
     for (const group of pairCandidates(upstream.routes)) {
@@ -358,7 +358,7 @@ export function weekRoutes(site: Site): {
     }
     if (start === routes.length)
       problem(
-        "Für beide Filmaufträge die Lieferfreigaben zur Tapeline und von dort zur Schneidanlage sowie den Materialfluss der Mutterrolle prüfen.",
+        "Check route approvals for both films to the tape line and for the master roll to the slitter. Check the master roll material flow too.",
       );
   }
   return { routes, sales, issues: [...issues] };
@@ -417,22 +417,16 @@ export function weekExample(): Site {
       resin = h1 ? "h1" : "h2";
     p.flows ??= [];
     p.flows.push(
-      move("unload2", "M2", ab, resin, "Abfüllen"),
-      move("freeze2", ab, "TK", resin, "Einlagern", 60),
-      ...(!h1 ? [move("thaw2", "TK", "RT", resin, "Zum Auftauen", 60)] : []),
-      move("feed2", "RT", "F2", resin, "Harz bereitstellen"),
-      move("paper2", "res", "F2", "paper", "Papier bereitstellen"),
-      move("top2", "F2", "T2", "upper", "Oberfilm zuführen", 60),
-      move("bottom2", "F2", "T2", "lower", "Unterfilm zuführen", 60),
-      move(
-        "fibers2",
-        "res",
-        "T2",
-        h1 ? "fiber" : "fiber-b",
-        "Fasern nachfüllen",
-      ),
-      move("slit2", "T2", "S2", "roll", "Zum Schneiden", 60),
-      move("store2", "S2", "ship", "slit", "Fertigware einlagern"),
+      move("unload2", "M2", ab, resin, "Fill containers"),
+      move("freeze2", ab, "TK", resin, "Put away", 60),
+      ...(!h1 ? [move("thaw2", "TK", "RT", resin, "To thawing", 60)] : []),
+      move("feed2", "RT", "F2", resin, "Stage resin"),
+      move("paper2", "res", "F2", "paper", "Stage paper"),
+      move("top2", "F2", "T2", "upper", "Feed top film", 60),
+      move("bottom2", "F2", "T2", "lower", "Feed bottom film", 60),
+      move("fibers2", "res", "T2", h1 ? "fiber" : "fiber-b", "Refill fibres"),
+      move("slit2", "T2", "S2", "roll", "To slitting", 60),
+      move("store2", "S2", "ship", "slit", "Store finished goods"),
     );
   }
   for (const f of comet.flows!)

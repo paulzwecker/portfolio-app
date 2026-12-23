@@ -57,7 +57,7 @@ export function productionSettings(site: Site): Site {
   });
   const primary = materials.find((m) => m.id === "paper" && m.unit === "m");
   let id = "paper-lower";
-  let name = "Trägerpapier · Unterfilm";
+  let name = "Release paper · bottom film";
   if (primary && site.products.some((p) => p.steps.some((s) => s.bottom))) {
     for (
       let i = 2;
@@ -68,7 +68,7 @@ export function productionSettings(site: Site): Site {
       i++
     ) {
       id = "paper-lower-" + i;
-      name = "Trägerpapier · Unterfilm " + i;
+      name = "Release paper · bottom film " + i;
     }
     materials.push({ ...primary, id, name, provenance: undefined });
   } else id = "";

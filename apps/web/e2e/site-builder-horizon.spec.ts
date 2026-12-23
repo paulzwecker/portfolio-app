@@ -8,33 +8,33 @@ test("the session baseline survives a tab switch and the annual worker compares 
   page.on("pageerror", (error) => errors.push(error.message));
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.goto("/lean-or-leave/beispiel#campus");
+  await page.goto("/lean-lab/factory-twin/plant#campus");
   await button("Simulation").click();
-  await button("Woche & Jahr").click();
-  const week = page.getByRole("region", { name: "Wochenvergleich" });
+  await button("Week & year").click();
+  const week = page.getByRole("region", { name: "Weekly comparison" });
   await expect(week).toContainText("OEE · Slitter");
-  await button("Als Basis merken").click();
-  await button("Anlageneditor").click();
+  await button("Set as baseline").click();
+  await button("Equipment editor").click();
   await button("Simulation").click();
-  await button("Werk live").click();
-  await button("C · Werk 24/7").click();
-  await button("Woche & Jahr").click();
-  await expect(button("Basis aktualisieren")).toBeVisible();
+  await button("Live plant").click();
+  await button("C · Plant 24/7").click();
+  await button("Week & year").click();
+  await expect(button("Update baseline")).toBeVisible();
   await expect(week).toContainText("OTIF");
-  await button("Jahr · 52 Wochen").click();
-  const year = page.getByRole("region", { name: "Jahresergebnis" });
+  await button("Year · 52 weeks").click();
+  const year = page.getByRole("region", { name: "Annual results" });
   await expect(year).toContainText("OTIF", { timeout: 80_000 });
   await expect(year).toContainText("OEE · Slitter");
   await expect(year).not.toContainText(/NaN|Infinity/);
-  const slider = year.getByRole("slider", { name: "Freigaben je Woche" });
+  const slider = year.getByRole("slider", { name: "Releases per week" });
   await slider.press("End");
-  await expect(slider).toHaveAttribute("aria-valuetext", /^Woche 52/);
+  await expect(slider).toHaveAttribute("aria-valuetext", /^Week 52/);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await button("Woche").click();
+  await button("Week").click();
   await expect(week).toBeVisible();
   expect(errors).toEqual([]);
 });

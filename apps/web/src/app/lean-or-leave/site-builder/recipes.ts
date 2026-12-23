@@ -33,7 +33,7 @@ export function timedRecipe(recipe: Recipe): Recipe {
   return {
     ...recipe,
     phases: recipe.phases.map((p) =>
-      p.name === "Produktion" ? { ...p, minutes: length / rate } : p,
+      p.name === "Production" ? { ...p, minutes: length / rate } : p,
     ),
   };
 }
@@ -103,7 +103,7 @@ export function validRecipes(
       (!["film", "tape", "slitter", "rewinder"].includes(asset.kind) ||
         !positive(recipe.speedMPerMinute) ||
         recipe.phases.filter(
-          (p: Recipe["phases"][number]) => p.name === "Produktion",
+          (p: Recipe["phases"][number]) => p.name === "Production",
         ).length !== 1 ||
         !positive(webLength(recipe)) ||
         !positive(webLength(recipe)! / recipe.speedMPerMinute))

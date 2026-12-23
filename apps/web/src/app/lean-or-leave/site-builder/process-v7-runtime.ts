@@ -84,13 +84,13 @@ export function simulateProcess(
         (!Number.isInteger(n) || n < 0 || n > (i ? 30 : 10000)),
     )
   )
-    issues.push("Ungültige Besetzung.");
+    issues.push("Invalid staffing level.");
   const product =
     options.productId === undefined
       ? site.products[0]
       : site.products.find((p) => p.id === options.productId);
   if (options.productId !== undefined && !product)
-    issues.push("Das gewählte Produkt fehlt.");
+    issues.push("The selected product is missing.");
   if (issues.length) return result;
 
   const signals = new Map<string, string | undefined>(
@@ -190,12 +190,12 @@ export function simulateProcess(
   function activate(t: Task) {
     if (t.remaining) return;
     if (!t.inputs.length && t.step.state === "skipped") {
-      record(t, "skipped", "Pfad nicht gewählt");
+      record(t, "skipped", "Path skipped");
       propagate(t);
       return;
     }
     t.step.ready = now;
-    record(t, "ready", "Voraussetzungen erfüllt");
+    record(t, "ready", "Prerequisites met");
     queue.add(t);
   }
   function propagate(source: Task) {
@@ -219,10 +219,10 @@ export function simulateProcess(
     dispatch = true;
     const move = resources.release(block, step.crew);
     step.end = now;
-    let summary = move || "Abgeschlossen";
+    let summary = move || "Complete";
     if (block.kind === "decision") {
       step.outcome = evaluate(t, block) ? "yes" : "no";
-      summary = step.outcome === "yes" ? "Ja" : "Nein";
+      summary = step.outcome === "yes" ? "Yes" : "No";
     } else if (block.kind === "message" || block.kind === "event") {
       if (block.signal?.trim()) {
         const signal = block.signal.trim();
@@ -230,7 +230,7 @@ export function simulateProcess(
         summary = "Signal · " + signal;
       }
     }
-    if (!step.reason && summary !== "Abgeschlossen") step.reason = summary;
+    if (!step.reason && summary !== "Complete") step.reason = summary;
     record(t, "done", summary, step.outcome);
     propagate(t);
   }
@@ -239,13 +239,12 @@ export function simulateProcess(
     t.state = state;
     if (++t.visits > 128 || ++transitions > 8192) {
       issues.push(
-        t.block.name +
-          " · Grenze für Zustandswechsel erreicht. Rücksprünge prüfen.",
+        t.block.name + " · State transition limit reached. Check the loops.",
       );
       return;
     }
     if (state.signal?.trim() && !signals.has(state.signal.trim())) {
-      wait(t, "Wartet auf " + state.signal);
+      wait(t, "Waiting for " + state.signal);
       return;
     }
     record(t, "active", state.name);
@@ -260,7 +259,7 @@ export function simulateProcess(
       record(
         t,
         "active",
-        s.name + (accepted ? " · Ja" : " · Nein"),
+        s.name + (accepted ? " · Yes" : " · No"),
         accepted ? "yes" : "no",
       );
     const next = target && t.block.states!.find((state) => state.id === target);
@@ -272,7 +271,7 @@ export function simulateProcess(
     const { block, step } = t;
     const signal = block.kind === "wait" && block.signal?.trim();
     if (signal && !signals.has(signal)) {
-      wait(t, "Wartet auf " + signal);
+      wait(t, "Waiting for " + signal);
       return;
     }
     const slot = resources.reserve(block);
@@ -300,7 +299,7 @@ export function simulateProcess(
   for (const t of tasks.values()) if (!t.remaining) activate(t);
   while ((queue.size || running.size) && !issues.length) {
     if (++iterations > 20000) {
-      issues.push("Zu viele gleichzeitige Übergänge. Prozess prüfen.");
+      issues.push("Too many simultaneous transitions. Check the process.");
       break;
     }
     // Commit all completions and messages at a timestamp before evaluating
@@ -374,7 +373,7 @@ export function simulateProcess(
         step.crew.length * ((step.end ?? now) - step.start);
     if (step.state === "done" || step.state === "skipped") continue;
     const waiting = step.state === "waiting";
-    const reason = waiting ? step.reason : "Vorgänger nicht abgeschlossen";
+    const reason = waiting ? step.reason : "Previous step incomplete";
     if (waiting) issues.push(t.block.name + " · " + reason);
     step.reason = reason;
     record(t, "blocked", reason);

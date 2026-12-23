@@ -10,13 +10,13 @@ import { Choice, Field } from "./v7-editor-fields";
 import { hierarchy, type Projection } from "./v7-editor-layout";
 
 const flows = [
-  { id: "control", name: "Ablauf" },
-  { id: "material", name: "Materialfluss" },
-  { id: "information", name: "Informationsfluss" },
+  { id: "control", name: "Workflow" },
+  { id: "material", name: "Material flow" },
+  { id: "information", name: "Information flow" },
 ];
 const outcomes = [
-  { id: "yes", name: "Ja" },
-  { id: "no", name: "Nein" },
+  { id: "yes", name: "Yes" },
+  { id: "no", name: "No" },
 ];
 function caption(edge: ProcessEdge) {
   return [
@@ -33,12 +33,14 @@ export function linkBlocks(
   block: ProcessBlock,
   to: string,
 ): ProcessGraph | string {
-  if (graph.edges.length >= 1024) return "Maximal 1.024 Übergänge pro Modell.";
+  if (graph.edges.length >= 1024)
+    return "Maximum of 1,024 transitions per model.";
   const outgoing = graph.edges.filter((e) => e.from === block.id);
-  if (block.id === to) return "Wähle einen anderen Baustein.";
-  if (outgoing.some((e) => e.to === to)) return "Die Verbindung besteht schon.";
+  if (block.id === to) return "Choose a different block.";
+  if (outgoing.some((e) => e.to === to))
+    return "This connection already exists.";
   if (block.kind === "decision" && outgoing.length >= 2)
-    return "Beide Ausgänge sind belegt. Bearbeite den bestehenden Übergang.";
+    return "Both outputs are in use. Edit the existing transition.";
   const edge: ProcessEdge = {
     from: block.id,
     to,
@@ -85,7 +87,7 @@ export function GroupLinks({
   if (!links.length) return null;
   return (
     <details className="ve-box" open={links.length <= 5}>
-      <summary>Übergänge · {links.length}</summary>
+      <summary>Transitions · {links.length}</summary>
       {links.map((edge, i) => (
         <section key={i}>
           {node(edge.from)}
@@ -127,7 +129,7 @@ export function BlockLinks({
   const candidates = model.blocks
     .filter((b) => b !== block)
     .map((b) => ({ ...b, name: tree.label(b.groupId) + " › " + b.name }))
-    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
   function targets(edge?: ProcessEdge) {
     return candidates.filter(
       (b) => !outgoing.some((e) => e !== edge && e.to === b.id),
@@ -158,34 +160,34 @@ export function BlockLinks({
             <ArrowUpRight />
           </button>
         ) : (
-          <p>Ziel oder Quelle fehlt.</p>
+          <p>Missing source or destination.</p>
         )}
         <details className="ve-box">
-          <summary>Übergang bearbeiten</summary>
+          <summary>Edit transition</summary>
           <section>
             {output && (
               <>
                 <Choice
-                  label="Ziel"
+                  label="Destination"
                   options={targets(edge)}
                   value={edge.to}
                   save={(to) => patch({ to })}
                 />
                 <Choice
-                  label="Verbindung"
+                  label="Connection"
                   options={flows}
                   value={edge.kind ?? "control"}
                   save={(kind) => patch({ kind: kind as ProcessEdge["kind"] })}
                 />
                 <Field
-                  label="Bezeichnung"
+                  label="Label"
                   limit={240}
                   value={edge.name}
                   save={(name) => patch({ name: name || undefined })}
                 />
                 {block.kind === "decision" && (
                   <Choice
-                    label="Ausgang"
+                    label="Output"
                     options={outcomes}
                     value={edge.when}
                     save={(when) =>
@@ -215,7 +217,7 @@ export function BlockLinks({
                   onClick={() => insert(edge)}
                 >
                   <BetweenVerticalStart />
-                  Baustein dazwischen
+                  Insert block between
                 </button>
               </>
             )}
@@ -227,7 +229,7 @@ export function BlockLinks({
               }
             >
               <Unlink />
-              Verbindung lösen
+              Disconnect
             </button>
           </section>
         </details>
@@ -236,32 +238,33 @@ export function BlockLinks({
   }
   return (
     <>
-      <strong>Ausgänge · {outgoing.length}</strong>
+      <strong>Outputs · {outgoing.length}</strong>
       <p>
-        Alle Verbindungen steuern die Reihenfolge. Material und Information
-        kennzeichnen die Art der Übergabe. Fahrten und Signale brauchen eigene
-        Bausteine.
+        All connections control the sequence. Material and information indicate
+        the type of handover. Trips and signals need their own blocks.
       </p>
       {!full && (
         <>
           <Choice
-            label="Mit Ziel verbinden"
+            label="Connect to destination"
             value=""
             options={targets()}
-            empty="Baustein wählen …"
+            empty="Choose block …"
             save={link}
           />
           <button type="button" className="ve-button" onClick={begin}>
             <Link2 />
-            Ziel im Plan wählen
+            Select destination in diagram
           </button>
         </>
       )}
       {outgoing.map((e) => display(e, true))}
-      {!outgoing.length && <p>Hier endet dieser Pfad.</p>}
-      <strong>Eingänge · {incoming.length}</strong>
+      {!outgoing.length && <p>This path ends here.</p>}
+      <strong>Inputs · {incoming.length}</strong>
       {incoming.map((e) => display(e, false))}
-      {!incoming.length && <p>Ohne Eingang startet der Baustein sofort.</p>}
+      {!incoming.length && (
+        <p>Without an input, the block starts immediately.</p>
+      )}
     </>
   );
 }

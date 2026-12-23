@@ -10,7 +10,7 @@ import { WEEK } from "./week-model";
 import { parseStudy, serializeStudy } from "./week-study";
 import { werkSite } from "./werk-v7";
 
-describe("Das Werk · simulated reference", () => {
+describe("The Plant · simulated reference", () => {
   it("replays the editable customer book and accounts for both film sides", () => {
     const study = baselineV7Study();
     const snapshot = structuredClone(study);
@@ -101,8 +101,8 @@ describe("Das Werk · simulated reference", () => {
   it("rejects missing qualifications and incomplete change matrices", () => {
     const site = werkSite();
     site.assets.find((a) => a.id === "M2")!.changeovers = [];
-    expect(() => forecastLoad(site)).toThrow(/Matrixwert/);
+    expect(() => forecastLoad(site)).toThrow(/missing matrix value/);
     site.products = site.products.filter((p) => p.id !== "h3-a-c");
-    expect(() => baselineV7Study(site)).toThrow(/Freigabe/);
+    expect(() => baselineV7Study(site)).toThrow(/Missing approval for h3-a-c/);
   });
 });

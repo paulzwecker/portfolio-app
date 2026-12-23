@@ -135,18 +135,22 @@ describe("stage recipes and opt-in site upgrade", () => {
     const mixer = get(site, "M2");
     const other = mixer.recipes![0].alsoFor![0];
     other.productId = "absent";
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Equipment recipe/,
+    );
     other.productId = "h1-a-c";
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Equipment recipe/,
+    );
     expect(() =>
       parseProject(JSON.stringify({ ...site, recipeVersion: 7 })),
-    ).toThrow(/Rezeptversion/);
+    ).toThrow(/Recipe version/);
     const fresh = campusSite();
     fresh.products[0].steps[0].outputMaterialId = "h2";
     expect(batchRoutes(fresh, fresh.products[0]).routes).toHaveLength(0);
     get(fresh, "T1").recipes![1].web!.lengthM = 720;
     expect(
-      weekRoutes(fresh).issues.some((v) => v.includes("Mutterrolle")),
+      weekRoutes(fresh).issues.some((v) => v.includes("master roll")),
     ).toBe(true);
   });
 });

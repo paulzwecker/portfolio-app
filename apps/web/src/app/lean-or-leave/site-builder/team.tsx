@@ -1,3 +1,4 @@
+import { shiftName } from "./model";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -71,44 +72,43 @@ function Profile({
         }}
       >
         <div className="sbt-row">
-          <h3 id="sbt-profile">
-            {exists ? "Person bearbeiten" : "Person hinzufügen"}
-          </h3>
-          <button type="button" aria-label="Schließen" onClick={cancel}>
+          <h3 id="sbt-profile">{exists ? "Edit person" : "Add person"}</h3>
+          <button type="button" aria-label="Close" onClick={cancel}>
             <X size={19} />
           </button>
         </div>
         {confirm ? (
           <>
             <p>
-              {initial.name} mit allen Qualifikationen aus dem Team entfernen?
+              {initial.name} will leave the team and lose all qualifications.
+              Continue?
             </p>
             <div className="sbt-row">
               <button type="button" onClick={() => setConfirm(false)}>
-                Zurück
+                Back
               </button>
               <button type="button" className="sbt-remove" onClick={remove}>
-                Entfernen
+                Remove
               </button>
             </div>
           </>
         ) : (
           <>
             <label>
-              {coded ? "Teamkürzel" : "Name oder Kürzel"}
+              {coded ? "Team code" : "Name or initials"}
               <input
                 readOnly={coded}
                 value={person.name}
                 maxLength={60}
                 required
-                placeholder="z. B. Person 24"
+                placeholder="e.g. Person 24"
                 onChange={(event) =>
                   setPerson({ ...person, name: event.target.value })
                 }
               />
             </label>
             <label>
-              Schicht
+              Shift
               <select
                 value={person.shift}
                 onChange={(event) =>
@@ -117,14 +117,14 @@ function Profile({
               >
                 {shifts.map((shift) => (
                   <option key={shift} value={shift}>
-                    {shift}schicht
+                    {shiftName[shift]} shift
                   </option>
                 ))}
               </select>
             </label>
             {machines.length > 0 && (
               <fieldset>
-                <legend>Qualifikationen</legend>
+                <legend>Qualifications</legend>
                 <div className="sbt-skills">
                   {machines.map((asset) => (
                     <button
@@ -147,7 +147,7 @@ function Profile({
                   className="sbt-remove"
                   onClick={() => setConfirm(true)}
                 >
-                  <Trash2 size={15} /> Entfernen
+                  <Trash2 size={15} /> Remove
                 </button>
               )}
               <button
@@ -155,7 +155,7 @@ function Profile({
                 type="submit"
                 disabled={!person.name.trim()}
               >
-                Speichern
+                Save
               </button>
             </div>
           </>
@@ -202,13 +202,13 @@ export function Team({
   }
 
   return (
-    <section className="sbt-team" aria-label="Schichten und Personal">
+    <section className="sbt-team" aria-label="Shifts and people">
       <div className="sbt-row">
-        <h2>Qualifikationsmatrix</h2>
+        <h2>Skills matrix</h2>
         <button
           type="button"
           className="sbt-primary"
-          aria-label="Person hinzufügen"
+          aria-label="Add person"
           onClick={() => {
             let n = 1;
             const ids = new Set(site.people.map((p) => p.id));
@@ -217,10 +217,10 @@ export function Team({
             setProfile({ id, name: coded ? id : "", shift, skills: [] });
           }}
         >
-          <UserPlus size={17} /> <span>Person hinzufügen</span>
+          <UserPlus size={17} /> <span>Add person</span>
         </button>
       </div>
-      <div className="sbt-shifts" role="group" aria-label="Schicht auswählen">
+      <div className="sbt-shifts" role="group" aria-label="Select shift">
         {coverage.map(({ shift: label, required, filled, people }) => {
           const Icon = shiftIcons[label];
           return (
@@ -233,15 +233,15 @@ export function Team({
               <span>
                 <Icon size={16} />{" "}
                 <b>
-                  {label}
-                  <span>schicht</span>
+                  {shiftName[label]}
+                  <span> shift</span>
                 </b>{" "}
-                <small>{people.length} Pers.</small>
+                <small>{people.length} people</small>
               </span>
               <strong>
                 {filled} / {required}
               </strong>{" "}
-              <span>besetzbar</span>
+              <span>covered</span>
               <span className="sbt-meter">
                 <span
                   style={{
@@ -262,24 +262,24 @@ export function Team({
         <div>
           <strong>
             {!required
-              ? "Kein Personalbedarf hinterlegt"
+              ? "No staffing requirements set"
               : gaps.length
-                ? `Offene Plätze · ${gaps.join(", ")}`
-                : "Alle Plätze sind besetzbar"}
+                ? `Open positions · ${gaps.join(", ")}`
+                : "All positions can be staffed"}
           </strong>
           {available.length > 0 && (
             <span>
               {" "}
               ·{" "}
               {available.length <= 2
-                ? available.map(({ name }) => name).join(" und ")
-                : `${available.length} Personen`}{" "}
-              ohne Einsatz
+                ? available.map(({ name }) => name).join(" and ")
+                : `${available.length} people`}{" "}
+              unassigned
             </span>
           )}
           <p>
-            Besetzungsvorschlag bei gleichzeitigem Betrieb aller Anlagen. Jede
-            Person zählt höchstens einmal.
+            Suggested staffing if all machines run at once. Each person counts
+            only once.
           </p>
         </div>
       </div>
@@ -288,8 +288,8 @@ export function Team({
           <Search size={16} />
           <input
             type="search"
-            aria-label="Person in dieser Schicht suchen"
-            placeholder="Person suchen"
+            aria-label="Find a person on this shift"
+            placeholder="Find a person"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -299,22 +299,24 @@ export function Team({
             <i className="sbt-mark sbt-assigned">
               <Check />
             </i>{" "}
-            Eingeteilt
+            Assigned
           </span>
           <span>
             <i className="sbt-mark sbt-skilled">
               <Check />
             </i>{" "}
-            Qualifiziert
+            Qualified
           </span>
           <span>
-            <i className="sbt-mark" /> Ohne Freigabe
+            <i className="sbt-mark" /> No approval
           </span>
         </div>
       </div>
       {visible.length ? (
         <div className="sbt-sheet">
-          <table aria-label={`Qualifikationen der ${shift}schicht`}>
+          <table
+            aria-label={`Qualifications for the ${shiftName[shift]} shift`}
+          >
             <thead>
               <tr>
                 <th scope="col">
@@ -336,7 +338,7 @@ export function Team({
                   <th scope="row">
                     <button
                       type="button"
-                      aria-label={`${person.name} und Schicht bearbeiten`}
+                      aria-label={`${person.name} · Edit profile and shift`}
                       onClick={() => setProfile(person)}
                     >
                       {person.name}
@@ -350,8 +352,8 @@ export function Team({
                       <td key={id}>
                         <button
                           type="button"
-                          title={`${person.name} · ${name} · ${skilled ? "Qualifikation entfernen" : "Qualifikation hinzufügen"}`}
-                          aria-label={`${person.name} für ${name} qualifiziert${active ? ", eingeteilt" : ""}`}
+                          title={`${person.name} · ${name} · ${skilled ? "Remove qualification" : "Add qualification"}`}
+                          aria-label={`${person.name} qualified for ${name}${active ? ", assigned" : ""}`}
                           aria-pressed={skilled}
                           onClick={() => update(toggle(person, id))}
                         >
@@ -373,8 +375,8 @@ export function Team({
       ) : (
         <p className="sbt-empty">
           {people.length
-            ? "Keine Treffer in dieser Schicht."
-            : "Der Schicht ist noch niemand zugeordnet."}
+            ? "No matches on this shift."
+            : "No one is assigned to this shift yet."}
         </p>
       )}
       {profile && (

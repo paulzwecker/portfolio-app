@@ -4,7 +4,7 @@
 
 ## Das Werk · V7
 
-Für den Besucherzugang unter `/lean-or-leave/beispiel` ist [Das Werk](../../apps/web/src/app/lean-or-leave/site-builder/werk-v7.ts) vorgesehen. Jeder Tab beginnt mit denselben Beispieldaten. Neuladen oder „Zurücksetzen“ verwirft die Änderungen. Die Links enthalten weder einen privaten Projektstand noch die Versuche im Tab.
+[The Plant](../../apps/web/src/app/lean-or-leave/site-builder/werk-v7.ts) ist die englische Fassung von „Das Werk“. Sie liefert den Startstand unter `/lean-lab/factory-twin/plant` bis zur ersten [Veröffentlichung](ARCHITEKTUR.md#interaktiver-besucherzugang). Danach öffnet der Gast den zuletzt veröffentlichten Stand. „Reset“ stellt die geladene Kopie wieder her. Neuladen ruft den aktuellen Stand ab. Die folgenden Referenzwerte gelten für die unveränderte Vorlage.
 
 Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepreg-campus-07). Für H1-A Carbon dürfen nur M1 und M2 die beiden Filmseiten beliefern. Damit bleiben 70 interne Wege. Eine weitere Person ist für M1 qualifiziert. In der Basis kommen keine zusätzlichen Umspulaufträge aus dem Bestand hinzu.
 
@@ -14,7 +14,7 @@ Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine v
 
 ### Eine Rolle verfolgen
 
-Unter „Funktionsblöcke öffnen“ (`#prozesse`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon und das Qualifikationsprofil der Frühschicht beibehalten.
+Unter „Processes“ und „Function blocks“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon und das Qualifikationsprofil der Frühschicht beibehalten.
 
 1. **Ofen prüfen.** Unter „Gesamtwerk › Harzherstellung › Vorbereitung › Temperieren“ die Entscheidung öffnen. In der „Engpassanalyse“ zwischen „Ofen nötig“ und „Bereits temperiert“ wechseln. Bei maximal vier Personen sinkt die Laufzeit im Beispiel von 49 h 25 min auf 41 h 05 min. Unter „Lauf“ den gewählten Weg prüfen.
 2. **Personal prüfen.** Auf „Nach Material“ zurückstellen. Bei zwei Personen bleibt die Tapeline stehen, weil drei benötigt werden. Mit drei Personen endet der Lauf nach 50 h 18 min, mit vier nach 49 h 25 min. Die Grenze gilt für gleichzeitig eingesetzte Personen. Dieses Einzelmodell behält dasselbe Qualifikationsprofil über den gesamten Lauf.
@@ -23,7 +23,7 @@ Unter „Funktionsblöcke öffnen“ (`#prozesse`) stehen zwei vollständige [Be
 
 ### Referenzwoche
 
-„Basisfall V7“ (`#basis`) rechnet mit einem [synthetischen Auftragsprogramm](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7.ts). „Woche erkunden“ öffnet eine Versuchskopie zur Losverfolgung. Der Lauf beginnt Montag um 06 Uhr ohne laufende Lose. Die 25 Aufträge umfassen 32 volle Chargen, mit bis zu vier Losen als Kampagnenziel. Sie sind 96 Stunden nach Produktionsfreigabe fällig, spätestens am folgenden Montag um 06 Uhr. Zwei Fahrzeuge und ein Laborplatz stehen bereit. Die Probenentnahme bindet qualifiziertes Schichtpersonal.
+„Simulation“ und „Baseline“ (`#baseline`) rechnet mit einem [synthetischen Auftragsprogramm](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7.ts). „Woche erkunden“ öffnet eine Versuchskopie zur Losverfolgung. Der Lauf beginnt Montag um 06 Uhr ohne laufende Lose. Die 25 Aufträge umfassen 32 volle Chargen, mit bis zu vier Losen als Kampagnenziel. Sie sind 96 Stunden nach Produktionsfreigabe fällig, spätestens am folgenden Montag um 06 Uhr. Zwei Fahrzeuge und ein Laborplatz stehen bereit. Die Probenentnahme bindet qualifiziertes Schichtpersonal.
 
 | Versuch bei gleichem Bedarf | Aufträge im Ziel | Freigegebene Slit Tapes | Warten auf Personal |
 | --------------------------- | ---------------: | ----------------------: | ------------------: |
@@ -47,7 +47,7 @@ Die [Rechenproben](../../apps/web/src/app/lean-or-leave/site-builder/baseline-v7
 
 ## Prepreg-Campus 07
 
-Die bisherige Vorlage lässt sich unter `/lean-or-leave/beispiel#campus` oder als „Prepreg-Campus · Beispielwoche“ im privaten Builder öffnen. Die folgenden Versuche verwenden deren 15 Aufträge mit 32 Chargen.
+Die bisherige Vorlage lässt sich lokal ohne angeschlossenes Backend unter `/lean-lab/factory-twin/plant#campus` oder in der privaten Projektablage als „Prepreg campus“ im privaten Builder öffnen. Die folgenden Versuche verwenden deren 15 Aufträge mit 32 Chargen.
 
 Das Gelände misst 800 × 500 m. In den fünf Produktionshallen stehen M3, M1 und M2, Linie 1, Linie 2 und die Umspuler U1 und U2. Dazu kommen zwei Trockenlager, ein Freezer mit Auftaufläche, der Versand und ein Labor. Jede der elf Anlagen hat eine Bereitstellfläche, einen Abholplatz und einen Kanban-Platz.
 

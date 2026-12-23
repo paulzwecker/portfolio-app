@@ -205,10 +205,10 @@ export function AssetSymbol({
           " m" +
           (a.place
             ? " · " +
-              (a.place.material || "Material offen") +
+              (a.place.material || "Material unspecified") +
               " · " +
               slots +
-              " belegt"
+              " occupied"
             : "")}
       </title>
       {hall ? (
@@ -399,9 +399,7 @@ export function AssetSymbol({
               transform={"translate(" + (loc.x - x) + " " + (loc.y - y) + ")"}
             >
               <title>
-                {p.name +
-                  " · " +
-                  (p.type === "in" ? "Anlieferung" : "Abholung")}
+                {p.name + " · " + (p.type === "in" ? "Delivery" : "Pickup")}
               </title>
               {p.type === "in" ? (
                 <circle

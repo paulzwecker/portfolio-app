@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { Builder } from "./builder";
 
 export const metadata: Metadata = {
-  title: "Site Builder · Lean or Leave",
-  description:
-    "Werkskarte, Produktabläufe und Schichtbesetzung für dein Prepreg-Werk planen.",
+  title: "Project archive · Factory Twin",
+  description: "Open previous private projects and local drafts.",
 };
 export default function BuilderPage() {
   return <Builder />;

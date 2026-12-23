@@ -34,7 +34,7 @@ describe("customer commitments and order-specific production", () => {
     const { route, order } = fixture();
     const snapshot = JSON.stringify(route);
     const resized = routeForOrder(route, { ...order, filmM: 1600, tapeM: 800 });
-    if (!resized || isSale(resized)) throw Error("Fertigungsweg fehlt");
+    if (!resized || isSale(resized)) throw Error("Production route missing");
     expect(resized.upper.demand).toBe(64);
     expect(resized.lower.demand).toBe(64);
     for (const s of [resized.upper, resized.lower]) {
@@ -43,15 +43,15 @@ describe("customer commitments and order-specific production", () => {
         s.filmRecipe.inputs.find((i) => i.materialId === "core")?.amount,
       ).toBe(1);
       expect(
-        s.filmRecipe.phases.find((p) => p.name === "Produktion")?.minutes,
+        s.filmRecipe.phases.find((p) => p.name === "Production")?.minutes,
       ).toBeCloseTo(64);
     }
     expect(resized.tapeRecipe.web?.rolls).toBe(2);
     expect(
-      resized.tapeRecipe.phases.find((p) => p.name === "Produktion")?.minutes,
+      resized.tapeRecipe.phases.find((p) => p.name === "Production")?.minutes,
     ).toBeCloseTo(1600 / 12);
     expect(
-      resized.slitRecipe.phases.find((p) => p.name === "Produktion")?.minutes,
+      resized.slitRecipe.phases.find((p) => p.name === "Production")?.minutes,
     ).toBeCloseTo(800 / 28);
     expect(nominalQuantity(resized)).toBe(1600);
     expect(JSON.stringify(route)).toEqual(snapshot);

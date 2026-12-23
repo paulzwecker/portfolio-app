@@ -168,9 +168,10 @@ personal-universe/
 | `/portfolio/feature`                                                                             | Protected shortcut to Research                                           |
 | `/lf-detail`                                                                                     | Public German LF Detail site with workshop and contact options           |
 | `/lean-or-leaf`, `/lean-or-leaf/spiel`                                                           | Redirect to the corresponding new route with the same access boundary    |
-| `/lean-or-leave`                                                                                 | Public introduction to the 21-shift prepreg game                         |
-| `/lean-or-leave/beispiel`                                                                        | Public, in-memory Prepreg Campus with editable simulation inputs         |
-| `/lean-or-leave/spiel`                                                                           | Protected game using synthetic data and browser-local saves              |
+| `/lean-lab`, `/lean-or-leave`                                                                    | Public app chooser and its old address                                   |
+| `/lean-lab/factory-twin`                                                                         | Public simulation tour                                                   |
+| `/lean-lab/factory-twin/plant`, `/lean-or-leave/beispiel`                                        | One plant and its old address                                            |
+| `/lean-lab/lean-or-leave`, `/lean-or-leave/spiel`                                                | Protected game and its old address                                       |
 | `/stud-finder`, `/stud-finder/feature`                                                           | Retired bookmarks redirect to `/` for GET and HEAD                       |
 | `/api/...`                                                                                       | Existing protected server handlers                                       |
 
@@ -213,9 +214,9 @@ On mobile the inquiry opens with the selected package and the two required conta
 
 #### Lean or Leave
 
-The protected [Site Builder](../lean-or-leave/ARCHITEKTUR.md#private-projekte-und-varianten) keeps its scratch copy in the browser. Owners explicitly create PostgreSQL projects, independent drafts and variants under `/lean-or-leave/site-builder`. The app uses the existing credentials and a separate schema and writer. The public [sample plant](../lean-or-leave/BEISPIELWERK.md) at `/lean-or-leave/beispiel` starts with synthetic data on each load. It never mounts the project loader or reads the scratch copy or local floor plan. Private project sharing remains restricted to the shell at `/lean-or-leave/demo` and POST `/api/lean-or-leave/demo` for revocable, fixed projections. The game remains independent.
+The public [Lean Lab](../../apps/web/src/app/lean-lab/page.tsx) hub presents two English apps. Both open a preview dialog before navigation. The Factory Twin tour uses reproducible outputs from the synthetic [reference plant](../lean-or-leave/BEISPIELWERK.md#das-werk--v7). Its examples remain independent of private data and publication.
 
-The public template [Das Werk](../lean-or-leave/BEISPIELWERK.md#das-werk--v7) includes a synthetic order book, two editable production models, a training exercise and shared references to physical assets. The links `#prozesse` and `#basis` open the editor and capacity comparison. The older campus example stays available at `#campus`. The [V7 process runtime](../lean-or-leave/ARCHITEKTUR.md#prozessmodelle-in-v7) follows dependencies across nested groups. The separate weekly experiment compares selected durations for a matching production route. The visitor edits a copy in memory. An owner can create a private project from this template or add models to an existing plant. Existing private projects and sharing tokens remain unchanged.
+The [plant workspace](../lean-or-leave/ARCHITEKTUR.md#interaktiver-besucherzugang) renders one editor. A verified owner can save a private draft, publish its exact revision and open the public view with `?view=published`. Guests only receive an editable, in-memory copy of the last publication. Existing projects and historical sharing links stay separate under `/lean-or-leave/site-builder` and `/lean-or-leave/demo`. Old entry points redirect, preserving the game's access gate.
 
 This standalone game runs a deterministic week from Monday 06:00 through the following Monday 06:00. A minute clock tracks eight machines over 21 shifts. The dispatcher checks for work every five simulated minutes. Fourteen radio decisions interrupt the campaign and the fixed challenge, even during fast-forward. Sandbox runs without calls. The challenge uses the default scenario for its local record. Editing a campaign or sandbox scenario validates the values and starts a new week after confirmation if play has begun.
 

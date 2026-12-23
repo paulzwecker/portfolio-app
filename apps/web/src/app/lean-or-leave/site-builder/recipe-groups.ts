@@ -80,7 +80,7 @@ export function recipeGroups(site: Site, asset: Asset) {
       return row;
     const suffix = row.recipe
       ? row.product.name + " · " + row.step.name
-      : "Grundrezept";
+      : "Base recipe";
     return { ...row, name: row.name + " · " + suffix };
   });
 }

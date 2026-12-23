@@ -9,7 +9,7 @@ import { weekRoutes } from "./week-routes";
 import { simulateWeek } from "./week-engine";
 import { serializeStudy, parseStudy } from "./week-study";
 
-describe("Das Werk V7", () => {
+describe("The Plant V7", () => {
   it("runs each approved route through tempering and through the direct supply path", () => {
     const site = werkSite();
     const routes = weekRoutes(site).routes;
@@ -113,11 +113,9 @@ describe("Das Werk V7", () => {
       onTime: 19,
     });
     expect(simulateWeek(site, plan, options)).toEqual(run);
-    phase.signal = "Freigabe";
+    phase.signal = "Release";
     expect(trialTimings(site, model, plan)?.changes).toEqual([]);
-    expect(trialTimings(site, model, plan)?.skipped).toContain(
-      "Harz herstellen",
-    );
+    expect(trialTimings(site, model, plan)?.skipped).toContain("Make resin");
     phase.signal = undefined;
     plan.orders.find((o) => o.routeId === model.routeId)!.tapeM = 500;
     expect(trialTimings(site, model, plan)?.blocked).toBe(false);

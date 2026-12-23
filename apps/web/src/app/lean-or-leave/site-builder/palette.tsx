@@ -10,10 +10,10 @@ import { type Asset, type Site, type Kind, names, machineKinds } from "./model";
 import { icons } from "./symbols";
 
 const groups: [string, Kind[]][] = [
-  ["Fertigung", machineKinds],
-  ["Materialplätze", ["inbound", "outbound", "kanban"]],
-  ["Gebäude & Wege", ["hall", "wall", "road", "lab"]],
-  ["Lagerung", ["freezer", "cold", "room", "rack", "buffer"]],
+  ["Production", machineKinds],
+  ["Material locations", ["inbound", "outbound", "kanban"]],
+  ["Buildings & roads", ["hall", "wall", "road", "lab"]],
+  ["Storage", ["freezer", "cold", "room", "rack", "buffer"]],
 ];
 
 export function Palette({
@@ -48,7 +48,7 @@ export function Palette({
             filter("");
           }}
         >
-          Bausteine
+          Blocks
         </button>
         <button
           aria-pressed={objects}
@@ -57,12 +57,12 @@ export function Palette({
             filter("");
           }}
         >
-          Objekte
+          Objects
         </button>
         <button
           className="sb-icon sb-mobile"
           onClick={onClose}
-          aria-label="Palette schließen"
+          aria-label="Close palette"
         >
           <X size={16} />
         </button>
@@ -70,10 +70,10 @@ export function Palette({
       <label className="sb-search">
         <Search size={16} />
         <input
-          aria-label="Palette durchsuchen"
+          aria-label="Search palette"
           value={search}
           onChange={(e) => filter(e.target.value)}
-          placeholder={objects ? "Im Werk suchen" : "Baustein suchen"}
+          placeholder={objects ? "Search plant" : "Search blocks"}
         />
       </label>
       <div className="sb-parts">
@@ -100,7 +100,7 @@ export function Palette({
               );
             })
           ) : (
-            <p>Kein Objekt gefunden</p>
+            <p>No object found</p>
           )
         ) : (
           groups.map(([group, kinds]) => {
@@ -134,14 +134,12 @@ export function Palette({
         )}
         {!objects &&
           !groups.some(([, ks]) => ks.some((k) => match(names[k]))) && (
-            <p>Kein Baustein gefunden</p>
+            <p>No block found</p>
           )}
       </div>
       <footer>
         <MousePointer2 size={15} />
-        {objects
-          ? "Objekt auf der Karte finden"
-          : "Ziehen oder auswählen und auf die Karte tippen"}
+        {objects ? "Locate object on map" : "Drag or select, then tap the map"}
       </footer>
     </aside>
   );

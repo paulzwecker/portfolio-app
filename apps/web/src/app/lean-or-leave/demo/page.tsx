@@ -3,8 +3,8 @@ import { PublishedDemo } from "./published-demo";
 export const metadata = {
   ...linkPreview(
     "lean-or-leave",
-    "Werksstudie · Lean or Leave",
-    "Erkunde eine geteilte Werksstudie und sieh dir an, wie Material und Aufträge durch die Fertigung laufen.",
+    "Plant study · Factory Twin",
+    "Follow materials and orders through a shared factory simulation.",
     "/lean-or-leave/demo",
   ),
   robots: { index: false, follow: false },

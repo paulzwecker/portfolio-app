@@ -81,23 +81,23 @@ export function changeTime(
         a +
         " → " +
         b +
-        " ohne Matrixwert für " +
+        " missing matrix value for " +
         people +
-        " Personen. Diese Zeit fehlt im Ergebnis.",
+        " people. The result excludes this time.",
     );
     return 0;
   }
   let base = 0;
   if (prior && prior.lotId !== lot.id) {
     base = duration("setup") + duration("cleaning");
-    labels.push("Loswechsel " + from + " → " + resin);
+    labels.push("Lot change " + from + " → " + resin);
   } else if (
     settings?.afterIdleMinutes &&
     prior?.ended !== undefined &&
     now - prior.ended >= settings.afterIdleMinutes
   ) {
     base = duration("cleaning");
-    labels.push("Zwischenreinigung nach Stillstand");
+    labels.push("Interim cleaning after a stop");
   }
   let extra = 0;
   let offcutM = 0;

@@ -55,12 +55,12 @@ describe("plant material balances", () => {
     const duplicate = duplicateProduct(site, comet, "Test");
     const updated = saveMaterial(duplicate, {
       ...h1,
-      name: "Neu",
+      name: "New",
       quantity: 75,
     });
-    expect(updated.products[0].steps[1].inputs[0].name).toBe("Neu");
+    expect(updated.products[0].steps[1].inputs[0].name).toBe("New");
     expect(updated.assets.find((a) => a.id === "AB1")?.place?.material).toBe(
-      "Neu",
+      "New",
     );
     const copies = updated.assets.find((a) => a.id === "F1")!.recipes!;
     expect(copies[1]).toMatchObject({
@@ -68,12 +68,12 @@ describe("plant material balances", () => {
       stepId: updated.products[2].steps[1].id,
     });
     expect(copies[1].inputs[0]).toMatchObject({
-      name: "Neu",
+      name: "New",
       amount: 51.25,
       materialId: "h1",
     });
     expect(copies[1].phases).not.toBe(copies[0].phases);
-    expect(override.inputs[0].name).toBe("Harz H1");
+    expect(override.inputs[0].name).toBe("Resin H1");
     expect(parseProject(JSON.stringify(updated))).toEqual(updated);
   });
 
@@ -115,7 +115,7 @@ describe("plant material balances", () => {
       { thaw: -1 },
       { warm: -1 },
       { quantity: 0 },
-      { name: "Harz H1" },
+      { name: "Resin H1" },
       { container: "" },
       { hazards: [""] },
     ]) {
@@ -157,7 +157,7 @@ it("keeps the matrix independent of a resin display name before and after the V6
   const h4 = site.materials!.find((m) => m.id === "h4")!;
   const renamed = saveMaterial(saveMaterial(site, { ...h4, name: "Titan" }), {
     ...h1,
-    name: "Neue Bezeichnung",
+    name: "Neue Label",
   });
   const { routes, sales } = weekRoutes(parseProject(JSON.stringify(renamed)));
   expect(sales[0].resin).toBe("H4");
@@ -167,5 +167,5 @@ it("keeps the matrix independent of a resin display name before and after the V6
     weekRoutes(changed).routes.find((r) => r.upper.material.id === "h1")!.resin,
   ).toBe("Alpha");
   h1.resinSystem = " ";
-  expect(() => parseProject(JSON.stringify(site))).toThrow(/Materialstamm/);
+  expect(() => parseProject(JSON.stringify(site))).toThrow(/Material master/);
 });

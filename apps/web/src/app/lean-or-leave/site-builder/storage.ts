@@ -20,7 +20,7 @@ import {
 const key = "lean-or-leave.builder.v1";
 
 function check(valid: unknown, field: string): asserts valid {
-  if (!valid) throw new Error(`Bitte die Projektdaten prüfen (${field}).`);
+  if (!valid) throw new Error(`Check project data (${field}).`);
 }
 
 function label(value: string) {
@@ -54,42 +54,42 @@ function refs(ids: string[], allowed: (id: string) => boolean) {
 function checkAsset(a: Asset, site: Site) {
   check(
     a.groupId === undefined || (label(a.groupId) && a.groupId.length <= 128),
-    "Gruppe",
+    "Group",
   );
-  check(typeof a.kind === "string" && Object.hasOwn(names, a.kind), "Baustein");
+  check(typeof a.kind === "string" && Object.hasOwn(names, a.kind), "Block");
   check(
     inRange(a.width, 0.1) &&
       inRange(a.height, 0.1) &&
       inRange(a.x, 0, site.width - a.width + 1e-8) &&
       inRange(a.y, 0, site.height - a.height + 1e-8),
-    "Grundriss",
+    "Floor plan",
   );
   const machine = isMachine(a);
-  check(validPlace(a, site), "Materialplatz");
+  check(validPlace(a, site), "Material location");
   check(
     a.changeovers === undefined || (machine && validChangeovers(a.changeovers)),
-    "Wechselmatrix",
+    "Changeover matrix",
   );
   check(
     a.changeEvents === undefined ||
       (machine && site.recipeVersion === 6 && validChangeEvents(a)),
-    "Wechselereignisse",
+    "Changeover events",
   );
   check(
     Number.isInteger(a.crew) && inRange(a.crew, machine ? 1 : 0, 30),
-    "Besetzung",
+    "Shift",
   );
   check(
     machine
       ? inRange(a.capacity, 0.01)
       : inRange(a.capacity, units[a.kind] ? 1 : 0) &&
           Number.isInteger(a.capacity),
-    "Kapazität",
+    "Capacity",
   );
   check(
     Array.isArray(a.parts) &&
       a.parts.every((p) => label(p?.name) && inRange(p.hours, 1)),
-    "Wartungsintervall",
+    "Maintenance interval",
   );
   check(
     Array.isArray(a.ports) &&
@@ -100,7 +100,7 @@ function checkAsset(a: Asset, site: Site) {
           ["N", "E", "S", "W"].includes(p.side) &&
           inRange(p.offset, 0, 100),
       ),
-    "Übergabeplatz",
+    "Handoff point",
   );
 }
 
@@ -113,24 +113,24 @@ function checkProduct(
     product.shippingId === undefined ||
       (label(product.shippingId) &&
         assets.get(product.shippingId)?.kind === "room"),
-    "Versandbereich",
+    "Shipping area",
   );
-  const steps = index(product.steps, "Arbeitsgänge");
+  const steps = index(product.steps, "Operations");
   for (const s of steps.values()) {
-    check(validStoredSample(site, s), "Probenablauf");
+    check(validStoredSample(site, s), "Sample flow");
     check(
       (s.bottom === undefined ||
         (s.kind === "film" && typeof s.bottom === "boolean")) &&
         machineKinds.includes(s.kind) &&
         refs(s.machines, (id) => assets.get(id)?.kind === s.kind),
-      "Anlagenfreigabe",
+      "Equipment approval",
     );
     check(
       refs(s.rework, (id) => {
         const a = assets.get(id);
         return s.kind !== "mixer" && !!a && isMachine(a) && a.kind !== "mixer";
       }),
-      "Nacharbeit",
+      "Rework",
     );
     check(
       Array.isArray(s.inputs) &&
@@ -141,33 +141,33 @@ function checkProduct(
             Number.isFinite(p.amount) &&
             p.amount > 0,
         ),
-      "Stückliste",
+      "Bill of materials",
     );
     check(
       Array.isArray(s.phases) &&
         s.phases.every(
           (p) => label(p?.name) && Number.isFinite(p.minutes) && p.minutes > 0,
         ),
-      "Phasen",
+      "Phases",
     );
     check(
       s.position === undefined ||
         (inRange(s.position?.x, 0) && inRange(s.position?.y, 0)),
-      "Position im Prozess",
+      "Process position",
     );
   }
 
-  check(Array.isArray(product.links), "Prozessverbindungen");
+  check(Array.isArray(product.links), "Process connections");
   const next = new Map(product.steps.map((s) => [s.id, new Set<string>()]));
   const incoming = new Map(product.steps.map((s) => [s.id, 0]));
   for (const link of product.links) {
     const from = steps.get(link?.from),
       to = steps.get(link?.to);
-    check(from && to && !next.get(from.id)!.has(to.id), "Prozessverbindung");
+    check(from && to && !next.get(from.id)!.has(to.id), "Process connection");
     next.get(from.id)!.add(to.id);
     incoming.set(to.id, incoming.get(to.id)! + 1);
     const pairs = new Set<string>();
-    check(Array.isArray(link.pairs), "Lieferfreigaben");
+    check(Array.isArray(link.pairs), "Delivery approvals");
     for (const pair of link.pairs) {
       check(
         Array.isArray(pair) &&
@@ -175,7 +175,7 @@ function checkProduct(
           from.machines.includes(pair[0]) &&
           to.machines.includes(pair[1]) &&
           !pairs.has(JSON.stringify(pair)),
-        "Lieferfreigabe",
+        "Delivery approval",
       );
       pairs.add(JSON.stringify(pair));
     }
@@ -190,7 +190,7 @@ function checkProduct(
       if (!count) queue.push(target);
     }
   }
-  check(queue.length === steps.size, "Kreislauf im Prozess");
+  check(queue.length === steps.size, "Process loop");
 }
 
 function validate(site: Site) {
@@ -198,42 +198,42 @@ function validate(site: Site) {
     label(site?.name) &&
       inRange(site.width, 1, 10000) &&
       inRange(site.height, 1, 10000),
-    "Werksgelände",
+    "Plant area",
   );
   check(
     site.recipeVersion === undefined || site.recipeVersion === 6,
-    "Rezeptversion",
+    "Recipe version",
   );
   check(
     site.support === undefined ||
       (site.recipeVersion === 6 && validSupport(site.support)),
-    "Unterstützende Prozesse",
+    "Support processes",
   );
-  const assets = index(site.assets, "Bausteine");
+  const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
-  for (const product of index(site.products, "Produkte").values())
+  for (const product of index(site.products, "Products").values())
     checkProduct(product, assets, site);
   for (const a of assets.values())
     check(
       a.recipes === undefined ||
         (isMachine(a) && validRecipes(a.recipes, a, site)),
-      "Anlagenrezept",
+      "Equipment recipe",
     );
-  check(validMaterials(site), "Materialstamm");
+  check(validMaterials(site), "Material master");
   check(
     site.weekProfile === undefined || site.weekProfile === "v7",
-    "Wochenprofil",
+    "Weekly profile",
   );
   if (site.workflows !== undefined) {
     check(
       Array.isArray(site.workflows) && site.workflows.length <= 64,
-      "Prozessmodelle",
+      "Process models",
     );
-    for (const entry of index(site.workflows, "Prozessmodelle").values())
+    for (const entry of index(site.workflows, "Process models").values())
       check(
         (entry.routeId === undefined || label(entry.routeId)) &&
           isProcessGraph(entry.graph),
-        "Funktionsblöcke",
+        "Function blocks",
       );
   }
   check(
@@ -241,22 +241,22 @@ function validate(site: Site) {
       (site.materials ?? []).every((m) =>
         validProvenance(m.provenance, "material"),
       ),
-    "Datenherkunft",
+    "Data source",
   );
   for (const p of site.products)
     if (p.flows !== undefined) {
-      const flows = index(p.flows, "Wertstrom");
+      const flows = index(p.flows, "Value stream");
       for (const flow of flows.values())
-        check(validFlow(flow, site), "Material- oder Informationsfluss");
+        check(validFlow(flow, site), "Material or information flow");
     }
-  for (const person of index(site.people, "Personal").values()) {
-    check(["Früh", "Spät", "Nacht"].includes(person.shift), "Schicht");
+  for (const person of index(site.people, "People").values()) {
+    check(["Früh", "Spät", "Nacht"].includes(person.shift), "Shift");
     check(
       refs(person.skills, (id) => {
         const asset = assets.get(id);
         return !!asset && isMachine(asset);
       }),
-      "Qualifikationen",
+      "Qualifications",
     );
   }
 }
@@ -266,7 +266,7 @@ export function parseProject(json: string): Site {
   try {
     site = JSON.parse(json);
   } catch {
-    throw new Error("Die Datei enthält kein gültiges JSON.");
+    throw new Error("The file does not contain valid JSON.");
   }
   validate(site);
   return site;

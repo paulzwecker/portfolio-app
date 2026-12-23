@@ -33,14 +33,14 @@ export function HorizonSession({ children }: { children: ReactNode }) {
   );
 }
 
-const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 })
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 })
   .format;
 const value = (n: number | undefined, unit: string) =>
   n === undefined ? "–" : number(n) + (unit ? " " + unit : "");
 function delta(a: number | undefined, b: number | undefined, unit: string) {
   if (a === undefined || b === undefined) return "–";
   const d = Math.round((b - a) * 10) / 10;
-  return (d > 0 ? "+" : "") + value(d, unit === "%" ? "Pkt." : unit);
+  return (d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit);
 }
 
 function OutputTrend({ a, b, weeks }: HorizonResult) {
@@ -48,8 +48,8 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
   const weekly = weeks > 1;
   const scale = Math.max(1, ...a.buckets, ...b.buckets);
   const label = weekly
-    ? "Woche " + (position + 1)
-    : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][position];
+    ? "Week " + (position + 1)
+    : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][position];
   const points = (values: number[]) =>
     values
       .map((v, i) =>
@@ -61,8 +61,8 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
     <div className="wh-trend">
       <div className="wh-hint">
         <strong>{label}</strong>
-        <span>Basis {value(a.buckets[position], "m²")}</span>
-        <span>Variante {value(b.buckets[position], "m²")}</span>
+        <span>Baseline {value(a.buckets[position], "m²")}</span>
+        <span>Variant {value(b.buckets[position], "m²")}</span>
       </div>
       <div className="wh-chart">
         <svg
@@ -91,12 +91,12 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
           min={0}
           max={a.buckets.length - 1}
           value={position}
-          aria-label={weekly ? "Freigaben je Woche" : "Freigaben je Tag"}
+          aria-label={weekly ? "Releases per week" : "Releases per day"}
           aria-valuetext={
             label +
-            " · Basis " +
+            " · Baseline " +
             number(a.buckets[position]) +
-            " m² · Variante " +
+            " m² · Variant " +
             number(b.buckets[position]) +
             " m²"
           }
@@ -104,8 +104,8 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
         />
       </div>
       <div className="wh-scale">
-        <span>{weekly ? "Woche 1" : "Montag"}</span>
-        <span>{weekly ? "Woche 52" : "Sonntag"}</span>
+        <span>{weekly ? "Week 1" : "Monday"}</span>
+        <span>{weekly ? "Week 52" : "Sunday"}</span>
       </div>
     </div>
   );
@@ -130,21 +130,21 @@ function Results({ result }: { result: HorizonResult }) {
   const headers = (
     <thead>
       <tr>
-        <th scope="col">Kennzahl</th>
-        <th scope="col">Basis</th>
-        <th scope="col">Variante</th>
-        <th scope="col">Differenz</th>
+        <th scope="col">Metric</th>
+        <th scope="col">Baseline</th>
+        <th scope="col">Variant</th>
+        <th scope="col">Difference</th>
       </tr>
     </thead>
   );
   return (
     <div
       role="region"
-      aria-label={weeks === 52 ? "Jahresergebnis" : "Wochenvergleich"}
+      aria-label={weeks === 52 ? "Annual results" : "Weekly comparison"}
     >
       <div className="wh-summary">
-        <strong>{delta(a.area, b.area, "m²")}</strong> freigegebene Slit Tapes
-        in {weeks === 52 ? "52 Wochen" : "einer Woche"}
+        <strong>{delta(a.area, b.area, "m²")}</strong> of released slit tapes in{" "}
+        {weeks === 52 ? "52 weeks" : "one week"}
       </div>
       {issues.length > 0 && (
         <p className="ww-alert">{issues.slice(0, 2).join(" ")}</p>
@@ -153,37 +153,37 @@ function Results({ result }: { result: HorizonResult }) {
         <table>
           {headers}
           <tbody>
-            {row("Gutfläche", a.area, b.area, "m²")}
-            {row("Direktverkauf", a.sale, b.sale, "kg")}
+            {row("Released area", a.area, b.area, "m²")}
+            {row("Direct sale", a.sale, b.sale, "kg")}
             {row("OTIF", a.otif, b.otif, "%")}
             {row("OEE · Slitter", a.oee, b.oee, "%")}
           </tbody>
         </table>
       </div>
       <p>
-        {number(a.orders)} Aufträge · {number(a.deliveries)} in der Basis und{" "}
-        {number(b.deliveries)} in der Variante vollständig und termingerecht.
+        {number(a.orders)} orders · {number(a.deliveries)} in the baseline and{" "}
+        {number(b.deliveries)} in the variant delivered on time and in full.
       </p>
       <OutputTrend key={weeks} {...result} />
       <details>
-        <summary>Papierwechsel und Materialreste</summary>
+        <summary>Paper changes and material remnants</summary>
         <p>
-          Die Mindestmenge je Material entscheidet, ob ein Rest verwertbar ist.
-          Verwertbare Reste sind noch keinem Folgeauftrag zugeteilt.
+          The minimum quantity for each material determines whether remnants are
+          reusable. Reusable stock has no next order assigned yet.
         </p>
         <div className="wh-heading">
-          <div role="group" aria-label="Materialreste">
+          <div role="group" aria-label="Material remnants">
             <button
               aria-pressed={disposition === "scrap"}
               onClick={() => select("scrap")}
             >
-              Entsorgt
+              Discarded
             </button>
             <button
               aria-pressed={disposition === "kept"}
               onClick={() => select("kept")}
             >
-              Verwertbar
+              Reusable
             </button>
           </div>
         </div>
@@ -191,7 +191,7 @@ function Results({ result }: { result: HorizonResult }) {
           <table>
             {headers}
             <tbody>
-              {row("Papierwechsel", a.paperChanges, b.paperChanges)}
+              {row("Paper change", a.paperChanges, b.paperChanges)}
               {[...remainders.values()].map(({ key, name, unit }) =>
                 row(
                   name,
@@ -206,48 +206,41 @@ function Results({ result }: { result: HorizonResult }) {
         </div>
       </details>
       <details>
-        <summary>OEE, offene Lose und Berechnung</summary>
+        <summary>OEE, open lots and calculation</summary>
         <div className="ww-grid">
           <table>
             {headers}
             <tbody>
-              {row("Verfügbarkeit", a.availability, b.availability, "%")}
-              {row("Leistung", a.performance, b.performance, "%")}
-              {row("Freigabeanteil", a.quality, b.quality, "%")}
-              {row(
-                "OEE bei Freigabe aller offenen Rollen",
-                a.upper,
-                b.upper,
-                "%",
-              )}
-              {row("Wechselzeiten im Werk", a.setupHours, b.setupHours, "h")}
-              {row("Offene Lose", a.open, b.open)}
-              {row("Blockierte Lose", a.blocked, b.blocked)}
-              {row("Outtime überschritten", a.loss, b.loss)}
+              {row("Availability", a.availability, b.availability, "%")}
+              {row("Performance", a.performance, b.performance, "%")}
+              {row("Release rate", a.quality, b.quality, "%")}
+              {row("OEE if all open rolls are released", a.upper, b.upper, "%")}
+              {row("Plant changeover times", a.setupHours, b.setupHours, "h")}
+              {row("Open lots", a.open, b.open)}
+              {row("Blocked lots", a.blocked, b.blocked)}
+              {row("Outtime exceeded", a.loss, b.loss)}
               {(a.rework !== undefined || b.rework !== undefined) &&
-                row("Nacharbeiten erledigt", a.rework, b.rework)}
+                row("Rework completed", a.rework, b.rework)}
             </tbody>
           </table>
         </div>
         <p>
-          Die OEE ist eine Schätzung für alle Slitter. Sie multipliziert
-          Verfügbarkeit, Leistung und Freigabeanteil. Die Verfügbarkeit setzt
-          die Rezeptlaufzeit einschließlich regulärer Phasen ins Verhältnis zu
-          den geplanten Schichtminuten. Die Leistung vergleicht die geschnittene
-          Bahnlänge beim Nenntempo der Anlage mit dieser Laufzeit.
+          Estimated OEE across all slitters multiplies availability, performance
+          and release rate. Availability compares recipe runtime including
+          regular phases to scheduled shift minutes. Performance compares ideal
+          time for the cut length at rated speed with that runtime.
         </p>
         <p>
-          Die Freigabe ersetzt hier den Qualitätsnachweis. Wir gewichten jede
-          Rolle mit ihren Minuten beim Nenntempo. Noch ungeprüfte Rollen zählen
-          erst nach Freigabe zur Gutmenge. Die obere Grenze zeigt das Potenzial
-          offener Freigaben. Fehlende oder widersprüchliche Bezugswerte
-          erscheinen als Strich.
+          Release is a proxy for quality. Each roll is weighted by its ideal
+          runtime. Untested rolls count only after release. The upper bound
+          includes all pending releases. A dash indicates missing or
+          inconsistent reference values.
         </p>
         <p>
-          OTIF zählt Aufträge, die bis zum Termin vollständig und innerhalb der
-          vereinbarten Mengentoleranz fertig sind. Bei Slit Tapes gilt die
-          Freigabe als Lieferzeitpunkt, beim Direktverkauf die Übergabe. Ohne
-          Zielmenge zählt der vollständige Auftrag.
+          OTIF counts orders completed on time and within the agreed quantity
+          tolerance. Delivery means release for slit tapes and handover for
+          direct sales. Without a target quantity, the entire order must be
+          complete.
         </p>
       </details>
     </div>
@@ -269,7 +262,7 @@ function Year({ input }: { input: HorizonInput }) {
           input,
           data: {
             error:
-              "Die Jahresrechnung konnte nicht gestartet werden. Wechsle zur Woche und starte das Jahr erneut.",
+              "Unable to start the annual run. Switch to week view and try the year again.",
           },
         });
       worker?.terminate();
@@ -298,8 +291,8 @@ function Year({ input }: { input: HorizonInput }) {
   if (message && "error" in message) return <p role="alert">{message.error}</p>;
   return (
     <div role="status" className="wh-running">
-      <LoaderCircle size={16} /> {message ? "Variante" : "Basis"} läuft · 52
-      Wochen
+      <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running · 52
+      weeks
     </div>
   );
 }
@@ -327,27 +320,24 @@ export function HorizonComparison({
     [site, plan, options, pinned],
   );
   return (
-    <section
-      className="ww-card wh-comparison"
-      aria-label="Zeitraum vergleichen"
-    >
+    <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
         <h3>
-          <ChartNoAxesCombined size={17} /> Wirkung der Änderung
+          <ChartNoAxesCombined size={17} /> Effect of changes
         </h3>
-        <div role="group" aria-label="Simulationszeitraum">
+        <div role="group" aria-label="Simulation horizon">
           <button aria-pressed={!year} onClick={() => change(false)}>
-            Woche
+            Week
           </button>
           <button aria-pressed={year} onClick={() => change(true)}>
-            Jahr · 52 Wochen
+            Year · 52 weeks
           </button>
         </div>
       </div>
       <p>
         {pinned
-          ? "Beide Läufe verwenden die Aufträge und Termine der gemerkten Basis. Die Variante übernimmt die aktuellen Werkseinstellungen und Kampagnen."
-          : "Die Basis verwendet Schichtmodell A und die aktuelle Werkskarte. Die Variante entspricht deinem gewählten Versuch."}
+          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings and campaigns."
+          : "The baseline uses shift pattern A and the current plant map. The variant uses your selected experiment."}
       </p>
       {session && (
         <div className="wh-tools">
@@ -357,20 +347,17 @@ export function HorizonComparison({
             }
           >
             <Pin size={14} />
-            {pinned ? "Basis aktualisieren" : "Als Basis merken"}
+            {pinned ? "Update baseline" : "Set as baseline"}
           </button>
-          {pinned && (
-            <button onClick={() => session.keep()}>Zur Basis A</button>
-          )}
-          <span>Gilt in diesem Tab bis zum Projektwechsel oder Neuladen.</span>
+          {pinned && <button onClick={() => session.keep()}>Back to A</button>}
+          <span>Kept in this tab until you switch projects or reload.</span>
         </div>
       )}
       {year && (
         <p>
-          Woche 1 bleibt unverändert. Die folgenden 51 Wochen verwenden
-          denselben Auftragsbestand für beide Läufe. Lose und Wartezeiten laufen
-          über die Wochengrenzen weiter. Start ohne laufende Lose · 364 Tage ·
-          Startwert {input.baseline.plan.seed ?? DEFAULT_SEED}.
+          Week 1 stays unchanged. Both runs use the same backlog for the next 51
+          weeks. Lots and queues carry over between weeks. The simulation starts
+          empty · 364 days · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
         </p>
       )}
       {year ? <Year input={input} /> : <Week input={input} />}

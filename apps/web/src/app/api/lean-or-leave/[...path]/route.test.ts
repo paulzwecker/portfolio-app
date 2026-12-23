@@ -312,3 +312,70 @@ describe("published demos", () => {
     expect(await result.text()).not.toContain("Privat");
   });
 });
+
+describe("Factory Twin", () => {
+  const twin = "factory-twin";
+  const publish = twin + "/publish";
+  const live = twin + "/public";
+  it("only exposes the public snapshot and sends no personal credentials", async () => {
+    auth.mockResolvedValue({ userId: null });
+    upstream.mockResolvedValueOnce(
+      Response.json({ site, revision: 55, private: "hidden" }),
+    );
+    const response = await call(live);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const text = await response.text();
+    expect(text).toContain("P001");
+    expect(text).not.toMatch(/hidden|Privater Name|revision/);
+    const [url, init] = upstream.mock.calls[0];
+    expect(String(url)).toBe(
+      "https://prod-api.example.test/v1/lean-or-leave/factory-twin/public",
+    );
+    expect(init?.headers).toEqual({ "X-API-Access-Token": "prod-service" });
+    expect(auth).not.toHaveBeenCalled();
+    expect((await call(twin)).status).toBe(401);
+    expect((await call(twin, "PUT", project)).status).toBe(401);
+    expect((await call(publish, "POST", { revision: 2 })).status).toBe(401);
+    expect((await call(live, "POST", { revision: 2 })).status).toBe(404);
+    expect((await call(live + "/draft")).status).toBe(404);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it("saves the initial draft separately and publishes only a checked revision", async () => {
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...info, revision: 1, published_revision: null }),
+    );
+    expect(
+      (await call(twin, "PUT", { document: project.document, revision: 0 }))
+        .status,
+    ).toBe(200);
+    const body = JSON.parse(String(upstream.mock.calls[0][1]?.body));
+    expect(body.document.site.people[0].name).toBe("P001");
+    expect(body.name).toBe("The Plant");
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...project, published_revision: 1 }),
+    );
+    expect((await (await call(twin)).json()).published_revision).toBe(1);
+    expect((await call(publish, "POST", { revision: 0 })).status).toBe(422);
+    expect(
+      (
+        await call(
+          publish,
+          "POST",
+          { revision: 2 },
+          "https://other.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    upstream.mockResolvedValueOnce(Response.json({ revision: 2 }));
+    expect(
+      (await call(publish, "POST", { revision: 2, document: "override" }))
+        .status,
+    ).toBe(200);
+    expect(upstream.mock.calls[2][1]?.body).toBe('{"revision":2}');
+    upstream.mockResolvedValueOnce(Response.json({ revision: 3 }));
+    expect((await call(publish, "POST", { revision: 2 })).status).toBe(502);
+    upstream.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    expect((await call(publish, "POST", { revision: 2 })).status).toBe(409);
+  });
+});

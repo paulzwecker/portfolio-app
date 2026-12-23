@@ -8,7 +8,7 @@ import { weekExample } from "./week-routes";
 
 const get = (site: Site, id: string) => site.assets.find((a) => a.id === id)!;
 
-describe("Werkskarte · Gruppen", () => {
+describe("Plant map · Gruppen", () => {
   it("persists the selection, clamps the whole group to the site, and allows ungrouping", () => {
     const initial = exampleSite();
     const site = groupSelection(initial, ["F1", "T1"]);
@@ -34,7 +34,7 @@ describe("Werkskarte · Gruppen", () => {
     expect(get(resized, "T1")).toBe(tape);
     expect(groupSelection(site, ["F1"], true)).toEqual(initial);
     film.groupId = " ";
-    expect(() => parseProject(JSON.stringify(reload))).toThrow("Gruppe");
+    expect(() => parseProject(JSON.stringify(reload))).toThrow("Group");
   });
 
   it("moves each hall member and its linked neighbours once and keeps nested groups independent in a copy", () => {

@@ -20,7 +20,7 @@ const headers = {
   "Referrer-Policy": "no-referrer",
 };
 const fail = (status: number) =>
-  Response.json({ error: "Anfrage fehlgeschlagen." }, { status, headers });
+  Response.json({ error: "Request failed." }, { status, headers });
 const limit = 3_500_000;
 async function json(
   message: Request | Response,
@@ -43,6 +43,12 @@ async function json(
 }
 function allowed(method: string, p: string[]) {
   const [root, id, verb, revision] = p;
+  if (root === "factory-twin")
+    return p.length === 1
+      ? method === "GET" || method === "PUT"
+      : p.length === 2 &&
+          ((id === "public" && method === "GET") ||
+            (id === "publish" && method === "POST"));
   if (p.length === 1)
     return root === "demo"
       ? method === "POST"
@@ -62,6 +68,19 @@ function payload(method: string, p: string[], input: unknown) {
   if (p[0] === "demo") {
     if (!isToken(input.token)) throw Error();
     return { token: input.token };
+  }
+  if (p[0] === "factory-twin") {
+    if (p[1] === "publish") {
+      if (!isVersion(input.revision)) throw Error();
+      // Never publish client-supplied contents. The API locks and projects the saved revision.
+      return { revision: input.revision };
+    }
+    if (input.revision !== 0 && !isVersion(input.revision)) throw Error();
+    return {
+      name: "The Plant",
+      revision: input.revision,
+      document: normalizeDocument(input.document),
+    };
   }
   if (p[2] === "share") {
     if (
@@ -95,6 +114,24 @@ function payload(method: string, p: string[], input: unknown) {
 }
 function checked(p: string[], method: string, v: unknown) {
   if (p[0] === "demo") return parseDemo(v);
+  if (p[0] === "factory-twin") {
+    if (!isRecord(v)) throw Error();
+    if (p[1] === "public") return normalizeDocument(v);
+    if (p[1] === "publish") {
+      if (!isVersion(v.revision)) throw Error();
+      return { revision: v.revision };
+    }
+    const published = v.published_revision;
+    if (
+      !isInfo(v) ||
+      (published !== null && (!isVersion(published) || published > v.revision))
+    )
+      throw Error();
+    return {
+      ...(method === "GET" ? asProject(v) : v),
+      published_revision: published,
+    };
+  }
   if (p[2] === "share") {
     if (method === "POST" && isRecord(v) && isToken(v.token))
       return { token: v.token };
@@ -131,7 +168,8 @@ async function handle(request: Request, { params }: Context) {
   const { method } = request;
   if (!allowed(method, p)) return fail(404);
   const demo = p[0] === "demo";
-  const access = demo ? undefined : await workspaceAccess(request);
+  const isPublic = demo || (p[0] === "factory-twin" && p[1] === "public");
+  const access = isPublic ? undefined : await workspaceAccess(request);
   if (access instanceof Response) return access;
   if (method !== "GET") {
     const source = new URL(request.url);
@@ -151,7 +189,7 @@ async function handle(request: Request, { params }: Context) {
       return fail(415);
   }
   if (
-    !demo &&
+    !isPublic &&
     process.env.VERCEL_ENV &&
     process.env.VERCEL_ENV !== "production" &&
     (!access?.authorization || process.env.VERCEL_ENV !== "preview")
@@ -163,14 +201,17 @@ async function handle(request: Request, { params }: Context) {
       body = payload(
         method,
         p,
-        await json(request, demo || p[2] === "share" ? 512 : limit),
+        await json(
+          request,
+          demo || p[2] === "share" || p[1] === "publish" ? 512 : limit,
+        ),
       );
     } catch (e) {
       return fail(e instanceof RangeError ? 413 : 422);
     }
   }
   try {
-    const visitor = demo ? visitorBackend() : undefined;
+    const visitor = isPublic ? visitorBackend() : undefined;
     const root = visitor
       ? new URL("../lean-or-leave/", visitor.url)
       : access?.baseUrl
@@ -236,6 +277,15 @@ async function handle(request: Request, { params }: Context) {
         !("revision" in body) ||
         !isInfo(value) ||
         value.revision !== Number(body.revision) + 1)
+    )
+      return fail(502);
+    if (
+      p[1] === "publish" &&
+      (!body ||
+        !("revision" in body) ||
+        !isRecord(value) ||
+        !("revision" in value) ||
+        value.revision !== body.revision)
     )
       return fail(502);
     return Response.json(value, { headers });

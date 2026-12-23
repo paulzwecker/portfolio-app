@@ -1,0 +1,195 @@
+"""Public Factory Twin fields. Private draft extensions stay private by default.
+
+The web engine owns Site and WeekStudy validation. Publishing is a separate
+boundary: never copy a draft object wholesale, even inside a recipe or a state.
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+type Fields = dict[str, Any]
+type Project = Callable[[Any], Any]
+
+
+def _object(names: str, **children: Project) -> Callable[[Any], Fields]:
+    """Select scalar fields and explicitly project each allowed child."""
+    keys = names.split()
+
+    def select(source: Any) -> Fields:
+        if not isinstance(source, dict):
+            raise ValueError("Expected a record")
+        result = {key: source[key] for key in keys if key in source}
+        if not all(type(v) in (str, int, float, bool) for v in result.values()):
+            raise ValueError("Expected scalar fields")
+        for key, project in children.items():
+            if key in source:
+                result[key] = project(source[key])
+        return result
+
+    return select
+
+
+def _list(project: Project) -> Callable[[Any], list[Any]]:
+    def select(source: Any) -> list[Any]:
+        if not isinstance(source, list):
+            raise ValueError("Expected a list")
+        return [project(item) for item in source]
+
+    return select
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Expected a string")
+    return value
+
+
+_strings = _list(_text)
+_position = _object("x y")
+_inputs = _list(_object("materialId name amount unit basis"))
+_phases = _list(_object("name minutes"))
+
+_assets = _list(
+    _object(
+        "id name kind x y width height crew capacity groupId",
+        parts=_list(_object("name hours")),
+        ports=_list(_object("name type side offset")),
+        place=_object(
+            "materialId machineId material occupied incoming reorderAt", materialIds=_strings
+        ),
+        changeovers=_list(_object("from to people setup cleaning")),
+        changeEvents=_object(
+            "afterIdleMinutes",
+            times=_list(_object("from to people activity minutes")),
+            mode=_object("film paper fibre"),
+        ),
+        recipes=_list(
+            _object(
+                "bottomPaperId speedMPerMinute productId stepId name",
+                alsoFor=_list(_object("productId stepId")),
+                web=_object("lengthM widthM minM maxM rolls"),
+                packaging=_object("kind kgPerDrum drumsPerPallet kgPerBox"),
+                inputs=_inputs,
+                phases=_phases,
+            )
+        ),
+    )
+)
+_materials = _list(
+    _object(
+        "id name container quantity unit storage thaw warm outtime minRest resinSystem "
+        "spoolLengthM",
+        hazards=_strings,
+        inspection=_object(
+            "method quantity unit frequency interval intervalUnit people sampling measurement"
+        ),
+    )
+)
+_workflows = _list(
+    _object(
+        "id name routeId",
+        graph=_object(
+            "",
+            groups=_list(_object("id name parentId", position=_position)),
+            blocks=_list(
+                _object(
+                    "id name groupId kind minutes people assetId skillId from to materialId "
+                    "signal condition value priority",
+                    position=_position,
+                    times=_list(_object("people minutes")),
+                    states=_list(_object("id name minutes signal next condition value otherwise")),
+                )
+            ),
+            edges=_list(_object("from to when kind name")),
+            resources=_list(_object("id name capacity")),
+        ),
+    )
+)
+_support = _object(
+    "enabled",
+    intake=_object("enabled batchesPerLot labSlots samplers transport notice scheduling feedback"),
+    oven=_object("enabled slots operators load unload lead"),
+    creel=_object("enabled slots operators minutes lead"),
+    supply=_object("vehicles travel returnMinutes"),
+    rework=_object("enabled daily source frozen order processing firstShift inbound outbound"),
+)
+_options = _object(
+    "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
+    "labSlots labMinutes coldMinutes freezerSlots thawSlots crewBonus fasterAsset packaging width"
+)
+
+
+def public_twin(document: Fields) -> Fields:
+    # Preserve equality of information-flow endpoints without sharing the
+    # free-text notification recipients, which can contain personal details.
+    roles: dict[str, str] = {}
+
+    def role(raw: Any) -> str:
+        return roles.setdefault(_text(raw).strip().lower(), f"Role {len(roles) + 1}")
+
+    endpoint = _object("assetId", role=role)
+    products = _list(
+        _object(
+            "id name shippingId",
+            flows=_list(
+                _object(
+                    "id name minutes people kind materialId method channel",
+                    **{"from": endpoint, "to": endpoint},
+                )
+            ),
+            steps=_list(
+                _object(
+                    "bottom outputMaterialId id name kind",
+                    machines=_strings,
+                    inputs=_inputs,
+                    phases=_phases,
+                    rework=_strings,
+                    position=_position,
+                    sample=_object(
+                        "labId people sampling transport notification feedbackChannel channel "
+                        "scheduling measurement feedback",
+                        recipients=role,
+                    ),
+                )
+            ),
+            links=_list(_object("from to", pairs=_list(_strings))),
+        )
+    )
+    site = _object(
+        "name width height weekProfile recipeVersion",
+        assets=_assets,
+        materials=_materials,
+        products=products,
+        people=_list(_object("id name shift", skills=_strings)),
+        workflows=_workflows,
+        support=_support,
+    )(document["site"])
+    if document.get("study") is None:
+        return {"site": site}
+
+    def campaigns(values: Any) -> Fields:
+        if not isinstance(values, dict):
+            raise ValueError("Expected campaigns")
+        asset_ids = {a["id"] for a in site["assets"] if "id" in a}
+        return {
+            key: value
+            for key, value in values.items()
+            if key in asset_ids and type(value) is int and 1 <= value <= 8
+        }
+
+    study = _object(
+        "",
+        plan=_object(
+            "campaign frozen seed",
+            campaigns=campaigns,
+            orders=_list(
+                _object(
+                    "id routeId batches release due priority target tolerance filmM tapeM "
+                    "commitmentId"
+                )
+            ),
+            commitments=_list(_object("id productId week target tolerance priority due")),
+        ),
+        options=_options,
+    )(document["study"])
+    return {"site": site, "study": study}

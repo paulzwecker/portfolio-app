@@ -65,7 +65,7 @@ import {
 import { Settings } from "./settings";
 import "./desk.css";
 
-const tabs = ["Werk", "Aufträge", "WIP", "Team", "Labor", "Bilanz"];
+const tabs = ["Plant", "Orders", "WIP", "Team", "Lab", "Results"];
 const icons = [
   Factory,
   CalendarRange,
@@ -75,10 +75,10 @@ const icons = [
   ChartNoAxesColumn,
 ];
 const tools = {
-  rules: "Spielregeln",
-  log: "Schichtbuch",
-  setup: "Werksetup",
-  reset: "Neue Woche",
+  rules: "How to play",
+  log: "Shift log",
+  setup: "Plant setup",
+  reset: "New week",
 };
 type Tool = keyof typeof tools | number;
 const configKey = saveKey + ".config";
@@ -87,14 +87,14 @@ function Metrics({ s }: { s: State }) {
   const wip = current(s),
     delivered = s.shipping.reduce((a, _, i) => a + yieldCount(s, i), 0);
   return (
-    <section className="metrics" aria-label="Wochenwerte">
+    <section className="metrics" aria-label="Weekly figures">
       <div>
-        <span>Slit Tapes</span>
+        <span>Slit tapes</span>
         <strong>{num(delivered)}</strong>
         <progress
           value={delivered}
           max={totalUnits(s.cfg)}
-          aria-label="Lieferziel"
+          aria-label="Target"
         />
       </div>
       <div>
@@ -112,7 +112,7 @@ function Metrics({ s }: { s: State }) {
         </strong>
       </div>
       <div data-low={s.mood < 40}>
-        <span>Laune</span>
+        <span>Morale</span>
         <strong>
           {s.mood}
           <small> / 100</small>
@@ -233,22 +233,22 @@ export function Game() {
     <>
       <Header>
         <button
-          aria-label="Spielregeln"
-          title="Spielregeln"
+          aria-label="How to play"
+          title="How to play"
           onClick={() => show("rules")}
         >
           <CircleHelp />
         </button>
         <button
-          aria-label="Schichtbuch"
-          title="Schichtbuch"
+          aria-label="Shift log"
+          title="Shift log"
           onClick={() => show("log")}
         >
           <BookOpen />
         </button>
         <button
-          aria-label="Werksetup"
-          title="Werksetup"
+          aria-label="Plant setup"
+          title="Plant setup"
           onClick={() => show("setup")}
         >
           <Settings2 />
@@ -257,25 +257,26 @@ export function Game() {
       <main className="console prepreg">
         <div className="daybar">
           <h1>
-            {done ? "Wochenende" : when(s.time)}{" "}
+            {done ? "Week over" : when(s.time)}{" "}
             <span>{done ? "07/07" : shifts[startOf(shift)]}</span>
           </h1>
           <div className="days">
             {dayNames.slice(0, 7).map((day, i) => (
               <span
                 key={day}
+                title={day}
                 aria-current={
                   Math.floor(shift / 1440) === i ? "step" : undefined
                 }
                 data-past={i * 1440 + 1440 <= s.time}
               >
-                {day}
+                {day.slice(0, 2)}
               </span>
             ))}
           </div>
         </div>
         <Metrics s={s} />
-        <nav className="tabbar" aria-label="Werkbereiche">
+        <nav className="tabbar" aria-label="Plant sections">
           {tabs.map((name, i) => {
             const Icon = icons[i];
             return (
@@ -298,17 +299,17 @@ export function Game() {
           {tab === 0 ? (
             <section className="panel dispatchPanel">
               <div className="code">
-                <Radio size={16} /> {modes[s.mode]} · Schicht{" "}
+                <Radio size={16} /> {modes[s.mode]} · Shift{" "}
                 {Math.floor(shift / slot) + 1}/21
               </div>
               {beginning ? (
                 <>
-                  <h2>Rettet Werk 07</h2>
+                  <h2>Save Plant 07</h2>
                   <p>
-                    Ralf hat den Kunstrasen bestellt. Liefere{" "}
-                    {num(totalUnits(s.cfg))} Slit Tapes in drei Aufträgen
-                    pünktlich. Halte den Saldo bei mindestens 0 € und die Laune
-                    bei 40 oder mehr.
+                    Ralf wants to turn the plant into padel courts. He’s already
+                    ordered the turf. Deliver {num(totalUnits(s.cfg))} slit
+                    tapes across three orders on time. Finish at break-even or
+                    better and keep morale at 40 or above.
                   </p>
                   <div className="row mode">
                     {modes.map((n, i) => (
@@ -324,47 +325,47 @@ export function Game() {
                   <p className="fine">
                     {
                       [
-                        "Die Automatik plant nach Termin. Du übernimmst bei Funksprüchen und kannst jederzeit eingreifen.",
-                        "Freies Experiment ohne Funkpausen. Ändere die Werte im Werksetup.",
-                        "Feste Startwerte und dieselbe Ausgangslage für alle. Dein Rekord gilt nur für die Challenge.",
+                        "The plant schedules jobs by due date. Answer radio calls and step in whenever you like.",
+                        "Try your own settings in Plant setup. No radio calls interrupt your week.",
+                        "Everyone starts with the same settings. Only Challenge wins count towards your high score.",
                       ][s.mode]
                     }
                   </p>
                   <button className="minor" onClick={() => show("setup")}>
                     <Settings2 size={16} />{" "}
-                    {s.mode === 2 ? "Startwerte ansehen" : "Werksetup anpassen"}
+                    {s.mode === 2 ? "View settings" : "Edit plant setup"}
                   </button>
                 </>
               ) : (
                 <>
                   <h2>
                     {done
-                      ? "Schichtende"
+                      ? "End of shift"
                       : running
-                        ? "Produktion läuft"
-                        : "Zeit angehalten"}
+                        ? "In production"
+                        : "Clock paused"}
                   </h2>
                   <progress
-                    aria-label="Schichtfortschritt"
+                    aria-label="Shift progress"
                     max={slot}
                     value={done ? slot : s.time % slot}
                   />
                   <div className="radio-log" aria-live="polite">
-                    <div className="code">Übergabe · {when(s.log[0].time)}</div>
+                    <div className="code">Handover · {when(s.log[0].time)}</div>
                     <p>{s.log[0].text}</p>
                   </div>
                   <button className="peek" onClick={() => changeTab(2)}>
-                    WIP · {available.length} Posten <b>{risk} kritisch</b>
+                    WIP · {available.length} lots <b>{risk} at risk</b>
                   </button>
                   <button className="peek" onClick={() => changeTab(4)}>
-                    Labor <b>{s.lab.length} offen</b>
+                    Lab <b>{s.lab.length} pending</b>
                   </button>
                   <button className="peek" onClick={() => changeTab(3)}>
-                    Instandhaltung <b>{issues} Störungen</b>
+                    Maintenance <b>{issues} faults</b>
                   </button>
                   <p className="fine">
-                    Tippe auf eine Station für Material, Rüsten und
-                    Auftragsfreigaben. Beide Mischer versorgen beide Linien.
+                    Select a station to check materials, setup and eligible
+                    jobs. Both mixers feed both lines.
                   </p>
                 </>
               )}
@@ -383,28 +384,27 @@ export function Game() {
         </div>
         {s.mode === 2 && (
           <p className="foot">
-            Challenge-Rekord · {high === null ? "Noch kein Sieg" : num(high)}
+            Challenge record · {high === null ? "No wins yet" : num(high)}
           </p>
         )}
         {offline && (
           <p role="status">
-            Speichern ist deaktiviert. Die Woche bleibt bis zum Neuladen
-            spielbar.
+            Saving is disabled. Reloading will reset the week.
           </p>
         )}
         <div className="dock">
           {!done && (s.time > 0 || !paused) ? (
             <div className="playback">
               <button
-                aria-label={paused ? "Weiter" : "Pause"}
+                aria-label={paused ? "Resume" : "Pause"}
                 onClick={() => pause(!paused)}
               >
                 {paused ? <Play size={16} /> : <Pause size={16} />}
-                {paused ? "Weiter" : "Pause"}
+                {paused ? "Resume" : "Pause"}
               </button>
               <button
-                aria-label="Abspieltempo"
-                title="Abspieltempo"
+                aria-label="Game speed"
+                title="Game speed"
                 onClick={() => speed((rate + 1) % 3)}
               >
                 {[1, 4, 16][rate]}×
@@ -415,7 +415,7 @@ export function Game() {
                   set((old) => advance(old, slot - (old.time % slot)));
                 }}
               >
-                Vorspulen <FastForward size={15} />
+                Fast forward <FastForward size={15} />
               </button>
             </div>
           ) : (
@@ -431,20 +431,20 @@ export function Game() {
                 }
               }}
             >
-              {done ? "Neue Woche" : "Woche starten"}
+              {done ? "New week" : "Start week"}
               <ArrowRight size={18} />
             </button>
           )}
           <div className="docknote">
             <span>
               {done
-                ? "Sieben Tage abgeschlossen"
+                ? "Seven days complete"
                 : s.time
-                  ? when(s.time) + " · bis Funk oder Schichtende"
-                  : "Mo 06 Uhr · 7 Tage · 24/7"}
+                  ? when(s.time) + " · to next call or shift end"
+                  : "Mon 06:00 · 7 days · 24/7"}
             </span>
             <button onClick={() => show("reset")}>
-              {done ? "Modus wählen" : "Neustart"}
+              {done ? "Choose mode" : "Restart"}
             </button>
           </div>
         </div>
@@ -457,10 +457,10 @@ export function Game() {
         }}
         aria-label={
           incoming
-            ? "Entscheidung erforderlich"
+            ? "Decision required"
             : tool !== null
               ? typeof tool === "number"
-                ? "Anlagendetails"
+                ? "Machine details"
                 : tools[tool]
               : undefined
         }
@@ -472,7 +472,7 @@ export function Game() {
             <>
               <button
                 className="close"
-                aria-label="Schließen"
+                aria-label="Close"
                 onClick={() => show(null)}
               >
                 <X />
@@ -490,13 +490,12 @@ export function Game() {
                 />
               ) : tool === "reset" ? (
                 <>
-                  <h2>Neue Woche?</h2>
+                  <h2>Start a new week?</h2>
                   <p>
                     {done
-                      ? "Deine Woche ist abgeschlossen."
-                      : "Die aktuelle Woche wird ersetzt."}{" "}
-                    Wähle den Modus. Die Challenge verwendet immer die
-                    Standardwerte.
+                      ? "Your week is complete."
+                      : "This will replace the current week."}{" "}
+                    Choose a mode. Challenge always uses the default settings.
                   </p>
                   {modes.map((mode, i) => (
                     <button
@@ -508,7 +507,7 @@ export function Game() {
                     </button>
                   ))}
                   <button className="cancel" onClick={() => show(null)}>
-                    Abbrechen
+                    Cancel
                   </button>
                 </>
               ) : (

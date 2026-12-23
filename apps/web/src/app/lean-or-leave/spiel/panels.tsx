@@ -54,29 +54,29 @@ import { calls } from "../story";
 import { Finale, Holger, Workshop } from "../workshop";
 export type Send = (type: Control, id: number, value?: number) => void;
 export type Props = { s: State; send: Send };
-const pools = ["Mischer", "Film Lines", "Tape & Slitter"];
+const pools = ["Mixers", "Film Lines", "Tape & Slitter"];
 const locations = {
   cold: "Freezer",
-  freezing: "Zum Freezer",
-  thaw: "Taut auf",
-  transport: "Transport",
-  ready: "Bereit",
-  used: "Verarbeitet",
-  scrap: "Abgelaufen",
-  shipped: "Versandt",
+  freezing: "To freezer",
+  thaw: "Thawing",
+  transport: "In transit",
+  ready: "Ready",
+  used: "Used",
+  scrap: "Expired",
+  shipped: "Shipped",
 };
 const qa = {
-  open: "Prüfung offen",
-  blocked: "Verdacht",
-  ok: "Freigegeben",
-  rework: "Nacharbeit",
+  open: "Test pending",
+  blocked: "Suspect",
+  ok: "Cleared",
+  rework: "Rework",
 };
 const label = (l: Lot) =>
-  ["Harz", l.side ? "Unterfilm" : "Oberfilm", "Mutterrolle", "Slit Tapes"][
+  ["Resin", l.side ? "Bottom film" : "Top film", "Master roll", "Slit tapes"][
     l.stage
   ];
 const amount = (l: Lot) =>
-  num(l.qty, 2) + (l.stage === 0 ? " kg" : l.stage === 3 ? " Rollen" : " m");
+  num(l.qty, 2) + (l.stage === 0 ? " kg" : l.stage === 3 ? " rolls" : " m");
 export function Lines({
   s,
   running,
@@ -87,20 +87,20 @@ export function Lines({
   open: (id: number) => void;
 }) {
   return (
-    <section className="machines" aria-label="Fertigungslinien">
+    <section className="machines" aria-label="Production lines">
       {[0, 1].map((i) => {
         const machines = stages.map((_, k) => s.machines[2 * k + i]);
         return (
           <div key={i} className="machine" data-wide={i === 1}>
             <div className="line-title">
               <strong>
-                <i className="lamp" /> Linie {i + 1}
+                <i className="lamp" /> Line {i + 1}
               </strong>
               <span className="lot">
                 {" "}
                 {machines[2].job ? names[machines[2].job!.product] : "Prepreg"}
               </span>
-              <span className="output">{machines[3].done} geschnitten</span>
+              <span className="output">{machines[3].done} cut</span>
             </div>
             <Workshop
               id={"game" + i}
@@ -124,13 +124,13 @@ export function Lines({
                       value={!j ? 0 : j.clean ? j.required - j.clean : j.work}
                     />
                     <span>
-                      {m.status === "Aktiv" && j
+                      {m.status === "Running" && j
                         ? k === 0
                           ? systems[s.cfg.products[j.product].resin]
                           : k === 1
                             ? j.side
-                              ? "Unterfilm"
-                              : "Oberfilm"
+                              ? "Bottom film"
+                              : "Top film"
                             : names[j.product]
                         : m.status}
                     </span>
@@ -153,7 +153,7 @@ export function Inspector({ s, send, i }: Props & { i: number }) {
   return (
     <>
       <div className="code">
-        <Wrench size={15} /> Anlage · {m.status}
+        <Wrench size={15} /> Machine · {m.status}
       </div>
       <h2>{machine(i)}</h2>
       {j && p ? (
@@ -162,27 +162,27 @@ export function Inspector({ s, send, i }: Props & { i: number }) {
             {names[j.product]} · {systems[p.resin]} ·{" "}
             {
               [
-                num(s.cfg.mixKg[i] ?? 0) + " kg je Batch",
-                (j.side ? "Unterfilm" : "Oberfilm") +
+                num(s.cfg.mixKg[i] ?? 0) + " kg per batch",
+                (j.side ? "Bottom film" : "Top film") +
                   " · " +
                   num(p.metres * p.plies) +
                   " m · " +
                   num(kg(p, j.side), 1) +
-                  " kg Harz",
-                num(p.metres) + " m · " + p.fibre + " g/m² Fasern",
-                lanes(p) + " Bänder à " + num(p.slit, 2) + " mm",
+                  " kg resin",
+                num(p.metres) + " m · " + p.fibre + " g/m² fibre",
+                lanes(p) + " tapes at " + num(p.slit, 2) + " mm",
               ][k]
             }
           </p>
           <dl>
             <div>
-              <dt>Fortschritt</dt>
+              <dt>Progress</dt>
               <dd>{num((100 * j.work) / j.total)} %</dd>
             </div>
             {j.clean > 0 && (
               <div>
-                <dt>{j.deep ? "Harzsystemwechsel" : "Reinigung"}</dt>
-                <dd>{Math.ceil(j.clean)} min Restarbeit</dd>
+                <dt>{j.deep ? "Resin change" : "Cleaning"}</dt>
+                <dd>{Math.ceil(j.clean)} min left</dd>
               </div>
             )}
             {j.input.map((id) => (
@@ -194,7 +194,7 @@ export function Inspector({ s, send, i }: Props & { i: number }) {
               </div>
             ))}
             <div>
-              <dt>Personal im Einsatz</dt>
+              <dt>Assigned staff</dt>
               <dd>{m.staff}</dd>
             </div>
           </dl>
@@ -202,27 +202,27 @@ export function Inspector({ s, send, i }: Props & { i: number }) {
       ) : (
         <p>
           {k === 0
-            ? "Beide Mischer beliefern die qualifizierten Film Lines. Ein Los bleibt ab der ersten Entnahme einer Anlage zugeordnet."
-            : "Die nächste passende Charge wird nach Priorität und verbleibender Outlife gewählt."}
+            ? "Both mixers supply eligible film lines. Once a line takes resin from a batch, that batch stays with the line."
+            : "Priority and remaining outlife determine which eligible batch runs next."}
         </p>
       )}
       {m.fault + m.stop > 0 && (
         <p className="notice">
-          Noch {duration(m.fault + m.stop)} Stillstand oder Reparaturbedarf.
+          Downtime or repairs remaining · {duration(m.fault + m.stop)}
         </p>
       )}
       <label className="field pick">
-        Folgeaufträge
+        Next jobs
         <select
           disabled={s.time === week}
           value={m.pin}
           onChange={(e) => send("pin", i, +e.target.value)}
         >
-          <option value="-1">Automatisch nach Priorität</option>
+          <option value="-1">Automatic by priority</option>
           {s.cfg.products.map((p, n) => (
             <option key={n} value={n} disabled={!qualifies(p, i)}>
               {names[n]}
-              {!qualifies(p, i) ? " · nicht qualifiziert" : ""}
+              {!qualifies(p, i) ? " · ineligible" : ""}
             </option>
           ))}
         </select>
@@ -234,35 +234,35 @@ export function Inspector({ s, send, i }: Props & { i: number }) {
           checked={m.assist}
           onChange={(e) => send("assist", i, +e.target.checked)}
         />
-        Freie Fachkräfte beim Rüsten einsetzen
+        Use available operators for setup
       </label>
       <button
         className="go"
         disabled={s.time === week}
         onClick={() => send("pause", i, +!m.paused)}
       >
-        {m.paused ? "Anlage freigeben" : "Anlage anhalten"}
+        {m.paused ? "Resume machine" : "Pause machine"}
         <ArrowRight />
       </button>
       <dl>
         <div>
-          <dt>Erledigte Lose</dt>
+          <dt>Lots completed</dt>
           <dd>{m.done}</dd>
         </div>
         <div>
-          <dt>Produktionszeit</dt>
+          <dt>Production time</dt>
           <dd>{duration(m.running)}</dd>
         </div>
         <div>
-          <dt>Rüsten</dt>
+          <dt>Setup</dt>
           <dd>{duration(m.cleaning)}</dd>
         </div>
         <div>
-          <dt>Personal fehlt</dt>
+          <dt>Waiting for staff</dt>
           <dd>{duration(m.short)}</dd>
         </div>
         <div>
-          <dt>Störungen und Stopps</dt>
+          <dt>Faults and stops</dt>
           <dd>{duration(m.down)}</dd>
         </div>
       </dl>
@@ -289,42 +289,42 @@ function Material({ s, send, l }: { s: State; send: Send; l: Lot }) {
         </span>
         <span className={blocked || l.life < 12 * 60 ? "warn" : ""}>
           <b>
-            {blocked ? "Gesperrt" : l.busy ? "In Arbeit" : locations[l.place]}
+            {blocked ? "On hold" : l.busy ? "In progress" : locations[l.place]}
           </b>
           <small>
             {vehicle
-              ? duration(l.until - s.time) + " übrig"
+              ? duration(l.until - s.time) + " left"
               : duration(l.life) + " Outlife"}
           </small>
         </span>
       </summary>
       <progress max={s.cfg.life * 60} value={Math.max(l.life, 0)} />
       <p>
-        {qa[l.qa]} · {duration(l.life)} Outlife · {l.cycles}× nachgekühlt
+        {qa[l.qa]} · {duration(l.life)} Outlife · {l.cycles}× refrozen
       </p>
-      {l.line !== -1 && <p>Fest reserviert für {machine(l.line)}</p>}
+      {l.line !== -1 && <p>Reserved for {machine(l.line)}</p>}
       {l.parents.length > 0 ? (
         <p>
-          Direkt aus {l.parents.map((n) => lotName(s.lots[n])).join(" + ")} ·
-          Herkunft {l.sources.map((n) => lotName(s.lots[n])).join(" / ")}
+          Made from {l.parents.map((n) => lotName(s.lots[n])).join(" + ")} ·
+          Sources {l.sources.map((n) => lotName(s.lots[n])).join(" / ")}
         </p>
       ) : (
         <p>
           {l.created === 0
-            ? "Freigegebener Anfangsbestand"
-            : "Batchende " + when(l.created)}
+            ? "Cleared opening stock"
+            : "Batch finished " + when(l.created)}
         </p>
       )}
       {affected.length > 0 && (
         <p>
-          {affected.length} aktive Folgeposten ·{" "}
+          {affected.length} active downstream lots ·{" "}
           {affected.map((a) => lotName(a)).join(", ")}
         </p>
       )}
       {blocked && (
         <p className="warn">
-          Bis zur Klärung blockiert. Die Restzeit läuft außerhalb des Freezers
-          weiter.
+          On hold pending review. Outlife continues to run down outside the
+          freezer.
         </p>
       )}
       {l.place === "cold" && (
@@ -334,11 +334,11 @@ function Material({ s, send, l }: { s: State; send: Send; l: Lot }) {
             onClick={() => send("stock", l.id, 0)}
           >
             {vehicle
-              ? "Kühlt · " + duration(l.until - s.time)
-              : "Auftauen · " + num(s.cfg.thaw, 1) + " h"}
+              ? "Cooling · " + duration(l.until - s.time)
+              : "Thaw · " + num(s.cfg.thaw, 1) + " h"}
           </button>
           <button disabled={locked} onClick={() => send("stock", l.id, 2)}>
-            {l.hold ? "Automatik erlauben" : "Kalt halten"}
+            {l.hold ? "Allow automatic thaw" : "Keep frozen"}
           </button>
         </div>
       )}
@@ -352,7 +352,7 @@ function Material({ s, send, l }: { s: State; send: Send; l: Lot }) {
           }
           onClick={() => send("stock", l.id, 1)}
         >
-          Einfrieren
+          Freeze
         </button>
       )}
     </details>
@@ -376,36 +376,36 @@ export function Warehouse({ s, send }: Props) {
       <div className="code">
         <Snowflake size={16} /> WIP · Outlife
       </div>
-      <h2>Materialfluss</h2>
+      <h2>Material flow</h2>
       <p>
-        {groups[1].length} kalt oder auf dem Weg · {reserve(s)} Plätze für
-        Mischer reserviert · {groups[2].length} bei Raumtemperatur.
+        {groups[1].length} frozen or on the way · {reserve(s)} slots reserved
+        for mixers · {groups[2].length} at room temperature.
       </p>
       <label className="field pick">
-        Lagerstrategie
+        Storage policy
         <select
           disabled={s.time === week}
           value={s.auto}
           onChange={(e) => send("storage", +e.target.value)}
         >
-          <option value={0}>Automatisch nach Bedarf</option>
-          <option value={1}>Film und Tape direkt weitergeben</option>
-          <option value={2}>Auftauen nur auf Anweisung</option>
+          <option value={0}>Thaw on demand</option>
+          <option value={1}>Pass film and tape straight through</option>
+          <option value={2}>Only thaw on command</option>
         </select>
       </label>
       <p className="fine">
         {s.auto === 2
-          ? "Öffne eine kalte Charge, um sie aufzutauen."
-          : "Die Automatik berücksichtigt Auftau- und Transportzeit. Manuell eingelagerte Rollen bleiben bis zu deiner Freigabe kalt."}
+          ? "Select a frozen batch to thaw it."
+          : "Automatic scheduling accounts for thaw and transport time. Rolls you freeze manually stay frozen until you release them."}
       </p>
       <div className="row filter">
-        {["Alle", "Freezer", "Raum", "Archiv"].map((n, i) => (
+        {["All", "Freezer", "Ambient", "Archive"].map((n, i) => (
           <button key={i} aria-pressed={i === filter} onClick={() => choose(i)}>
             {n}
           </button>
         ))}
       </div>
-      {list.length === 0 && <p>Aktuell keine Posten.</p>}
+      {list.length === 0 && <p>No lots here yet.</p>}
       {list.map((l) => (
         <Material key={l.id} s={s} send={send} l={l} />
       ))}
@@ -417,12 +417,12 @@ export function Orders({ s, send }: Props) {
   return (
     <section className="panel wide">
       <div className="code">
-        <Truck size={16} /> Versand · {onTime(s)} / 3 pünktlich
+        <Truck size={16} /> Shipping · {onTime(s)} / 3 on time
       </div>
-      <h2>Auftragsbuch</h2>
+      <h2>Order book</h2>
       <p>
-        Die Reihenfolge gilt für freie Maschinen. Angefangene Lose laufen zu
-        Ende.
+        Available machines follow this order. Jobs already running will finish
+        first.
       </p>
       {s.priority.map((i, rank) => {
         const p = s.cfg.products[i],
@@ -437,28 +437,28 @@ export function Orders({ s, send }: Props) {
               </b>
               <strong className={late ? "warn" : ""}>
                 {late
-                  ? "Verspätet"
+                  ? "Overdue"
                   : qty === goal
-                    ? "Geliefert"
+                    ? "Delivered"
                     : when(p.due * 60)}
               </strong>
             </div>
             <progress max={goal} value={qty} />
             <p>
-              {num(qty)} / {num(goal)} Slit Tapes · {s.shipping[i]} / {p.count}{" "}
-              Mutterrollen
+              {num(qty)} / {num(goal)} slit tapes · {s.shipping[i]} / {p.count}{" "}
+              master rolls
             </p>
             <p>
               {p.web} mm → {lanes(p)} × {num(p.slit, 2)} mm · {p.metres} m
             </p>
             <p>
-              {qty === goal || late ? "Termin " + when(p.due * 60) + " · " : ""}
+              {qty === goal || late ? "Due " + when(p.due * 60) + " · " : ""}
               {qty === goal
-                ? "Geliefert " + when(deliveredAt(s, i))
-                : "Offen " + num(goal - qty)}
+                ? "Delivered " + when(deliveredAt(s, i))
+                : "Remaining " + num(goal - qty)}
             </p>
             <small>
-              Freigaben ·{" "}
+              Eligible machines ·{" "}
               {stages
                 .map(
                   (n, k) =>
@@ -469,14 +469,14 @@ export function Orders({ s, send }: Props) {
             </small>
             {rank !== 0 && qty < goal && s.time < week && (
               <button className="minor" onClick={() => send("priority", i)}>
-                <ArrowUp size={15} /> Vorziehen
+                <ArrowUp size={15} /> Move up
               </button>
             )}
           </article>
         );
       })}
       <h3>
-        <CalendarRange size={16} /> Maschinenverlauf
+        <CalendarRange size={16} /> Machine timeline
       </h3>
       <div className="timeline">
         <div className="keys">
@@ -524,8 +524,9 @@ export function Orders({ s, send }: Props) {
         ))}
       </div>
       <p className="fine">
-        Alle 30 Min. · Türkis Atlas, Orange Boreal, Violett Comet, Gelb Rüsten,
-        Rot Stopp oder Sperre. Jeder Tag beginnt um 06 Uhr.
+        Readings every 30 minutes from 06:00 each day. Turquoise shows Atlas,
+        orange Boreal and purple Comet. Yellow means setup, red means a stop or
+        hold.
       </p>
     </section>
   );
@@ -536,39 +537,39 @@ export function Crew({ s, send }: Props) {
   return (
     <section className="panel wide">
       <div className="code">
-        <HardHat size={17} /> {shifts[startOf(Math.min(s.time, week - 1))]}
-        schicht
+        <HardHat size={17} /> {shifts[startOf(Math.min(s.time, week - 1))]}{" "}
+        shift
       </div>
-      <h2>Besetzung</h2>
+      <h2>Staffing</h2>
       <p>
-        Springer decken Pausen und beschleunigen Wechsel. Die Besetzung folgt
-        der Qualifikation.
+        Relief operators cover breaks and speed up changeovers. Each operator
+        can only work on equipment they’re qualified to use.
       </p>
       {staffing(s).map((a, i) => (
         <div className="order" key={i}>
           <div>
             <b>{pools[i]}</b>
             <strong>
-              {a.head} + {a.flex} Springer
+              {a.head} + {a.flex} relief
             </strong>
           </div>
           <p>
-            {a.breaks} in Pause ·{" "}
+            {a.breaks} on break ·{" "}
             {s.machines
               .filter((m) => pool(m.id) === i)
               .reduce((n, m) => n + m.staff, 0)}{" "}
-            im Einsatz
+            assigned
           </p>
         </div>
       ))}
       <label className="field pick">
-        Zusätzliche Fachkraft · {money(c.hourCost)}/h
+        Extra operator · {money(c.hourCost)}/h
         <select
           disabled={s.time === week}
           value={s.boost}
           onChange={(e) => send("crew", +e.target.value)}
         >
-          <option value={-1}>Keine</option>
+          <option value={-1}>None</option>
           {pools.map((p, j) => (
             <option key={j} value={j}>
               {p}
@@ -576,16 +577,16 @@ export function Crew({ s, send }: Props) {
           ))}
         </select>
       </label>
-      <h3>Leistung je Schicht</h3>
+      <h3>Output by shift</h3>
       <p>{shifts.map((n, i) => n + " " + c.shiftRate[i] + " %").join(" · ")}</p>
-      <h3>Rüstdisziplin · {s.discipline} %</h3>
+      <h3>Setup discipline · {s.discipline} %</h3>
       <p>
-        Chance, dass das Team die externen Tätigkeiten vor dem Stillstand
-        erledigt. Jede zusätzliche Fachkraft leistet beim Rüsten {c.assistRate}{" "}
-        % Mehrarbeit, maximal zwei pro Maschine.
+        The chance of completing external setup before the machine stops. Each
+        extra operator increases setup speed by {c.assistRate}%, up to two per
+        machine.
       </p>
       <h3>
-        <Wrench size={15} /> Instandhaltung · {c.maintenance} im Dienst
+        <Wrench size={15} /> Maintenance · {c.maintenance} on duty
       </h3>
       {s.machines
         .filter((m) => m.fault > 0)
@@ -597,10 +598,10 @@ export function Crew({ s, send }: Props) {
             aria-pressed={s.firstRepair === m.id}
             onClick={() => send("maintenance", m.id)}
           >
-            {machine(m.id)} · {m.fault} min · Vorrang
+            {machine(m.id)} · {m.fault} min · Prioritise
           </button>
         ))}
-      {!s.machines.some((m) => m.fault > 0) && <p>Keine offenen Störungen.</p>}
+      {!s.machines.some((m) => m.fault > 0) && <p>No outstanding faults.</p>}
     </section>
   );
 }
@@ -609,12 +610,12 @@ export function Lab({ s, send }: Props) {
   return (
     <section className="panel wide">
       <div className="code">
-        <FlaskConical size={16} /> Qualität
+        <FlaskConical size={16} /> Quality
       </div>
-      <h2>{s.lab.length} offene Proben</h2>
+      <h2>{s.lab.length} pending samples</h2>
       <p>
-        {slots} Laborplätze · {s.reworked} Beanstandungen ·{" "}
-        {current(s).filter((l) => held(s, l, s.strict)).length} aktive Sperren
+        {slots} Lab stations · {s.reworked} failed tests ·{" "}
+        {current(s).filter((l) => held(s, l, s.strict)).length} active holds
       </p>
       <label className="toggle">
         <input
@@ -623,27 +624,27 @@ export function Lab({ s, send }: Props) {
           checked={s.strict}
           onChange={(e) => send("quality", 0, +e.target.checked)}
         />
-        Vor jedem Schritt auf Freigabe warten
+        Wait for clearance before each step
       </label>
       <p className="fine">
         {s.strict
-          ? "Nur freigegebenes Material läuft."
-          : "Ohne Verdacht wird auf Risiko weiterproduziert."}{" "}
-        Späte Beanstandungen sperren auch Folgeprodukte bis zum Ende der
-        Nacharbeit. Versand immer erst nach vollständiger Freigabe.
+          ? "Only cleared material can proceed."
+          : "Production continues at risk unless a lot is suspect."}{" "}
+        A late failure puts downstream lots on hold until rework is complete.
+        All stages must pass before shipping.
       </p>
       {s.lab.map((id, i) => (
         <div key={id}>
           <h3>
             {i < slots
-              ? "Im Labor · " + duration(s.lots[id].test)
-              : "Wartet · Platz " + (i + 1 - slots)}{" "}
+              ? "In lab · " + duration(s.lots[id].test)
+              : "Queue position " + (i + 1 - slots)}{" "}
             · {qa[s.lots[id].qa]}
           </h3>
           <Material l={s.lots[id]} s={s} send={send} />
           {i > slots && s.time < week && (
             <button className="minor" onClick={() => send("lab", id)}>
-              {lotName(s.lots[id])} als Nächstes prüfen
+              Test {lotName(s.lots[id])} next
             </button>
           )}
         </div>
@@ -674,94 +675,94 @@ export function Results({ s }: { s: State }) {
   return (
     <section className="panel wide">
       <div className="code">
-        <Boxes size={16} /> {done ? "Wochenbilanz" : "Kennzahlen"}
+        <Boxes size={16} /> {done ? "Weekly results" : "Key figures"}
       </div>
       <h2>
         {done
           ? s.mode === 1
-            ? "Versuch beendet"
+            ? "Experiment complete"
             : success(s)
-              ? "Lean. Ihr bleibt!"
-              : "Leave. Satz und Sieg für Ralf."
-          : "Werk 07"}
+              ? "Lean. You stay!"
+              : "Leave. Game, set and match to Ralf."
+          : "Plant 07"}
       </h2>
       {done && s.mode !== 1 && (
         <>
           <Finale won={success(s)} />
           <p>
             {success(s)
-              ? "Der Kunstrasen fährt zurück. Holger ist jetzt Lean Manager und hat als Erstes den Posten eingespart."
+              ? "The turf is going back. Holger became Lean Manager and promptly eliminated his own position."
               : onTime(s) < 3
-                ? "Nicht alle Aufträge sind pünktlich raus. Der einzige Auftrag für Montag ist eine weiße Linie in der Mitte der Halle."
+                ? "You missed a delivery deadline. The only job left for Monday is to paint a white line down the middle of the hall."
                 : s.mood < 40
-                  ? "Die Ware ist raus. Das Team auch. Holger trainiert jetzt die Betriebsmannschaft."
-                  : "Das Controlling hat nachgerechnet. Leider zweimal."}
+                  ? "The orders went out. So did the team. Holger now coaches the company padel squad."
+                  : "Finance checked the numbers. Unfortunately, they checked twice."}
           </p>
         </>
       )}
       <dl>
         <div>
-          <dt>OTIF · pünktlich und vollständig</dt>
+          <dt>OTIF · on time and in full</dt>
           <dd>{onTime(s)} / 3</dd>
         </div>
         <div>
-          <dt>Ausgelieferte Slit Tapes</dt>
+          <dt>Slit tapes shipped</dt>
           <dd>{num(names.reduce((n, _, i) => n + yieldCount(s, i), 0))}</dd>
         </div>
         <div>
-          <dt>Verkaufte Fläche</dt>
+          <dt>Area sold</dt>
           <dd>{num(sold)} m²</dd>
         </div>
         <div>
-          <dt>Kosten je verkauftem m²</dt>
+          <dt>Cost per m² sold</dt>
           <dd>{sold ? num(cost(s) / sold, 2) + " €" : "–"}</dd>
         </div>
         <div>
-          <dt>Umsatz</dt>
+          <dt>Revenue</dt>
           <dd>{money(s.sales)}</dd>
         </div>
         <div>
-          <dt>Simulierte Kosten</dt>
+          <dt>Simulated costs</dt>
           <dd>{money(cost(s))}</dd>
         </div>
         <div>
-          <dt>Saldo</dt>
+          <dt>Balance</dt>
           <dd>{money(s.sales - cost(s))}</dd>
         </div>
         <div>
-          <dt>Teamlaune</dt>
+          <dt>Team morale</dt>
           <dd>{s.mood} / 100</dd>
         </div>
         <div>
-          <dt>Spitzenbestand WIP</dt>
-          <dd>{s.peak} Posten</dd>
+          <dt>Peak WIP</dt>
+          <dd>{s.peak} lots</dd>
         </div>
         <div>
-          <dt>Outlife abgelaufen</dt>
-          <dd>{s.expired} Posten</dd>
+          <dt>Expired</dt>
+          <dd>{s.expired} lots</dd>
         </div>
         <div>
-          <dt>Harzreste unter Rollengröße</dt>
+          <dt>Resin left below one roll</dt>
           <dd>{num(s.lost, 1)} kg</dd>
         </div>
         <div>
-          <dt>Rüstzeit gesamt</dt>
+          <dt>Total setup time</dt>
           <dd>{duration(s.machines.reduce((n, m) => n + m.cleaning, 0))}</dd>
         </div>
         <div>
-          <dt>Maschinenlaufzeit</dt>
+          <dt>Machine runtime</dt>
           <dd>{num(100 * occupancy, 1)} %</dd>
         </div>
         <div>
-          <dt>Leistung relativ zum Soll</dt>
+          <dt>Performance vs target</dt>
           <dd>{num(100 * performance, 1)} %</dd>
         </div>
         <div>
-          <dt>Erstprüfung bestanden</dt>
+          <dt>First-pass yield</dt>
           <dd>{quality === null ? "–" : num(100 * quality, 1) + " %"}</dd>
         </div>
         <div>
-          <dt>OEE-Schätzung</dt>
+          <dt>Estimated OEE</dt>
           <dd>
             {quality === null
               ? "–"
@@ -769,17 +770,16 @@ export function Results({ s }: { s: State }) {
           </dd>
         </div>
         <div>
-          <dt>Spielpunkte</dt>
+          <dt>Score</dt>
           <dd>{num(score(s))}</dd>
         </div>
       </dl>
       <p className="fine">
-        Der Saldo enthält Material, Personal, Nacharbeit, Entsorgung,
-        Terminabzüge und Funkentscheidungen. Die Laufzeit bezieht sich auf alle
-        acht Anlagen, einschließlich der Zeiten ohne Auftrag. Die OEE-Schätzung
-        multipliziert diesen Laufzeitanteil mit der Leistung und dem Anteil
-        bestandener Erstprüfungen aller Stufen. Offene Proben zählen erst nach
-        dem Befund.
+        The balance includes materials, labour, rework, disposal, late fees and
+        decisions made over the radio. Runtime covers all eight machines,
+        including idle time between orders. Estimated OEE multiplies the share
+        of time running by performance and first-pass yield across all stages.
+        Pending tests count only once results arrive.
       </p>
     </section>
   );
@@ -790,7 +790,7 @@ export function Incoming({ s, send }: Props) {
   return (
     <>
       <div className="code">
-        <Radio size={16} /> Werksfunk · {when(s.time)}
+        <Radio size={16} /> Plant radio · {when(s.time)}
       </div>
       <h2>{call.title}</h2>
       <div className="dispatch">
@@ -805,7 +805,7 @@ export function Incoming({ s, send }: Props) {
         </div>
       </div>
       <p className="small">
-        {money(s.sales - cost(s))} · Laune {s.mood} / 100 · Zeit angehalten
+        {money(s.sales - cost(s))} · Morale {s.mood} / 100 · Clock paused
       </p>
       {call.options.map((o, i) => (
         <button
@@ -827,9 +827,9 @@ export function Diary({ s }: { s: State }) {
   return (
     <>
       <div className="code">
-        <Timer size={15} /> Schichtbuch
+        <Timer size={15} /> Shift log
       </div>
-      <h2>Übergabe</h2>
+      <h2>Handover</h2>
       {s.log.map((a, i) => (
         <div className="entry" key={i}>
           <h3>{when(a.time)}</h3>
@@ -843,43 +843,41 @@ export function Rules() {
   return (
     <>
       <div className="code">
-        <Check size={16} /> Spielregeln
+        <Check size={16} /> How to play
       </div>
-      <h2>Rettet Werk 07</h2>
+      <h2>Save Plant 07</h2>
       <p>
-        Von Montag 06 Uhr bis nächsten Montag 06 Uhr laufen 21 Schichten. Für
-        den Sieg müssen alle drei Aufträge pünktlich raus, der Saldo mindestens
-        0 € und die Laune mindestens 40 sein. Unter 40 sinkt das Linientempo um
-        10 %.
+        You have 21 shifts from Monday at 06:00 to the same time next Monday.
+        Ship all three orders on time, finish at break-even or better and keep
+        morale at 40 or above. Below 40, the lines slow down by 10%.
       </p>
-      <h3>Erste Schritte</h3>
+      <h3>First steps</h3>
       <p>
-        Starte die Woche. Die Disposition plant nach Liefertermin. Unter
-        Aufträge kannst du vorziehen. Tippe auf eine Maschine, um Folgeaufträge
-        zuzuweisen, oder nutze WIP zum Einfrieren und Auftauen. Jedes Los darf
-        nur eine Film Line versorgen.
+        Start the week. Jobs run in due date order. Use Orders to move one up,
+        select a machine to assign its next jobs, or open WIP to freeze and thaw
+        stock. Each resin batch can only feed one film line.
       </p>
-      <h3>Vom Harz zur Rolle</h3>
+      <h3>From resin to roll</h3>
       <p>
-        Ein Batch geht zuerst ins Kühlhaus. Die Film Line schmilzt das Harz und
-        beschichtet damit Papier. Auf der Tape Line durchtränkt das Harz aus
-        Ober- und Unterfilm die Fasern dazwischen. Die kürzere Outlife gilt
-        weiter. Der Slitter teilt die Mutterrolle abzüglich Randbeschnitt. Faser
-        und Papier werden als verfügbar angenommen.
+        Each batch goes into the freezer first. The film line melts the resin
+        and coats the paper. On the tape line, resin from the top and bottom
+        films soaks into the fibres between them. The shorter remaining outlife
+        applies. The slitter trims the edges and cuts the master roll into
+        tapes. Fibre and paper are always available.
       </p>
-      <h3>Zeit und Labor</h3>
+      <h3>Time and testing</h3>
       <p>
-        Außerhalb des Freezers läuft die Uhr ab Batchende. Auftauen zählt gemäß
-        Werksetup. Beim Verfall wird ausgesondert. Proben durchlaufen nach jeder
-        Stufe das Labor, Verdachtsfälle und Reklamationen sperren die betroffene
-        Kette. Nacharbeit und Freigabe erfolgen automatisch.
+        Outlife is the time a lot can spend outside the freezer after
+        production. Plant setup determines whether thawing counts. Expired lots
+        become scrap. The lab tests samples after every stage. Suspect or failed
+        lots put the affected chain on hold. Rework and clearance are automatic.
       </p>
-      <h3>Wettbewerb</h3>
+      <h3>Scoring</h3>
       <p>
-        Die Challenge hat feste Werte. Punkte gibt es für den Saldo geteilt
-        durch 100, je 1.000 für pünktliche Aufträge und 10 pro Launepunkt. Je
-        Posten im Spitzenbestand gehen 10 Punkte ab. Die Sandbox läuft ohne
-        Funksprüche. Alle Werte sind Spielannahmen.
+        Challenge uses fixed settings. Your score starts with your balance
+        divided by 100. Add 1,000 per on-time order and 10 per morale point.
+        Subtract 10 per lot at peak inventory. Sandbox skips radio calls. All
+        figures are fictional.
       </p>
     </>
   );

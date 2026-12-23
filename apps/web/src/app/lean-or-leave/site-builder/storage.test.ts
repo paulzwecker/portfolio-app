@@ -15,7 +15,7 @@ describe("site files", () => {
     const draft = site.assets.reduce((s, a) => withoutAsset(s, a.id), site);
     draft.products.push({
       id: "pending",
-      name: "In Arbeit",
+      name: "In progress",
       steps: [],
       links: [],
     });
@@ -82,8 +82,8 @@ describe("site files", () => {
       ).toThrow();
     }
     for (const patch of [
-      { inputs: [{ name: "Papier", amount: -1, unit: "m" }] },
-      { phases: [{ name: "Reinigen", minutes: 0 }] },
+      { inputs: [{ name: "Paper", amount: -1, unit: "m" }] },
+      { phases: [{ name: "Cleaning", minutes: 0 }] },
       { position: { x: -1, y: 0 } },
       { machines: resin.machines },
       { rework: resin.machines },
@@ -107,7 +107,7 @@ describe("site files", () => {
     film.rework = [...film.machines];
     expect(parseProject(JSON.stringify(site))).toEqual(site);
     resin.rework = film.rework;
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Nacharbeit/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(/Rework/);
   });
 
   it("rejects broken, duplicate and cyclical process routes", () => {

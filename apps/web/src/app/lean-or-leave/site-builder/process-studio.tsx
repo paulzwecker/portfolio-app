@@ -1,4 +1,5 @@
 "use client";
+import { shiftName } from "./model";
 import { useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -56,12 +57,12 @@ export function ProcessStudio({
   function create(copy?: Workflow) {
     const id = uid();
     const next: Workflow = copy
-      ? { ...copy, id, name: copy.name + " · Kopie" }
+      ? { ...copy, id, name: copy.name + " · Copy" }
       : sourceRoute
         ? fromRoute(site, sourceRoute, id)
         : {
             id,
-            name: "Ablauf " + (list.length + 1),
+            name: "Workflow " + (list.length + 1),
             graph: { blocks: [], edges: [], groups: [] },
           };
     onChange({ ...site, workflows: [...list, next] });
@@ -71,10 +72,10 @@ export function ProcessStudio({
     <div className="ps-page" ref={root}>
       <div className="ps-shell">
         <div className="ps-head">
-          <h2>Prozessmodell</h2>
+          <h2>Process model</h2>
           {item && (
             <select
-              aria-label="Prozessmodell auswählen"
+              aria-label="Select a process model"
               value={item.id}
               onChange={(e) => open(e.currentTarget.value)}
             >
@@ -92,7 +93,7 @@ export function ProcessStudio({
               onClick={() => configure(!detail)}
             >
               <Settings2 size={16} />
-              Modelle
+              Models
             </button>
           )}
         </div>
@@ -101,7 +102,7 @@ export function ProcessStudio({
             {item && (
               <div className="ps-tools">
                 <label>
-                  Modellname
+                  Model name
                   <input
                     key={item.id + item.name}
                     defaultValue={item.name}
@@ -122,14 +123,14 @@ export function ProcessStudio({
                   onClick={() => create(item)}
                 >
                   <Copy size={15} />
-                  Kopie
+                  Duplicate
                 </button>
                 <button
                   className="ps-btn"
                   onClick={() => {
                     if (
                       window.confirm(
-                        "„" + item.name + "“ aus dem Werk entfernen?",
+                        "“" + item.name + "” · Remove from the plant?",
                       )
                     ) {
                       onChange({
@@ -141,18 +142,18 @@ export function ProcessStudio({
                   }}
                 >
                   <Trash2 size={15} />
-                  Entfernen
+                  Remove
                 </button>
               </div>
             )}
             <div className="ps-tools">
               <label>
-                Neuer Ablauf
+                New workflow
                 <select
                   value={sourceRoute?.id ?? ""}
                   onChange={(e) => choose(e.currentTarget.value)}
                 >
-                  <option value="">Leeres Modell</option>
+                  <option value="">Blank model</option>
                   {routes.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.upper.product.name} · {r.upper.mixer.name} →{" "}
@@ -167,13 +168,13 @@ export function ProcessStudio({
                 onClick={() => create()}
               >
                 <FilePlus2 size={16} />
-                Modell anlegen
+                Create model
               </button>
             </div>
             <p>
-              Starte leer oder übernimm einen freigegebenen Weg als bearbeitbare
-              Vorlage. Zeiten und Phasen werden einmal kopiert. Orte,
-              Kapazitäten und Qualifikationen bleiben mit dem Werk verbunden.
+              Start from scratch or use an approved route as a template. Times
+              and phases are copied once. Locations, capacities and
+              qualifications stay linked to the plant.
             </p>
           </section>
         )}
@@ -264,7 +265,7 @@ function Model({
   return (
     <>
       <div className="ps-bar">
-        <div role="group" aria-label="Prozessansicht">
+        <div role="group" aria-label="Process view">
           <button aria-pressed={mode === "editor"} onClick={() => go("editor")}>
             <Flow size={16} />
             Editor
@@ -274,7 +275,7 @@ function Model({
             onClick={() => go("analysis")}
           >
             <Activity size={16} />
-            Engpassanalyse
+            Bottleneck analysis
           </button>
         </div>
         {mode === "editor" && (
@@ -284,7 +285,8 @@ function Model({
             onClick={() => show(!config)}
           >
             <Settings2 size={15} />
-            {options.shift} · max. {options.crewLimit} Pers.
+            {shiftName[options.shift ?? "Früh"]} · max. {options.crewLimit}{" "}
+            people
           </button>
         )}
         <button
@@ -293,7 +295,7 @@ function Model({
           data-blocked={!result.complete}
           aria-live="polite"
         >
-          {result.complete ? elapsed(result.duration) : "Blockiert"}
+          {result.complete ? elapsed(result.duration) : "Blocked"}
           <ArrowUpRight size={16} />
         </button>
       </div>
@@ -301,13 +303,13 @@ function Model({
         <div className="ps-panel ps-settings">
           <div className="ps-tools">
             <label>
-              Produkt für Bedingungen
+              Product for decision rules
               <select
                 value={product ?? ""}
                 onChange={(e) => set({ ...options, productId: e.target.value })}
               >
                 <option disabled value="">
-                  Kein Produkt
+                  No product
                 </option>
                 {site.products.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -317,7 +319,7 @@ function Model({
               </select>
             </label>
             <label>
-              Besetzung
+              Shift
               <select
                 value={options.shift}
                 onChange={(e) =>
@@ -325,12 +327,14 @@ function Model({
                 }
               >
                 {["Früh", "Spät", "Nacht"].map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {shiftName[s as Shift]}
+                  </option>
                 ))}
               </select>
             </label>
             <label>
-              Gleichzeitig einsetzbar
+              Maximum concurrent operators
               <select
                 value={options.crewLimit}
                 onChange={(e) =>
@@ -339,42 +343,42 @@ function Model({
               >
                 {Array.from({ length: 30 }, (_, i) => (
                   <option key={i} value={i + 1}>
-                    {i + 1} Pers.
+                    {i + 1} people
                   </option>
                 ))}
               </select>
             </label>
             {uses("warm") && (
               <label>
-                Temperieren
+                Preheating
                 <select
                   value={warm}
                   onChange={(e) => temperature(e.target.value)}
                 >
-                  <option value="recipe">Nach Material</option>
-                  <option value="heat">Ofen nötig</option>
-                  <option value="direct">Bereits temperiert</option>
+                  <option value="recipe">Based on material</option>
+                  <option value="heat">Oven required</option>
+                  <option value="direct">Already preheated</option>
                 </select>
               </label>
             )}
             {uses("suspect") && (
               <label>
-                Prüfergebnis
+                Inspection result
                 <select
                   value={options.suspect ? "hold" : "ok"}
                   onChange={(e) =>
                     set({ ...options, suspect: e.target.value === "hold" })
                   }
                 >
-                  <option value="ok">Unauffällig</option>
-                  <option value="hold">Verdacht</option>
+                  <option value="ok">Clear</option>
+                  <option value="hold">Suspect</option>
                 </select>
               </label>
             )}
             <label>
-              Startsignale
+              Initial signals
               <input
-                placeholder="Mit Komma trennen"
+                placeholder="Separate with commas"
                 maxLength={240}
                 value={signals}
                 onChange={(e) => seed(e.target.value)}
@@ -382,22 +386,23 @@ function Model({
             </label>
           </div>
           <p>
-            Ein Durchlauf mit festem Qualifikationsprofil, ohne Schichtwechsel.
-            Das Produkt steuert Bedingungen, die Zeiten stehen im Modell.{" "}
+            This run uses one shift with a fixed set of qualifications. The
+            product determines which rules apply. The model provides the
+            timings.{" "}
             {item.routeId &&
-              "Die Vorlage verfolgt den Weg einer Masterrolle. Wochenaufträge werden separat simuliert."}
+              "The template follows one master roll. The weekly simulation handles orders separately."}
           </p>
           {item.id === "training" && (
             <p>
-              Übung ohne Wochenaufträge. Wähle H1-A Glas für die vorgewärmte
-              Lieferung. Vergleiche bei einem anderen Produkt eine und zwei
-              Personen am Ofen.
+              Practice without weekly orders. Select H1-A Glass for a preheated
+              delivery. For a different product, compare one operator at the
+              oven with two.
             </p>
           )}
           {item.routeId && !route && (
             <p role="alert">
-              Der ursprüngliche Lieferweg ist im Werk nicht mehr freigegeben.
-              Prüfe die Zuordnungen.
+              The plant no longer approves the original route. Check the
+              assignments.
             </p>
           )}
         </div>

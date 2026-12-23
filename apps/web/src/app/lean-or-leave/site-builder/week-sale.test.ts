@@ -141,11 +141,11 @@ describe("direct resin sales in the weekly plant schedule", () => {
       }),
     );
     for (const html of [plan, history]) {
-      expect(html).toContain("M3 → Freezer → Versand");
-      expect(html).not.toMatch(/m²|Auftaufläche|kein Film/);
+      expect(html).toContain("M3 → Freezer → Shipping");
+      expect(html).not.toMatch(/m²|Thawing area|kein Film/);
     }
-    expect(history).toContain("1.000 kg übergeben");
-    expect(history).toContain("Laborfreigabe");
+    expect(history).toContain("1,000 kg handed over");
+    expect(history).toContain("Lab release");
   });
 
   it("shares M3, changeovers and the freezer with internal production", () => {

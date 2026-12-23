@@ -36,18 +36,18 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   function group(id: string, name: string, parentId?: string) {
     groups.push({ id, name, parentId });
   }
-  group("resin", "Harzherstellung");
-  group("prep", "Vorbereitung", "resin");
-  group("temper", "Temperieren", "prep");
-  group("charge", "Chargieren und Abfüllen", "resin");
-  group("cold", "Kühlkette");
-  group("coating", "Filmherstellung");
-  group("pair", "Filmpaar", "coating");
-  group("analysis", "Proben und Labor", "coating");
-  group("delivery", "Bereitstellung", "coating");
-  group("finish", "Tape und Versand");
-  group("press", "Imprägnieren", "finish");
-  group("cut", "Schneiden und Prüfen", "finish");
+  group("resin", "Resin production");
+  group("prep", "Preparation", "resin");
+  group("temper", "Preheating", "prep");
+  group("charge", "Batching and filling", "resin");
+  group("cold", "Cold chain");
+  group("coating", "Film production");
+  group("pair", "Film pair", "coating");
+  group("analysis", "Sampling and lab", "coating");
+  group("delivery", "Supply", "coating");
+  group("finish", "Tape and shipping");
+  group("press", "Impregnate", "finish");
+  group("cut", "Slitting and testing", "finish");
   function add(
     groupId: string,
     id: string,
@@ -124,31 +124,33 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   const pick = site.assets.find(
     (a) => a.place?.machineId === f.id && a.kind === "outbound",
   )?.id;
-  add("prep", "order", "Auftrag einplanen", "event");
-  add("prep", "fork", "Vorbereitung starten", "split");
-  add("prep", "request", "Rohstoff anfordern", "message", {
+  add("prep", "order", "Schedule order", "event");
+  add("prep", "fork", "Start preparation", "split");
+  add("prep", "request", "Request raw material", "message", {
     minutes: 5,
-    signal: "Anforderung",
+    signal: "Request",
   });
-  add("temper", "warm", "Vorwärmen nötig?", "decision", { condition: "warm" });
+  add("temper", "warm", "Preheating needed?", "decision", {
+    condition: "warm",
+  });
   move(
     "temper",
     "load",
-    "Ofen beladen",
+    "Load oven",
     stock,
     local("oven"),
     oven.load,
     warmMaterial?.id,
     local("forklift"),
   );
-  add("temper", "heat", "Temperatur halten", "activity", {
+  add("temper", "heat", "Hold temperature", "activity", {
     assetId: local("oven"),
     minutes: Math.ceil((warmMaterial?.warm ?? 0) * 60),
   });
   move(
     "temper",
     "unload",
-    "Ofen entladen",
+    "Unload oven",
     local("oven"),
     m.id,
     oven.unload + supply.travel,
@@ -158,21 +160,21 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   move(
     "temper",
     "direct",
-    "Direkt bereitstellen",
+    "Stage directly",
     stock,
     m.id,
     supply.travel,
     warmMaterial?.id,
     local("forklift"),
   );
-  add("prep", "clean", "Mischer vorbereiten", "activity", {
+  add("prep", "clean", "Prepare mixer", "activity", {
     assetId: m.id,
     times: [
       { people: 2, minutes: 25 },
       { people: 3, minutes: 19 },
     ],
   });
-  add("prep", "ready", "Mischer und Material bereit", "join");
+  add("prep", "ready", "Mixer and material ready", "join");
   path("order", "fork", "clean", "ready");
   connect("fork", "request");
   connect("request", "warm", "information");
@@ -181,15 +183,15 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   path("load", "heat", "unload");
   connect("unload", "ready", "material");
   connect("direct", "ready", "material");
-  production("charge", "mix", "Harz herstellen", m, b.mixRecipe);
-  add("charge", "collect", "Abholung melden", "message", {
+  production("charge", "mix", "Make resin", m, b.mixRecipe);
+  add("charge", "collect", "Announce pickup", "message", {
     minutes: 3,
-    signal: "Abholauftrag",
+    signal: "Pickup order",
   });
   move(
     "charge",
     "crate",
-    "Gebinde abstellen",
+    "Drop off containers",
     m.id,
     b.outbound.id,
     b.unload,
@@ -201,7 +203,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   move(
     "cold",
     "store",
-    "Einlagern",
+    "Put away",
     b.outbound.id,
     b.freezer.id,
     b.inbound,
@@ -211,21 +213,21 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   move(
     "cold",
     "retrieve",
-    "Auslagern",
+    "Retrieve",
     b.freezer.id,
     b.thaw.id,
     b.outboundMinutes,
     b.material.id,
     local("forklift"),
   );
-  add("cold", "thaw", "Auftauen", "wait", {
+  add("cold", "thaw", "Thaw", "wait", {
     minutes: Math.ceil((b.material.thaw ?? 0) * 60),
     assetId: b.thaw.id,
   });
   move(
     "cold",
     "feed",
-    "Harz zur Filmline",
+    "Resin to film line",
     b.thaw.id,
     f.id,
     b.feed,
@@ -236,7 +238,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   connect("crate", "store", "material");
   path("store", "retrieve", "thaw", "feed");
 
-  production("pair", "upper", "Oberfilm beschichten", f, b.filmRecipe);
+  production("pair", "upper", "Coat top film", f, b.filmRecipe);
   connect("feed", "upper", "material");
   const matrix = f.changeEvents?.times
     .filter(
@@ -246,20 +248,14 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
         x.to === route.resin,
     )
     .map(({ people, minutes }) => ({ people, minutes }));
-  add("pair", "paper", "Papier wechseln", "activity", {
+  add("pair", "paper", "Change paper", "activity", {
     assetId: f.id,
     people: f.crew,
     minutes: 12,
     priority: 3,
     times: matrix,
   });
-  production(
-    "pair",
-    "lower",
-    "Unterfilm beschichten",
-    f,
-    route.lower.filmRecipe,
-  );
+  production("pair", "lower", "Coat bottom film", f, route.lower.filmRecipe);
   function qc(
     group: string,
     key: string,
@@ -271,9 +267,13 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     const p = resolvedSample(site, step);
     if (!p) return source;
     const label =
-      key === "top" ? "Oberfilm" : key === "bottom" ? "Unterfilm" : asset.name;
+      key === "top"
+        ? "Top film"
+        : key === "bottom"
+          ? "Bottom film"
+          : asset.name;
     const target = p.labId ?? lab;
-    add(group, key + "Sample", label + " · Probe nehmen", "activity", {
+    add(group, key + "Sample", label + " · Collect sample", "activity", {
       skillId: asset.id,
       minutes: p.sampling,
       people: p.people,
@@ -282,28 +282,28 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     move(
       group,
       key + "Move",
-      label + " · Probe bringen",
+      label + " · Deliver sample",
       asset.id,
       target,
       p.transport,
       material,
       local("courier"),
     );
-    add(group, key + "Notice", label + " · Labor informieren", "message", {
+    add(group, key + "Notice", label + " · Notify lab", "message", {
       minutes: p.notification,
-      signal: key + "-Meldung",
+      signal: key + "-notification",
     });
-    add(group, key + "Schedule", label + " · Prüfung planen", "activity", {
+    add(group, key + "Schedule", label + " · Schedule test", "activity", {
       assetId: local("lab-team"),
       minutes: p.scheduling,
     });
-    add(group, key + "Test", label + " · Messen", "activity", {
+    add(group, key + "Test", label + " · Measure", "activity", {
       assetId: target,
       minutes: p.measurement,
     });
-    add(group, key + "Report", label + " · Befund melden", "message", {
+    add(group, key + "Report", label + " · Report result", "message", {
       minutes: p.feedback,
-      signal: key + "-Befund",
+      signal: key + "-result",
     });
     connect(source, key + "Sample");
     connect(key + "Sample", key + "Move", "material");
@@ -328,7 +328,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       move(
         "pair",
         off,
-        label + " ablegen",
+        label + " drop-off",
         f.id,
         pick,
         3,
@@ -340,15 +340,15 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     }
     const start = pick ? off : source;
     const checked = qc("analysis", key, start, step, f, material);
-    add("delivery", key + "Order", label + " abrufen", "message", {
-      signal: key + "-Fahrt",
+    add("delivery", key + "Order", label + " call-off", "message", {
+      signal: key + "-trip",
       minutes: 3,
     });
     connect(start, key + "Order", "information");
     move(
       "delivery",
       key + "Roll",
-      label + " zur Tapeline",
+      label + " to tape line",
       pick ?? f.id,
       t.id,
       route.filmMove,
@@ -365,7 +365,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     "upper",
     b.filmStep,
     route.upperMaterial.id,
-    "Oberfilm",
+    "Top film",
   );
   path(top, "paper", "lower");
   handoff(
@@ -373,19 +373,19 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     "lower",
     route.lower.filmStep,
     route.lowerMaterial.id,
-    "Unterfilm",
+    "Bottom film",
   );
-  add("delivery", "creel", "Fasern vorbereiten", "activity", {
+  add("delivery", "creel", "Prepare fibres", "activity", {
     assetId: local("creel"),
     minutes: creel.minutes,
     people: creel.operators,
     skillId: t.id,
   });
   connect("upper", "creel");
-  add("delivery", "match", "Filmpaar und Fasern bereit", "join");
+  add("delivery", "match", "Film pair and fibres ready", "join");
   for (const key of ["topRoll", "bottomRoll", "creel"])
     connect(key, "match", "material");
-  production("press", "tape", "Tape herstellen", t, route.tapeRecipe);
+  production("press", "tape", "Produce tape", t, route.tapeRecipe);
   connect("match", "tape", "material");
   const release = qc(
     "press",
@@ -398,7 +398,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   move(
     "press",
     "master",
-    "Masterrolle zum Slitter",
+    "Master roll to slitter",
     t.id,
     s.id,
     route.rollMove,
@@ -406,7 +406,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     local("forklift"),
   );
   connect(release, "master", "material");
-  production("cut", "slit", "Masterrolle schneiden", s, route.slitRecipe);
+  production("cut", "slit", "Slit master roll", s, route.slitRecipe);
   connect("master", "slit", "material");
   const check = qc(
     "cut",
@@ -416,14 +416,14 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     s,
     route.slitMaterial.id,
   );
-  add("cut", "decision", "Verdacht nach Prüfung?", "decision", {
+  add("cut", "decision", "Suspect after testing?", "decision", {
     condition: "suspect",
   });
-  add("finish", "hold", "Rolle sperren und QS informieren", "message", {
-    signal: "Gesperrt",
+  add("finish", "hold", "Hold roll and notify QA", "message", {
+    signal: "On hold",
     minutes: 5,
   });
-  add("finish", "pack", "Verpacken", "activity", {
+  add("finish", "pack", "Pack", "activity", {
     people: 1,
     minutes: 15,
     skillId: s.id,
@@ -431,7 +431,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   move(
     "finish",
     "send",
-    "An Versand übergeben",
+    "Hand over to shipping",
     s.id,
     site.assets.find((x) => x.id === "ship")?.id ?? local("shipping-dock"),
     60,
@@ -443,19 +443,23 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   connect("decision", "pack", "control", "no");
   connect("pack", "send", "material");
   const resources = [
-    { id: local("oven"), name: "Ofen", capacity: oven.slots },
-    { id: local("forklift"), name: "Fahrdienst", capacity: supply.vehicles },
+    { id: local("oven"), name: "Oven", capacity: oven.slots },
+    {
+      id: local("forklift"),
+      name: "Transport service",
+      capacity: supply.vehicles,
+    },
     { id: local("creel"), name: "Creel", capacity: creel.slots },
-    { id: local("courier"), name: "Probendienst", capacity: 1 },
-    { id: local("lab-team"), name: "Prüfplanung", capacity: 1 },
+    { id: local("courier"), name: "Sample courier", capacity: 1 },
+    { id: local("lab-team"), name: "Test scheduling", capacity: 1 },
     ...(stock === local("warehouse")
-      ? [{ id: stock, name: "Lager", capacity: 1 }]
+      ? [{ id: stock, name: "Warehouse", capacity: 1 }]
       : []),
     ...(lab === local("test-bench")
-      ? [{ id: lab, name: "Prüfplatz", capacity: 1 }]
+      ? [{ id: lab, name: "Test station", capacity: 1 }]
       : []),
     ...(!site.assets.some((x) => x.id === "ship")
-      ? [{ id: local("shipping-dock"), name: "Versand", capacity: 1 }]
+      ? [{ id: local("shipping-dock"), name: "Shipping", capacity: 1 }]
       : []),
   ];
   return { groups, blocks, edges, resources };
@@ -498,28 +502,28 @@ export function werkModels(site: Site) {
 function trainingModel(): Workflow {
   return {
     id: "training",
-    name: "Übung · Ofen oder Direktweg",
+    name: "Exercise · Oven or direct route",
     graph: {
       groups: [],
-      resources: [{ id: "training-oven", name: "Übungsofen", capacity: 1 }],
+      resources: [{ id: "training-oven", name: "Training oven", capacity: 1 }],
       blocks: [
         {
           id: "product",
-          name: "H1-A Glas vorgewärmt geliefert?",
+          name: "Was H1-A glass delivered preheated?",
           kind: "decision",
           condition: "product",
           value: "h1-a-g",
         },
         {
           id: "direct",
-          name: "Direkt bereitstellen",
+          name: "Stage directly",
           kind: "activity",
           minutes: 10,
           people: 1,
         },
         {
           id: "load",
-          name: "Ofen beladen",
+          name: "Load oven",
           kind: "activity",
           times: [
             { people: 1, minutes: 20 },
@@ -528,26 +532,26 @@ function trainingModel(): Workflow {
         },
         {
           id: "heat",
-          name: "Temperieren",
+          name: "Preheating",
           kind: "activity",
           assetId: "training-oven",
           minutes: 480,
         },
         {
           id: "unload",
-          name: "Ofen entladen",
+          name: "Unload oven",
           kind: "activity",
           times: [
             { people: 1, minutes: 20 },
             { people: 2, minutes: 10 },
           ],
         },
-        { id: "ready", name: "Material bereit", kind: "join" },
+        { id: "ready", name: "Material ready", kind: "join" },
         {
           id: "notify",
-          name: "Mischerei informieren",
+          name: "Notify mixing team",
           kind: "message",
-          signal: "Bereit",
+          signal: "Ready",
           minutes: 5,
         },
       ],

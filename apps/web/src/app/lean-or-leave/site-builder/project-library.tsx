@@ -46,7 +46,7 @@ import "./project-library.css";
 
 type Activate = (project?: Project) => void;
 function stamp(s: string) {
-  return new Date(s).toLocaleString("de-DE", {
+  return new Date(s).toLocaleString("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -75,7 +75,7 @@ function CopyValue({ value, caption }: { value: string; caption: string }) {
         }}
       >
         {done ? <Check size={16} /> : <Copy size={16} />}{" "}
-        {done ? "Kopiert" : "Kopieren"}
+        {done ? "Copied" : "Copy"}
       </button>
     </div>
   );
@@ -101,12 +101,12 @@ function Publication({
   );
   return (
     <>
-      <h3>Das sehen deine Kollegen</h3>
+      <h3>What your colleagues will see</h3>
       <p>
-        Jeder mit dem Link sieht diese Momentaufnahme mit der Anzahl an
-        Personen, Produkten und Materialien. Namen, Freitext, Rezepte, Quellen
-        und Grundrisse bleiben privat. Auch eine grobe Anordnung oder Kennzahlen
-        können ein Werk erkennbar machen.
+        Anyone with the link can see this snapshot and the numbers of people,
+        products and materials. Names, free text, recipes, sources and floor
+        plans stay private. Even an approximate layout or a few metrics can
+        identify a plant.
       </p>
       <div className="lp-options">
         <label>
@@ -119,7 +119,7 @@ function Publication({
               toggle(e.target.checked);
             }}
           />{" "}
-          Grobe Werkskarte
+          Simplified plant map
         </label>
         <label>
           <input
@@ -131,27 +131,26 @@ function Publication({
               measure(e.target.checked);
             }}
           />{" "}
-          Simulationsergebnisse
+          Simulation results
         </label>
       </div>
       {!ready && (
         <p>
-          Speichere unter „Simulation“ einen Wochenversuch für dieses Werk, um
-          die Ergebnisse freigeben zu können.
+          Save a weekly trial for this plant under Simulation to share its
+          results.
         </p>
       )}
       {project.shared && !link && (
         <p className="lp-warning">
-          Ein älterer Link ist aktiv. Die Vorschau gilt für die nächste
-          Freigabe. Der bisherige Link bleibt bis zum Ersetzen oder Widerrufen
-          gültig.
+          An earlier link is active. The preview shows what you will share next.
+          The existing link works until you replace or revoke it.
         </p>
       )}
       <DemoView key={String(layout)} demo={demo} />
       <p>
-        Prüfe die Vorschau. Spätere Änderungen bleiben privat. Ein neuer Link
-        ersetzt den bisherigen. Ein Widerruf verhindert weitere Abrufe. Bereits
-        gelesene Inhalte können erhalten bleiben.
+        Review the preview. Later edits stay private. A new link replaces the
+        existing one. Revoking the link stops future access, but people may
+        still have copies.
       </p>
       <div className="lp-row">
         <button
@@ -166,7 +165,7 @@ function Publication({
           }
         >
           <Link2 size={16} />
-          {project.shared ? "Link ersetzen" : "Demo-Link erstellen"}
+          {project.shared ? "Replace link" : "Create demo link"}
         </button>
         {project.shared && (
           <button
@@ -179,20 +178,20 @@ function Publication({
               })
             }
           >
-            Link widerrufen
+            Revoke link
           </button>
         )}
       </div>
       {link && (
         <section className="lp-tint">
-          <b>Aktiver Demo-Link</b>
+          <b>Active demo link</b>
           <p>
-            Kopiere diesen Link jetzt. Er ist nur hier einmal sichtbar und zeigt
-            den Stand zum Zeitpunkt der Freigabe.
+            Copy this link now. It appears only once and opens the snapshot as
+            it was when you shared it.
           </p>
-          <CopyValue value={link} caption="Demo-Link" />
+          <CopyValue value={link} caption="Demo link" />
           <a href={link} target="_blank" rel="noreferrer">
-            In neuem Tab öffnen <ArrowUpRight size={14} />
+            Open in new tab <ArrowUpRight size={14} />
           </a>
         </section>
       )}
@@ -200,10 +199,10 @@ function Publication({
   );
 }
 const pages = [
-  ["Übersicht", FolderTree],
-  ["Anlegen", Plus],
-  ["Versionen", History],
-  ["Teilen", Link2],
+  ["Overview", FolderTree],
+  ["Add", Plus],
+  ["Versions", History],
+  ["Share", Link2],
 ] as const;
 export function ProjectLibrary({
   cloud,
@@ -328,7 +327,7 @@ export function ProjectLibrary({
   return (
     <dialog
       className="lp"
-      aria-label="Werke und Varianten"
+      aria-label="Plants and variants"
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
@@ -337,19 +336,19 @@ export function ProjectLibrary({
     >
       <header>
         <span>
-          <Database size={16} /> Lean or Leave · Privat
+          <Database size={16} /> Factory Twin · Private
         </span>
-        <button aria-label="Schließen" disabled={busy} onClick={close}>
+        <button aria-label="Close" disabled={busy} onClick={close}>
           <X size={18} />
         </button>
-        <h2>Werke &amp; Varianten</h2>
+        <h2>Plants &amp; variants</h2>
         <p>
           {info
             ? projectKinds[info.kind] + " · " + info.name + " · " + cloud.status
-            : "Lokaler Entwurf · nur in diesem Browser"}
+            : "Local draft · This browser only"}
         </p>
       </header>
-      <nav aria-label="Projektverwaltung">
+      <nav aria-label="Manage projects">
         {pages.map(([s, Icon], i) => (
           <button
             key={i}
@@ -373,7 +372,7 @@ export function ProjectLibrary({
             <p>{describe(error)}</p>
             <div className="lp-row">
               <button disabled={busy} onClick={cloud.retry}>
-                Erneut versuchen
+                Try again
               </button>
               <button
                 onClick={() => {
@@ -382,14 +381,14 @@ export function ProjectLibrary({
                   change(1);
                 }}
               >
-                Kopie sichern
+                Save a copy
               </button>
               <button
                 onClick={() =>
                   action(async () => activate(await readCloud(info.id)))
                 }
               >
-                Eigene Änderungen verwerfen und neu laden
+                Discard my changes and reload
               </button>
             </div>
           </section>
@@ -398,10 +397,10 @@ export function ProjectLibrary({
           <>
             {info ? (
               <section className="lp-tint">
-                <label>Projektname</label>
+                <label>Project name</label>
                 <div className="lp-row">
                   <input
-                    aria-label="Projektname"
+                    aria-label="Project name"
                     value={name}
                     onChange={(e) => rename(e.target.value)}
                     maxLength={120}
@@ -427,28 +426,26 @@ export function ProjectLibrary({
                       })
                     }
                   >
-                    Umbenennen
+                    Rename
                   </button>
                 </div>
                 <details>
-                  <summary>Projektverweis für den Austausch</summary>
+                  <summary>Project reference for collaboration</summary>
                   <p>
-                    Diese Kennung gibt keinen Zugriff. Benenne für spätere
-                    Vergleiche unter „Versionen“ einen festen Stand.
+                    This ID does not grant access. Save a named revision under
+                    Versions to compare it later.
                   </p>
                   <CopyValue
                     key={info.revision}
-                    value={
-                      "Lean or Leave · " + info.id + " · R" + info.revision
-                    }
-                    caption="Projektverweis"
+                    value={"Factory Twin · " + info.id + " · R" + info.revision}
+                    caption="Project reference"
                   />
                 </details>
               </section>
             ) : (
               <p>
-                Übernimm deinen Entwurf in die private Datenbank oder beginne
-                mit einem neuen Werk. Der lokale Stand bleibt erhalten.
+                Save your draft to the private database or start a new plant.
+                Your local copy stays intact.
               </p>
             )}
             <div className="lp-row">
@@ -468,16 +465,16 @@ export function ProjectLibrary({
                       }}
                     >
                       <Plus size={16} />
-                      {projectKinds[k]} anlegen
+                      {projectKinds[k]} · Create
                     </button>
                   ),
               )}
             </div>
-            <h3>Meine Werke</h3>
+            <h3>My plants</h3>
             {works?.length === 0 ? (
-              <p>Noch kein Werk in der Datenbank.</p>
+              <p>No plants saved yet.</p>
             ) : !works && !notice ? (
-              <p>Werke werden geladen …</p>
+              <p>Loading plants…</p>
             ) : null}
             {works?.map((work) => (
               <section className="lp-work" key={work.id}>
@@ -499,7 +496,7 @@ export function ProjectLibrary({
                       <strong>{p.name}</strong>
                       <small>
                         {projectKinds[p.kind]} · R{p.revision} ·{" "}
-                        {stamp(p.updated_at)} {p.shared ? " · Demo aktiv" : ""}
+                        {stamp(p.updated_at)} {p.shared ? " · Demo active" : ""}
                       </small>
                     </span>
                     {p.id === id ? (
@@ -519,11 +516,11 @@ export function ProjectLibrary({
                   tick((n) => n + 1);
                 }}
               >
-                Liste aktualisieren
+                Refresh list
               </button>
               {info && (
                 <button disabled={busy || dirty} onClick={() => activate()}>
-                  Lokalen Entwurf öffnen
+                  Open local draft
                 </button>
               )}
             </div>
@@ -536,7 +533,7 @@ export function ProjectLibrary({
               if (title.trim()) create();
             }}
           >
-            <h3>Eigenständigen Stand anlegen</h3>
+            <h3>Create an independent copy</h3>
             <div className="lp-row">
               {(["work", "draft", "variant"] as const).map((k) => (
                 <button
@@ -551,13 +548,13 @@ export function ProjectLibrary({
               ))}
             </div>
             <label>
-              Name für {projectKinds[kind]}
+              Name for {projectKinds[kind]}
               <input
                 value={title}
                 placeholder={
                   kind === "work"
-                    ? "z. B. Werk Nord"
-                    : "z. B. Mehr Auftauplätze"
+                    ? "e.g. North Plant"
+                    : "e.g. More thawing slots"
                 }
                 maxLength={120}
                 required
@@ -566,30 +563,28 @@ export function ProjectLibrary({
             </label>
             {kind === "work" ? (
               <label>
-                Ausgangspunkt
+                Starting point
                 <select value={source} onChange={(e) => choose(e.target.value)}>
                   <option value="current">
                     {selected && !rescue
-                      ? "Aktiver Wochenversuch"
-                      : "Geöffnete Werkskarte"}
+                      ? "Active weekly trial"
+                      : "Current plant map"}
                   </option>
-                  <option value="werk">
-                    Das Werk · V7 mit Funktionsblöcken
-                  </option>
-                  <option value="empty">Leeres Werk</option>
+                  <option value="werk">The Plant · Function blocks</option>
+                  <option value="empty">Empty plant</option>
                   <option value="example">
-                    Prepreg-Campus mit Beispielwoche
+                    Prepreg campus with a sample week
                   </option>
-                  <option value="reference">Werk 07 · Referenzwoche V4</option>
+                  <option value="reference">Plant 07 · Reference week</option>
                 </select>
               </label>
             ) : (
               <p>
                 {selected && !rescue
-                  ? "Der gewählte Wochenversuch"
-                  : "Die aktuelle Werkskarte und der gespeicherte Wochenplan"}{" "}
-                wird als unabhängige Kopie im selben Werk angelegt. Der
-                Ausgangsstand bleibt erhalten.
+                  ? "The selected weekly trial"
+                  : "The current plant map and saved weekly plan"}{" "}
+                will be saved as an independent copy in the same plant. The
+                original stays intact.
               </p>
             )}
             {kind === "variant" &&
@@ -605,42 +600,41 @@ export function ProjectLibrary({
                       checked={upgrade}
                       onChange={(e) => setUpgrade(e.target.checked)}
                     />
-                    V6 · Gemeinsame Rezepte und Prüfpläne
+                    Shared recipes and inspection plans
                   </label>
                   <p>
-                    Identische Rezepte zusammenführen und die unveränderten
-                    Beispielstücklisten ergänzen. Eigene Abweichungen bleiben
-                    erhalten. Nur die neue Variante wird umgestellt.
+                    Merge identical recipes and complete the unchanged sample
+                    bills of materials. Your customizations stay intact. Only
+                    the new variant changes.
                   </p>
                 </section>
               )}
             <section className="lp-tint">
               <strong>
-                <ShieldCheck size={17} /> Private Datenbank
+                <ShieldCheck size={17} /> Private database
               </strong>
               <p>
-                Bitte nur freigegebene, verfremdete Daten verwenden. Das Team
-                erhält Kürzel. Namen, Quellen, Rezepte und andere Freitexte
-                musst du selbst prüfen. Grundrissbilder bleiben lokal.
-                Änderungen am neuen Projekt werden automatisch gespeichert.
+                Use approved, anonymized data only. Operators receive codes.
+                Check names, sources, recipes and other free text yourself.
+                Floor plan images stay local. Changes to the new project save
+                automatically.
               </p>
             </section>
             <button className="lp-primary" disabled={blocked || !title.trim()}>
-              {projectKinds[kind]} speichern
+              {projectKinds[kind]} · Save
             </button>
           </form>
         )}
         {page === 2 && info && (
           <>
-            <h3>Meilenstein sichern</h3>
+            <h3>Save milestone</h3>
             <p>
-              Die automatische Speicherung hält den Arbeitsstand aktuell.
-              Benannte Versionen bleiben unverändert.
+              Autosave keeps your draft current. Named versions stay unchanged.
             </p>
             <div className="lp-row">
               <input
-                placeholder="z. B. Schichtmodell geprüft"
-                aria-label="Versionsname"
+                placeholder="e.g. Shift model checked"
+                aria-label="Version name"
                 maxLength={120}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
@@ -659,19 +653,18 @@ export function ProjectLibrary({
                   })
                 }
               >
-                Version sichern
+                Save version
               </button>
             </div>
             {preview && (
               <section className="lp-tint">
-                <h3>Zurück zu R{preview.revision}</h3>
+                <h3>Return to R{preview.revision}</h3>
                 <p>
-                  Der aktuelle Stand wird vor dem Wiederherstellen als eigene
-                  Version gesichert. Projektname und aktive Demo bleiben
-                  bestehen.
+                  Your current work will be saved as a separate version before
+                  the restore. The project name and active demo stay unchanged.
                 </p>
                 <details open>
-                  <summary>{changes.length} Änderungen im Modell</summary>
+                  <summary>{changes.length} Model changes</summary>
                   <ul>
                     {changes.map((v, i) => (
                       <li key={i}>{v}</li>
@@ -686,7 +679,7 @@ export function ProjectLibrary({
                       const backup = await update(
                         info,
                         cloud.document,
-                        "Vor Rückkehr zu R" + preview.revision,
+                        "Before restoring R" + preview.revision,
                       );
                       cloud.setInfo(backup);
                       tick((n) => n + 1);
@@ -695,11 +688,11 @@ export function ProjectLibrary({
                     })
                   }
                 >
-                  Version wiederherstellen
+                  Restore version
                 </button>
               </section>
             )}
-            {versions?.length === 0 && <p>Noch keine benannten Versionen.</p>}
+            {versions?.length === 0 && <p>No named versions yet.</p>}
             {versions?.map((v) => (
               <button
                 className="lp-version"
@@ -715,7 +708,7 @@ export function ProjectLibrary({
                 <span>
                   R{v.revision} · {stamp(v.created_at)}
                 </span>
-                Vergleichen
+                Compare
               </button>
             ))}
           </>
@@ -724,7 +717,7 @@ export function ProjectLibrary({
           <Publication cloud={cloud} action={action} busy={blocked} />
         )}
         {(busy || cloud.busy || (dirty && !error)) && (
-          <p role="status">Bitte warten …</p>
+          <p role="status">Please wait…</p>
         )}
       </div>
     </dialog>

@@ -45,20 +45,20 @@ function Campaigns({ plan, routes, onChange }: Props) {
   return (
     <details className="wc-campaigns">
       <summary>
-        Kampagnen je Anlage · {Object.keys(plan.campaigns ?? {}).length} eigene
-        Werte
+        Campaigns by machine · {Object.keys(plan.campaigns ?? {}).length}{" "}
+        overrides
       </summary>
       <p>
-        Bei gleicher Priorität bevorzugt die Anlage passende Harze bis zur
-        eingestellten Zahl an Arbeitsgängen. Ohne eigenen Wert gilt am Mischer
-        die allgemeine Kampagnengröße, danach die Eingangsfolge.
+        At equal priority, favour matching resins up to the operation limit. By
+        default mixers use the general campaign size and downstream equipment
+        uses arrival order.
       </p>
       <div>
         {[...machines.values()].map((a) => (
           <label key={a.id}>
             {a.name}
             <select
-              aria-label={"Kampagne " + a.name}
+              aria-label={"Campaign " + a.name}
               value={plan.campaigns?.[a.id] ?? ""}
               disabled={plan.frozen}
               onChange={(e) => {
@@ -70,8 +70,8 @@ function Campaigns({ plan, routes, onChange }: Props) {
             >
               <option value="">
                 {a.kind === "mixer"
-                  ? "Standard · " + plan.campaign
-                  : "Eingangsfolge"}
+                  ? "Default · " + plan.campaign
+                  : "Arrival order"}
               </option>
               {Array.from({ length: 8 }, (_, i) => (
                 <option key={i} value={i + 1}>
@@ -102,15 +102,15 @@ function Pool({ plan, routes, onChange, open }: Props) {
   const seed = plan.seed ?? DEFAULT_SEED;
   return (
     <details className="wc-pool">
-      <summary>Langfristige Zusagen · {qty(pool.length)} ungeplant</summary>
+      <summary>Long-term commitments · {qty(pool.length)} unscheduled</summary>
       <p>
-        Simulierte Kundenaufträge für Woche 2 bis 52. Derselbe Startwert erzeugt
-        bei gleichem Produktsortiment dieselbe Nachfrage. Ein neuer Bestand
-        ersetzt nur die offenen Zusagen.
+        Generate customer orders for weeks 2 to 52. With the same seed and
+        product mix, demand is repeatable. A new draw replaces open commitments
+        only.
       </p>
       <div className="wc-row">
         <Field
-          label="Startwert"
+          label="Seed"
           value={seed}
           min={1}
           max={1_000_000}
@@ -124,33 +124,33 @@ function Pool({ plan, routes, onChange, open }: Props) {
             onChange(regenerate(routes, plan, (seed % 1_000_000) + 1))
           }
         >
-          <Shuffle size={15} /> Neu auslosen
+          <Shuffle size={15} /> Redraw
         </button>
       </div>
       <div className="wc-row">
         <label>
-          Lieferwoche
+          Delivery week
           <select value={week} onChange={(e) => choose(Number(e.target.value))}>
             {Array.from({ length: 51 }, (_, i) => (
               <option key={i} value={i + 2}>
-                Woche {i + 2}
+                Week {i + 2}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Offene Zusage
+          Open commitment
           <select
             value={current?.id ?? ""}
             disabled={!current}
             onChange={(e) => select(e.target.value)}
           >
-            {!current && <option value="">Keine offenen Zusagen</option>}
+            {!current && <option value="">No open commitments</option>}
             {rows.map((c) => {
               const route = products.get(c.productId);
               return (
                 <option key={c.id} value={c.id}>
-                  {c.id} · {route?.upper.product.name ?? "Route fehlt"} ·{" "}
+                  {c.id} · {route?.upper.product.name ?? "Missing route"} ·{" "}
                   {qty(c.target)} {route && isSale(route) ? "kg" : "m"}
                 </option>
               );
@@ -161,28 +161,27 @@ function Pool({ plan, routes, onChange, open }: Props) {
       {current && (
         <div className="wc-proposal">
           <b>
-            {current.id} ·{" "}
-            {product?.upper.product.name ?? "Keine qualifizierte Route"}
+            {current.id} · {product?.upper.product.name ?? "No qualified route"}
           </b>
           <span>
-            {qty(current.target)} {unit} ± {current.tolerance} % · Woche {week},{" "}
+            {qty(current.target)} {unit} ± {current.tolerance} % · Week {week},{" "}
             {clock(current.due)}
           </span>
           {choice && proposal ? (
             <p>
-              Vorschlag für diese Woche ·{" "}
+              Suggested this week ·{" "}
               {productionStages(choice)
                 .map((a) => a.name)
                 .join(" → ")}{" "}
               · {proposal.batches}{" "}
-              {proposal.batches === 1 ? "Charge" : "Chargen"} ·{" "}
+              {proposal.batches === 1 ? "Batch" : "batches"} ·{" "}
               {qty(plannedQuantity(choice, proposal))} {unit}
             </p>
           ) : (
             <p>
               {!remaining
-                ? "Alle Chargenplätze der Woche sind belegt."
-                : "Die Lieferfreigaben für dieses Produkt prüfen."}
+                ? "All batch slots for this week are full."
+                : "Check delivery approvals for this product."}
             </p>
           )}
           <button
@@ -200,9 +199,9 @@ function Pool({ plan, routes, onChange, open }: Props) {
               open(current.id);
             }}
           >
-            <CalendarPlus size={16} /> In diese Woche vorziehen
+            <CalendarPlus size={16} /> Move into this week
           </button>
-          {plan.frozen && <p>Zum Einplanen die Woche entsperren.</p>}
+          {plan.frozen && <p>Unlock the week to schedule orders.</p>}
         </div>
       )}
     </details>
@@ -226,7 +225,7 @@ export function CommitmentPanel(props: Props) {
         }
       >
         {plan.frozen ? <Lock size={15} /> : <LockOpen size={15} />}{" "}
-        {plan.frozen ? "Wochenplan entsperren" : "Wochenplan fixieren"}
+        {plan.frozen ? "Unlock week" : "Lock week"}
       </button>
       <Pool {...props} />
       <Campaigns {...props} />
@@ -257,7 +256,7 @@ export function OrderSizing({
     <div className="wc-sizing">
       <div>
         <Field
-          label={sale ? "Kundenmenge" : "Kundenlänge"}
+          label={sale ? "Customer quantity" : "Customer length"}
           value={target}
           min={0.01}
           max={1_000_000_000}
@@ -265,7 +264,7 @@ export function OrderSizing({
           save={(target) => patch({ target })}
         />
         <Field
-          label="Toleranz ±"
+          label="Tolerance ±"
           integer
           value={tolerance}
           min={0}
@@ -276,7 +275,7 @@ export function OrderSizing({
         {sizes && (
           <>
             <Field
-              label="Ober- und Unterfilm"
+              label="Top and bottom film"
               value={order.filmM ?? sizes.filmM}
               min={sizes.minFilm}
               max={sizes.maxFilm}
@@ -284,7 +283,7 @@ export function OrderSizing({
               save={(filmM) => patch({ filmM })}
             />
             <Field
-              label="Tape je Rolle"
+              label="Tape per roll"
               value={order.tapeM ?? sizes.tapeM}
               min={sizes.minTape}
               max={sizes.maxTape}
@@ -296,20 +295,20 @@ export function OrderSizing({
       </div>
       <p aria-live="polite" data-alert={!fits}>
         {planned === undefined ? (
-          "Längen prüfen. Der Batch muss beide Filme ergeben und das Paar für mindestens eine Mutterrolle reichen."
+          "Check lengths. The batch must yield both films and the pair must cover at least one master roll."
         ) : (
           <>
-            Geplant {qty(planned)} {unit} · Zielbereich{" "}
+            Planned {qty(planned)} {unit} · target range{" "}
             {qty((target * (100 - tolerance)) / 100)}–
             {qty((target * (100 + tolerance)) / 100)} {unit} ·{" "}
-            {fits ? "innerhalb der Toleranz" : "außerhalb der Toleranz"}
+            {fits ? "within tolerance" : "outside tolerance"}
           </>
         )}
       </p>
       {!sale && (
         <p>
-          Das Ziel gilt für die gesamte Lauflänge vor der Aufteilung in schmale
-          Bänder. Die Rollenlängen gelten nur für diesen Auftrag.
+          The target applies to the full length before slitting. Roll lengths
+          apply only to this order.
         </p>
       )}
     </div>

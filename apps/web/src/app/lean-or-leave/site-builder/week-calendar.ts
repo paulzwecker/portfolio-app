@@ -1,3 +1,4 @@
+import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
 import {
@@ -94,7 +95,7 @@ export class WeekCalendar {
     const used = new Set(site.people.map((p) => p.id));
     for (const shift of ["Früh", "Spät", "Nacht"] as Shift[]) {
       for (let i = 0; i < options.crewBonus; i++) {
-        const name = "Springer " + shift + " " + (i + 1);
+        const name = "Relief operator " + shiftName[shift] + " " + (i + 1);
         let id = name;
         while (used.has(id)) id += "+";
         used.add(id);
@@ -163,10 +164,10 @@ export class WeekCalendar {
     itemId?: string,
   ) {
     const open = kind === "lab" ? this.options.lab24 : this.options.logistics24;
-    const pool = kind === "lab" ? "Labor " + asset.id : "Fahrzeug";
+    const pool = kind === "lab" ? "Lab " + asset.id : "Vehicle";
     const slots = Array.from({ length: count }, (_, i) => pool + " " + (i + 1));
     const queued = this.now;
-    const wait = kind === "lab" ? "Prüfplatz belegt" : "Fahrzeug belegt";
+    const wait = kind === "lab" ? "Test station busy" : "Vehicle busy";
     const stop = () => {
       const end = lot.end ?? this.now;
       for (let cursor = queued; cursor < end;) {
@@ -182,7 +183,8 @@ export class WeekCalendar {
           asset.id,
           closed ? "closed" : "wait",
           closed
-            ? (kind === "lab" ? "Labor" : "Logistik") + " im Wochenendstopp"
+            ? (kind === "lab" ? "Lab" : "Logistics") +
+                " during weekend shutdown"
             : wait,
           cursor,
           next,
@@ -207,7 +209,7 @@ export class WeekCalendar {
             lot,
             asset.id,
             move ? "move" : "lab",
-            back ? "Leerfahrt" : label,
+            back ? "Empty trip" : label,
             time,
             time + length,
             move
@@ -233,7 +235,7 @@ export class WeekCalendar {
               lot,
               asset.id,
               "closed",
-              "Wochenendstopp · " + pool,
+              "Weekend shutdown · " + pool,
               time,
               restart,
               { itemId },
@@ -290,7 +292,7 @@ export class WeekCalendar {
         lot,
         id,
         "wait",
-        machine.name + " belegt · " + task.label,
+        machine.name + " occupied · " + task.label,
         task.at,
         this.now,
         { itemId: task.itemId },
@@ -431,10 +433,10 @@ export class WeekCalendar {
         job.asset.id,
         crew ? "sample" : closed ? "closed" : "staff",
         crew
-          ? "Probe vorbereiten"
+          ? "Prepare sample"
           : closed
-            ? "Probe · Wochenendstopp"
-            : "Probe · Qualifikation fehlt",
+            ? "Sample · Weekend shutdown"
+            : "Sample · Missing qualification",
         this.now,
         until,
         { crew: crew ?? [], itemId: job.itemId },
@@ -449,8 +451,8 @@ export class WeekCalendar {
           id,
           reason,
           reason === "staff"
-            ? "Qualifikation fehlt · " + shift
-            : "Wochenendstopp",
+            ? "Missing qualification · " + shiftName[shift]
+            : "Weekend shutdown",
           this.now,
           until,
           { crew: [], itemId: t.itemId },
@@ -533,7 +535,7 @@ export class WeekCalendar {
           t.lot,
           id,
           "wait",
-          t.machine.name + " belegt · " + t.label,
+          t.machine.name + " occupied · " + t.label,
           t.at,
           this.end,
           { itemId: t.itemId },

@@ -28,7 +28,7 @@ type Props = { searchParams: Promise<{ app?: string | string[] }> };
 const hubPreview = linkPreview(
   "hub",
   "Personal Universe · App Hub",
-  "Explore Portfolio Research, visit the LF Detail studio, run a factory in Lean or Leave or meet Blattwerk, a journal for your plants.",
+  "Explore Portfolio Research, visit the LF Detail studio, explore Lean Lab or meet Blattwerk, a journal for your plants.",
 );
 
 export async function generateMetadata({ searchParams }: Props) {

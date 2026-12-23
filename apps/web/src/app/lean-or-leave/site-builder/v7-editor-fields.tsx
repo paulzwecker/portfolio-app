@@ -10,11 +10,11 @@ import type {
 } from "./process-v7";
 
 export const conditions: Record<ProcessCondition, string> = {
-  product: "Produkt ist",
-  warm: "Vorwärmen nötig",
-  crew: "Fachkräfte verfügbar",
-  signal: "Signal eingegangen",
-  suspect: "Qualitätsverdacht",
+  product: "Product is",
+  warm: "Preheating required",
+  crew: "Qualified operators available",
+  signal: "Signal received",
+  suspect: "Quality concern",
 };
 
 export function Field({
@@ -114,7 +114,7 @@ export function Choice({
       <select value={value ?? ""} onChange={(e) => save(e.target.value)}>
         {empty !== undefined && <option value="">{empty}</option>}
         {value && !options.some((o) => o.id === value) && (
-          <option value={value}>Fehlt · {value}</option>
+          <option value={value}>Missing · {value}</option>
         )}
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -141,9 +141,9 @@ function Condition({
   return (
     <>
       <Choice
-        label="Bedingung"
+        label="Condition"
         value={rule.condition}
-        empty={optional ? "Immer" : undefined}
+        empty={optional ? "Always" : undefined}
         options={Object.entries(conditions).map(([id, name]) => ({ id, name }))}
         save={(type) => {
           const condition = (type as ProcessCondition) || undefined;
@@ -161,16 +161,16 @@ function Condition({
       />
       {rule.condition === "product" && (
         <Choice
-          label="Produkt"
+          label="Product"
           options={site.products}
           value={rule.value}
           save={(value) => change({ value })}
-          empty="Produkt wählen"
+          empty="Select product"
         />
       )}
       {rule.condition === "crew" && (
         <NumberField
-          label="Mindestens frei"
+          label="Min. available"
           min={1}
           max={30}
           value={Number(rule.value ?? 1)}
@@ -179,7 +179,7 @@ function Condition({
       )}
       {rule.condition === "signal" && (
         <Field
-          label="Erwartetes Signal"
+          label="Expected signal"
           value={rule.value}
           list="v7-signals"
           save={(value) => change({ value: value || undefined })}
@@ -218,41 +218,38 @@ export function BlockFields({
       {kind === "decision" && (
         <>
           <Condition site={site} rule={b} change={change} />
-          <p>Je ein Übergang für Ja und Nein legt die beiden Wege fest.</p>
+          <p>Set one transition for Yes and one for No to define both paths.</p>
         </>
       )}
       {kind === "split" && (
         <p>
-          Alle Ausgänge werden gleichzeitig freigegeben. Jeder Folgeschritt
-          reserviert seine eigenen Ressourcen.
+          All outputs open at the same time. Each subsequent step reserves its
+          own resources.
         </p>
       )}
       {kind === "join" && (
-        <p>
-          Wartet auf alle aktiven Eingänge. Übersprungene Zweige zählen nicht
-          mit.
-        </p>
+        <p>Waits for every active input. Skipped branches do not count.</p>
       )}
       {kind === "transport" && (
         <>
           <Choice
-            label="Abholung"
+            label="Pickup"
             value={b.from}
-            empty="Ort wählen"
+            empty="Choose location"
             options={resources}
             save={(from) => change({ from: from || undefined })}
           />
           <Choice
-            label="Ziel"
+            label="Destination"
             value={b.to}
-            empty="Ort wählen"
+            empty="Choose location"
             options={resources}
             save={(to) => change({ to: to || undefined })}
           />
           <Choice
             label="Material"
             value={b.materialId}
-            empty="Beliebige Ladung"
+            empty="Any load"
             options={site.materials ?? []}
             save={(materialId) =>
               change({ materialId: materialId || undefined })
@@ -263,13 +260,13 @@ export function BlockFields({
       {kind === "message" && (
         <div className="ve-pair">
           <Field
-            label="Absender"
+            label="Sender"
             value={b.from}
             list="v7-places"
             save={(from) => change({ from: from || undefined })}
           />
           <Field
-            label="Empfänger"
+            label="Recipient"
             value={b.to}
             list="v7-places"
             save={(to) => change({ to: to || undefined })}
@@ -279,21 +276,21 @@ export function BlockFields({
       {(kind === "message" || kind === "event" || kind === "wait") && (
         <>
           <Field
-            label={kind === "wait" ? "Warten auf Signal" : "Signal auslösen"}
+            label={kind === "wait" ? "Wait for signal" : "Send signal"}
             value={b.signal}
             list="v7-signals"
             save={(signal) => change({ signal: signal || undefined })}
-            placeholder="z. B. Prüfauftrag"
+            placeholder="e.g. Inspection request"
           />
           <p>
             {kind === "wait"
-              ? "Die Wartezeit beginnt nach Eingang des Signals. Ohne Signal zählt nur die Dauer."
-              : "Ein gleichnamiges Signal kann einen wartenden Schritt freigeben."}
+              ? "The waiting period begins when the signal arrives. Without a signal, only the duration applies."
+              : "A signal with the same name can release a waiting step."}
           </p>
         </>
       )}
       {states.length > 0 && (
-        <p>Die Dauer ergibt sich aus dem Ablauf unter „Zustände“.</p>
+        <p>The sequence under States determines the duration.</p>
       )}
       {!control && (
         <>
@@ -301,13 +298,13 @@ export function BlockFields({
             <div className="ve-pair">
               {!states.length && (
                 <NumberField
-                  label="Dauer (min)"
+                  label="Duration (min)"
                   value={b.minutes ?? 0}
                   save={(minutes) => change({ minutes })}
                 />
               )}
               <NumberField
-                label="Personen"
+                label="people"
                 max={30}
                 value={b.people ?? 0}
                 save={(people) => change({ people })}
@@ -315,9 +312,9 @@ export function BlockFields({
             </div>
           )}
           <Choice
-            label="Ressource belegen"
+            label="Reserve resource"
             options={resources}
-            empty="Keine Reservierung"
+            empty="No reservation"
             value={b.assetId}
             save={(assetId) => change({ assetId: assetId || undefined })}
           />
@@ -327,24 +324,26 @@ export function BlockFields({
               className="ve-link"
               onClick={() => onLocate(b.assetId!)}
             >
-              <MapPin /> Auf Werkskarte zeigen
+              <MapPin /> Show on plant map
             </button>
           )}
         </>
       )}
       {(!control || b.condition === "crew") && (
         <Choice
-          label="Qualifikation"
+          label="Qualification"
           options={machines}
           empty={
-            machine ? "Wie Anlage · " + machine.name : "Beliebige Fachkraft"
+            machine
+              ? "Same as machine · " + machine.name
+              : "Any qualified operator"
           }
           value={b.skillId}
           save={(skillId) => change({ skillId: skillId || undefined })}
         />
       )}
       <NumberField
-        label="Priorität (0–100, höher zuerst)"
+        label="Priority (0–100, highest first)"
         max={100}
         value={b.priority ?? 0}
         save={(priority) => change({ priority })}
@@ -352,12 +351,12 @@ export function BlockFields({
       {kind === "activity" && !states.length && (
         <details className="ve-box" open={times.length > 0}>
           <summary>
-            Zeiten je Besetzung {times.length ? "· " + times.length : ""}
+            Times by crew size {times.length ? "· " + times.length : ""}
           </summary>
           <section>
             <p>
-              Eigene Einträge ersetzen die feste Besetzung und Dauer. Nur diese
-              Teamgrößen sind zulässig.
+              Custom rows replace the fixed staffing and duration. Only these
+              crew sizes are allowed.
             </p>
             {times.map((row, i) => {
               const save = (patch: Partial<typeof row>) =>
@@ -369,20 +368,20 @@ export function BlockFields({
               return (
                 <div key={i} className="ve-pair ve-three">
                   <NumberField
-                    label="Personen"
+                    label="people"
                     min={1}
                     max={30}
                     value={row.people}
                     save={(people) => save({ people })}
                   />
                   <NumberField
-                    label="Minuten"
+                    label="Minutes"
                     value={row.minutes}
                     save={(minutes) => save({ minutes })}
                   />
                   <button
                     type="button"
-                    aria-label={"Zeit " + (i + 1) + " entfernen"}
+                    aria-label={"Time " + (i + 1) + " · Remove"}
                     onClick={() =>
                       change({
                         times:
@@ -410,7 +409,7 @@ export function BlockFields({
               }}
             >
               <Plus />
-              Besetzung hinzufügen
+              Add crew size
             </button>
           </section>
         </details>
@@ -424,14 +423,14 @@ export function StateMachine({ site, block, change }: Properties) {
   if (block.times?.length)
     return (
       <p>
-        Diese Tätigkeit hat Zeiten je Besetzung. Entferne die Zeilen unter
-        „Block“, um stattdessen einen Zustandsautomaten zu verwenden.
+        This activity has times by crew size. Remove the rows under Block to use
+        a state machine instead.
       </p>
     );
   function append() {
     const next = {
       id: uid(),
-      name: "Zustand " + (states.length + 1),
+      name: "State " + (states.length + 1),
       minutes: states.length ? 0 : (block.minutes ?? 0),
     };
     change({
@@ -448,8 +447,8 @@ export function StateMachine({ site, block, change }: Properties) {
   return (
     <>
       <p>
-        Der erste Zustand startet die Tätigkeit. Die Zustandszeiten ersetzen die
-        feste Dauer. Team und Ressource bleiben bis zum Ende reserviert.
+        The first state starts the activity. State times replace the fixed
+        duration. The crew and resource stay reserved until the activity ends.
       </p>
       {states.map((s, index) => {
         const save = (patch: Partial<ProcessState>) =>
@@ -458,9 +457,9 @@ export function StateMachine({ site, block, change }: Properties) {
               row === s ? { ...row, ...patch } : row,
             ),
           });
-        const nextName = states.find((t) => t.id === s.next)?.name ?? "Ende";
+        const nextName = states.find((t) => t.id === s.next)?.name ?? "End";
         const otherName =
-          states.find((t) => t.id === s.otherwise)?.name ?? "Ende";
+          states.find((t) => t.id === s.otherwise)?.name ?? "End";
         return (
           <details
             key={s.id}
@@ -472,43 +471,43 @@ export function StateMachine({ site, block, change }: Properties) {
               <span className="ve-target">
                 <ArrowRight />
                 {s.condition
-                  ? "Ja → " + nextName + " · Nein → " + otherName
+                  ? "Yes → " + nextName + " · No → " + otherName
                   : nextName}
               </span>
             </summary>
             <section>
               <Field
-                label="Zustandsname"
+                label="State name"
                 required
                 limit={240}
                 value={s.name}
                 save={(name) => save({ name })}
               />
               <NumberField
-                label="Minuten im Zustand"
+                label="Minutes in state"
                 value={s.minutes}
                 save={(minutes) => save({ minutes })}
               />
               <Field
-                label="Eintritt nach Signal (optional)"
+                label="Enter on signal (optional)"
                 list="v7-signals"
                 value={s.signal}
                 save={(signal) => save({ signal: signal || undefined })}
               />
               <Condition site={site} rule={s} change={save} optional />
               <Choice
-                label={s.condition ? "Bei Ja" : "Danach"}
+                label={s.condition ? "If yes" : "Afterwards"}
                 value={s.next}
                 options={states}
-                empty="Ende"
+                empty="End"
                 save={(next) => save({ next: next || undefined })}
               />
               {s.condition && (
                 <Choice
-                  label="Bei Nein"
+                  label="If no"
                   value={s.otherwise}
                   options={states}
-                  empty="Ende"
+                  empty="End"
                   save={(otherwise) =>
                     save({ otherwise: otherwise || undefined })
                   }
@@ -522,7 +521,7 @@ export function StateMachine({ site, block, change }: Properties) {
                       change({ states: [s, ...states.filter((t) => t !== s)] })
                     }
                   >
-                    Als Start
+                    Set as start
                   </button>
                 )}
                 <button
@@ -531,9 +530,9 @@ export function StateMachine({ site, block, change }: Properties) {
                   onClick={() => {
                     if (
                       !window.confirm(
-                        "Zustand „" +
+                        "Remove state “" +
                           s.name +
-                          "“ entfernen? Übergänge zu ihm werden auf Ende gesetzt.",
+                          "”? Transitions to it will point to End.",
                       )
                     )
                       return;
@@ -555,7 +554,7 @@ export function StateMachine({ site, block, change }: Properties) {
                   }}
                 >
                   <Trash2 />
-                  Entfernen
+                  Remove
                 </button>
               </div>
             </section>
@@ -569,7 +568,7 @@ export function StateMachine({ site, block, change }: Properties) {
         onClick={append}
       >
         <Plus />
-        Zustand hinzufügen
+        Add state
       </button>
     </>
   );
@@ -587,8 +586,8 @@ export function ResourceFields({
   return (
     <>
       <p>
-        Geteilte Plätze, Geräte und Fahrzeuge ergänzen die Anlagen der
-        Werkskarte. Jeder Schritt belegt einen Platz seiner gewählten Ressource.
+        Shared spaces, devices and vehicles supplement the machines on the plant
+        map. Each step occupies one slot of its chosen resource.
       </p>
       {items.map((item) => {
         const save = (patch: Partial<ProcessResource>) =>
@@ -609,14 +608,14 @@ export function ResourceFields({
             </summary>
             <section>
               <Field
-                label="Ressourcenname"
+                label="Resource name"
                 required
                 limit={240}
                 value={item.name}
                 save={(name) => save({ name })}
               />
               <NumberField
-                label="Kapazität"
+                label="Capacity"
                 min={1}
                 max={1000}
                 value={item.capacity}
@@ -624,7 +623,7 @@ export function ResourceFields({
               />
               {uses.length > 0 ? (
                 <p>
-                  Zum Entfernen erst die Zuordnung lösen bei{" "}
+                  Before removing, unassign from{" "}
                   {uses.map((b) => b.name).join(", ")}.
                 </p>
               ) : (
@@ -632,7 +631,11 @@ export function ResourceFields({
                   type="button"
                   className="ve-danger"
                   onClick={() => {
-                    if (window.confirm("„" + item.name + "“ entfernen?"))
+                    if (
+                      window.confirm(
+                        "“" + item.name + "” will be removed. Continue?",
+                      )
+                    )
                       onChange({
                         ...model,
                         resources: items.filter((i) => i.id !== item.id),
@@ -640,7 +643,7 @@ export function ResourceFields({
                   }}
                 >
                   <Trash2 />
-                  Ressource entfernen
+                  Remove resource
                 </button>
               )}
             </section>
@@ -658,13 +661,13 @@ export function ResourceFields({
             ...model,
             resources: [
               ...items,
-              { id, name: "Ressource " + (items.length + 1), capacity: 1 },
+              { id, name: "Resource " + (items.length + 1), capacity: 1 },
             ],
           });
         }}
       >
         <Plus />
-        Ressource hinzufügen
+        Add resource
       </button>
     </>
   );

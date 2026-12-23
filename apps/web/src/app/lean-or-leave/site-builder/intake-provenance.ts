@@ -7,11 +7,11 @@ import {
 } from "./model";
 
 export const statusLabels = {
-  measured: "Gemessen",
-  verified: "Verifiziert",
-  estimated: "Geschätzt",
-  example: "Beispielwert",
-  unknown: "Unbekannt",
+  measured: "Measured",
+  verified: "Verified",
+  estimated: "Estimated",
+  example: "Example",
+  unknown: "Unknown",
 } as const;
 export type Status = keyof typeof statusLabels;
 export type Catalog = "asset" | "material";
@@ -19,18 +19,18 @@ export type Item = Asset | Material;
 
 export const fieldLabels = {
   name: "Name",
-  capacity: "Kapazität",
-  crew: "Personal",
+  capacity: "Capacity",
+  crew: "People",
   x: "X (m)",
   y: "Y (m)",
-  width: "Breite (m)",
-  height: "Tiefe (m)",
-  container: "Gebinde",
-  quantity: "Menge",
-  unit: "Einheit",
-  storage: "Lagerung",
-  thaw: "Auftauen (h)",
-  warm: "Aufwärmen (h)",
+  width: "Width (m)",
+  height: "Depth (m)",
+  container: "Container",
+  quantity: "Quantity",
+  unit: "Unit",
+  storage: "Storage",
+  thaw: "Thawing (h)",
+  warm: "Preheating (h)",
   outtime: "Outtime (h)",
 } as const;
 export type Parameter = keyof typeof fieldLabels;

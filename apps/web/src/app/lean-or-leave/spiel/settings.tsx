@@ -38,16 +38,16 @@ export function Settings({
   return (
     <>
       <div className="code">
-        <Settings2 size={15} /> Szenario
+        <Settings2 size={15} /> Scenario
       </div>
-      <h2>Werksetup</h2>
+      <h2>Plant setup</h2>
       <p>
         {locked
-          ? "Für vergleichbare Ergebnisse läuft die Challenge mit festen Startwerten."
-          : "Spielannahmen für die nächste Woche. Eine übernommene Konfiguration bleibt auf diesem Gerät gespeichert."}
+          ? "Challenge uses fixed settings so you can compare scores."
+          : "Set up your next week. Your settings are saved on this device when you apply them."}
       </p>
       <label className="field pick">
-        Bereich
+        Section
         <select
           value={group}
           onChange={(e) => {
@@ -97,16 +97,16 @@ export function Settings({
       </fieldset>
       {group === 0 && (
         <p className="fine">
-          ¹ Wartende Film- oder Mutterrollen je Produkt und Stufe. Die nächste
-          Rolle kommt bei freiem Platz ins Kühlhaus. Die Outlife startet bei
-          Batchende. Kühlung hält die Uhr an.
+          ¹ Count waiting film or master rolls per product and stage. The next
+          roll goes into the freezer if there’s space. The outlife clock starts
+          when a batch finishes. Freezing pauses it.
         </p>
       )}
       {product && !error && (
         <p className="notice">
-          Je Film {num(product.plies * product.metres)} m · Harz oben / unten{" "}
-          {num(kg(product, 0), 2)} / {num(kg(product, 1), 2)} kg ·{" "}
-          {lanes(product)} Slit Tapes je Mutterrolle.
+          Each film {num(product.plies * product.metres)} m · Resin on top /
+          bottom {num(kg(product, 0), 2)} / {num(kg(product, 1), 2)} kg ·{" "}
+          {lanes(product)} slit tapes per master roll.
         </p>
       )}
       {error && (
@@ -118,8 +118,8 @@ export function Settings({
         <>
           {confirm && (
             <p className="notice">
-              Die laufende Woche wird durch eine neue Woche mit diesen Werten
-              ersetzt.
+              This will replace your current week with a new one using these
+              settings.
             </p>
           )}
           <button
@@ -129,8 +129,7 @@ export function Settings({
               started && !confirm ? setConfirm(true) : apply(draft)
             }
           >
-            {confirm ? "Übernehmen und neu starten" : "Werte übernehmen"}{" "}
-            <ArrowRight />
+            {confirm ? "Apply and restart" : "Apply settings"} <ArrowRight />
           </button>
           <button
             className="cancel"
@@ -139,7 +138,7 @@ export function Settings({
               setConfirm(false);
             }}
           >
-            Standardwerte laden
+            Load defaults
           </button>
         </>
       )}

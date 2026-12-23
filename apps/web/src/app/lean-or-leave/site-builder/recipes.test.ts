@@ -48,7 +48,9 @@ describe("plant recipes", () => {
         packaging: { kind: "drums", kgPerDrum: 80, drumsPerPallet: 2 },
       },
     ];
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Equipment recipe/,
+    );
   });
 
   it("copies mixer proportions per batch without mutating the process", () => {

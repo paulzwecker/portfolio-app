@@ -85,23 +85,16 @@
 .ll-game .cells progress {
   margin: 6px 0;
 }
-.ll-game .cells :is([data-status="Reinigung"], [data-status="Harzwechsel"]) {
+.ll-game .cells :is([data-status="Cleaning"], [data-status="Changeover"]) {
   --ll-accent: var(--gold);
   background: #352f25;
 }
-.ll-game
-  .cells
-  :is([data-status="Reinigung"], [data-status="Harzwechsel"])
-  span {
+.ll-game .cells :is([data-status="Cleaning"], [data-status="Changeover"]) span {
   color: var(--gold);
 }
 .ll-game
   .cells
-  :is(
-    [data-status="Laborsperre"],
-    [data-status="Reparatur"],
-    [data-status="Stopp"]
-  )
+  :is([data-status="QA hold"], [data-status="Repair"], [data-status="Stopped"])
   span,
 .ll-game .warn {
   color: #ff9e7a;

@@ -71,9 +71,9 @@ function PackagingEditor({
       : undefined;
   return (
     <div className="sbi-card sbr-packaging">
-      <strong>Abfüllung</strong>
+      <strong>Filling</strong>
       <label className="sbi-field">
-        Gebinde nach dem Mischen
+        Packaging after mixing
         <select
           value={packaging?.kind ?? "standard"}
           onChange={(e) => {
@@ -87,15 +87,15 @@ function PackagingEditor({
             );
           }}
         >
-          <option value="standard">Wie im Materialstamm</option>
-          <option value="drums">Fässer auf Paletten</option>
-          <option value="moulds">Gussformen in Kisten</option>
+          <option value="standard">Use material master</option>
+          <option value="drums">Drums on pallets</option>
+          <option value="moulds">Moulds in crates</option>
         </select>
       </label>
       {packaging?.kind === "drums" && (
         <div className="sbr-pack-fields">
           <Field
-            label="Max. je Fass"
+            label="Max. per drum"
             value={packaging.kgPerDrum}
             unit="kg"
             min={0.01}
@@ -103,7 +103,7 @@ function PackagingEditor({
             save={(kgPerDrum) => save({ ...packaging, kgPerDrum })}
           />
           <Field
-            label="Fässer je Palette"
+            label="Drums per pallet"
             value={packaging.drumsPerPallet}
             integer
             min={1}
@@ -114,7 +114,7 @@ function PackagingEditor({
       )}
       {packaging?.kind === "moulds" && (
         <Field
-          label="Max. Harz je Kiste (netto)"
+          label="Max. resin per crate (net)"
           value={packaging.kgPerBox}
           unit="kg"
           min={0.01}
@@ -124,7 +124,7 @@ function PackagingEditor({
       )}
       {!packaging && material && (
         <p>
-          {material.name} · {material.quantity.toLocaleString("de-DE")} kg je{" "}
+          {material.name} · {material.quantity.toLocaleString("en-GB")} kg per{" "}
           {material.container}
         </p>
       )}
@@ -137,8 +137,8 @@ function PackagingEditor({
         ) : (
           <p>
             {kg
-              ? "Für die Vorschau im Wertstrom und am Abholplatz dasselbe Harz in kg wählen."
-              : "Für die Vorschau alle Rezeptmengen in kg eintragen."}
+              ? "To preview, select the same resin in kg in the value stream and at the pickup point."
+              : "Enter every recipe quantity in kg to preview."}
           </p>
         )}
       </div>
@@ -171,8 +171,7 @@ export function RecipeEditor({
   if (!current) {
     return (
       <p>
-        Gib diese Anlage unter „Prozesse“ für einen Arbeitsgang frei, um ein
-        Rezept anzulegen.
+        Assign this machine to an operation under Processes to create a recipe.
       </p>
     );
   }
@@ -203,7 +202,7 @@ export function RecipeEditor({
     const next = { ...template, inputs, phases };
     if (
       !webLength(next) ||
-      phases.filter((p) => p.name === "Produktion").length !== 1
+      phases.filter((p) => p.name === "Production").length !== 1
     )
       delete next.speedMPerMinute;
     save(timedRecipe(next));
@@ -212,9 +211,9 @@ export function RecipeEditor({
   return (
     <>
       <label className="sbi-field">
-        Rezept für
+        Recipe for
         <select
-          aria-label="Rezept für"
+          aria-label="Recipe for"
           value={current.key}
           onChange={(e) => select(e.target.value)}
         >
@@ -222,9 +221,9 @@ export function RecipeEditor({
             <option key={c.key} value={c.key}>
               {c.name}
               {!modern && c.recipe
-                ? " (eigen)"
+                ? " (custom)"
                 : !c.recipe
-                  ? " (Grundrezept)"
+                  ? " (base recipe)"
                   : ""}
             </option>
           ))}
@@ -233,7 +232,7 @@ export function RecipeEditor({
       {recipe ? (
         <>
           <label className="sbi-field">
-            Rezeptname
+            Recipe name
             <span className="sbi-control">
               <input
                 key={JSON.stringify([current.key, recipe.name])}
@@ -257,11 +256,11 @@ export function RecipeEditor({
           {modern && current.uses.length > 1 ? (
             <details className="sbr-uses">
               <summary>
-                {current.uses.length} Arbeitsgänge nutzen dieses Rezept
+                {current.uses.length} operations use this recipe
               </summary>
               <p>
-                Änderungen gelten für alle aufgeführten Arbeitsgänge auf{" "}
-                {asset.name}. Für eine Abweichung kannst du einen davon lösen.
+                Changes apply to all listed operations on {asset.name}. Detach
+                an operation to customise its recipe.
               </p>
               {current.uses.map((u) => (
                 <div key={recipeUseKey(asUse(u))}>
@@ -271,7 +270,7 @@ export function RecipeEditor({
                   <button
                     type="button"
                     aria-label={
-                      "Arbeitsgang lösen · " +
+                      "Detach operation · " +
                       u.product.name +
                       " · " +
                       u.step.name
@@ -288,7 +287,7 @@ export function RecipeEditor({
                       );
                     }}
                   >
-                    Lösen
+                    Detach
                   </button>
                 </div>
               ))}
@@ -296,14 +295,14 @@ export function RecipeEditor({
           ) : (
             !modern && (
               <p>
-                Dieses Rezept gilt nur für {asset.name}. Änderungen am
-                Grundrezept werden hier nicht übernommen.
+                This recipe only applies to {asset.name}. Changes to the base
+                recipe won’t carry over.
               </p>
             )
           )}
           {modern && asset.kind === "film" && (
             <label className="sbi-field">
-              Trägerpapier für den Unterfilm
+              Release paper for the bottom film
               <select
                 value={recipe.bottomPaperId ?? ""}
                 onChange={(e) =>
@@ -313,7 +312,9 @@ export function RecipeEditor({
                   })
                 }
               >
-                <option value="">Wie Oberfilm in der Stückliste</option>
+                <option value="">
+                  Same as the top film in the bill of materials
+                </option>
                 {site.materials
                   ?.filter((m) => m.unit.trim().toLowerCase() === "m")
                   .map((m) => (
@@ -326,8 +327,8 @@ export function RecipeEditor({
           )}
           <strong>
             {modern && asset.kind === "film"
-              ? "Stückliste · Oberfilm"
-              : "Stückliste"}
+              ? "Bill of materials · Top film"
+              : "Bill of materials"}
           </strong>
           {modern ? (
             <BomEditor
@@ -348,8 +349,9 @@ export function RecipeEditor({
           )}
           {!modern && batch && (
             <p aria-live="polite">
-              Rezeptmenge {batch.baseline.toLocaleString("de-DE")} kg ·
-              Nutzmenge {asset.capacity.toLocaleString("de-DE")} kg je Batch
+              Recipe quantity {batch.baseline.toLocaleString("en-GB")} kg ·
+              Usable quantity {asset.capacity.toLocaleString("en-GB")} kg per
+              batch
             </p>
           )}
           {asset.kind === "mixer" && (
@@ -363,13 +365,13 @@ export function RecipeEditor({
           )}
           {asset.kind !== "mixer" &&
             length &&
-            template.phases.filter((p) => p.name === "Produktion").length ===
+            template.phases.filter((p) => p.name === "Production").length ===
               1 && (
               <div className="sbi-card">
                 {recipe.speedMPerMinute ? (
                   <>
                     <Field
-                      label="Bahngeschwindigkeit"
+                      label="Web speed"
                       unit="m/min"
                       min={0.01}
                       max={10000}
@@ -379,10 +381,11 @@ export function RecipeEditor({
                       }
                     />
                     <p>
-                      {qty(length)} m je {recipe.web ? "Referenzlauf" : "Rolle"}{" "}
-                      · {qty(length / recipe.speedMPerMinute)} min Produktion.
+                      {qty(length)} m per{" "}
+                      {recipe.web ? "Reference run" : "Roll"} ·{" "}
+                      {qty(length / recipe.speedMPerMinute)} min of production.
                       {!recipe.web &&
-                        " Die Länge folgt der ersten Meterposition in der Stückliste."}
+                        " The first item measured in metres in the bill of materials determines the length."}
                     </p>
                     <button
                       type="button"
@@ -391,7 +394,7 @@ export function RecipeEditor({
                         save({ ...template, speedMPerMinute: undefined })
                       }
                     >
-                      Minuten manuell festlegen
+                      Set minutes manually
                     </button>
                   </>
                 ) : (
@@ -407,12 +410,12 @@ export function RecipeEditor({
                       )
                     }
                   >
-                    Mit Bahngeschwindigkeit rechnen
+                    Calculate from web speed
                   </button>
                 )}
               </div>
             )}
-          <strong>Phasen</strong>
+          <strong>Phases</strong>
           <div className="sbp-process sbr-fields">
             <Phases
               step={localStep}
@@ -430,32 +433,31 @@ export function RecipeEditor({
           >
             <RotateCcw size={15} />{" "}
             {modern && current.uses.length > 1
-              ? "Für alle " +
+              ? "Restore the base recipe for all " +
                 current.uses.length +
-                " Arbeitsgänge auf Grundrezept zurücksetzen"
-              : "Grundrezept verwenden"}
+                " operations"
+              : "Use base recipe"}
           </button>
         </>
       ) : (
         <>
           <div className="sbi-card">
-            <strong>Grundrezept · {template.phases.length} Phasen</strong>
+            <strong>Base recipe · {template.phases.length} Phases</strong>
             {template.inputs.map((item, i) => (
               <div className="sbi-phase" key={i}>
                 <span>{item.name}</span>
                 <b>
-                  {item.amount.toLocaleString("de-DE", {
+                  {item.amount.toLocaleString("en-GB", {
                     maximumSignificantDigits: 7,
                   })}{" "}
                   {item.unit}
                 </b>
               </div>
             ))}
-            {!template.inputs.length && <p>Noch kein Material hinterlegt.</p>}
+            {!template.inputs.length && <p>No materials assigned yet.</p>}
             {batch && (
               <p>
-                Auf {asset.capacity.toLocaleString("de-DE")} kg je Batch
-                skaliert.
+                Scaled to {asset.capacity.toLocaleString("en-GB")} kg per batch.
               </p>
             )}
           </div>
@@ -470,27 +472,26 @@ export function RecipeEditor({
                   onChange(attachRecipe(recipes, existing, current));
                 }}
               >
-                „{existing.name}“ mitverwenden
+                “{existing.name}” · Use this recipe too
               </button>
             ))}
           {modern && current.uses.length > 1 && (
             <p>
-              Das Rezept gilt für {current.uses.length} Arbeitsgänge auf dieser
-              Anlage.
+              This recipe applies to {current.uses.length} operations on this
+              machine.
             </p>
           )}
           <p>
-            Lege für {asset.name} eine eigene Kopie von Stückliste und Phasen
-            an.
+            Give {asset.name} its own copy of the bill of materials and phases.
             {asset.kind === "mixer" &&
-              " Hier kannst du dann die Abfüllung in Fässer oder Gussformen festlegen."}
+              " Then choose whether to fill drums or moulds."}
           </p>
           <button
             type="button"
             className="sbi-add"
             onClick={() => save(template)}
           >
-            <Copy size={15} /> Rezept anlegen
+            <Copy size={15} /> Create recipe
           </button>
         </>
       )}

@@ -25,7 +25,7 @@ describe("Master data capture", () => {
       examples: 7,
     });
     const site = updateRow(initial, initial.assets[0], {
-      capacity: { text: "355,5", source: "Z1", status: "measured" },
+      capacity: { text: "355.5", source: "Z1", status: "measured" },
       crew: { text: "3", status: "estimated" },
       name: { text: "A", status: "verified" },
     });
@@ -54,7 +54,7 @@ describe("Master data capture", () => {
     expect(parseProject(JSON.stringify(site))).toEqual(site);
     expect(() =>
       parseProject(JSON.stringify(site).replace('"measured"', '"forged"')),
-    ).toThrow(/Datenherkunft/);
+    ).toThrow(/Data source/);
   });
   it("keeps recipe references and evidence after material edits, except for unit changes", () => {
     const site = withExampleSources(exampleSite());
@@ -63,7 +63,7 @@ describe("Master data capture", () => {
       (item) => item.id === before.materialId,
     )!;
     const updated = updateRow(site, material, {
-      name: { text: "Rohstoff 01", status: "verified" },
+      name: { text: "Raw material 01", status: "verified" },
       quantity: { text: "12", status: "measured" },
     });
     const next = updated.materials!.find(
@@ -71,7 +71,7 @@ describe("Master data capture", () => {
     )!;
     expect(updated.products[0].steps[0].inputs[0]).toEqual({
       ...before,
-      name: "Rohstoff 01",
+      name: "Raw material 01",
     });
     expect(quality(next).confirmed).toBe(2);
     expect(quality({ ...next, unit: "t" }).confirmed).toBe(1);
@@ -85,7 +85,7 @@ describe("Master data capture", () => {
     });
     const site = weekExample();
     expect(intakeSummary(site).routes).toBeGreaterThan(0);
-    site.assets.push({ ...createAsset("mixer", []), name: "Neu" });
+    site.assets.push({ ...createAsset("mixer", []), name: "New" });
     site.people = [];
     site.products.forEach((p) => {
       p.flows = [];
@@ -98,14 +98,16 @@ describe("Master data capture", () => {
     expect(summary.routes).toBe(0);
     expect(findings.map((f) => f.label)).toEqual(
       expect.arrayContaining([
-        "Neu",
-        "Frühschicht",
-        "Spätschicht",
-        "Nachtschicht",
+        "New",
+        "Early shift",
+        "Late shift",
+        "Night shift",
       ]),
     );
-    expect(findings.some((f) => f.message.includes("Anlagenpaar"))).toBe(true);
-    expect(findings.some((f) => f.message.includes("Phasen"))).toBe(true);
+    expect(findings.some((f) => f.message.includes("equipment pair"))).toBe(
+      true,
+    );
+    expect(findings.some((f) => f.message.includes("phases"))).toBe(true);
   });
 });
 
@@ -115,33 +117,33 @@ describe("Table preview", () => {
     const rows = csvRows(template("asset"));
     const preview = prepareImport(site, "asset", rows);
     expect(preview.errors).toEqual([]);
-    expect(preview.lines[0].status).toBe("Neu");
+    expect(preview.lines[0].status).toBe("New");
     const next = preview.next!;
     const inserted = next.assets.at(-1)!;
     expect(inserted.capacity).toBe(350);
     expect(site.assets.length + 1).toBe(next.assets.length);
     expect(prepareImport(next, "asset", rows).lines[0].status).toBe(
-      "Unverändert",
+      "Unchanged",
     );
     const patch = prepareImport(next, "asset", [
       rows[0],
       {
         line: 2,
         cells: [
-          "Mischer",
+          "Mixer",
           "M-101",
-          "355,5",
+          "355.5",
           "",
           "",
           "",
           "",
           "",
-          "Gemessen",
+          "Measured",
           "Q1",
         ],
       },
     ]);
-    expect(patch.lines[0].status).toBe("Aktualisiert");
+    expect(patch.lines[0].status).toBe("Updated");
     const after = patch.next!.assets.at(-1)!;
     expect(after).toMatchObject({
       id: inserted.id,
@@ -157,7 +159,7 @@ describe("Table preview", () => {
   it("supports separators, quoted fields and decimal commas", () => {
     const rows = csvRows(
       template("material")
-        .replace("Harz X", '"A; ""B"""')
+        .replace("Resin X", '"A; ""B"""')
         .replace(";80;", ";80,25;"),
     );
     const preview = prepareImport(emptySite(), "material", rows);
@@ -166,30 +168,30 @@ describe("Table preview", () => {
       name: 'A; "B"',
       quantity: 80.25,
     });
-    expect(csvRows('Name,Text\r\nA,"Teil 1\nTeil 2"\r\nB,C').at(-1)).toEqual({
+    expect(csvRows('Name,Text\r\nA,"Part 1\nPart 2"\r\nB,C').at(-1)).toEqual({
       line: 4,
       cells: ["B", "C"],
     });
-    expect(() => csvRows('a,"b')).toThrow(/Anführungszeichen/);
+    expect(() => csvRows('a,"b')).toThrow(/Quotation marks/);
   });
   it("rejects ambiguous records, invalid numbers and out-of-bounds positions atomically", () => {
     const [header, data] = csvRows(template("asset"));
     const rows = [
       header,
       data,
-      { line: 3, cells: ["Mischer", "m-101"] },
-      { line: 4, cells: ["Mischer", "Neu", "350", "1,5"] },
-      { line: 5, cells: ["Mischer", "Neu2", "10", "2", "800", "0", "5", "5"] },
-      { line: 6, cells: ["Mischer", "=SUM(A1:A5)"] },
+      { line: 3, cells: ["Mixer", "m-101"] },
+      { line: 4, cells: ["Mixer", "New", "350", "1.5"] },
+      { line: 5, cells: ["Mixer", "New2", "10", "2", "800", "0", "5", "5"] },
+      { line: 6, cells: ["Mixer", "=SUM(A1:A5)"] },
     ];
     const preview = prepareImport(emptySite(), "asset", rows);
     expect(preview.next).toBeUndefined();
     expect(preview.errors).toHaveLength(4);
     expect(preview.errors.join(" ")).toMatch(
-      /doppelt.*Personal.*Geländes.*Formelzeichen/,
+      /twice.*People.*boundary.*formula symbols/,
     );
     expect(() => prepareImport(emptySite(), "material", rows)).toThrow(
-      /Vorlage/,
+      /template/,
     );
     expect(() => csvRows("A\n".repeat(502))).toThrow(/500/);
   });
@@ -197,10 +199,10 @@ describe("Table preview", () => {
     await expect(readRows({ size: 2_000_001 } as File)).rejects.toThrow(/2 MB/);
     await expect(
       sheetRows(zipSync({ "xl/workbook.xml": new Uint8Array(8_000_001) })),
-    ).rejects.toThrow(/große/);
+    ).rejects.toThrow(/too large/);
     await expect(
       sheetRows(zipSync({ "xl/connections.xml": new Uint8Array(2) })),
-    ).rejects.toThrow(/externe/);
+    ).rejects.toThrow(/external/);
     await expect(
       sheetRows(zipSync({ "xl/workbook.xml": strToU8("<!DOCTYPE workbook>") })),
     ).rejects.toThrow(/XML/);

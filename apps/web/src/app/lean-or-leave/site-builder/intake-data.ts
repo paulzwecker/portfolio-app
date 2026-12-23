@@ -26,17 +26,17 @@ export type Edits = Partial<Record<Parameter, Cell>>;
 
 export function initialCell(row: Item, f: Parameter): Cell {
   const value = readValue(row, f);
-  const text =
-    typeof value === "number" ? String(value).replace(".", ",") : (value ?? "");
+  const text = typeof value === "number" ? String(value) : (value ?? "");
   return { ...evidence(row, f), text };
 }
 
 function parse(f: Parameter, raw: string) {
   const value = raw.trim();
   if (!value && f === "outtime") return undefined;
-  if (!value && f !== "storage") throw new Error(fieldLabels[f] + " fehlt.");
+  if (!value && f !== "storage")
+    throw new Error(fieldLabels[f] + " is missing.");
   if (!numeric(f)) {
-    if (value.length > 160) throw new Error(fieldLabels[f] + " ist zu lang.");
+    if (value.length > 160) throw new Error(fieldLabels[f] + " is too long.");
     return value;
   }
   const n = Number(value.replace(",", "."));
@@ -48,7 +48,7 @@ function parse(f: Parameter, raw: string) {
     (["width", "height"].includes(f) && n < 0.1) ||
     (f === "crew" && (n < 1 || n > 30 || !Number.isInteger(n)))
   )
-    throw new Error(fieldLabels[f] + " prüfen.");
+    throw new Error(fieldLabels[f] + " needs checking.");
   return n;
 }
 
@@ -65,7 +65,7 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
       (cell.status !== "unknown" || cell.source?.trim())
     )
       throw new Error(
-        fieldLabels[f] + " vor Zuordnung einer Quelle ausfüllen.",
+        fieldLabels[f] + " must have a value before you assign a source.",
       );
     Object.assign(next, { [f]: value });
   }
@@ -85,18 +85,18 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
         (m) => m.id !== next.id && key(m.name) === key(next.name),
       )
     )
-      throw new Error("Materialname schon vergeben.");
+      throw new Error("That material name is already in use.");
     return saveMaterial(site, next);
   }
   if (
     site.assets.some((a) => a.id !== next.id && key(a.name) === key(next.name))
   )
-    throw new Error("Name auf der Karte schon vergeben.");
+    throw new Error("That name is already on the map.");
   if (
     next.x + next.width > site.width + 1e-8 ||
     next.y + next.height > site.height + 1e-8
   )
-    throw new Error("Grundfläche liegt außerhalb des Geländes.");
+    throw new Error("The footprint extends beyond the site boundary.");
   if (
     next.capacity < 0 ||
     (keys.includes("capacity") &&
@@ -105,10 +105,12 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
         : !Number.isInteger(next.capacity) || next.capacity < 1))
   )
     throw new Error(
-      "Positive Kapazität angeben. Stellplätze müssen ganzzahlig sein.",
+      "Enter a positive capacity. Storage slots must be whole numbers.",
     );
   if (!validPlace(next, site))
-    throw new Error("Kapazität, Belegung und Meldebestand des Platzes prüfen.");
+    throw new Error(
+      "Check capacity, occupancy and reorder level for this location.",
+    );
   return {
     ...site,
     assets: site.assets.some((a) => a.id === next.id)
@@ -118,16 +120,16 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
 }
 
 const headers = (catalog: Catalog) => [
-  ...(catalog === "asset" ? ["Typ"] : []),
+  ...(catalog === "asset" ? ["Type"] : []),
   ...fields[catalog].map((f) => fieldLabels[f]),
-  "Herkunft",
-  "Quelle",
+  "Origin",
+  "Source",
 ];
 export function template(catalog: Catalog) {
   const sample =
     catalog === "asset"
       ? [
-          "Mischer",
+          "Mixer",
           "M-101",
           "350",
           "2",
@@ -135,20 +137,20 @@ export function template(catalog: Catalog) {
           "20",
           "10",
           "11",
-          "Beispielwert",
-          "Schulung",
+          "Example",
+          "Training",
         ]
       : [
-          "Harz X",
-          "Fass",
+          "Resin X",
+          "Drum",
           "80",
           "kg",
           "Freezer",
           "18",
           "0",
           "100",
-          "Beispielwert",
-          "Schulung",
+          "Example",
+          "Training",
         ];
   return (
     "\uFEFF" + headers(catalog).join(";") + "\r\n" + sample.join(";") + "\r\n"
@@ -170,7 +172,7 @@ export type Preview = {
   lines: {
     line: number;
     name: string;
-    status: "Neu" | "Aktualisiert" | "Unverändert";
+    status: "New" | "Updated" | "Unchanged";
     detail: string;
   }[];
   errors: string[];
@@ -188,51 +190,52 @@ export function prepareImport(
     !required.every((s) => header.includes(s))
   )
     throw new Error(
-      "Spaltenüberschriften mit der Vorlage für " +
-        (catalog === "asset" ? "die Werkskarte" : "Materialien") +
-        " abgleichen.",
+      "Check the column headers against the template for " +
+        (catalog === "asset" ? "the plant map" : "Materials") +
+        " · Compare.",
     );
-  if (rows.length < 2) throw new Error("Keine Datenzeilen gefunden.");
+  if (rows.length < 2) throw new Error("No data rows found.");
   const seen = new Set<string>();
   let next = site;
   for (const { line, cells } of rows.slice(1)) {
     const get = (name: string) => cells[header.indexOf(key(name))] ?? "";
     const name = get("Name");
     try {
-      if (!name) throw new Error("Name fehlt.");
+      if (!name) throw new Error("Name is missing.");
       if (
         cells.length > header.length &&
         cells.slice(header.length).some(Boolean)
       )
-        throw new Error("Zusätzliche Spalten ohne Überschrift.");
+        throw new Error("Extra columns without headers.");
       if (cells.some((c) => /^[=+@-]/.test(c)))
         throw new Error(
-          "Nur Werte ohne Formelzeichen oder negative Zahlen verwenden.",
+          "Use plain values without formula symbols or negative numbers.",
         );
-      if (seen.has(key(name))) throw new Error(name + " doppelt in der Datei.");
+      if (seen.has(key(name)))
+        throw new Error(name + " appears twice in the file.");
       seen.add(key(name));
       const matches = items(site, catalog).filter(
         (item) => key(item.name) === key(name),
       );
-      if (matches.length > 1) throw new Error(name + " ist nicht eindeutig.");
-      const kind = enumKey<Kind>(names, get("Typ"));
+      if (matches.length > 1) throw new Error(name + " is ambiguous.");
+      const kind = enumKey<Kind>(names, get("Type"));
       const previous = matches[0];
       if (
         catalog === "asset" &&
         (!kind || (previous && "kind" in previous && previous.kind !== kind))
       )
         throw new Error(
-          "Typ fehlt, ist unbekannt oder weicht von der vorhandenen Anlage ab.",
+          "The type is missing, unknown or different from the existing equipment.",
         );
       const row = previous ?? (kind ? createAsset(kind, []) : blankMaterial());
-      const origin = get("Herkunft");
+      const origin = get("Origin");
       const status = origin ? enumKey<Status>(statusLabels, origin) : undefined;
-      const source = get("Quelle");
-      if (origin && !status) throw new Error("Unbekannte Herkunft.");
+      const source = get("Source");
+      if (origin && !status) throw new Error("Unknown origin.");
       if (source && !status)
-        throw new Error("Zur Quelle eine Herkunft angeben.");
+        throw new Error("Specify an origin for the source.");
       if (source.length > 160)
-        throw new Error("Quelle auf 160 Zeichen kürzen.");
+        throw new Error("Shorten the source to 160 characters.");
       const edits: Edits = {};
       const notes: string[] = [];
       const editable = parameters(row);
@@ -241,7 +244,7 @@ export function prepareImport(
           text = get(label);
         if (!editable.includes(field)) {
           if (text && text !== "0")
-            throw new Error(label + " ist für diesen Typ nicht vorgesehen.");
+            throw new Error(label + " is unavailable for this type.");
           continue;
         }
         // Blank cells keep existing values; no guessed quantities on new rows.
@@ -270,15 +273,15 @@ export function prepareImport(
       result.lines.push({
         line,
         name,
-        status: !previous ? "Neu" : changed ? "Aktualisiert" : "Unverändert",
+        status: !previous ? "New" : changed ? "Updated" : "Unchanged",
         detail: notes.join(" · "),
       });
     } catch (e) {
       result.errors.push(
-        "Zeile " +
+        "Row " +
           line +
           " · " +
-          (e instanceof Error ? e.message : "Angaben prüfen."),
+          (e instanceof Error ? e.message : "Check the details."),
       );
     }
   }

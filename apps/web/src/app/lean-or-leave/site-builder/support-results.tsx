@@ -8,63 +8,62 @@ function at(t: number) {
     String(Math.floor(local / 60)).padStart(2, "0") +
     ":" +
     String(local % 60).padStart(2, "0");
-  return (day < 0 ? -day + " T. vorher" : "Tag " + (day + 1)) + " · " + time;
+  return (day < 0 ? -day + " days earlier" : "Day " + (day + 1)) + " · " + time;
 }
-const count = (n: number) => n.toLocaleString("de-DE");
+const count = (n: number) => n.toLocaleString("en-GB");
 export function SupportResults({ summary: s }: { summary?: SupportSummary }) {
   if (!s?.enabled) return null;
   return (
     <details className="sbu-results">
       <summary>
-        Unterstützende Prozesse · {count(s.reworkCompleted)} von{" "}
-        {count(s.reworkPlanned)} Rollen nachgearbeitet
+        Support processes · {count(s.reworkCompleted)} of{" "}
+        {count(s.reworkPlanned)} rolls reworked
       </summary>
       <div className="sbu-totals">
         <div>
-          <strong>{count(s.intakeTests)} Eingangsprüfungen</strong>
-          {count(s.ovenLoads)} Ofenbelegungen
+          <strong>{count(s.intakeTests)} incoming inspections</strong>
+          {count(s.ovenLoads)} oven loads
         </div>
         <div>
-          <strong>{count(s.ovenWait)} min</strong>Materialverspätung am Mischer
+          <strong>{count(s.ovenWait)} min</strong>material delay at mixer
         </div>
         <div>
-          <strong>{count(s.creelLoads)} Bestückungen</strong>
-          {count(s.creelWait)} min Verspätung am Creel
+          <strong>{count(s.creelLoads)} creel loads</strong>
+          {count(s.creelWait)} min delay at creel
         </div>
         <div>
           <strong>
-            {count(s.reworkPlanned - s.reworkCompleted)} Rollen offen
+            {count(s.reworkPlanned - s.reworkCompleted)} rolls pending
           </strong>
-          {count(s.reworkShifts)} Umspulschichten
+          {count(s.reworkShifts)} rewinding shifts
         </div>
         <div>
-          <strong>{count(s.reworkPersonHours)} Personenstunden</strong>für
-          Nacharbeit gebunden
+          <strong>{count(s.reworkPersonHours)} person-hours</strong>allocated to
+          rework
         </div>
         <div>
-          <strong>{count(s.freePersonHours)} Personenstunden</strong>mit
-          weiterer Qualifikation außerhalb gebuchter Umspulschichten
+          <strong>{count(s.freePersonHours)} person-hours</strong>with other
+          qualifications outside booked rewinding shifts
         </div>
       </div>
       {s.reworkMissing > 0 && (
         <p>
-          In {count(s.reworkMissing)} Umspulschichten fehlte qualifiziertes
-          Personal.
+          Qualified staff were missing on {count(s.reworkMissing)} rewinding
+          shifts.
         </p>
       )}
       <p>
-        Nacharbeit aus dem Bestand beansprucht Personal, Labor und Fahrzeuge.
-        Ihre Meter zählen nicht erneut zur Gutmenge. Personen mit weiteren
-        Qualifikationen können bereits anderswo eingesetzt sein.
+        Reworking stock uses staff, lab capacity and vehicles. Its length does
+        not count towards released output a second time. Multi-skilled staff may
+        already be working elsewhere.
       </p>
       <p>
-        Verspätungen beziehen sich auf die angeforderten Termine und summieren
-        sich je Los. Bei parallel laufenden Aufträgen kann die tatsächliche
-        Stillstandszeit kürzer sein.
+        Delays are relative to requested times and added up per lot. Actual
+        downtime can be shorter when orders run in parallel.
       </p>
       {s.events.length > 0 && (
         <>
-          <h4>Erste Vorbereitungsschritte</h4>
+          <h4>First preparation steps</h4>
           <ol className="sbu-log">
             {s.events
               .slice()

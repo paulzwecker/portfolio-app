@@ -82,7 +82,7 @@ it("moves shared values to the material and keeps only explicit deviations on ea
   expect(
     upgraded.materials!.find((m) => m.id === "base")!.inspection,
   ).toMatchObject({
-    method: "Wareneingangsprüfung",
+    method: "Incoming inspection",
   });
   const first = upgraded.products[0].steps[0];
   const second = upgraded.products[1].steps[0];
@@ -163,7 +163,7 @@ it("checks persisted material plans, output links, overrides and spool length", 
     intervalUnit: "kg",
   };
   expect(validInspection(amount)).toBe(true);
-  expect(inspectionFrequency(amount)).toBe("Je Los oder alle 50 kg");
+  expect(inspectionFrequency(amount)).toBe("Per lot or every 50 kg");
   expect(parseProject(JSON.stringify(site))).toEqual(site);
   const invalid = () =>
     expect(() => parseProject(JSON.stringify(site))).toThrow();

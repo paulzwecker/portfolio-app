@@ -76,7 +76,7 @@ function materialDemand(
     ...(sale ? { plannedSaleKg: b.kg, saleKg: 0 } : {}),
     usedKg: 0,
     status: "open",
-    reason: "Auftrag wartet auf Freigabe",
+    reason: "Order awaiting release",
   };
   if (
     !Number.isSafeInteger(packed.slots) ||
@@ -90,8 +90,8 @@ function materialDemand(
   ) {
     lot.status = "blocked";
     lot.reason = sale
-      ? "Abfüllung prüfen. Ein Los benötigt 1–200 Ladeeinheiten."
-      : "Rezept prüfen. Ein Los benötigt 1–200 Ladeeinheiten und 1–160 vollständige Mutterrollen.";
+      ? "Check packaging. A lot needs 1–200 load units."
+      : "Check the recipe. A lot needs 1–200 load units and 1–160 complete master rolls.";
   } else {
     const perSlot =
       size?.kind === "drums"
@@ -127,7 +127,7 @@ export function simulatePeriod(
   trial?: TrialTimings,
 ): WeekResult {
   if (!plans.length || plans.length > 52)
-    throw new RangeError("1 bis 52 Wochen wählen.");
+    throw new RangeError("Select 1 to 52 weeks.");
   const end = plans.length * WEEK;
   const plan =
     plans.length === 1
@@ -204,9 +204,9 @@ export function simulatePeriod(
     )
   ) {
     result.issues.push(
-      "Eingaben prüfen. Maximal " +
+      "Check your entries. The limit is " +
         MAX_BATCHES +
-        " Lose, positive Kapazitäten und gültige Zeitfenster erforderlich.",
+        " lots. Capacities must be positive and time windows valid.",
     );
     return result;
   }
@@ -215,16 +215,14 @@ export function simulatePeriod(
     const route = base && routeForOrder(base, order);
     if (base && !route) {
       result.issues.push(
-        "Auftrag " +
+        "Order " +
           order.id +
-          " · Längen oder Harzmenge für ein Filmpaar prüfen.",
+          " · Check lengths or resin quantity for one film pair.",
       );
       continue;
     }
     if (!route) {
-      result.issues.push(
-        "Auftrag " + order.id + " hat keine freigegebene Route.",
-      );
+      result.issues.push("Order " + order.id + " has no approved route.");
       continue;
     }
     const b = route.upper;
@@ -269,15 +267,12 @@ export function simulatePeriod(
       ) {
         lot.status = "blocked";
         lot.reason = small
-          ? small.name +
-            " benötigt " +
-            lot.units.length +
-            " Plätze für das Los."
+          ? small.name + " needs " + lot.units.length + " slots for this lot."
           : full
-            ? b.outbound.name + " ist voll."
+            ? b.outbound.name + " is full."
             : !crewLab
-              ? "Kein Labor vorhanden."
-              : "Zu wenig Personal für die Probenahme.";
+              ? "No lab available."
+              : "Not enough staff to collect the sample.";
       }
     }
   }
@@ -304,7 +299,7 @@ export function simulatePeriod(
         lot,
         asset.id,
         "wait",
-        "Keine freie Fläche · " + asset.name,
+        "No space available · " + asset.name,
         since,
         now(),
       );
@@ -330,7 +325,7 @@ export function simulatePeriod(
       asset.kind === "freezer" || lot.plannedSaleKg !== undefined
         ? "storage"
         : "thaw",
-      "Reserviert · " + lot.units.length + " Plätze",
+      "Reserved · " + lot.units.length + " slots",
       reservation.since,
       now(),
       { units: lot.units.length },
@@ -370,7 +365,7 @@ export function simulatePeriod(
           lot,
           mixer.id,
           "blocked",
-          "Warten auf Abholung · " + b.outbound.name,
+          "Waiting for pickup · " + b.outbound.name,
           lot.batchEnd,
           at,
         );
@@ -384,7 +379,7 @@ export function simulatePeriod(
           lot,
           need.asset.id,
           "wait",
-          "Keine freie Fläche · " + need.asset.name,
+          "No space available · " + need.asset.name,
           need.since,
           at,
         );
@@ -412,7 +407,7 @@ export function simulatePeriod(
       if (at <= now()) {
         failAt(
           now(),
-          "Outtime des Harzloses überschritten",
+          "Resin lot outtime exceeded",
           lot.units.some((u) => u.frozen === undefined)
             ? b.outbound
             : lot.ready === undefined || isSale(r)
@@ -486,7 +481,7 @@ export function simulatePeriod(
         ? site.assets.find((a) => a.id === sample.labId && a.kind === "lab")
         : (b.lab ?? crewLab);
       if (!matchedLab) {
-        lot.reason = "Ziellabor fehlt";
+        lot.reason = "Destination lab missing";
         return;
       }
       const lab = matchedLab;
@@ -505,14 +500,14 @@ export function simulatePeriod(
         if (sample) {
           const t = now() + (staffed ? 0 : minutes(sample.sampling));
           if (!staffed)
-            log(lot, asset.id, "sample", "Probe vorbereiten", now(), t, {
+            log(lot, asset.id, "sample", "Prepare sample", now(), t, {
               itemId: item?.id,
             });
           log(
             lot,
             asset.id,
             "sample",
-            "Probe an " + lab.name,
+            "Sample to " + lab.name,
             t,
             t + minutes(sample.transport),
             { from: asset.id, to: lab.id, itemId: item?.id },
@@ -521,7 +516,7 @@ export function simulatePeriod(
             lot,
             asset.id,
             "sample",
-            "Meldung · " + sample.channel,
+            "Notification · " + sample.channel,
             t,
             t + minutes(sample.notification),
             { itemId: item?.id },
@@ -540,7 +535,7 @@ export function simulatePeriod(
               lab,
               Math.min(options.labSlots, lab.capacity),
               sample?.measurement ?? options.labMinutes,
-              "Prüfen · " + asset.name,
+              "Test · " + asset.name,
               () =>
                 after(sample?.feedback ?? 0, () => {
                   done();
@@ -634,7 +629,7 @@ export function simulatePeriod(
               if (++released === pairs * rolls) {
                 lot.end = now();
                 lot.status = "complete";
-                lot.reason = "Alle Slit Tapes freigegeben";
+                lot.reason = "All slit tapes released";
               }
             },
             bundle,
@@ -652,7 +647,7 @@ export function simulatePeriod(
         recipe: r.tapeRecipe,
         runMinutes: timings?.work["tape"],
         resin: r.resin,
-        label: "Imprägnieren",
+        label: "Impregnate",
         itemId: id,
         begin: () => {
           if (!result.remainders) return;
@@ -793,15 +788,15 @@ export function simulatePeriod(
         lot,
         isSale(r) ? freezer.id : r.upper.film.id,
         "wait",
-        "Harz bereit · Laborfreigabe fehlt",
+        "Resin ready · Awaiting lab release",
         lot.ready,
         now(),
       );
       if (isSale(r)) {
-        lot.reason = "Freigegeben · Versand wartet auf Abholung";
+        lot.reason = "Released · Shipping awaits pickup";
         occupy(lot, destination, () => transfer(false));
       } else {
-        lot.reason = "Filmaufträge bereit";
+        lot.reason = "Film orders ready";
         for (let i = 1; i <= pairs; i++) makePair(r, i);
       }
     }
@@ -832,12 +827,12 @@ export function simulatePeriod(
             if (inbound) {
               lot.expires = undefined;
               lot.reason = isSale(r)
-                ? "Im Freezer · Direktverkauf"
-                : "Im Freezer · Auftauplatz benötigt";
+                ? "In freezer · Direct sale"
+                : "In freezer · Thawing slot needed";
               after(options.coldMinutes, () => {
                 if (isSale(r)) {
                   lot.ready = now();
-                  lot.reason = "Im Freezer · Warten auf Laborfreigabe";
+                  lot.reason = "In freezer · Waiting for lab release";
                   releaseGate();
                 } else {
                   occupy(lot, destination, () => transfer(false));
@@ -854,27 +849,27 @@ export function simulatePeriod(
               lot.end = now();
               lot.status = "complete";
               lot.reason =
-                "Direktverkauf · vollständiges Los an " +
+                "Direct sale · Full lot at " +
                 destination.name +
-                " übergeben";
+                " handed over";
               release(lot, destination);
             } else {
               const { thaw, film, feed } = r.upper;
-              lot.reason = "Auftauen und Bereitstellen";
+              lot.reason = "Thaw and stage";
               const delay = (b.material.thaw + b.material.warm) * 60;
               after(delay, () => {
                 log(
                   lot,
                   thaw.id,
                   "move",
-                  "Zur Film Line",
+                  "To film line",
                   now(),
                   now() + minutes(feed),
                   { from: thaw.id, to: film.id, units: n },
                 );
                 after(feed, () => {
                   lot.ready = now();
-                  lot.reason = "Warten auf Laborfreigabe";
+                  lot.reason = "Waiting for lab release";
                   releaseGate();
                 });
               });
@@ -898,7 +893,7 @@ export function simulatePeriod(
                   lot,
                   mixer.id,
                   "blocked",
-                  "Warten auf letzte Abholung · " + b.outbound.name,
+                  "Waiting for final pickup · " + b.outbound.name,
                   lot.batchEnd!,
                   now(),
                 );
@@ -914,11 +909,11 @@ export function simulatePeriod(
       lot.id,
     );
     if (ready > order.release) {
-      lot.reason = "Wareneingang und Ofen";
+      lot.reason = "Receiving and oven";
       log(lot, mixer.id, "wait", lot.reason, order.release, ready);
     }
     calendar.at(ready, () => {
-      lot.reason = "Warten auf " + mixer.name;
+      lot.reason = "Waiting for " + mixer.name;
       calendar.enqueue({
         lot,
         priority,
@@ -928,11 +923,11 @@ export function simulatePeriod(
         resin: r.resin,
         label: b.mixStep.name,
         begin: () => {
-          lot.reason = "Harzproduktion läuft";
+          lot.reason = "Resin production in progress";
         },
         done: () => {
           lot.batchEnd = now();
-          lot.reason = "Los wartet auf Abholung";
+          lot.reason = "Lot awaiting pickup";
           calendar.held.add(mixer.id);
           checkAge();
           qc(mixer, b.mixStep, () => {
@@ -970,7 +965,7 @@ export function simulatePeriod(
       lot,
       asset.id,
       "wait",
-      "Keine freie Fläche · " + asset.name,
+      "No space available · " + asset.name,
       since,
       lot.end ?? end,
     );
@@ -980,16 +975,15 @@ export function simulatePeriod(
         lot,
         demands.find((d) => d.lot === lot)!.route.upper.mixer.id,
         "blocked",
-        "Warten auf Abholung",
+        "Waiting for pickup",
         lot.batchEnd,
         end,
       );
     if (lot.status === "open" && lot.items.length)
       lot.reason =
-        "Im Werk · " +
+        "In progress · Slitting orders released · " +
         lot.items.filter((i) => i.kind === "slit" && i.release !== undefined)
-          .length +
-        " Schneidaufträge freigegeben";
+          .length;
     result.area += lot.area;
     result.saleKg += lot.saleKg ?? 0;
   }

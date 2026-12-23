@@ -1,8 +1,10 @@
-# NORTHSTAR für Lean or Leave
+# NORTHSTAR für Lean Lab
 
 **Eine Produktionsplanerin kann ihr Werk selbst nachbauen und abschätzen, wie eine einzelne Prozessänderung die freigegebene Gutmenge pro Jahr beeinflusst.** Sie sieht, wie unsicher die Schätzung ist, welche Ressourcen die Änderung bindet und wo der nächste Engpass entsteht. Sie kann die Wirkung bis zur betroffenen Rolle, einer fehlenden Meldung und den zugrunde liegenden Annahmen verfolgen.
 
 [Roadmap und nächste Rückmeldung](ROADMAP.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md)
+
+**Lean Lab** umfasst das eigenständige Lernspiel Lean or Leave und die englische Anwendung Factory Twin. Die [gemeinsame Einstiegsseite](../../apps/web/src/app/lean-lab/page.tsx) führt in beide Anwendungen. Im digitalen Zwilling können Gäste den freigegebenen Stand gefahrlos verändern. Nur der Eigentümer entscheidet, welche Modellversion der nächste Besucher sieht.
 
 ## Wie wir den digitalen Zwilling aufbauen
 
@@ -13,13 +15,14 @@ flowchart TD
     A["V4 · Beispielwerk"] --> B["V5 · Reale Werksstruktur"]
     B --> C["V6 · Ausführbares Produktionsmodell"]
     C --> D["V7 · Abläufe modellieren und gegenprüfen"]
-    D --> L["Mit Schichtprotokollen kalibrieren"]
+    D --> M["V8 · Factory Twin veröffentlichen"]
+    M --> L["Mit Schichtprotokollen kalibrieren"]
     L --> E{"Ausreichende Übereinstimmung?"}
     E -->|Nein| F["Abweichungen untersuchen"]
     F --> D
-    E -->|Ja| G["V8 · Prozessverbesserungen untersuchen"]
-    G --> H["V9 · Monte-Carlo-Simulation"]
-    H --> I["V10 · Optimierung und Business Cases"]
+    E -->|Ja| G["Prozessverbesserungen untersuchen"]
+    G --> H["Monte-Carlo-Simulation"]
+    H --> I["Optimierung und Business Cases"]
     I --> J["Maßnahme im Werk umsetzen"]
     J --> K["Prognose mit Realität vergleichen"]
     K --> D

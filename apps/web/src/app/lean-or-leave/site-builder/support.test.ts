@@ -59,7 +59,7 @@ describe("Supporting processes", () => {
     expect(parseProject(JSON.stringify(site)).support).toEqual(s);
     s.oven.slots = 0;
     expect(() => parseProject(JSON.stringify(site))).toThrow(
-      /Unterstützende Prozesse/,
+      /Support processes/,
     );
     expect(
       validSupport({
@@ -200,7 +200,7 @@ describe("Supporting processes", () => {
     ).toBe(true);
     s.rework.processing = 480;
     const invalid = simulateWeek(site, plan, options);
-    expect(invalid.issues.join(" ")).toMatch(/Schicht passen/);
+    expect(invalid.issues.join(" ")).toMatch(/fit in one shift/);
     expect(invalid.support).toMatchObject({
       reworkCompleted: 0,
       reworkShifts: 0,

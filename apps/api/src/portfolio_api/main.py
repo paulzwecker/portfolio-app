@@ -24,7 +24,7 @@ from portfolio_api.earnings_comparison import router as earnings_comparison_rout
 from portfolio_api.earnings_decision_routes import router as earnings_decision_router
 from portfolio_api.health import HealthResponse, LivenessResponse, check_readiness
 from portfolio_api.investor_agent_worker import investor_agent_worker
-from portfolio_api.lean_sites import DEMO_PATH
+from portfolio_api.lean_sites import DEMO_PATH, PUBLIC_TWIN_PATH
 from portfolio_api.lean_sites import router as lean_router
 from portfolio_api.migrations import expected_heads
 from portfolio_api.plants import router as plants_router
@@ -124,15 +124,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # token and bound portfolio checks below still apply. No URL selects a depot.
         publication = is_research_path(request.url.path)
         tab = publication or is_tab_path(request.url.path)
-        if request.url.path == DEMO_PATH:
-            # One frozen, redacted projection by capability. Require the same
-            # server token below as for private requests outside development.
+        public_twin = request.url.path == PUBLIC_TWIN_PATH
+        if public_twin or request.url.path == DEMO_PATH:
+            # Only the web server can read the single published Factory Twin
+            # or exchange a legacy demo capability. No user or URL selector.
             if (
-                request.method != "POST"
+                request.method != ("GET" if public_twin else "POST")
                 or request.url.query
                 or "authorization" in request.headers
                 or (
-                    configured_settings.app_env != "development"
+                    (public_twin or configured_settings.app_env != "development")
                     and len(request.headers.getlist("x-api-access-token")) != 1
                 )
             ):
@@ -177,7 +178,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=503,
                 headers={"Cache-Control": "no-store"},
             )
-        if configured_settings.app_env == "development" or proposal_api:
+        if (configured_settings.app_env == "development" and not public_twin) or proposal_api:
             return await call_next(request)
         expected = configured_settings.api_access_token
         supplied = request.headers.get("x-api-access-token", "")
