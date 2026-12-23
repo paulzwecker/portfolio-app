@@ -1,0 +1,345 @@
+.trial {
+  --track-label: 90px;
+  container-type: inline-size;
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.header,
+.legend,
+.legend span,
+.axis {
+  display: flex;
+  align-items: center;
+}
+.header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.header h3 {
+  font-size: clamp(18px, 4cqi, 23px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.header button {
+  display: grid;
+  place-items: center;
+  background: var(--inset);
+  color: var(--ink);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.header button:hover {
+  background: var(--line);
+}
+.trial :is(input, button, summary):focus-visible {
+  outline: 2px solid var(--strong);
+  outline-offset: 3px;
+}
+.bars {
+  position: relative;
+  display: flex;
+  gap: clamp(1px, 0.34cqi, 3px);
+  height: clamp(60px, 13cqi, 85px);
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    to right,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+  box-shadow: inset -1px 0 var(--line);
+}
+.annotation {
+  position: absolute;
+  right: 4%;
+  top: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+.annotation[data-left="true"] {
+  left: 4%;
+  right: auto;
+  text-align: left;
+}
+.annotation b {
+  display: block;
+  color: var(--ink);
+  font-size: clamp(13px, 3cqi, 18px);
+  letter-spacing: -0.035em;
+}
+.bars i {
+  flex: 1;
+  background: linear-gradient(
+    var(--accent),
+    color-mix(in srgb, var(--accent) 45%, transparent)
+  );
+  border-radius: 5px 5px 0 0;
+  transform-origin: bottom;
+}
+.axis {
+  position: relative;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 5px;
+}
+.axis span:nth-child(2) {
+  position: absolute;
+  left: 25%;
+  transform: translateX(-50%);
+}
+.axis span:nth-child(3) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.axis span:nth-child(4) {
+  position: absolute;
+  left: 75%;
+  transform: translateX(-50%);
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px clamp(14px, 4cqi, 30px);
+  margin: 18px 0 12px;
+}
+.controls label {
+  display: grid;
+  align-content: end;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.controls b {
+  font-weight: 650;
+  font-size: clamp(16px, 3.8cqi, 20px);
+  color: var(--ink);
+  letter-spacing: -0.03em;
+}
+.controls input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  cursor: ew-resize;
+  accent-color: var(--strong);
+  appearance: none;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left center no-repeat,
+    linear-gradient(var(--line), var(--line)) left center no-repeat;
+}
+.controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  background: var(--surface);
+  border-radius: 50%;
+  border: 3px solid var(--strong);
+  box-shadow: 0 2px 6px #0002;
+}
+.controls input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border-radius: 50%;
+  border: 3px solid var(--strong);
+}
+@media (forced-colors: active) {
+  .controls input,
+  .controls input::-webkit-slider-thumb {
+    appearance: auto;
+  }
+}
+.legend {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 13px;
+}
+.legend b,
+.results b {
+  font-weight: 650;
+  font-size: 14px;
+}
+.legend b {
+  margin-right: auto;
+}
+.legend span {
+  color: var(--muted);
+  gap: 6px;
+  font-size: 12px;
+}
+.legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.track {
+  display: grid;
+  grid-template-columns: var(--track-label) 1fr;
+  align-items: center;
+}
+.track + .track {
+  margin-top: 8px;
+}
+.track b {
+  font-weight: 600;
+  display: block;
+}
+.track span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.events {
+  position: relative;
+  height: 26px;
+  background-color: var(--inset);
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.events i {
+  position: absolute;
+  height: 100%;
+  top: 0;
+}
+.change {
+  background: var(--accent);
+}
+.wait {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--ink) 0 2px,
+    var(--line) 2px 4px
+  );
+}
+.times {
+  margin-left: var(--track-label);
+}
+.results {
+  margin: 20px 0 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.results dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.results dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.results dd {
+  font-size: clamp(22px, 6cqi, 36px);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.results dl div:first-child dd {
+  color: var(--strong);
+}
+.results small {
+  font-size: 0.62em;
+  letter-spacing: -0.03em;
+  font-weight: 550;
+}
+.notes {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.notes summary {
+  padding-block: 9px;
+  cursor: pointer;
+  width: fit-content;
+}
+.notes summary:hover {
+  color: var(--ink);
+}
+.notes p + p {
+  margin-top: 7px;
+}
+@container (max-width: 450px) {
+  .controls {
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .controls label:last-child {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .controls label:last-child input {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width: 345px) {
+  .results dt,
+  .controls label {
+    font-size: 12px;
+  }
+  .results dl {
+    gap: 3px;
+  }
+  .legend b {
+    width: 100%;
+  }
+  .track {
+    grid-template-columns: 72px 1fr;
+    font-size: 13px;
+  }
+  .times {
+    margin-left: 72px;
+  }
+}
+@container (max-width: 260px) {
+  .annotation {
+    display: none;
+  }
+  .results dt {
+    min-height: 2.7em;
+  }
+  .results dd {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bars i {
+    transition: transform 160ms ease-out;
+  }
+  .events i {
+    transition:
+      left 160ms ease-out,
+      width 160ms ease-out;
+  }
+  .header button svg {
+    transition: transform 300ms;
+  }
+  .header button:hover svg {
+    transform: rotate(-60deg);
+  }
+}
+.comparison,
+.results .delta {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.results .delta {
+  display: block;
+  min-height: 16px;
+}

@@ -1,7 +1,7 @@
 .lp-strip {
   flex: none;
   padding: 6px clamp(8px, 2vw, 20px);
-  background: #f6f7f3;
+  background: var(--canvas);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -22,13 +22,13 @@
   line-height: 1.28;
 }
 .lp-strip button {
-  color: var(--teal);
+  color: var(--action);
   height: 30px;
   flex-shrink: 0;
 }
 .lp-strip button[aria-pressed="true"],
 .lp-strip button:hover {
-  color: #103b36;
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -44,15 +44,15 @@
 .lp-strip .lp-progress b {
   border-radius: 8px;
   padding: 3px 6px;
-  background: #d7eae4;
+  background: var(--soft);
   font-size: 11px;
 }
 .lp-strip .lp-error {
-  color: #a53619;
+  color: var(--signal);
 }
 .lp-strip small {
   font-size: 11px;
-  color: #516c65;
+  color: var(--muted);
   margin-left: auto;
 }
 .lp {
@@ -64,7 +64,7 @@
   border-radius: 20px;
   box-shadow: 0 12px 70px #00352d33;
   color: var(--ink);
-  background: white;
+  background: var(--paper);
   width: min(740px, 96vw);
   max-width: 96vw;
   max-height: 92dvh;
@@ -79,7 +79,7 @@
 }
 .lp > header {
   padding: var(--pad);
-  background: #084d49;
+  background: var(--silver);
   color: white;
 }
 .lp > header span {
@@ -87,7 +87,7 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  color: #c5e8dc;
+  color: #d8dee8;
 }
 .lp > header h2 {
   margin: 8px 0 3px;
@@ -102,11 +102,11 @@
 .lp button,
 .lp input:not([type="checkbox"]),
 .lp select {
-  border: 1px solid #c8d9d3;
+  border: 1px solid var(--rule);
   border-radius: 9px;
   padding: 9px 12px;
-  background: white;
-  color: #184d46;
+  background: var(--paper);
+  color: var(--ink);
   min-height: 38px;
   font-size: 13px;
 }
@@ -119,19 +119,19 @@
 }
 .lp button.lp-primary,
 .lp-row button[aria-pressed="true"] {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
 }
 .lp button:hover:not(:disabled) {
-  background: #e2f2eb;
-  color: #153735;
-  border-color: var(--teal);
+  background: var(--soft);
+  color: var(--ink);
+  border-color: var(--action);
 }
 .lp > nav {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: #fff;
+  background: var(--paper);
   position: sticky;
   z-index: 2;
   top: 0;
@@ -144,8 +144,8 @@
   border-bottom: 3px solid transparent;
 }
 .lp > nav button[aria-pressed="true"] {
-  color: var(--teal);
-  border-color: #f4653e;
+  color: var(--action);
+  border-color: var(--orange);
 }
 .lp-body {
   padding: var(--pad);
@@ -156,7 +156,7 @@
 .lp-body > p,
 .lp-body form > p,
 .lp .lp-tint p {
-  color: #506762;
+  color: var(--muted);
   line-height: 1.55;
   font-size: 13px;
   margin: 6px 0 14px;
@@ -200,7 +200,7 @@
   margin-right: 8px;
 }
 .lp-options input {
-  accent-color: var(--teal);
+  accent-color: var(--action);
   height: 17px;
   width: 17px;
 }
@@ -208,24 +208,24 @@
 .lp .lp-warning {
   padding: 14px;
   border-radius: 12px;
-  background: #eff6f3;
+  background: var(--soft);
   margin: 10px 0 16px;
 }
 .lp .lp-warning {
-  background: #fef0e5;
-  color: #8b3519;
+  background: var(--alert);
+  color: var(--signal);
 }
 .lp-tint > p:last-child {
   margin-bottom: 0;
 }
 .lp .lp-tint summary {
-  color: var(--teal);
+  color: var(--action);
   font-size: 13px;
   font-weight: 650;
   margin-bottom: 8px;
 }
 .lp-work {
-  border: 1px solid #dfe9e5;
+  border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
   margin: 12px 0;
@@ -240,25 +240,25 @@
   min-height: 50px;
   border: none;
   border-radius: 0;
-  background: #f7f8f6;
+  background: var(--canvas);
   padding: 12px;
 }
 .lp .lp-work button + button,
 .lp .lp-version {
-  border-top: 1px solid #dfe9e5;
+  border-top: 1px solid var(--line);
   padding-left: 28px;
-  background: white;
+  background: var(--paper);
 }
 .lp .lp-work button[aria-current="true"] {
   opacity: 1;
-  background: #e2f2eb;
+  background: var(--soft);
 }
 .lp .lp-work small,
 .lp .lp-version span {
   display: block;
   margin-top: 3px;
   font-weight: 480;
-  color: #546a65;
+  color: var(--muted);
   font-size: 12px;
 }
 .lp .lp-version {
@@ -282,12 +282,12 @@
 .lp-retry {
   text-align: center;
   padding: 20px;
-  background: #f3efe4;
+  background: var(--canvas);
   gap: 15px;
 }
 .lp-retry button {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
   padding: 10px 18px;
   border-radius: 12px;
 }
@@ -338,12 +338,12 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 4px 0 10px;
-  color: var(--teal);
+  color: var(--action);
   font-size: 12px;
 }
 .ww-db button {
-  background: white;
-  border: 1px solid #c8d9d3;
+  background: var(--paper);
+  border: 1px solid var(--rule);
   border-radius: 8px;
   padding: 7px 10px;
   font-weight: 650;

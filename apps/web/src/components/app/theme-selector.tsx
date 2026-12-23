@@ -20,19 +20,20 @@ function applyTheme(theme: Theme, darkSystem: boolean) {
     theme === "system" ? (darkSystem ? "dark" : "light") : theme;
 }
 
-export function ThemeSelector() {
+// Full-screen tools can follow the same preference without rendering a second picker.
+export function useThemeSync() {
   const select = useRef<HTMLSelectElement>(null);
-  const selected = useRef<Theme>("system");
+  const selectedRef = useRef<Theme>("system");
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const sync = () => {
       const theme = readTheme();
-      selected.current = theme;
+      selectedRef.current = theme;
       if (select.current) select.current.value = theme;
       applyTheme(theme, media.matches);
     };
     sync();
-    const syncSystem = () => applyTheme(selected.current, media.matches);
+    const syncSystem = () => applyTheme(selectedRef.current, media.matches);
     media.addEventListener("change", syncSystem);
     window.addEventListener("storage", sync);
     return () => {
@@ -41,6 +42,11 @@ export function ThemeSelector() {
     };
   }, []);
 
+  return { select, selectedRef };
+}
+
+export function ThemeSelector() {
+  const { select, selectedRef } = useThemeSync();
   return (
     <label className="relative flex shrink-0 items-center rounded-lg border bg-card text-foreground focus-within:ring-2 focus-within:ring-ring">
       <SunMoon
@@ -54,7 +60,7 @@ export function ThemeSelector() {
         className="size-10 cursor-pointer appearance-none rounded-lg pl-9 text-transparent sm:h-10 sm:w-auto sm:appearance-auto sm:pr-2 sm:text-xs sm:text-foreground [&_option]:bg-card [&_option]:text-foreground"
         onChange={(event) => {
           const theme = event.currentTarget.value as Theme;
-          selected.current = theme;
+          selectedRef.current = theme;
           try {
             if (theme === "system") localStorage.removeItem(storageKey);
             else localStorage.setItem(storageKey, theme);

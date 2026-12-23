@@ -2,6 +2,12 @@
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## V9 · Interaktive Einführung
+
+**23. Dezember 2026** · [Factory Twin](ARCHITEKTUR.md#interaktive-beispiele-in-factory-twin) erklärt fünf Entscheidungen am Modell. Der Stapler fährt zwischen zwei Hallen, die Animation lässt sich pausieren. Die App folgt dem gespeicherten Hell- oder Dunkelmodus. Beim Öffnen über die Einführung erklärt ein Dialog die sechs Arbeitsbereiche. Bestehende Werke und die bewusste Veröffentlichung bleiben erhalten.
+
+Die [Filmline-Tests](../../apps/web/src/app/lean-lab/factory-twin/film-model.test.ts) prüfen Verteilung, Rollenpaare, Zeitgrenzen und Wartezeiten. Der [Mischertest](../../apps/web/src/app/lean-lab/factory-twin/mixer-schedule.test.ts) zeigt, warum die dritte Person den Mischstart beim Ofenrezept nicht vorzieht. Die [Browsertests](../../apps/web/e2e/lean-lab.spec.ts) decken die fünf Experimente und den Einstieg auf Desktop und Mobilgeräten ab. Als Nächstes Wechselzeiten und Bestände mit freigegebenen Schichtprotokollen vergleichen.
+
 ## V8 · Factory Twin
 
 **23. Dezember 2026** · Lean Lab trennt Spiel und Simulation. Factory Twin zeigt zuerst die Wirkung einer Entscheidung. Danach erklären Werkskarte, Anlagen, Personal und Prozessmodell, welche Annahmen das Ergebnis bestimmen. Ein zusätzlicher Operator verkürzt im Beispiel keine Wartezeit. Zwei zusätzliche Operatoren je Schicht sparen 165 Minuten Wartezeit, bei unverändert 21 von 25 termingerechten Aufträgen.

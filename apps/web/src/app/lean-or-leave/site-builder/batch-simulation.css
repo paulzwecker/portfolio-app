@@ -4,7 +4,7 @@
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #f6f5ef;
+  background: var(--canvas);
   container-type: inline-size;
   overflow-wrap: anywhere;
   font-size: 13px;
@@ -41,7 +41,7 @@
   letter-spacing: 1.25px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--teal);
+  color: var(--action);
 }
 .bsim h2 {
   font-size: 28px;
@@ -61,7 +61,7 @@
 }
 .bsim summary svg:first-child,
 .bsim h3 svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .bsim summary svg:last-child {
   margin-left: auto;
@@ -78,8 +78,8 @@
   display: block;
   width: 100%;
   font-size: 13px;
-  background: white;
-  border: 1px solid #d5deda;
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 8px;
   min-height: 36px;
   padding: 4px 26px 4px 10px;
@@ -115,19 +115,19 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid #d9e1d9;
+  border: 1px solid var(--line);
   min-height: 36px;
   padding: 6px 14px;
-  background: white;
+  background: var(--paper);
 }
 .bsim button:hover:enabled {
-  background: #e5efeb;
+  background: var(--inset);
 }
 .bsim-quick button[aria-pressed="true"],
 .bsim-empty button:first-of-type {
-  border-color: var(--teal);
-  background: var(--teal);
-  color: white;
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--paper);
 }
 .bsim-layout {
   display: grid;
@@ -137,7 +137,7 @@
 }
 .bsim-panel {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
   border-radius: 14px;
   padding: 18px;
   min-width: 0;
@@ -148,12 +148,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .bsim-options h3 span {
-  color: var(--teal);
+  color: var(--action);
   margin-left: auto;
   font-size: 14px;
 }
 .bsim-kinds {
-  background: #edf1ee;
+  background: var(--inset);
   padding: 3px;
   gap: 2px;
   border-radius: 9px;
@@ -163,12 +163,12 @@
   font-size: 12px;
   min-height: 33px;
   padding: 4px 5px;
-  color: #516661;
+  color: var(--muted);
 }
 .bsim-kinds button[aria-pressed="true"] {
-  background: white;
+  background: var(--paper);
   box-shadow: 0 1px 5px #20433519;
-  color: var(--teal);
+  color: var(--action);
 }
 .bsim-pair {
   display: grid;
@@ -184,16 +184,16 @@
   min-width: 0;
 }
 .bsim-packed {
-  background: #eef6f3;
+  background: var(--soft);
   padding: 13px 14px;
   border-radius: 10px;
-  color: #144e47;
+  color: var(--ink);
 }
 .bsim-packed p,
 .bsim-hint,
 .bsim-player p {
   font-size: 12px;
-  color: #536963;
+  color: var(--muted);
   line-height: 1.45;
 }
 .bsim-packed p {
@@ -211,13 +211,13 @@
   max-width: 68px;
   height: 10px;
   border-radius: 3px;
-  background: #15877c;
+  background: var(--route);
 }
 .bsim-slots i[data-state="over"] {
   background: repeating-linear-gradient(130deg, #f8643a 0 5px, #ffac87 5px 8px);
 }
 .bsim-slots i[data-state="open"] {
-  background: #cfdfda;
+  background: var(--inset);
 }
 .bsim-slots span {
   font-size: 12px;
@@ -240,7 +240,7 @@
 .bsim-settings input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: var(--teal);
+  accent-color: var(--action);
   flex-shrink: 0;
 }
 .bsim-right {
@@ -251,7 +251,7 @@
 .bsim-result {
   border-radius: 14px;
   overflow: hidden;
-  background: #103e39;
+  background: var(--silver);
   color: white;
 }
 .bsim-stats {
@@ -270,7 +270,7 @@
 }
 .bsim-stats small,
 .bsim-stats span {
-  color: #c6ddd7;
+  color: #d8dee8;
   font-size: 12px;
 }
 .bsim-stats b {
@@ -286,7 +286,7 @@
   font-weight: 600;
 }
 .bsim-reason {
-  background: #1b524c;
+  background: #505865;
   padding: 12px clamp(12px, 1.9vw, 30px);
   gap: 10px;
 }
@@ -294,11 +294,11 @@
   color: #ff9973;
 }
 .bsim-reason[data-stop="true"] {
-  background: #ffe5d9;
-  color: #753121;
+  background: var(--alert);
+  color: var(--signal);
 }
 .bsim-reason[data-stop="true"] svg {
-  color: #aa3a17;
+  color: var(--signal);
 }
 .bsim-player {
   padding: 14px 18px 12px;
@@ -326,10 +326,10 @@
   left: calc(50% + 24px);
   top: 23px;
   width: calc(100% - 48px);
-  border-bottom: 2px dotted #bfd3ca;
+  border-bottom: 2px dotted var(--line);
 }
 .bsim-stations button:nth-child(6) {
-  border-left: 1px dashed #cfded8;
+  border-left: 1px dashed var(--line);
   border-radius: 0;
 }
 .bsim-stations button span {
@@ -338,17 +338,17 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #eef3f0;
-  color: #55756e;
+  background: var(--inset);
+  color: var(--muted);
   margin-bottom: 4px;
 }
 .bsim-stations button[data-done="true"] span {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
 }
 .bsim-stations button[data-current="true"] span {
   background: var(--orange);
-  color: var(--ink);
+  color: var(--on-orange);
 }
 .bsim-stations b {
   font-size: 14px;
@@ -361,7 +361,7 @@
 }
 .bsim-stations strong {
   font-size: 12px;
-  color: var(--teal);
+  color: var(--action);
 }
 .bsim-console {
   gap: 4px;
@@ -376,8 +376,8 @@
   width: 32px;
 }
 .bsim-console button:nth-child(2) {
-  background: #ff8259;
-  color: #162e2c;
+  background: var(--orange);
+  color: var(--on-orange);
   border-radius: 50%;
   width: 34px;
 }
@@ -389,7 +389,7 @@
 .bsim-console input {
   flex: 1;
   cursor: pointer;
-  accent-color: var(--teal);
+  accent-color: var(--action);
   margin: 0 10px;
   height: 32px;
 }
@@ -400,7 +400,7 @@
 .bsim-model p {
   margin-top: 12px;
   line-height: 1.6;
-  color: #415c57;
+  color: var(--muted);
 }
 .bsim-model > div {
   margin-top: 15px;
@@ -412,7 +412,7 @@
   padding: 32px;
 }
 .bsim-empty > svg {
-  color: #cb4825;
+  color: var(--signal);
   margin-bottom: 15px;
 }
 .bsim-empty h3 {
@@ -433,7 +433,7 @@
 }
 .bsim-note {
   justify-content: space-between;
-  background: #ffddcb;
+  background: var(--alert);
   padding: 10px 14px;
   border-radius: 10px;
   margin-bottom: 14px;
@@ -606,7 +606,7 @@
 
 .bsim-quick button[aria-pressed="true"]:hover,
 .bsim-empty button:first-of-type:hover {
-  background: #0d534d;
+  background: var(--action);
 }
 @container (max-width:375px) {
   .bsim-quick {
@@ -657,7 +657,7 @@
 }
 .bsim-compare tr[data-current="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 @container (max-width:580px) {
   .bsim-compare table,

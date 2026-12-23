@@ -64,14 +64,20 @@ function Background({ asset, box }: { asset: Asset; box: Box }) {
   if (asset.kind === "hall")
     return (
       <g>
-        <rect {...box} fill="#fbfaf5" stroke="#79918b" strokeWidth={2} rx="3" />
+        <rect
+          {...box}
+          fill="var(--paper)"
+          stroke="var(--rule)"
+          strokeWidth={2}
+          rx="3"
+        />
         {box.width > 125 && box.y > 26 && (
           <g transform={`translate(${box.x},${box.y - 23})`}>
             <rect
               width={Math.min(190, box.width)}
               height={24}
               rx={3}
-              fill="#224842"
+              fill="var(--silver)"
             />
             <text x="8" y="16" fill="white" fontSize="13" fontWeight="650">
               {asset.name.slice(
@@ -83,11 +89,11 @@ function Background({ asset, box }: { asset: Asset; box: Box }) {
         )}
       </g>
     );
-  if (asset.kind === "wall") return <rect {...box} fill="#84968e" />;
+  if (asset.kind === "wall") return <rect {...box} fill="var(--technical)" />;
   const { x, y, width: w, height: h } = box;
   return (
     <g>
-      <rect {...box} fill="#e1e6de" />
+      <rect {...box} fill="var(--rule)" />
       <path
         d={
           w > h
@@ -159,7 +165,7 @@ const styles = {
   setup: ["Setup / cleaning", "#3174a4"],
   blocked: ["Blocked", "#bf481c"],
   staff: ["Short-staffed", "#976600"],
-  closed: ["Scheduled break", "#5c7072"],
+  closed: ["Scheduled break", "var(--technical)"],
   lab: ["Lab", "#70499c"],
   move: ["Transport", "#bf481c"],
   storage: ["Storage", "#3174a4"],
@@ -167,7 +173,7 @@ const styles = {
   wait: ["Wait", "#976600"],
   sample: ["Sample", "#70499c"],
   loss: ["Loss", "#ae2d42"],
-  idle: ["Idle", "#5c7072"],
+  idle: ["Idle", "var(--technical)"],
 } as const satisfies Record<EventKind | "idle", readonly [string, string]>;
 const priority: EventKind[] = [
   "work",
@@ -258,14 +264,14 @@ function activeAt(events: WeekEvent[], time: number) {
 type Status = ReturnType<typeof activeAt>;
 function stationColor(pct: number) {
   return pct >= 75
-    ? "#06544a"
+    ? "var(--silver)"
     : pct >= 50
-      ? "#0c7566"
+      ? "var(--technical)"
       : pct >= 25
-        ? "#459f8b"
+        ? "#949eac"
         : pct > 0
-          ? "#a5cec0"
-          : "#dce4df";
+          ? "#c4cbd7"
+          : "#e6e9ee";
 }
 
 function Station({
@@ -297,14 +303,14 @@ function Station({
         : label;
   const title = names[a.kind] + " · " + a.name + " · " + state;
   const c = heat ? stationColor(pct) : color;
-  const bg = heat ? c : status.main ? c : "#e0e8e4";
+  const bg = heat ? c : status.main ? c : "var(--inset)";
   const ink = heat
     ? pct < 50
-      ? "#113d35"
+      ? "#16191f"
       : "white"
     : status.main
       ? "white"
-      : "#45625b";
+      : "var(--muted)";
   const w = Math.max(2, box.width),
     h = Math.max(2, box.height);
   const detail = h > 31 && w > state.length * 6.5 + 6;
@@ -342,7 +348,7 @@ function Station({
         height={h}
         rx={Math.min(5, w / 5)}
         fill={bg}
-        stroke={selected ? "#ff7249" : status.main ? c : "#a8beb7"}
+        stroke={selected ? "#ff7249" : status.main ? c : "var(--rule)"}
         strokeWidth={selected ? 3 : 1.2}
       />
       {art && (
@@ -527,7 +533,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
               height={16}
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1" fill="#204b3a" opacity=".13" />
+              <circle cx="2" cy="2" r="1" fill="var(--ink)" opacity=".13" />
             </pattern>
           </defs>
           {places.map((a) => (
@@ -547,8 +553,8 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                   width={width}
                   height={height}
                   rx={4}
-                  fill="#eeecdf"
-                  stroke="#c7cabb"
+                  fill="var(--inset)"
+                  stroke="var(--rule)"
                 />
                 {n > 6 && (
                   <Icon
@@ -556,7 +562,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                     y={y + (height - n) / 2}
                     width={n}
                     height={n}
-                    stroke="#8e9383"
+                    stroke="var(--muted)"
                   />
                 )}
               </g>

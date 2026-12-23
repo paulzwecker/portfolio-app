@@ -54,25 +54,25 @@
 }
 .sbma-editor h3 svg,
 .sbma-heading > svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbma-editor .sbma-primary,
 .sbma-editor .sbma-map {
   padding: 0 10px;
   gap: 5px;
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
   white-space: nowrap;
 }
 .sbma-editor .sbma-primary:hover {
-  background: #014941;
+  background: var(--action);
 }
 .sbma-editor .sbma-map {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .sbma-editor .sbma-map:hover {
-  box-shadow: inset 0 0 0 1px var(--teal);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .sbma-list {
   overflow-y: auto;
@@ -88,7 +88,7 @@
 }
 .sbma-list button[aria-pressed="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   box-shadow: inset 3px 0 var(--orange);
 }
 .sbma-list span {
@@ -100,7 +100,7 @@
 }
 .sbma-content {
   overflow: auto;
-  background: #f7f6f1;
+  background: var(--canvas);
   padding: clamp(12px, 2.1vw, 36px);
 }
 .sbma-grid,
@@ -145,7 +145,7 @@
 }
 .sbma-product label {
   cursor: pointer;
-  background: #f3f5f2;
+  background: var(--canvas);
   min-height: 36px;
   border-radius: 7px;
   padding: 5px 10px;
@@ -153,19 +153,19 @@
 }
 .sbma-product label:has(input:checked) {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .sbma-product input {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  accent-color: var(--teal);
+  accent-color: var(--action);
 }
 .sbma-editor details .sbma-product {
   margin-top: 12px;
 }
 .sbma-editor summary {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 650;
 }
 @media (max-width: 1030px) {
@@ -246,10 +246,10 @@
 }
 .sbma-options label:has(input:checked) {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .sbma-options input {
-  accent-color: var(--teal);
+  accent-color: var(--action);
   height: 17px;
   width: 17px;
   flex-shrink: 0;
@@ -262,7 +262,7 @@
 .sbma-count {
   margin-left: auto;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   border-radius: 8px;
   font-size: 13px;
   padding: 2px 9px;

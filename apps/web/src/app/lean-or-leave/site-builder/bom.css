@@ -12,7 +12,7 @@
 .sbb-preview .sbi-pair > strong,
 .sbb-batch .sbi-pair > div {
   gap: 4px;
-  color: var(--teal);
+  color: var(--action);
   font-size: 15px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
@@ -25,7 +25,7 @@
 }
 .sbb-batch .sbi-pair > div strong {
   font-size: 15px;
-  color: var(--teal);
+  color: var(--action);
 }
 .sbb-settings {
   padding-top: 8px;
@@ -48,7 +48,7 @@
 .sbb-rate,
 .sbb-note {
   grid-column: 1 / -1;
-  color: var(--teal);
+  color: var(--action);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }

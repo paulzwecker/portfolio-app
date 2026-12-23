@@ -2,7 +2,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
   border-radius: 14px;
   overflow: hidden;
   font-size: 13px;
@@ -38,7 +38,7 @@
 }
 .wmap > header .wmap-modes {
   gap: 2px;
-  background: #ebf1ef;
+  background: var(--inset);
   padding: 3px;
   border-radius: 9px;
 }
@@ -51,12 +51,12 @@
   padding: 8px 11px;
 }
 .wmap-modes button[aria-pressed="true"] {
-  background: white;
-  color: var(--teal);
+  background: var(--paper);
+  color: var(--action);
   box-shadow: 0 1px 5px #20433519;
 }
 .wmap-area {
-  background: #eef1e8;
+  background: var(--canvas);
   position: relative;
   border-block: 1px solid var(--line);
 }
@@ -83,22 +83,22 @@
   min-width: 24px;
 }
 .wmap button:enabled:hover {
-  background: #dcece7;
+  background: var(--soft);
   color: var(--ink);
 }
 .wmap-area > button {
-  background: #fffffff5;
+  background: var(--paper);
   position: absolute;
   right: 8px;
   bottom: 8px;
-  border: 1px solid #c9d6d1;
+  border: 1px solid var(--rule);
   box-shadow: 0 1px 4px #2343321a;
 }
 .wmap-legend {
   gap: 4px 14px;
   flex-wrap: wrap;
   padding: 10px 16px;
-  background: #fcfcf9;
+  background: var(--canvas);
   border-bottom: 1px solid var(--line);
   font-size: 11px;
 }
@@ -116,11 +116,11 @@
   border-radius: 4px;
   background: linear-gradient(
     to right,
-    #dce4df,
-    #a5cec0,
-    #459f8b,
-    #0c7566,
-    #06544a
+    #e6e9ee,
+    #c4cbd7,
+    #949eac,
+    var(--technical),
+    var(--silver)
   );
 }
 .wmap-controls {
@@ -133,18 +133,18 @@
 }
 .wmap-transport .wmap-play {
   border-radius: 50%;
-  background: #ff8259;
-  color: #172e29;
+  background: var(--orange);
+  color: var(--on-orange);
 }
 .wmap select {
   border-radius: 8px;
-  border: 1px solid #d5deda;
+  border: 1px solid var(--line);
   padding: 7px 8px;
   font-size: 12px;
   font-weight: 600;
   min-height: 34px;
   width: 100%;
-  background: white;
+  background: var(--paper);
 }
 .wmap-transport select {
   width: auto;
@@ -158,7 +158,7 @@
   display: block;
   width: 100%;
   cursor: pointer;
-  accent-color: var(--teal);
+  accent-color: var(--action);
   height: 24px;
 }
 .wmap-track > div {
@@ -172,7 +172,7 @@
 }
 .wmap-track button[aria-pressed="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .wmap-inspect {
   padding: 14px 16px;
@@ -193,10 +193,10 @@
 .wmap-event progress {
   width: 100%;
   height: 8px;
-  accent-color: var(--teal);
+  accent-color: var(--action);
 }
 .wmap-event button {
-  color: var(--teal);
+  color: var(--action);
   font-size: 12px;
   justify-self: start;
   text-align: left;
@@ -204,7 +204,7 @@
 }
 .wmap > footer {
   padding: 10px 16px;
-  background: #f6f7f4;
+  background: var(--canvas);
   font-size: 11px;
 }
 @container (max-width:620px) {

@@ -33,10 +33,10 @@
   background: var(--soft);
 }
 .sbi-pane .sbi-danger {
-  color: #a63617;
+  color: var(--signal);
 }
 .sbi-pane .sbi-danger:hover {
-  background: #fff0e8;
+  background: var(--alert);
 }
 
 .sbi-head {
@@ -56,7 +56,7 @@
   height: 40px;
   border-radius: 10px;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 
 .sbi-head > div,
@@ -93,7 +93,7 @@
   background: var(--soft);
 }
 .sbi-group summary svg:first-child {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbi-group summary svg:last-child {
   margin-left: auto;
@@ -107,7 +107,7 @@
   font-size: 11px;
   border-radius: 10px;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 
 .sbi-group > div {
@@ -185,18 +185,18 @@
 }
 .sbi-pane .sbi-control:hover,
 .sbi-pane select:hover {
-  border-color: var(--teal);
+  border-color: var(--action);
 }
 .sbi-pane .sbi-control:focus-within,
 .sbi-pane select:focus-visible,
 .sbi-pane summary:focus-visible,
 .sbi-pane button:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--action);
   outline-offset: 1px;
 }
 .sbi-pane input[aria-invalid="true"],
 .sbi-pane [role="alert"] {
-  color: #a63617;
+  color: var(--signal);
 }
 .sbi-pane [role="alert"] {
   font-size: 11px;
@@ -231,13 +231,13 @@
   font-weight: 600;
 }
 .sbi-pane .sbi-add {
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
   width: 100%;
 }
 
 .sbi-pane .sbi-add:hover {
-  box-shadow: inset 0 0 0 1px var(--teal);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .sbi-actions {
   padding: 14px 18px;
@@ -279,7 +279,7 @@
 }
 .sbi-location span[data-type="in"] {
   border-radius: 50%;
-  background: var(--teal);
+  background: var(--route);
 }
 .sbi-pane :is(input, select, summary, button) {
   scroll-margin-top: 85px;
@@ -290,7 +290,7 @@
   background: var(--soft);
   border-radius: 10px;
   padding: 12px;
-  color: var(--teal);
+  color: var(--action);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -302,21 +302,21 @@
 }
 .sbi-balance > div {
   display: flex;
-  background: white;
+  background: var(--paper);
   border-radius: 4px;
   overflow: hidden;
   height: 8px;
   margin-block: 3px;
 }
 .sbi-balance i {
-  background: var(--teal);
+  background: var(--route);
 }
 .sbi-balance i + i {
-  background: #6ac7b4;
+  background: #98abc3;
 }
 .sbi-balance[data-short="true"] {
-  background: #fff1e4;
-  color: #933715;
+  background: var(--alert);
+  color: var(--signal);
 }
 .sbi-balance[data-short="true"] i + i {
   background: var(--orange);

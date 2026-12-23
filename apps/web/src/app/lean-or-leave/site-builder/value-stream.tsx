@@ -416,7 +416,7 @@ function Connectors() {
       {lines.map(({ x, y, endX, endY, info }, i) => {
         const middle = (x + endX) / 2;
         return (
-          <g key={i} stroke={info ? "#b94c21" : "#0b766b"}>
+          <g key={i} stroke={info ? "var(--action)" : "var(--route)"}>
             <path
               d={`M${x} ${y} C${middle} ${y} ${middle} ${endY} ${endX} ${endY}`}
               strokeDasharray={info ? "5 3" : undefined}

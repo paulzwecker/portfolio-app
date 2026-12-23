@@ -32,13 +32,13 @@
 }
 .sbt h3 svg,
 .sbt-journal summary svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbt header > span {
   padding: 4px 8px;
   border-radius: 6px;
-  color: #8e3418;
-  background: #ffebe3;
+  color: var(--signal);
+  background: var(--alert);
   font-weight: 700;
 }
 .sbt-plot {
@@ -66,8 +66,9 @@
 }
 .sbt-lane > div {
   background:
-    linear-gradient(to right, #e0e9e5 1px, transparent 1px) left center/25% 100%,
-    #f6f8f6;
+    linear-gradient(to right, var(--line) 1px, transparent 1px) left center/25%
+      100%,
+    var(--canvas);
   border-right: 1px solid var(--line);
   padding-block: 4px;
   display: grid;
@@ -78,7 +79,7 @@
   height: 22px;
 }
 .sbt [data-kind="work"] {
-  --bar: var(--teal);
+  --bar: var(--silver);
 }
 .sbt [data-kind="cold"] {
   --bar: #396b8e;
@@ -173,7 +174,7 @@
 .sbt-info {
   padding: 10px 12px;
   border-radius: 9px;
-  background: #f4f7f5;
+  background: var(--canvas);
   font-size: 12px;
   line-height: 1.55;
 }

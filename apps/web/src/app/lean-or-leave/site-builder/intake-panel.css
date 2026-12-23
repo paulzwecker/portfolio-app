@@ -3,7 +3,7 @@
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #f7f6f1;
+  background: var(--canvas);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -13,7 +13,7 @@
   padding: 26px;
 }
 .intake-body > header small {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 650;
   font-size: 12px;
 }
@@ -41,7 +41,7 @@
   min-height: 36px;
   border: 1px solid var(--line);
   background: var(--paper);
-  color: var(--teal);
+  color: var(--action);
   border-radius: 8px;
   font-weight: 600;
 }
@@ -49,9 +49,9 @@
   background: var(--soft);
 }
 .intake button.intake-primary {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
 }
 .intake button.intake-primary:enabled:hover {
   background: var(--ink);
@@ -60,7 +60,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   border-radius: 14px;
-  background: #103e39;
+  background: var(--silver);
   overflow: hidden;
 }
 .intake-metrics > div,
@@ -73,7 +73,7 @@
   min-width: 0;
   gap: 4px;
   background: transparent;
-  color: #c3dfd9;
+  color: #d8dee8;
   border: 0;
   border-radius: 0;
   border-left: 1px solid #ffffff24;
@@ -81,7 +81,7 @@
   font-weight: 500;
 }
 .intake .intake-metrics button:enabled:hover {
-  background: #16574c;
+  background: #505865;
 }
 .intake .intake-metrics button:focus-visible {
   outline-offset: -4px;
@@ -109,7 +109,7 @@
   accent-color: var(--orange);
 }
 .intake summary {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 600;
 }
 .intake details {
@@ -132,12 +132,12 @@
   border-color: transparent;
 }
 .intake nav button[aria-pressed="true"] {
-  color: var(--teal);
+  color: var(--action);
   border-color: var(--line);
-  background: white;
+  background: var(--paper);
 }
 .intake-card {
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
 }
@@ -152,9 +152,9 @@
 .intake-values input {
   padding: 7px 10px;
   min-height: 36px;
-  background: white;
+  background: var(--paper);
   border-radius: 7px;
-  border: 1px solid #cbd9d5;
+  border: 1px solid var(--rule);
 }
 .intake select {
   padding-right: 5px;
@@ -173,7 +173,7 @@
   color: var(--muted);
 }
 .intake-filter input {
-  accent-color: var(--teal);
+  accent-color: var(--action);
 }
 .intake table {
   width: 100%;
@@ -188,7 +188,7 @@
   font-size: 13px;
 }
 .intake th {
-  background: #f6f9f8;
+  background: var(--canvas);
   color: var(--muted);
   font-weight: 600;
   font-size: 12px;
@@ -212,14 +212,14 @@
 .intake-count {
   display: inline-block;
   padding: 2px 6px;
-  background: var(--sand);
-  color: #795328;
+  background: var(--canvas);
+  color: var(--signal);
   border-radius: 6px;
   font-weight: 600;
 }
 .intake-count[data-all="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .intake button.intake-name {
   text-align: left;
@@ -235,7 +235,7 @@
 .intake-empty {
   padding: 35px;
   text-align: center;
-  background: #f6f9f8;
+  background: var(--canvas);
 }
 .intake-findings {
   padding: 18px;
@@ -258,7 +258,7 @@
   border: 0;
   border-radius: 15px;
   color: var(--ink);
-  background: white;
+  background: var(--paper);
   box-shadow: 0 12px 40px #092f3126;
 }
 .intake-modal::backdrop {
@@ -305,11 +305,11 @@
   background: var(--soft);
 }
 .intake-values [data-status="estimated"] {
-  background: var(--sand);
+  background: var(--canvas);
 }
 .intake-modal [role="alert"] {
-  background: #fff0eb;
-  color: #903519;
+  background: var(--alert);
+  color: var(--signal);
   padding: 12px 20px;
   margin: 12px 0;
 }
@@ -325,10 +325,10 @@
 .intake-file ::file-selector-button {
   cursor: pointer;
   padding: 6px;
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 6px;
-  color: var(--teal);
+  color: var(--action);
 }
 .intake-diff {
   display: grid;
@@ -338,7 +338,7 @@
   border-top: 1px solid var(--line);
 }
 .intake-diff span {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 600;
 }
 .intake-diff small {

@@ -30,10 +30,11 @@ export function Masthead({ twin = false }) {
           <ThemeSelector />
         </div>
       </div>
-      <h1 className={styles.title}>
-        {twin ? "Factory" : "Lean"}{" "}
-        <em className={instrumentSerif.className}>{twin ? "Twin" : "Lab"}</em>
-      </h1>
+      {!twin && (
+        <h1 className={styles.title}>
+          Lean <em className={instrumentSerif.className}>Lab</em>
+        </h1>
+      )}
     </>
   );
 }

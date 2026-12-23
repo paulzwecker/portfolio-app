@@ -1,16 +1,11 @@
+@import "./lean-theme.css";
+
 .ll-game {
-  --ink: #f3f5ef;
-  --muted: #a9bfcc;
-  --gold: #ffca53;
-  --teal: #51dfc7;
-  --panel: #112332;
-  --edge: #2a4152;
-  --dark: #07131f;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   background:
-    radial-gradient(ellipse at 70% 8%, #17354b88, transparent 58%),
-    linear-gradient(90deg, #7895aa07 1px, transparent 1px),
-    linear-gradient(#7895aa07 1px, transparent 1px), var(--dark);
+    radial-gradient(ellipse at 70% 8%, #ff654211, transparent 58%),
+    linear-gradient(90deg, #6269760c 1px, transparent 1px),
+    linear-gradient(#6269760c 1px, transparent 1px), var(--canvas);
   background-size:
     auto,
     32px 32px,
@@ -18,7 +13,6 @@
     auto;
   min-height: 100dvh;
   color: var(--ink);
-  color-scheme: dark;
   font:
     16px/1.45 "Inter",
     "Segoe UI",
@@ -36,7 +30,7 @@
   cursor: wait;
 }
 .ll-game :is(a, button):focus-visible {
-  outline: 3px solid var(--gold);
+  outline: 3px solid var(--action);
   outline-offset: 3px;
 }
 .ll-game :is(a, button) {
@@ -81,7 +75,7 @@
 .ll-header {
   height: 74px;
   justify-content: space-between;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
 }
 .ll-header .brand {
   font-weight: 950;
@@ -92,7 +86,7 @@
 .ll-header .brand svg,
 .ll-game .code,
 .ll-game h3 svg {
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-header .back,
 .ll-header .tools {
@@ -109,8 +103,8 @@
 }
 .ll-header .tools button,
 .ll-game .close {
-  background: #152736;
-  border: 1px solid var(--edge);
+  background: var(--paper);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
   border-radius: 12px;
@@ -135,25 +129,25 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--ll-accent, var(--teal));
-  box-shadow: 0 0 11px var(--ll-accent, var(--teal));
+  background: var(--ll-accent, var(--positive-signal));
+  box-shadow: 0 0 11px var(--ll-accent, var(--positive-signal));
   flex-shrink: 0;
 }
 .ll-game .go {
   min-height: 52px;
-  color: #101e28;
+  color: var(--on-orange);
   font-size: 16px;
   justify-content: space-between;
   padding: 12px 19px;
   font-weight: 850;
-  background: var(--gold);
+  background: var(--orange);
   width: 100%;
   border-radius: 11px;
-  box-shadow: 0 3px 0 #c68925;
+  box-shadow: 0 3px 0 #b44025;
   margin-top: 18px;
 }
 .ll-game .go:hover {
-  background: #ffda7c;
+  background: #ff8669;
 }
 .ll-game .intro {
   display: grid;
@@ -175,14 +169,14 @@
   font-size: 0.44em;
   letter-spacing: -0.06em;
   vertical-align: middle;
-  -webkit-text-stroke: 1.6px var(--gold);
+  -webkit-text-stroke: 1.6px var(--orange);
   color: transparent;
 }
 .ll-game .intro h1 span {
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-game .intro article p {
-  color: #c3d5df;
+  color: var(--muted);
   max-width: 435px;
   line-height: 1.55;
   font-size: 19px;
@@ -199,10 +193,10 @@
 .ll-game .panel,
 .ll-game .machine,
 .ll-game dialog {
-  background: var(--panel);
-  border: 1px solid var(--edge);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 20px;
-  box-shadow: 0 12px 28px #03111d30;
+  box-shadow: 0 8px 26px light-dark(#141e2e0d, #070a1030);
 }
 .ll-game .poster {
   overflow: hidden;
@@ -211,7 +205,7 @@
 }
 .ll-game .poster-top {
   padding: 18px 24px;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
   justify-content: space-between;
 }
 .ll-game .poster-top span + span {
@@ -241,15 +235,15 @@
   height: 15px;
   background: repeating-linear-gradient(
     -50deg,
-    var(--gold) 0 12px,
-    var(--panel) 12px 24px
+    var(--orange) 0 12px,
+    var(--paper) 12px 24px
   );
 }
 .ll-game .selling {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-column: 1/-1;
-  border-block: 1px solid var(--edge);
+  border-block: 1px solid var(--line);
   padding: 25px 0;
   color: var(--muted);
   font-size: 15px;
@@ -265,7 +259,7 @@
 .ll-game .selling svg {
   width: 28px;
   height: 28px;
-  color: var(--gold);
+  color: var(--action);
 }
 .ll-game .console {
   padding: 22px 0;
@@ -283,7 +277,7 @@
 }
 .ll-game .daybar h1 span {
   font: 600 0.76em var(--mono);
-  color: var(--gold);
+  color: var(--action);
   margin-left: 7px;
   letter-spacing: -0.055em;
 }
@@ -293,7 +287,7 @@
 .ll-game .days span {
   width: 36px;
   height: 34px;
-  background: #1a303f;
+  background: var(--inset);
   display: grid;
   place-items: center;
   font-size: 14px;
@@ -302,11 +296,11 @@
   border-radius: 9px;
 }
 .ll-game .days span[data-past="true"] {
-  color: var(--teal);
+  color: var(--positive-signal);
 }
 .ll-game .days span[aria-current] {
-  background: var(--gold);
-  color: var(--dark);
+  background: var(--orange);
+  color: var(--on-orange);
 }
 .ll-game .metrics {
   display: grid;
@@ -314,8 +308,8 @@
   gap: 0;
   margin: 18px 0;
   padding: 16px 0 20px;
-  background: #132a3a;
-  border: 1px solid var(--edge);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 16px;
 }
 .ll-game .metrics div {
@@ -323,7 +317,7 @@
   position: relative;
 }
 .ll-game .metrics div + div {
-  border-left: 1px solid #335164;
+  border-left: 1px solid var(--line);
 }
 .ll-game .metrics span {
   color: var(--muted);
@@ -344,7 +338,7 @@
   font-weight: 500;
 }
 .ll-game .metrics [data-low="true"] strong {
-  color: #ff956d;
+  color: var(--signal);
 }
 .ll-game progress {
   display: block;
@@ -352,20 +346,20 @@
   border: 0;
   width: 100%;
   height: 4px;
-  background: #33495a;
-  color: var(--ll-accent, var(--teal));
+  background: var(--line);
+  color: var(--ll-accent, var(--positive-signal));
   border-radius: 5px;
   overflow: hidden;
 }
 .ll-game progress::-webkit-progress-bar {
-  background: #33495a;
+  background: var(--line);
 }
 .ll-game progress::-webkit-progress-value {
-  background: var(--ll-accent, var(--teal));
+  background: var(--ll-accent, var(--positive-signal));
   border-radius: 4px;
 }
 .ll-game progress::-moz-progress-bar {
-  background: var(--ll-accent, var(--teal));
+  background: var(--ll-accent, var(--positive-signal));
 }
 .ll-game .metrics progress {
   position: absolute;
@@ -387,13 +381,13 @@
 .ll-game .machine {
   width: 100%;
   overflow: hidden;
-  --ll-accent: var(--teal);
+  --ll-accent: var(--positive-signal);
   display: block;
   text-align: left;
   min-width: 0;
 }
 .ll-game .machine[data-wide="true"] {
-  --ll-accent: #ff9761;
+  --ll-accent: var(--action);
 }
 .ll-game .machine:hover {
   border-color: var(--ll-accent);
@@ -431,9 +425,9 @@
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  color: var(--dark);
+  color: var(--on-orange);
   padding: 6px 12px;
-  background: var(--gold);
+  background: var(--orange);
   border-radius: 8px;
   box-shadow: 0 3px 12px #112c37aa;
 }
@@ -470,8 +464,8 @@
 .ll-game .change-detail {
   flex-wrap: wrap;
   justify-content: space-between;
-  --ll-accent: var(--gold);
-  color: var(--gold);
+  --ll-accent: var(--orange);
+  color: var(--action);
   row-gap: 5px;
 }
 .ll-game .panel,
@@ -493,7 +487,7 @@
 }
 .ll-game :is(.panel, dialog, .console) > p,
 .ll-game :is(.dispatch, .entry, .radio-log) p {
-  color: #c0d0da;
+  color: var(--muted);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -505,17 +499,17 @@
 .ll-game .cancel {
   font-size: 14px;
   font-weight: 670;
-  background: #213747;
-  color: #dae6ed;
+  background: var(--inset);
+  color: var(--ink);
   min-height: 44px;
   flex: 1;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--line);
   border-radius: 10px;
 }
 .ll-game .selector button[aria-pressed="true"] {
-  color: #ffe093;
-  background: #423b2a;
-  border-color: var(--gold);
+  color: var(--action);
+  background: var(--soft);
+  border-color: var(--action);
 }
 .ll-game .panel .small,
 .ll-game dialog .small {
@@ -540,8 +534,8 @@
   margin: 24px 0;
 }
 .ll-game .radio-log {
-  background: #0b1c2a;
-  border: 1px solid var(--edge);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 16px;
 }
@@ -563,19 +557,19 @@
 }
 .ll-game .playback button:last-child {
   flex: 1.4;
-  background: var(--gold);
-  color: var(--dark);
+  background: var(--orange);
+  color: var(--on-orange);
 }
 .ll-game dl {
   margin: 15px 0;
   font-size: 14px;
 }
 .ll-game dl div {
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--line);
   padding: 10px 0;
 }
 .ll-game dt {
-  color: #c0d0da;
+  color: var(--muted);
 }
 .ll-game dd {
   font-weight: 700;
@@ -591,7 +585,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   color: var(--ink);
-  border-color: #42617a;
+  border-color: var(--rule);
   box-shadow: 0 18px 90px #020913aa;
 }
 .ll-game dialog[open] {
@@ -611,7 +605,7 @@
   margin-top: 14px;
 }
 .ll-game .entry {
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--line);
   padding: 6px 0 14px;
 }
 .ll-game .entry > div {
@@ -630,8 +624,8 @@
 .ll-game .avatar {
   display: grid;
   place-items: center;
-  background: var(--teal);
-  color: #082638;
+  background: var(--positive-signal);
+  color: var(--paper);
   font-size: 23px;
   font-weight: 850;
   height: 49px;
@@ -646,30 +640,30 @@
   text-align: left;
   width: 100%;
   padding: 14px 15px;
-  border: 1px solid #456574;
+  border: 1px solid var(--rule);
   border-radius: 13px;
   margin-top: 12px;
-  background: #1b3345;
+  background: var(--inset);
   line-height: 1.3;
 }
 .ll-game .option svg {
-  color: var(--gold);
+  color: var(--action);
   flex-shrink: 0;
 }
 .ll-game .option small {
   display: block;
-  color: #b9d1df;
+  color: var(--muted);
   margin-top: 4px;
   font-size: 14px;
 }
 .ll-game :is(.option, .tools button, .playback button, .selector button):hover {
-  border-color: var(--gold);
+  border-color: var(--action);
 }
 .ll-game :is(dialog, .panel) .notice {
   font-size: 14px;
   padding: 10px 13px;
-  color: #ffdd93;
-  background: #423b2a;
+  color: var(--action);
+  background: var(--soft);
   border-radius: 9px;
   margin: 12px 0;
 }
@@ -1085,8 +1079,8 @@
   font-size: 14px;
   font-weight: 750;
   border-radius: 10px;
-  color: #112d2b;
-  background: #ff6542;
+  color: var(--on-orange);
+  background: var(--orange);
   white-space: nowrap;
 }
 .ll-header .ll-build:hover {

@@ -28,12 +28,12 @@
   min-height: 36px;
   padding: 6px 11px;
   border-radius: 8px;
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
 }
 .bv7-switch button[aria-pressed="true"],
 .bv7 .bv7-open {
-  background: var(--teal);
+  background: var(--action);
   color: var(--paper);
 }
 .bv7-switch button:hover,
@@ -56,24 +56,24 @@
   border-radius: 12px;
   margin: 16px 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--teal) 75%, var(--paper));
+  background: var(--technical);
 }
 .bv7-stats > div {
   padding: 16px;
-  background: color-mix(in srgb, var(--teal) 36%, var(--ink));
+  background: var(--silver);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
 }
 .bv7-stats dt,
 .bv7-stats small {
-  color: var(--soft);
+  color: #d8dee8;
   font-size: 12px;
 }
 .bv7-stats dd {
   font-size: clamp(20px, 2vw, 28px);
   font-weight: 670;
-  color: var(--paper);
+  color: white;
   letter-spacing: -0.7px;
   margin: 5px 0;
   line-height: 1.15;
@@ -84,7 +84,7 @@
   padding: 10px 12px;
   border-radius: 9px;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   font-weight: 550;
   justify-content: space-between;
 }
@@ -98,7 +98,7 @@
   margin-top: 14px;
 }
 .bv7-wait span {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 620;
 }
 .bv7-impact strong {
@@ -106,8 +106,8 @@
   letter-spacing: -0.5px;
 }
 .bv7-impact[data-over="true"] {
-  background: var(--sand);
-  color: #803f21;
+  background: var(--canvas);
+  color: var(--signal);
 }
 .bv7-load {
   display: grid;
@@ -134,7 +134,7 @@
 .bv7-track div {
   height: 100%;
   border-radius: 4px;
-  background: var(--teal);
+  background: var(--route);
 }
 .bv7-track i {
   position: absolute;

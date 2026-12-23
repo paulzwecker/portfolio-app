@@ -3,7 +3,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #f6f5ef;
+  background: var(--canvas);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--teal);
+  color: var(--action);
   margin: 10px 20px 0;
   padding: 5px;
   width: fit-content;
@@ -48,7 +48,7 @@
   justify-content: space-between;
 }
 .ww-head small {
-  color: var(--teal);
+  color: var(--action);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 1.35px;
@@ -63,10 +63,10 @@
 .ww-tools :is(button, select),
 .ww-scenarios button,
 .ww-empty button {
-  border: 1px solid #d5ded9;
+  border: 1px solid var(--line);
   min-height: 36px;
   border-radius: 8px;
-  background: #fff;
+  background: var(--paper);
   font-size: 13px;
   padding: 5px 11px;
   font-weight: 600;
@@ -79,13 +79,13 @@
 .ww-tools button:last-child {
   border-color: transparent;
   background: transparent;
-  color: var(--teal);
+  color: var(--action);
 }
 .ww-tools button:hover,
 .ww-tabs button:hover,
 .ww-scenarios button:hover,
 .ww-empty button:hover {
-  background: #e2eee8;
+  background: var(--soft);
 }
 .ww-notes {
   margin: 8px 0 15px;
@@ -100,7 +100,7 @@
 .ww-notes summary:after {
   content: "+";
   font-size: 14px;
-  color: var(--teal);
+  color: var(--action);
 }
 .ww-notes[open] summary:after {
   content: "−";
@@ -114,23 +114,23 @@
 }
 .ww-tabs {
   gap: 7px;
-  border-bottom: 1px solid #ccd9d2;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
 }
 .ww-tabs button {
   font-weight: 620;
   padding: 10px 16px 12px;
-  color: #52706a;
+  color: var(--muted);
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
   font-size: 14px;
 }
 .ww-tabs button[aria-pressed="true"] {
-  color: var(--teal);
-  border-color: #ff724f;
+  color: var(--action);
+  border-color: var(--orange);
 }
 .ww-kpis {
-  background: linear-gradient(112deg, #123a36, #12504a);
+  background: linear-gradient(112deg, #232831, var(--silver));
   color: white;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -147,7 +147,7 @@
   border-left: 1px solid #ffffff36;
 }
 .ww-kpis :is(small, span) {
-  color: #cde2da;
+  color: #d8dee8;
   font-size: 12px;
 }
 .ww-kpis strong {
@@ -164,9 +164,9 @@
   flex-wrap: wrap;
 }
 .ww-scenarios button[aria-pressed="true"] {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
 }
 .ww-scenarios button:last-child {
   margin-left: auto;
@@ -182,15 +182,15 @@
   min-width: 0;
 }
 .ww-card {
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: clamp(14px, 1.6vw, 23px);
 }
 .ww-alert,
 .ww-proposal {
-  color: #753721;
-  background: #ffeadc;
+  color: var(--signal);
+  background: var(--alert);
   padding: 12px 16px;
   line-height: 1.55;
   border-radius: 11px;
@@ -210,10 +210,10 @@
   letter-spacing: -0.35px;
 }
 .ww-card h3 svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .ww-card h3 span {
-  color: var(--teal);
+  color: var(--action);
   font-size: 13px;
   margin-left: auto;
 }
@@ -256,7 +256,7 @@
   font-size: 12px;
 }
 .ww-grid tr[data-on="true"] {
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
 }
 .ww-activity {
@@ -278,11 +278,11 @@
   line-height: 1.4;
 }
 .ww-activity button:hover {
-  background: #f4f9f7;
+  background: var(--canvas);
 }
 .ww-activity b,
 .ww-activity svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .ww-activity small {
   font-size: 12px;
@@ -292,7 +292,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   margin: 18px 0 8px;
-  --bars: #08796f;
+  --bars: var(--technical);
 }
 .ww-bars > div {
   text-align: center;
@@ -306,22 +306,25 @@
   justify-content: center;
   align-items: flex-end;
   gap: 4px;
-  border-bottom: 1px solid #dae3dd;
-  background: repeating-linear-gradient(#e9efec 0 1px, transparent 1px 33.333%);
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    var(--line) 0 1px,
+    transparent 1px 33.333%
+  );
 }
 .ww-bars i {
   width: 17%;
   max-width: 22px;
-  background: #246864;
+  background: var(--route);
   border-radius: 3px 3px 0 0;
 }
 .ww-bars i:nth-child(2),
 .ww-legend span:nth-child(2):before {
-  background: #ed7047;
+  background: var(--orange);
 }
 .ww-bars i:nth-child(3),
 .ww-legend span:nth-child(3):before {
-  background: #56b9a2;
+  background: #98abc3;
 }
 .ww-bars i:nth-child(4),
 .ww-legend span:nth-child(4):before {
@@ -336,7 +339,7 @@
   content: "";
   width: 10px;
   height: 10px;
-  background: #246864;
+  background: var(--route);
   border-radius: 2px;
 }
 @media (max-width: 980px) {
@@ -519,8 +522,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #e6f0ec;
-  color: #1d4943;
+  background: var(--soft);
+  color: var(--ink);
   font-size: 13px;
   padding: 10px 14px;
   margin: 0 0 14px;
@@ -533,7 +536,7 @@
   flex: none;
 }
 .ww-lab button {
-  color: var(--teal);
+  color: var(--action);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -565,7 +568,7 @@
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--paper);
   font-size: 13px;
 }
 .ww-balance summary {
@@ -593,8 +596,8 @@
   gap: 8px;
   justify-content: space-between;
   width: 100%;
-  background: #e2f5ee;
-  color: #006359;
+  background: var(--soft);
+  color: var(--ink);
   font-weight: 650;
   margin-top: 0;
   margin-bottom: 12px;

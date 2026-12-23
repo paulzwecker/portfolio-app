@@ -1,14 +1,12 @@
 .lab {
-  --teal: light-dark(#066c6b, #70e4d7);
-  --night: #091a35;
-  --pad: clamp(18px, 6vw, 92px);
+  --accent: #ff6542;
 }
 .frame {
-  width: min(100% - 2 * var(--pad), 1140px);
+  width: min(100% - 2 * var(--pad), 1210px);
   margin-inline: auto;
 }
 .sky {
-  background: #101b39;
+  background: #171b21;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -54,14 +52,14 @@
   margin-block: clamp(32px, 3.8vw, 68px) 20px;
 }
 .title em {
-  color: #ffdbb6;
+  color: #ff876c;
   font-size: 1.17em;
   letter-spacing: -0.04em;
 }
 .sky p {
   max-width: 22em;
   font-size: clamp(18px, 1.55vw, 22px);
-  color: #e8ebfb;
+  color: #e2e4e9;
   line-height: 1.4;
   letter-spacing: -0.02em;
   text-wrap: pretty;
@@ -73,10 +71,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .game {
-  --tint: light-dark(#a03c18, #ffbe93);
+  --tint: var(--strong);
 }
 .twin {
-  --tint: var(--teal);
+  --tint: var(--strong);
 }
 .caption {
   padding: clamp(20px, 2vw, 32px);
@@ -138,6 +136,46 @@
   }
   .sky p {
     width: min(86%, 18em);
-    text-shadow: 0 2px 6px #101b39;
+    text-shadow: 0 2px 6px #171b21;
+  }
+}
+
+.lab.lab {
+  --ink: light-dark(#181c22, #f6f7fa);
+  --strong: light-dark(#b43619, #ff927a);
+  --paper: light-dark(#f5f6f8, #111418);
+  --surface: light-dark(#fff, #1c2129);
+  --inset: light-dark(#eef0f4, #303741);
+  --line: light-dark(#dce0e6, #39424f);
+  --muted: light-dark(#565e6b, #bac2ce);
+  --contrast: light-dark(white, #171a1f);
+  --ring: var(--strong);
+  --quiet: var(--muted);
+  --well: var(--inset);
+  --rule: var(--line);
+  --pad: clamp(16px, 5.7vw, 92px);
+}
+.top label {
+  background: #252b34cc;
+}
+.top label:hover {
+  background: #353c47;
+}
+.panorama {
+  filter: grayscale(0.77) sepia(0.34) saturate(1.7) hue-rotate(-21deg);
+}
+.sky:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(85deg, #171b21 8%, transparent 78%);
+  z-index: -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .apps img {
+    transition: transform 0.55s;
+  }
+  .apps li:hover img {
+    transform: scale(1.04);
   }
 }

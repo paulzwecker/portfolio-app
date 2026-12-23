@@ -32,7 +32,7 @@
   font-weight: 700;
 }
 .sbfd h2 svg {
-  color: var(--teal);
+  color: var(--action);
 }
 .sbfd .sbfd-pair {
   display: grid;
@@ -68,19 +68,19 @@
   padding: 0 11px;
   border-radius: 8px;
   font-weight: 600;
-  color: var(--teal);
+  color: var(--action);
 }
 .sb .sbfd button:hover {
   background: var(--soft);
 }
 .sb .sbfd .sbfd-save,
 .sb .sbfd .sbfd-danger {
-  background: var(--teal);
+  background: var(--action);
   color: var(--paper);
 }
 .sb .sbfd .sbfd-remove,
 .sbfd [role="alert"] {
-  color: #a63617;
+  color: var(--signal);
 }
 .sb .sbfd .sbfd-remove {
   margin-right: auto;
@@ -89,7 +89,7 @@
   width: 17px;
 }
 .sb .sbfd .sbfd-danger {
-  background: #a63617;
+  background: var(--signal);
 }
 .sb .sbfd :is(.sbfd-save, .sbfd-danger):hover {
   background: var(--ink);

@@ -2,6 +2,16 @@
 
 [Northstar](NORTHSTAR.md) · [Lieferfolge und Tests](ROADMAP.md) · [Beispielwerk](BEISPIELWERK.md)
 
+## Interaktive Beispiele in Factory Twin
+
+Die [englische Einführung](../../apps/web/src/app/lean-lab/factory-twin/page.tsx) zeigt fünf voneinander unabhängige Experimente. Alle Änderungen bleiben in der jeweiligen Vorschau. Die Beispiele lesen weder den privaten Entwurf noch die veröffentlichte Kopie. „Open The Plant“ führt zu `/lean-lab/factory-twin/plant#guide`. Das Dialogfenster erklärt alle sechs Tabs. Schließen entfernt das Fragment. Die direkte Gastansicht und die Verweise auf den Basisfall und die Prozesse behalten ihren bisherigen Einstieg.
+
+- **Simulation** verwendet ein [separates Schichtmodell](../../apps/web/src/app/lean-lab/factory-twin/film-model.ts) für zwei Linien. Es zieht Wechselzeiten aus einer diskreten Dreiecksverteilung. Bei Streuung null gilt eine feste Dauer. 128 Läufe mit reproduzierbaren Zufallsfolgen ergeben mittlere Filmline-OEE, mittlere Wartezeit der Tapeline und das 90. Perzentil dieser Wartezeit. Nur der erste Lauf erscheint als Zeitachse. Die Filmline produziert mit 24 m/min ohne Ausschuss. Die OEE entspricht daher dem Zeitanteil im Betrieb. Je zwei fertige Rollen erreichen nach 60 Minuten die Tapeline, die mit zwei Paaren à 1.000 m beginnt und mit 11 m/min läuft. Die Tapeline wechselt ein Paar in zwölf Minuten. Der V7-Wochenwert hat andere Annahmen und bleibt unverändert.
+- **Plant map** rechnet die Strecke über zwei orthogonale Teilwege mit zehn Metern je Rasterfeld. Transporte und Hindernisse der vollständigen Werkskarte bleiben außerhalb dieses Beispiels.
+- **Equipment** verschiebt bis zu sechs H2-Lose je Woche in der bestehenden Jahreslastrechnung.
+- **People** verwendet den [Prozesssimulator](../../apps/web/src/app/lean-lab/factory-twin/mixer-schedule.ts) mit zwei Rezeptwegen und einer bis drei Fachkräften für M1. Die Vorbereitung dauert fünf Minuten für die Materialbereitstellung, optional zehn Minuten im Ofen und acht oder zwölf Minuten für das parallele Rüsten.
+- **Processes** zeigt eine Entscheidung über die Laborfreigabe. Der Block für die Prüfung lässt sich aufklappen. Der Ergebniswechsel wählt den aktiven Pfad.
+
 ## Prozessmodelle in V7
 
 ### Werkskarte und Funktionsblöcke

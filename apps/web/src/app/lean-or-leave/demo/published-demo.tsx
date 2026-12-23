@@ -1,10 +1,12 @@
 "use client";
+import { useThemeSync } from "@/components/app/theme-selector";
 import { useEffect, useState } from "react";
 import { isToken } from "../site-builder/project-model";
 import { parseDemo, type Demo } from "../site-builder/project-demo";
 import { DemoView } from "../site-builder/project-demo-view";
 
 export function PublishedDemo() {
+  useThemeSync();
   const [demo, set] = useState<Demo | null>();
   useEffect(() => {
     let current = 0;

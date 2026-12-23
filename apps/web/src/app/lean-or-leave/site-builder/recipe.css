@@ -31,7 +31,7 @@
   padding: 10px;
   border-radius: 8px;
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
   font-variant-numeric: tabular-nums;
 }
 .sbr-packed span {
@@ -42,7 +42,7 @@
   background: var(--soft);
   border-radius: 9px;
   padding: 10px;
-  color: var(--teal);
+  color: var(--action);
   font-size: 13px;
 }
 .sbr-uses summary {
@@ -62,7 +62,7 @@
 }
 .sbr-uses button {
   font-size: 12px;
-  color: var(--teal);
+  color: var(--action);
   padding: 0 6px;
   background: var(--paper);
 }

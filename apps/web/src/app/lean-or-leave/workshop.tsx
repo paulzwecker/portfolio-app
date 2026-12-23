@@ -39,7 +39,7 @@ function Operator() {
       />
       <path
         d="M6 48V33q11-12 25-2l5 22H6Z"
-        fill="#ff943b"
+        fill="#ff6542"
         stroke="#281f25"
         strokeWidth="3"
       />
@@ -88,7 +88,7 @@ export function Workshop({
   running?: boolean;
 }) {
   const ref = (key: string) => `url(#${id}-${key})`;
-  const color = index === 0 ? "#43e4ce" : "#ff8b56";
+  const color = index === 0 ? "#43e4ce" : "#ff704f";
   const state = (k: number) => machines?.[k].status ?? "Running";
   const activity = (k: number) => (state(k) === "Running" ? "ll-on" : "ll-off");
   const changes =
@@ -113,33 +113,33 @@ export function Workshop({
     >
       <defs>
         <linearGradient id={id + "-sky"} x2="0" y2="1">
-          <stop stopColor="#12446a" />
-          <stop offset="1" stopColor="#47868c" />
+          <stop stopColor="#353c47" />
+          <stop offset="1" stopColor="#858e9b" />
         </linearGradient>
         <linearGradient id={id + "-floor"} x2="0" y2="1">
-          <stop stopColor="#2e5062" />
-          <stop offset="1" stopColor="#14293b" />
+          <stop stopColor="#555c67" />
+          <stop offset="1" stopColor="#242931" />
         </linearGradient>
         <linearGradient id={id + "-steel"}>
-          <stop stopColor="#49677c" />
-          <stop offset=".18" stopColor="#b0c7ca" />
-          <stop offset=".45" stopColor="#799faf" />
-          <stop offset=".75" stopColor="#57788e" />
-          <stop offset="1" stopColor="#304e63" />
+          <stop stopColor="#626976" />
+          <stop offset=".18" stopColor="#d4dae2" />
+          <stop offset=".45" stopColor="#9da7b7" />
+          <stop offset=".75" stopColor="#717c8a" />
+          <stop offset="1" stopColor="#464e5c" />
         </linearGradient>
         <linearGradient id={id + "-shell"} x2=".2" y2="1">
-          <stop stopColor="#49748a" />
-          <stop offset="1" stopColor="#1c394e" />
+          <stop stopColor="#6e7989" />
+          <stop offset="1" stopColor="#303744" />
         </linearGradient>
         <linearGradient id={id + "-beam"} x2="0" y2="1">
           <stop stopColor="#faffca" stopOpacity=".36" />
-          <stop offset="1" stopColor="#91def2" stopOpacity="0" />
+          <stop offset="1" stopColor="#e1e9f2" stopOpacity="0" />
         </linearGradient>
         <linearGradient id={id + "-foil"} x2=".1" y2="1">
           <stop stopColor="white" />
           <stop offset=".25" stopColor={color} />
           <stop offset=".74" stopColor={color} />
-          <stop offset="1" stopColor="#167078" />
+          <stop offset="1" stopColor="#353c47" />
         </linearGradient>
         <pattern
           id={id + "-hazard"}
@@ -149,7 +149,7 @@ export function Workshop({
           patternTransform="skewX(-35)"
         >
           <rect width="18" height="13" fill="#142833" />
-          <rect width="9" height="13" fill="#ffc34c" />
+          <rect width="9" height="13" fill="#ff885d" />
         </pattern>
         <pattern
           id={id + "-grain"}
@@ -173,12 +173,12 @@ export function Workshop({
             width="202"
             height="105"
             fill={ref("sky")}
-            stroke="#203f55"
+            stroke="#393f4a"
             strokeWidth="5"
           />
           <path
             d="M8 101V88h14V73l32 11V69l33 12V55h9v30h8V65h8v20h18v-17l35 13V67l36 13v29H8Z"
-            fill="#193e55"
+            fill="#353c47"
           />
           <path
             d="m18 112 67-96h29l-67 96zm50 0 67-96h10l-67 96Z"
@@ -187,15 +187,15 @@ export function Workshop({
           />
           <path
             d="M49 10v110m58-110v110m58-110v110M7 56H208M6 109H210"
-            stroke="#132e43"
+            stroke="#292e36"
             strokeWidth="5"
           />
-          <path d="M0 5H215M0 132H215" stroke="#314e61" strokeWidth="5" />
+          <path d="M0 5H215M0 132H215" stroke="#464e5c" strokeWidth="5" />
         </pattern>
       </defs>
-      <rect width="860" height="224" fill="#112839" />
+      <rect width="860" height="224" fill="#242931" />
       <rect width="860" height="148" fill={ref("bay")} />
-      <path d="M0 24h860M0 29h860" stroke="#081c2b" strokeWidth="4" />
+      <path d="M0 24h860M0 29h860" stroke="#111419" strokeWidth="4" />
       <rect y="163" width="860" height="61" fill={ref("floor")} />
       {Array.from({ length: 15 }, (_, i) => (
         <path
@@ -337,7 +337,7 @@ export function Workshop({
         <path d="M98 54v60" stroke="#e4ece2" strokeWidth="6" />
         <g
           className="ll-agitate"
-          stroke="#ffd060"
+          stroke="#ff9173"
           strokeWidth="5"
           strokeLinecap="round"
         >
@@ -349,11 +349,11 @@ export function Workshop({
           width="44"
           height="27"
           rx="6"
-          fill="#fcb539"
+          fill="#ff6542"
           stroke="#243445"
           strokeWidth="3"
         />
-        <path d="M84 38v14m8-14v14m8-14v14" stroke="#bb6b26" strokeWidth="3" />
+        <path d="M84 38v14m8-14v14m8-14v14" stroke="#b44025" strokeWidth="3" />
         <path d="M97 146H163" stroke="#0b2232" strokeWidth="22" />
         <path
           className="ll-flow"
@@ -554,7 +554,7 @@ export function Workshop({
 export function Holger() {
   return (
     <svg className="ll-portrait" viewBox="0 0 80 80" aria-hidden="true">
-      <rect width="80" height="80" rx="20" fill="#ffc04b" />
+      <rect width="80" height="80" rx="20" fill="#ff6542" />
       <path fill="#102331" d="M5 80q1-21 36-19 31 0 35 19Z" />
       <path d="M21 63v17m37-17v17" stroke="#fa702a" strokeWidth="11" />
       <path
@@ -580,7 +580,7 @@ export function Holger() {
       <path fill="#552822" d="M44 51q-5-6-15 5 10 4 15-1 7 6 16 1-8-12-16-5" />
       <path
         d="M15 27Q16 6 38 6q23 0 24 20l8 3v3H12v-5Z"
-        fill="#fe722c"
+        fill="#ff6542"
         stroke="#5d2f22"
         strokeWidth="3"
       />
@@ -597,11 +597,11 @@ export function Finale({ won }: { won: boolean }) {
       className="ll-finale ll-workshop ll-running"
       aria-hidden="true"
     >
-      <rect width="400" height="124" fill="#204459" />
+      <rect width="400" height="124" fill="#353c47" />
       <circle cx="323" cy="33" r="20" fill="#ffca53" />
       <path
         d="M0 85V42l50 18V41l49 16V17h10v45h10V32h9v29h23V50l34 11V44l48 16V43l48 19v13h76V55l43 15v20Z"
-        fill="#112d3d"
+        fill="#232831"
       />
       {Array.from({ length: 13 }, (_, i) => (
         <rect
@@ -625,8 +625,8 @@ export function Finale({ won }: { won: boolean }) {
           />
           <g className="ll-delivery">
             <ellipse cx="198" cy="99" rx="118" ry="7" fill="#030f18" />
-            <rect x="85" y="23" width="154" height="62" rx="6" fill="#46d9c4" />
-            <path d="M241 85V39h39l23 24v24Z" fill="#ffb135" />
+            <rect x="85" y="23" width="154" height="62" rx="6" fill="#d8dee8" />
+            <path d="M241 85V39h39l23 24v24Z" fill="#ff6542" />
             <path d="M254 46h21l17 18h-38Z" fill="#26586d" />
             <path d="M86 85h218" stroke="#0a2132" strokeWidth="7" />
             <text

@@ -510,7 +510,7 @@ export function Canvas({
               y={origin.y}
               patternUnits="userSpaceOnUse"
             >
-              <circle cx={1} cy={1} r="1" fill="#c6c2b5" />
+              <circle cx={1} cy={1} r="1" fill="var(--rule)" />
             </pattern>
             <pattern
               id="sb-floor"
@@ -520,7 +520,7 @@ export function Canvas({
             >
               <path
                 d={"M" + step + " 0H0V" + step}
-                stroke="#d7d9cc"
+                stroke="var(--line)"
                 opacity=".8"
                 fill="none"
                 strokeWidth="1"
@@ -534,8 +534,8 @@ export function Canvas({
                 y={origin.y}
                 width={site.width * scale}
                 height={site.height * scale}
-                fill="var(--sand)"
-                stroke="#56756e"
+                fill="var(--canvas)"
+                stroke="var(--technical)"
                 strokeWidth="1.5"
                 strokeDasharray="9 5"
               />
@@ -584,7 +584,7 @@ export function Canvas({
                         width={a.width * scale + 6}
                         height={a.height * scale + 6}
                         fill="none"
-                        stroke="var(--teal)"
+                        stroke="var(--route)"
                         strokeDasharray="5 3"
                         strokeWidth="2"
                         rx="4"
@@ -617,7 +617,7 @@ export function Canvas({
                         " " +
                         pts[1].y
                       }
-                      stroke="var(--teal)"
+                      stroke="var(--route)"
                       strokeDasharray="6 4"
                       strokeWidth="3"
                     />

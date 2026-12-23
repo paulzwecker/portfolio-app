@@ -8,7 +8,7 @@
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  background: #f8f8f4;
+  background: var(--canvas);
   overflow-wrap: anywhere;
 }
 .sv-tools,
@@ -24,7 +24,7 @@
   gap: 8px;
 }
 .sv-tools {
-  background: white;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
   padding: 11px 20px;
   gap: 16px;
@@ -43,7 +43,7 @@
   min-height: 38px;
   border-radius: 8px;
   padding: 0 12px;
-  color: var(--teal);
+  color: var(--action);
   background: var(--soft);
   justify-content: center;
 }
@@ -51,12 +51,12 @@
   margin-left: auto;
 }
 .sv-tools > div button {
-  background: var(--teal);
-  color: white;
+  background: var(--action);
+  color: var(--paper);
 }
 .sv-tools > div button + button {
-  background: #ffdfca;
-  color: #89320e;
+  background: var(--alert);
+  color: var(--signal);
 }
 .sv-tools button:hover,
 .sv-focus button:hover {
@@ -67,7 +67,7 @@
   padding: 7px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
   min-width: 0;
   height: 38px;
   font-weight: 600;
@@ -80,7 +80,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: radial-gradient(#d5dcd5 0.85px, transparent 1px) center/20px 20px;
+  background: radial-gradient(var(--line) 0.85px, transparent 1px) center/20px
+    20px;
   padding: 22px;
 }
 .sv-filters,
@@ -103,23 +104,23 @@
   width: 230px;
 }
 .sv-filters > div {
-  background: white;
+  background: var(--paper);
   padding: 3px;
   box-shadow: 0 0 0 1px var(--line);
   border-radius: 11px;
   gap: 2px;
 }
 .sv-filters button {
-  background: white;
+  background: var(--paper);
   color: var(--muted);
   min-height: 32px;
 }
 .sv-filters button[aria-pressed="true"] {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--action);
 }
 .sv-filters button:last-child svg {
-  color: #c94c1c;
+  color: var(--signal);
 }
 .sv-curves {
   position: absolute;
@@ -149,16 +150,16 @@
   font-size: 16px;
 }
 .sv-board article {
-  --edge: var(--teal);
+  --edge: var(--route);
   position: relative;
-  background: white;
+  background: var(--paper);
   border-radius: 12px;
-  border: 1px solid #d5e0dc;
+  border: 1px solid var(--line);
   box-shadow: 0 3px 4px #1a514b05;
   min-width: 0;
 }
 .sv-board article[data-kind="information"] {
-  --edge: #ae441e;
+  --edge: var(--signal);
 }
 .sv-board article i {
   position: absolute;
@@ -193,7 +194,7 @@
   border-radius: 10px;
 }
 .sv-board article button:hover {
-  background: #f4f8f6;
+  background: var(--canvas);
 }
 .sv-board article button span {
   flex: 1;
@@ -214,10 +215,10 @@
   color: var(--muted);
 }
 .sv-edge .sv-conflict {
-  color: #b3340e;
+  color: var(--signal);
 }
 .sv-focus {
-  background: #103834;
+  background: var(--silver);
   color: white;
   align-self: center;
   display: grid;
@@ -230,15 +231,15 @@
 .sv-focus > div:first-child {
   padding: 11px;
   border-radius: 12px;
-  background: #ff7954;
-  color: #142f2a;
+  background: var(--orange);
+  color: var(--on-orange);
 }
 .sv-focus h3 {
   font-size: 23px;
 }
 .sv-focus small {
   font-size: 11px;
-  color: #bedbd3;
+  color: #d8dee8;
   text-transform: uppercase;
   letter-spacing: 1.2px;
   font-weight: 670;
@@ -248,7 +249,7 @@
   font-size: 13px;
 }
 .sv-focus button {
-  background: #29524e;
+  background: #505865;
   color: white;
 }
 .sv-help,
@@ -257,7 +258,7 @@
 .sv-out > p {
   font-size: 13px;
   color: var(--muted);
-  background: #f8f8f4;
+  background: var(--canvas);
   padding: 9px;
 }
 .sv-help {
