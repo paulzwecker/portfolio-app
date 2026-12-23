@@ -698,3 +698,35 @@
     min-width: 0;
   }
 }
+.ve-editor .ve-library {
+  max-height: min(29vh, 300px);
+  overflow: auto;
+  display: grid;
+  gap: 5px;
+}
+.ve-library button {
+  display: block;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ve-library button[aria-pressed="true"] {
+  border-color: var(--action);
+  color: var(--action);
+  background: var(--soft);
+}
+.ve-library small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ve-dialog .ve-after {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: 13px;
+}
+.ve-editor .ve-controls {
+  flex-wrap: wrap;
+}

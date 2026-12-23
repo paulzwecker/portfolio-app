@@ -1,7 +1,8 @@
-import { useState } from "react";
 import { Copy, RotateCcw } from "lucide-react";
 import { BomEditor } from "./bom-editor";
 import { withBom } from "./bom";
+import { RecipeMaterial } from "./recipe-material";
+import { inputFromMaterial } from "./recipe-creation";
 import {
   attachRecipe,
   compatibleRecipes,
@@ -150,14 +151,15 @@ export function RecipeEditor({
   asset,
   site,
   onChange,
-  initialRecipe,
+  selected,
+  select,
 }: {
-  initialRecipe?: string;
+  selected?: string;
+  select: (key: string) => void;
   asset: Asset;
   site: Site;
-  onChange: (recipes: Recipe[]) => void;
+  onChange: (recipes: Recipe[], material?: Material) => void;
 }) {
-  const [selected, select] = useState(initialRecipe);
   const choices = recipeGroups(site, asset);
   const modern = site.recipeVersion === 6;
   const current =
@@ -170,14 +172,12 @@ export function RecipeEditor({
     choices[0];
   if (!current) {
     return (
-      <p>
-        Assign this machine to an operation under Processes to create a recipe.
-      </p>
+      <p>Create a recipe or approve this machine for an existing operation.</p>
     );
   }
   const { product, step, recipe } = current;
   const recipes = asset.recipes ?? [];
-  const save = (next: Recipe) =>
+  const save = (next: Recipe, material?: Material) =>
     onChange(
       recipe
         ? recipes.map((r) => (r === recipe ? next : r))
@@ -187,6 +187,7 @@ export function RecipeEditor({
               ? withBom(bindRecipe(next, current.uses.map(asUse)), asset)
               : next,
           ],
+      material,
     );
   const template = recipe
     ? timedRecipe(recipe)
@@ -197,6 +198,20 @@ export function RecipeEditor({
     phases: template.phases,
   };
   const batch = mixerProjection(localStep, [asset]);
+  const addInput = (material: Material) => {
+    const row = inputFromMaterial(material);
+    const input = template.web
+      ? { ...row, basis: "roll" as const, amount: template.web.rolls }
+      : row;
+    const updated = timedRecipe({
+      ...template,
+      inputs: [...template.inputs, input],
+    });
+    save(
+      updated,
+      site.materials?.some((m) => m.id === material.id) ? undefined : material,
+    );
+  };
   const length = webLength(template);
   const update = ({ inputs, phases }: Step) => {
     const next = { ...template, inputs, phases };
@@ -339,11 +354,13 @@ export function RecipeEditor({
             <div className="sbp-process sbr-fields">
               <Materials
                 step={localStep}
+                add={false}
                 materials={site.materials}
                 update={update}
               />
             </div>
           )}
+          <RecipeMaterial site={site} choose={addInput} />
           {!modern && batch && (
             <p aria-live="polite">
               Recipe quantity {batch.baseline.toLocaleString("en-GB")} kg ·
@@ -355,7 +372,15 @@ export function RecipeEditor({
             <PackagingEditor
               key={"packing-" + asset.id + current.key}
               kg={batch?.baseline}
-              material={outputMaterial(site, product, asset)}
+              material={
+                step.outputMaterialId
+                  ? site.materials?.find(
+                      (m) =>
+                        m.id === step.outputMaterialId &&
+                        m.unit.trim().toLowerCase() === "kg",
+                    )
+                  : outputMaterial(site, product, asset)
+              }
               packaging={recipe.packaging}
               save={(packaging) => save({ ...recipe, packaging })}
             />

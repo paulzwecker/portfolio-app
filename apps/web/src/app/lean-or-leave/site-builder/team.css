@@ -12,7 +12,7 @@
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
-.sbt-team :is(h2, h3) {
+.sbt-team :is(h2, .sbt-profile h3) {
   font-size: clamp(18px, 2vw, 24px);
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -21,9 +21,8 @@
 .sbt-row,
 .sbt-legend,
 .sbt-legend span,
-.sbt-controls label,
 .sbt-check,
-.sbt-team button,
+.sbt-team button:not(:where(.sbt-table *)),
 .sbt-shifts button > span:first-child {
   display: flex;
   align-items: center;
@@ -32,7 +31,7 @@
 .sbt-row {
   justify-content: space-between;
 }
-.sbt-team button {
+.sbt-team button:not(:where(.sbt-table *)) {
   justify-content: center;
   min-height: 40px;
   border-radius: 8px;
@@ -123,10 +122,6 @@
 .sbt-check svg.lucide-circle-alert {
   color: var(--signal);
 }
-.sbt-controls {
-  flex-wrap: wrap;
-}
-.sbt-controls label,
 .sbt-profile :is(select, input) {
   min-height: 40px;
   padding: 0 12px;
@@ -135,22 +130,15 @@
   color: var(--ink);
   background: var(--paper);
 }
-.sbt-controls input {
-  background: none;
-  border: 0;
-  width: 165px;
-}
-.sbt-controls label:focus-within {
-  border-color: var(--action);
-}
-.sbt-controls svg,
-.sbt-legend,
-.sbt-team th small {
-  color: var(--muted);
-}
 .sbt-legend {
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  flex-wrap: wrap;
   gap: 14px;
+}
+.sbt-legend b {
+  font-weight: 600;
+  color: var(--ink);
 }
 .sbt-mark {
   display: inline-grid;
@@ -182,99 +170,55 @@
   background: var(--action);
   border-color: var(--action);
 }
-.sbt-sheet,
-.sbt-empty {
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  overflow: auto;
-  min-height: 180px;
-}
 .sbt-sheet {
-  scroll-padding: 56px 0 0 175px;
+  flex: none;
 }
 .sbt-sheet table {
-  border-spacing: 0;
-  border-collapse: separate;
-  width: 100%;
   font-size: 13px;
 }
-.sbt-sheet :is(th, td) {
-  padding: 0;
+.sbt-sheet thead th > div {
+  justify-content: center;
+}
+.sbt-sheet table tbody :is(td, th) {
   text-align: center;
-  border-bottom: 1px solid var(--line);
 }
-.sbt-sheet th {
-  font-weight: 650;
-}
-.sbt-sheet thead th {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  background: var(--canvas);
-  padding: 8px 3px;
-  overflow-wrap: anywhere;
-  min-width: 54px;
-  max-width: 110px;
-}
-.sbt-sheet tr th:first-child {
-  min-width: 170px;
-  text-align: left;
+.sbt-sheet table tbody th {
   position: sticky;
   left: 0;
-  padding-inline: 16px;
+  z-index: 1;
+  background: var(--paper);
+  min-width: 115px;
+  max-width: 182px;
+}
+.sbt-sheet table tr > th:first-child {
   border-right: 1px solid var(--line);
 }
-.sbt-sheet thead th:first-child {
-  z-index: 2;
-}
-.sbt-sheet th:not(:first-child) small {
-  display: block;
-  font-weight: 500;
-  font-size: 11px;
-}
-.sbt-sheet th small[data-gap="true"] {
-  color: var(--ink);
-  font-weight: 700;
-  text-decoration: underline 2px var(--orange);
-  text-underline-offset: 2px;
-}
-.sbt-sheet tbody th {
-  background: var(--paper);
-}
-.sbt-sheet tbody tr:last-child :is(th, td) {
-  border-bottom: 0;
-}
-.sbt-sheet button {
+.sbt-sheet tbody button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
 }
-.sbt-sheet th button {
-  text-align: left;
+.sbt-sheet tbody th button {
   justify-content: space-between;
   overflow-wrap: anywhere;
+  gap: 4px;
+  padding: 5px 10px;
+  text-align: left;
 }
-.sbt-sheet th svg {
-  color: var(--muted);
-  flex-shrink: 0;
+.sbt-sheet tbody th :is(small, svg) {
+  display: block;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--muted-foreground);
 }
-.sbt-sheet td span {
-  display: none;
+.sbt-sheet tbody button:hover .sbt-mark {
+  border-color: var(--action);
+  outline: 2px solid var(--paper);
 }
-.sbt-empty {
-  padding: 30px;
-  text-align: center;
-  color: var(--muted);
-}
-@media (hover: hover) {
-  .sbt-sheet tbody tr:hover :is(th, td) {
-    background: var(--soft);
-  }
-  .sbt-sheet button:hover .sbt-mark {
-    border-color: var(--action);
-  }
-  .sbt-sheet button:hover svg {
-    stroke-width: 3;
-  }
+.sbt-sheet tbody button:hover .sbt-mark svg {
+  stroke-width: 3;
 }
 .sbt-team .sbt-profile {
   margin: auto;
@@ -326,6 +270,13 @@
   padding: 0;
   border: 0;
 }
+.sbt-profile .sbt-legend {
+  gap: 8px;
+  padding: 8px 0;
+}
+.sbt-profile .sbt-release {
+  color: var(--action);
+}
 .sbt-skills {
   display: grid;
   margin-top: 6px;
@@ -364,7 +315,7 @@
   .sbt-shifts {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: 3;
     background: var(--paper);
     box-shadow:
       0 -8px 0 8px var(--paper),
@@ -394,60 +345,14 @@
   .sbt-legend span {
     gap: 4px;
   }
-  .sbt-controls label {
-    width: 100%;
+  .sbt-sheet table tbody th {
+    min-width: 95px;
+    max-width: 115px;
   }
-  .sbt-controls input {
-    flex: 1;
-    font-size: 16px;
-    min-width: 0;
+  .sbt-sheet tbody th button {
+    padding: 5px 7px;
   }
-  .sbt-sheet {
-    border: 0;
-    overflow: visible;
-  }
-  .sbt-sheet thead {
-    display: none;
-  }
-  .sbt-sheet tbody tr {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(51px, 1fr));
-    gap: 4px;
-    background: var(--canvas);
-    padding: 0 8px 8px;
-    border-radius: 10px;
-  }
-  .sbt-sheet tbody tr th:first-child {
-    grid-column: 1/-1;
-    border: 0;
-    padding: 0 4px;
-    background: transparent;
-    position: static;
-  }
-  .sbt-sheet td {
-    border: 0;
-    background: var(--paper);
-    border-radius: 6px;
-  }
-  .sbt-sheet td button {
-    font-size: 12px;
-    gap: 4px;
-    padding: 2px;
-  }
-  .sbt-sheet td span {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-  .sbt-sheet table,
-  .sbt-sheet tbody {
-    display: block;
-    width: 100%;
-  }
-  .sbt-sheet tbody tr + tr {
-    margin-top: 10px;
-  }
-  .sbt-sheet .sbt-mark {
-    width: 16px;
-    height: 16px;
+  .sbt-sheet table tbody td {
+    min-width: 48px;
   }
 }

@@ -42,14 +42,14 @@ describe("product value stream", () => {
   it("renders current sample settings without persisting duplicate values", () => {
     const site = exampleSite(),
       p = site.products[0];
-    const projected = () => streamItems(p).filter((x) => x.sampleStepId);
+    const projected = () => streamItems(p, site).filter((x) => x.sampleStepId);
     expect(projected()).toHaveLength(9);
     p.steps[0].sample!.notification = 7;
     expect(projected().filter((x) => x.flow.minutes === 7)).toHaveLength(3);
     const remainder = withoutAsset(site, "lab");
-    expect(streamItems(remainder.products[0]).some((x) => x.sampleStepId)).toBe(
-      false,
-    );
+    expect(
+      streamItems(remainder.products[0], remainder).some((x) => x.sampleStepId),
+    ).toBe(false);
     expect(remainder.products[0].flows).toEqual(p.flows);
   });
   it("copies flows per product and protects the last linked catalog item", () => {

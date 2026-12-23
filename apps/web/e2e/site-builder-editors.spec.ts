@@ -15,6 +15,7 @@ test("qualified machines own separate recipes and crew-specific resin transition
 }) => {
   const button = buttons(page);
   await button("Equipment editor").click();
+  await page.getByRole("tab", { name: "Changeover matrix" }).click();
   await expect(
     page.getByRole("button", { name: /H1 to H2 .*total 60 min/ }),
   ).toBeVisible();
@@ -87,7 +88,9 @@ test("records a material with distinct handling times and assigns it to a Kanban
   await page.getByLabel("Preheating time (h)").fill("2");
   await page.getByLabel("Outtime (h)").fill("100");
   await button("Save").click();
-  await expect(button("Test material · Edit")).toContainText("Toxic");
+  await expect(
+    page.getByRole("row").filter({ has: button("Test material · Edit") }),
+  ).toContainText("Toxic");
   await button("Plant map").click();
   if (await button("Add object").isVisible())
     await button("Add object").click();

@@ -232,6 +232,7 @@ function validate(site: Site) {
     for (const entry of index(site.workflows, "Process models").values())
       check(
         (entry.routeId === undefined || label(entry.routeId)) &&
+          (entry.productId === undefined || label(entry.productId)) &&
           isProcessGraph(entry.graph),
         "Function blocks",
       );
@@ -257,6 +258,11 @@ function validate(site: Site) {
         return !!asset && isMachine(asset);
       }),
       "Qualifications",
+    );
+    check(
+      person.assignment === undefined ||
+        person.skills.includes(person.assignment),
+      "Assigned equipment",
     );
   }
 }

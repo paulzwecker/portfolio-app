@@ -5,7 +5,11 @@ import {
   routeForOrder,
 } from "./commitment";
 import { recordRest } from "./material-balance";
-import { resolvedSample, sampleMaterial, byAmount } from "./sample-plan";
+import {
+  activeProductionSample,
+  sampleMaterial,
+  byAmount,
+} from "./sample-plan";
 import type { Asset, Material, Site, Step } from "./model";
 import { packBatch, drumPacking, mouldPacking } from "./packaging";
 import { weekRoutes } from "./week-routes";
@@ -171,6 +175,8 @@ export function simulatePeriod(
   const pending: { need: Hold; allocate: Call }[] = [];
   const held: Hold[] = [];
   const demands: Demand[] = [];
+  // A single result can release several batches when the test plan is per order.
+  const tests = new Map<string, { pending: Call[]; complete: boolean }>();
   const free = (asset: Asset) =>
     result.capacity[asset.id] -
     held
@@ -243,34 +249,38 @@ export function simulatePeriod(
         (a) => lot.units.length > result.capacity[a.id],
       );
       const full = b.outbound.capacity <= (b.outbound.place?.occupied ?? 0);
+      const rollSamples =
+        isSale(route) || site.recipeVersion !== 6
+          ? []
+          : (
+              [
+                [route.upper.filmStep, route.upper.film],
+                [route.lower.filmStep, route.lower.film],
+                [route.tapeStep, route.tape],
+                [route.slitStep, route.slitter],
+              ] as const
+            ).map(([step, machine]) => ({
+              sample: activeProductionSample(site, step),
+              machine,
+            }));
+      const missingLab =
+        !crewLab &&
+        (site.recipeVersion !== 6 ||
+          b.sample ||
+          rollSamples.some(({ sample }) => sample));
       const insufficient =
         !options.sampleStaff &&
-        !isSale(route) &&
-        site.recipeVersion === 6 &&
-        (
-          [
-            [route.upper.filmStep, route.upper.film],
-            [route.lower.filmStep, route.lower.film],
-            [route.tapeStep, route.tape],
-            [route.slitStep, route.slitter],
-          ] as const
-        ).some(
-          ([step, machine]) =>
-            (resolvedSample(site, step)?.people ?? 0) > machine.crew,
-        );
-      if (
-        small ||
-        full ||
-        !crewLab ||
-        insufficient ||
-        (!options.sampleStaff && b.sample && b.sample.people > b.mixer.crew)
-      ) {
+        ((b.sample && b.sample.people > b.mixer.crew) ||
+          rollSamples.some(
+            ({ sample, machine }) => (sample?.people ?? 0) > machine.crew,
+          ));
+      if (small || full || missingLab || insufficient) {
         lot.status = "blocked";
         lot.reason = small
           ? small.name + " needs " + lot.units.length + " slots for this lot."
           : full
             ? b.outbound.name + " is full."
-            : !crewLab
+            : missingLab
               ? "No lab available."
               : "Not enough staff to collect the sample.";
       }
@@ -423,10 +433,9 @@ export function simulatePeriod(
     }
     // A material test releases all eligible rolls of this lot on this machine,
     // including rolls produced while the first result is still outstanding.
-    const tests = new Map<string, { pending: Call[]; complete: boolean }>();
     const amounts = new Map<string, number>();
     function qc(asset: Asset, step: Step, done: Call, item?: WeekItem) {
-      const sample = resolvedSample(site, step);
+      const sample = activeProductionSample(site, step);
       const finish = () => {
         if (item) item.release = now();
         done();
@@ -436,7 +445,11 @@ export function simulatePeriod(
       const check = material?.inspection;
       if (!check || check.frequency === "roll")
         return inspect(asset, step, finish, item);
-      const key = JSON.stringify([asset.id, material.id]);
+      const key = JSON.stringify([
+        asset.id,
+        material.id,
+        check.frequency === "order" ? order.id : lot.id,
+      ]);
       let group = 0;
       if (byAmount(check.frequency) && check.interval) {
         const webWidth =
@@ -476,7 +489,7 @@ export function simulatePeriod(
     }
     function inspect(asset: Asset, step: Step, done: Call, item?: WeekItem) {
       const sample =
-        timings?.samples.get(step.id) ?? resolvedSample(site, step);
+        timings?.samples.get(step.id) ?? activeProductionSample(site, step);
       const matchedLab = sample?.labId
         ? site.assets.find((a) => a.id === sample.labId && a.kind === "lab")
         : (b.lab ?? crewLab);
@@ -907,6 +920,7 @@ export function simulatePeriod(
       b.mixRecipe,
       order.release,
       lot.id,
+      order.id,
     );
     if (ready > order.release) {
       lot.reason = "Receiving and oven";

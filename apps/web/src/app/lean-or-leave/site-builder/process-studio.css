@@ -387,3 +387,42 @@
     flex: 1;
   }
 }
+.ps-context {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  margin: 0 0 10px;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.ps-context strong {
+  color: var(--action);
+  font-size: 13px;
+}
+.ps-manage h3 {
+  font-size: 16px;
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.ps-tools + h3 {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ps-assumptions {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.ps-assumptions summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ps-assumptions .ps-tools {
+  margin-top: 10px;
+}

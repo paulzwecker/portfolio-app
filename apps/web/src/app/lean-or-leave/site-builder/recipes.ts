@@ -10,33 +10,12 @@ import { validBom } from "./bom";
 import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
-export function storedRecipe(asset: Asset, productId: string, stepId: string) {
-  return asset.recipes?.find((r) =>
-    recipeUses(r).some((u) => u.productId === productId && u.stepId === stepId),
-  );
-}
+import { storedRecipe, timedRecipe, webLength } from "./recipe-scaling";
+export { storedRecipe, timedRecipe, webLength };
+
 export function recipeFor(asset: Asset, productId: string, stepId: string) {
   const recipe = storedRecipe(asset, productId, stepId);
   return recipe?.speedMPerMinute ? timedRecipe(recipe) : recipe;
-}
-
-// Roll recipes use the web length once, including when both films feed a tape.
-// All handling and cleaning phases remain independent of nominal web speed.
-export function webLength(recipe: Recipe) {
-  if (recipe.web) return recipe.web.lengthM * recipe.web.rolls;
-  return recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
-}
-
-export function timedRecipe(recipe: Recipe): Recipe {
-  const length = webLength(recipe);
-  const rate = recipe.speedMPerMinute;
-  if (!rate || !length) return recipe;
-  return {
-    ...recipe,
-    phases: recipe.phases.map((p) =>
-      isProductionPhase(p) ? { ...p, minutes: length / rate } : p,
-    ),
-  };
 }
 
 // Create a snapshot. Later changes to batch size or the process template must

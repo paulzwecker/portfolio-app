@@ -1,33 +1,23 @@
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
-import { RecipeEditor } from "./recipe-editor";
-import { recipeFor } from "./recipes";
-import { ChangeoverEditor } from "./changeover-editor";
 import { isPlace } from "./places";
 import { PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
-  Box,
-  BookOpen,
   Copy,
   MapPinned,
   MoveHorizontal,
-  Repeat2,
   Plus,
   RotateCw,
   Trash2,
-  Wrench,
   X,
-  Workflow,
   Ruler,
-  Users,
 } from "lucide-react";
 import {
   isMachine,
   names,
   units,
   type Asset,
-  type Part,
   type Port,
   type Site,
 } from "./model";
@@ -42,68 +32,11 @@ type InspectorProps = {
   onChange: (site: Site) => void;
   onClose: () => void;
   onRemove: () => void;
+  onEquipment: () => void;
   onProcess: () => void;
   onDuplicate: () => void;
   onFind: (a: Asset) => void;
 };
-
-function Maintenance({
-  parts,
-  save,
-}: {
-  parts: Part[];
-  save: (next: Part[]) => void;
-}) {
-  return (
-    <Group icon={Wrench} label="Components & maintenance" count={parts.length}>
-      <p>Intervals are in operating hours per component.</p>
-      {parts.map((part, index) => {
-        const edit = (change: Partial<Part>) =>
-          save(parts.map((p, i) => (i === index ? { ...p, ...change } : p)));
-        return (
-          <div key={index} className="sbi-card">
-            <Field
-              label="Component"
-              value={part.name}
-              saveText={(name) => edit({ name })}
-            />
-            <div className="sbi-row">
-              <Field
-                label="Maintenance interval"
-                value={part.hours}
-                min={1}
-                max={1000000}
-                unit="h"
-                save={(hours) => edit({ hours })}
-              />
-              <button
-                type="button"
-                className="sbi-danger"
-                aria-label={part.name + " · Remove"}
-                onClick={() => save(parts.filter((_, i) => i !== index))}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </div>
-        );
-      })}
-      <button
-        type="button"
-        className="sbi-add"
-        onClick={() =>
-          save([
-            ...parts,
-            { name: "Component " + (parts.length + 1), hours: 500 },
-          ])
-        }
-      >
-        <Plus size={16} />
-        Add component
-      </button>
-    </Group>
-  );
-}
 
 const sides: Record<Port["side"], string> = {
   N: "Top",
@@ -224,53 +157,6 @@ function Ports({
   );
 }
 
-function Usage({
-  site,
-  asset,
-  onProcess,
-}: {
-  site: Site;
-  asset: Asset;
-  onProcess: () => void;
-}) {
-  const uses = site.products.flatMap((product) =>
-    product.steps
-      .filter(
-        (step) =>
-          step.machines.includes(asset.id) || step.rework.includes(asset.id),
-      )
-      .map((step) => ({ product, step })),
-  );
-  return (
-    <Group icon={Workflow} label="Processes" count={uses.length}>
-      {!uses.length && <p>This machine has no assigned operation yet.</p>}
-      {uses.map(({ product, step }) => (
-        <div key={product.id + "-" + step.id} className="sbi-card">
-          <strong>
-            {product.name} · {step.name}
-          </strong>
-          {step.machines.includes(asset.id) ? (
-            (recipeFor(asset, product.id, step.id)?.phases ?? step.phases).map(
-              (phase, i) => (
-                <div className="sbi-phase" key={i}>
-                  <span>{phase.name}</span>
-                  <b>{display(phase.minutes)} min</b>
-                </div>
-              ),
-            )
-          ) : (
-            <p>Approved for rework</p>
-          )}
-        </div>
-      ))}
-      <button type="button" className="sbi-add" onClick={onProcess}>
-        Open process model
-        <ArrowUpRight size={16} />
-      </button>
-    </Group>
-  );
-}
-
 function SiteSize({
   site,
   onChange,
@@ -314,6 +200,7 @@ function AssetFields({
   onBlock,
   onChange,
   onProcess,
+  onEquipment,
   onDuplicate,
   onFind,
   onRemove,
@@ -325,27 +212,6 @@ function AssetFields({
   const unit = units[a.kind];
   return (
     <>
-      {onBlock &&
-        site.workflows?.map((w) => {
-          const linked = linkedBlocks(w.graph, a.id);
-          return linked.length ? (
-            <details className="v7-links" key={w.id}>
-              <summary>
-                {linked.length} Function blocks · {w.name}
-              </summary>
-              {linked.map((b) => (
-                <button
-                  className="sbi-add"
-                  key={b.id}
-                  onClick={() => onBlock(w.id, b.id)}
-                >
-                  {b.name}
-                  <ArrowUpRight size={14} />
-                </button>
-              ))}
-            </details>
-          ) : null;
-        })}
       {isPlace(a.kind) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
@@ -370,6 +236,17 @@ function AssetFields({
             />
           ))}
         </div>
+        {unit && !machine && !isPlace(a.kind) && (
+          <Field
+            label="Capacity"
+            unit={unit}
+            min={1}
+            integer
+            max={1000000}
+            value={a.capacity}
+            save={(capacity) => edit({ capacity })}
+          />
+        )}
         {a.kind === "hall" && (
           <p>
             Moving a building also moves its contents. Resizing changes the
@@ -395,75 +272,41 @@ function AssetFields({
           </button>
         )}
       </Group>
-      {(unit || machine) && !isPlace(a.kind) && (
-        <Group
-          icon={machine ? Users : Box}
-          label={machine ? "Equipment data" : "Capacity"}
-          expanded
-        >
-          <div className={machine ? "sbi-pair" : ""}>
-            {unit && (
-              <Field
-                label={
-                  a.kind === "mixer"
-                    ? site.recipeVersion === 6
-                      ? "Maximum batch size"
-                      : "Usable quantity per batch"
-                    : machine
-                      ? "Rated speed"
-                      : "Capacity"
-                }
-                unit={unit}
-                min={machine ? 0.01 : 1}
-                integer={!machine}
-                max={1000000}
-                value={a.capacity}
-                save={(capacity) => edit({ capacity })}
-              />
-            )}
-            {machine && (
-              <Field
-                label="people"
-                min={1}
-                max={30}
-                integer
-                value={a.crew}
-                save={(crew) => edit({ crew })}
-              />
-            )}
-          </div>
-        </Group>
-      )}
-      {machine && <Usage site={site} asset={a} onProcess={onProcess} />}
-      {machine && (
-        <>
-          <Group
-            icon={BookOpen}
-            label="Recipes & bills of materials"
-            count={a.recipes?.length ?? 0}
-          >
-            <RecipeEditor
-              site={site}
-              asset={a}
-              onChange={(recipes) => edit({ recipes })}
-            />
-          </Group>
-          <Group
-            icon={Repeat2}
-            label="Changeover matrix"
-            count={a.changeovers?.length ?? 0}
-          >
-            <ChangeoverEditor site={site} asset={a} onChange={edit} />
-          </Group>
-          <LinkedPlaces site={site} asset={a} onFind={onFind} />
-        </>
-      )}
+      {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
       {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
         <Ports asset={a} save={(ports) => edit({ ports })} />
       )}
       {machine && (
-        <Maintenance parts={a.parts} save={(parts) => edit({ parts })} />
+        <div className="sbi-destinations">
+          <button type="button" className="sbi-add" onClick={onEquipment}>
+            Edit in Equipment <ArrowUpRight size={14} />
+          </button>
+          <button type="button" className="sbi-add" onClick={onProcess}>
+            View product routes <ArrowUpRight size={14} />
+          </button>
+        </div>
       )}
+      {onBlock &&
+        site.workflows?.map((w) => {
+          const linked = linkedBlocks(w.graph, a.id);
+          return linked.length ? (
+            <details className="v7-links" key={w.id}>
+              <summary>
+                {linked.length} Function blocks · {w.name}
+              </summary>
+              {linked.map((b) => (
+                <button
+                  className="sbi-add"
+                  key={b.id}
+                  onClick={() => onBlock(w.id, b.id)}
+                >
+                  {b.name}
+                  <ArrowUpRight size={14} />
+                </button>
+              ))}
+            </details>
+          ) : null;
+        })}
       <div className="sbi-actions">
         <button type="button" onClick={onDuplicate}>
           <Copy size={15} />
@@ -493,19 +336,28 @@ export function Inspector(props: InspectorProps) {
         </span>
         <div>
           <span>{asset ? names[asset.kind] : "Plant"}</span>
-          <Field
-            title
-            label={asset ? "Label" : "Plant name"}
-            value={asset?.name ?? site.name}
-            taken={
-              asset
-                ? site.assets
-                    .filter((a) => a.id !== asset.id)
-                    .map((a) => a.name)
-                : undefined
-            }
-            saveText={rename}
-          />
+          {asset && isMachine(asset) ? (
+            <input
+              className="sbi-machine-title"
+              readOnly
+              aria-label="Label"
+              value={asset.name}
+            />
+          ) : (
+            <Field
+              title
+              label={asset ? "Label" : "Plant name"}
+              value={asset?.name ?? site.name}
+              taken={
+                asset
+                  ? site.assets
+                      .filter((a) => a.id !== asset.id)
+                      .map((a) => a.name)
+                  : undefined
+              }
+              saveText={rename}
+            />
+          )}
         </div>
         <button type="button" aria-label="Close properties" onClick={onClose}>
           <X size={18} />

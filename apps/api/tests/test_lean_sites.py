@@ -21,7 +21,7 @@ from portfolio_api.database_write_target import (
 )
 from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
-from portfolio_api.lean_sites import DEMO_PATH, PREFIX, PUBLIC_TWIN_PATH, TWIN_PATH
+from portfolio_api.lean_sites import DEMO_PATH, PREFIX, PUBLIC_TWIN_PATH, TWIN_PATH, LeanDocument
 from portfolio_api.main import create_app
 from portfolio_api.migrations import alembic_config
 from portfolio_api.production_migration_preflight import (
@@ -466,3 +466,47 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     assert rejected.status_code == 422 and "Private marker" not in rejected.text
     assert owner.get(path + "/versions").json() == checkpoints
     assert public.get(PUBLIC_TWIN_PATH).json() == DOCUMENT
+
+
+def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
+    material = {
+        "id": "resin",
+        "materialType": "raw",
+        "containersPerSlot": 2,
+        "deliveryLeadDays": 10,
+        "inspection": {"trigger": "receipt", "frequency": "order"},
+    }
+    person = {**PERSON, "assignment": "mixer"}
+    site = {
+        **SITE,
+        "assets": [{"kind": "mixer", "id": "mixer"}],
+        "people": [person],
+        "materials": [{**material, "private": "do not copy"}],
+        "workflows": [{"id": "test", "productId": "product", "private": "draft"}],
+    }
+    published = public_twin(LeanDocument(site=site).model_dump(exclude_unset=True))["site"]
+    assert published["materials"] == [material]
+    assert published["people"] == [person]
+    assert published["workflows"] == [{"id": "test", "productId": "product"}]
+    for invalid in [
+        {**person, "skills": []},
+        {**person, "assignment": "unknown", "skills": ["unknown"]},
+    ]:
+        with pytest.raises(ValueError, match="qualified equipment"):
+            LeanDocument(site={**site, "people": [invalid]})
+
+
+def test_flow_reuse_never_discloses_message_recipients() -> None:
+    site = {
+        **SITE,
+        "assets": [{"id": "mixer", "kind": "mixer"}],
+        "products": [{"flows": [{"to": {"role": "Private recipient"}}]}],
+        "workflows": [
+            {"graph": {"blocks": [{"kind": "message", "from": "mixer", "to": "Private recipient"}]}}
+        ],
+    }
+    projected = public_twin({"site": site})
+    block = projected["site"]["workflows"][0]["graph"]["blocks"][0]
+    assert block == {"kind": "message", "from": "mixer", "to": "Role 1"}
+    assert "Private" not in str(block)
+    assert public_twin(projected) == projected

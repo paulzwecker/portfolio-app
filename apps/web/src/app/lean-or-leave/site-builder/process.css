@@ -543,7 +543,7 @@
     max-width: 100%;
   }
   .sbp-footer button:before {
-    content: "Bearbeiten · ";
+    content: "Edit · ";
     color: var(--muted);
   }
 }
@@ -662,4 +662,87 @@
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.sbp-guide {
+  margin: 0;
+  padding: 0 18px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbp-tools {
+  flex-wrap: wrap;
+}
+.sbp-tools button {
+  white-space: nowrap;
+}
+.sbp-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sbp-tabs button {
+  margin: 0;
+  min-height: 34px;
+}
+.sbp-handoffs,
+.sbp-handoffs > label,
+.sbp-handoffs > section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.sbp-handoffs {
+  gap: 14px;
+}
+.sbp-handoffs p,
+.sbp-handoffs small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.sbp-handoffs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sbp-handoffs > div button {
+  color: var(--action);
+  background: var(--soft);
+  font-size: 12px;
+  padding: 8px;
+  flex: auto;
+}
+.sbp-handoffs > section button {
+  text-align: left;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  padding: 9px;
+  min-width: 0;
+}
+.sbp-handoffs > section button svg {
+  flex: none;
+  color: var(--route);
+}
+.sbp-handoffs > section button[data-kind="information"] svg {
+  color: var(--action);
+}
+.sbp-handoffs > section button span {
+  flex: 1;
+}
+.sbp-handoffs small {
+  display: block;
+}
+@media (max-width: 680px) {
+  .sbp-tools {
+    gap: 4px;
+  }
+  .sbp-tools button {
+    padding-inline: 5px;
+  }
+  .sbp-guide {
+    padding: 4px 12px 8px;
+  }
+  .sbp-tools .sv-count {
+    display: none;
+  }
 }

@@ -1,3 +1,5 @@
+import { scaledQualifications } from "./recipe-scaling";
+
 export type MachineKind = "mixer" | "film" | "tape" | "slitter" | "rewinder";
 export type Kind =
   | MachineKind
@@ -47,14 +49,18 @@ type SampleValues = Pick<SamplePlan, "people" | "sampling" | "measurement">;
 export type SampleWorkflow = Omit<SamplePlan, keyof SampleValues> &
   Partial<SampleValues>;
 export type Inspection = SampleValues & {
+  trigger?: "receipt" | "production";
   method: string;
   quantity: number;
   unit: string;
-  frequency: "lot" | "roll" | "amount" | "lotOrAmount";
+  frequency: "lot" | "order" | "roll" | "amount" | "lotOrAmount";
   interval?: number;
   intervalUnit?: string;
 };
 export type Material = {
+  materialType?: "raw" | "wip" | "finished" | "consumable";
+  containersPerSlot?: number;
+  deliveryLeadDays?: number;
   minRest?: number;
   resinSystem?: string;
   spoolLengthM?: number;
@@ -174,6 +180,7 @@ export type Person = {
   name: string;
   shift: Shift;
   skills: string[];
+  assignment?: string;
 };
 export type Site = {
   weekProfile?: "v7";
@@ -278,6 +285,7 @@ export function withoutAsset(site: Site, id: string): Site {
     })),
     people: site.people.map((p) => ({
       ...p,
+      ...(p.assignment === id ? { assignment: undefined } : {}),
       skills: p.skills.filter((m) => m !== id),
     })),
   };
@@ -328,7 +336,7 @@ export function setProducts(site: Site, products: Product[]): Site {
     });
     return changed ? { ...a, recipes } : a;
   });
-  return { ...site, products, assets };
+  return scaledQualifications(site, { ...site, products, assets });
 }
 
 // Earlier documents stored these phase names as the key for speed calculations.

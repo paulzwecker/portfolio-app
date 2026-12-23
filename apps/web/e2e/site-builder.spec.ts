@@ -27,7 +27,11 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   const width = () =>
     rect.evaluate((node) => (node as SVGRectElement).getBBox().width);
   const initial = await width();
-  await edit("Usable quantity per batch", "600");
+  await expect(input("Usable quantity per batch")).toHaveCount(0);
+  await expect(input("Label")).not.toBeEditable();
+  await expect(
+    page.getByText("Components & maintenance", { exact: false }),
+  ).toHaveCount(0);
   expect(await width()).toBeCloseTo(initial);
   await edit("Width", "14");
   expect(await width()).toBeGreaterThan(initial);
@@ -35,17 +39,19 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   await expect(input("Width")).toHaveValue("11");
   await button("Redo").click();
   await expect(input("Width")).toHaveValue("14");
+  await button("Edit in Equipment").click();
+  await edit("Usable quantity per batch", "600");
   await page
     .getByText("Components & maintenance", { exact: false })
     .first()
     .click();
   await input("Maintenance interval").first().fill("360");
   await input("Maintenance interval").first().press("Enter");
-  await button("Close properties").click();
   await page.reload();
   await mixer.click();
-  await expect(input("Usable quantity per batch")).toHaveValue("600");
   await expect(input("Width")).toHaveValue("14");
+  await button("Edit in Equipment").click();
+  await expect(input("Usable quantity per batch")).toHaveValue("600");
   await page
     .getByText("Components & maintenance", { exact: false })
     .first()
@@ -98,8 +104,8 @@ test("dragging keeps a pending inspector edit and copying creates a distinct ass
 }) => {
   test.skip(isMobile, "Mouse drag with an active text input");
   await page.goto("/lean-or-leave/site-builder");
-  const field = page.getByLabel("Usable quantity per batch", { exact: true });
-  await field.fill("600");
+  const field = page.getByLabel("Width", { exact: true });
+  await field.fill("14");
   const box = (await page.locator('[data-asset="M3"]').boundingBox())!;
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
@@ -110,10 +116,10 @@ test("dragging keeps a pending inspector edit and copying creates a distinct ass
   await expect(page.getByLabel("Position X", { exact: true })).not.toHaveValue(
     "326",
   );
-  await expect(field).toHaveValue("600");
+  await expect(field).toHaveValue("14");
   await page.getByRole("button", { name: "Duplicate" }).click();
   await expect(page.getByLabel("Label", { exact: true })).toHaveValue("M4");
-  await expect(field).toHaveValue("600");
+  await expect(field).toHaveValue("14");
   await page.reload();
-  await expect(field).toHaveValue("600");
+  await expect(field).toHaveValue("14");
 });

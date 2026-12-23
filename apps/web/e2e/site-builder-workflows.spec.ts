@@ -13,7 +13,7 @@ test("qualifying F06 for M3 closes the gap in the early shift and persists", asy
   const personal = page.getByRole("button", { name: "People", exact: true });
   const early = page.getByRole("button", { name: /^Early/ });
   const skill = page.getByRole("button", {
-    name: /^Team F06 qualified for M3/,
+    name: /^Team F06 · M3 · /,
   });
   await personal.click();
   await expect(early).toContainText("23 / 24");

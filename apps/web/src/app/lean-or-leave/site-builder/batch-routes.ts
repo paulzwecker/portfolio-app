@@ -1,5 +1,5 @@
 import { filmPaper } from "./material-balance";
-import { resolvedSample } from "./sample-plan";
+import { activeProductionSample } from "./sample-plan";
 import type {
   Asset,
   Material,
@@ -204,7 +204,7 @@ export function batchRoutes(
         );
         continue;
       }
-      const sample = resolvedSample(site, mixStep);
+      const sample = activeProductionSample(site, mixStep);
       const lab = sample?.labId ? assets.get(sample.labId) : undefined;
       if (sample && lab?.kind !== "lab") {
         issues.add(

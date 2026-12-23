@@ -341,6 +341,17 @@ describe("weekly plant schedule", () => {
     },
   );
 
+  it("respects a person's machine assignment even while their machine is idle", () => {
+    const { c, site, run } = fixture();
+    const operator = site.people.find((p) => p.id === "F06")!;
+    operator.skills.push("M3");
+    expect(run([order(c)]).lots[0].start).toBe(0);
+    operator.assignment = "M1";
+    expect(run([order(c)]).lots[0].start).toBe(480);
+    operator.assignment = "M3";
+    expect(run([order(c)]).lots[0].start).toBe(0);
+  });
+
   it("keeps the third mixer idle until the skilled staff arrive", () => {
     const { c, run } = fixture();
     const orders = [order(c)];

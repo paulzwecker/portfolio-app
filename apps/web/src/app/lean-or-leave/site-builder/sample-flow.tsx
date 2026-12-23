@@ -38,6 +38,13 @@ export function SampleFlow({
   const labs = site.assets.filter((a) => a.kind === "lab");
   const material = sampleMaterial(site, step);
   const inspection = material?.inspection;
+  if (inspection?.trigger === "receipt")
+    return (
+      <p className="sbp-note">
+        This material is tested after receipt. To use the production sample
+        flow, change the test trigger in Materials.
+      </p>
+    );
   const plan = resolvedSample(site, step);
   if (!plan) {
     return (

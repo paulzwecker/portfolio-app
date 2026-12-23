@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   ClipboardCheck,
   BookOpen,
@@ -11,7 +11,8 @@ import { ChangeoverEditor } from "./changeover-editor";
 import { createAsset } from "./example";
 import { contained, replaceAsset } from "./geometry";
 import { Field } from "./fields";
-import { assignQualification, positionMachine } from "./machines";
+import { assignQualification, positionMachine, qualifyGroup } from "./machines";
+import { Maintenance } from "./maintenance";
 import {
   isMachine,
   machineKinds,
@@ -27,7 +28,7 @@ import {
   qualificationGroups,
   recipeUseKey,
 } from "./recipe-groups";
-import { RecipeEditor } from "./recipe-editor";
+import { RecipeWorkspace } from "./recipe-workspace";
 import { icons } from "./symbols";
 import "./inspector.css";
 import "./machines.css";
@@ -163,20 +164,8 @@ function Qualifications({
                     if (el) el.indeterminate = active > 0 && active < g.length;
                   }}
                   onChange={(e) => {
-                    const checked = e.currentTarget.checked;
                     onChange(
-                      g.reduce(
-                        (state, { product, step }) =>
-                          assignQualification(
-                            state,
-                            machine.id,
-                            product.id,
-                            step.id,
-                            "machines",
-                            checked,
-                          ),
-                        site,
-                      ),
+                      qualifyGroup(site, machine, g, e.currentTarget.checked),
                     );
                   }}
                 />
@@ -194,9 +183,10 @@ function Qualifications({
         </div>
         {!!groups.length && (
           <p>
-            This choice applies to every operation for this material. Clearing
-            it removes custom recipes and supply approvals. Adjust individual
-            routes under “Processes”.
+            Approval covers all operations for this material. Each new approval
+            copies the first available recipe and scales it for this machine.
+            Clearing approval removes its recipes and delivery permissions.
+            Adjust individual routes in Processes.
           </p>
         )}
       </details>
@@ -268,8 +258,15 @@ function MachineDetails({
   onChange,
   onLocate,
   initialRecipe,
-}: Props & { machine: Machine }) {
+  matrix,
+  showMatrix,
+}: Props & {
+  machine: Machine;
+  matrix: boolean;
+  showMatrix: (value: boolean) => void;
+}) {
   const Icon = icons[machine.kind];
+  const id = useId();
   const edit = (patch: Partial<Asset>) =>
     onChange(replaceAsset(site, machine, { ...machine, ...patch }));
   const mixer = machine.kind === "mixer";
@@ -321,7 +318,7 @@ function MachineDetails({
             save={(capacity) => edit({ capacity })}
           />
           <Field
-            label="people"
+            label="Crew size"
             min={1}
             max={30}
             value={machine.crew}
@@ -329,6 +326,7 @@ function MachineDetails({
             save={(crew) => edit({ crew })}
           />
         </div>
+        <Maintenance parts={machine.parts} save={(parts) => edit({ parts })} />
       </section>
       <section className="sbma-wide">
         {site.recipeVersion === 6 ? (
@@ -367,25 +365,80 @@ function MachineDetails({
           </details>
         )}
       </section>
-      <section>
-        <h3>
-          <BookOpen size={18} /> Recipes & bills of materials{" "}
-          {site.recipeVersion === 6 && (
-            <span className="sbma-count">{machine.recipes?.length ?? 0}</span>
-          )}
-        </h3>
-        <RecipeEditor
-          initialRecipe={initialRecipe}
-          site={site}
-          asset={machine}
-          onChange={(recipes) => edit({ recipes })}
-        />
-      </section>
-      <section>
-        <h3>
-          <Repeat2 size={18} /> Changeover matrix
-        </h3>
-        <ChangeoverEditor site={site} asset={machine} onChange={edit} />
+      <section className="sbma-wide">
+        <div
+          className="sbma-tabs"
+          role="tablist"
+          aria-label="Equipment settings"
+        >
+          {[false, true].map((isMatrix) => {
+            const key = isMatrix ? "changeovers" : "recipes";
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                id={id + key}
+                aria-controls={id + key + "-panel"}
+                tabIndex={matrix === isMatrix ? 0 : -1}
+                aria-selected={matrix === isMatrix}
+                onClick={() => showMatrix(isMatrix)}
+                onKeyDown={(e) => {
+                  if (
+                    !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
+                  )
+                    return;
+                  e.preventDefault();
+                  const next =
+                    e.key === "Home"
+                      ? false
+                      : e.key === "End"
+                        ? true
+                        : !isMatrix;
+                  showMatrix(next);
+                  document
+                    .getElementById(id + (next ? "changeovers" : "recipes"))
+                    ?.focus();
+                }}
+              >
+                {isMatrix ? (
+                  <>
+                    <Repeat2 size={17} />
+                    Changeover matrix
+                  </>
+                ) : (
+                  <>
+                    <BookOpen size={17} />
+                    Recipes &amp; BOM
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          role="tabpanel"
+          className="sbma-panel"
+          hidden={matrix}
+          id={id + "recipes-panel"}
+          aria-labelledby={id + "recipes"}
+        >
+          <RecipeWorkspace
+            initialRecipe={initialRecipe}
+            site={site}
+            machine={machine}
+            onChange={onChange}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          className="sbma-panel"
+          hidden={!matrix}
+          id={id + "changeovers-panel"}
+          aria-labelledby={id + "changeovers"}
+        >
+          <ChangeoverEditor site={site} asset={machine} onChange={edit} />
+        </div>
       </section>
     </div>
   );
@@ -397,6 +450,7 @@ export function MachinesEditor(props: Props) {
   const id = props.machineId ?? machines.find((m) => m.changeovers?.length)?.id;
   const [query, filter] = useState("");
   const [creating, create] = useState(false);
+  const [matrix, showMatrix] = useState(false);
   const machine = machines.find((m) => m.id === id) ?? machines[0];
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
@@ -476,11 +530,17 @@ export function MachinesEditor(props: Props) {
             add={(asset) => {
               onChange({ ...site, assets: [...site.assets, asset] });
               filter("");
+              showMatrix(false);
               pick(asset.id);
             }}
           />
         ) : machine ? (
-          <MachineDetails {...props} machine={machine} />
+          <MachineDetails
+            {...props}
+            machine={machine}
+            matrix={matrix}
+            showMatrix={showMatrix}
+          />
         ) : (
           <p>Add the first machine to your plant.</p>
         )}

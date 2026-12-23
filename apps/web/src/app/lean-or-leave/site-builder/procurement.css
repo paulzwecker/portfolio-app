@@ -1,0 +1,48 @@
+.sb-receipts {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 12px;
+  font-size: 13px;
+  overflow: hidden;
+}
+.sb-receipts summary {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.sb-receipts summary span {
+  display: inline-block;
+  margin-left: 10px;
+  font-weight: 500;
+  color: var(--action);
+}
+.sb-receipts p {
+  margin: 0 16px 10px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.sb-receipt-list {
+  max-height: 300px;
+  overflow: auto;
+}
+.sb-receipt-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sb-receipt-list :is(th, td) {
+  padding: 9px 14px;
+  text-align: right;
+  border-top: 1px solid var(--line);
+}
+.sb-receipt-list tr :is(th, td):nth-child(-n + 3) {
+  text-align: left;
+}
+.sb-receipt-list thead th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  font-size: 12px;
+}

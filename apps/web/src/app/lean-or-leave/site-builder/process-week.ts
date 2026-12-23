@@ -3,7 +3,7 @@ import type { ProcessBlock } from "./process-v7";
 import type { WeekPlan, TrialTimings } from "./week-model";
 import { productionModel, type Workflow } from "./werk-process";
 import { weekRoutes } from "./week-routes";
-import { resolvedSample, validSamplePlan } from "./sample-plan";
+import { activeProductionSample, validSamplePlan } from "./sample-plan";
 
 // Only fixed durations or linear state sequences are meaningful in an
 // isolated time experiment. Conditional execution stays in the detailed run.
@@ -75,7 +75,7 @@ export function trialTimings(site: Site, model: Workflow, plan: WeekPlan) {
     if (time !== undefined) trial.transfer[stage] = time;
   }
   function sample(prefix: string, step: Step) {
-    const source = resolvedSample(site, step);
+    const source = activeProductionSample(site, step);
     if (!source) return;
     const next = { ...source };
     for (const [suffix, field] of [

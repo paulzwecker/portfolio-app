@@ -5,7 +5,7 @@ import type {
   ProcessEdge,
   ProcessState,
 } from "./process-v7";
-import { resolvedSample } from "./sample-plan";
+import { activeProductionSample } from "./sample-plan";
 import { supportSettings } from "./support";
 import type { WeekRoute } from "./week-model";
 import { weekRoutes } from "./week-routes";
@@ -15,6 +15,7 @@ export type Workflow = {
   name: string;
   graph: ProcessGraph;
   routeId?: string;
+  productId?: string;
 };
 
 export function linkedBlocks(graph: ProcessGraph, id: string) {
@@ -264,7 +265,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     asset: Asset,
     material: string,
   ) {
-    const p = resolvedSample(site, step);
+    const p = activeProductionSample(site, step);
     if (!p) return source;
     const label =
       key === "top"
@@ -356,8 +357,8 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       local("forklift"),
     );
     connect(key + "Order", key + "Roll", "information");
-    connect(checked, key + "Roll", "information");
-    if (start !== checked) connect(start, key + "Roll", "material");
+    if (start !== checked) connect(checked, key + "Roll", "information");
+    connect(start, key + "Roll", "material");
     return start;
   }
   const top = handoff(
@@ -416,9 +417,15 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     s,
     route.slitMaterial.id,
   );
-  add("cut", "decision", "Suspect after testing?", "decision", {
-    condition: "suspect",
-  });
+  add(
+    "cut",
+    "decision",
+    check === "slit" ? "Suspect roll?" : "Suspect after testing?",
+    "decision",
+    {
+      condition: "suspect",
+    },
+  );
   add("finish", "hold", "Hold roll and notify QA", "message", {
     signal: "On hold",
     minutes: 5,

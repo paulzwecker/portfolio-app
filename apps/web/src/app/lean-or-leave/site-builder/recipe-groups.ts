@@ -78,9 +78,11 @@ export function recipeGroups(site: Site, asset: Asset) {
   return [...choices.values()].map((row, _, all) => {
     if (!all.some((other) => other !== row && other.name === row.name))
       return row;
-    const suffix = row.recipe
-      ? row.product.name + " · " + row.step.name
-      : "Base recipe";
+    const suffix = !row.recipe
+      ? "Base recipe"
+      : row.product.name === row.step.name
+        ? row.product.name
+        : row.product.name + " · " + row.step.name;
     return { ...row, name: row.name + " · " + suffix };
   });
 }

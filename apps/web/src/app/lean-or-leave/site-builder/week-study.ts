@@ -13,11 +13,11 @@ export const MAX_STUDY_BYTES = 2_000_000;
 const format = { kind: "lean-or-leave-week", schema: 4, engine: 4 } as const;
 
 // Crew names and their IDs are not needed to reproduce dispatch. Keep roster
-// order, qualifications and shifts. Plant and process free text is retained.
+// order, qualifications, assignments and shifts. Plant and process free text is retained.
 function withCodes(site: Site): Site {
-  const people = site.people.map(({ skills, shift }, i) => {
+  const people = site.people.map(({ skills, shift, assignment }, i) => {
     const code = "P" + String(i + 1).padStart(3, "0");
-    return { id: code, name: code, skills, shift };
+    return { id: code, name: code, skills, shift, assignment };
   });
   return { ...site, people };
 }
